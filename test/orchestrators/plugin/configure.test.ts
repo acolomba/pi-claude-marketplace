@@ -4,7 +4,7 @@
 // states the notification and the bytes of the user's config file.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readlink, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -562,11 +562,82 @@ test("D-PG10-25: saves nothing while the options of the record do not parse, and
   await assert.rejects(readFile(tree.user.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
 });
 
-test("D-PO1-09: fails as unreadable for a store that is no object and repeats no value", async (t) => {
+for (const { label, pluginConfigs, member } of [
+  {
+    label: "a store that is a list",
+    pluginConfigs: [MARKED],
+    member: '"pluginConfigs" in claude-plugins.json',
+  },
+  {
+    label: "an entry that is a text",
+    pluginConfigs: { "demo@catalog": MARKED },
+    member: 'the entry "demo@catalog" of "pluginConfigs" in claude-plugins.json',
+  },
+  {
+    label: "options that are null",
+    pluginConfigs: { "demo@catalog": { future: MARKED, options: null } },
+    member: '"options" of "demo@catalog" in claude-plugins.json',
+  },
+]) {
+  for (const { fit, text } of [
+    { fit: "fits", text: "3" },
+    { fit: "does not fit", text: MARKED },
+  ]) {
+    test(`D-PO1-07: names the member and writes nothing for ${label} when the typed value ${fit}`, async (t) => {
+      // arrange
+      const tree = await createTree(t, "store");
+      await seedDemo(tree.project, OPTIONS);
+      const before = await writeUserConfig(tree, { pluginConfigs });
+
+      // act
+      const notification = await configure(tree, [{ key: "count", text }]);
+
+      // assert
+      assert.deepStrictEqual(notification, {
+        message:
+          "A plugin operation has failed.\n\n● catalog [project]\n" +
+          `  ⊘ demo (failed) {unreadable}\n    cause: ${member} is not an object`,
+        severity: "error",
+      });
+      assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+    });
+  }
+}
+
+test("D-PO1-07: replaces a saved value that does not fit and keeps the malformed entry of another plugin", async (t) => {
   // arrange
-  const tree = await createTree(t, "store");
+  const tree = await createTree(t, "replace");
   await seedDemo(tree.project, OPTIONS);
-  const before = await writeUserConfig(tree, { pluginConfigs: [MARKED] });
+  await writeUserConfig(tree, {
+    pluginConfigs: {
+      "other@catalog": ["kept"],
+      "demo@catalog": { options: { count: 99, mode: "slow" } },
+    },
+  });
+
+  // act
+  const notification = await configure(tree, [{ key: "count", text: "3" }]);
+  const written: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+
+  // assert
+  assert.deepStrictEqual(notification, {
+    message: "● catalog [project]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes",
+  });
+  assert.deepStrictEqual(written, {
+    schemaVersion: 1,
+    pluginConfigs: {
+      "other@catalog": ["kept"],
+      "demo@catalog": { options: { count: 3, mode: "slow" } },
+    },
+  });
+});
+
+test("fails as unreadable and keeps the link when the user's file is a link with no target", async (t) => {
+  // arrange
+  const tree = await createTree(t, "link");
+  await seedDemo(tree.project, OPTIONS);
+  const target = path.join(tree.cwd, "synced.json");
+  await symlink(target, tree.user.baseConfigJsonPath);
 
   // act
   const notification = await configure(tree, [{ key: "mode", text: MARKED }]);
@@ -576,10 +647,11 @@ test("D-PO1-09: fails as unreadable for a store that is no object and repeats no
     message:
       "A plugin operation has failed.\n\n● catalog [project]\n" +
       "  ⊘ demo (failed) {unreadable}\n" +
-      '    cause: "pluginConfigs" in claude-plugins.json is not an object',
+      "    cause: saveConfig contains symlink claude-plugins.json -> synced.json " +
+      "(parent: agent, target: claude-plugins.json).",
     severity: "error",
   });
-  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+  assert.strictEqual(await readlink(tree.user.baseConfigJsonPath), target);
 });
 
 test("fails as lock held in the user scope and changes no file while another process holds the lock", async (t) => {

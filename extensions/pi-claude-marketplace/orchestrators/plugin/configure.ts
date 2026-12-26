@@ -5,7 +5,9 @@
 // The values go into the user scope's `claude-plugins.json`, also for a plugin
 // that only the project installed, so no file of a project can set an option
 // (D-PO1-01). The check of the pairs, the load of the file, and the write run
-// under the user scope's lock, as one step. One refused pair saves nothing.
+// under the user scope's lock, as one step. One refused pair saves nothing, and
+// neither does any pair while the plugin's saved values cannot be read: that
+// text in the file is the user's own.
 // The project scope's record is read without its lock, as `list` reads it,
 // because nothing of the project changes.
 //
@@ -29,6 +31,7 @@ import {
 } from "../../domain/user-config.ts";
 import { writePluginOptions } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { savedOptionsIn } from "../../persistence/saved-options.ts";
 import {
   isRecordedButDisabled,
   loadState,
@@ -218,6 +221,15 @@ async function saveOptions(
   }
 
   const pluginId = `${plugin}@${marketplace}`;
+  // The loaded config that the write changes, so no edit slips in between.
+  const saved = savedOptionsIn(current).of(pluginId);
+  if (saved.kind === "unreadable") {
+    const cause = new Error(saved.reason);
+    return [
+      { scope: first.scope, row: configureFailedRow(plugin, first.scope, "unreadable", cause) },
+    ];
+  }
+
   const declaring: DeclaringPlugin[] = [];
   for (const { scope, record } of installed) {
     // D-PG10-14: `null` records a plugin that declares no options.

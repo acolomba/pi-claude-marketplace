@@ -14,8 +14,6 @@
 //
 // A reason names the file and the member and never a value (D-PO1-09).
 
-import { basename } from "node:path";
-
 import { ownValue } from "../shared/own-key.ts";
 
 import { loadConfig } from "./config-io.ts";
@@ -23,6 +21,9 @@ import { missingPolicyFile } from "./config-merge.ts";
 
 import type { SavedPluginOptions } from "../domain/option-values.ts";
 import type { ScopedLocations } from "./locations.ts";
+
+/** The user scope's base config, the one file that holds saved values. */
+const STORE_FILE = "claude-plugins.json";
 
 const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
 
@@ -43,7 +44,6 @@ function unreadable(reason: string): SavedPluginOptions {
 function savedFor(
   configs: Readonly<Record<string, unknown>>,
   pluginId: string,
-  file: string,
 ): SavedPluginOptions {
   const entry = ownValue(configs, pluginId);
   if (entry === undefined) {
@@ -51,7 +51,9 @@ function savedFor(
   }
 
   if (!isJsonObject(entry)) {
-    return unreadable(`the entry "${pluginId}" of "pluginConfigs" in ${file} is not an object`);
+    return unreadable(
+      `the entry "${pluginId}" of "pluginConfigs" in ${STORE_FILE} is not an object`,
+    );
   }
 
   const options = ownValue(entry, "options");
@@ -61,29 +63,30 @@ function savedFor(
 
   return isJsonObject(options)
     ? { kind: "values", values: new Map(Object.entries(options)) }
-    : unreadable(`"options" of "${pluginId}" in ${file} is not an object`);
+    : unreadable(`"options" of "${pluginId}" in ${STORE_FILE} is not an object`);
 }
 
-/** Reads the saved option values of every plugin. It never throws and writes nothing. */
-export async function readSavedOptions(user: ScopedLocations): Promise<SavedOptions> {
-  const filePath = user.baseConfigJsonPath;
-  const file = basename(filePath);
-  const loaded = await loadConfig(filePath);
-  if (loaded.status === "absent" && (await missingPolicyFile(filePath))) {
-    return { of: () => NOTHING_SAVED };
-  }
-
-  if (loaded.status !== "valid") {
-    return { of: () => unreadable(`${file} cannot be read`) };
-  }
-
-  const root: Readonly<Record<string, unknown>> = loaded.config;
-  const configs = ownValue(root, "pluginConfigs");
+/** Judges the saved option values of every plugin in a user scope's base config. */
+export function savedOptionsIn(config: Readonly<Record<string, unknown>>): SavedOptions {
+  const configs = ownValue(config, "pluginConfigs");
   if (configs === undefined) {
     return { of: () => NOTHING_SAVED };
   }
 
   return isJsonObject(configs)
-    ? { of: (pluginId) => savedFor(configs, pluginId, file) }
-    : { of: () => unreadable(`"pluginConfigs" in ${file} is not an object`) };
+    ? { of: (pluginId) => savedFor(configs, pluginId) }
+    : { of: () => unreadable(`"pluginConfigs" in ${STORE_FILE} is not an object`) };
+}
+
+/** Reads the saved option values of every plugin. It never throws and writes nothing. */
+export async function readSavedOptions(user: ScopedLocations): Promise<SavedOptions> {
+  const filePath = user.baseConfigJsonPath;
+  const loaded = await loadConfig(filePath);
+  if (loaded.status === "absent" && (await missingPolicyFile(filePath))) {
+    return { of: () => NOTHING_SAVED };
+  }
+
+  return loaded.status === "valid"
+    ? savedOptionsIn(loaded.config)
+    : { of: () => unreadable(`${STORE_FILE} cannot be read`) };
 }
