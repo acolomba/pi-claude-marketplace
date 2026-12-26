@@ -1,0 +1,475 @@
+{
+  "title": "Workflows",
+  "about": "Each row is a field or a function of a workflow script, an option of a call, or something that happens when a workflow runs.",
+  "rows": [
+    {
+      "id": "workflow.agent.agentType",
+      "capability": "Runs this agent of a workflow as an agent type, such as `<plugin>:<agent>`, with the instructions of that type.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/agent-types.feature :: A workflow step that names an agent of its plugin runs on that agent's instructions"
+      ],
+      "note": "The tool list of the agent type does not hold yet, as `workflow.behavior.tool-list-of-the-agent-type` says.",
+      "claudeCode": "2.1.358",
+      "source": "binary:agent({agentType}): agent type"
+    },
+    {
+      "id": "workflow.agent.isolation",
+      "capability": "With `worktree`, runs the agent in a git worktree of its own, which Claude Code removes at the end when the agent changed nothing.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/agent-steps.feature :: A workflow step that asks for worktree isolation runs in a git worktree of the project, which the engine keeps where Claude Code removes an unchanged one"
+      ],
+      "limits": [
+        {
+          "text": "The workflow engine keeps the worktree and its branch, also when the agent changed nothing.",
+          "requirement": "PHEV-11"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "binary:opts.isolation: 'worktree'"
+    },
+    {
+      "id": "workflow.agent.label",
+      "capability": "Names the agent, so that the user can tell the agents of a run apart in the progress view.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/agent-steps.feature :: A workflow's agents run under the phase and the label that the script gives them"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "binary:- agent(prompt: string, opts?: {label?: string, phase?: string, schema?: object,"
+    },
+    {
+      "id": "workflow.agent.model",
+      "capability": "Names the model of this one agent. With no value the agent runs on the model of the session.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/listing.feature :: A workflow's agent runs on the model of its phase, or on the model that its own call names"
+      ],
+      "limits": [
+        {
+          "text": "With no value the agent runs on the default model of Pi's settings, and not on a model that the user picked with `/model`. The user can change that with `inheritMainModel` in the settings of the workflow engine.",
+          "requirement": "PWFL-05"
+        },
+        {
+          "text": "The workflow engine looks for a Claude name such as `haiku` in all models that Pi knows. So it can choose a provider for which the user has no key, and the agent fails.",
+          "requirement": "PWFL-05"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#cost"
+    },
+    {
+      "id": "workflow.agent.phase",
+      "capability": "Puts the agent into the named group of the progress view, whatever phase the script is in.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/agent-steps.feature :: A workflow's agents run under the phase and the label that the script gives them"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "binary:- agent(prompt: string, opts?: {label?: string, phase?: string, schema?: object,"
+    },
+    {
+      "id": "workflow.agent.schema",
+      "capability": "Makes the agent answer with JSON of this shape, and gives the script an object in place of a text.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/agent-steps.feature :: A workflow step with a schema returns the object its subagent reports"
+      ],
+      "limits": [
+        {
+          "text": "Claude Code ends the call after five answers that do not fit the shape. The workflow engine lets the model try again with no such limit.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#what-the-saved-script-looks-like"
+    },
+    {
+      "id": "workflow.behavior.agents-at-once",
+      "capability": "Runs at most 16 agents of a workflow at the same time, so that a large run does not use up the computer.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a scenario would have to hold more than 16 agents open at once and count them. It also has a limit: a small computer does not lower the number by itself. The model can lower it with `concurrency` in its call.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#behavior-and-limits"
+    },
+    {
+      "id": "workflow.behavior.agents-in-a-run",
+      "capability": "Stops a run with an error when its script starts more than 1,000 agents, so that a loop that never ends does no more harm.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a scenario would have to answer 1,000 agents before the error comes.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#behavior-and-limits"
+    },
+    {
+      "id": "workflow.behavior.command-name",
+      "capability": "Offers each workflow of a plugin as the command `/<plugin>:<name>`, where the second part is the `meta.name` of its script.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/listing.feature :: A reload offers a bridged workflow as a command named for its plugin and its meta name",
+        "features/workflow/listing.feature :: A workflow name that starts with its plugin name loses that prefix, by this extension's naming rule",
+        "features/workflow/collisions.feature :: A reload offers both workflows when one name is the other with the plugin prefix"
+      ],
+      "limits": [
+        {
+          "text": "A name that starts with the plugin's own name loses that part. So `acme-audit` of the plugin `acme` is `/acme:audit` here and `/acme:acme-audit` in Claude Code. When two names of a plugin would meet, both stay whole.",
+          "decision": "D-PG8-18"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#distribute-a-workflow-in-a-plugin"
+    },
+    {
+      "id": "workflow.behavior.context-file-in-agents",
+      "capability": "Gives each agent of a workflow the context files of the project, such as its `CLAUDE.md`, at the start.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a scenario would have to put a context file into the project and find its text in what the agent's model gets.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#what-loads-at-startup"
+    },
+    {
+      "id": "workflow.behavior.failed-agent-gives-null",
+      "capability": "Gives the script `null` in place of the answer when an agent of the workflow fails, so that the script can go on with the others.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/agent-steps.feature :: A workflow's agent that fails gives its script null"
+      ],
+      "limits": [
+        {
+          "text": "A call that names a model that Pi does not know throws an error, and the run ends when the script does not catch it.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "Advice: decline. When `workflow.agent.model` has no limit any more, nothing is left to do here.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#what-the-saved-script-looks-like"
+    },
+    {
+      "id": "workflow.behavior.long-script",
+      "capability": "Leaves out a workflow script of more than 524,288 bytes and says so, so that one very long file does not slow the start.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a scenario would have to hold a script of more than 524,288 bytes. The install names the file and its size in a note.",
+      "claudeCode": "2.1.358",
+      "source": "binary:Plugin workflow "
+    },
+    {
+      "id": "workflow.behavior.mcp-tools-in-agents",
+      "capability": "Lets the agents of a workflow use the MCP tools of the session.",
+      "state": "open",
+      "requirement": "PWFL-02",
+      "note": "Today an agent of a workflow gets no MCP tool. A user who has pi-mcp-adapter can give all of them its tools: `providerMiddlewareExtensions` in the settings of the workflow engine names the adapter. Pi's built-in MCP has no such way.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/sub-agents#available-tools"
+    },
+    {
+      "id": "workflow.behavior.nested-workflows",
+      "capability": "Lets a workflow run another one as a step, one level deep. A second level ends with an error.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/run.feature :: A workflow that calls a sibling by its installed name returns the sibling's result",
+        "features/workflow/run.feature :: A workflow that a workflow calls cannot call a third one"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "binary:workflow() expects a workflow name (string) or {scriptPath: string}"
+    },
+    {
+      "id": "workflow.behavior.no-import-and-no-files",
+      "capability": "Gives a workflow script no `import()` and no access to files, so that only its agents touch the computer.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/run.feature :: A workflow script that reaches for <something outside the script> ends failed"
+      ],
+      "limits": [
+        {
+          "text": "Claude Code refuses a script with `import()` before the run starts. Here the run starts, and it fails when the script gets to the `import()`.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#behavior-and-limits"
+    },
+    {
+      "id": "workflow.behavior.two-scripts-with-one-name",
+      "capability": "Offers the last one of two workflow scripts of a plugin that have the same `meta.name`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/collisions.feature :: Of two workflow scripts with one name, a reload offers the last one, as in Claude Code"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#distribute-a-workflow-in-a-plugin"
+    },
+    {
+      "id": "workflow.behavior.unknown-agent-type",
+      "capability": "Makes the call of `agent()` fail with an error when its `agentType` names no agent, so that the author sees the wrong name.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/agent-types.feature :: A workflow step that names an agent type the plugin does not install still runs, where Claude Code fails the step",
+        "features/workflow/agent-types.feature :: Installing a plugin whose workflow names agent types the plugin does not install notes each one and still installs"
+      ],
+      "limits": [
+        {
+          "text": "The workflow engine runs the agent all the same, with its default tools. The install notes each such name of the plugin's own.",
+          "requirement": "PWFL-05"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "binary:agent({agentType}): agent type"
+    },
+    {
+      "id": "workflow.behavior.wait-at-a-usage-limit",
+      "capability": "Pauses a run when an agent reaches the user's usage limit, and goes on by itself after the limit resets.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a scenario would have to wait the minute that the workflow engine waits at least. It also has a limit: the engine stops all agents that run, and those run again from the start. Claude Code lets the others finish. Advice: decline more work, because the engine's way fits every provider and goes on after a restart of Pi.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#when-a-run-hits-your-usage-limit"
+    },
+    {
+      "id": "workflow.global.agent",
+      "capability": "Starts one agent with the prompt and gives the script its answer as a text.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/agent-types.feature :: A workflow step that names an agent of its plugin runs on that agent's instructions"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#what-the-saved-script-looks-like"
+    },
+    {
+      "id": "workflow.global.args",
+      "capability": "Holds the input of the run, such as an object with the files to check, as the model gave it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/run.feature :: The model starts a workflow by name with an argument object, and the script receives the object"
+      ],
+      "note": "What a typed command gives is `workflow.behavior.args-from-a-typed-command`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#pass-input-to-a-saved-workflow"
+    },
+    {
+      "id": "workflow.global.budget",
+      "capability": "Tells the script the token target of the turn, what is spent, and what remains, so that a loop can stop in time. Without a target, `total` is `null`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/run.feature :: The <global> of a workflow script gives the script the same value as in Claude Code"
+      ],
+      "limits": [
+        {
+          "text": "A target in the user's message, such as `+500k`, sets nothing. The target is `tokenBudget` in the model's call of the tool, and it counts for one run and not for the whole turn.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "Advice: defer. Only one script of the official marketplace reads `budget`, and it works without a target.",
+      "claudeCode": "2.1.358",
+      "source": "binary:This usually means a loop using budget.remaining() never terminates because"
+    },
+    {
+      "id": "workflow.global.console",
+      "capability": "Lets the script write a line with `console.log()`, `.info()`, `.warn()`, `.error()`, or `.debug()` to the log of the run.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/agent-steps.feature :: The record of a workflow run keeps the lines that its script logs"
+      ],
+      "limits": [
+        {
+          "text": "`console.debug()` is missing, so that call throws an error.",
+          "requirement": "PWFL-05"
+        },
+        {
+          "text": "The line stands only in the log file of the run, as with `log()`.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "binary:workflow_log"
+    },
+    {
+      "id": "workflow.global.log",
+      "capability": "Shows the user a message above the phases of the progress view, such as what the script does next.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/agent-steps.feature :: The record of a workflow run keeps the lines that its script logs"
+      ],
+      "limits": [
+        {
+          "text": "The workflow engine shows the message nowhere. It writes it only to the log file of the run.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#edit-a-saved-script"
+    },
+    {
+      "id": "workflow.global.parallel",
+      "capability": "Runs a set of functions at the same time and waits for all. A function that fails gives `null` in the list of results.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/run.feature :: The <global> of a workflow script gives the script the same value as in Claude Code"
+      ],
+      "limits": [
+        {
+          "text": "A failure that the workflow engine takes for a final one, such as a model that Pi does not know or a missing object for a `schema`, makes the whole call throw. The other results are then lost.",
+          "requirement": "PWFL-05"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#what-the-saved-script-looks-like"
+    },
+    {
+      "id": "workflow.global.phase",
+      "capability": "Starts a group of the progress view, and the agents that follow belong to it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/agent-steps.feature :: A workflow's agents run under the phase and the label that the script gives them"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#edit-a-saved-script"
+    },
+    {
+      "id": "workflow.global.pipeline",
+      "capability": "Sends each item of a list through all stages. A stage gets the last result, the item, and its index, and an item whose stage fails gives `null`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/run.feature :: The <global> of a workflow script gives the script the same value as in Claude Code"
+      ],
+      "limits": [
+        {
+          "text": "A failure that the workflow engine takes for a final one ends the whole call for all items, as with `parallel()`.",
+          "requirement": "PWFL-05"
+        },
+        {
+          "text": "After a stage that gives `null`, the next stages still run for that item. Claude Code leaves them out.",
+          "requirement": "PWFL-05"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#what-the-saved-script-looks-like"
+    },
+    {
+      "id": "workflow.global.workflow",
+      "capability": "Runs another saved workflow by its name as a step, with an input of its own, and gives the script its result.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/run.feature :: A workflow that calls a sibling by its installed name returns the sibling's result"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "binary:workflow() expects a workflow name (string) or {scriptPath: string}"
+    },
+    {
+      "id": "workflow.meta.description",
+      "capability": "Says what the workflow does, in the list of the commands.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/listing.feature :: A reload offers a bridged workflow as a command named for its plugin and its meta name",
+        "features/workflow/lifecycle.feature :: A reload after an update lists the new description of its workflow"
+      ],
+      "note": "A script without a description is part of `workflow.behavior.meta-that-breaks-a-rule`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#edit-a-saved-script"
+    },
+    {
+      "id": "workflow.meta.model",
+      "capability": "Is no key of `meta` that Claude Code reads: a script that sets it runs as a script without it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. No script for Claude Code can count on this key. The workflow engine does read it, and runs each agent on that model that has none from its call, its type, or its phase.",
+      "claudeCode": "2.1.358",
+      "source": "binary:to a phase entry when that phase uses a specific model override"
+    },
+    {
+      "id": "workflow.meta.name",
+      "capability": "Gives the workflow its name. A script without one is no workflow.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/listing.feature :: A workflow is named by its meta name, not by its file name",
+        "features/workflow/refusals.feature :: Installing a plugin skips a script with no meta and a script whose name is not a literal, as Claude Code does"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#edit-a-saved-script"
+    },
+    {
+      "id": "workflow.meta.phases",
+      "capability": "Lists the phases of the run, each with a `title` and a `detail`, so that the user sees the plan before the first agent starts.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/agent-steps.feature :: A workflow's agents run under the phase and the label that the script gives them"
+      ],
+      "limits": [
+        {
+          "text": "The workflow engine shows the title of each phase and never its `detail`.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#edit-a-saved-script"
+    },
+    {
+      "id": "workflow.meta.phases.model",
+      "capability": "Names the model for the agents of one phase.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/listing.feature :: A workflow's agent runs on the model of its phase, or on the model that its own call names"
+      ],
+      "note": "How the workflow engine reads the name of a model is a limit of `workflow.agent.model`.",
+      "claudeCode": "2.1.358",
+      "source": "binary:to a phase entry when that phase uses a specific model override"
+    },
+    {
+      "id": "workflow.meta.title",
+      "capability": "Gives the workflow a title for people, beside the name that starts it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. The workflow engine does not read the title and shows the name in its place. No script of the official marketplace sets a title.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/agent-sdk/typescript#workflow"
+    },
+    {
+      "id": "workflow.tool.args",
+      "capability": "Gives the started workflow its input as a JSON value, such as a list or an object.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/workflow/run.feature :: The model starts a workflow by name with an argument object, and the script receives the object"
+      ],
+      "limits": [
+        {
+          "text": "The workflow engine takes only an object. A call with a list or a text starts no run.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/agent-sdk/typescript#workflow"
+    },
+    {
+      "id": "workflow.tool.name",
+      "capability": "Starts an installed workflow by its name.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/run.feature :: The model starts a workflow by name with an argument object, and the script receives the object"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/agent-sdk/typescript#workflow"
+    },
+    {
+      "id": "workflow.tool.resumeFromRunId",
+      "capability": "Goes on with an earlier run of the session: agents that finished give their saved answers, and the others run again.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a scenario would have to give the model the id of the first run, which is new each time. It also has a limit: the workflow engine does not go on with a run that the user stopped, and it does not take a `name` in the same call.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/agent-sdk/typescript#workflow"
+    },
+    {
+      "id": "workflow.tool.script",
+      "capability": "Starts a workflow from the text of a script that the model writes for the task.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/run.feature :: The model starts a workflow from the script text it writes, and the script calls a workflow of the plugin"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/agent-sdk/typescript#workflow"
+    }
+  ]
+}

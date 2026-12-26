@@ -108,3 +108,94 @@ Feature: Workflow run
     Then the workflow engine shows these notices:
       | notice              |
       | started /demo:outer |
+
+  Scenario Outline: The <global> of a workflow script gives the script the same value as in Claude Code
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/try.js" with this text:
+      """
+      export const meta = {name:"try",description:"Tries one global."};
+
+      <script>
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    When the user runs the workflow command "/demo:try"
+    Then the workflow run ends with the status "completed" and the result '<returned text>'
+    Then the workflow engine shows these notices:
+      | notice            |
+      | started /demo:try |
+
+    Examples:
+      | global            | script                                                                                                                                                                         | returned text          |
+      | parallel function | return JSON.stringify(await parallel([() => "first", () => { throw new Error("No second."); }, async () => "third"]));                                                         | ["first",null,"third"] |
+      | pipeline function | return JSON.stringify(await pipeline(["a", "b"], (item) => { if (item === "b") { throw new Error("No b."); } return item + 1; }, (last, item, index) => [last, item, index])); | [["a1","a",0],null]    |
+      | budget object     | return JSON.stringify([budget.total, budget.spent(), String(budget.remaining())]);                                                                                             | [null,0,"Infinity"]    |
+
+  Scenario Outline: A workflow script that reaches for <something outside the script> ends failed
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/reach.js" with this text:
+      """
+      export const meta = {name:"reach",description:"Reaches outside its script."};
+
+      <script>
+      return "reached";
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    When the user runs the workflow command "/demo:reach"
+    Then the workflow run ends with the status "failed" and the error "<error>"
+    Then the workflow engine shows these notices:
+      | notice              |
+      | started /demo:reach |
+
+    Examples:
+      | something outside the script | script                               | error                                        |
+      | a module with import()       | await import("node:fs");             | A dynamic import callback was not specified. |
+      | a module with require()      | require("node:fs");                  | require is not defined                       |
+      | Node's own file functions    | process.getBuiltinModule("node:fs"); | process.getBuiltinModule is not a function   |
+
+  Scenario: A workflow that a workflow calls cannot call a third one
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/inner.js" with this text:
+      """
+      export const meta = {name:"inner",description:"Calls a workflow of its own."};
+
+      return await workflow("demo:deepest");
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/deepest.js" with this text:
+      """
+      export const meta = {name:"deepest",description:"Is never reached."};
+
+      return "reached";
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/outer.js" with this text:
+      """
+      export const meta = {name:"outer",description:"Calls the inner workflow."};
+
+      return await workflow("demo:inner");
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    When the user runs the workflow command "/demo:outer"
+    Then the workflow run ends with the status "failed" and the error "workflow() can nest only one level deep"
+    Then the workflow engine shows these notices:
+      | notice              |
+      | started /demo:outer |
+
+  Scenario: The model starts a workflow from the script text it writes, and the script calls a workflow of the plugin
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "hello" described as "Says hello." that returns "Hello from demo."
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply        | tool     | arguments                                                                                                                            |
+      |              | workflow | {"script":"export const meta = {name:\"draft\",description:\"Calls hello.\"}; return \"draft: \" + await workflow(\"demo:hello\");"} |
+      | Run started. |          |                                                                                                                                      |
+    When the user prompts "Draft a workflow." and the model starts a workflow run
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                    |
+      | 1    | user        | Draft a workflow.                                                                                                                                       |
+      | 2    | user        | Draft a workflow.                                                                                                                                       |
+      | 2    | assistant   | tool call workflow {"script":"export const meta = {name:\"draft\",description:\"Calls hello.\"}; return \"draft: \" + await workflow(\"demo:hello\");"} |
+      | 2    | tool result | workflow returned: started the workflow draft                                                                                                           |
+    Then the workflow run ends with the status "completed" and the result "draft: Hello from demo."

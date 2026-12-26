@@ -144,3 +144,78 @@ Feature: Workflow agent steps
     Then the workflow engine shows these notices:
       | notice              |
       | started /demo:judge |
+
+  Scenario: A workflow's agents run under the phase and the label that the script gives them
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/review.js" with this text:
+      """
+      export const meta = {name:"review",description:"Reviews in phases.",phases:[{title:"Read",detail:"Reads the files."},{title:"Judge"},{title:"Report"}]};
+
+      await agent("Read the files.");
+      phase("Judge");
+      await agent("Judge the change.", {label:"judge one"});
+      return await agent("Write the report.", {phase:"Report"});
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool | arguments |
+      | Read.     |      |           |
+      | Judged.   |      |           |
+      | Reported. |      |           |
+    When the user runs the workflow command "/demo:review", whose agent steps the model answers
+    Then the workflow run ends with the status "completed" and the result "Reported."
+    Then the model receives these calls:
+      | call | role | text                                                                      |
+      | 1    | user | Workflow phase: Read\n\nTask label: Read agent 1\n\nRead the files.       |
+      | 2    | user | Workflow phase: Judge\n\nTask label: judge one\n\nJudge the change.       |
+      | 3    | user | Workflow phase: Report\n\nTask label: Report agent 3\n\nWrite the report. |
+
+  Scenario: A workflow's agent that fails gives its script null
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/fragile.js" with this text:
+      """
+      export const meta = {name:"fragile",description:"Goes on after a failed agent."};
+
+      const first = await agent("Check the first part.");
+      const second = await agent("Check the second part.");
+      return "first: " + first + ", second: " + second;
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply    | tool | arguments | error      |
+      |          |      |           | No answer. |
+      | Checked. |      |           |            |
+    When the user runs the workflow command "/demo:fragile", whose agent steps the model answers
+    Then the workflow run ends with the status "completed" and the result "first: null, second: Checked."
+    Then the workflow engine shows these notices:
+      | notice                |
+      | started /demo:fragile |
+
+  Scenario: The record of a workflow run keeps the lines that its script logs
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/notes.js" with this text:
+      """
+      export const meta = {name:"notes",description:"Logs its steps."};
+
+      log("log: the scan began");
+      console.log("console.log: one file read");
+      console.info("console.info: two files read");
+      console.warn("console.warn: one file skipped");
+      console.error("console.error: one file broken");
+      return await agent("Read the record.");
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                                  |
+      |       | bash | {"command":"cat $(find $PI_CODING_AGENT_DIR/workflows -name '*.log') \| cut -d ' ' -f 2-"} |
+      | Read. |      |                                                                                            |
+    When the user runs the workflow command "/demo:notes", whose agent steps the model answers
+    Then the workflow run ends with the status "completed" and the result "Read."
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                             |
+      | user        | Task label: agent 1\n\nRead the record.                                                                                                                                                                          |
+      | assistant   | tool call bash {"command":"cat $(find $PI_CODING_AGENT_DIR/workflows -name '*.log') \| cut -d ' ' -f 2-"}                                                                                                        |
+      | tool result | bash returned: [INFO] log: the scan began\n[INFO] console.log: one file read\n[INFO] console.info: two files read\n[INFO] [warn] console.warn: one file skipped\n[INFO] [error] console.error: one file broken\n |
