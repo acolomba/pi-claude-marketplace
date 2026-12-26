@@ -1033,6 +1033,42 @@ test("D-PG10-14: reads a record with null options as a plugin that declares none
   assert.deepStrictEqual(debugLines, []);
 });
 
+test("D-PO1-03: reads a record's options with the values that the user saved", () => {
+  // arrange
+  const schema = {
+    mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+  } as const;
+
+  // act
+  const options = recordedOptionsOf(
+    { userConfig: schema },
+    { kind: "values", values: new Map([["mode", "slow"]]) },
+  );
+
+  // assert
+  assert.deepStrictEqual(options, {
+    declared: true,
+    values: new Map([["mode", "slow"]]),
+    mcpValues: new Map([["mode", "slow"]]),
+    unsetRequired: [],
+    sensitive: new Set(),
+  });
+});
+
+test("D-PG10-25: gives a record whose stored options do not parse no saved value", (t) => {
+  // arrange
+  captureDebugLog(t);
+
+  // act
+  const options = recordedOptionsOf(
+    { userConfig: "mode=fast" },
+    { kind: "values", values: new Map([["mode", "slow"]]) },
+  );
+
+  // assert
+  assert.deepStrictEqual(options, { ...resolveOptions({}), unreadable: true });
+});
+
 for (const { label, stored, logged } of [
   { label: "a string", stored: "mode=fast", logged: "userConfig is not an object" },
   {

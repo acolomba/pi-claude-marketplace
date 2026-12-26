@@ -25,6 +25,7 @@ import type { IdleTimer } from "../../../extensions/pi-claude-marketplace/bridge
 import type { IdleNotificationOptions } from "../../../extensions/pi-claude-marketplace/bridges/hooks/idle-notification.ts";
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type { SavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -44,6 +45,11 @@ interface TimerRecord {
   readonly callbacks: Array<() => void>;
   readonly delays: number[];
   readonly cancelled: number[];
+}
+
+/** D-PO1-03: a reader of a store in which the user saved no option value. */
+function readNoSavedOptions(): Promise<SavedOptions> {
+  return Promise.resolve({ of: () => ({ kind: "none" }) });
 }
 
 function timerRecord(cancelThrows = false): TimerRecord {
@@ -327,6 +333,7 @@ describe("registerIdleNotification", () => {
       loadState: () => Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
       readHooksJson,
       readMcpServerNames: () => Promise.resolve([]),
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: root,
       executor,
@@ -370,6 +377,7 @@ describe("registerIdleNotification", () => {
       loadState: () => Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
       readHooksJson,
       readMcpServerNames: () => Promise.resolve([]),
+      readSavedOptions: readNoSavedOptions,
     }).registerHooksBridge(pi, {
       cwd: root,
       executor,

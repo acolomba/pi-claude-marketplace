@@ -74,6 +74,7 @@ import {
   createTypedRefusalResolver,
 } from "./orchestrators/typed-expansion.ts";
 import { locationsFor } from "./persistence/locations.ts";
+import { readSavedOptions } from "./persistence/saved-options.ts";
 import { loadState } from "./persistence/state-io.ts";
 import { workflowDirsRelation } from "./persistence/workflow-dirs.ts";
 import { createBuiltinMcpStatusReader } from "./platform/mcp-builtin-status.ts";
@@ -107,8 +108,14 @@ import type {
 import type { ChildHooksOffer, OfferedReports } from "./shared/child-hooks-slot.ts";
 
 // D-PG6-07 / MREC-01: the hooks bridge names a record's MCP servers through
-// the one reader of its stored servers.
-const HOOKS_HYDRATION = { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames };
+// the one reader of its stored servers. D-PO1-03: it takes the option values
+// that the user saved from their one reader.
+const HOOKS_HYDRATION = {
+  loadState,
+  readHooksJson,
+  readMcpServerNames: recordedMcpServerNames,
+  readSavedOptions,
+};
 
 /** D-FCH-01, D-FCH-02: one load's offer of its hooks to the children that run in Pi's process. */
 interface ChildHooksOffering {

@@ -9,6 +9,11 @@
 // names the first bad key or field. A `default` of any of the four upstream
 // value types is accepted whatever the option's `type` says (D-PG10-20).
 //
+// D-PO1-03: the resolver is the one place that turns the declared options and
+// the saved values into what a component reads. A saved value that fits wins
+// over the default, and one that does not fit leaves the option with a reason
+// and no value.
+//
 // D-PG10-19: the resolver keeps the values that hooks and content read apart
 // from the values that MCP fields read, because Claude Code applies a
 // default to MCP config only.
@@ -21,6 +26,13 @@ import { createHash } from "node:crypto";
 
 import Type from "typebox";
 import { Compile } from "typebox/compile";
+
+import {
+  savedOptionText,
+  type OptionRule,
+  type RefusedOption,
+  type SavedPluginOptions,
+} from "./option-values.ts";
 
 import type { Scope } from "../shared/types.ts";
 
@@ -64,23 +76,31 @@ export type UserConfigParse =
   | { readonly kind: "ok"; readonly schema: UserConfigSchema }
   | { readonly kind: "malformed"; readonly detail: string };
 
-/** The options of one plugin, resolved from its declared defaults. */
+/** The options of one plugin, resolved from its saved values and its declared defaults. */
 export interface ResolvedOptions {
   /** False for a plugin that declares no `userConfig`. */
   readonly declared: boolean;
   /**
-   * What hooks and content read: each declared default, as text. Claude Code
-   * gives hooks and content saved values only. Treating a declared
-   * default as a saved value here is this project's rule under D-PG10-19.
+   * What hooks and content read: each saved value that fits, and the
+   * declared default of an option with no saved value, as text. The defaults
+   * come first, then the saved keys in the order of the file, undeclared
+   * keys included (D-PO1-02). Claude Code gives hooks and content saved
+   * values only. Treating a declared default as a saved value here is this
+   * project's rule under D-PG10-19.
    */
   readonly values: ReadonlyMap<string, string>;
   /**
-   * What MCP fields read, as Claude Code builds it: each declared
-   * default, and the empty string for an option that is not required and has
-   * no default (D-PG10-21).
+   * What MCP fields read, as Claude Code builds it: each saved value that
+   * fits, each declared default of an option with no saved value, and the
+   * empty string for an option that is not required and has neither
+   * (D-PG10-21). A saved key that the plugin does not declare is here only
+   * when the plugin declares a `userConfig` (D-PO1-02).
    */
   readonly mcpValues: ReadonlyMap<string, string>;
-  /** Keys with `required: true` and no default, in declaration order (D-PG10-06). */
+  /**
+   * Keys with `required: true`, no default, and no saved value, in
+   * declaration order (D-PG10-06).
+   */
   readonly unsetRequired: readonly string[];
   readonly sensitive: ReadonlySet<string>;
   /**
@@ -89,6 +109,11 @@ export interface ResolvedOptions {
    * every pass that names an option refuses it, and a hook says why.
    */
   readonly unreadable?: true;
+  /**
+   * D-PO1-03: the options that have no value for a reason, set only when there
+   * is one. A refused key is in none of the other members but `sensitive`.
+   */
+  readonly refused?: ReadonlyMap<string, RefusedOption>;
 }
 
 /** The four strings that name one option's process variable (D-PG10-23). */
@@ -265,28 +290,126 @@ export function parseUserConfig(value: unknown): UserConfigParse {
   return { kind: "ok", schema: Object.fromEntries(entries) };
 }
 
-/** Resolves each option of a parsed `userConfig` to its default (D-PG10-06, D-PG10-07). */
-export function resolveOptions(schema: UserConfigSchema | undefined): ResolvedOptions {
-  const values = new Map<string, string>();
-  const mcpValues = new Map<string, string>();
-  const unsetRequired: string[] = [];
-  const sensitive = new Set<string>();
-  for (const [key, option] of Object.entries(schema ?? {})) {
-    if (option.sensitive === true) {
-      sensitive.add(key);
+const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
+
+const NO_VALUES: ReadonlyMap<string, unknown> = new Map();
+
+/** The rule of a saved key that the plugin does not declare: any text, or a list of texts. */
+const UNDECLARED_OPTION: OptionRule = { type: "string", multiple: true };
+
+/** The parts of a result that `resolveOptions` builds. */
+interface OptionDraft {
+  readonly declared: boolean;
+  readonly values: Map<string, string>;
+  readonly mcpValues: Map<string, string>;
+  readonly unsetRequired: string[];
+  readonly refused: Map<string, RefusedOption>;
+}
+
+/** Gives an option with no saved value its default (D-PG10-06, D-PG10-07). */
+function takeDefault(draft: OptionDraft, key: string, option: UserConfigOption): void {
+  if (option.default !== undefined) {
+    draft.values.set(key, String(option.default));
+    draft.mcpValues.set(key, String(option.default));
+  } else if (option.required === true) {
+    draft.unsetRequired.push(key);
+  } else {
+    draft.mcpValues.set(key, "");
+  }
+}
+
+/** Gives a declared option its saved value, or the reason why the value does not fit. */
+function takeSaved(
+  draft: OptionDraft,
+  key: string,
+  option: UserConfigOption,
+  value: unknown,
+): void {
+  const saved = savedOptionText(key, option, value);
+  if (saved.ok) {
+    draft.values.set(key, saved.text);
+    draft.mcpValues.set(key, saved.text);
+  } else {
+    draft.refused.set(key, { cause: "value", reason: saved.reason });
+  }
+}
+
+/**
+ * Takes a saved key that the plugin does not declare, as Claude Code does:
+ * hooks read it always, and MCP fields only when the plugin declares a
+ * `userConfig` (D-PO1-02). A name that no option can have and a value with no
+ * usable text are left out.
+ */
+function takeUndeclared(draft: OptionDraft, key: string, value: unknown): void {
+  const saved = savedOptionText(key, UNDECLARED_OPTION, value);
+  if (!OPTION_KEY.test(key) || !saved.ok) {
+    return;
+  }
+
+  draft.values.set(key, saved.text);
+  if (draft.declared) {
+    draft.mcpValues.set(key, saved.text);
+  }
+}
+
+function resolveInto(
+  draft: OptionDraft,
+  options: ReadonlyMap<string, UserConfigOption>,
+  saved: SavedPluginOptions,
+): void {
+  if (saved.kind === "unreadable") {
+    // Nobody knows whether the user saved a value, so a default is no answer.
+    for (const key of options.keys()) {
+      draft.refused.set(key, { cause: "store", reason: saved.reason });
     }
 
-    if (option.default !== undefined) {
-      values.set(key, String(option.default));
-      mcpValues.set(key, String(option.default));
-    } else if (option.required === true) {
-      unsetRequired.push(key);
-    } else {
-      mcpValues.set(key, "");
+    return;
+  }
+
+  const savedValues = saved.kind === "values" ? saved.values : NO_VALUES;
+  for (const [key, option] of options) {
+    if (!savedValues.has(key)) {
+      takeDefault(draft, key, option);
     }
   }
 
-  return { declared: schema !== undefined, values, mcpValues, unsetRequired, sensitive };
+  for (const [key, value] of savedValues) {
+    const option = options.get(key);
+    if (option === undefined) {
+      takeUndeclared(draft, key, value);
+    } else {
+      takeSaved(draft, key, option, value);
+    }
+  }
+}
+
+/**
+ * Resolves each option of a parsed `userConfig` to its saved value, else its
+ * default (D-PO1-03, D-PG10-06, D-PG10-07). With a store that cannot be read,
+ * every declared option is refused, also one with only a default.
+ */
+export function resolveOptions(
+  schema: UserConfigSchema | undefined,
+  saved: SavedPluginOptions = NOTHING_SAVED,
+): ResolvedOptions {
+  const options = new Map(Object.entries(schema ?? {}));
+  const draft: OptionDraft = {
+    declared: schema !== undefined,
+    values: new Map(),
+    mcpValues: new Map(),
+    unsetRequired: [],
+    refused: new Map(),
+  };
+  resolveInto(draft, options, saved);
+  const sensitive = new Set(
+    Array.from(options).flatMap(([key, option]) => (option.sensitive === true ? [key] : [])),
+  );
+  const { refused, ...resolved } = draft;
+  return {
+    ...resolved,
+    sensitive,
+    ...(refused.size === 0 ? {} : { refused }),
+  };
 }
 
 /**

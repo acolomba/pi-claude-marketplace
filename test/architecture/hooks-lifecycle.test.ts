@@ -39,6 +39,7 @@ import { HOOKS_LIFECYCLE_TARGETS, PLUGIN_ORCHESTRATORS_REL } from "./gate-target
 import { REPO_ROOT } from "./source-scan.ts";
 
 import type { HooksHydrationDeps } from "../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
+import type { SavedOptions } from "../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import type { ExtensionState } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { ExtensionAPI } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
@@ -367,6 +368,7 @@ test("same-runtime reload makes every retained registration inert before argumen
     },
     readHooksJson,
     readMcpServerNames: () => Promise.resolve([]),
+    readSavedOptions: readNoSavedOptions,
   };
   const registrations: Array<{ readonly event: string; readonly handler: unknown }> = [];
   const messages: unknown[] = [];
@@ -490,6 +492,7 @@ test("D-RG9-01: same-runtime reload makes every retained idle clock site inert b
     loadState: () => Promise.resolve({ schemaVersion: STATE_SCHEMA_VERSION, marketplaces: {} }),
     readHooksJson,
     readMcpServerNames: () => Promise.resolve([]),
+    readSavedOptions: readNoSavedOptions,
   });
   await hydration.registerHooksBridge(pi, { cwd: root, idleNotification });
   await hydration.registerHooksBridge(pi, { cwd: root, idleNotification });
@@ -520,6 +523,11 @@ test("D-RG9-01: same-runtime reload makes every retained idle clock site inert b
   ]);
   assert.deepStrictEqual(timerDelays, []);
 });
+
+/** D-PO1-03: a reader of a store in which the user saved no option value. */
+function readNoSavedOptions(): Promise<SavedOptions> {
+  return Promise.resolve({ of: () => ({ kind: "none" }) });
+}
 
 function fail(key: string | symbol): never {
   throw new Error(`stale callback read argument property ${String(key)}`);

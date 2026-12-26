@@ -221,8 +221,11 @@ function appendList(previous: string[] | undefined, added: string[] | undefined)
   return added === undefined ? previous : (previous ?? []).concat(added);
 }
 
-// readFile reports ENOENT for a broken symlink. lstat checks the link itself.
-async function missingPolicyFile(path: string): Promise<boolean> {
+/**
+ * Says whether nothing stands at `path`. `readFile` reports ENOENT for a broken
+ * symlink too, so `lstat` checks the link itself.
+ */
+export async function missingPolicyFile(path: string): Promise<boolean> {
   try {
     await lstat(path);
     return false;
