@@ -509,12 +509,12 @@ if (args.prune && args.confirmedPrune) {
 | A3 | The new texts of question 8 | wording |
 | A4 | Module names and eight plans | other sizes |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Where does `Reinstall plugins` open?** TUI-S118 says `All`, D-12 wants that a second Enter deletes nothing. Recommendation: on `Keep data`. Alternative: a question with Cancel.
-2. **Is a held plugin an error?** The command gives a warning. Recommendation: yes, because the move did not happen (TUI-S48).
-3. **Is a bulk update with only plugins that need Partial a success?** Recommendation: ✓ with their names, as the pin does.
-4. **Should a bulk update go on after a sync failure?** The command stops by design (`OP/update-flow.ts:562-569`). Recommendation: leave it. Retry covers the rest.
+1. **Where does `Reinstall plugins` open?** TUI-S118 says `All`, D-12 wants that a second Enter deletes nothing. Recommendation: on `Keep data`. Alternative: a question with Cancel. RESOLVED as recommended: D-13 of CONTEXT.
+2. **Is a held plugin an error?** The command gives a warning. Recommendation: yes, because the move did not happen (TUI-S48). RESOLVED as recommended: "Marks" in CONTEXT.
+3. **Is a bulk update with only plugins that need Partial a success?** Recommendation: ✓ with their names, as the pin does. RESOLVED as recommended: "Marks" in CONTEXT.
+4. **Should a bulk update go on after a sync failure?** The command stops by design (`OP/update-flow.ts:562-569`). Recommendation: leave it. Retry covers the rest. RESOLVED as recommended: "Aborted bulk update" in CONTEXT.
 
 ## Decisions to revisit
 

@@ -325,6 +325,7 @@ Plans:
   3. Marketplace Update refreshes one named catalog or the chosen scopes and reports changes and failures separately from plugin updates and source fetches.
   4. Named and bulk Autoupdate show current values and counts. Changing scope or configuration changes the available actions and limits writes to the intended declarations.
   5. Remove previews affected plugins, retained declarations and dependencies with Cancel focused. Confirmation preserves other scopes and clears obsolete rows and retries.
+  6. The comparison route Q1-box runs to its full length. It ends early in Phase 5, because the prototype’s marketplace page has rows of this phase there.
 
 **Plans**: TBD
 **UI hint**: yes

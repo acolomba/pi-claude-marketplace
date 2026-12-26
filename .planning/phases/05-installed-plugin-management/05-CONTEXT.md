@@ -43,7 +43,7 @@ The IDs D-01 to D-24 are local to this file. Do not cite them in source, tests o
 
 ### Uninstall
 - **D-15:** The form has `Keep data` (off) and `Prune unused dependencies` (on, TUI-S06), and the question starts on Cancel. Neither row shows while the other configuration still declares the plugin, because then nothing is uninstalled or deleted.
-- **D-16:** The question names from the present records: what will be uninstalled, which unused dependencies Prune takes with it, which installed plugins need this one and are disabled on the next load, what is retained, and whether data is deleted. The lists come before the general sentences (TUI-S73).
+- **D-16:** The question names from the present records: what will be uninstalled, which unused dependencies Prune takes with it, which installed plugins need this one and what becomes of them, what is retained, and whether data is deleted. The lists come before the general sentences (TUI-S73).
 - **D-17:** Confirming removes nothing that the question did not name. If more would go than the question said, the command refuses before any change, and the browser shows a fresh question. If less would go, it proceeds.
 - **D-18:** Retry of a removal always asks again, with a fresh preview and Cancel selected (TUI-S107).
 
@@ -81,6 +81,8 @@ The IDs D-01 to D-24 are local to this file. Do not cite them in source, tests o
 - [Marks] A plugin that a dependent holds back is an error for a targeted update, because the move did not happen (TUI-S48). A bulk update that finds only plugins needing Partial is a success that names them, as in the prototype. It has the error mark when a plugin failed, was held or was not started.
 - [Bulk Retry] Retry runs one typed command for each plugin that failed or was not started. No command takes a list.
 - [Row names] A failure row can have the name of the marketplace, `(update)`, `(reinstall)` or `(prune)`. It counts as the failure of the target.
+
+- [After the removal] Q: "What happens to a plugin that needs the removed one?" → Selected: "It still loads. The next `/claude:plugin apply` installs the missing plugin again, and disables the other one only when that fails." — Measured with the typed commands while planning. The prototype says "disabled on the next load", which is not true in Pi, so the question says what happens. This is a reviewed difference.
 
 ### Claude's Discretion
 Module layout, the exact words where the prototype has none, and how the browser learns versions, dependents and prune candidates without the network. List what a maintainer may want to revisit in each SUMMARY under "Decisions to revisit".
