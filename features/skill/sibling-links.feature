@@ -149,3 +149,23 @@ Feature: Skill sibling links
       | root-b/                    |                                                                                                                                                                                                                                       |
       | root-b/ref.md              | The reference of skill b.                                                                                                                                                                                                             |
       | root-b/SKILL.md            | ---\nname: root-b\ndescription: Skill b.\npi-claude-marketplace: {"names":["root:b","b"],"pluginRoot":"{home}/marketplaces/fixtures","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/root"}\n---\n\nSkill b body. |
+
+  Scenario: A link to a skill folder outside the marketplace adds no skill
+    Given the marketplace "extras" is published as a url source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | beta | 1.0.0   |
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+    Given the marketplace "tools" has a link at "plugins/alpha/skills/linked" to "../../../../extras/plugins/beta/skills/beta-skill"
+    Given the marketplace "extras" is added to the project scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install beta@extras --scope project", which did not fail
+    Given the user has run "/claude:plugin install alpha@tools --scope project", which did not fail
+    When the user reloads pi
+    Then the session offers these skills:
+      | command            | description             |
+      | /skill:alpha-skill | A skill of alpha 1.0.0. |
+      | /skill:beta-skill  | A skill of beta 1.0.0.  |

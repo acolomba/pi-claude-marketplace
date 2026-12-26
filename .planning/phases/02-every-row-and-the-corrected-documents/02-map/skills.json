@@ -1,0 +1,352 @@
+{
+  "area": "skills",
+  "files": [
+    "parity/skills.json"
+  ],
+  "rows": {
+    "skill.behavior.agent-model-and-isolation-rules": {
+      "research": [
+        "IN-12"
+      ],
+      "settled": "The page describes both forms for permission rules of the settings. No page and no recorded run says that disallowed-tools reads them, so the note says that this is not checked."
+    },
+    "skill.behavior.agent-rules-in-disallowed-tools": {
+      "research": [
+        "IN-11"
+      ],
+      "settled": "New scenario for the two Task forms. The refusal repeats the rule as the skill writes it, so a Task rule reads 'Task(demo:runner)' there. The research recorded Claude Code's text for an Agent rule only."
+    },
+    "skill.behavior.argument-by-name": {
+      "research": [
+        "BD-03"
+      ]
+    },
+    "skill.behavior.argument-by-position": {
+      "research": [
+        "BD-02"
+      ]
+    },
+    "skill.behavior.arguments-at-the-end-of-the-text": {
+      "research": [
+        "BD-04"
+      ]
+    },
+    "skill.behavior.background-fork": {
+      "research": [
+        "FK-02"
+      ],
+      "settled": "The end of the fork has other words than Claude Code, which is the row end-text-of-a-background-fork."
+    },
+    "skill.behavior.command-and-skill-with-one-name": {
+      "research": [
+        "DN-13"
+      ],
+      "settled": "The page gives the order of a project, where the skill wins. The order of a plugin comes from the project's own runs (D-CF2-03)."
+    },
+    "skill.behavior.end-text-of-a-background-fork": {
+      "research": [
+        "FK-14"
+      ]
+    },
+    "skill.behavior.escape-stops-a-fork": {
+      "research": [
+        "FK-06"
+      ]
+    },
+    "skill.behavior.escaped-dollar-sign": {
+      "research": [
+        "BD-05"
+      ],
+      "settled": "The scenario that the research names shows no backslash, so the row has a new one.",
+      "thin": "Shown for $1, $name, and $ARGUMENTS. A doubled backslash is not shown."
+    },
+    "skill.behavior.file-reference": {
+      "research": [
+        "BD-16"
+      ]
+    },
+    "skill.behavior.file-reference-from-arguments": {
+      "research": [
+        "BD-19"
+      ]
+    },
+    "skill.behavior.folder-reference": {
+      "research": [
+        "BD-17"
+      ]
+    },
+    "skill.behavior.fork-gives-the-agent-its-memory": {
+      "research": [
+        "FK-11"
+      ]
+    },
+    "skill.behavior.fork-in-a-fork": {
+      "research": [
+        "FK-13"
+      ]
+    },
+    "skill.behavior.fork-keeps-the-tool-limits": {
+      "research": [
+        "FK-08"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A fork with any limit also refuses every subagent and workflow start (D-RG6-04), which Claude Code does not do. No requirement names this."
+    },
+    "skill.behavior.fork-loads-the-global-context-file": {
+      "research": [
+        "FK-09"
+      ]
+    },
+    "skill.behavior.fork-model-and-effort": {
+      "research": [
+        "FK-07"
+      ]
+    },
+    "skill.behavior.fork-offers-the-mcp-tools": {
+      "research": [
+        "FK-12"
+      ]
+    },
+    "skill.behavior.fork-that-reaches-the-turn-limit": {
+      "research": [
+        "FK-15"
+      ]
+    },
+    "skill.behavior.fork-that-still-runs": {
+      "research": [
+        "FK-03"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The research names the lost list at /reload in its evidence and not as a limit. run-fork.ts holds the list in memory.",
+      "thin": "The scenario runs with a stand-in for the launch of pi-subagents."
+    },
+    "skill.behavior.fork-to-explore-or-plan": {
+      "research": [
+        "FK-10"
+      ]
+    },
+    "skill.behavior.fork-without-a-terminal": {
+      "research": [
+        "FK-04"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "D-RG6-02 names two differences: print mode shows no result of a typed fork, and RPC mode starts forks in the background. The decision waits for a review, so the gate refuses it as the reason.",
+      "thin": "Shown for JSON mode. No scenario runs a fork in print mode."
+    },
+    "skill.behavior.hook-events-that-never-run": {
+      "research": [
+        "FM-05"
+      ],
+      "settled": "New scenario for three of the four events, with the plugin's own hooks and another hook of the same skill as the control. SessionStart is shown for a compaction."
+    },
+    "skill.behavior.hooks-end-with-the-session": {
+      "research": [
+        "FM-03"
+      ],
+      "thin": "A new, a continued, and a forked session are shown. The end of Pi itself is not, because nothing can run after it."
+    },
+    "skill.behavior.hooks-on-the-events-that-we-add": {
+      "research": [
+        "FM-06"
+      ],
+      "settled": "PHEV-13 names FM-06."
+    },
+    "skill.behavior.hooks-size-limit": {
+      "research": [
+        "FM-04"
+      ],
+      "thin": "Shown for the characters of the matchers. No scenario registers more than 1,024 hooks; a unit test does."
+    },
+    "skill.behavior.hooks-start-with-the-skill": {
+      "research": [
+        "FM-02"
+      ],
+      "settled": "PHRN-09 names FM-02, so it covers the limit. The limit is not called a gap of Pi, because Pi gives an event for the read itself."
+    },
+    "skill.behavior.image-and-pdf-reference": {
+      "research": [
+        "BD-18"
+      ]
+    },
+    "skill.behavior.line-from-another-extension": {
+      "research": [
+        "IN-16"
+      ],
+      "settled": "The gate refuses D-CF2-05, because an agent made it. PLDG-09 holds the proposal."
+    },
+    "skill.behavior.link-out-of-the-marketplace": {
+      "research": [
+        "DN-07"
+      ],
+      "settled": "Every link is skipped today, so the row holds. Checked once with a changed copy of the discovery that follows links: the scenario failed, so its link reaches a real skill folder.",
+      "thin": "Shown for a link to a skill folder. A link to a single SKILL.md is not shown."
+    },
+    "skill.behavior.linked-skill": {
+      "research": [
+        "DN-04"
+      ],
+      "settled": "PSKL-06 covers it and amends SK-5 and D-14."
+    },
+    "skill.behavior.listing-budget": {
+      "research": [
+        "DN-17"
+      ]
+    },
+    "skill.behavior.long-shell-output-goes-to-a-file": {
+      "research": [
+        "BD-12"
+      ]
+    },
+    "skill.behavior.model-sees-the-skills": {
+      "research": [
+        "DN-15"
+      ],
+      "settled": "The scenario compares the whole skill list of the system prompt. The research cites Pi's own code only."
+    },
+    "skill.behavior.name-later-in-a-message": {
+      "research": [
+        "IN-04"
+      ]
+    },
+    "skill.behavior.names-that-start-a-skill": {
+      "research": [
+        "DN-11"
+      ]
+    },
+    "skill.behavior.preloaded-skill-starts-no-hooks": {
+      "research": [
+        "FM-08"
+      ]
+    },
+    "skill.behavior.root-claude-md-is-not-loaded": {
+      "research": [
+        "DN-19"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "No code loads the file, but no step compares the whole system prompt, so nothing proves it."
+    },
+    "skill.behavior.rules-in-user-settings": {
+      "research": [
+        "IN-13"
+      ]
+    },
+    "skill.behavior.scheduled-task-starts-a-skill": {
+      "research": [
+        "IN-15"
+      ]
+    },
+    "skill.behavior.search-with-no-match": {
+      "research": [
+        "BD-13"
+      ]
+    },
+    "skill.behavior.second-start-with-the-same-content": {
+      "research": [
+        "IN-08"
+      ]
+    },
+    "skill.behavior.several-skills-in-one-message": {
+      "research": [
+        "IN-03"
+      ]
+    },
+    "skill.behavior.shell-block-in-the-text": {
+      "research": [
+        "BD-10"
+      ]
+    },
+    "skill.behavior.shell-command-in-a-start-by-the-model": {
+      "research": [
+        "BD-14"
+      ]
+    },
+    "skill.behavior.shell-command-in-the-text": {
+      "research": [
+        "BD-09"
+      ]
+    },
+    "skill.behavior.shell-output-with-stderr": {
+      "research": [
+        "BD-11"
+      ]
+    },
+    "skill.behavior.skill-at-the-plugin-root": {
+      "research": [
+        "DN-03"
+      ]
+    },
+    "skill.behavior.skill-doctor": {
+      "research": [
+        "IN-14"
+      ]
+    },
+    "skill.behavior.skill-rules-in-disallowed-tools": {
+      "research": [
+        "IN-10"
+      ],
+      "settled": "New scenario for the two forms with a name of the plugin and for the form with a star."
+    },
+    "skill.behavior.skill-two-folders-down": {
+      "research": [
+        "DN-02"
+      ]
+    },
+    "skill.behavior.skills-after-a-compaction": {
+      "research": [
+        "IN-09"
+      ]
+    },
+    "skill.behavior.skills-folder": {
+      "research": [
+        "DN-01"
+      ]
+    },
+    "skill.behavior.start-by-the-model": {
+      "research": [
+        "IN-05"
+      ]
+    },
+    "skill.behavior.start-of-a-fork-by-the-model": {
+      "research": [
+        "IN-07"
+      ]
+    },
+    "skill.behavior.start-over-rpc": {
+      "research": [
+        "IN-02"
+      ]
+    },
+    "skill.behavior.stop-prompt-hook-ends-after-a-success": {
+      "research": [
+        "FM-07"
+      ]
+    },
+    "skill.behavior.two-items-with-one-bare-name": {
+      "research": [
+        "DN-14"
+      ],
+      "thin": "Shown for two items of one plugin. Two plugins with the same bare name are not shown."
+    },
+    "skill.behavior.typed-start": {
+      "research": [
+        "IN-01"
+      ],
+      "thin": "Shown with Pi's name of a skill, /skill:demo-greet, and with Claude Code's name of a command. The row names-that-start-a-skill shows Claude Code's names of a skill."
+    },
+    "skill.behavior.ultrathink": {
+      "research": [
+        "BD-20"
+      ]
+    },
+    "skill.behavior.waiting-fork": {
+      "research": [
+        "FK-01"
+      ]
+    }
+  },
+  "noRow": {}
+}
