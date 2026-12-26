@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 
 import {
@@ -8,6 +9,7 @@ import {
   listedToolNames,
   preloadedSkillNames,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/convert.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { parseFrontmatter } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
 import type { ConvertAgentInput } from "../../../extensions/pi-claude-marketplace/bridges/agents/convert.ts";
@@ -4243,6 +4245,7 @@ describe("D-PG10-13 plugin options in the body", () => {
     const agent = convertAgent({
       ...input,
       options: {
+        ...resolveOptions({}),
         values: new Map([
           ["mode", "fast"],
           ["token", "abc123"],
@@ -4266,6 +4269,52 @@ describe("D-PG10-13 plugin options in the body", () => {
 
     // assert
     assert.strictEqual(agent.fileContent.slice(agent.frontmatter.length), `\n${OPTION_BODY}`);
+    assert.strictEqual(Object.hasOwn(agent, "optionBody"), false);
+  });
+
+  /** The agent whose text names `mode` and a skill, converted with `mode` saved. */
+  function agentWithMode(mode: string): ConvertedAgent {
+    const input = mcpAgentInput(
+      { description: "d ${user_config.mode}", skills: "rules" },
+      undefined,
+      undefined,
+      "Use acme:rules, ${CLAUDE_PLUGIN_ROOT}, ${user_config.mode}",
+    );
+    return convertAgent({
+      ...input,
+      knownSkills: ["acme-rules"],
+      skillPreloads: new Map([
+        ["acme-rules", { kind: "inline", text: "Rule ${user_config.mode}." }],
+      ]),
+      options: { ...resolveOptions({}), values: new Map([["mode", mode]]) },
+    });
+  }
+
+  test("D-PO2-02 / D-PO2-05: writes a value last, so no step reads it, and stores the text without it", () => {
+    // act
+    const agent = agentWithMode("acme:rules ${CLAUDE_PLUGIN_ROOT}");
+
+    // assert
+    const body =
+      "\nUse /skill:acme-rules, /root, acme:rules ${CLAUDE_PLUGIN_ROOT}\n\nRule acme:rules ${CLAUDE_PLUGIN_ROOT}.\n";
+    assert.strictEqual(agent.fileContent, agent.frontmatter + body);
+    assert.deepStrictEqual(agent.optionBody, {
+      template:
+        "\nUse /skill:acme-rules, /root, ${user_config.mode}\n\nRule ${user_config.mode}.\n",
+      writtenHash: createHash("sha256").update(body, "utf8").digest("hex"),
+    });
+  });
+
+  test("D-PO2-06: gives the same frontmatter whatever the value is", () => {
+    // act
+    const blocks = [agentWithMode("one").frontmatter, agentWithMode("two\n---\n").frontmatter];
+
+    // assert
+    assert.strictEqual(blocks[0], blocks[1]);
+    assert.strictEqual(
+      parseFrontmatter<{ description: string }>(blocks[0] ?? "").frontmatter.description,
+      "d ${user_config.mode}",
+    );
   });
 });
 

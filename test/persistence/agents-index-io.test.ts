@@ -256,6 +256,25 @@ describe("loadAgentsIndex", () => {
     assert.strictEqual(Object.isFrozen(index.corruptions), true);
   });
 
+  test("D-PO2-05: a save and a load keep the option body of a row", async (t) => {
+    // arrange
+    const directory = await mkdtemp(path.join(os.tmpdir(), "agents-index-option-body-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const locations = locationsFor("project", directory);
+    const stored: AgentsIndexRow = {
+      ...row,
+      ...sameGrantForms(PLAIN_BLOCK),
+      optionBody: { template: "\nMode ${user_config.mode}.\n", writtenHash: "0f0f" },
+    };
+    await saveAgentsIndex(locations, { schemaVersion: 1, agents: [stored] });
+
+    // act
+    const index = await loadAgentsIndex(locations);
+
+    // assert
+    assert.deepStrictEqual(index, { schemaVersion: 1, agents: [stored], corruptions: [] });
+  });
+
   test("retains malformed JSON as the parse failure cause", async (t) => {
     // arrange
     const directory = await mkdtemp(path.join(os.tmpdir(), "agents-index-json-error-"));

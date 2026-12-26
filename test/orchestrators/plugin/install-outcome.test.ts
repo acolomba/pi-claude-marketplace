@@ -3222,12 +3222,17 @@ function bodyOf(staged: string): string | undefined {
 async function stagedOptionBodies(
   t: TestContext,
   pluginJson: Record<string, unknown>,
+  saved: Record<string, unknown> = {},
 ): Promise<{
   readonly skill: string | undefined;
   readonly command: string | undefined;
   readonly agent: string | undefined;
 }> {
   const environment = await createHermeticEnvironment(t, "install-outcome-skill-options-");
+  await writeFile(
+    locationsFor("user", environment.cwd).baseConfigJsonPath,
+    JSON.stringify({ pluginConfigs: { "empty@marketplace": { options: saved } } }),
+  );
   const seeded = await seedPlugin(environment.cwd, { pluginJson });
   const skillDir = path.join(seeded.pluginRoot, "skills", "opts");
   await mkdir(skillDir, { recursive: true });
@@ -3315,6 +3320,18 @@ test("D-PG10-21: the agents phase keeps the option references of a plugin with n
 
   // assert
   assert.strictEqual(agent, "\nMode ${user_config.mode} retries ${user_config.retries}.\n");
+});
+
+test("D-PO2-01: the agents phase writes a saved value, and keeps the reference of one that does not fit", async (t) => {
+  // act
+  const { agent } = await stagedOptionBodies(
+    t,
+    { userConfig: DECLARED_OPTIONS },
+    { mode: "slow", retries: "many" },
+  );
+
+  // assert
+  assert.strictEqual(agent, "\nMode slow retries ${user_config.retries}.\n");
 });
 
 /** Installs a plugin with a server that names `token` and a plain server, and returns the mcp summary. */

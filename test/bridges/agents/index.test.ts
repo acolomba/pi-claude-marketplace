@@ -4,8 +4,8 @@ import { describe, test } from "node:test";
 import { listedToolNames as definingListedToolNames } from "../../../extensions/pi-claude-marketplace/bridges/agents/convert.ts";
 import { discoverPluginAgents as definingDiscoverPluginAgents } from "../../../extensions/pi-claude-marketplace/bridges/agents/discover.ts";
 import {
-  needsAgentGrantRewrite as definingNeedsAgentGrantRewrite,
-  rewriteAgentGrantForms as definingRewriteAgentGrantForms,
+  needsAgentRewrite as definingNeedsAgentRewrite,
+  rewriteAgents as definingRewriteAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import {
   abortPreparedAgents,
@@ -14,9 +14,9 @@ import {
   commitPreparedAgents,
   discoverPluginAgents,
   listedToolNames,
-  needsAgentGrantRewrite,
+  needsAgentRewrite,
   prepareStagePluginAgents,
-  rewriteAgentGrantForms,
+  rewriteAgents,
   unstagePluginAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
 import {
@@ -28,14 +28,19 @@ import {
 import { assertAgentTargetsFree as definingAssertAgentTargetsFree } from "../../../extensions/pi-claude-marketplace/bridges/agents/target-check.ts";
 import { unstagePluginAgents as definingUnstagePluginAgents } from "../../../extensions/pi-claude-marketplace/bridges/agents/unstage.ts";
 
+import type { AgentOptionsLookup as DefiningAgentOptionsLookup } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import type * as AgentsBarrel from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
-import type { PreparedAgentsStaging as BarrelPreparedAgentsStaging } from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
+import type {
+  AgentOptionsLookup as BarrelAgentOptionsLookup,
+  PreparedAgentsStaging as BarrelPreparedAgentsStaging,
+} from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
 import type { PreparedAgentsStaging as DefiningPreparedAgentsStaging } from "../../../extensions/pi-claude-marketplace/bridges/agents/types.ts";
 
 type Same<Left, Right> = [Left] extends [Right] ? ([Right] extends [Left] ? true : false) : false;
 type PreparedAgentsNoop = Extract<BarrelPreparedAgentsStaging, { kind: "noop" }>;
 type PreparedAgentsStaged = Extract<BarrelPreparedAgentsStaging, { kind: "staged" }>;
 
+void (true satisfies Same<BarrelAgentOptionsLookup, DefiningAgentOptionsLookup>);
 void (true satisfies Same<BarrelPreparedAgentsStaging, DefiningPreparedAgentsStaging>);
 void (true satisfies Same<PreparedAgentsNoop["kind"], "noop">);
 void (true satisfies Same<PreparedAgentsStaged["kind"], "staged">);
@@ -120,16 +125,16 @@ describe("discoverPluginAgents", () => {
   });
 });
 
-describe("needsAgentGrantRewrite", () => {
+describe("needsAgentRewrite", () => {
   test("re-exports the defining binding", () => {
     // arrange
-    const expectedNeedsAgentGrantRewrite = definingNeedsAgentGrantRewrite;
+    const expectedNeedsAgentRewrite = definingNeedsAgentRewrite;
 
     // act
-    const agentsNeedsAgentGrantRewrite = needsAgentGrantRewrite;
+    const agentsNeedsAgentRewrite = needsAgentRewrite;
 
     // assert
-    assert.strictEqual(agentsNeedsAgentGrantRewrite, expectedNeedsAgentGrantRewrite);
+    assert.strictEqual(agentsNeedsAgentRewrite, expectedNeedsAgentRewrite);
   });
 });
 
@@ -146,16 +151,16 @@ describe("prepareStagePluginAgents", () => {
   });
 });
 
-describe("rewriteAgentGrantForms", () => {
+describe("rewriteAgents", () => {
   test("re-exports the defining binding", () => {
     // arrange
-    const expectedRewriteAgentGrantForms = definingRewriteAgentGrantForms;
+    const expectedRewriteAgents = definingRewriteAgents;
 
     // act
-    const agentsRewriteAgentGrantForms = rewriteAgentGrantForms;
+    const agentsRewriteAgents = rewriteAgents;
 
     // assert
-    assert.strictEqual(agentsRewriteAgentGrantForms, expectedRewriteAgentGrantForms);
+    assert.strictEqual(agentsRewriteAgents, expectedRewriteAgents);
   });
 });
 

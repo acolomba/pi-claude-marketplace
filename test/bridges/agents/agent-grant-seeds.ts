@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 
@@ -26,6 +27,25 @@ const BUILTIN_ASYNC =
   "the agent runs in the background (`async: true`), where Claude Code runs it in the " +
   "foreground; a launch before Pi's built-in MCP has listed the server's tools still fails";
 export const BODY = "\nYou help with the demo.\n---\nA body line after a rule.\n";
+
+/** The text of an agent that names the option `note`, as its row stores it (D-PO2-05). */
+export const OPTION_TEMPLATE = "\nFollow ${user_config.note}.\n---\nA body line after a rule.\n";
+
+/** The same text as the file holds it, with `note` in place of the reference. */
+export function optionText(note: string): string {
+  return `\nFollow ${note}.\n---\nA body line after a rule.\n`;
+}
+
+/** `row` of an agent whose text was last written with `note`. */
+export function withOptionBody(row: AgentsIndexEntry, note: string): AgentsIndexEntry {
+  return {
+    ...row,
+    optionBody: {
+      template: OPTION_TEMPLATE,
+      writtenHash: createHash("sha256").update(optionText(note), "utf8").digest("hex"),
+    },
+  };
+}
 
 /**
  * A hand-written generated agent block with one grant line (`tools: ...` or

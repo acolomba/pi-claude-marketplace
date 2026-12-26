@@ -99,7 +99,7 @@ import {
 } from "../../domain/mcp-implementation.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
-import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
+import { declaredOptions, resolveOptions, type ResolvedOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import {
@@ -170,7 +170,6 @@ import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { DegradeKind } from "../../shared/notify-reasons.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { ClaudeContentOptions } from "../../shared/vars.ts";
 import type {
   PluginUpdateFailedOutcome,
   PluginUpdateOutcome,
@@ -423,10 +422,13 @@ async function prepareUpdateHandles(
   const { plugin, marketplace, cwd, locations } = args;
   const { installable, record } = preflight;
   const pluginDataDir = await locations.pluginDataDir(marketplace, plugin);
-  // D-PO1-03: skills, commands, and agents get the declared defaults; only the
-  // MCP stage gets the values that the user saved (D-PO1-05).
-  const options = declaredOptions(resolveOptions(installable.declaredUserConfig));
+  // Skills and commands get the declared defaults; the agents and the MCP stage
+  // get the values that the user has saved at this moment (D-PO2-01, D-PO1-05).
+  const defaults = declaredOptions(resolveOptions(installable.declaredUserConfig));
   const saved = await readSavedOptions(locationsFor("user", cwd));
+  const options = declaredOptions(
+    resolveOptions(installable.declaredUserConfig, saved.of(`${plugin}@${marketplace}`)),
+  );
   const handles: Partial<PrepHandles> = {};
 
   try {
@@ -442,7 +444,7 @@ async function prepareUpdateHandles(
       // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
       cwd,
       // D-PG10-13: the new version's options are written into skill content.
-      options,
+      options: defaults,
     });
     handles.commands = await prepareStageCommands(ops, {
       locations,
@@ -457,7 +459,7 @@ async function prepareUpdateHandles(
       // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
       cwd,
       // D-PG10-13: the new version's options are written into command content.
-      options,
+      options: defaults,
     });
     handles.agents = await prepareUpdateAgents(ops, args, preflight, {
       pluginDataDir,
@@ -479,9 +481,7 @@ async function prepareUpdateHandles(
       env: args.env,
       // D-PG10-21: a server that names an option with no usable value in the new
       // version is held back.
-      options: declaredOptions(
-        resolveOptions(installable.declaredUserConfig, saved.of(`${plugin}@${marketplace}`)),
-      ),
+      options,
     });
     handles.workflows = await prepareStageWorkflows({
       locations,
@@ -509,8 +509,8 @@ interface UpdateAgentsInputs {
   readonly agentsDirs: readonly string[];
   readonly referenceNames: InstalledReferenceNames;
   readonly skills: PreparedSkillsStaging;
-  /** D-PG10-13: the new version's options, written into agent content. */
-  readonly options: ClaudeContentOptions | undefined;
+  /** D-PO2-05: the new version's options with the saved values, for the agents' text. */
+  readonly options: ResolvedOptions | undefined;
 }
 
 /**

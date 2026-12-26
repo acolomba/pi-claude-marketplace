@@ -124,7 +124,7 @@ import {
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
 import { parsePluginSource, type ParsedSource, type PathSource } from "../../domain/source.ts";
-import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
+import { declaredOptions, resolveOptions, type ResolvedOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
@@ -485,6 +485,12 @@ interface InstallLedgerContext {
   /** GV-01: the release tag's semver, when a dependency's range selected one. */
   readonly resolvedVersion?: string;
   readonly pluginDataDir: string;
+  /**
+   * D-PO2-01: the declared options with the values that the user has saved at
+   * this moment, for the agents and the MCP servers; `undefined` for a plugin
+   * that declares no `userConfig` (D-PG10-21).
+   */
+  readonly options: ResolvedOptions | undefined;
   // Prep handles populated by each phase.do before that phase's commit.
   // Each phase.undo reads the matching handle to call the bridge unstage*
   // primitive. The matching handle is undefined when the phase did not run.
@@ -1371,6 +1377,7 @@ async function runInstallLedgerBody(
   // NOT created here -- the eager mkdir runs POST-state-commit per
   // D-08 / AS-6.
   const pluginDataDir = await locations.pluginDataDir(marketplace, plugin);
+  const saved = await readSavedOptions(locationsFor("user", cwd));
 
   // Build the per-call install context. Per D-01 corollary, this lives
   // local to this owner (single consumer); promoting to orchestrators/
@@ -1388,6 +1395,9 @@ async function runInstallLedgerBody(
     ...(resolvedSha !== undefined && { resolvedSha }),
     ...(opts.resolvedVersion !== undefined && { resolvedVersion: opts.resolvedVersion }),
     pluginDataDir,
+    options: declaredOptions(
+      resolveOptions(installable.declaredUserConfig, saved.of(`${plugin}@${marketplace}`)),
+    ),
     hooksFileWritten: false,
     hookEntries: [],
     agentHookFlags: {},
@@ -1557,8 +1567,8 @@ async function runInstallLedgerBody(
         },
         // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
         cwd: installCtx.cwd,
-        // D-PG10-13: the options are written into agent content at staging.
-        options: declaredOptions(resolveOptions(installCtx.resolved.declaredUserConfig)),
+        // D-PO2-05: an agent's file holds the option values.
+        options: installCtx.options,
       });
       installCtx.agentsPrep = prep;
       // The agents bridge tags its D-07 duplicate-name skips discovery and
@@ -1644,7 +1654,6 @@ async function runInstallLedgerBody(
   const mcpPhase: Phase<InstallLedgerContext> = {
     name: "mcp",
     do: async (installCtx) => {
-      const saved = await readSavedOptions(locationsFor("user", installCtx.cwd));
       const prep = await prepareStageMcpServers({
         locations: installCtx.locations,
         cwd: installCtx.cwd,
@@ -1658,12 +1667,7 @@ async function runInstallLedgerBody(
         env: opts.env,
         // D-PG10-21 / D-PO1-05: a server that names an option with no usable value
         // is held back. The value that the user saved counts here.
-        options: declaredOptions(
-          resolveOptions(
-            installCtx.resolved.declaredUserConfig,
-            saved.of(`${installCtx.plugin}@${installCtx.marketplace}`),
-          ),
-        ),
+        options: installCtx.options,
       });
       installCtx.mcpReplacement = await replacePreparedMcp(prep);
       const result = prep.result;

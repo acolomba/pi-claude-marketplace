@@ -8,8 +8,8 @@ import test from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import {
-  needsAgentGrantRewrite,
-  rewriteAgentGrantForms,
+  needsAgentRewrite,
+  rewriteAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import {
   createHooksRouting,
@@ -1378,6 +1378,30 @@ test("D-PG10-13: a swap writes the options the new version declares into its age
   // assert
   assert.strictEqual(agent, "\nMode slow.\n");
 });
+
+for (const { label, option, expected } of [
+  { label: "the saved value", option: MODE_OPTION, expected: "\nMode slow.\n" },
+  {
+    label: "the reference, because the new version refuses the saved value,",
+    option: { ...MODE_OPTION, type: "number", default: 3 },
+    expected: "\nMode ${user_config.mode}.\n",
+  },
+]) {
+  test(`D-PO2-01 / D-PO2-07: a swap writes ${label} into its agent`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "update-swap-agent-saved-");
+    await writeFile(
+      locationsFor("user", cwd).baseConfigJsonPath,
+      '{"pluginConfigs":{"hello@mp":{"options":{"mode":"slow"}}}}',
+    );
+
+    // act
+    const { agent } = await swapOptionContent(cwd, { mode: option });
+
+    // assert
+    assert.strictEqual(agent, expected);
+  });
+}
 
 test("D-PG10-21: a swap to a version that declares no options keeps its agent's references", async (t) => {
   // arrange
@@ -4129,12 +4153,18 @@ test("D-PG3-03: a load keeps an earlier ordinary agent's async false bytes and a
   const fixture = await seedEarlierOrdinaryAgentUpdate(t, "update-swap-delegated-");
   const { args, target, earlierBytes, indexBytes } = fixture;
 
-  // act: the agent grant pass is the only step of a load that rewrites an agent file
+  // act: the agents pass is the only step of a load that rewrites an agent file
+  const loadOptions = () => Promise.reject(new Error("no row stores an option body"));
   const rewriteNeeded = [
-    await needsAgentGrantRewrite(args.locations, "adapter"),
-    await needsAgentGrantRewrite(args.locations, "builtin"),
+    await needsAgentRewrite(args.locations, { active: "adapter", loadOptions }),
+    await needsAgentRewrite(args.locations, { active: "builtin", loadOptions }),
   ];
-  await rewriteAgentGrantForms(args.locations, "builtin", createRemovalOps(), () => undefined);
+  await rewriteAgents(
+    args.locations,
+    { active: "builtin", loadOptions },
+    createRemovalOps(),
+    () => undefined,
+  );
 
   // assert
   assert.deepStrictEqual(rewriteNeeded, [false, false]);

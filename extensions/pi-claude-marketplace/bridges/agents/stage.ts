@@ -247,6 +247,7 @@ export async function prepareStagePluginAgents(
         targetPath: targetFile,
         sourceHash: c.sourceHash,
         ...optionalOriginalModel(c.originalModel),
+        ...(c.optionBody !== undefined && { optionBody: c.optionBody }),
         droppedFields: [...c.droppedFields],
         droppedTools: [...c.droppedTools],
         warnings: [...c.warnings],

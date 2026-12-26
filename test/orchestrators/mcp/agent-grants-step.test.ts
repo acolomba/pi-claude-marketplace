@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
 import test from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
 import { agentGrantsStep } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/agent-grants-step.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
 import {
   adapterBlock,
@@ -13,20 +15,24 @@ import {
   BODY,
   builtinBlock,
   indexPath,
+  optionText,
   readIndexRows,
   storedRow,
   swappedRow,
+  withOptionBody,
   writeAgent,
   writeIndex,
 } from "../../bridges/agents/agent-grant-seeds.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
+import { marketplaceRecord, pluginRecord, seedState } from "../scope-state-seeds.ts";
 
 import type { McpImplementationId } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
 import type { AgentsIndexEntry } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
   ActiveMcpImplementation,
   ExtensionContext,
@@ -69,6 +75,57 @@ async function seedAgent(
   return row;
 }
 
+/** The record of the plugin `demo`, which declares the option `note`. */
+function noteRecord(enabled = true): PluginInstallRecord {
+  return {
+    ...pluginRecord("/plugins/demo", enabled),
+    userConfig: {
+      note: { type: "string", title: "Note", description: "A note.", required: false },
+    },
+  };
+}
+
+/** Seeds the plugin's record and one agent whose text holds `core` for `note`. */
+async function seedOptionAgent(
+  locations: ScopedLocations,
+  recorded: McpImplementationId,
+  cwd: string,
+  plugins: Readonly<Record<string, PluginInstallRecord>> = { demo: noteRecord() },
+): Promise<AgentsIndexEntry> {
+  const target = agentPath(locations);
+  const row = withOptionBody(storedRow(target, recorded), "core");
+  await writeAgent(
+    target,
+    (recorded === "adapter" ? adapterBlock() : builtinBlock()) + optionText("core"),
+  );
+  await writeIndex(locations, [row]);
+  await seedState(locations.extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: { mp: marketplaceRecord("mp", locations.scope, cwd, plugins) },
+  });
+  return row;
+}
+
+/** Saves `note` for the plugin `demo` in the user scope's file. */
+async function saveNote(user: ScopedLocations, note: unknown): Promise<void> {
+  await mkdir(path.dirname(user.baseConfigJsonPath), { recursive: true });
+  await writeFile(
+    user.baseConfigJsonPath,
+    JSON.stringify({ pluginConfigs: { "demo@mp": { options: { note } } } }),
+    "utf8",
+  );
+}
+
+/** The bytes and times of the files that a rewrite would change. */
+async function filesOf(locations: ScopedLocations): Promise<unknown> {
+  return Promise.all(
+    [agentPath(locations), indexPath(locations)].map(async (file) => {
+      const { ino, mtimeMs } = await stat(file);
+      return { text: await readFile(file, "utf8"), ino, mtimeMs };
+    }),
+  );
+}
+
 /** A strict context that answers the cwd once and the trust question once. */
 function contextFor(cwd: string, trusted: boolean): ExtensionContext {
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
@@ -81,20 +138,47 @@ function inventory(): PiInventory {
   return mock<PiInventory>({ exactParams: true, name: "inventory" });
 }
 
-test("MGRT-01: with no active implementation, reads nothing from the context and changes no file", async (t) => {
+test("MGRT-01 / D-PO2-05: with no active implementation, writes a changed value in both scopes and swaps no grant", async (t) => {
   // arrange
-  const { user } = await scopes(t);
-  await seedAgent(user, "adapter");
-  const indexBefore = await readFile(indexPath(user), "utf8");
+  const { cwd, user, project } = await scopes(t);
+  const userRow = await seedOptionAgent(user, "adapter", cwd);
+  const projectRow = await seedOptionAgent(project, "builtin", cwd);
+  await saveNote(user, "blue");
   const pi = inventory();
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+  const ctx = contextFor(cwd, true);
 
   // act
   await agentGrantsStep({ pi, ctx, snapshot: runFor("none") }, NOT_A_CHILD);
 
   // assert
-  assert.strictEqual(await readFile(agentPath(user), "utf8"), adapterBlock() + BODY);
-  assert.strictEqual(await readFile(indexPath(user), "utf8"), indexBefore);
+  assert.strictEqual(await readFile(agentPath(user), "utf8"), adapterBlock() + optionText("blue"));
+  assert.strictEqual(
+    await readFile(agentPath(project), "utf8"),
+    builtinBlock() + optionText("blue"),
+  );
+  assert.deepStrictEqual(await readIndexRows(user), [withOptionBody(userRow, "blue")]);
+  assert.deepStrictEqual(await readIndexRows(project), [withOptionBody(projectRow, "blue")]);
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-PO2-05 / D-PO2-08: with no active implementation and no text that names an option, changes no file", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  await seedAgent(user, "adapter");
+  await writeFile(user.stateJsonPath, "{ not json", "utf8");
+  await saveNote(user, "blue");
+  const before = await filesOf(user);
+  const debugLines = captureDebugLog(t);
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("none") }, NOT_A_CHILD);
+
+  // assert
+  assert.deepStrictEqual(await filesOf(user), before);
+  assert.deepStrictEqual(debugLines, []);
   verify(pi);
   verify(ctx);
 });
@@ -385,6 +469,96 @@ test("T-04-13: an index with a corrupt row saves nothing and the step resolves",
   assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + BODY);
   assert.strictEqual(await readFile(indexPath(user), "utf8"), indexBefore);
   await assert.rejects(stat(user.stateJsonPath), { code: "ENOENT" });
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-PO2-05 / D-MB-03: one start writes the active grant form and a changed value, and logs no value", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  const row = await seedOptionAgent(user, "adapter", cwd);
+  await saveNote(user, "blue");
+  const debugLines = captureDebugLog(t);
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+
+  // assert
+  assert.strictEqual(await readFile(agentPath(user), "utf8"), builtinBlock() + optionText("blue"));
+  assert.deepStrictEqual(await readIndexRows(user), [
+    withOptionBody(swappedRow(row, "builtin"), "blue"),
+  ]);
+  assert.deepStrictEqual(debugLines, []);
+  verify(pi);
+  verify(ctx);
+});
+
+for (const { label, plugins } of [
+  { label: "the plugin is disabled", plugins: { demo: noteRecord(false) } },
+  { label: "the scope records no such plugin", plugins: { other: noteRecord() } },
+]) {
+  test(`D-PO2-05: keeps the text of an agent when ${label}`, async (t) => {
+    // arrange
+    const { cwd, user } = await scopes(t);
+    await seedOptionAgent(user, "adapter", cwd, plugins);
+    await saveNote(user, "blue");
+    const before = await filesOf(user);
+    const pi = inventory();
+    const ctx = contextFor(cwd, false);
+
+    // act
+    await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+
+    // assert
+    assert.deepStrictEqual(await filesOf(user), before);
+    verify(pi);
+    verify(ctx);
+  });
+}
+
+test("D-PO2-05: a start with no changed value takes no lock and writes nothing", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  await seedOptionAgent(user, "adapter", cwd);
+  await saveNote(user, "core");
+  const before = await filesOf(user);
+  const debugLines = captureDebugLog(t);
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act: a step that asked for the held lock would log that it is held
+  await withLockedStateTransaction(user, () =>
+    agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD),
+  );
+
+  // assert
+  assert.deepStrictEqual(await filesOf(user), before);
+  assert.deepStrictEqual(debugLines, []);
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-PO2-05: a state.json that does not load keeps the text, blocks no swap, and leaves one debug line", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  const row = await seedOptionAgent(user, "adapter", cwd);
+  await writeFile(user.stateJsonPath, "{ not json", "utf8");
+  await saveNote(user, "blue");
+  const debugLines = captureDebugLog(t);
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("builtin") }, NOT_A_CHILD);
+
+  // assert
+  assert.strictEqual(await readFile(agentPath(user), "utf8"), builtinBlock() + optionText("core"));
+  assert.deepStrictEqual(await readIndexRows(user), [swappedRow(row, "builtin")]);
+  assert.deepStrictEqual(debugLines, [
+    "[mcp] agent options of the user scope left: its state.json can't be read: Error",
+  ]);
   verify(pi);
   verify(ctx);
 });
