@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { pluginMenuSuggestions } from "../../../extensions/pi-claude-marketplace/edge/completions/terminal-menu.ts";
+import {
+  createTabKey,
+  pluginMenuSuggestions,
+} from "../../../extensions/pi-claude-marketplace/edge/completions/terminal-menu.ts";
 
 import type { AutocompleteProvider } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 
@@ -39,14 +42,20 @@ function piProvider(menus: Readonly<Record<string, Suggestions>>): {
   return { current, requests };
 }
 
-/** Asks for the menu of `line`, with the cursor at its end unless given. */
+/**
+ * Asks for the menu of `line` with the cursor at its end, as Pi does: typing
+ * opens a menu unforced, and Tab and a Tab menu's refresh force the request.
+ */
 function requester(
   current: AutocompleteProvider,
-): (line: string, force: boolean, cursorCol?: number) => Promise<Suggestions> {
-  const getSuggestions = pluginMenuSuggestions(current);
+): (line: string, asked: "typing" | "tab" | "refresh") => Promise<Suggestions> {
+  let tabPressed = false;
+  const getSuggestions = pluginMenuSuggestions(current, () => tabPressed);
   const { signal } = new AbortController();
-  return (line, force, cursorCol = line.length) =>
-    getSuggestions([line], 0, cursorCol, { signal, force });
+  return (line, asked) => {
+    tabPressed = asked === "tab";
+    return getSuggestions([line], 0, line.length, { signal, force: asked !== "typing" });
+  };
 }
 
 test("typing a command that can run as typed opens no menu", async () => {
@@ -55,7 +64,7 @@ test("typing a command that can run as typed opens no menu", async () => {
   const request = requester(current);
 
   // act
-  const suggestions = await request("/claude:plugin autoapply", false);
+  const suggestions = await request("/claude:plugin autoapply", "typing");
 
   // assert
   assert.strictEqual(suggestions, null);
@@ -72,7 +81,7 @@ test("typing a bare marketplace reference opens no menu of file names", async ()
   const request = requester(current);
 
   // act
-  const suggestions = await request("/claude:plugin update @hub", false);
+  const suggestions = await request("/claude:plugin update @hub", "typing");
 
   // assert
   assert.strictEqual(suggestions, null);
@@ -85,7 +94,7 @@ test("typing an unfinished argument opens its menu", async () => {
   const request = requester(current);
 
   // act
-  const suggestions = await request("/claude:plugin autoapply o", false);
+  const suggestions = await request("/claude:plugin autoapply o", "typing");
 
   // assert
   assert.deepStrictEqual(suggestions, menu);
@@ -97,7 +106,7 @@ test("Tab offers the arguments of a command that can run as typed", async () => 
   const request = requester(current);
 
   // act
-  const suggestions = await request("/claude:plugin autoapply", true);
+  const suggestions = await request("/claude:plugin autoapply", "tab");
 
   // assert
   assert.deepStrictEqual(suggestions, AUTOAPPLY_VALUES);
@@ -110,16 +119,15 @@ test("Tab offers file names where the command offers no argument", async () => {
   const request = requester(current);
 
   // act
-  const suggestions = await request("/claude:plugin marketplace add ./", true);
+  const suggestions = await request("/claude:plugin marketplace add ./", "tab");
 
   // assert
   assert.deepStrictEqual(suggestions, FILES);
 });
 
-test("a menu that Tab opened closes once the command can run as typed", async () => {
+test("a refresh of a Tab menu closes it once the command can run as typed", async () => {
   // arrange
   const { current } = piProvider({
-    "/claude:plugin autoapply": AUTOAPPLY_VALUES,
     "/claude:plugin autoapply o": AUTOAPPLY_VALUES,
     "/claude:plugin autoapply on": {
       items: [{ label: "on", value: "autoapply on " }],
@@ -129,76 +137,65 @@ test("a menu that Tab opened closes once the command can run as typed", async ()
   const request = requester(current);
 
   // act
-  const opened = await request("/claude:plugin autoapply", true);
-  const refreshed = await request("/claude:plugin autoapply o", true);
-  const finished = await request("/claude:plugin autoapply on", true);
-  const reopened = await request("/claude:plugin autoapply", true);
+  const unfinished = await request("/claude:plugin autoapply o", "refresh");
+  const finished = await request("/claude:plugin autoapply on", "refresh");
 
   // assert
-  assert.deepStrictEqual(
-    [opened, refreshed, finished, reopened],
-    [AUTOAPPLY_VALUES, AUTOAPPLY_VALUES, null, AUTOAPPLY_VALUES],
-  );
+  assert.deepStrictEqual([unfinished, finished], [AUTOAPPLY_VALUES, null]);
 });
 
-test("a menu that Tab opened closes, with no file names, where no argument is left to offer", async () => {
+test("a refresh of a Tab menu offers no file names where no argument is left", async () => {
   // arrange
-  const { current } = piProvider({ "/claude:plugin autoapply": AUTOAPPLY_VALUES });
+  const { current } = piProvider({});
   const request = requester(current);
-  await request("/claude:plugin autoapply", true);
 
   // act
-  const suggestions = await request("/claude:plugin autoapply on ", true);
+  const suggestions = await request("/claude:plugin autoapply on ", "refresh");
 
   // assert
   assert.strictEqual(suggestions, null);
 });
 
-test("a lone argument that Tab inserts leaves no menu open", async () => {
+test("a refresh keeps the file menu open while the user types a path", async () => {
   // arrange
-  const menu = { items: [{ label: "hub", value: "list hub " }], prefix: "list" };
-  const { current } = piProvider({ "/claude:plugin list": menu });
+  const { current } = piProvider({});
   const request = requester(current);
-  await request("/claude:plugin list", true);
 
   // act
-  const suggestions = await request("/claude:plugin list", true);
+  const suggestions = await request("/claude:plugin marketplace add ./s", "refresh");
 
   // assert
-  assert.deepStrictEqual(suggestions, menu);
+  assert.deepStrictEqual(suggestions, FILES);
 });
 
-test("Tab reopens a menu that was closed on an unchanged command line", async () => {
+test("spaces before the command do not open the menu", async () => {
   // arrange
-  const { current } = piProvider({ "/claude:plugin autoapply": AUTOAPPLY_VALUES });
+  const { current } = piProvider({ "  /claude:plugin autoapply": AUTOAPPLY_VALUES });
   const request = requester(current);
-  await request("/claude:plugin autoapply", true);
 
   // act
-  const suggestions = await request("/claude:plugin autoapply", true);
+  const suggestions = await request("  /claude:plugin autoapply", "typing");
 
   // assert
-  assert.deepStrictEqual(suggestions, AUTOAPPLY_VALUES);
+  assert.strictEqual(suggestions, null);
 });
 
-for (const { change, openedAt, line } of [
-  { change: "the cursor moves", openedAt: 26, line: "/claude:plugin autoapply o" },
-  { change: "text after the cursor is deleted", openedAt: 24, line: "/claude:plugin autoapply" },
+for (const { keys, pressed } of [
+  { keys: ["\t"], pressed: true },
+  { keys: ["\t", "a"], pressed: false },
+  { keys: ["\u001b[9u", "\u001b[9;1:3u"], pressed: true },
+  { keys: ["\t", "\u001b[<0;4;9M"], pressed: true },
+  { keys: [], pressed: false },
 ]) {
-  test(`a menu that Tab opened is refreshed when ${change}`, async () => {
+  test(`after the input ${JSON.stringify(keys)} the last key ${pressed ? "is" : "is not"} Tab`, () => {
     // arrange
-    const { current } = piProvider({
-      "/claude:plugin autoapply": AUTOAPPLY_VALUES,
-      "/claude:plugin autoapply o": AUTOAPPLY_VALUES,
-    });
-    const request = requester(current);
-    await request("/claude:plugin autoapply o", true, openedAt);
+    const tabKey = createTabKey();
 
     // act
-    const suggestions = await request(line, true, 24);
+    keys.forEach(tabKey.observe);
 
     // assert
-    assert.strictEqual(suggestions, null);
+    assert.strictEqual(tabKey.pressedLast(), pressed);
   });
 }
 
@@ -209,7 +206,7 @@ for (const line of ["/other autoapply", "/claude:plugin", "autoapply"]) {
     const request = requester(current);
 
     // act
-    const suggestions = await request(line, true);
+    const suggestions = await request(line, "tab");
 
     // assert
     assert.deepStrictEqual(suggestions, FILES);
@@ -220,7 +217,7 @@ for (const line of ["/other autoapply", "/claude:plugin", "autoapply"]) {
 test("offers what Pi offers for a line the buffer does not hold", async () => {
   // arrange
   const { current } = piProvider({ "": FILES });
-  const getSuggestions = pluginMenuSuggestions(current);
+  const getSuggestions = pluginMenuSuggestions(current, () => false);
 
   // act
   const suggestions = await getSuggestions([], 2, 5, { signal: new AbortController().signal });

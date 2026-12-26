@@ -60,3 +60,13 @@ Feature: Plugin command completion
 
       claude-plugins.json [project]: off
       """
+
+  Scenario: Tab completes a pasted command after an earlier menu was closed (TC-10)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" is added to the project scope
+    When the user types "/claude:plugin autoapply" in pi's terminal and presses "Tab"
+    When the user types "" in pi's terminal and presses "Escape"
+    Then pi's terminal waits with "/claude:plugin autoapply" typed and no menu
+    When the user replaces the line with "/claude:plugin list" by pasting in pi's terminal
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin list fixtures" typed and no menu

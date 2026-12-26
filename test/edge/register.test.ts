@@ -222,6 +222,7 @@ interface CommandProbes {
 
 interface WrapperUnderTest {
   readonly wrap: AutocompleteProviderFactory;
+  readonly pressKey: (data: string) => void;
   readonly verifyBoundary: () => void;
 }
 
@@ -2104,10 +2105,14 @@ function installAutocompleteWrapper(): WrapperUnderTest {
   })
     .thenReturn()
     .times(1);
+  const listener = It.willCapture<(data: string) => undefined>("terminal input listener");
+  when(() => ui.onTerminalInput(listener))
+    .thenReturn(() => undefined)
+    .times(1);
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "session context" });
   when(() => ctx.ui)
     .thenReturn(ui)
-    .times(1);
+    .times(2);
 
   when(() => ctx.mode)
     .thenReturn("tui")
@@ -2121,6 +2126,9 @@ function installAutocompleteWrapper(): WrapperUnderTest {
 
   return {
     wrap,
+    pressKey: (data): void => {
+      listener.value?.(data);
+    },
     verifyBoundary: (): void => {
       verifyRegistrar();
       verify(ctx);
@@ -3486,7 +3494,7 @@ describe("registerClaudePluginCommand autocomplete wrapper", () => {
   test("keeps the menu closed on a command line that can run as typed (TC-10)", async (t) => {
     // arrange
     await createHermeticScope(t, "suggestions");
-    const { wrap, verifyBoundary } = installAutocompleteWrapper();
+    const { wrap, pressKey, verifyBoundary } = installAutocompleteWrapper();
     const menu = { items: [{ label: "hub", value: "list hub " }], prefix: "list" };
     const current = {
       getSuggestions: () => Promise.resolve(menu),
@@ -3502,6 +3510,7 @@ describe("registerClaudePluginCommand autocomplete wrapper", () => {
 
     // act
     const typed = await wrapper.getSuggestions(["/claude:plugin list"], 0, 19, { signal });
+    pressKey("\t");
     const asked = await wrapper.getSuggestions(["/claude:plugin list"], 0, 19, {
       signal,
       force: true,

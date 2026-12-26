@@ -64,7 +64,7 @@ import {
   normalizeCompletionWhitespace,
 } from "./completions/normalize.ts";
 import { getArgumentCompletions } from "./completions/provider.ts";
-import { pluginMenuSuggestions } from "./completions/terminal-menu.ts";
+import { createTabKey, pluginMenuSuggestions } from "./completions/terminal-menu.ts";
 import { makeAddHandler } from "./handlers/marketplace/add.ts";
 import { makeAutoupdateHandler } from "./handlers/marketplace/autoupdate.ts";
 import { makeMarketplaceInfoHandler } from "./handlers/marketplace/info.ts";
@@ -295,8 +295,9 @@ export function registerClaudePluginCommand(
   pi.on("session_start", (_event, ctx) => {
     try {
       requireNotificationMode(ctx.mode);
+      const tabKey = createTabKey();
       ctx.ui.addAutocompleteProvider((current) => ({
-        getSuggestions: pluginMenuSuggestions(current),
+        getSuggestions: pluginMenuSuggestions(current, tabKey.pressedLast),
         applyCompletion: (lines, line, col, item, prefix) => {
           const result = current.applyCompletion(lines, line, col, item, prefix);
           const original = lines[line] ?? "";
@@ -309,6 +310,7 @@ export function registerClaudePluginCommand(
         shouldTriggerFileCompletion: (lines, line, col) =>
           current.shouldTriggerFileCompletion?.(lines, line, col) ?? true,
       }));
+      ctx.ui.onTerminalInput(tabKey.observe);
     } catch (err) {
       hookDebugLog(`autocomplete setup skipped: ${errorMessage(err)}`, "completions");
     }

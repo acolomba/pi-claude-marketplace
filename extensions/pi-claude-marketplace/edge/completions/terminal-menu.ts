@@ -7,65 +7,76 @@
 // typed makes Enter change the command. This module keeps the menu closed
 // there, and Tab opens it.
 
+import { getKeybindings, isKeyRelease } from "@earendil-works/pi-tui";
+
 import { isClaudePluginCommandLine } from "./normalize.ts";
 import { runsAsTyped } from "./provider.ts";
 
 import type { AutocompleteProvider } from "../../platform/pi-api.ts";
 
+/** Follows the terminal's input to tell Tab's requests from the refreshes. */
+export interface TabKey {
+  /** A terminal input listener. It consumes nothing. */
+  readonly observe: (data: string) => undefined;
+  /** Whether the last key pressed was Tab. */
+  readonly pressedLast: () => boolean;
+}
+
+/** Makes a tracker that starts with no key pressed. */
+export function createTabKey(): TabKey {
+  let pressed = false;
+  return {
+    observe: (data) => {
+      // A terminal that reports key releases sends one right after the press,
+      // and a fullscreen Pi takes the mouse reports, which are not keys.
+      if (!isKeyRelease(data) && !data.startsWith("\u001b[<")) {
+        pressed = getKeybindings().matches(data, "tui.input.tab");
+      }
+    },
+    pressedLast: () => pressed,
+  };
+}
+
 /** The arguments typed before the cursor, or `undefined` on any other line. */
 function typedArguments(line: string, cursorCol: number): string | undefined {
-  const typed = line.slice(0, cursorCol);
+  // Pi's provider ignores the spaces before a command, so this does too.
+  const typed = line.slice(0, cursorCol).trimStart();
   const space = typed.indexOf(" ");
   return space !== -1 && isClaudePluginCommandLine(typed) ? typed.slice(space + 1) : undefined;
 }
 
 /**
  * Wraps `current.getSuggestions` so that a `/claude:plugin` line that can run
- * as typed opens no menu by itself. Tab is the forced request, which Pi
- * answers with file names. Here it offers the command's arguments first.
+ * as typed opens no menu by itself. Tab is a forced request, which Pi answers
+ * with file names. Here it offers the command's arguments first.
  *
  * Pi also forces the request that refreshes a menu Tab opened, after each
- * later keystroke. The wrapper remembers that such a menu is open, so typing
- * on until the command is complete closes it. Pi does not report that the user
- * closed a menu, so a forced request for an unchanged line and cursor is a new
- * Tab.
+ * later keystroke, so `tabPressedLast` tells the two apart.
  */
 export function pluginMenuSuggestions(
   current: AutocompleteProvider,
+  tabPressedLast: () => boolean,
 ): AutocompleteProvider["getSuggestions"] {
-  // The line and cursor of the last request of an open menu that Tab opened.
-  let tabMenuAt: string | undefined;
-
   return async (lines, cursorLine, cursorCol, options) => {
-    const line = lines[cursorLine] ?? "";
-    const argumentText = typedArguments(line, cursorCol);
+    const argumentText = typedArguments(lines[cursorLine] ?? "", cursorCol);
     if (argumentText === undefined) {
-      tabMenuAt = undefined;
       return current.getSuggestions(lines, cursorLine, cursorCol, options);
     }
 
-    const forced = options.force === true;
-    const requestedAt = `${cursorCol}:${line}`;
-    const refreshesTabMenu = forced && tabMenuAt !== undefined && tabMenuAt !== requestedAt;
-    tabMenuAt = undefined;
+    const asksByTab = options.force === true && tabPressedLast();
     const suggestions = await current.getSuggestions(lines, cursorLine, cursorCol, {
       ...options,
       force: false,
     });
-    const asksByTab = forced && !refreshesTabMenu;
     if (suggestions === null) {
-      return asksByTab ? current.getSuggestions(lines, cursorLine, cursorCol, options) : null;
+      // The forced request gets file names, for Tab and for a menu of them
+      // while the user types a path.
+      const typingWord = options.force === true && !/\s$/.test(argumentText);
+      return asksByTab || typingWord
+        ? current.getSuggestions(lines, cursorLine, cursorCol, options)
+        : null;
     }
 
-    if (!asksByTab && runsAsTyped(argumentText, suggestions.items)) {
-      return null;
-    }
-
-    // Pi inserts the lone answer to a Tab at once, so it opens no menu.
-    if (refreshesTabMenu || (asksByTab && suggestions.items.length > 1)) {
-      tabMenuAt = requestedAt;
-    }
-
-    return suggestions;
+    return !asksByTab && runsAsTyped(argumentText, suggestions.items) ? null : suggestions;
   };
 }

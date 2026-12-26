@@ -8,7 +8,7 @@
  * the terminal's current screen (D-BG-09). A command can also run while the
  * tool of a prompt that a profile Pi runs is working (RELOADCMD-D1).
  *
- * A user can also type into the editor of Pi's terminal and press Enter or Tab,
+ * A user can also type into the editor of Pi's terminal and press Enter, Tab, or Escape, or paste over the line,
  * and two steps read the line left in the editor and the menu under it.
  *
  * A `Given` command is setup and must succeed, unless its text says it
@@ -193,6 +193,7 @@ When(
 const TERMINAL_KEYS: ReadonlyMap<string, string> = new Map([
   ["Enter", "\r"],
   ["Tab", "\t"],
+  ["Escape", "\u001b"],
 ]);
 
 // Pi looks up a line's completions after each keystroke, so the step presses
@@ -206,6 +207,17 @@ When(
     tui.typeText(expandTokens(typed, this.tokens));
     await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
     tui.typeText(keystroke);
+    await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
+  },
+);
+
+// Ctrl+U clears the line, and the markers make the text arrive as a paste,
+// after which Pi looks up no completions.
+When(
+  "the user replaces the line with {string} by pasting in pi's terminal",
+  async function (this: ScenarioWorld, text: string) {
+    const tui = this.requireTuiSession();
+    tui.typeText(`\u0015\u001b[200~${text}\u001b[201~`);
     await tui.waitForQuiet(TERMINAL_QUIET_MS, TERMINAL_COMMAND_MS);
   },
 );

@@ -607,7 +607,7 @@ These rules clarify how marketplace records and plugin install records interact 
 | **TC-7**  | All terminal completions MUST include a trailing space so the next argument can be typed without a manual space. The system MUST also collapse a "double space" caused when text already follows the cursor (fish-style normalization), scoped to lines invoking `/claude:plugin`. |
 | **TC-8**  | Manifest-load failures during plugin completion for one marketplace MUST NOT blank completion for the others (per-marketplace soft-fail to empty set).                                                                                                                             |
 | **TC-9**  | Completion MUST NOT reject when a scope's `state.json` does not load: Pi does not await the lookup, and a rejection ends the Pi process (NFR-2). That scope offers no completion, and the other scope offers its own. The load and the command the user runs report the state.     |
-| **TC-10** | In Pi's terminal, Enter MUST run a `/claude:plugin` command as typed once its last word is finished and it needs no other argument: the menu MUST NOT open by itself there. Tab MUST still offer the next argument.                                                                |
+| **TC-10** | In Pi's terminal, Enter MUST run a `/claude:plugin` command as typed once its last word is finished and it needs no other argument: the menu MUST NOT open by itself there. Tab MUST still offer the next argument. A typed trailing space asks for one, so the menu opens there.  |
 
 #### TC-6 detail -- `<plugin>@<marketplace>` token rules
 

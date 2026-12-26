@@ -1276,6 +1276,7 @@ for (const { typed, labels, runs } of [
   { typed: "search --installed", labels: ["--installed"], runs: false },
   { typed: "search review --installed", labels: ["--installed"], runs: true },
   { typed: "search review --limit", labels: ["--limit"], runs: false },
+  { typed: "search --limit 5 --installed", labels: ["--installed"], runs: false },
   { typed: "marketplace", labels: ["add"], runs: false },
   { typed: "marketplace add", labels: [], runs: false },
   { typed: "marketplace update", labels: ["hub", "lab"], runs: true },

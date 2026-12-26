@@ -461,7 +461,9 @@ export function runsAsTyped(typed: string, suggestions: readonly AutocompleteIte
   }
 
   const verbWords = verb.startsWith("marketplace ") ? 2 : 1;
-  const positionals = extractPositionals(words, [...parseFlagNames(verb)]);
+  // The value of `--limit` is not the argument that a verb needs.
+  const args = words.filter((word, i) => word !== LIMIT_FLAG && words[i - 1] !== LIMIT_FLAG);
+  const positionals = extractPositionals(args, [...parseFlagNames(verb)]);
   return !VERBS_WITH_REQUIRED_ARG.has(verb) || positionals.length > verbWords;
 }
 
