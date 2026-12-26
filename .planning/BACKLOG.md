@@ -6243,3 +6243,9 @@ Noted 2026-12-26 (PR #393, D-BND-01, D-BND-02). The npm package now holds prebui
 - The build and publish steps of `publish.yml` have not run. The `package` job of `ci.yml` builds the package and checks it with `npm pack --dry-run`, but it does not publish.
 
 **When to pick up:** at the next release. Watch the publish job, then install the released package on Windows, start Pi, and run one command.
+
+## AGTADVERT-01: generated agents still carry `advertise: true`, which pi-subagents no longer reads
+
+Noted 2026-12-26 (D-CPR-03, moved here from the closed seed SEED-261212-hfz). pi-subagents 0.91 removed the prompt catalog of agents, so the `advertise: true` that `bridges/agents/frontmatter.ts` writes into each generated agent file (D-CF4-14) has no effect. The parent model finds a bridged agent only through `subagent_agents`. Open: drop the field and amend D-CF4-14, or keep it.
+
+**When to pick up:** with the next change to the generated agent files.
