@@ -138,15 +138,16 @@ Review the changed rows and the failures before you copy the candidate into the 
 
 ### Repeat the full comparison
 
-The full comparison has 4,330 folders, 16 for nearly every case. As one run it takes about two hours, so start it in the background and keep its output. To finish sooner, split the folder names over several runs with `--case` and start them at the same time. `K10-refuse` folders bring their `K10-refuse-restored` folder with them, so leave the restored names out of the lists. Then the `matrix.json` files of all parts together must name each folder of `--all` once. Before handoff, keep the code, fixtures and tests fixed. Run the full shared scenarios, probe, self-tests and `node scripts/tui-compare.mjs --all` from the comparison section. Check every planned transition in `matrix.json`. Repeat the production checks below in a new directory without a name filter. Never combine selected runs or reuse old reports. A matching fingerprint can still point to an old assertion line. Review the full candidate and audit the updated ledger against all four fresh reports.
+The full comparison has 4,458 folders, 16 for nearly every case. As one run it takes about two hours, so start it in the background and keep its output. To finish sooner, split the folder names over several runs with `--case` and start them at the same time. `K10-refuse` folders bring their `K10-refuse-restored` folder with them, so leave the restored names out of the lists. Then the `matrix.json` files of all parts together must name each folder of `--all` once. Before handoff, keep the code, fixtures and tests fixed. Run the full shared scenarios, probe, self-tests and `node scripts/tui-compare.mjs --all` from the comparison section. Check every planned transition in `matrix.json`. Repeat the production checks below in a new directory without a name filter. Never combine selected runs or reuse old reports. A matching fingerprint can still point to an old assertion line. Review the full candidate and audit the updated ledger against all four fresh reports.
 
 ## Write a browser scenario
 
-The steps in `features/step_definitions/plugin/picker-input.steps.ts` work in Pi, and `scripts/tui-scenarios.mjs` replays the same steps on the pin.
+The steps in `features/step_definitions/plugin/picker-input.steps.ts`, and the one for quick keys in `selection.steps.ts`, work in Pi, and `scripts/tui-scenarios.mjs` replays the same steps on the pin.
 
 | To do this                                        | Use a step such as                                                                                       |
 | ------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | Press keys that redraw the browser                | `the user presses "Down Enter" in the plugin browser`                                                    |
+| Press keys faster than the browser draws          | `the user presses "Left End Enter" before the next frame of the plugin browser`                          |
 | Type into a search                                | `the user types "lint" in the plugin browser`                                                            |
 | Type text that needs a frame for each character   | `the user types "lint" one key at a time in the plugin browser`                                          |
 | Move the caret, which can leave the text as it is | `the user presses "Left" in the search field`                                                            |
