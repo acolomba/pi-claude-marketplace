@@ -402,6 +402,8 @@ function deferred<T>() {
 type Factory = Parameters<ExtensionCommandContext["ui"]["custom"]>[0];
 
 const enter = "\r";
+const home = "\x1b[H";
+const end = "\x1b[F";
 const down = "\x1b[B";
 const right = "\x1b[C";
 const escape = "\x1b";
@@ -835,6 +837,27 @@ test("rechecks state generation before invoking the Info handler", async (t) => 
   await browser.close();
 });
 
+test("PBL-01: dispatches the options of the form in the order of the typed command", async (t) => {
+  // arrange
+  const calls: string[] = [];
+  const install: SubcommandHandler = (args) => {
+    calls.push(args);
+    return Promise.resolve();
+  };
+
+  const browser = await mount(await seedOffer(t), { pluginInfo: inspect, install });
+  await browser.choose();
+  await browser.choose();
+  browser.press(home, right, down, " ", down, " ", end);
+
+  // act
+  await browser.choose();
+
+  // assert
+  assert.deepStrictEqual(calls, ["alpha@official --scope project --local --partial --map-model"]);
+  await browser.close();
+});
+
 for (const name of ["alpha --local", "alpha@beta", "-alpha", "alpha'quoted"]) {
   test("rejects an ambiguous plugin reference " + name, async (t) => {
     // arrange
@@ -884,7 +907,7 @@ for (const local of [true, false]) {
       const form = await browser.choose();
       assert.ok(form.includes("❯ Install"));
       if (local) {
-        browser.press("\x1b[A", right, down);
+        browser.press(home, right, end);
       }
 
       // act
@@ -1351,7 +1374,7 @@ test("checks the User catalog again for a Project installation without a Project
   await browser.choose();
   await browser.choose();
   // act
-  browser.press("\x1b[A", "\x1b[A");
+  browser.press(home);
   const screen = await browser.choose();
   // assert
   assert.ok(
@@ -1450,7 +1473,37 @@ for (const { row, others, lines, isError, reload } of [
       dependencies: [],
     },
     others: [],
-    lines: ["Installed alpha. lsp ⚠ Warning hook"],
+    lines: ["Installed alpha. Omitted: lsp. ⚠ Warning hook"],
+    isError: false,
+    reload: true,
+  },
+  {
+    row: {
+      name: "alpha",
+      status: "partially-installed",
+      reasons: ["options not set", "requires pi-subagents", "unsupported mcp", "unsupported hooks"],
+      severity: "warning",
+      needsReload: true,
+      dependencies: [],
+    },
+    others: [],
+    lines: [
+      "Installed alpha. Omitted: unsupported hooks, unsupported mcp. Some options are not set. Running agents requires pi-subagents. Install pi-subagents to use them. ⚠ Warning hook",
+    ],
+    isError: false,
+    reload: true,
+  },
+  {
+    row: {
+      name: "alpha",
+      status: "partially-installed",
+      reasons: ["options not set"],
+      severity: "warning",
+      needsReload: true,
+      dependencies: [],
+    },
+    others: [],
+    lines: ["Installed alpha. Some options are not set. ⚠ Warning hook"],
     isError: false,
     reload: true,
   },
@@ -1480,7 +1533,7 @@ for (const { row, others, lines, isError, reload } of [
     reload: false,
   },
 ] as const) {
-  test("PBL-01: an install that ends as " + row.status + " says so in its message", async (t) => {
+  test("PBL-01: an install that ends as " + row.status + " says " + lines[0], async (t) => {
     // arrange
     const cwd = await seedOffer(t);
     const session = createBrowserSession();
@@ -1519,7 +1572,7 @@ for (const { row, others, lines, isError, reload } of [
   });
 }
 
-test("PBL-01: an install that needs Partial keeps the text of its command", async (t) => {
+test("PBL-03: an install that needs Partial says so and claims no install", async (t) => {
   // arrange
   const install: SubcommandHandler = (_args, ctx, run) => {
     const row = {
@@ -1537,7 +1590,7 @@ test("PBL-01: an install that needs Partial keeps the text of its command", asyn
   const lines = await confirmWith(t, install);
 
   // assert
-  assert.match(lines, /⊖ alpha \(partially-available\) \{lsp\}/u);
+  assert.match(lines, /⊘ alpha needs Partial\./u);
   assert.doesNotMatch(lines, /✓ Installed|Reload now/u);
 });
 
@@ -2370,7 +2423,7 @@ for (const { action, args, first, open, again, isInstalled } of [
   {
     action: "install",
     args: "alpha@official --scope project --local",
-    first: [enter, enter, "\x1b[A", right, down],
+    first: [enter, enter, home, right, end],
     open: [escape, right, right, right],
     again: [],
     isInstalled: false,

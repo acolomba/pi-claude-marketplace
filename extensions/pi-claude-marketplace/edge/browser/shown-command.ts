@@ -23,13 +23,26 @@ export function isTypable({
   );
 }
 
+/** The options of a selection as flags, in the order in which its command has them. */
+export function selectionFlags({
+  local,
+  partial,
+  mapModel,
+}: Pick<PickerResult, "local" | "partial" | "mapModel">): string[] {
+  return [
+    ...(local === true ? ["--local"] : []),
+    ...(partial === true ? ["--partial"] : []),
+    ...(mapModel === true ? ["--map-model"] : []),
+  ];
+}
+
 /** The arguments of the typed command, for its handler and for the shown command. */
 export function commandArgs(selection: PickerResult): string {
-  const { plugin = "", marketplace, scope, local } = selection;
+  const { plugin = "", marketplace, scope } = selection;
   return [
     ...(marketplace === undefined ? [] : [plugin + "@" + marketplace]),
     ...(scope === undefined ? [] : ["--scope " + scope]),
-    ...(local === true ? ["--local"] : []),
+    ...selectionFlags(selection),
   ].join(" ");
 }
 

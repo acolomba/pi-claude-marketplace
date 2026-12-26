@@ -427,6 +427,7 @@ describe("infoRows", () => {
     const info = resolved(
       { skills: ["app-skill"], mcp: [lacking] },
       {
+        status: "available",
         description: "Runs.",
         notes: ["A note."],
         reasons: ["lsp"],
@@ -449,6 +450,87 @@ describe("infoRows", () => {
       "{requires pi-subagents} Runtime requirement; installation can proceed.",
       "Runtime: MCP server: api · variables not set: API_TOKEN",
       "Runs.",
+    ]);
+  });
+
+  for (const { title, components, detail, expected } of [
+    {
+      title: "each hook and server, with their reasons below the rest",
+      components: {
+        hooks: [{ event: "PreToolUse", matcher: "Bash" }, lenient("ConfigChange", false)],
+        mcp: [{ name: "plugin:app:live", unsupportedFeature: "ws" }],
+        skills: ["app-skill"],
+      },
+      detail: { reasons: ["unsupported hooks", "unsupported mcp", "lsp"], notes: ["A note."] },
+      expected: [
+        "⊖ Hook: ConfigChange · unsupported",
+        "⊖ MCP server: live · unsupported \u2014 ws",
+        "Skills · supported",
+        "Hooks · supported",
+        { inspection: "⊘ unsupported hooks" },
+        { inspection: "⊘ unsupported mcp" },
+        { inspection: "⊘ lsp" },
+        "A note.",
+      ],
+    },
+    {
+      title: "an option without a value",
+      components: { mcp: [{ name: "plugin:app:web" }], skills: ["app-skill"] },
+      detail: {
+        reasons: ["options not set"],
+        notes: ["A note.", 'required option "TOKEN" has no default'],
+      },
+      expected: [
+        'required option "TOKEN" has no default',
+        "Skills · supported",
+        "MCP servers · supported",
+        "A note.",
+      ],
+    },
+    {
+      title: "the reason of a part that no row names",
+      components: { skills: ["app-skill"] },
+      detail: { reasons: ["unsupported component"] },
+      expected: [{ inspection: "⊘ unsupported component" }, "Skills · supported"],
+    },
+  ] as const) {
+    test("PBL-03: the install form starts with " + title, () => {
+      // arrange
+      const info = resolved(components, { ...detail, requires: companions });
+
+      // act
+      const lines = infoRows({ plugin: plugin(), info }, "install");
+
+      // assert
+      assert.deepStrictEqual(lines, [
+        "⊖ app@tools",
+        "Status: partially available · Version: 1.0.0",
+        ...expected,
+        "{requires pi-dynamic-workflows} Runtime requirement; installation can proceed.",
+        "{requires pi-subagents} Runtime requirement; installation can proceed.",
+        "No description provided.",
+      ]);
+    });
+  }
+
+  test("PBL-03: a hostile name stays on one line of the install form", () => {
+    // arrange
+    const info = resolved(
+      {
+        hooks: [lenient(hostile, false)],
+        mcp: [{ name: "plugin:app:" + hostile, unsupportedFeature: hostile }],
+      },
+      { notes: [`required option "${hostile}" has no default`] },
+    );
+
+    // act
+    const lines = infoRows({ plugin: plugin(), info }, "install");
+
+    // assert
+    assert.deepStrictEqual(lines.slice(2, 5), [
+      "⊖ Hook: " + harmless + " · unsupported",
+      "⊖ MCP server: " + harmless + " · unsupported \u2014 " + harmless,
+      'required option "' + harmless + '" has no default',
     ]);
   });
 
@@ -553,7 +635,11 @@ describe("pageNote", () => {
       reasons: ["lsp"],
       note: "Installed without its unsupported content; see Info.",
     },
-    { status: "partially-available", reasons: ["lsp"], note: "" },
+    {
+      status: "partially-available",
+      reasons: ["lsp"],
+      note: "Install shows what Partial will omit.",
+    },
     { status: "installed", reasons: undefined, note: "" },
   ] as const) {
     test("a plugin that is " + status + " with " + String(reasons) + " says " + note, () => {

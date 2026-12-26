@@ -36,7 +36,7 @@ import {
   type PluginSelection,
   type PickerResult,
 } from "../../browser/plugin-browser.ts";
-import { commandArgs, isTypable } from "../../browser/shown-command.ts";
+import { commandArgs, isTypable, selectionFlags } from "../../browser/shown-command.ts";
 import { offeredPluginCount } from "../../marketplace-counts.ts";
 import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-gate.ts";
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
@@ -52,7 +52,7 @@ import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
-import type { PluginFailedMessage } from "../../../shared/notification-types.ts";
+import type { PluginFailedMessage, Reason } from "../../../shared/notification-types.ts";
 import type { Scope } from "../../../shared/types.ts";
 import type { BrowserSession } from "../../browser/browser-session.ts";
 import type { SubcommandHandler } from "../../router.ts";
@@ -261,7 +261,7 @@ async function runSelection(
     if (
       !isDeepStrictEqual(parsePluginTarget(token, ctx, derived, USAGE), target) ||
       parsed.scope !== selection.scope ||
-      !isDeepStrictEqual(flags, selection.local ? ["--local"] : [])
+      !isDeepStrictEqual(flags, selectionFlags(selection))
     ) {
       notifyUsageError(ctx, derived, { message: "Invalid plugin reference.", usage: USAGE });
       return;
@@ -467,6 +467,15 @@ function textOf(items: readonly TuiPresentation[]): string {
   return items.map((item) => item.text).join(" ") || "The command reported no outcome.";
 }
 
+/** Says what a partial install left out. Info names each part. */
+function omissionNotes(omitted: readonly Reason[]): string[] {
+  const parts = omitted.filter((reason) => reason !== "options not set");
+  return [
+    ...(parts.length > 0 ? ["Omitted: " + parts.join(", ") + "."] : []),
+    ...(omitted.includes("options not set") ? ["Some options are not set."] : []),
+  ];
+}
+
 /** What the command said beside the row of its plugin. */
 function otherNotes(target: ActionRow, facts: readonly (ActionRow | string)[]): string[] {
   return facts.flatMap((fact) => {
@@ -506,8 +515,16 @@ function installResult(
   const ended = { ...fallback, outcome };
   switch (outcome?.kind) {
     case "installed":
-    case "partial":
       return { ...ended, success: true, notes: actionNotes(facts, target) };
+    case "partial": {
+      const { omitted } = outcome;
+      const reasons = row.reasons.filter((reason) => !omitted.includes(reason));
+      const kept = { ...target, row: { ...row, reasons } };
+      const others = facts.map((fact) => (fact === target ? kept : fact));
+      const notes = [...omissionNotes(omitted), ...actionNotes(others, kept)];
+      return { ...ended, success: true, notes };
+    }
+
     case "unavailable":
       return {
         ...ended,

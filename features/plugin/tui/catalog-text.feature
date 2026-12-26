@@ -170,6 +170,8 @@ Feature: Plugin TUI catalog text
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     Then the terminal has exposed no source credentials
@@ -224,6 +226,7 @@ Feature: Plugin TUI catalog text
       ❯ Install
       Info
       """
+    When the user resizes pi's terminal to 60 columns and 22 rows
     When the user presses "Enter" in the plugin browser
     Then the plugin browser quotes "<marker>" in these rows:
       """
@@ -236,6 +239,8 @@ Feature: Plugin TUI catalog text
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Escape End Enter" in the plugin browser
@@ -368,6 +373,8 @@ Feature: Plugin TUI catalog text
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     Then the catalog controls are absent from the terminal output

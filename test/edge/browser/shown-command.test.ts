@@ -23,6 +23,36 @@ for (const { title, selection, expected } of [
     expected: "app@tools --scope project --local",
   },
   {
+    title: "consent to a partial install",
+    selection: { ...base, partial: true },
+    expected: "app@tools --scope project --partial",
+  },
+  {
+    title: "mapped models",
+    selection: { ...base, mapModel: true },
+    expected: "app@tools --scope project --map-model",
+  },
+  {
+    title: "a Local target with consent",
+    selection: { ...base, local: true, partial: true },
+    expected: "app@tools --scope project --local --partial",
+  },
+  {
+    title: "a Local target with mapped models",
+    selection: { ...base, local: true, mapModel: true },
+    expected: "app@tools --scope project --local --map-model",
+  },
+  {
+    title: "consent with mapped models",
+    selection: { ...base, partial: true, mapModel: true },
+    expected: "app@tools --scope project --partial --map-model",
+  },
+  {
+    title: "a Local target with both options",
+    selection: { ...base, local: true, partial: true, mapModel: true },
+    expected: "app@tools --scope project --local --partial --map-model",
+  },
+  {
     title: "the plugins of a marketplace",
     selection: { action: "fetch", marketplace: "tools", scope: "user" },
     expected: "@tools --scope user",

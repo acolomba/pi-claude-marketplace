@@ -145,6 +145,8 @@ Feature: Plugin TUI retry
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: ( ) Base  (x) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser

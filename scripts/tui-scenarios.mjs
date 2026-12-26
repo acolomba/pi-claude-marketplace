@@ -548,20 +548,6 @@ async function replayDelayed(Browser, fixture, size, steps, setup, name) {
   // Only Pi can hold the read, receive Down and page the real diagnostics.
   // On the pin Enter synchronously returns to the installed detail.
   const detail = submit + 1;
-  if (overflow && lacks(absent, "install options")) {
-    // Partial and Map model occupy two rows on the pin.
-    // The compact Pi form has room for the complete offer from the wide form.
-    const form = steps[submit - 1];
-    const compact = pickerText(form.argument.docString.content).split("\n");
-    assert.deepEqual(compact.splice(5, 2), [
-      "{requires pi-subagents} Runtime requirement;",
-      "installation can proceed.",
-    ]);
-    assert.equal(compact.pop(), "Info 1\u20136 of 7");
-    compact.push("Info 1\u20134 of 7");
-    steps[submit - 1] = { ...form, argument: { docString: { content: compact.join("\n") } } };
-  }
-
   const closed = steps.findIndex(
     (s) => s.text === "the plugin picker is closed without a duplicate notice",
   );
@@ -730,11 +716,6 @@ const firstOnlyInPi = new Map([
     "A failure that was settled offers no Retry",
     "another process holds the state lock of the project scope",
   ],
-  // The install form of the pin has two more choices, so its Info has less room.
-  [
-    "Long Info scrolls by wheel, scrollbar and keys",
-    'the user presses "Escape Up Enter" in the plugin browser',
-  ],
   // The pin has no companion probe, so its notice takes one row.
   [
     "A click works while an install notice of two rows shows",
@@ -779,12 +760,13 @@ const firstOnlyInPi = new Map([
   ],
   ["Info names the reasons of an unavailable plugin", "the user quits pi after browsing"],
   // The pin words this note differently.
-  ["Info names the options that are not set", 'the user clicks "Info" in the plugin browser'],
+  ["Info names the options that are not set", 'the user presses "End Enter" in the plugin browser'],
   // The pin has no companion probe, so its result names none.
   [
     "Info marks a companion extension that is not loaded",
     'the browser reports "requires pi-subagents" and "Install pi-subagents" with reload',
   ],
+  ["Install without Partial starts no command", "the user quits pi after browsing"],
   // The pin does not list what a plugin depends on.
   ["Info lists the declared dependencies", 'the user presses "End Enter" in the plugin browser'],
   [
@@ -1406,18 +1388,6 @@ function checkQuoted(app, text, argument) {
     .replaceAll("\\u034f", "\u034f")
     .split("\n");
   const rows = sharedRows(app);
-  if (rows.at(-1) === "Info 1\u20134 of 5") {
-    // Two extra toggles leave only four lines for the offer. Read the fifth too.
-    assert.equal(rows[0], "‹ Install · app");
-    app.handleInput("\x1b[6~");
-    const next = sharedRows(app);
-    assert.equal(next.at(-1), "Info 2\u20135 of 5");
-    assert.deepEqual(next.slice(1, 4), rows.slice(2, 5));
-    assert.deepEqual(next.slice(5, -1), rows.slice(5, -1));
-    rows.pop();
-    rows.splice(5, 0, next[4]);
-  }
-
   assert.deepEqual(rows, expected);
   return true;
 }
@@ -1503,15 +1473,16 @@ function effectCheck(app, fixture, steps) {
     } else {
       assert.match(
         text,
-        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the staged project skill of "lib-\d\d" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
+        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the project scope stages |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the staged project skill of "lib-\d\d" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
       );
     }
   };
 }
 
-/** The pin installs agents without a word about their companion or what else Pi reports. */
-function seedAgents(app, fixture) {
-  if (fixture.plugins[0]?.agents) {
+/** The pin installs without a word about a companion, about omissions or what else Pi reports. */
+function seedNotes(app, fixture) {
+  const [target] = fixture.plugins;
+  if (target?.agents || target?.partial) {
     seedResult(app, fixture);
   }
 
@@ -1596,7 +1567,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
   );
   try {
     seed(app, fixture);
-    seedAgents(app, fixture);
+    seedNotes(app, fixture);
     app.render();
     const checkEffect = effectCheck(app, fixture, steps);
     let checked = 0;

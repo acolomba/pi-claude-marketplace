@@ -52,12 +52,14 @@ const user = market([plugin({ scope: "user" })], "user");
 const fresh = market([lib, current]);
 const detail = { kind: "detail", plugin: oldApp, info } as const;
 
+const choices = { local: true, partial: true, mapModel: true } as const;
+
 function pages() {
   return [
     { page: { kind: "market", market: old, installed: [] }, cursor: 1 },
     { page: { kind: "catalog", market: old, query: "ap" }, cursor: 2 },
     { page: detail, cursor: 3 },
-    { page: { kind: "form", operation: "install", detail, local: true }, cursor: 4 },
+    { page: { kind: "form", operation: "install", detail, ...choices }, cursor: 4 },
     { page: { kind: "remove", operation: "uninstall", detail }, cursor: 5 },
   ] as const;
 }
@@ -87,7 +89,7 @@ describe("renewPages", () => {
       { page: { kind: "market", market: fresh, installed: ["app", "lib"] }, cursor: 1 },
       { page: { kind: "catalog", market: fresh, query: "ap" }, cursor: 2 },
       { page: renewed, cursor: 3 },
-      { page: { kind: "form", operation: "install", detail: renewed, local: true }, cursor: 4 },
+      { page: { kind: "form", operation: "install", detail: renewed, ...choices }, cursor: 4 },
       { page: { kind: "remove", operation: "uninstall", detail: renewed }, cursor: 5 },
     ]);
   });

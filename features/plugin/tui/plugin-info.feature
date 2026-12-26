@@ -31,10 +31,12 @@ Feature: Plugin TUI plugin info
       Status:       ⊖ partially available
       Marketplace:  tools
       Version:      1.0.0
+      Install shows what Partial will omit.
       Components: Skills · unsupported: Hook: ConfigChange, MCP server: live
-      ❯ Info
+      ❯ Install
+      Info
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
@@ -154,10 +156,12 @@ Feature: Plugin TUI plugin info
       Status:       ⊖ partially available
       Marketplace:  tools
       Version:      1.0.0
+      Install shows what Partial will omit.
       Components: Skills
-      ❯ Info
+      ❯ Install
+      Info
       """
-    When the user clicks "Info" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Info
@@ -208,6 +212,8 @@ Feature: Plugin TUI plugin info
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -268,6 +274,8 @@ Feature: Plugin TUI plugin info
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Escape Escape Escape" in the plugin browser

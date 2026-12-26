@@ -25,6 +25,8 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       ❯ Scope: (x) Project (this repository)  ( ) User (all projects)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       Install
       """
     When the user presses "End Enter Escape" in the plugin browser
@@ -66,6 +68,8 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Home Right" in the plugin browser
@@ -81,6 +85,8 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       ❯ Scope: (x) Project (this repository)  ( ) User (all projects)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       Install
       """
     When the user presses "Left" in the plugin browser
@@ -95,6 +101,8 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       Install
       """
     When the user presses "Right End Enter" in the plugin browser
@@ -143,6 +151,8 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       Scope: User (all projects)
       ❯ Configuration: ( ) Base  (x) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       Install
       """
     When the user presses "Escape Down Enter" in the plugin browser
@@ -185,6 +195,8 @@ Feature: Plugin TUI install scope
       Install only plugins that you trust.
       Scope: <target>
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "<keys>" in the plugin browser

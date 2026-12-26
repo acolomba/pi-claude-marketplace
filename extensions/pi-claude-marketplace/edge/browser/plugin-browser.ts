@@ -16,6 +16,14 @@ import {
 } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
+import {
+  chosenOptions,
+  type InstallOptions,
+  needsPartial,
+  noOptions,
+  openingItem,
+  optionLabels,
+} from "./install-form.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewInspection, renewPages } from "./open-pages.ts";
@@ -79,6 +87,9 @@ export interface PluginSelection {
   readonly marketplace: string;
   readonly scope: Scope;
   readonly local?: boolean;
+  /** Consent to an install without what Pi leaves out (PBL-03). */
+  readonly partial?: boolean;
+  readonly mapModel?: boolean;
   readonly expectedRemoval?: RemovalExpectation;
 }
 
@@ -90,6 +101,8 @@ export interface BulkFetch {
   /** Without one, the fetch covers both scopes. */
   readonly scope?: Scope | undefined;
   readonly local?: undefined;
+  readonly partial?: undefined;
+  readonly mapModel?: undefined;
   /** The only sources to fetch. A retry leaves out what is done (PBO-05). */
   readonly only?: readonly FetchedSource[] | undefined;
 }
@@ -195,7 +208,7 @@ interface Removal {
   readonly kind: "remove";
   readonly expectedRemoval: RemovalExpectation;
 }
-type Form = {
+type Form = InstallOptions & {
   readonly operation: Operation;
   readonly detail: Detail;
   readonly scopes: readonly Scope[];
@@ -203,7 +216,7 @@ type Form = {
   local: boolean;
 } & ({ readonly kind: "form" } | Removal);
 /** What the form of an installation asks. */
-type Choice = Pick<Form, "scope" | "scopes" | "local">;
+type Choice = Pick<Form, "scope" | "scopes" | "local" | "partial" | "mapModel">;
 /** The actions of Installed for several plugins, and the scopes that a fetch of them can take. */
 interface BulkPage {
   readonly kind: "actions" | "scopes";
@@ -246,9 +259,25 @@ interface Item {
   /** Does what Enter does. With two options, it takes the other one. */
   readonly run: () => void;
   readonly options?: readonly { readonly name: string; readonly selected: boolean }[];
+  /** Whether the box before the label has its mark. Without one, the item has no box. */
+  readonly checked?: boolean;
   /** Says what the item does, on a row below it. */
   readonly note?: string;
 }
+/** Whether another key than Enter changes an item. */
+function takesKey({ options, checked }: Item, key: string, horizontal: boolean): boolean {
+  return options ? horizontal || key === "space" : checked !== undefined && key === "space";
+}
+
+/** Names the keys of an item. */
+function itemHint({ options, checked }: Item, use: string): string {
+  if (options) {
+    return " · ← → choose · Space/Enter next";
+  }
+
+  return checked === undefined ? " · Enter " + use : " · Space toggle";
+}
+
 /** A drawn row with its targets. Its place on the screen follows when the frame is complete. */
 interface Row {
   readonly text: string;
@@ -301,9 +330,18 @@ function isBarred({ outcome }: Outcome): boolean {
   return outcome?.kind === "unavailable";
 }
 
+/** Whether an install would leave something out that the user did not consent to. */
+function lacksConsent({ outcome }: Outcome): boolean {
+  return outcome?.kind === "needs-partial";
+}
+
 /** The first line of a result. */
 function summaryOf(action: Operation, target: string, outcome: Outcome): string {
   const { success, failure, canceled, text } = outcome;
+  if (lacksConsent(outcome)) {
+    return target + " needs Partial.";
+  }
+
   if (isBarred(outcome)) {
     return text;
   }
@@ -344,7 +382,9 @@ function selectionOf(command: Command): Selection {
   }
 
   const { action, plugin, marketplace, scope, local = false } = command;
-  return { action, plugin, marketplace, scope, local };
+  const { partial = false, mapModel = false } = command;
+  const chosen = chosenOptions({ partial, mapModel });
+  return { action, plugin, marketplace, scope, local, ...chosen };
 }
 
 /** The scopes that have a source to fetch (PBC-05). */
@@ -373,6 +413,15 @@ function removalPreview({ detail, scope, local }: Form): RemovalExpectation {
 /** The question before a removal, with what it would do now. */
 function removalPage(form: Form): Page {
   return { ...form, kind: "remove", expectedRemoval: removalPreview(form) };
+}
+
+function boxOf(checked: boolean): string {
+  return checked ? "[x] " : "[ ] ";
+}
+
+/** Gives the box of a row a target of its own, which needs no second click (TUI-S35). */
+function boxed({ text, targets = [] }: Row, part: string, run: () => void): Row {
+  return { text, targets: [{ x: 4, width: 3, part, run }, ...targets] };
 }
 
 function choice(name: string, selected: boolean): string {
@@ -967,7 +1016,8 @@ export class PluginBrowser {
     }
 
     const targets = installScopes(this.markets, p);
-    if (targets.length && (p.installed || p.status === "available")) {
+    const isOffered = p.status === "available" || needsPartial(p.status);
+    if (targets.length && (p.installed || isOffered)) {
       const label = p.installed ? "Install in " + caption(at(targets, 0)) + " scope" : "Install";
       items.push(this.operation(detail, "install", label, targets));
     }
@@ -997,6 +1047,7 @@ export class PluginBrowser {
         // Only an install starts in the scope that most users want.
         const scope = operation === "install" ? at(scopes, -1) : detail.plugin.scope;
         const form: Form = {
+          ...noOptions,
           kind: "form",
           scope,
           scopes,
@@ -1006,7 +1057,7 @@ export class PluginBrowser {
         };
         if (operation === "install") {
           this.push({ kind: "document", lines: [] });
-          this.inspectOffer(form, detail.plugin, (next) => {
+          void this.inspectOffer(form, detail.plugin, (next) => {
             this.openForm(next);
           });
         } else if (operation !== "uninstall" && scopes.length === 1 && !this.chooseLayer(form)) {
@@ -1017,43 +1068,44 @@ export class PluginBrowser {
       },
     };
   }
-  /** Opens a form on its last row, which starts the operation. */
+  /** Opens the form of an installation. */
   private openForm(form: Form): void {
-    this.position = newPosition(form, this.formItems(form).length - 1);
+    const { length } = this.formItems(form);
+    this.position = newPosition(form, openingItem(form.detail.info.status, length));
+  }
+  /** Reads the offer of an open form again. The choices and the marker stay. */
+  private renewForm(form: Form): Promise<void> {
+    const { label } = at(this.actions(this.page), this.position.cursor);
+    return this.inspectOffer(form, form.detail.plugin, (next) => {
+      this.position = newPosition(next);
+      this.markAction(this.position, label);
+    });
+  }
+  private sourceOf(plugin: PluginName, scope: Scope): PluginEntry | undefined {
+    return this.find(plugin, scope) ?? this.find(plugin, "user");
   }
   /**
    * Reads what a scope can install. `use` gets the form, unless the plugin cannot
    * go there. Project takes the plugin of User when it has none of its own, also
    * for a page whose record is gone.
    */
-  private inspectOffer(
-    { scope, scopes, local }: Choice,
-    p: PluginName,
-    use: (form: Form) => void,
-  ): void {
-    const source = this.find(p, scope) ?? this.find(p, "user");
+  private inspectOffer(choice: Choice, p: PluginName, use: (form: Form) => void): Promise<void> {
+    const source = this.sourceOf(p, choice.scope);
     assert.ok(source);
-    void this.inspect(
+    return this.inspect(
       source,
       (detail) => {
         const { info } = detail;
-        if (info.status !== "available") {
+        const { status } = info;
+        if (status !== "available" && !needsPartial(status)) {
           this.showSupport(source, info);
           return;
         }
 
-        const version = info.version ?? source.version;
-        const plugin = { ...source, status: "available" as const, version };
-        use({
-          kind: "form",
-          operation: "install",
-          scope,
-          scopes,
-          local,
-          detail: { ...detail, plugin },
-        });
+        const plugin = { ...source, status, version: info.version ?? source.version };
+        use({ ...choice, kind: "form", operation: "install", detail: { ...detail, plugin } });
       },
-      this.offerCheck(source, scope),
+      this.offerCheck(source, choice.scope),
     );
   }
   /** Puts Info in the place of a form whose plugin cannot be installed. */
@@ -1099,9 +1151,7 @@ export class PluginBrowser {
         run: () => {
           const next = scope === "user" ? "project" : "user";
           if (operation === "install") {
-            this.inspectOffer({ ...form, scope: next }, form.detail.plugin, (changed) => {
-              this.position = newPosition(changed);
-            });
+            void this.renewForm({ ...form, scope: next });
           } else {
             form.scope = next;
           }
@@ -1122,6 +1172,10 @@ export class PluginBrowser {
       });
     }
 
+    if (operation === "install") {
+      items.push(...this.optionItems(form));
+    }
+
     items.push({
       label: caption(operation),
       run: () => {
@@ -1133,6 +1187,16 @@ export class PluginBrowser {
       },
     });
     return items;
+  }
+  /** The two options of an installation (PBL-01). */
+  private optionItems(options: InstallOptions): Item[] {
+    return (["partial", "mapModel"] as const).map((name) => ({
+      label: optionLabels[name],
+      checked: options[name],
+      run: () => {
+        options[name] = !options[name];
+      },
+    }));
   }
   /** The plugin of a message in the scope of its operation, else in the one the user started from. */
   private subjectOf({ selection, from }: Message): PluginEntry | undefined {
@@ -1276,10 +1340,10 @@ export class PluginBrowser {
     key: PluginName,
     confirmed: ConfirmedOffer | undefined,
   ): void {
-    const { scope, local = false } = selection;
+    const { scope, local = false, partial = false, mapModel = false } = selection;
     this.push({ kind: "document", lines: [] });
-    const target = { scope, local, scopes: installScopes(this.markets, key) };
-    this.inspectOffer(target, key, (form) => {
+    const scopes = installScopes(this.markets, key);
+    void this.inspectOffer({ scope, scopes, local, partial, mapModel }, key, (form) => {
       const { info, plugin } = form.detail;
       const { source } = this.offerCheck(plugin, scope);
       if (isDeepStrictEqual(confirmed, confirmedOffer(info, source))) {
@@ -1296,8 +1360,8 @@ export class PluginBrowser {
   private askAgain({ scope, local = false }: PluginChange, plugin: PluginEntry): void {
     this.push({ kind: "document", lines: [] });
     void this.inspect(plugin, (detail) => {
-      const form = { kind: "form", operation: "uninstall", scope, scopes: [scope], local } as const;
-      this.position = newPosition(removalPage({ ...form, detail }));
+      const form = { operation: "uninstall", scope, scopes: [scope], local, detail } as const;
+      this.position = newPosition(removalPage({ ...noOptions, ...form, kind: "form" }));
     });
   }
   private actions(page: Page): Item[] {
@@ -1386,13 +1450,30 @@ export class PluginBrowser {
 
   private submit(form: Form): void {
     const { operation, scope, detail } = form;
-    const command = {
+    const command: PluginChange = {
       ...keyFor(detail.plugin, operation),
       ...(form.kind === "remove" && { expectedRemoval: form.expectedRemoval }),
       scope,
       local: form.local || (operation === "install" && this.localOnly(form)),
+      ...chosenOptions(form),
     };
-    this.start(command, detail);
+    if (operation === "install" && !form.partial && needsPartial(detail.info.status)) {
+      this.refuseInstall(command, detail.plugin);
+    } else {
+      this.start(command, detail);
+    }
+  }
+  /** PBL-03: an install without the consent that it needs runs no command. The form stays. */
+  private refuseInstall(command: PluginChange, plugin: PluginEntry): void {
+    const { lines } = this.report(command, this.subject(command, plugin), {
+      text: "",
+      success: false,
+      reload: false,
+      outcome: { kind: "needs-partial" },
+    });
+    this.say(at(lines, 0), true);
+    // What Partial would leave out stands in the first rows of Info.
+    this.position.offset = 0;
   }
   /** Starts an operation on a plugin whose page or offer the browser just read. */
   private start(command: PluginChange, { plugin, info }: Detail): void {
@@ -1559,13 +1640,28 @@ export class PluginBrowser {
     this.notice = { text, isError: message.isError, pointer, waits, presented: false };
     work.isRunning = false;
     this.own = work;
-    if (isThere) {
+    const form = isThere ? this.formToAskAgain(outcome) : undefined;
+    if (form) {
+      await this.renewForm(form);
+    } else if (isThere) {
       await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
     } else if (markets) {
       void this.inspectOpen();
     }
 
     return true;
+  }
+  /**
+   * PBL-03: the form to stay on, when its source got something that Pi leaves out
+   * after the user read the offer. A form whose source is gone has nothing to ask.
+   */
+  private formToAskAgain(outcome: Outcome): Form | undefined {
+    const { page } = this;
+    const isAsked =
+      page.kind === "form" &&
+      lacksConsent(outcome) &&
+      this.sourceOf(page.detail.plugin, page.scope) !== undefined;
+    return isAsked ? page : undefined;
   }
   /** Goes back from the form that led to the operation, and from actions that Installed lost. */
   private leaveForm(): void {
@@ -1581,7 +1677,7 @@ export class PluginBrowser {
    * PBO-04: the session gets one message for each operation and the reload that
    * it needs, also when the browser closed before the result came.
    */
-  private report(command: Command, { target, place, from }: Work, outcome: Outcome): Message {
+  private report(command: Command, { target, place, from }: Subject, outcome: Outcome): Message {
     const { session } = this.options;
     if (outcome.reload) {
       session.changed();
@@ -1599,7 +1695,11 @@ export class PluginBrowser {
       selection: selectionOf(command),
       from,
       mayRetry:
-        isError && !isBarred(outcome) && outcome.declaration !== "removed" && isTypable(command),
+        isError &&
+        !isBarred(outcome) &&
+        !lacksConsent(outcome) &&
+        outcome.declaration !== "removed" &&
+        isTypable(command),
       unfinished: outcome.unfinished,
       confirmed: outcome.confirmed,
     };
@@ -2059,7 +2159,7 @@ export class PluginBrowser {
       this.selectFilter(record, key);
     } else if (record && key === "enter") {
       this.open(record);
-    } else if (key === "enter" || ((horizontal || key === "space") && item?.options)) {
+    } else if (key === "enter" || (item && takesKey(item, key, horizontal))) {
       item?.run();
     } else if (key === "space" && this.tab === "Installed" && record && isPlugin(record)) {
       this.toggle(record);
@@ -2305,21 +2405,9 @@ export class PluginBrowser {
     return visible;
   }
   private form(form: Form, room: number): Line[] {
-    const fixed: string[] = [];
-    if (form.scopes.length === 1) {
-      fixed.push("    Scope: " + scopeNames[form.scope]);
-    }
-
-    if (form.operation !== "fetch" && !this.chooseLayer(form)) {
-      fixed.push(
-        "    Configuration: " +
-          (form.local || (form.operation === "install" && this.localOnly(form)) ? "Local" : "Base"),
-      );
-    }
-
-    const buttons = this.buttons();
+    const rows = this.choiceRows(form);
     if (form.operation !== "install") {
-      return [...fixed, ...buttons];
+      return rows;
     }
 
     const trust = [
@@ -2327,17 +2415,28 @@ export class PluginBrowser {
       "      Install only plugins that you trust.",
       "",
     ];
-    const space = room - trust.length - fixed.length - buttons.length;
+    const space = room - trust.length - rows.length;
     const lines = this.installInfo(infoRows(form.detail, "install"), space);
     if (lines.length < space) {
       lines.push("");
     }
 
-    if (form.scopes.length > 1 && fixed.length) {
-      return [...lines, ...trust, ...buttons.slice(0, -1), ...fixed, ...buttons.slice(-1)];
+    return [...lines, ...trust, ...rows];
+  }
+  /** The choices and the action of a form. A choice with one possible value is a text at its place. */
+  private choiceRows(form: Form): Line[] {
+    const { scope, scopes, operation } = form;
+    const rows: Line[][] = this.items.map((item, index) => this.itemRows(item, index));
+    if (scopes.length === 1) {
+      rows.unshift(["    Scope: " + scopeNames[scope]]);
     }
 
-    return [...lines, ...trust, ...fixed, ...buttons];
+    if (operation !== "fetch" && !this.chooseLayer(form)) {
+      const isLocal = form.local || (operation === "install" && this.localOnly(form));
+      rows.splice(1, 0, ["    Configuration: " + (isLocal ? "Local" : "Base")]);
+    }
+
+    return rows.flat();
   }
   /** PBO-06: a reload also takes up what another program changed, so it needs no change here. */
   private reloadItem(): Item {
@@ -2350,48 +2449,60 @@ export class PluginBrowser {
     };
   }
 
-  /** The items of the page. Each option of a choice is a target of its own (TUI-S83). */
+  /** The items of the page. */
   private buttons(): Row[] {
+    return this.items.flatMap((item, index) => this.itemRows(item, index));
+  }
+  /** The rows of an item. Each option of a choice is a target of its own (TUI-S83). */
+  private itemRows({ label, options, checked, note, run }: Item, index: number): Row[] {
     const pos = this.position;
-    return this.items.flatMap(({ label, options, note, run }, index) => {
-      const paint = (text: string) => (index === pos.cursor ? this.accent(text) : text);
-      const lead = "  " + paint(index === pos.cursor ? "❯ " : "  ");
-      if (!options) {
-        const click = () => {
-          if (pos.cursor === index) {
-            run();
-          } else {
-            pos.cursor = index;
-          }
-        };
-
-        const rows = [lead + paint(label), ...(note ? ["      " + this.muted(note)] : [])];
-        return rows.map((text) => this.listRow(text, label, click));
-      }
-
-      const [first, second] = options.map(({ name, selected }) => ({
-        text: choice(name, selected),
-        run: () => {
+    const paint = (text: string) => (index === pos.cursor ? this.accent(text) : text);
+    const lead = "  " + paint(index === pos.cursor ? "❯ " : "  ");
+    if (!options) {
+      const click = () => {
+        if (pos.cursor === index) {
+          run();
+        } else {
           pos.cursor = index;
-          if (!selected) {
-            run();
-          }
-        },
-      }));
-      assert.ok(first && second, "a choice has two options");
-      const title = label + ": ";
-      const painted = { ...first, text: paint(first.text) };
-      if (visibleWidth(title + first.text + "  " + second.text) > this.width - 9) {
+        }
+      };
+
+      if (checked !== undefined) {
+        const row = this.listRow(lead + paint(boxOf(checked) + label), label, click);
         return [
-          rowOf(lead + paint(title), painted),
-          rowOf("    " + " ".repeat(title.length), second),
+          boxed(row, label, () => {
+            pos.cursor = index;
+            run();
+          }),
         ];
       }
 
+      const rows = [lead + paint(label), ...(note ? ["      " + this.muted(note)] : [])];
+      return rows.map((text) => this.listRow(text, label, click));
+    }
+
+    const [first, second] = options.map(({ name, selected }) => ({
+      text: choice(name, selected),
+      run: () => {
+        pos.cursor = index;
+        if (!selected) {
+          run();
+        }
+      },
+    }));
+    assert.ok(first && second, "a choice has two options");
+    const title = label + ": ";
+    const painted = { ...first, text: paint(first.text) };
+    if (visibleWidth(title + first.text + "  " + second.text) > this.width - 9) {
       return [
-        rowOf(lead + paint(title), painted, paint("  "), { ...second, text: paint(second.text) }),
+        rowOf(lead + paint(title), painted),
+        rowOf("    " + " ".repeat(title.length), second),
       ];
-    });
+    }
+
+    return [
+      rowOf(lead + paint(title), painted, paint("  "), { ...second, text: paint(second.text) }),
+    ];
   }
   /** The scopes of a fetch. One without a source says why it cannot be chosen (PBC-05). */
   private scopeRows(): Line[] {
@@ -2591,8 +2702,7 @@ export class PluginBrowser {
       return proseRows(label, this.width - 9).map((line) => "    " + this.muted(line));
     }
 
-    const mark = checked ? "[x] " : "[ ] ";
-    const box = checked === undefined ? "" : mark;
+    const box = checked === undefined ? "" : boxOf(checked);
     const tail = scopes ? " [" + scopes.join(", ") + "]" : "";
     const text = box + cut(clean(label), this.width - 9 - visibleWidth(box + tail)) + tail;
     return [selected ? "  " + this.accent("❯ " + text) : "    " + text];
@@ -2680,17 +2790,13 @@ export class PluginBrowser {
 
     const rows = lines.map((text) => this.listRow(text, id, click));
     if (isFilter(record) && record.checked !== undefined) {
-      const box = {
-        x: 4,
-        width: 3,
-        part: id,
-        run: () => {
-          this.editing = false;
-          this.focus(index);
-          use();
-        },
+      const toggle = () => {
+        this.editing = false;
+        this.focus(index);
+        use();
       };
-      return rows.map(({ text, targets = [] }) => ({ text, targets: [box, ...targets] }));
+
+      return rows.map((row) => boxed(row, id, toggle));
     }
 
     return rows;
@@ -2814,7 +2920,7 @@ export class PluginBrowser {
     }
 
     const use = this.page.kind === "scopes" ? "fetch" : "select";
-    return arrows + (current.options ? " · ← → choose · Space/Enter next" : " · Enter " + use);
+    return arrows + itemHint(current, use);
   }
   private scrollHint(wide: boolean): string {
     if (this.sheet) {

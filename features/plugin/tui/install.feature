@@ -61,6 +61,8 @@ Feature: Plugin TUI install
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -175,6 +177,8 @@ Feature: Plugin TUI install
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user confirms "Install" twice in one burst in the plugin picker
@@ -310,6 +314,8 @@ Feature: Plugin TUI install
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser

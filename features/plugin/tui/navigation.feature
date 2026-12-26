@@ -90,6 +90,8 @@ Feature: Plugin TUI navigation
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -283,6 +285,8 @@ Feature: Plugin TUI navigation
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -610,6 +614,8 @@ Feature: Plugin TUI navigation
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user has run "/claude:plugin install app@tools --scope project"

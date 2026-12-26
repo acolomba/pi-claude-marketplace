@@ -15,13 +15,6 @@ export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messa
  * `tab` is a tab of the strip, and `hint` a part of the footer.
  */
 export const unshipped = {
-  "partial install": {
-    page: /^ {2}Status: +⊖ partially available(?: |$)/u,
-    rows: ["    Install", "  Install shows what Partial will omit."],
-  },
-  "install options": {
-    rows: ["    [ ] Partial (omit unsupported components)", "    [ ] Map model (Claude to Pi)"],
-  },
   "remote install": { page: /^ {2}Status: +◌ remote(?: |$)/u, rows: ["    Install"] },
   selection: { hint: " · Space select" },
   "selected plugins": { rows: [/^ {4}Selected plugins \(\d+\)$/u] },

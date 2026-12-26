@@ -1,5 +1,6 @@
 /** @fileoverview What the browser says about a plugin: its identity, its support and its needs. */
 import { caption, clean } from "./browser-text.ts";
+import { needsPartial } from "./install-form.ts";
 
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
 import type { McpServerStatus, PluginInfoRow } from "../../shared/notification-types.ts";
@@ -113,15 +114,35 @@ function shownReasons({ plugin, info }: InspectedPlugin): readonly string[] {
   });
 }
 
-/** The hooks and servers that Pi leaves out, then the reasons of the plugin's row. */
-function problemRows(detail: InspectedPlugin): DocumentLine[] {
-  return [
-    ...leftOut(detail.info).map(
-      ({ name, feature }) =>
-        "⊖ " + name + " · unsupported" + (feature === undefined ? "" : " \u2014 " + feature),
-    ),
-    ...shownReasons(detail).map((reason) => ({ inspection: "⊘ " + clean(reason) })),
-  ];
+/** The hooks and servers that Pi leaves out, one on each row. */
+function omissionRows(info: PluginInfoRow): string[] {
+  return leftOut(info).map(
+    ({ name, feature }) =>
+      "⊖ " + name + " · unsupported" + (feature === undefined ? "" : " \u2014 " + feature),
+  );
+}
+
+/** The reasons of the plugin's row. */
+function reasonRows(detail: InspectedPlugin): DocumentLine[] {
+  return shownReasons(detail).map((reason) => ({ inspection: "⊘ " + clean(reason) }));
+}
+
+/** The support of an offer. What an install would leave out comes before what it installs. */
+function offerRows(detail: InspectedPlugin, supported: readonly string[]): DocumentLine[] {
+  const { info } = detail;
+  const notes = info.notes ?? [];
+  if (!needsPartial(info.status)) {
+    return [...supported, ...notes.map(clean)];
+  }
+
+  const isOption = (note: string) => optionNote.test(note);
+  const named = [...omissionRows(info), ...notes.filter(isOption).map(clean)];
+  const others = notes.filter((note) => !isOption(note)).map(clean);
+  const reasons = reasonRows(detail);
+  // Some omissions, such as an output style, have only a reason.
+  return named.length
+    ? [...named, ...supported, ...reasons, ...others]
+    : [...reasons, ...supported, ...others];
 }
 
 /** The companion extensions that a plugin needs and Pi has not loaded, or has. */
@@ -157,6 +178,10 @@ export function pageNote({ plugin, info }: InspectedPlugin): string {
     return clean(info.reasons?.[0] ?? "Unavailable; see Info.");
   }
 
+  if (needsPartial(plugin.status)) {
+    return "Install shows what Partial will omit.";
+  }
+
   return plugin.status === "partially-installed"
     ? "Installed without its unsupported content; see Info."
     : "";
@@ -180,10 +205,11 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
   const description =
     clean(info.description ?? plugin.description ?? "") || "No description provided.";
   const supported = supportedKinds(info).map((kind) => kind + " · supported");
-  const needs = [...(info.notes ?? []).map(clean), ...companionRows(info, true)];
+  const companions = companionRows(info, true);
   const runtime = runtimeRows(info);
   if (mode === "install") {
-    return [title, state + " · " + version, ...supported, ...needs, ...runtime, description];
+    const support = [...offerRows(detail, supported), ...companions];
+    return [title, state + " · " + version, ...support, ...runtime, description];
   }
 
   const dependencies = (info.dependencies ?? []).map(clean).join(", ");
@@ -193,8 +219,10 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
     state,
     description,
     ...supported,
-    ...problemRows(detail),
-    ...needs,
+    ...omissionRows(info),
+    ...reasonRows(detail),
+    ...(info.notes ?? []).map(clean),
+    ...companions,
     ...companionRows(info, false),
     ...runtime,
     ...(dependencies ? ["Dependencies: " + dependencies] : []),

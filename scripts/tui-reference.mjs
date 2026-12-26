@@ -217,6 +217,36 @@ export function seed(app, fixture) {
   }
 }
 
+/**
+ * The command names what a partial install left out, and the pin runs no command.
+ * INFO-11: an installation record holds no hook that was left out, so the page of
+ * the installed plugin names only the servers.
+ */
+function nameOmissions(app, { name, market, reasons }) {
+  const headline = "Installed " + name + ".";
+  const notify = app.notify.bind(app);
+  app.notify = (text, error, ...args) => {
+    if (error || text !== headline) {
+      notify(text, error, ...args);
+      return;
+    }
+
+    assert.ok(reasons, "the pin cannot word an option without a value");
+    for (const [id, record] of app.installations) {
+      if (id.startsWith(name + "@" + market + ":")) {
+        record.components = recordedComponents(record.components);
+      }
+    }
+
+    app.detail.plugin.components = recordedComponents(app.detail.plugin.components);
+    notify(text + " Omitted: " + reasons.toSorted().join(", ") + ".", false, ...args);
+  };
+}
+
+function recordedComponents(components) {
+  return components.filter((part) => !(part.state === "unsupported" && /^Hook: /u.test(part.kind)));
+}
+
 // Only the command outcome is a fixture. The pin owns the operation, focus,
 // installed detail, Info, document layout and every subsequent key.
 export function seedResult(app, { plugins, installations, missingSource }) {
@@ -236,6 +266,10 @@ export function seedResult(app, { plugins, installations, missingSource }) {
   }
 
   const [target, second] = plugins;
+  if (target?.partial) {
+    nameOmissions(app, target);
+  }
+
   const agent = target?.agents;
   const disabled = target?.defaultEnabled === false;
   const removal = second?.dependencies?.[0] === "app";

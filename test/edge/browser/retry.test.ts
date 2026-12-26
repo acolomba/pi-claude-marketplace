@@ -383,6 +383,19 @@ describe("installScopes", () => {
       markets: [market([installed()]), inUser([plugin()])],
       expected: ["user"],
     },
+    {
+      title: "both scopes for a plugin that Pi supports in part",
+      markets: [
+        market([plugin({ status: "partially-available" })]),
+        inUser([plugin({ status: "partially-available" })]),
+      ],
+      expected: ["project", "user"],
+    },
+    {
+      title: "no scope for an unavailable plugin",
+      markets: [market([plugin({ status: "unavailable" })])],
+      expected: [],
+    },
     { title: "no scope for a plugin to fetch first", markets: [market([remote()])], expected: [] },
   ] satisfies { title: string; markets: MarketplaceEntry[]; expected: Scope[] }[]) {
     test("gives " + title, () => {

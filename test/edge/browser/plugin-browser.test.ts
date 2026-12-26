@@ -476,7 +476,7 @@ test("installs into the selected scope and layer and reloads both lists", async 
   // act
   const form = await view.press(enter, enter);
   const scope = await view.press(home, left, right, " ");
-  const success = await view.press(down, " ", down, enter);
+  const success = await view.press(down, " ", end, enter);
   const root = view.key(escape);
   // assert
   assert.match(form, /Install only plugins that you trust/u);
@@ -499,7 +499,10 @@ test("keeps a Local-only target fixed and shows a refusal without success feedba
   const form = await view.press(enter, enter);
   const response = await view.press(enter);
   // assert
-  assert.match(form, /Configuration: Local\n❯ Install/u);
+  assert.match(
+    form,
+    /Configuration: Local\n\[ \] Partial \(omit unsupported components\)\n\[ \] Map model \(Claude to Pi\)\n❯ Install/u,
+  );
   assert.deepStrictEqual(
     view.calls.slice(-2).map(({ action, local }) => [action, local]),
     [
@@ -1894,7 +1897,7 @@ for (const [prefix, name] of [
       const description = prefix + marker;
       const view = setup([market([plugin({ description })])]);
       view.terminal.columns = 60;
-      view.terminal.rows = 20;
+      view.terminal.rows = 22;
 
       // act
       const list = view.screen();
@@ -1935,7 +1938,7 @@ test("quotes a marker after controls and wraps the extra cells without losing te
   const description = "\u202e\t✓ " + "界".repeat(24) + "a";
   const view = setup([market([plugin({ description })])]);
   view.terminal.columns = 60;
-  view.terminal.rows = 20;
+  view.terminal.rows = 22;
 
   // act
   const list = view.screen();
@@ -2194,7 +2197,7 @@ test("keeps canonically equivalent identities separate after clipping the market
 test("checks the live viewport between renders and restores the focused choice", async () => {
   // arrange
   const view = setup();
-  const focused = await view.press(enter, enter, up);
+  const focused = await view.press(enter, enter, home);
   view.terminal.rows = 19;
 
   // act
@@ -2271,7 +2274,10 @@ test("restores Base after a scope with only a Local configuration", async () => 
   const fixed = await view.press(enter, enter, home, right);
   const back = await view.press(left);
   // assert
-  assert.match(fixed, /❯ Scope: \(x\) Project.*\nConfiguration: Local\nInstall/u);
+  assert.match(
+    fixed,
+    /❯ Scope: \(x\) Project.*\nConfiguration: Local\n\[ \] Partial \(omit unsupported components\)\n\[ \] Map model \(Claude to Pi\)\nInstall/u,
+  );
   assert.match(back, /Configuration: \(x\) Base {2}\( \) Local/u);
 });
 
@@ -3867,7 +3873,20 @@ const pointerTargets = [
     route: toMarketMessage,
     keys: [enter],
   },
-  { title: "form choice", text: "( ) Local", route: [enter, enter], keys: [up, right] },
+  { title: "form choice", text: "( ) Local", route: [enter, enter], keys: [home, right] },
+  {
+    title: "box of an option",
+    text: "[ ] Partial",
+    route: [enter, enter],
+    keys: [home, down, " "],
+  },
+  { title: "option", text: "Map model", route: [enter, enter], keys: [home, down, down] },
+  {
+    title: "marked option",
+    text: "❯ [ ] Map model",
+    route: [enter, enter, up],
+    keys: [" "],
+  },
   { title: "checkbox", text: "[ ] Unavailable", route: [filtersKey], keys: [down, down, " "] },
   { title: "checkbox label", text: "Unavailable", route: [filtersKey], keys: [down, down] },
   { title: "Cancel button", text: "Cancel", route: toRemoval, keys: [enter] },
@@ -6627,10 +6646,14 @@ describe("a second operation while one runs", () => {
   for (const { name, during = "install", keys = [], act } of [
     { name: "Install on the form", act: press(enter) },
     { name: "Install on the form by click", act: pressOn("❯ Install") },
-    { name: "Scope", keys: [up, up], act: press(enter) },
-    { name: "Scope by click", keys: [up, up], act: pressOn("( ) Project") },
-    { name: "Configuration", keys: [up], act: press(enter) },
-    { name: "Configuration by click", keys: [up], act: pressOn("( ) Local") },
+    { name: "Scope", keys: [home], act: press(enter) },
+    { name: "Scope by click", keys: [home], act: pressOn("( ) Project") },
+    { name: "Configuration", keys: [home, down], act: press(enter) },
+    { name: "Configuration by click", keys: [home, down], act: pressOn("( ) Local") },
+    { name: "Partial", keys: [up, up], act: press(" ") },
+    { name: "Partial by click", keys: [up, up], act: pressOn("[ ] Partial") },
+    { name: "Map model", keys: [up], act: press(enter) },
+    { name: "Map model by click", keys: [up], act: pressOn("❯ [ ] Map") },
     { name: "Install", keys: [...toLists, ...Array.from("lib"), enter, enter], act: press(enter) },
     {
       name: "Install in another scope",
@@ -7543,6 +7566,338 @@ function answerAll(changes: Partial<BrowserResult> = {}): PluginBrowserOptions["
     selection.action === "info" ? answer(selection) : Promise.resolve(outcome(changes));
 }
 
+describe("the options of an installation", () => {
+  const partialRow = "[ ] Partial (omit unsupported components)";
+  const modelRow = "[ ] Map model (Claude to Pi)";
+  const partial = plugin({ status: "partially-available" });
+  /** The commands of an install, without the reads before them. */
+  const installsOf = ({ calls }: View) => calls.filter(({ action }) => action === "install");
+  /** The offer in part, and what each install gives. */
+  const partly =
+    (install: Partial<BrowserResult> = {}): PluginBrowserOptions["perform"] =>
+    ({ action }) =>
+      Promise.resolve(action === "info" ? inPart("partially-available") : outcome(install));
+  const needs = {
+    success: false,
+    reload: false,
+    outcome: { kind: "needs-partial" },
+    text: "raw",
+  } as const;
+  const scopes = (entry = plugin()) => [
+    market([entry]),
+    market([{ ...entry, scope: "user" }], { scope: "user" }),
+  ];
+  /** The rows of the form from Scope to its action. */
+  const choicesOf = (screen: string) =>
+    screen
+      .slice(screen.search(/^(?:❯ )?Scope: /mu))
+      .split("\n")
+      .slice(0, 5);
+
+  for (const { title, use } of [
+    { title: "Space", use: (view: View) => view.key(" ") },
+    { title: "Enter", use: (view: View) => view.key(enter) },
+    { title: "a click on its box", use: (view: View) => click(view, "[ ] Map") },
+    {
+      title: "a second click on its row",
+      use: (view: View) => clickAt(view, cellOf(view, "model (Claude")),
+    },
+  ]) {
+    test("PBL-01: " + title + " changes a marked option and leaves the marker there", async () => {
+      // arrange
+      const view = setup();
+      const before = await view.press(enter, enter, up);
+
+      // act
+      const after = use(view);
+
+      // assert
+      assert.ok(before.includes("❯ " + modelRow + "\n"), before);
+      assert.equal(after, before.replace("❯ [ ] Map", "❯ [x] Map"));
+      assert.match(after, /↑ ↓ navigate · Space toggle\n/u);
+    });
+  }
+
+  test("PBL-01: a click on the box of another option marks and changes it at once", async () => {
+    // arrange
+    const view = setup();
+    await view.press(enter, enter);
+
+    // act
+    const after = click(view, "[ ] Partial");
+
+    // assert
+    assert.deepStrictEqual(choicesOf(after).slice(2), [
+      "❯ [x] Partial (omit unsupported components)",
+      modelRow,
+      "Install",
+    ]);
+  });
+
+  for (const { title, keys, chosen } of [
+    { title: "no option", keys: [], chosen: {} },
+    { title: "Partial", keys: [up, up, " "], chosen: { partial: true } },
+    { title: "Map model", keys: [up, " "], chosen: { mapModel: true } },
+    {
+      title: "both options",
+      keys: [up, " ", up, " "],
+      chosen: { partial: true, mapModel: true },
+    },
+    { title: "an option that is off again", keys: [up, " ", " "], chosen: {} },
+  ]) {
+    test("PBL-01: an install with " + title + " asks its command for it", async () => {
+      // arrange
+      const view = setup();
+      const command = { action: "install", plugin: "fmt", marketplace: "tools", scope: "project" };
+
+      // act
+      await view.press(enter, enter, ...keys, end, enter);
+
+      // assert
+      const [message] = view.session.messages;
+      assert.deepStrictEqual(installsOf(view), [{ ...command, local: false, ...chosen }]);
+      assert.deepStrictEqual(message?.selection, { ...command, local: false, ...chosen });
+    });
+  }
+
+  for (const { title, markets, rows } of [
+    {
+      title: "two choices",
+      markets: scopes(partial),
+      rows: [
+        "❯ Scope: ( ) Project (this repository)  (x) User (all projects)",
+        "Configuration: (x) Base  ( ) Local",
+      ],
+    },
+    {
+      title: "one scope",
+      markets: [market([partial])],
+      rows: ["Scope: Project (this repository)", "❯ Configuration: (x) Base  ( ) Local"],
+    },
+    {
+      title: "one scope with only a Local configuration",
+      markets: [market([partial], { layer: " (Local)" })],
+      rows: ["Scope: Project (this repository)", "Configuration: Local"],
+    },
+    {
+      title: "a scope with only a Local configuration",
+      markets: [
+        market([partial]),
+        market([{ ...partial, scope: "user" }], { scope: "user", layer: " (Local)" }),
+      ],
+      rows: [
+        "❯ Scope: ( ) Project (this repository)  (x) User (all projects)",
+        "Configuration: Local",
+      ],
+    },
+  ]) {
+    test("PBL-03: a plugin in part opens the form on its first choice, " + title, async () => {
+      // arrange
+      const view = setup(markets, { perform: partly() });
+
+      // act
+      const page = await view.press(enter);
+      const form = await view.press(enter);
+
+      // assert
+      const isMarked = rows.some((row) => row.startsWith("❯ "));
+      assert.match(page, /Install shows what Partial will omit\.\n[\s\S]*❯ Install\nInfo\n/u);
+      assert.deepStrictEqual(choicesOf(form), [
+        ...rows,
+        (isMarked ? "" : "❯ ") + partialRow,
+        modelRow,
+        "Install",
+      ]);
+    });
+  }
+
+  test("PBL-01: another scope keeps the options and the marker", async () => {
+    // arrange
+    const view = setup(scopes());
+    await view.press(enter, enter, up, " ", up, " ", home);
+
+    // act
+    const form = await view.press(left);
+
+    // assert
+    assert.deepStrictEqual(choicesOf(form), [
+      "❯ Scope: (x) Project (this repository)  ( ) User (all projects)",
+      "Configuration: (x) Base  ( ) Local",
+      partialRow.replace("[ ]", "[x]"),
+      modelRow.replace("[ ]", "[x]"),
+      "Install",
+    ]);
+  });
+
+  test("PBL-03: an install without the consent that it needs runs no command", async () => {
+    // arrange
+    const view = setup([market([partial])], { perform: partly() });
+    view.terminal.columns = 60;
+    view.terminal.rows = 20;
+    const form = await view.press(enter, enter, end);
+    await view.press(pageDown);
+    const reads = view.calls.length;
+
+    // act
+    const refused = await view.press(enter);
+
+    // assert
+    assert.match(form, /\n⊖ MCP server: live · unsupported \u2014 ws\n/u);
+    assert.match(refused, /\n⊖ MCP server: live · unsupported \u2014 ws\n/u);
+    assert.match(refused, /❯ Install\n⊘ fmt needs Partial\.\n/u);
+    assert.equal(view.calls.length, reads);
+    assert.equal(view.session.reloadDue, false);
+    assert.deepStrictEqual(
+      view.session.messages.map(({ lines, commands, isError, mayRetry }) => ({
+        lines,
+        commands,
+        isError,
+        mayRetry,
+      })),
+      [
+        {
+          lines: ["fmt needs Partial."],
+          commands: ["/claude:plugin install fmt@tools --scope project"],
+          isError: true,
+          mayRetry: false,
+        },
+      ],
+    );
+  });
+
+  test("TUI-S83: a click still finds the options after a page key moved a long Info", async () => {
+    // arrange
+    const lost = Array.from({ length: 12 }, (_, index) => ({
+      name: "plugin:fmt:s" + String(index),
+      unsupportedFeature: "ws",
+    }));
+    const info = {
+      name: "fmt",
+      status: "partially-available",
+      componentsResolved: true,
+      components: { mcp: lost },
+    } as const;
+    const view = setup([market([partial])], { perform: () => Promise.resolve(outcome({ info })) });
+    view.terminal.columns = 60;
+    view.terminal.rows = 20;
+    const before = await view.press(enter, enter);
+    click(view, "[ ] Partial");
+
+    // act
+    const moved = view.key(pageDown);
+    const after = click(view, "[ ] Map");
+
+    // assert
+    assert.match(before, /\nInfo 1\u2013\d+ of 15/u);
+    assert.doesNotMatch(moved, /\nInfo 1\u2013/u);
+    assert.deepStrictEqual(choicesOf(after).slice(2), [
+      partialRow.replace("[ ]", "[x]"),
+      "❯ " + modelRow.replace("[ ]", "[x]"),
+      "Install",
+    ]);
+  });
+
+  test("PBL-03: the install runs once Partial is on", async () => {
+    // arrange
+    const view = setup([market([partial])], { perform: partly() });
+    await view.press(enter, enter, end, enter);
+
+    // act
+    await view.press(up, up, " ", end, enter);
+
+    // assert
+    assert.deepStrictEqual(
+      installsOf(view).map((command) => "partial" in command && command.partial),
+      [true],
+    );
+  });
+
+  test("PBL-03: an offer that lost a part stays on the form with the choices", async () => {
+    // arrange
+    let isOld = true;
+    const view = setup(scopes(), {
+      perform: ({ action }) => {
+        if (action === "install") {
+          isOld = false;
+          return Promise.resolve(outcome(needs));
+        }
+
+        return Promise.resolve(isOld ? outcome() : inPart("partially-available"));
+      },
+    });
+    await view.press(enter, enter, home, down, right, down, down, " ", end);
+
+    // act
+    const form = await view.press(enter);
+
+    // assert
+    assert.match(form, /\n⊖ MCP server: live · unsupported \u2014 ws\n/u);
+    assert.deepStrictEqual(choicesOf(form), [
+      "Scope: ( ) Project (this repository)  (x) User (all projects)",
+      "Configuration: ( ) Base  (x) Local",
+      partialRow,
+      modelRow.replace("[ ]", "[x]"),
+      "❯ Install",
+    ]);
+    assert.match(form, /❯ Install\n⊘ fmt needs Partial\.\n/u);
+    assert.deepStrictEqual(
+      view.session.messages.map(({ lines, mayRetry }) => ({ lines, mayRetry })),
+      [{ lines: ["fmt needs Partial."], mayRetry: false }],
+    );
+  });
+
+  test("PBL-03: an offer that became unavailable shows Info in the place of the form", async () => {
+    // arrange
+    let isOld = true;
+    const broken = { name: "fmt", status: "unavailable", componentsResolved: false } as const;
+    const view = setup(undefined, {
+      perform: ({ action }) => {
+        if (action === "install") {
+          isOld = false;
+          return Promise.resolve(outcome(needs));
+        }
+
+        return Promise.resolve(outcome(isOld ? {} : { info: broken }));
+      },
+    });
+
+    // act
+    const page = await view.press(enter, enter, enter);
+
+    // assert
+    assert.match(page, /‹ Info\n⊘ fmt@tools \[project\]\n/u);
+    assert.doesNotMatch(page, /Partial \(omit/u);
+  });
+
+  test("PBL-03: a form whose source is gone gives way to the page of the plugin", async () => {
+    // arrange
+    const view = setup(undefined, {
+      refresh: () => Promise.resolve([]),
+      perform: ({ action }) => Promise.resolve(outcome(action === "info" ? {} : needs)),
+    });
+
+    // act
+    const page = await view.press(enter, enter, enter);
+
+    // assert
+    assert.doesNotMatch(page, /Partial \(omit/u);
+    assert.match(page, /⊘ fmt needs Partial\./u);
+  });
+
+  test("PBL-03: a user who left the form gets only the notice and the message", async () => {
+    // arrange
+    const { view, finish } = heldBrowser();
+    await view.press(...toInstall, escape, escape);
+
+    // act
+    await finish(mixed(["app", "lib", "lint"], ["held", "kept"]), needs);
+
+    // assert
+    assert.match(view.screen(), /⌕[\s\S]*\n⊘ app needs Partial\.\n/u);
+    assert.deepStrictEqual(linesOf(view), [["app needs Partial."]]);
+  });
+});
+
 describe("Retry of a fetch", () => {
   const far = (name: string) => plugin({ name, status: "remote", fetchable: true });
   const of = (name: string): FetchedSource => ({
@@ -8142,6 +8497,8 @@ describe("Retry of a change", () => {
     marketplace: "tools",
     scope: "user",
     local: true,
+    partial: true,
+    mapModel: true,
   } as const;
   const userMarket = (changes: Partial<MarketplaceEntry> = {}) =>
     market([plugin({ scope: "user" })], { scope: "user", ...changes });
@@ -8156,7 +8513,14 @@ describe("Retry of a change", () => {
     {
       title: "an install into Local of User",
       markets: [userMarket()],
-      first: [enter, enter, up, right, down, enter],
+      first: [enter, enter, home, down, right, end, enter],
+      open: [escape, ...toFirstMessage],
+      again: [],
+    },
+    {
+      title: "an install with both options",
+      markets: [userMarket()],
+      first: [enter, enter, up, " ", up, " ", end, enter],
       open: [escape, ...toFirstMessage],
       again: [],
     },
@@ -8219,26 +8583,32 @@ describe("Retry of a change", () => {
     },
     { title: "marketplace source", info: offerOf(), source: "/other" },
   ]) {
-    test("PBO-05: another " + title + " opens the form with the first choices", async () => {
-      // arrange
-      const markets = [userMarket(source === undefined ? {} : { source })];
-      const message = failedTo(install, { confirmed });
-      const { view } = failedView(message, markets, () => Promise.resolve(outcome({ info })));
-      await view.press(...toFirstMessage);
+    test(
+      "PBO-05: another " + title + " opens the form with the choices of the first attempt",
+      async () => {
+        // arrange
+        const markets = [userMarket(source === undefined ? {} : { source })];
+        const message = failedTo(install, { confirmed });
+        const { view } = failedView(message, markets, () => Promise.resolve(outcome({ info })));
+        await view.press(...toFirstMessage);
 
-      // act
-      const form = await view.press(down, enter);
-      const before = commandsOf(view);
-      const list = await view.press(enter);
+        // act
+        const form = await view.press(down, enter);
+        const before = commandsOf(view);
+        const list = await view.press(enter);
 
-      // assert
-      assert.match(form, /‹ Install · fmt[\s\S]*\(x\) User \(all projects\)/u);
-      assert.match(form, /Configuration: \( \) Base {2}\(x\) Local\n❯ Install\n/u);
-      assert.match(form, /\n⊘ The offer changed\. Check it again\.\n/u);
-      assert.deepStrictEqual(before, []);
-      assert.deepStrictEqual(commandsOf(view), [install]);
-      assert.match(list, /❯ ✓ Installed fmt\.[\s\S]*\n⊘ Failed\./u);
-    });
+        // assert
+        assert.match(form, /‹ Install · fmt[\s\S]*\(x\) User \(all projects\)/u);
+        assert.match(
+          form,
+          /Configuration: \( \) Base {2}\(x\) Local\n\[x\] Partial \(omit unsupported components\)\n\[x\] Map model \(Claude to Pi\)\n❯ Install\n/u,
+        );
+        assert.match(form, /\n⊘ The offer changed\. Check it again\.\n/u);
+        assert.deepStrictEqual(before, []);
+        assert.deepStrictEqual(commandsOf(view), [install]);
+        assert.match(list, /❯ ✓ Installed fmt\.[\s\S]*\n⊘ Failed\./u);
+      },
+    );
   }
 
   test("PBO-05: an offer that nobody can install any more shows its Info and runs nothing", async () => {

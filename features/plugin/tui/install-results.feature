@@ -33,6 +33,8 @@ Feature: Plugin TUI install results
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Enter" in the plugin browser
@@ -98,6 +100,8 @@ Feature: Plugin TUI install results
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user starts tracing the confirmation
@@ -429,6 +433,8 @@ Feature: Plugin TUI install results
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the git repository "app" adds this file ".claude-plugin/plugin.json" to the plugin "app":
@@ -648,6 +654,8 @@ Feature: Plugin TUI install results
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user confirms the installation and waits for the marketplace refresh
@@ -820,6 +828,8 @@ Feature: Plugin TUI install results
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user confirms the installation and presses "Down" during the marketplace refresh
@@ -1034,6 +1044,8 @@ Feature: Plugin TUI install results
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user resizes pi's terminal to 60 columns and 20 rows
@@ -1045,14 +1057,14 @@ Feature: Plugin TUI install results
       Status: available · Version: 1.0.0
       Skills · supported
       Agents · supported
-      {requires pi-subagents} Runtime requirement;
-      installation can proceed.
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
-      Info 1\u20136 of 7
+      Info 1\u20134 of 7
       """
     When the user confirms the installation and presses "Down" during the marketplace refresh
     Then the plugin browser shows these rows:

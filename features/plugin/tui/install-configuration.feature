@@ -24,6 +24,8 @@ Feature: Plugin TUI install configuration
       Install only plugins that you trust.
       Scope: <targets>
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "<keys>" in the plugin browser
@@ -79,6 +81,8 @@ Feature: Plugin TUI install configuration
       Install only plugins that you trust.
       ❯ Scope: (x) Project (this repository)  ( ) User (all projects)
       Configuration: Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       Install
       """
     When the user presses "Left" in the plugin browser
@@ -93,6 +97,8 @@ Feature: Plugin TUI install configuration
       Install only plugins that you trust.
       ❯ Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       Install
       """
     When the user presses "Right End Enter Escape Escape" in the plugin browser
@@ -124,6 +130,8 @@ Feature: Plugin TUI install configuration
       Install only plugins that you trust.
       Scope: ( ) Project (this repository)  (x) User (all projects)
       Configuration: Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Enter Escape Escape" in the plugin browser
@@ -201,6 +209,8 @@ Feature: Plugin TUI install configuration
       Install only plugins that you trust.
       Scope: <targets>
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user presses "Escape Escape Escape" in the plugin browser
@@ -234,6 +244,8 @@ Feature: Plugin TUI install configuration
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: ( ) Base  (x) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user confirms while the configuration read is pending
@@ -271,6 +283,8 @@ Feature: Plugin TUI install configuration
       Install only plugins that you trust.
       Scope: Project (this repository)
       Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
       ❯ Install
       """
     When the user confirms while the configuration read is pending
