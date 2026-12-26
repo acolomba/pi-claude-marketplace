@@ -2,6 +2,63 @@
   "claudeCode": "2.1.358",
   "sdk": "0.3.358",
   "read": "2026-12-26",
-  "namesWithNoRow": [],
-  "rowsWithNoName": []
+  "namesWithNoRow": [
+    {
+      "why": "The bare command shows nothing. Each of its subcommands has a row.",
+      "ids": ["cli.plugin.marketplace"]
+    },
+    {
+      "why": "The option stands in the rows of the source types.",
+      "ids": ["cli.plugin.marketplace.add.sparse"],
+      "standsIn": ["marketplace.source.github.sparsePaths", "marketplace.source.git.sparsePaths"]
+    },
+    {
+      "why": "The option stands in the row of its behavior.",
+      "ids": ["cli.plugin.marketplace.add.claudeai"],
+      "standsIn": ["marketplace.behavior.marketplace-on-claude-ai"]
+    },
+    {
+      "why": "The key stands in the row of its behavior.",
+      "ids": ["setting.key.hooks"],
+      "standsIn": ["hook.behavior.hooks-of-user-settings"]
+    }
+  ],
+  "rowsWithNoName": [
+    {
+      "why": "No page names this field, but the binary does. `AgentDefinition` of the SDK also holds `observer` and `observerMessage`, and the check leaves that type out.",
+      "ids": [
+        "hook.output.PreToolUse.permissionDisplay",
+        "hook.handler.command.rewakeMessage",
+        "hook.handler.command.rewakeSummary",
+        "frontmatter.agent.observer",
+        "frontmatter.agent.observerMessage",
+        "frontmatter.agent.observeSubagents",
+        "frontmatter.agent.observeToolResults",
+        "manifest.plugin.binaries",
+        "manifest.plugin.syntaxHighlighting",
+        "hook.env.CLAUDE_CODE_ENTRYPOINT",
+        "hook.env.CLAUDE_CODE_SESSION_ATTENDED"
+      ]
+    },
+    {
+      "why": "Only the changelog names it.",
+      "ids": [
+        "manifest.plugin.optionalDependencies",
+        "manifest.plugin.settings",
+        "hook.env.AI_AGENT"
+      ]
+    },
+    {
+      "why": "The page of user configuration describes the reference in its text and in no table.",
+      "ids": ["hook.variable.user_config", "skill.variable.user_config"]
+    },
+    {
+      "why": "The settings index does not list the key, and another section or page describes it.",
+      "ids": [
+        "setting.key.allowManagedModsOnly",
+        "setting.key.autoUpdate",
+        "setting.key.disabledMcpServers"
+      ]
+    }
+  ]
 }

@@ -8,6 +8,7 @@ import { compareVersions } from "./claude-code-download.mjs";
 
 const MOST_CHARACTERS = 300;
 const MOST_LINES = 100;
+const BEFORE_CHANGE = 60;
 
 const NAME = /^[A-Za-z][A-Za-z0-9_.*$-]{0,119}$/;
 
@@ -34,6 +35,19 @@ const forSummary = (text) =>
 
 const byText = (left, right) => (left < right ? -1 : Number(left > right));
 
+// Both texts of a change, from a little before the place where they part.
+function change({ id, before, after }) {
+  let place = 0;
+
+  while (place < after.length && after[place] === before[place]) {
+    place += 1;
+  }
+
+  const start = Math.max(0, place - BEFORE_CHANGE);
+
+  return { name: id, text: `was: ${before.slice(start)}`, more: `is: ${after.slice(start)}` };
+}
+
 /** The part of a report with a title and one line for each item, in the order of the names. */
 const section = (title, items) => ({
   title,
@@ -43,7 +57,7 @@ const section = (title, items) => ({
 const names = (ids) => ids.map((name) => ({ name }));
 
 /** The findings of a run, one section for each kind. A kind with no finding gives no section. */
-export function findingSections({ unread, noRow, noName, stale }) {
+export function findingSections({ unread, noRow, noName, changed, stale }) {
   return [
     section(
       "The check could not read",
@@ -51,6 +65,7 @@ export function findingSections({ unread, noRow, noName, stale }) {
     ),
     section("The ledger lacks a row for", names(noRow)),
     section("The release lacks a name for the row", names(noName)),
+    section("The text in the SDK changed for the row", changed.map(change)),
     section(
       "An entry of scripts/claude-code-release.json is not right any more",
       stale.map(({ id, why }) => ({ name: id, text: why })),

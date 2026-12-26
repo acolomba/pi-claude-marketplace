@@ -1,4 +1,4 @@
-import { CouldNotRead } from "./claude-code-download.mjs";
+import { atLeast, CouldNotRead } from "./claude-code-download.mjs";
 import { namesBelow } from "./claude-code-pages.mjs";
 
 /**
@@ -14,7 +14,19 @@ import { namesBelow } from "./claude-code-pages.mjs";
  */
 
 /** The pages of the documentation that the families read. */
-export const PAGES = ["hooks"];
+export const PAGES = [
+  "env-vars",
+  "hooks",
+  "output-styles",
+  "plugins/cli-reference",
+  "plugins/dependencies",
+  "plugins/manifest-reference",
+  "plugins/marketplace-reference",
+  "settings-reference",
+  "skills",
+  "sub-agents",
+  "tools-reference",
+];
 
 // The names of one family that the types of the SDK hold.
 const types = (family) => (release) =>
@@ -24,8 +36,236 @@ const types = (family) => (release) =>
 const cells = (page, heading, column, floor) => (release) =>
   namesBelow(release.page(page), { heading, column, floor });
 
+const each = (source, change) => (release) => source(release).flatMap(change);
+const below = (name, source) => each(source, (part) => [`${name}.${part}`]);
+const everyEvent = (source) => below("*", source);
+
+const MANIFEST = "plugins/manifest-reference";
+const MARKETPLACE = "plugins/marketplace-reference";
+const CLI = "plugins/cli-reference";
+
+const skillFields = cells("skills", "Frontmatter reference", "Field", 18);
+const manifestFields = cells(MANIFEST, "Fields", "Field", 31);
+const pluginVariables = each(cells(MANIFEST, "Environment variables", "Variable", 2), (text) => [
+  text.replace(/^\$\{(.*)\}$/, "$1"),
+]);
+const everyVariable = cells("env-vars", "Variables", "Variable", 410);
+
+// `${CLAUDE_SKILL_DIR}` and `$ARGUMENTS`. The other three are forms of one argument.
+const skillVariable = (text) =>
+  /^\$(?:N|name|ARGUMENTS\[N\])$/.test(text) ? [] : [text.replace(/^\$\{?(\w+)\}?$/, "$1")];
+
+// The second column says how an event reads its matcher, or that it takes none.
+const matchers = (release) =>
+  namesBelow(
+    release.page("hooks"),
+    { heading: "Matcher patterns", column: "Event", floor: 32 },
+    ([events, how]) =>
+      events.code.map((event) => ({
+        event,
+        isOwn: !/^(?:tool name|no matcher support)/.test(how.text),
+      })),
+  );
+
+const sourceFields = (release) =>
+  namesBelow(
+    release.page(MARKETPLACE),
+    { heading: "Plugin sources", column: "Type", floor: 17, nameless: ["Relative path"] },
+    ([type, fields]) => type.code.flatMap((name) => fields.code.map((field) => `${name}.${field}`)),
+  );
+
+// The topics of the settings index that mean something to a plugin, each with its own floor.
+const PLUGIN_TOPICS = { "Hooks and automation": 8, MCP: 10, "Plugins and skills": 19 };
+const OTHER_TOPICS = [
+  "Agents, sessions, and worktrees",
+  "Authentication and providers",
+  "Enterprise and managed settings",
+  "Git and attribution",
+  "Global config settings",
+  "Interface and terminal",
+  "Memory and context",
+  "Model and responses",
+  "Permission settings",
+  "Privacy and telemetry",
+  "Remote, desktop, and notifications",
+  "Sandbox settings",
+  "Tools",
+  "Updates and versioning",
+];
+const TOPICS = new Set([...Object.keys(PLUGIN_TOPICS), ...OTHER_TOPICS]);
+
+const settings = (release) =>
+  namesBelow(
+    release.page("settings-reference"),
+    { heading: "Settings index", column: "Key", floor: 240 },
+    ([key, , { text: topic }]) => {
+      if (!TOPICS.has(topic)) {
+        throw new CouldNotRead(`the settings index: has an unknown topic: ${topic}`);
+      }
+
+      return key.code.map((name) => ({ name, topic }));
+    },
+  );
+
+// A name with a dot is a part of a key.
+const settingsOf =
+  ([topic, floor]) =>
+  (release) =>
+    atLeast(
+      floor,
+      settings(release).filter((setting) => setting.topic === topic),
+      `the topic "${topic}" of the settings index`,
+    ).map(({ name }) => name.split(".", 1)[0]);
+
+// The least number of options that a working reader finds for a command. `plugin details` and
+// `plugin test` have none, and a new command has no number yet.
+const LEAST_OPTIONS = {
+  configure: 1,
+  disable: 2,
+  enable: 1,
+  eval: 12,
+  "eval init": 2,
+  init: 4,
+  install: 5,
+  list: 2,
+  "marketplace add": 3,
+  "marketplace list": 1,
+  "marketplace remove": 1,
+  "marketplace update": 1,
+  prune: 2,
+  "restore-set-aside": 1,
+  tag: 4,
+  uninstall: 4,
+  update: 3,
+  validate: 2,
+};
+
+// The heading `plugin marketplace add` stands above the command `cli.plugin.marketplace.add`.
+const HEAD = "plugin ";
+const nameOf = (...words) => words.join(" ").replaceAll(" ", ".");
+
+const cliCommands = (release) =>
+  atLeast(
+    18,
+    release
+      .page(CLI)
+      .headings.filter((heading) => heading.startsWith(HEAD))
+      .map((heading) => heading.slice(HEAD.length)),
+    `the page ${CLI}, the headings that begin with "${HEAD}"`,
+  );
+
+const flagsIn = (text) =>
+  [...text.matchAll(/--(?<flag>[a-z][a-z-]*)/g)].map(({ groups }) => groups.flag);
+
+// `/plugin tag [path] [--push]` names a command and its options, and `/plugin` alone names none.
+const sessionCommands = (release) =>
+  namesBelow(
+    release.page(CLI),
+    { heading: "/plugin in a session", column: "Command", floor: 19 },
+    ([cell]) => {
+      const [text = ""] = cell.code;
+      const command = /^\/plugin(?<words>(?: [a-z-]+)*)/.exec(text)?.groups.words.trim();
+
+      return command === undefined ? [] : [{ command, flags: flagsIn(text) }];
+    },
+  ).filter(({ command }) => command !== "");
+
+const cliOptions = (release) => [
+  ...cliCommands(release).flatMap((command) =>
+    namesBelow(
+      release.page(CLI),
+      {
+        heading: `${HEAD}${command}`,
+        column: /^(?:Flag|Option)$/,
+        floor: LEAST_OPTIONS[command] ?? 0,
+      },
+      ([cell]) => flagsIn(cell.text).map((flag) => ({ command, flag })),
+    ),
+  ),
+  ...sessionCommands(release).flatMap(({ command, flags }) =>
+    flags.map((flag) => ({ command, flag })),
+  ),
+];
+
+const optionNames = (options) => options.map(({ command, flag }) => nameOf(command, flag));
+
+// An option of a command that is not built needs no row, because the row of the command says it.
+const builtOptions = (release) =>
+  optionNames(
+    cliOptions(release).filter(({ command }) => release.isShipped(`cli.plugin.${nameOf(command)}`)),
+  );
+
 const FAMILIES = [
   { id: "hook.event", asks: [types("hook.event"), cells("hooks", "Hook lifecycle", "Event", 32)] },
+  {
+    id: "hook.input",
+    asks: [types("hook.input"), everyEvent(cells("hooks", "Common input fields", "Field", 11))],
+  },
+  {
+    id: "hook.output",
+    asks: [types("hook.output"), everyEvent(cells("hooks", "JSON output", "Field", 4))],
+  },
+  { id: "hook.type", asks: [types("hook.type")] },
+  { id: "hook.handler", asks: [types("hook.handler")] },
+  { id: "hook.group", asks: [types("hook.group")] },
+  { id: "hook.exit", asks: [cells("hooks", "Exit code 2 behavior per event", "Hook event", 32)] },
+  { id: "hook.notification", asks: [cells("hooks", "Notification", "Matcher", 12)] },
+  {
+    id: "hook.matcher",
+    asks: [each(matchers, ({ event, isOwn }) => (isOwn ? [event] : []))],
+    knows: [each(matchers, ({ event }) => [event])],
+  },
+  // The page leaves out tools that are old or limited, so a row may have no name there.
+  { id: "hook.tool", asks: [cells("tools-reference", /^/, "Tool", 54)], rowsNeedName: false },
+  { id: "hook.variable", asks: [pluginVariables] },
+  { id: "manifest.variable", asks: [pluginVariables] },
+  { id: "frontmatter.skill", asks: [skillFields] },
+  { id: "frontmatter.command", asks: [skillFields] },
+  { id: "frontmatter.agent", asks: [cells("sub-agents", "Frontmatter reference", "Field", 17)] },
+  { id: "frontmatter.style", asks: [cells("output-styles", "Frontmatter reference", "Field", 3)] },
+  {
+    id: "skill.variable",
+    asks: [each(cells("skills", "Available string substitutions", "Variable", 9), skillVariable)],
+  },
+  {
+    id: "manifest.plugin",
+    asks: [
+      manifestFields,
+      below(
+        "dependencies",
+        cells("plugins/dependencies", "Declare a dependency with a version constraint", "Field", 2),
+      ),
+    ],
+  },
+  { id: "manifest.command", asks: [cells(MANIFEST, "`commands`", "Field", 5)] },
+  { id: "manifest.userConfig", asks: [cells(MANIFEST, "User configuration", "Field", 9)] },
+  { id: "manifest.channels", asks: [cells(MANIFEST, "Channels", "Field", 2)] },
+  { id: "marketplace.field", asks: [cells(MARKETPLACE, "Top-level fields", "Field", 10)] },
+  {
+    id: "marketplace.entry",
+    asks: [cells(MARKETPLACE, "Plugin entries", "Field", 13)],
+    knows: [manifestFields],
+  },
+  { id: "marketplace.source", asks: [types("marketplace.source"), sourceFields] },
+  {
+    id: "cli.plugin",
+    asks: [
+      each(cliCommands, (command) => [nameOf(command)]),
+      each(sessionCommands, ({ command }) => [nameOf(command)]),
+      builtOptions,
+    ],
+    knows: [(release) => optionNames(cliOptions(release))],
+    hasParts: false,
+  },
+  {
+    id: "setting.key",
+    asks: Object.entries(PLUGIN_TOPICS).map(settingsOf),
+    knows: [each(settings, ({ name }) => [name]), types("setting.key")],
+  },
+  // The page lists each variable of Claude Code. Most of them mean nothing to a plugin, so only the
+  // rows are judged.
+  { id: "env.var", knows: [everyVariable] },
+  { id: "hook.env", knows: [everyVariable, pluginVariables] },
 ];
 
 /** The value of `read`, or nothing and its `CouldNotRead` error as a text in `lost`. */
@@ -76,23 +316,34 @@ function compareFamily(release, ids, family) {
     parts: unnamed.length - noName.length,
     noRow: [...asked].map((name) => `${prefix}.${name}`).filter((id) => !ids.has(id)),
     noName: rowsNeedName ? noName : [],
+    uncompared: rowsNeedName ? [] : noName,
   };
 }
 
-// What is left of `found` without the exceptions, and the exceptions that `found` does not need.
+// What is left of `found` without the exceptions, the part of it that they explain, and the exceptions
+// that `found` does not need.
 function withoutExceptions(found, exceptions, isUnread) {
   const listed = new Set(exceptions.flatMap(({ ids }) => ids));
 
   return {
     left: found.filter((id) => !listed.has(id)),
+    explained: found.filter((id) => listed.has(id)),
     unused: [...listed].filter((id) => !found.includes(id) && !isUnread(id)),
   };
 }
 
+const byText = (left, right) => (left < right ? -1 : Number(left > right));
+
+const isInFamily = (id) => FAMILIES.some((family) => id.startsWith(`${family.id}.`));
+
+const byFamily = (ids) => Map.groupBy(ids.toSorted(byText), (id) => id.split(".", 2).join("."));
+
 /**
  * Compares the ledger with a release in both directions. `ids` holds the id of each row, and the
  * exceptions are the names and the rows that differ for a known reason. A family with a source that
- * could not be read is not compared (D-CPL3-09). `unread` gives the families of each such error.
+ * could not be read is not compared (D-CPL3-09). `unread` gives the families of each such error, and
+ * `uncompared` gives the rows that nothing compares, because they stand in no family, or because no
+ * source has their name and the check accepts that.
  */
 export function compareFamilies(release, ids, { namesWithNoRow, rowsWithNoName }) {
   const results = FAMILIES.map((family) => compareFamily(release, ids, family));
@@ -118,6 +369,11 @@ export function compareFamilies(release, ids, { namesWithNoRow, rowsWithNoName }
 
   return {
     compared,
+    uncompared: byFamily([
+      ...[...ids].filter((id) => !isInFamily(id)),
+      ...compared.flatMap(({ uncompared }) => uncompared),
+      ...rows.explained,
+    ]),
     unread,
     noRow: names.left,
     noName: rows.left,
@@ -136,4 +392,36 @@ export function compareFamilies(release, ids, { namesWithNoRow, rowsWithNoName }
         .map((id) => ({ id, why: "stands in for another name, and has no row any more" })),
     ],
   };
+}
+
+const TYPE_FAMILIES = [
+  "hook.event",
+  "hook.group",
+  "hook.handler",
+  "hook.input",
+  "hook.output",
+  "hook.type",
+  "marketplace.source",
+  "setting.key",
+];
+
+const oneText = (texts) => texts?.toSorted(byText).join(" | ") ?? "not in the types any more";
+
+/**
+ * The rows whose type or comment in the SDK changed between two releases, with both texts
+ * (D-CPL3-05). A field of several objects has several texts, in no order. A name that is gone from the
+ * types is a change too, because a page can still hold it. A family that one release does not give
+ * goes into `lost`.
+ */
+export function changedTexts(before, after, ids, lost) {
+  return TYPE_FAMILIES.flatMap((family) => {
+    const old = attempt(lost, () => before.namesOf(family));
+    const names = attempt(lost, () => after.namesOf(family));
+
+    return old === undefined || names === undefined
+      ? []
+      : [...old]
+          .filter(([id]) => ids.has(id))
+          .map(([id, texts]) => ({ id, before: oneText(texts), after: oneText(names.get(id)) }));
+  }).filter((change) => change.before !== change.after);
 }

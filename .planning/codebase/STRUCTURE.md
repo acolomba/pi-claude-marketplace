@@ -45,7 +45,7 @@ pi-claude-marketplace/
 │   ├── plans/
 │   ├── parity/                         # generated pages of the parity ledger
 │   └── competitive-analysis/
-├── scripts/                            # pi.sh launcher, run-parallel.mjs, test-coverage-direct.mjs, isolated-pi-home.mjs (the test-run Pi home), check-corresponding-tests.mjs, check-workflow-install-scripts.mjs, check-parity-ledger.mjs (the parity gate) and render-parity-ledger.mjs (its pages) with their modules parity-ledger.mjs, parity-evidence.mjs, and parity-pages.mjs, build-package.mjs (the npm package in `dist/package`, D-BND-01), init*.sh, codegraph hooks
+├── scripts/                            # pi.sh launcher, run-parallel.mjs, test-coverage-direct.mjs, isolated-pi-home.mjs (the test-run Pi home), check-corresponding-tests.mjs, check-workflow-install-scripts.mjs, check-parity-ledger.mjs (the parity gate) and render-parity-ledger.mjs (its pages) with their modules parity-ledger.mjs, parity-evidence.mjs, and parity-pages.mjs, check-claude-code-release.mjs (the check of new Claude Code releases) with its modules claude-code-*.mjs and its data file claude-code-release.json, build-package.mjs (the npm package in `dist/package`, D-BND-01), init*.sh, codegraph hooks
 ├── .planning/                          # GSD planning artifacts (codebase docs, milestones, seeds)
 ├── .fallowrc.json                      # fallow zone/boundary/health config
 ├── rule-packs/architecture.json        # fallow rule pack: call and import bans for the extension
@@ -152,6 +152,7 @@ pi-claude-marketplace/
 - In the text of a row, only a code span of one backtick and a URL are Markdown. The page shows all other text as it stands in the row
 - Keep the rows sorted by `id`. An `id` stands only once in the whole ledger
 - Run `npm run parity:render`, then `npm run check:parity`, and commit the ledger and the pages together
+- When a new Claude Code release turns `npm run check:claude-code-release` red, follow "When the release check is red" in `.agents/skills/claude-code-compat-research/SKILL.md` (D-CPL3-02)
 
 **Utilities:**
 - Cross-cutting, no-dependency helpers: `extensions/pi-claude-marketplace/shared/`
