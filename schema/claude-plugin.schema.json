@@ -3194,14 +3194,26 @@
               },
               {
                 "type": "object",
-                "required": ["kind", "scope", "file", "plugin", "server", "names", "reason"],
+                "required": [
+                  "kind",
+                  "scope",
+                  "file",
+                  "plugin",
+                  "server",
+                  "marketplace",
+                  "names",
+                  "reason"
+                ],
                 "properties": {
                   "kind": { "type": "string", "const": "option-blocked" },
                   "scope": { "enum": ["user", "project"] },
                   "file": { "type": "string", "const": "mcp-adapter.json" },
                   "plugin": { "type": "string" },
                   "server": { "type": "string" },
+                  "marketplace": { "type": "string" },
                   "names": { "type": "array", "items": { "type": "string" } },
+                  "sensitive": { "type": "array", "items": { "type": "string" } },
+                  "undeclared": { "type": "array", "items": { "type": "string" } },
                   "reason": {
                     "anyOf": [
                       { "type": "string", "const": "unreadable" },

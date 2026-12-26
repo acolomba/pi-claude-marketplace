@@ -64,6 +64,7 @@ import { inactiveOverrideFields, stampServers } from "./adapter-entry.ts";
 import { withAdapterOptionValues, withCurrentOptionVariables } from "./adapter-escape.ts";
 import { walkMcpSources, type McpSourceWalk } from "./collision-slots.ts";
 import { isOwnedBy, isPlainObject, pluginSetFieldsOf } from "./marker.ts";
+import { optionBlockedNotice } from "./option-blocked-notice.ts";
 import { withHeldBackState } from "./option-withhold.ts";
 import { safeSet } from "./safe-set.ts";
 import { adapterFieldEncoder } from "./substitute.ts";
@@ -229,9 +230,6 @@ function caFileRemovedNotices(
   }));
 }
 
-/** A server that the stage holds back for its options, by its declared name (D-PO1-05). */
-type OptionBlockedServer = Pick<McpOptionBlockedNotice, "server" | "names" | "reason">;
-
 /**
  * D-PO1-05: the input with the variable names inside its option values filled,
  * so the checks, the entries, and the process variables of one stage all read
@@ -245,13 +243,24 @@ function withFilledOptions(input: StageMcpInput): StageMcpInput {
 }
 
 /**
- * D-PG10-21 / D-PO1-05: the servers whose options keep them from running, in
- * declared order.
+ * D-PG10-21 / D-PO1-05: one notice for each server whose options keep it from
+ * running, in declared order.
  */
-function optionBlockedServers(input: StageMcpInput): readonly OptionBlockedServer[] {
-  return Object.entries(input.servers).flatMap(([server, config]) => {
-    const block = mcpOptionBlock(config, input.options);
-    return block === undefined ? [] : [{ server, names: block.keys, reason: block.reason }];
+function optionBlockedServers(input: StageMcpInput): readonly McpOptionBlockedNotice[] {
+  const { locations, marketplaceName, options, pluginName, servers } = input;
+  if (options === undefined) {
+    return [];
+  }
+
+  return Object.entries(servers).flatMap(([server, config]) => {
+    const block = mcpOptionBlock(config, options);
+    const subject = {
+      scope: locations.scope,
+      plugin: pluginName,
+      marketplace: marketplaceName,
+      server,
+    };
+    return block === undefined ? [] : [optionBlockedNotice(subject, block, options)];
   });
 }
 
@@ -262,7 +271,7 @@ function optionBlockedServers(input: StageMcpInput): readonly OptionBlockedServe
  */
 function withHeldBackEntries(
   stamped: Readonly<Record<string, unknown>>,
-  blocked: readonly OptionBlockedServer[],
+  blocked: readonly McpOptionBlockedNotice[],
   pluginName: string,
 ): Record<string, unknown> {
   const heldBack = new Set(blocked.map(({ server }) => generatedMcpServerKey(pluginName, server)));
@@ -272,23 +281,6 @@ function withHeldBackEntries(
   }
 
   return entries;
-}
-
-/** D-PG10-21: one notice per server that the stage holds back for its options. */
-function optionBlockedNotices(
-  blocked: readonly OptionBlockedServer[],
-  scope: Scope,
-  pluginName: string,
-): McpOptionBlockedNotice[] {
-  return blocked.map(({ server, names, reason }) => ({
-    kind: "option-blocked",
-    scope,
-    file: "mcp-adapter.json",
-    plugin: pluginName,
-    server,
-    names,
-    reason,
-  }));
 }
 
 /**
@@ -671,7 +663,7 @@ export async function prepareStageMcpServers(given: StageMcpInput): Promise<Prep
       locations.scope,
       pluginName,
     ),
-    ...optionBlockedNotices(blocked, locations.scope, pluginName),
+    ...blocked,
   ]);
   const result: StageMcpCommitResult = {
     stagedNames: Object.freeze([...declaredNames]),

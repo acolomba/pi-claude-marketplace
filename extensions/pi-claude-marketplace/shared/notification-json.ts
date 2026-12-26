@@ -312,8 +312,11 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
       return {
         kind: notice.kind,
         ...wireNoticeSubject(notice),
+        marketplace: notice.marketplace,
         names: [...notice.names],
         reason: notice.reason,
+        ...(notice.sensitive === undefined ? {} : { sensitive: [...notice.sensitive] }),
+        ...(notice.undeclared === undefined ? {} : { undeclared: [...notice.undeclared] }),
       };
   }
 }

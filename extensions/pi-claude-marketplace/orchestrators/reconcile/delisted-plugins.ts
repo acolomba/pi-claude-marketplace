@@ -39,6 +39,7 @@ import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
 import { recordedOptionsOf, unreadableUserConfigOf } from "../../persistence/state-io.ts";
 import { CauseListError } from "../../shared/errors.ts";
+import { CORRECT_SAVED_OPTIONS, optionRemedies } from "../../shared/option-remedies.ts";
 
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
 import type { RefusedOption, SavedPluginOptions } from "../../domain/option-values.ts";
@@ -368,29 +369,6 @@ export function refusedOptionSentences(
   return refusalSentences(refusalsOf(record, options));
 }
 
-/** D-PO1-08: what the user does about the saved values that are refused for `reason`. */
-function optionRemedies(
-  id: string,
-  reason: OptionFaultReason,
-  keys: readonly string[],
-  sensitive: ReadonlySet<string>,
-): readonly string[] {
-  if (reason === "unreadable") {
-    return ["Correct the user's claude-plugins.json, and then run /reload."];
-  }
-
-  // `configure` cannot save a sensitive option (D-PO1-07).
-  const removed = keys.filter((key) => sensitive.has(key));
-  const configure = `Run /claude:plugin configure ${id} KEY=VALUE to save another value, and then run /reload.`;
-  const remove =
-    `Remove ${removed.join(", ")} from the entry of ${id} in "pluginConfigs" in the user's ` +
-    "claude-plugins.json, and then run /reload.";
-  return [
-    ...(removed.length < keys.length ? [configure] : []),
-    ...(removed.length > 0 ? [remove] : []),
-  ];
-}
-
 /** Why the options of one record need the user, with the cause of its row. */
 function optionFaultOf(
   id: string,
@@ -410,11 +388,17 @@ function optionFaultOf(
     return undefined;
   }
 
-  const keys = refusals.map(({ key }) => key);
-  const cause = new CauseListError([
-    ...refusalSentences(refusals),
-    ...optionRemedies(id, reason, keys, options.sensitive),
-  ]);
+  const remedies =
+    reason === "unreadable"
+      ? [CORRECT_SAVED_OPTIONS]
+      : optionRemedies({
+          id,
+          keys: refusals.map(({ key }) => key),
+          savedRefused: refusals.flatMap(({ key, cause }) => (cause === "value" ? [key] : [])),
+          sensitive: [...options.sensitive],
+          undeclared: [],
+        });
+  const cause = new CauseListError([...refusalSentences(refusals), ...remedies]);
   return { reason, cause };
 }
 

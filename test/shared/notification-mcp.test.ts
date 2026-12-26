@@ -237,6 +237,7 @@ describe("composeMcpConfigNoticesText", () => {
         file: "mcp-adapter.json",
         plugin: "he\u202ello",
         server: "s\u001br",
+        marketplace: "mp",
         names: ["token", "a\u2028b"],
         reason: "unset",
       },
@@ -245,7 +246,7 @@ describe("composeMcpConfigNoticesText", () => {
     // assert
     assert.strictEqual(
       text,
-      'MCP server left out.\n\nServer "s\\u001br" from he\\u202ello is held back in the user-scope mcp-adapter.json, because it names plugin options that have no value: token, a\\u2028b. Set the options with /claude:plugin configure, and then run /reload.',
+      'MCP server left out.\n\nServer "s\\u001br" from he\\u202ello is held back in the user-scope mcp-adapter.json, because it names plugin options that have no value: token, a\\u2028b. Run /claude:plugin configure he\\u202ello@mp KEY=VALUE to save a new value, and then run /reload.',
     );
   });
 
@@ -256,11 +257,11 @@ describe("composeMcpConfigNoticesText", () => {
     },
     {
       reason: "refused",
-      line: "because the saved values of these plugin options do not fit: count, mode. Set the options with /claude:plugin configure, and then run /reload.",
+      line: "because the saved values of these plugin options cannot be used: count, mode. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload.",
     },
     {
       reason: "too-long",
-      line: "because the values of these plugin options are too long for an environment variable (over 128 KB): count, mode. Set the options with /claude:plugin configure, and then run /reload.",
+      line: "because the values of these plugin options are too long for an environment variable (over 128 KB): count, mode. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload.",
     },
   ] as const) {
     test(`D-PO1-05: an option-blocked line with the reason ${reason} says what to correct`, () => {
@@ -272,8 +273,48 @@ describe("composeMcpConfigNoticesText", () => {
           file: "mcp-adapter.json",
           plugin: "hello",
           server: "srv",
+          marketplace: "mp",
           names: ["count", "mode"],
           reason,
+        },
+      ]);
+
+      // assert
+      assert.strictEqual(
+        text,
+        `MCP server left out.\n\nServer "srv" from hello is held back in the user-scope mcp-adapter.json, ${line}`,
+      );
+    });
+  }
+
+  for (const { label, notice, line } of [
+    {
+      label: "a sensitive option whose value the file holds",
+      notice: { names: ["token", "count"], reason: "refused", sensitive: ["token"] },
+      line: 'because the saved values of these plugin options cannot be used: token, count. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload. Remove token from the entry of hello@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
+    },
+    {
+      label: "a sensitive option with no value",
+      notice: { names: ["token"], reason: "unset", sensitive: ["token"] },
+      line: "because it names plugin options that have no value: token. token is sensitive, and claude-plugins.json cannot hold its value.",
+    },
+    {
+      label: "an option that the plugin does not declare",
+      notice: { names: ["a\u2028b"], reason: "unset", undeclared: ["a\u2028b"] },
+      line: "because it names plugin options that have no value: a\\u2028b. The plugin does not declare a\\u2028b, and only a new version of the plugin corrects this.",
+    },
+  ] as const) {
+    test(`D-PO1-07: an option-blocked line does not name configure for ${label}`, () => {
+      // act
+      const text = composeMcpConfigNoticesText("option-blocked", [
+        {
+          kind: "option-blocked",
+          scope: "user",
+          file: "mcp-adapter.json",
+          plugin: "hello",
+          marketplace: "mp",
+          server: "srv",
+          ...notice,
         },
       ]);
 
@@ -294,6 +335,7 @@ describe("composeMcpConfigNoticesText", () => {
         file: "mcp-adapter.json",
         plugin: "he\u202ello",
         server: "s\u001br",
+        marketplace: "mp",
         names: ["tool", "a\u2028b"],
         reason: "home-path",
       },
@@ -302,7 +344,7 @@ describe("composeMcpConfigNoticesText", () => {
     // assert
     assert.strictEqual(
       text,
-      'MCP server left out.\n\nServer "s\\u001br" from he\\u202ello is held back in the project-scope mcp-adapter.json, because plugin options at the start of its command or arguments hold a home path: tool, a\\u2028b. Set the options with /claude:plugin configure, and then run /reload.',
+      'MCP server left out.\n\nServer "s\\u001br" from he\\u202ello is held back in the project-scope mcp-adapter.json, because plugin options at the start of its command or arguments hold a home path: tool, a\\u2028b. Run /claude:plugin configure he\\u202ello@mp KEY=VALUE to save a new value, and then run /reload.',
     );
   });
 

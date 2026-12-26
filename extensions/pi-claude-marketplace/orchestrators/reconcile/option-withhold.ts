@@ -31,7 +31,7 @@
 
 import { ADAPTER_SERVER_KEYS, readMcpConfigDoc } from "../../bridges/mcp/adapter-doc.ts";
 import { withAdapterOptionValues } from "../../bridges/mcp/adapter-escape.ts";
-import { syncWithheldOptionServers } from "../../bridges/mcp/index.ts";
+import { optionBlockedNotice, syncWithheldOptionServers } from "../../bridges/mcp/index.ts";
 import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { declaredOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
@@ -190,21 +190,15 @@ export async function syncPluginOptionServers(
   }
 
   const options = declaredOptions(withAdapterOptionValues(facts.options, env));
-  const blocked = facts.servers.servers.flatMap(({ name, config }): McpConfigNotice[] => {
+  if (options === undefined) {
+    return synced.notices;
+  }
+
+  const blocked = facts.servers.servers.flatMap(({ name: server, config }): McpConfigNotice[] => {
     const block = mcpOptionBlock(config, options);
     return block === undefined
       ? []
-      : [
-          {
-            kind: "option-blocked",
-            scope,
-            file,
-            plugin,
-            server: name,
-            names: block.keys,
-            reason: block.reason,
-          },
-        ];
+      : [optionBlockedNotice({ scope, plugin, marketplace, server }, block, options)];
   });
   return [...synced.notices, ...blocked];
 }

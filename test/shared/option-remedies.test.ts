@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  CORRECT_SAVED_OPTIONS,
+  optionRemedies,
+  sensitiveOptionSentence,
+  type UnusableOptions,
+} from "../../extensions/pi-claude-marketplace/shared/option-remedies.ts";
+
+// @ts-expect-error The sentences name the plugin with its marketplace.
+void ({ keys: [], savedRefused: [], sensitive: [], undeclared: [] } satisfies UnusableOptions);
+
+const CONFIGURE =
+  "Run /claude:plugin configure demo@mp KEY=VALUE to save a new value, and then run /reload.";
+
+test("tells the user to correct the file whose saved values cannot be read (D-PO1-07)", () => {
+  // act
+  const sentence = CORRECT_SAVED_OPTIONS;
+
+  // assert
+  assert.strictEqual(sentence, "Correct the user's claude-plugins.json, and then run /reload.");
+});
+
+test("says why a sensitive option takes no value (D-PO1-02)", () => {
+  // act
+  const sentence = sensitiveOptionSentence("token");
+
+  // assert
+  assert.strictEqual(
+    sentence,
+    "token is sensitive, and claude-plugins.json cannot hold its value.",
+  );
+});
+
+for (const { label, options, sentences } of [
+  { label: "no key", options: { keys: [] }, sentences: [] },
+  {
+    label: "keys that configure can save",
+    options: { keys: ["count", "mode"], savedRefused: ["count"] },
+    sentences: [CONFIGURE],
+  },
+  {
+    label: "sensitive keys whose value the file holds",
+    options: { keys: ["a", "b"], savedRefused: ["a", "b"], sensitive: ["a", "b", "other"] },
+    sentences: [
+      'Remove a, b from the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
+    ],
+  },
+  {
+    label: "a sensitive key with no saved value",
+    options: { keys: ["token"], sensitive: ["token"] },
+    sentences: ["token is sensitive, and claude-plugins.json cannot hold its value."],
+  },
+  {
+    label: "keys that the plugin does not declare",
+    options: { keys: ["x", "y"], undeclared: ["x", "y"] },
+    sentences: [
+      "The plugin does not declare x, y, and only a new version of the plugin corrects this.",
+    ],
+  },
+  {
+    label: "one key of each kind",
+    options: {
+      keys: ["x", "token", "secret", "count"],
+      savedRefused: ["secret", "count"],
+      sensitive: ["secret", "token"],
+      undeclared: ["x"],
+    },
+    sentences: [
+      CONFIGURE,
+      'Remove secret from the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
+      "token is sensitive, and claude-plugins.json cannot hold its value.",
+      "The plugin does not declare x, and only a new version of the plugin corrects this.",
+    ],
+  },
+] satisfies ReadonlyArray<{
+  readonly label: string;
+  readonly options: Partial<UnusableOptions> & Pick<UnusableOptions, "keys">;
+  readonly sentences: readonly string[];
+}>) {
+  test(`gives the remedies for ${label} (D-PO1-05, D-PO1-08)`, () => {
+    // act
+    const remedies = optionRemedies({
+      id: "demo@mp",
+      savedRefused: [],
+      sensitive: [],
+      undeclared: [],
+      ...options,
+    });
+
+    // assert
+    assert.deepStrictEqual(remedies, sentences);
+  });
+}

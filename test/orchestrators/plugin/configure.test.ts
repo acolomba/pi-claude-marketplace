@@ -876,6 +876,7 @@ test("D-PO1-07: sends the notices of the synced scopes after the rows", async (t
           file: "mcp-adapter.json",
           plugin: "demo",
           server: "srv",
+          marketplace: "mp",
           names: ["count"],
           reason: "unset",
         },
@@ -886,8 +887,8 @@ test("D-PO1-07: sends the notices of the synced scopes after the rows", async (t
   // assert
   const line = (scope: string): string =>
     `Server "srv" from demo is held back in the ${scope}-scope mcp-adapter.json, because it names ` +
-    "plugin options that have no value: count. Set the options with /claude:plugin configure, and " +
-    "then run /reload.";
+    "plugin options that have no value: count. Run /claude:plugin configure demo@mp KEY=VALUE to " +
+    "save a new value, and then run /reload.";
   assert.deepStrictEqual(notifications, [
     {
       message:

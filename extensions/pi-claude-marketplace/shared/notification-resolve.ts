@@ -841,6 +841,10 @@ export function mcpConfigNoticeSurfaces(
   return surfaces;
 }
 
+function redactedAll(names: readonly string[]): readonly string[] {
+  return names.map((name) => redactCredentials(name));
+}
+
 /**
  * PMOD-04: a notice with each name it carries redacted. Scope, file, and kind
  * are closed sets; plugin, server, field, and variable names come from files.
@@ -860,12 +864,21 @@ function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice 
       };
     case "variables-missing":
     case "credentials-blanked":
-    case "option-blocked":
       return {
         ...notice,
         plugin: redactCredentials(notice.plugin),
         server: redactCredentials(notice.server),
-        names: notice.names.map((name) => redactCredentials(name)),
+        names: redactedAll(notice.names),
+      };
+    case "option-blocked":
+      return {
+        ...notice,
+        plugin: redactCredentials(notice.plugin),
+        marketplace: redactCredentials(notice.marketplace),
+        server: redactCredentials(notice.server),
+        names: redactedAll(notice.names),
+        ...(notice.sensitive === undefined ? {} : { sensitive: redactedAll(notice.sensitive) }),
+        ...(notice.undeclared === undefined ? {} : { undeclared: redactedAll(notice.undeclared) }),
       };
     case "ca-file-removed":
       return {

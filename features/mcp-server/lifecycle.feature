@@ -762,9 +762,9 @@ Feature: MCP server lifecycle
       """
     When the user runs "/claude:plugin reinstall demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                             |
-      | cascade            | info     | true         |                                                                                                                                     |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","names":["region"],"reason":"unset"}] |
+      | kind               | severity | needs reload | notices                                                                                                                                                                                    |
+      | cascade            | info     | true         |                                                                                                                                                                                            |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["region"],"reason":"unset","undeclared":["region"]}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status      | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | reinstalled |         | user  | 1.0.0   |

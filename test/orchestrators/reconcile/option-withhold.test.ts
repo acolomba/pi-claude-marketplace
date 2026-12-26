@@ -389,6 +389,7 @@ describe("syncPluginOptionServers", () => {
       scope: "project",
       file: "mcp-adapter.json",
       plugin: "demo",
+      marketplace: "mp",
     } as const;
     assert.deepStrictEqual(notices, [
       { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
@@ -434,6 +435,19 @@ describe("syncPluginOptionServers", () => {
       extensionRoot,
       stateWith(cwd, { demo: pluginRecord(cwd, TOKEN, path.join(cwd, "elsewhere")) }),
     );
+    await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry() }));
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, []);
+  });
+
+  test("D-PG10-21: names no server of a plugin that declares no userConfig", async (t) => {
+    // arrange
+    const { cwd, adapterPath, extensionRoot } = await projectScope(t);
+    await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, null) }));
     await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry() }));
 
     // act

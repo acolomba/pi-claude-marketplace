@@ -7,7 +7,7 @@
 // reads the `mcp-comments-dropped`, `mcp-config-left-unchanged`,
 // `mcp-override-kept`, `mcp-variables-missing`, `mcp-credentials-blanked`,
 // `mcp-tool-rules-unenforced`, the four
-// `mcp-ca-file-removed` and the five `mcp-option-blocked` blocks from docs/output-catalog.md and asserts that the tui text strategy
+// `mcp-ca-file-removed` and the eight `mcp-option-blocked` blocks from docs/output-catalog.md and asserts that the tui text strategy
 // emits each one byte for byte, in one warning-severity call, with a non-empty
 // summary line followed by a blank line (AFILE-06, AVAR-04, AVAR-05, ANAME-07,
 // D-PG9-14, D-PG10-11, D-PG10-21). In
@@ -136,6 +136,7 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
       file: "mcp-adapter.json",
       plugin: "hello",
       server: "srv",
+      marketplace: "mp",
       names: ["token", "mode"],
       reason: "unreadable",
     },
@@ -148,6 +149,7 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
       file: "mcp-adapter.json",
       plugin: "hello",
       server: "srv",
+      marketplace: "mp",
       names: ["count"],
       reason: "refused",
     },
@@ -160,6 +162,7 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
       file: "mcp-adapter.json",
       plugin: "hello",
       server: "srv",
+      marketplace: "mp",
       names: ["note"],
       reason: "too-long",
     },
@@ -172,8 +175,51 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
       file: "mcp-adapter.json",
       plugin: "hello",
       server: "srv",
+      marketplace: "mp",
       names: ["token"],
       reason: "unset",
+    },
+  },
+  {
+    state: "mcp-option-blocked-sensitive-saved",
+    notice: {
+      kind: "option-blocked",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      marketplace: "mp",
+      server: "srv",
+      names: ["token"],
+      reason: "refused",
+      sensitive: ["token"],
+    },
+  },
+  {
+    state: "mcp-option-blocked-sensitive-unset",
+    notice: {
+      kind: "option-blocked",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      marketplace: "mp",
+      server: "srv",
+      names: ["token"],
+      reason: "unset",
+      sensitive: ["token"],
+    },
+  },
+  {
+    state: "mcp-option-blocked-undeclared",
+    notice: {
+      kind: "option-blocked",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      marketplace: "mp",
+      server: "srv",
+      names: ["region"],
+      reason: "unset",
+      undeclared: ["region"],
     },
   },
   {
@@ -184,6 +230,7 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
       file: "mcp-adapter.json",
       plugin: "hello",
       server: "srv",
+      marketplace: "mp",
       names: ["tool"],
       reason: "home-path",
     },

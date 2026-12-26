@@ -930,6 +930,7 @@ test("D-PG10-21: foldUnstageNotices drops the option-blocked notice of each serv
     file: "mcp-adapter.json",
     plugin,
     server,
+    marketplace: "mp",
     names: ["region"],
     reason: "unset",
   });

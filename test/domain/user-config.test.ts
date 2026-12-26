@@ -11,6 +11,7 @@ import {
   parseUserConfig,
   replaceUserConfigReferences,
   resolveOptions,
+  unsavableOptionsOf,
   withoutLongMcpValues,
   type OwnedOptionAddress,
   type ResolvedOptions,
@@ -588,6 +589,7 @@ describe("resolveOptions", () => {
         mcpValues: expectedValues,
         unsetRequired: [],
         sensitive: new Set(),
+        undeclared: new Set(["extra", "Mode", "list"]),
       },
     );
   });
@@ -606,6 +608,7 @@ describe("resolveOptions", () => {
       mcpValues: new Map(),
       unsetRequired: [],
       sensitive: new Set(),
+      undeclared: new Set(["mode"]),
     } satisfies ResolvedOptions);
   });
 
@@ -696,6 +699,46 @@ describe("resolveOptions", () => {
     // assert
     assert.deepStrictEqual(second, first);
     assert.deepStrictEqual(second.values, new Map([["mode", "slow"]]));
+  });
+});
+
+describe("unsavableOptionsOf", () => {
+  test("names the sensitive keys and the keys that the plugin does not declare, in the given order (D-PO1-07)", () => {
+    // arrange
+    const text = { type: "string", title: "Text", description: "A text." } as const;
+    const options = resolveOptions(
+      {
+        mode: modeOption(),
+        note: text,
+        pick: { ...text, options: ["a"] },
+        need: { ...text, required: true },
+        token: { ...text, required: true, sensitive: true },
+      },
+      savedValues([
+        ["extra", "x"],
+        ["pick", "b"],
+      ]),
+    );
+
+    // act
+    const unsavable = unsavableOptionsOf(
+      ["missing", "mode", "token", "note", "extra", "pick", "need"],
+      options,
+    );
+
+    // assert
+    assert.deepStrictEqual(unsavable, { sensitive: ["token"], undeclared: ["missing", "extra"] });
+  });
+
+  test("names no key while the options do not parse (D-PG10-25)", () => {
+    // arrange
+    const options: ResolvedOptions = { ...resolveOptions({}), unreadable: true };
+
+    // act
+    const unsavable = unsavableOptionsOf(["mode"], options);
+
+    // assert
+    assert.deepStrictEqual(unsavable, { sensitive: [], undeclared: [] });
   });
 });
 

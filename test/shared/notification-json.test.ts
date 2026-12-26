@@ -3365,7 +3365,16 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
     { kind: "credentials-blanked", ...subject, names: ["B"] },
     { kind: "tool-rules-unenforced", ...subject, fields: ["toolPermissions"] },
     { kind: "ca-file-removed", ...subject, reason: "origin-changed" },
-    { kind: "option-blocked", ...subject, names: ["token"], reason: "unset" },
+    { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "unset" },
+    {
+      kind: "option-blocked",
+      ...subject,
+      marketplace: "mp",
+      names: ["token", "extra"],
+      reason: "unset",
+      sensitive: ["token"],
+      undeclared: ["extra"],
+    },
   ] as const;
 
   // act
@@ -3389,7 +3398,16 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
       { kind: "credentials-blanked", ...subject, names: ["B"] },
       { kind: "tool-rules-unenforced", ...subject, fields: ["toolPermissions"] },
       { kind: "ca-file-removed", ...subject, reason: "origin-changed" },
-      { kind: "option-blocked", ...subject, names: ["token"], reason: "unset" },
+      { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "unset" },
+      {
+        kind: "option-blocked",
+        ...subject,
+        marketplace: "mp",
+        names: ["token", "extra"],
+        reason: "unset",
+        sensitive: ["token"],
+        undeclared: ["extra"],
+      },
     ],
   });
 });

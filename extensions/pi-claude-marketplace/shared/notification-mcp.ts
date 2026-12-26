@@ -1,3 +1,5 @@
+import { CORRECT_SAVED_OPTIONS, optionRemedies } from "./option-remedies.ts";
+
 import type {
   McpCaFileRemovedNotice,
   McpConfigFileNotice,
@@ -106,7 +108,7 @@ function mcpCaFileRemovedLine(notice: McpCaFileRemovedNotice): string {
 // each reason.
 const OPTION_BLOCKED_CAUSES = {
   unreadable: "the saved option values in claude-plugins.json cannot be read",
-  refused: "the saved values of these plugin options do not fit",
+  refused: "the saved values of these plugin options cannot be used",
   "too-long":
     "the values of these plugin options are too long for an environment variable (over 128 KB)",
   unset: "it names plugin options that have no value",
@@ -114,12 +116,18 @@ const OPTION_BLOCKED_CAUSES = {
 } as const satisfies Record<McpOptionBlockedNotice["reason"], string>;
 
 function mcpOptionBlockedLine(notice: McpOptionBlockedNotice): string {
-  // D-PO1-07: `configure` refuses a file whose saved values cannot be read.
-  const remedy =
+  const keys = notice.names.map(printable);
+  const remedies =
     notice.reason === "unreadable"
-      ? "Correct the user's claude-plugins.json"
-      : "Set the options with /claude:plugin configure";
-  return `Server "${printable(notice.server)}" from ${printable(notice.plugin)} is held back in the ${notice.scope}-scope ${notice.file}, because ${OPTION_BLOCKED_CAUSES[notice.reason]}: ${notice.names.map(printable).join(", ")}. ${remedy}, and then run /reload.`;
+      ? [CORRECT_SAVED_OPTIONS]
+      : optionRemedies({
+          id: printable(`${notice.plugin}@${notice.marketplace}`),
+          keys,
+          savedRefused: notice.reason === "refused" ? keys : [],
+          sensitive: (notice.sensitive ?? []).map(printable),
+          undeclared: (notice.undeclared ?? []).map(printable),
+        });
+  return `Server "${printable(notice.server)}" from ${printable(notice.plugin)} is held back in the ${notice.scope}-scope ${notice.file}, because ${OPTION_BLOCKED_CAUSES[notice.reason]}: ${keys.join(", ")}. ${remedies.join(" ")}`;
 }
 
 /**

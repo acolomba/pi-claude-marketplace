@@ -589,7 +589,7 @@ function optionRow(
 }
 
 const CONFIGURE_DEMO =
-  "Run /claude:plugin configure demo@mp KEY=VALUE to save another value, and then run /reload.";
+  "Run /claude:plugin configure demo@mp KEY=VALUE to save a new value, and then run /reload.";
 
 describe("optionFaultReasonOf", () => {
   for (const { label, saved, reason } of [
@@ -769,6 +769,32 @@ describe("reportRefusedOptions", () => {
           "token is sensitive, and claude-plugins.json cannot hold its value.",
           'Remove token from the entry of demo@mp in "pluginConfigs" in the user\'s ' +
             "claude-plugins.json, and then run /reload.",
+        ]),
+      ),
+    ]);
+  });
+
+  test("D-PO1-08: names no value to remove for a sensitive option whose default is too long", () => {
+    // arrange
+    const token = { ...DECLARED.token, default: "x".repeat(131_072) };
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    reportRefusedOptions(
+      "project",
+      stateOf(marketplaceDeclaring({ demo: { token } })),
+      NOTHING_SAVED,
+      outcomes,
+    );
+
+    // assert
+    assert.deepStrictEqual(outcomes, [
+      optionRow(
+        "demo",
+        "invalid options",
+        new CauseListError([
+          "token is too long for an environment variable (over 128 KB).",
+          "token is sensitive, and claude-plugins.json cannot hold its value.",
         ]),
       ),
     ]);

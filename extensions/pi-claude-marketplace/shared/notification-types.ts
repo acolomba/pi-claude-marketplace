@@ -1585,6 +1585,9 @@ export type McpOptionBlockedReason = "unreadable" | "refused" | "too-long" | "un
  * server, because plugin options that its fields name keep it from running.
  * `server` is the declared name, not the entry's key. `names` lists the option
  * keys once each, in first-seen order. It names keys, never values.
+ * `sensitive` and `undeclared` list the keys of `names` that `configure`
+ * cannot save (D-PO1-07): the sensitive ones, and those that the plugin does
+ * not declare. Each is absent when it would be empty.
  */
 export interface McpOptionBlockedNotice {
   readonly kind: "option-blocked";
@@ -1592,8 +1595,11 @@ export interface McpOptionBlockedNotice {
   readonly file: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
+  readonly marketplace: string;
   readonly names: readonly string[];
   readonly reason: McpOptionBlockedReason;
+  readonly sensitive?: readonly string[];
+  readonly undeclared?: readonly string[];
 }
 
 /**

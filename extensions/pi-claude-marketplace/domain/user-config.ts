@@ -114,9 +114,15 @@ export interface ResolvedOptions {
   readonly unreadable?: true;
   /**
    * D-PO1-03: the options that have no value for a reason, set only when there
-   * is one. A refused key is in none of the other members but `sensitive`.
+   * is one. A refused key is in none of the other members but `sensitive` and
+   * `undeclared`.
    */
   readonly refused?: ReadonlyMap<string, RefusedOption>;
+  /**
+   * D-PO1-02: the keys of the saved values that the plugin does not declare,
+   * set only when there is one.
+   */
+  readonly undeclared?: ReadonlySet<string>;
 }
 
 /** The four strings that name one option's process variable (D-PG10-23). */
@@ -308,6 +314,7 @@ interface OptionDraft {
   readonly mcpValues: Map<string, string>;
   readonly unsetRequired: string[];
   readonly refused: Map<string, RefusedOption>;
+  readonly undeclared: Set<string>;
 }
 
 /** Whether the variable that gives a hook the option `key` can hold `text`. */
@@ -363,6 +370,7 @@ function takeUndeclared(draft: OptionDraft, key: string, value: unknown): void {
     return;
   }
 
+  draft.undeclared.add(key);
   draft.values.set(key, saved.text);
   if (draft.declared) {
     draft.mcpValues.set(key, saved.text);
@@ -416,16 +424,49 @@ export function resolveOptions(
     mcpValues: new Map(),
     unsetRequired: [],
     refused: new Map(),
+    undeclared: new Set(),
   };
   resolveInto(draft, options, saved);
   const sensitive = new Set(
     Array.from(options).flatMap(([key, option]) => (option.sensitive === true ? [key] : [])),
   );
-  const { refused, ...resolved } = draft;
+  const { refused, undeclared, ...resolved } = draft;
   return {
     ...resolved,
     sensitive,
     ...(refused.size === 0 ? {} : { refused }),
+    ...(undeclared.size === 0 ? {} : { undeclared }),
+  };
+}
+
+/** The keys that `/claude:plugin configure` cannot save, by the reason (D-PO1-07). */
+export interface UnsavableOptions {
+  readonly sensitive: readonly string[];
+  readonly undeclared: readonly string[];
+}
+
+/**
+ * Which of `keys` the user cannot save with `configure`. A key with no value
+ * that is neither refused nor required is one that the plugin does not
+ * declare, because every other option has at least the empty text. Options
+ * that do not parse say nothing about a key (D-PG10-25).
+ */
+export function unsavableOptionsOf(
+  keys: readonly string[],
+  options: ResolvedOptions,
+): UnsavableOptions {
+  if (options.unreadable === true) {
+    return { sensitive: [], undeclared: [] };
+  }
+
+  const isDeclared = (key: string): boolean =>
+    options.undeclared?.has(key) !== true &&
+    (options.mcpValues.has(key) ||
+      options.refused?.has(key) === true ||
+      options.unsetRequired.includes(key));
+  return {
+    sensitive: keys.filter((key) => options.sensitive.has(key)),
+    undeclared: keys.filter((key) => !isDeclared(key)),
   };
 }
 

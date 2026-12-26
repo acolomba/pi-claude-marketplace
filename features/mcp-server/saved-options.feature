@@ -591,8 +591,8 @@ Feature: MCP server saved options
       | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
       | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                  | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | count: It takes a number., Run /claude:plugin configure demo@fixtures KEY=VALUE to save another value, and then run /reload. | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | count: It takes a number., Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. | false           |       |                  |
     When the user prompts "call the stub"
     Then the model receives these calls:
       | call | role        | text                                                                          |
@@ -819,9 +819,9 @@ Feature: MCP server saved options
       """
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                    |
-      | cascade            | info     | true         |                                                                                                                                            |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","names":["count"],"reason":"refused"}] |
+      | kind               | severity | needs reload | notices                                                                                                                                                             |
+      | cascade            | info     | true         |                                                                                                                                                                     |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["count"],"reason":"refused"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -883,6 +883,37 @@ Feature: MCP server saved options
       """
 
   @mcp
+  Scenario: The notices of an install tell apart the options that configure cannot save (D-PO1-07)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "default": 3 },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.count}", "${user_config.token}"]}, "tagged": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.region}"]}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold these saved options of the plugin "demo@fixtures":
+      """
+      { "count": "many", "token": "dummy" }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope user --partial"
+    Then the command reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                                                                                                                                     |
+      | cascade            | info     | true         |                                                                                                                                                                                                                                                                                                                                                                                             |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["count","token"],"reason":"refused","sensitive":["token"]},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","marketplace":"fixtures","names":["region"],"reason":"unset","undeclared":["region"]}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+
+  @mcp
   Scenario: An install whose filled option value is too long for a variable holds the server back and says so (D-PO1-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
@@ -903,9 +934,9 @@ Feature: MCP server saved options
     Given pi runs with the scripted model, the mcp implementation, and the environment variable "PI_CM_WORD" set to "a word of thirty characters ok"
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                     |
-      | cascade            | info     | true         |                                                                                                                                             |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","names":["note"],"reason":"too-long"}] |
+      | kind               | severity | needs reload | notices                                                                                                                                                              |
+      | cascade            | info     | true         |                                                                                                                                                                      |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","marketplace":"fixtures","names":["note"],"reason":"too-long"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -973,9 +1004,9 @@ Feature: MCP server saved options
       """
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                      |
-      | cascade            | info     | true         |                                                                                                                                              |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","names":["team"],"reason":"unreadable"}] |
+      | kind               | severity | needs reload | notices                                                                                                                                                               |
+      | cascade            | info     | true         |                                                                                                                                                                       |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["team"],"reason":"unreadable"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -1250,9 +1281,9 @@ Feature: MCP server saved options
     Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
     When the user runs "/claude:plugin configure demo@fixtures team=blue tool=~/tools"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                              |
-      | cascade            | info     | true         |                                                                                                                                                                                                                                                                                      |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"region","names":["region"],"reason":"unset"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","names":["tool"],"reason":"home-path"}] |
+      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                                                                                |
+      | cascade            | info     | true         |                                                                                                                                                                                                                                                                                                                                        |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"region","marketplace":"fixtures","names":["region"],"reason":"unset"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","marketplace":"fixtures","names":["tool"],"reason":"home-path"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status     | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | configured |         | user  | 1.0.0   |

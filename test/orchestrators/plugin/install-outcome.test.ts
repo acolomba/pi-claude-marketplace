@@ -3376,6 +3376,7 @@ test("D-PG10-21: the mcp phase holds back and records a server that names a requ
         file: "mcp-adapter.json",
         plugin: "empty",
         server: "keyed",
+        marketplace: "marketplace",
         names: ["token"],
         reason: "unset",
       },

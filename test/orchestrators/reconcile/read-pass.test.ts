@@ -1381,7 +1381,7 @@ describe("closeScopePass", () => {
         reason: "invalid options",
         cause: new CauseListError([
           "count: It takes a number.",
-          "Run /claude:plugin configure demo@mp KEY=VALUE to save another value, and then run /reload.",
+          "Run /claude:plugin configure demo@mp KEY=VALUE to save a new value, and then run /reload.",
         ]),
       },
     ]);

@@ -9,6 +9,8 @@
 // The module is in `domain/` because it is pure. It imports nothing from
 // `user-config.ts`, whose resolver asks it for the text of each saved value.
 
+import { sensitiveOptionSentence } from "../shared/option-remedies.ts";
+
 /** The fields of a declared option that its value rules read. */
 export interface OptionRule {
   readonly type: "string" | "number" | "boolean" | "directory" | "file";
@@ -89,9 +91,7 @@ export function longTextRefusal(key: string): RefusedOption {
 
 /** Says why a sensitive option takes no value, or nothing for another option. */
 function sensitiveRefusal(key: string, option: OptionRule): string | undefined {
-  return option.sensitive === true
-    ? `${key} is sensitive, and claude-plugins.json cannot hold its value.`
-    : undefined;
+  return option.sensitive === true ? sensitiveOptionSentence(key) : undefined;
 }
 
 /** The limits that hold for the text of every option. */
