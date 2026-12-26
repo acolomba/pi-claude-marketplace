@@ -447,7 +447,9 @@ function describesUnstaged(
   }
 
   if (notice.kind === "option-blocked") {
-    return notice.plugin === plugin;
+    return (
+      notice.plugin === plugin && removed.has(generatedMcpServerKey(notice.plugin, notice.server))
+    );
   }
 
   return (
@@ -460,16 +462,15 @@ function describesUnstaged(
 }
 
 /**
- * AVAR-04 / ANAME-07 / D-PG9-14: appends an unstage's MCP config notices to a
- * command's notices, in place. It first drops the `variables-missing`,
- * `credentials-blanked`, `tool-rules-unenforced` and `ca-file-removed` notices
- * of the servers the unstage removed, because they describe entries that the
- * scope's mcp-adapter.json no longer holds. `droppedServers` holds declared
- * names, as `UnstageOutcome.dropped.mcpServers` does. D-PG10-21: it drops
- * every `option-blocked` notice of the unstaged plugin and scope, whatever
- * its server, because a blocked server is in no recorded list and so is never
- * among the dropped servers. File notices stay, because the files were still
- * rewritten.
+ * AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21: appends an unstage's MCP config
+ * notices to a command's notices, in place. It first drops the
+ * `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`,
+ * `ca-file-removed` and `option-blocked` notices of the servers the unstage
+ * removed, because they describe entries that the scope's mcp-adapter.json
+ * no longer holds. `droppedServers` holds declared names, as
+ * `UnstageOutcome.dropped.mcpServers` does, and so does the `server` of an
+ * `option-blocked` notice; the other kinds name the entry's key. File notices
+ * stay, because the files were still rewritten.
  */
 export function foldUnstageNotices(
   notices: McpConfigNotice[],

@@ -181,7 +181,7 @@ function enabledRecords(state: ExtensionState): RecordSource[] {
 }
 
 // D-PG10-21: the command that staged the plugin already reported a server
-// its options leave out, so the skip is logged and gets no notice.
+// that its options block, so the skip is logged and gets no notice.
 function skipCause(config: unknown, ctx: McpSubstitutionContext): string {
   const block = mcpOptionBlock(config, ctx.options);
   return block === undefined
@@ -194,7 +194,7 @@ function skipCause(config: unknown, ctx: McpSubstitutionContext): string {
  * the record's server order. The install-time verdict does not filter: a
  * server only pi-mcp-adapter blocks registers here (P2-DC-06). A server whose
  * resolved config Pi would run differently, such as a variable that resolved
- * to a leading `~`, or that names a plugin option with no value, is skipped
+ * to a leading `~`, or that names a option with no usable value, is skipped
  * and logged.
  */
 function serverRegistrations(

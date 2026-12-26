@@ -46,8 +46,8 @@ export interface StageMcpInput {
   readonly env: ClaudeEnv;
   /**
    * The plugin's resolved options, or `undefined` for a plugin that declares
-   * no `userConfig`. A server whose fields name an option with no value is
-   * left out (D-PG10-21).
+   * no `userConfig`. The entry of a server whose fields name an option with
+   * no usable value is held back (D-PG10-21, D-PO1-05).
    */
   readonly options: ResolvedOptions | undefined;
 }
@@ -95,7 +95,7 @@ export interface StageMcpCommitResult {
    * declared server order (ANAME-07), then one
    * `ca-file-removed` notice per server whose entry leaves out the user's
    * `caFile` (D-PG9-14), then one `option-blocked` notice per server the
-   * stage left out for its options, in declared server order (D-PG10-21).
+   * stage holds back for its options, in declared server order (D-PG10-21).
    * Distinct from `warnings`, which are hygiene notes
    * standalone commands do not show.
    */

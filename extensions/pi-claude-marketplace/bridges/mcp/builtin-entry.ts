@@ -50,9 +50,9 @@ function startsWithHome(config: McpServerConfig): boolean {
  * starts with a `~` that Pi would expand. The built-in profile blocks a
  * literal leading `~`; this catches one that a variable or a plugin option
  * resolved to.
- * D-PG10-21: a server that `mcpOptionBlock` leaves out under `ctx.options`
- * gets no config either, so it is not registered, as the adapter stage
- * leaves it out of `mcp-adapter.json`. D-PG10-12: every other server gets
+ * D-PG10-21: a server that `mcpOptionBlock` blocks under `ctx.options` gets
+ * no config either, so it is not registered, as the adapter stage holds back
+ * its entry in `mcp-adapter.json` (D-PO1-05). D-PG10-12: every other server gets
  * each option's value in its fields, and the config holds it in memory only.
  * `ctx.projectDir` is the session's working directory for both scopes,
  * because the registration happens per session.

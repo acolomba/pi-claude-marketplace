@@ -977,6 +977,36 @@ for (const { title, notices, expectedValid } of [
     expectedValid: true,
   },
   {
+    title: "accepts an option-blocked notice with the unreadable reason (D-PO1-05)",
+    notices: [
+      {
+        kind: "option-blocked",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "p",
+        server: "s",
+        names: ["count"],
+        reason: "unreadable",
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "accepts an option-blocked notice with the refused reason (D-PO1-05)",
+    notices: [
+      {
+        kind: "option-blocked",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "p",
+        server: "s",
+        names: ["count"],
+        reason: "refused",
+      },
+    ],
+    expectedValid: true,
+  },
+  {
     title: "accepts an option-blocked notice with the home-path reason (D-PG10-11)",
     notices: [
       {

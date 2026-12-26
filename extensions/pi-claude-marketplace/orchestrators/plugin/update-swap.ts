@@ -477,7 +477,8 @@ async function prepareUpdateHandles(
       sourcePath: `${installable.pluginRoot}#mcpServers`,
       description: installable.description,
       env: args.env,
-      // D-PG10-21: a server that names an option with no value in the new version is left out.
+      // D-PG10-21: a server that names an option with no usable value in the new
+      // version is held back.
       options: declaredOptions(
         resolveOptions(installable.declaredUserConfig, saved.of(`${plugin}@${marketplace}`)),
       ),

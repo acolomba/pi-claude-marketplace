@@ -6,6 +6,7 @@ import {
   fillOptionValue,
   mcpOptionBlock,
   scanClaudeServerVariables,
+  serverOptionKeys,
 } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
 import { resolveOptions } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
@@ -1116,6 +1117,17 @@ const OPTIONS = resolveOptions({
   named: { type: "string", title: "Named", description: "The named.", default: "~user/bin" },
 });
 
+const REFUSABLE_SCHEMA = {
+  token: { type: "string", title: "Token", description: "The token.", required: true },
+  count: { type: "number", title: "Count", description: "The count.", default: 3 },
+  mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+} as const;
+
+const PARTLY_REFUSED = resolveOptions(REFUSABLE_SCHEMA, {
+  kind: "values",
+  values: new Map([["count", "many"]]),
+});
+
 const UNSET_TOKEN: McpOptionBlock = { reason: "unset", keys: ["token"] };
 
 const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
@@ -1296,6 +1308,45 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
     options: OPTIONS,
     block: undefined,
   },
+  {
+    title: "D-PO1-05: an option whose saved value does not fit blocks the server as refused",
+    server: { command: "node", args: ["${user_config.count}"] },
+    options: PARTLY_REFUSED,
+    block: { reason: "refused", keys: ["count"] },
+  },
+  {
+    title: "D-PO1-05: a server that names a refused option and one with no value is refused",
+    server: { command: "${user_config.token}", args: ["${user_config.count}"] },
+    options: PARTLY_REFUSED,
+    block: { reason: "refused", keys: ["count"] },
+  },
+  {
+    title: "D-PO1-05: a server that names only a usable option runs beside a refused one",
+    server: { command: "node", args: ["${user_config.mode}"] },
+    options: PARTLY_REFUSED,
+    block: undefined,
+  },
+  {
+    title: "D-PO1-05: saved values that cannot be read block each server that names an option",
+    server: { command: "${user_config.missing}", args: ["${user_config.mode}"] },
+    options: resolveOptions(REFUSABLE_SCHEMA, {
+      kind: "unreadable",
+      reason: "it is not an object",
+    }),
+    block: { reason: "unreadable", keys: ["mode"] },
+  },
+  {
+    title: "D-PO1-05: stored options that cannot be read block a server with every key it names",
+    server: { command: "${user_config.token}", args: ["${user_config.mode}"] },
+    options: { ...resolveOptions({}), unreadable: true },
+    block: { reason: "unreadable", keys: ["token", "mode"] },
+  },
+  {
+    title: "D-PO1-05: a server that names no option runs while the options cannot be read",
+    server: { command: "node" },
+    options: { ...resolveOptions({}), unreadable: true },
+    block: undefined,
+  },
 ];
 
 describe("mcpOptionBlock", () => {
@@ -1309,6 +1360,46 @@ describe("mcpOptionBlock", () => {
 
       // assert
       assert.deepStrictEqual(optionBlock, expectedBlock);
+    });
+  }
+});
+
+describe("serverOptionKeys", () => {
+  for (const { title, server, keys } of [
+    {
+      title: "names each option of a stdio server once, in first-seen field order",
+      server: {
+        command: "${user_config.tool}",
+        args: ["--token=${user_config.token}", "${user_config.tool}"],
+        env: { MODE: "${user_config.mode}", CLAUDE_PLUGIN_DATA: "${user_config.data}" },
+      },
+      keys: ["tool", "token", "mode"],
+    },
+    {
+      title: "names the options in the url and the headers of a remote server",
+      server: {
+        type: "http",
+        url: "https://${user_config.host}/mcp",
+        headers: { Authorization: "Bearer ${user_config.token}" },
+      },
+      keys: ["host", "token"],
+    },
+    {
+      title: "names nothing for a server without an option",
+      server: { command: "node" },
+      keys: [],
+    },
+    { title: "names nothing for a server that is not an object", server: "node", keys: [] },
+  ]) {
+    test(`D-PO1-05: ${title}`, () => {
+      // arrange
+      const expectedKeys = keys;
+
+      // act
+      const optionKeys = serverOptionKeys(server);
+
+      // assert
+      assert.deepStrictEqual(optionKeys, expectedKeys);
     });
   }
 });

@@ -1,11 +1,12 @@
 Feature: MCP server options
 
-  A plugin's MCP servers receive the plugin's options under both MCP implementations, and a server
-  that names an option with no value is left out and reported (PG-CORE-03, D-PG10-11, D-PG10-12,
-  D-PG10-21). An install writes a reference to each option's variable, and no option value, in all
-  five fields of an entry (D-PG10-11, D-PG10-20). A server that names an option of a record whose
-  options do not parse is held back (D-PG10-25). A reload that cannot write the file reports it as failed and goes on (NFR-2). A stdio stub server and a loopback HTTP server
-  stand in for real servers, and a local marketplace for a published one.
+  A plugin's MCP servers receive the plugin's options under both MCP implementations (PG-CORE-03,
+  D-PG10-11, D-PG10-12). An install writes a reference to each option's variable, and no option
+  value, in all five fields of an entry (D-PG10-11, D-PG10-20). A server that names an option with
+  no usable value is held back in mcp-adapter.json and reported (D-PO1-05), and so is one that names
+  an option of a record whose options do not parse (D-PG10-25). A reload that cannot write the file
+  reports it as failed and goes on (NFR-2). A stdio stub server and a loopback HTTP server stand in
+  for real servers, and a local marketplace for a published one.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -14,7 +15,7 @@ Feature: MCP server options
       | demo | 1.0.0   |
 
   @mcp
-  Scenario: A server that names a plugin option with no value is left out of mcp-adapter.json, and the install says so (PG-CORE-03, D-PG10-21)
+  Scenario: A server that names a plugin option with no value is held back in mcp-adapter.json, and the install says so (PG-CORE-03, D-PO1-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -42,6 +43,33 @@ Feature: MCP server options
       """
       {
         "mcpServers": {
+          "plugin_demo_keyed_": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [
+              "--token",
+              "${PI_CLAUDE_MARKETPLACE_OPTION_50c4b6a87a6b7b42}"
+            ],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false,
+            "disabled": true,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 1800000,
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
+              },
+              "withheld": {}
+            }
+          },
           "plugin_demo_plain_": {
             "command": "pi-features-absent-mcp-server",
             "env": {
@@ -117,7 +145,7 @@ Feature: MCP server options
       """
 
   @mcp
-  Scenario: A server whose command a plugin option would turn into a home path is left out, and the install says so (D-PG10-11)
+  Scenario: A server whose command a plugin option would turn into a home path is held back, and the install says so (D-PG10-11, D-PO1-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -145,6 +173,29 @@ Feature: MCP server options
       """
       {
         "mcpServers": {
+          "plugin_demo_homed_": {
+            "command": "${PI_CLAUDE_MARKETPLACE_OPTION_8fd4b1ce5a5f54e0}",
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false,
+            "disabled": true,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 1800000,
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
+              },
+              "withheld": {}
+            }
+          },
           "plugin_demo_plain_": {
             "command": "pi-features-absent-mcp-server",
             "env": {
@@ -172,7 +223,7 @@ Feature: MCP server options
       """
 
   @mcp
-  Scenario: A server whose argument starts with a plugin option that holds a home path is left out, and the install says so (D-PG10-11)
+  Scenario: A server whose argument starts with a plugin option that holds a home path is held back, and the install says so (D-PG10-11, D-PO1-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -200,6 +251,33 @@ Feature: MCP server options
       """
       {
         "mcpServers": {
+          "plugin_demo_homed_": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [
+              "--tool",
+              "${PI_CLAUDE_MARKETPLACE_OPTION_8fd4b1ce5a5f54e0}"
+            ],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false,
+            "disabled": true,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 1800000,
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
+              },
+              "withheld": {}
+            }
+          },
           "plugin_demo_plain_": {
             "command": "pi-features-absent-mcp-server",
             "env": {

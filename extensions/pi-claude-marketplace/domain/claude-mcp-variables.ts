@@ -41,6 +41,7 @@ import {
 } from "./claude-credential-denylist.ts";
 import { replaceUserConfigReferences } from "./user-config.ts";
 
+import type { RefusedOption } from "./option-values.ts";
 import type { ResolvedOptions } from "./user-config.ts";
 
 /** The environment Claude's rule reads at install time. */
@@ -468,69 +469,79 @@ export function scanClaudeServerVariables(server: unknown, env: ClaudeEnv): Serv
 }
 
 /**
- * D-PG10-21: why a plugin MCP server is left out. `unset`: a field names an
- * option that has no value. `home-path` (D-PG10-11): `command` or an `args`
- * element starts with an option whose value pi-mcp-adapter expands to a path
- * under the user's home.
+ * D-PG10-21 / D-PO1-05: why a plugin MCP server does not run. `unreadable`: a
+ * field names an option while the saved values, or the options that the
+ * install record stores, cannot be read. `refused`: a field names an option
+ * whose saved value does not fit. `unset`: a field names an option that has no
+ * value. `home-path` (D-PG10-11): `command` or an `args` element starts with
+ * an option whose value pi-mcp-adapter expands to a path under the user's home.
  */
-export type McpOptionBlockReason = "unset" | "home-path";
+export type McpOptionBlockReason = "unreadable" | "refused" | "unset" | "home-path";
 
-/** D-PG10-21: why a server is left out, and the option keys that cause it. */
+/** D-PG10-21: why a server does not run, and the option keys that cause it. */
 export interface McpOptionBlock {
   readonly reason: McpOptionBlockReason;
   readonly keys: readonly string[];
 }
 
 /**
- * D-PG10-08 / D-PG10-21: whether a raw plugin MCP server config is left out
- * for the options its fields name, and why. Claude Code fills
- * `${user_config.KEY}` in the five fields from its MCP value map, which holds
- * each declared default and the empty string for an option that is not
- * required, and throws for a key the map lacks: a required option with no
- * default, or a key the manifest does not declare. It catches the throw per
- * server, so that one server does not load. The keys come once each, in
- * first-seen field order. `undefined` options, for a plugin that declares no
- * `userConfig`, block nothing: Claude runs no option pass for it. A server
- * with no unset option is left out as `home-path` when `command` or an `args`
- * element starts with an option whose value pi-mcp-adapter expands to a home
- * path (D-PG10-11), its keys in the same order. The home path is judged on the
- * values as given, so the stage fills the variable names inside them first
- * (D-PO1-05).
+ * D-PG10-08 / D-PG10-21: whether the options that a raw plugin MCP server
+ * config names keep it from running, and why. The entry of such a server in
+ * `mcp-adapter.json` is held back (D-PO1-05), and Pi's built-in MCP does not
+ * get the server. Claude Code fills `${user_config.KEY}` in the five fields
+ * from its MCP value map, which holds each saved value, each declared default,
+ * and the empty string for an option that is not required, and throws for a
+ * key the map lacks: a required option with no value, or a key the manifest
+ * does not declare. It catches the throw per server, so that one server does
+ * not load.
+ *
+ * The reasons are tried in the order of `McpOptionBlockReason`, and the block
+ * has the keys of the first one that applies, once each, in first-seen field
+ * order. `undefined` options, for a plugin that declares no `userConfig`,
+ * block nothing: Claude runs no option pass for it. A server that names no
+ * option is never blocked. The home path is judged on the values as given, so
+ * the caller fills the variable names inside them first.
  */
 export function mcpOptionBlock(
   server: unknown,
-  options: Pick<ResolvedOptions, "mcpValues"> | undefined,
+  options: Pick<ResolvedOptions, "mcpValues" | "refused" | "unreadable"> | undefined,
 ): McpOptionBlock | undefined {
   const fields = scannedFields(server);
   if (options === undefined || fields === undefined) {
     return undefined;
   }
 
-  const unset = unsetOptionKeys(fields.values, options.mcpValues);
-  if (unset.length > 0) {
-    return { reason: "unset", keys: unset };
-  }
-
-  const home = homePathOptionKeys(fields.homeExpanded, options.mcpValues);
-  return home.length === 0 ? undefined : { reason: "home-path", keys: home };
+  const named = namedOptionKeys(fields.values);
+  const refusedFor = (cause: RefusedOption["cause"]): string[] =>
+    named.filter((key) => options.refused?.get(key)?.cause === cause);
+  const blocks: readonly McpOptionBlock[] = [
+    { reason: "unreadable", keys: options.unreadable === true ? named : refusedFor("store") },
+    { reason: "refused", keys: refusedFor("value") },
+    { reason: "unset", keys: named.filter((key) => !options.mcpValues.has(key)) },
+    { reason: "home-path", keys: homePathOptionKeys(fields.homeExpanded, options.mcpValues) },
+  ];
+  return blocks.find(({ keys }) => keys.length > 0);
 }
 
-function unsetOptionKeys(
-  values: readonly string[],
-  mcpValues: ReadonlyMap<string, string>,
-): string[] {
-  const unset = new Set<string>();
+/**
+ * D-PO1-05: the option keys that the five expanded fields of a raw plugin MCP
+ * server config name, once each, in first-seen field order, with a value or
+ * without one. A server that names none does not depend on an option.
+ */
+export function serverOptionKeys(server: unknown): readonly string[] {
+  return namedOptionKeys(scannedFields(server)?.values ?? []);
+}
+
+function namedOptionKeys(values: readonly string[]): string[] {
+  const named = new Set<string>();
   for (const raw of values) {
     replaceUserConfigReferences(raw, (key, matched) => {
-      if (!mcpValues.has(key)) {
-        unset.add(key);
-      }
-
+      named.add(key);
       return matched;
     });
   }
 
-  return [...unset];
+  return [...named];
 }
 
 const LEADING_OPTION_REFERENCE = /^\$\{user_config\.([^}]+)\}/;

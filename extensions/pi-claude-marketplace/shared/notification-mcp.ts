@@ -102,15 +102,22 @@ function mcpCaFileRemovedLine(notice: McpCaFileRemovedNotice): string {
   return `Server "${printable(notice.server)}" from ${printable(notice.plugin)} in the ${notice.scope}-scope ${notice.file} ${CA_FILE_REMOVED_CAUSES[notice.reason]}`;
 }
 
-// D-PG10-21 / D-PG10-11: why the line says the server was left out, for each
-// reason.
+// D-PO1-05 / D-PG10-11: why the line says that the server is held back, for
+// each reason.
 const OPTION_BLOCKED_CAUSES = {
+  unreadable: "the saved option values in claude-plugins.json cannot be read",
+  refused: "the saved values of these plugin options do not fit",
   unset: "it names plugin options that have no value",
   "home-path": "plugin options at the start of its command or arguments hold a home path",
 } as const satisfies Record<McpOptionBlockedNotice["reason"], string>;
 
 function mcpOptionBlockedLine(notice: McpOptionBlockedNotice): string {
-  return `Server "${printable(notice.server)}" from ${printable(notice.plugin)} was left out of the ${notice.scope}-scope ${notice.file}, because ${OPTION_BLOCKED_CAUSES[notice.reason]}: ${notice.names.map(printable).join(", ")}.`;
+  // D-PO1-07: `configure` refuses a file whose saved values cannot be read.
+  const remedy =
+    notice.reason === "unreadable"
+      ? "Correct the user's claude-plugins.json"
+      : "Set the options with /claude:plugin configure";
+  return `Server "${printable(notice.server)}" from ${printable(notice.plugin)} is held back in the ${notice.scope}-scope ${notice.file}, because ${OPTION_BLOCKED_CAUSES[notice.reason]}: ${notice.names.map(printable).join(", ")}. ${remedy}, and then run /reload.`;
 }
 
 /**
