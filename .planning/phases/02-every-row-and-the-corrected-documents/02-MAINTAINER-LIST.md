@@ -26,11 +26,11 @@ These nine are question Q7.
 
 **To do:** give one general answer to each of the three groups, and name the rows that you want treated in another way. The note of each row gives its reason after the word "Proposed".
 
-**Not applicable (108 rows, question Q1).** The capability has no meaning for a plugin on Pi. The ledger has a state for it, and that state needs one decision of yours.
+**Not applicable (117 rows, question Q1).** The capability has no meaning for a plugin on Pi. The ledger has a state for it, and that state needs one decision of yours.
 
 - agents (11): `agent.behavior.built-in-names-of-claude-code`, `agent.tool.AskUserQuestion`, `agent.tool.Workflow`, `frontmatter.agent.hooks`, `frontmatter.agent.initialPrompt`, `frontmatter.agent.mcpServers`, `frontmatter.agent.observeSubagents`, `frontmatter.agent.observeToolResults`, `frontmatter.agent.observer`, `frontmatter.agent.observerMessage`, `frontmatter.agent.permissionMode`
-- commands (7): `cli.behavior.reload-plugins-force`, `cli.plugin.eval`, `cli.plugin.eval.init`, `cli.plugin.install.yes`, `cli.plugin.prune.yes`, `cli.plugin.restore-set-aside`, `cli.plugin.test`
-- hook-handlers (5): `hook.env.CLAUDE_CODE_BRIDGE_SESSION_ID`, `hook.env.CLAUDE_CODE_ENTRYPOINT`, `hook.env.CLAUDE_CODE_MESSAGING_SOCKET`, `hook.env.CLAUDE_CODE_MESSAGING_TOKEN`, `hook.env.CLAUDE_CODE_REMOTE`
+- commands (9): `cli.behavior.reload-plugins-force`, `cli.plugin.eval`, `cli.plugin.eval.init`, `cli.plugin.install.yes`, `cli.plugin.prune.yes`, `cli.plugin.restore-set-aside`, `cli.plugin.test`, `cli.plugin.uninstall.yes`, `cli.plugin.update.yes`
+- hook-handlers (7): `hook.env.CLAUDE_CODE_BRIDGE_SESSION_ID`, `hook.env.CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS`, `hook.env.CLAUDE_CODE_ENTRYPOINT`, `hook.env.CLAUDE_CODE_MESSAGING_SOCKET`, `hook.env.CLAUDE_CODE_MESSAGING_TOKEN`, `hook.env.CLAUDE_CODE_PROPAGATE_TRACEPARENT`, `hook.env.CLAUDE_CODE_REMOTE`
 - hook-input (1): `hook.input.SessionStart.agent_type`
 - hook-output (3): `hook.output.Notification.additionalContext`, `hook.output.PreToolUse.permissionDisplay`, `hook.output.Setup.additionalContext`
 - hook-running (1): `hook.behavior.hooks-of-user-settings`
@@ -39,12 +39,12 @@ These nine are question Q7.
 - marketplaces (13): `marketplace.behavior.marketplace-from-npm`, `marketplace.behavior.marketplace-on-claude-ai`, `marketplace.entry.metadata`, `marketplace.field.$schema`, `marketplace.source.git.skipLfs`, `marketplace.source.github.skipLfs`, `marketplace.source.hostPattern.hostPattern`, `marketplace.source.hostPattern.source`, `marketplace.source.pathPattern.pathPattern`, `marketplace.source.pathPattern.source`, `marketplace.source.skills-dir.source`, `marketplace.source.unsupported.error`, `marketplace.source.unsupported.source`
 - mcp-servers (1): `mcp.behavior.server-types-of-anthropic-hosts`
 - plugin-components (1): `plugin.behavior.dependency-with-a-command-source`
-- settings-and-variables (19): `env.var.CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`, `env.var.CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL`, `env.var.ENABLE_CLAUDEAI_MCP_SERVERS`, `env.var.MCP_CLIENT_SECRET`, `env.var.MCP_DISCOVERY_CACHE`, `setting.key.allowAllClaudeAiMcps`, `setting.key.allowClaudeInChromeWithManagedMcp`, `setting.key.desktopMcpServersListScope`, `setting.key.disableBundledSkills`, `setting.key.disableClaudeAiConnectors`, `setting.key.disabledMcpjsonServers`, `setting.key.enableAllProjectMcpServers`, `setting.key.enabledMcpjsonServers`, `setting.key.managedMcpServers`, `setting.key.statusLine`, `setting.key.syncClaudeAiPlugins`, `setting.key.syncClaudeAiSkills`, `setting.key.workflowKeywordTriggerEnabled`, `setting.key.workflowSizeGuideline`
+- settings-and-variables (24): `env.var.CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`, `env.var.CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL`, `env.var.CLAUDE_CODE_FORK_SUBAGENT`, `env.var.CLAUDE_CODE_MCP_TOOL_DISCOVERY`, `env.var.ENABLE_CLAUDEAI_MCP_SERVERS`, `env.var.MCP_CLIENT_SECRET`, `env.var.MCP_DISCOVERY_CACHE`, `env.var.MCP_DISCOVERY_CACHE_MAX_STALE_S`, `env.var.MCP_DISCOVERY_CACHE_STRIKES`, `env.var.MCP_DISCOVERY_CACHE_TTL_S`, `setting.key.allowAllClaudeAiMcps`, `setting.key.allowClaudeInChromeWithManagedMcp`, `setting.key.desktopMcpServersListScope`, `setting.key.disableBundledSkills`, `setting.key.disableClaudeAiConnectors`, `setting.key.disabledMcpjsonServers`, `setting.key.enableAllProjectMcpServers`, `setting.key.enabledMcpjsonServers`, `setting.key.managedMcpServers`, `setting.key.statusLine`, `setting.key.syncClaudeAiPlugins`, `setting.key.syncClaudeAiSkills`, `setting.key.workflowKeywordTriggerEnabled`, `setting.key.workflowSizeGuideline`
 - skill-and-command-fields (11): `frontmatter.command.allowed-tools`, `frontmatter.command.compatibility`, `frontmatter.command.hooks`, `frontmatter.command.license`, `frontmatter.command.metadata`, `frontmatter.command.paths`, `frontmatter.skill.allowed-tools`, `frontmatter.skill.compatibility`, `frontmatter.skill.license`, `frontmatter.skill.metadata`, `frontmatter.skill.paths`
 - skills (3): `skill.behavior.rules-in-user-settings`, `skill.behavior.scheduled-task-starts-a-skill`, `skill.behavior.skill-doctor`
 - workflows (1): `workflow.meta.model`
 
-**Declined (21 rows, questions Q7, Q9, and Q13).** Eight of them stand in the table above. The others are advice against building, with no decision behind it.
+**Declined (24 rows, questions Q7, Q9, and Q13).** Eight of them stand in the table above. The others are advice against building, with no decision behind it.
 
 - commands (1): `cli.behavior.local-scope`
 - hook-handlers (2): `hook.behavior.mcp-tool-second-try`, `hook.env.CLAUDE_CODE_SESSION_ATTENDED`
@@ -52,23 +52,24 @@ These nine are question Q7.
 - hook-tool-names (1): `hook.notification.auth_storage_failure`
 - manifest (2): `manifest.plugin.syntaxHighlighting`, `manifest.settings.subagentStatusLine`
 - plugin-components (1): `plugin.behavior.plugin-in-a-skills-folder`
-- settings-and-variables (8): `env.var.CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH`, `env.var.CLAUDE_CODE_MCP_STARTUP_WAIT_MS`, `env.var.MCP_CONNECTION_NONBLOCKING`, `env.var.MCP_CONNECT_TIMEOUT_MS`, `env.var.MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE`, `env.var.MCP_SERVER_CONNECTION_BATCH_SIZE`, `setting.key.allowedMcpServers`, `setting.key.deniedMcpServers`
+- settings-and-variables (11): `env.var.CLAUDE_CODE_ENABLE_BACKGROUND_PLUGIN_REFRESH`, `env.var.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS`, `env.var.CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH`, `env.var.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH`, `env.var.CLAUDE_CODE_MCP_STARTUP_WAIT_MS`, `env.var.MCP_CONNECTION_NONBLOCKING`, `env.var.MCP_CONNECT_TIMEOUT_MS`, `env.var.MCP_REMOTE_SERVER_CONNECTION_BATCH_SIZE`, `env.var.MCP_SERVER_CONNECTION_BATCH_SIZE`, `setting.key.allowedMcpServers`, `setting.key.deniedMcpServers`
 - skills (1): `skill.behavior.line-from-another-extension`
 - workflows (4): `workflow.behavior.clock-and-random-numbers`, `workflow.behavior.items-in-one-call`, `workflow.behavior.linked-script`, `workflow.behavior.meta-that-breaks-a-rule`
 
-**Deferred (12 rows, question Q9).** The capability can be built, and the advice is to wait.
+**Deferred (21 rows, question Q9).** The capability can be built, and the advice is to wait.
 
 - agents (1): `frontmatter.agent.color`
+- hook-handlers (4): `hook.env.CLAUDE_CODE_BASH_EDIT_DIFF`, `hook.env.CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME`, `hook.env.CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL`, `hook.env.CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY`
 - hook-tool-names (1): `hook.notification.auth_success`
 - plugin-components (1): `plugin.behavior.channel-answers-a-permission-question`
-- settings-and-variables (5): `env.var.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`, `env.var.CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS`, `env.var.MAX_STRUCTURED_OUTPUT_RETRIES`, `env.var.MCP_PROTOCOL_NEGOTIATION`, `env.var.MCP_SDK_GENERATION`
+- settings-and-variables (10): `env.var.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`, `env.var.CLAUDE_AUTO_BACKGROUND_TASKS`, `env.var.CLAUDE_CODE_DISABLE_FILE_MENTIONS`, `env.var.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND`, `env.var.CLAUDE_CODE_SUBAGENT_EFFORT`, `env.var.CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `env.var.CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS`, `env.var.MAX_STRUCTURED_OUTPUT_RETRIES`, `env.var.MCP_PROTOCOL_NEGOTIATION`, `env.var.MCP_SDK_GENERATION`
 - workflows (4): `workflow.agent.bashCommandClamp`, `workflow.agent.stallMs`, `workflow.global.workflow.scriptPath`, `workflow.meta.title`
 
 The rows that name PHEV-16 (40, and 2 limits) wait for question Q4: whether the extension builds features that Pi lacks, such as `/add-dir`, so that their hooks can run.
 
 ## Limits that need a yes or a no
 
-**To do:** say for each line whether the difference may stay. With a yes, the limit names your decision. With a no, it gets a requirement. 77 limits in 60 rows wait here. A line without a decision has never been decided. A line that ends with a question number stands in the question file too.
+**To do:** say for each line whether the difference may stay. With a yes, the limit names your decision. With a no, it gets a requirement. 80 limits in 63 rows wait here. A line without a decision has never been decided. A line that ends with a question number stands in the question file too.
 
 | The difference | Rows | Decision that the gate refuses |
 | --- | --- | --- |
@@ -76,12 +77,13 @@ The rows that name PHEV-16 (40, and 2 limits) wait for question Q4: whether the 
 | Agents start agents down to two levels, and Claude Code goes to three. | `agent.behavior.agents-start-agents` | none that the gate refuses. D-PG7-10 decides it, and its reason is wrong (see below). |
 | A web address counts as a catalog file only with `https://` and an end in `.json`. | `cli.plugin.marketplace.add`, `marketplace.source.url.url`, `marketplace.behavior.hosted-catalog` | D-PL5-04, D-PL5-36, D-SG-17 |
 | `marketplace remove` keeps a plugin that another plugin needs, or refuses. | `cli.plugin.marketplace.remove` | none |
+| `marketplace remove` with a scope also uninstalls the plugins of that scope while the other scope still has the marketplace. | `cli.plugin.marketplace.remove.scope` | D-MF-04 |
 | `prune` and `uninstall --prune` ask nothing before they remove. | `cli.plugin.prune`, `cli.plugin.uninstall.prune` | D-12-01 |
 | `uninstall` takes the project's copy first, and refuses while another plugin needs the plugin. | `cli.plugin.uninstall` | none for the first part, D-MF-03 for the second |
 | Installed plugins go on working when their marketplace takes a reserved name. | `marketplace.behavior.reserved-names` | D-PL5-28, APL-D1 |
 | A plugin that depends on a plugin of another marketplace through `plugin.json` does not install at all. | `marketplace.field.allowCrossMarketplaceDependenciesOn`, `plugin.behavior.dependency-in-another-marketplace` | none |
 | A plain load installs, adds, and changes nothing. | `plugin.behavior.missing-dependencies-are-installed`, `setting.key.enabledPlugins`, `setting.key.extraKnownMarketplaces` | APL-D1 |
-| A project cannot turn off a plugin of the user (Q13). | `setting.key.enabledPlugins` | none |
+| A project cannot turn off a plugin of the user (Q13), and `enable` and `disable` with `--scope project` do nothing for such a plugin. | `setting.key.enabledPlugins`, `cli.plugin.enable.scope`, `cli.plugin.disable.scope` | none |
 | The background update runs again after each reload. | `setting.key.autoUpdate` | D-PL8-02 |
 | `update` installs a new commit of a git plugin whose version did not change (Q13). | `manifest.plugin.version`, `marketplace.entry.version` | D-16-09, which PROJECT.md does not hold |
 | Only `import` reads `CLAUDE_CONFIG_DIR`. | `env.var.CLAUDE_CONFIG_DIR` | none |
@@ -141,7 +143,7 @@ The milestone now has 117 requirements in 24 phases.
 | --- | --- |
 | It waits for your review. | D-RG1-01, D-RG1-03, D-RG3-03, D-RG3-04, D-RG4-03, D-RG6-02, D-RG13-04, D-RG14-05, D-RG15-01, D-RG17-07 |
 | An agent made it, and nobody confirmed it. | D-CF2-05, D-CF5-02, D-CF5-07, D-CF5-11, D-CF5-13, D-CF6-03, D-CF7-03, D-CF7-04 |
-| Its row does not say who made it. | SC-1, APL-D1, D-12-01, D-MF-03, D-PL5-04, D-PL5-28, D-PL5-36, D-PL8-02 |
+| Its row does not say who made it. | SC-1, APL-D1, D-12-01, D-MF-03, D-MF-04, D-PL5-04, D-PL5-28, D-PL5-36, D-PL8-02 |
 | The gate cannot read its status. | D-SG-17, D-SG-24 |
 | PROJECT.md has no row with this ID. | D-14, D-16-09, D-62-05 |
 
@@ -227,9 +229,9 @@ One text of the program is still wrong, and this phase did not change it. When a
 | Area | Rows | Work, with or without a limit | Of these, with thin evidence |
 | --- | ---: | ---: | ---: |
 | agents | 76 | 31 | 9 |
-| commands | 67 | 22 | 4 |
+| commands | 76 | 28 | 4 |
 | hook-events | 41 | 15 | 4 |
-| hook-handlers | 99 | 68 | 19 |
+| hook-handlers | 105 | 68 | 19 |
 | hook-input-other-events | 97 | 0 | 0 |
 | hook-input-prompts | 35 | 27 | 8 |
 | hook-input | 65 | 49 | 23 |
@@ -237,28 +239,28 @@ One text of the program is still wrong, and this phase did not change it. When a
 | hook-output | 95 | 41 | 25 |
 | hook-running | 76 | 34 | 13 |
 | hook-tool-names | 87 | 11 | 2 |
-| manifest | 59 | 25 | 8 |
+| manifest | 60 | 25 | 8 |
 | marketplaces | 94 | 42 | 7 |
-| mcp-servers | 60 | 27 | 14 |
-| plugin-components | 47 | 27 | 6 |
-| settings-and-variables | 92 | 13 | 6 |
+| mcp-servers | 62 | 27 | 14 |
+| plugin-components | 49 | 27 | 6 |
+| settings-and-variables | 105 | 13 | 6 |
 | skill-and-command-fields | 66 | 42 | 17 |
 | skills | 62 | 31 | 8 |
 | workflows | 58 | 27 | 8 |
-| **Total** | 1337 | 563 | 186 |
+| **Total** | 1370 | 569 | 186 |
 
-25 more rows are `open` with PLDG-10. Most of them work today, and no scenario proves it.
+26 more rows are `open` with PLDG-10. Most of them work today, and no scenario proves it.
 
 ## What waits
 
-**To do:** nothing. The closed form of the gate refuses 1014 rows and limits today. The milestone can close when it refuses none.
+**To do:** nothing. The closed form of the gate refuses 1044 rows and limits today. The milestone can close when it refuses none.
 
 | What they wait for | Rows | Limits | Together |
 | --- | ---: | ---: | ---: |
-| An answer of yours (PLDG-09) | 141 | 77 | 218 |
-| A requirement of an area, built in its phase | 521 | 104 | 625 |
+| An answer of yours (PLDG-09) | 162 | 80 | 242 |
+| A requirement of an area, built in its phase | 526 | 104 | 630 |
 | A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 146 | 146 |
-| A scenario, in Phase 24 (PLDG-10) | 25 | 0 | 25 |
-| **Together** | 687 | 327 | 1014 |
+| A scenario, in Phase 24 (PLDG-10) | 26 | 0 | 26 |
+| **Together** | 714 | 330 | 1044 |
 
-`waits` in `02-MAP.json` has the number for each requirement.
+`waits` in `02-MAP.json` has the number for each requirement. 33 rows came later, when the check of new releases was built, and `02-MAP.json` does not count them.
