@@ -71,6 +71,7 @@ import type { SpawnDeps } from "../../../extensions/pi-claude-marketplace/bridge
 import type { HookExecutor } from "../../../extensions/pi-claude-marketplace/bridges/hooks/dispatch.ts";
 import type {
   HooksBridge,
+  HooksHydration,
   HooksHydrationDeps,
   TypedExpansionResolver,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/event-router.ts";
@@ -88,6 +89,7 @@ import type {
   HooksConfig,
   ParsedMatcher,
 } from "../../../extensions/pi-claude-marketplace/domain/components/hooks.ts";
+import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { SavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/persistence/scope-roots.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -4596,6 +4598,130 @@ function fixtureStateReader(fixture: ProjectHookFixture): HooksHydrationDeps {
     readSavedOptions: readNoSavedOptions,
   };
 }
+
+/** A hydration reader that saves the text "slow" as the option `mode` of `pluginId`. */
+function savedModeReader(
+  fixture: ProjectHookFixture,
+  pluginId: string,
+  readLocations: ScopedLocations[],
+): HooksHydrationDeps {
+  return {
+    ...fixtureStateReader(fixture),
+    readSavedOptions(user: ScopedLocations): Promise<SavedOptions> {
+      readLocations.push(user);
+      return Promise.resolve({
+        of: (asked) =>
+          asked === pluginId
+            ? { kind: "values", values: new Map([["mode", "slow"]]) }
+            : { kind: "none" },
+      });
+    },
+  };
+}
+
+/** The fixture with `userConfig` stored on its one plugin. */
+function withStoredUserConfig(
+  fixture: ProjectHookFixture,
+  userConfig: StoredPlugin["userConfig"],
+): ProjectHookFixture {
+  return {
+    ...fixture,
+    state: makeScopeState({
+      scope: "project",
+      cwd: fixture.projectRoot,
+      plugins: {
+        owner: {
+          ...makeStoredPlugin({
+            root: path.join(fixture.root, "plugins", "owner"),
+            hooks: ["owner-hooks"],
+            hookEntries: [hookEntry("PreToolUse")],
+          }),
+          userConfig,
+        },
+      },
+    }),
+  };
+}
+
+const MODE_USER_CONFIG = {
+  mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+} as const;
+
+for (const { title, hydrate } of [
+  {
+    title: "project hydration",
+    hydrate: (hydration: HooksHydration, fixture: ProjectHookFixture): Promise<unknown> =>
+      hydration.hydrateProjectScopeForCwd(fixture.projectRoot, true),
+  },
+  {
+    title: "factory hydration",
+    hydrate: (hydration: HooksHydration, fixture: ProjectHookFixture): Promise<unknown> =>
+      hydration.registerHooksBridge(makeRecordingPi().pi, { cwd: fixture.projectRoot }),
+  },
+]) {
+  test(`D-PO1-01: ${title} gives a project's plugin the values that one read of the user scope holds`, async (t) => {
+    // arrange
+    const fixture = withStoredUserConfig(
+      await makeProjectHookFixture(t, "saved-options", "PreToolUse"),
+      MODE_USER_CONFIG,
+    );
+    const runtime = createHooksRuntime();
+    const readLocations: ScopedLocations[] = [];
+    const reader = savedModeReader(fixture, "owner@catalog", readLocations);
+
+    // act
+    await hydrate(createHooksHydration(runtime, reader), fixture);
+
+    // assert
+    assert.deepStrictEqual(
+      Array.from(runtime.parsedConfigEntries().values(), (entry) => entry.options.values),
+      [new Map([["mode", "slow"]])],
+    );
+    assert.deepStrictEqual(
+      readLocations.map(({ scope, baseConfigJsonPath }) => ({ scope, baseConfigJsonPath })),
+      [
+        {
+          scope: "user",
+          baseConfigJsonPath: locationsFor("user", fixture.projectRoot).baseConfigJsonPath,
+        },
+      ],
+    );
+  });
+}
+
+test("D-LOC-01: project hydration reads no saved option for a project Pi does not trust", async (t) => {
+  // arrange
+  const fixture = await makeProjectHookFixture(t, "untrusted-saved-options", "PreToolUse");
+  const runtime = createHooksRuntime();
+  const readLocations: ScopedLocations[] = [];
+  const reader = savedModeReader(fixture, "owner@catalog", readLocations);
+
+  // act
+  await createHooksHydration(runtime, reader).hydrateProjectScopeForCwd(fixture.projectRoot, false);
+
+  // assert
+  assert.deepStrictEqual(Array.from(runtime.parsedConfigEntries()), []);
+  assert.deepStrictEqual(readLocations, []);
+});
+
+test("D-PG10-25: project hydration gives a record whose options do not parse no saved value", async (t) => {
+  // arrange
+  const fixture = withStoredUserConfig(
+    await makeProjectHookFixture(t, "unparsed-saved-options", "PreToolUse"),
+    "mode=fast",
+  );
+  const runtime = createHooksRuntime();
+  const reader = savedModeReader(fixture, "owner@catalog", []);
+
+  // act
+  await createHooksHydration(runtime, reader).hydrateProjectScopeForCwd(fixture.projectRoot, true);
+
+  // assert
+  assert.deepStrictEqual(
+    Array.from(runtime.parsedConfigEntries().values(), (entry) => entry.options),
+    [{ ...resolveOptions({}), unreadable: true }],
+  );
+});
 
 test("D-LOC-01 project hydration caches nothing in a project Pi does not trust", async (t) => {
   // arrange
