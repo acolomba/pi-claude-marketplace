@@ -31,6 +31,7 @@
       "capability": "Runs a hook when an MCP server asks the user for input, and the hook can answer, decline, or cancel, so that no dialog appears.",
       "state": "open",
       "requirement": "PHEV-14",
+      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#elicitation"
     },
@@ -39,6 +40,7 @@
       "capability": "Runs a hook after the user answers an MCP server and before the server gets the answer, and the hook can change or block the answer.",
       "state": "open",
       "requirement": "PHEV-14",
+      "note": "PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#elicitationresult"
     },
@@ -232,7 +234,7 @@
     },
     {
       "id": "hook.event.Stop",
-      "capability": "Runs a hook when the model has finished its answer, and the hook can make it continue with a reason.",
+      "capability": "Runs a hook when the model has finished its answer in the main conversation, and the hook can make it continue with a reason.",
       "state": "shipped",
       "scenarios": [
         "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message"
