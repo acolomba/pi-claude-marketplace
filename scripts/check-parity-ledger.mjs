@@ -22,10 +22,13 @@ import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
  *
  * What a pass does not prove:
  * - The name check compares the last part of an id with the scenarios (D-CPL1-05). A match does not
- *   prove that a scenario tests the capability. For a short ordinary name, such as `name` or
- *   `install`, the check judges nothing, because nearly every scenario holds the word.
- * - Of the code, the gate reads only the two tables of hook events. It compares no other area with
- *   the code.
+ *   prove that a scenario tests the capability. For a short ordinary name, such as `name`, the check
+ *   judges nothing, because nearly every scenario holds the word. For a command it asks for the whole
+ *   command, such as `/claude:plugin prune`, and many scenarios run a common one only to prepare. An
+ *   id that holds our own words, `<area>.behavior.<words>`, is not judged by name at all (D-CPL2-02).
+ * - The gate compares the states of hook events, handler types, component kinds, and agent fields
+ *   with the tables of the code (D-CPL2-13, D-CPL2-17). It compares no other area with the code, and
+ *   it asks for a row only for each hook event.
  * - The gate reads the status of a decision and the note after its ID, or the title when there is no
  *   note, and not the text of the decision (D-CPL1-03). So it accepts a decision that a later one
  *   replaced when these do not say so.
@@ -41,16 +44,36 @@ const DEFAULT_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)))
 
 const CODE = "extensions/pi-claude-marketplace";
 
-const EVENT_PREFIX = "hook.event.";
 // The row of an event, and the rows of its parts: `hook.event.<Event>.<part>` and the fields of its
 // input and output. The fields under `*` and `async` belong to no single event.
 const EVENT_ID =
-  /^hook\.(?:event|(?:input|output)(?!\.(?:\*|async)\.))\.(?<event>[^.]+)(?<part>\..+)?$/;
-const KNOWN_EVENTS = [
-  `${CODE}/domain/components/hooks/claude-hook-events.ts`,
-  "CLAUDE_HOOK_EVENTS",
+  /^hook\.(?:event|(?:input|output)(?!\.(?:\*|async)\.))\.(?<name>[^.]+)(?<part>\..+)?$/;
+const HANDLER_TYPES = `${CODE}/domain/components/hooks/handler-types.ts`;
+
+// Each entry pairs the table of every name that Claude Code has with the table of the names that the
+// extension runs. `rowPrefix` asks for a row of each name.
+const TABLE_PAIRS = [
+  {
+    what: "event",
+    id: EVENT_ID,
+    known: [`${CODE}/domain/components/hooks/claude-hook-events.ts`, "CLAUDE_HOOK_EVENTS"],
+    run: [`${CODE}/domain/components/hook-events.ts`, "ADMITTED_EVENT_NAMES"],
+    rowPrefix: "hook.event.",
+  },
+  {
+    what: "handler type",
+    id: /^hook\.type\.(?<name>[^.]+)(?<part>\..+)?$/,
+    known: [HANDLER_TYPES, "CLAUDE_HANDLER_TYPES"],
+    run: [HANDLER_TYPES, "RUNNABLE_HANDLER_TYPES"],
+  },
 ];
-const ADMITTED_EVENTS = [`${CODE}/domain/components/hook-events.ts`, "ADMITTED_EVENT_NAMES"];
+
+const REFUSED_KINDS = [`${CODE}/domain/unsupported-components.ts`, "UNSUPPORTED_COMPONENT_KINDS"];
+const AGENT_FIELDS = [`${CODE}/bridges/agents/convert.ts`, "SUPPORTED_SOURCE_FIELDS"];
+
+const COMMAND_ID = /^cli\.plugin\.(?<command>(?:marketplace\.)?[^.]+)$/;
+// The commands of Claude Code that have another name here.
+const OUR_COMMANDS = { details: "info" };
 
 const isShipped = ({ state }) => state === "shipped" || state === "shipped-with-limit";
 
@@ -86,15 +109,23 @@ function citationProblem(citation, found) {
 }
 
 // The last part of the id. A field says nothing without its event, so its scenario names both. The
-// words of `<area>.behavior.<words>` are ours, because Claude Code has no name for the behavior. So
-// no scenario can be asked for them, and such a row needs only a scenario that exists and runs
+// name of a command, such as `list`, is an ordinary word, so its scenario holds the whole command. An
+// option of a command keeps its own name, because the command alone proves nothing about the option.
+// The words of `<area>.behavior.<words>` are ours, because Claude Code has no name for the behavior.
+// So no scenario can be asked for them, and such a row needs only a scenario that exists and runs
 // (D-CPL2-02).
 function namesToHold(id) {
   if (id.split(".")[1] === "behavior") {
     return [];
   }
 
-  const { event, part } = EVENT_ID.exec(id)?.groups ?? {};
+  const command = COMMAND_ID.exec(id)?.groups.command;
+
+  if (command !== undefined) {
+    return [`/claude:plugin ${(OUR_COMMANDS[command] ?? command).replaceAll(".", " ")}`];
+  }
+
+  const { name: event, part } = EVENT_ID.exec(id)?.groups ?? {};
   const name = id.split(".").at(-1);
 
   return part === undefined ? [name] : [event, name];
@@ -223,40 +254,70 @@ function areaProblems({ file, rows }, evidence) {
   return [...findings, ...orderProblems(rows)].map((finding) => `${file}: ${finding}`);
 }
 
-function eventProblems(projectRoot, rows) {
-  const known = readCodeTable(projectRoot, ...KNOWN_EVENTS);
-  const admitted = readCodeTable(projectRoot, ...ADMITTED_EVENTS);
+function tablePairProblems(projectRoot, rows, { what, id: pattern, known, run, rowPrefix }) {
+  const knownNames = readCodeTable(projectRoot, ...known);
+  const runNames = readCodeTable(projectRoot, ...run);
   const ids = new Set(rows.map(rowId));
+  // The code can run a name that its list of known names lacks, and that name needs a row too.
+  const needed = rowPrefix === undefined ? [] : [...knownNames.union(runNames)];
 
   return [
-    // The code can admit an event that its list of known events lacks, and that event needs a row too.
-    ...[...known.union(admitted)]
-      .map((event) => `${EVENT_PREFIX}${event}`)
+    ...needed
+      .map((name) => `${rowPrefix}${name}`)
       .filter((id) => !ids.has(id))
       .map((id) => `${id}: has no row`),
     ...rows.flatMap((row) => {
-      const { event, part } = EVENT_ID.exec(rowId(row) ?? "")?.groups ?? {};
+      const { name, part } = pattern.exec(rowId(row) ?? "")?.groups ?? {};
 
-      if (event === undefined || rowProblems(row).length > 0) {
+      if (name === undefined || rowProblems(row).length > 0) {
         return [];
       }
 
-      if (!known.has(event)) {
-        return [`${row.id}: names no event of ${KNOWN_EVENTS[1]} in the code`];
+      if (!knownNames.has(name)) {
+        return [`${row.id}: names no ${what} of ${known[1]} in the code`];
       }
 
-      if (isShipped(row) && !admitted.has(event)) {
-        return [
-          `${row.id}: is "${row.state}", but ${ADMITTED_EVENTS[1]} in the code does not admit it`,
-        ];
+      if (isShipped(row) && !runNames.has(name)) {
+        return [`${row.id}: is "${row.state}", but ${run[1]} in the code does not admit it`];
       }
 
-      // A part of an admitted event can have another state than the event.
-      return !isShipped(row) && admitted.has(event) && part === undefined
-        ? [`${row.id}: is "${row.state}", but ${ADMITTED_EVENTS[1]} in the code admits it`]
+      // A part of an admitted name can have another state than the name.
+      return !isShipped(row) && runNames.has(name) && part === undefined
+        ? [`${row.id}: is "${row.state}", but ${run[1]} in the code admits it`]
         : [];
     }),
   ];
+}
+
+// The rows that can stand for a kind. A hooks module has no field of `plugin.json`, so its row has
+// words of our own.
+const kindIds = (kind) => [
+  `manifest.plugin.${kind}`,
+  `manifest.plugin.experimental.${kind}`,
+  ...(kind === "mod" ? ["plugin.behavior.mods"] : []),
+];
+
+function componentKindProblems(projectRoot, rows) {
+  const refused = new Set([...readCodeTable(projectRoot, ...REFUSED_KINDS)].flatMap(kindIds));
+
+  return rows
+    .filter((row) => refused.has(rowId(row)) && isShipped(row))
+    .map((row) => `${row.id}: is "${row.state}", but ${REFUSED_KINDS[1]} in the code holds it`);
+}
+
+// One direction only: the table also holds fields that Claude Code lacks, and a field in the table can
+// still wait for a requirement.
+function agentFieldProblems(projectRoot, rows) {
+  // The converter reads `memory` apart from the table.
+  const read = readCodeTable(projectRoot, ...AGENT_FIELDS).add("memory");
+
+  return rows
+    .filter((row) => {
+      const field = /^frontmatter\.agent\.([^.]+)$/.exec(rowId(row) ?? "")?.[1];
+
+      return field !== undefined && isShipped(row) && !read.has(field);
+    })
+    .map((row) => `${row.id}: is "${row.state}", but ${AGENT_FIELDS[1]} in the code lacks it`);
 }
 
 function pageProblems(projectRoot, areas) {
@@ -291,7 +352,9 @@ function check(projectRoot, isClosed) {
   const findings = [
     ...areas.flatMap((area) => areaProblems(area, evidence)),
     ...duplicateProblems(areas),
-    ...eventProblems(projectRoot, rows),
+    ...TABLE_PAIRS.flatMap((pair) => tablePairProblems(projectRoot, rows, pair)),
+    ...componentKindProblems(projectRoot, rows),
+    ...agentFieldProblems(projectRoot, rows),
   ];
 
   // A row with a wrong shape cannot be rendered.
