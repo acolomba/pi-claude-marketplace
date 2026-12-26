@@ -2709,7 +2709,7 @@ if (mode === "--negative") {
   });
   test("each row of a control that Pi lacks goes with its entry, and stays without it", async () => {
     const strip = "  Plugins  Browse  Installed  Marketplaces  Pending  Messages  Settings ";
-    const samples = ["    Selected plugins (2)", "      Effective: Off · default"];
+    const samples = ["      Effective: Off · default"];
     const text = (row) => samples.find((line) => row instanceof RegExp && row.test(line)) ?? row;
     for (const [name, { on = "Browse", rows = [] }] of Object.entries(unshipped)) {
       for (const row of rows.map(text)) {

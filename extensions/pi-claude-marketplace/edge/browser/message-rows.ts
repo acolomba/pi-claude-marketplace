@@ -54,16 +54,16 @@ export function clearQuestion(count: number): readonly string[] {
   ];
 }
 
-/** Keeps what `build` made of each message until the width changes. */
-export function perWidth<T>(
-  build: (message: Message, width: number) => T,
-): (message: Message, width: number) => T {
-  const kept = new WeakMap<Message, { readonly width: number; readonly built: T }>();
-  return (message, width) => {
-    let last = kept.get(message);
+/** Keeps what `build` made of each record until the width changes. */
+export function perWidth<K extends object, T>(
+  build: (record: K, width: number) => T,
+): (record: K, width: number) => T {
+  const kept = new WeakMap<K, { readonly width: number; readonly built: T }>();
+  return (record, width) => {
+    let last = kept.get(record);
     if (last?.width !== width) {
-      last = { width, built: build(message, width) };
-      kept.set(message, last);
+      last = { width, built: build(record, width) };
+      kept.set(record, last);
     }
 
     return last.built;

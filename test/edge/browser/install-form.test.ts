@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { stripVTControlCharacters } from "node:util";
 
 import {
   afterDownload,
@@ -8,6 +9,8 @@ import {
   needsPartial,
   openingItem,
   partialRequest,
+  selectedLabel,
+  selectedRows,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/install-form.ts";
 
 for (const { status, needs, item } of [
@@ -71,5 +74,54 @@ for (const { partial, request } of [
 
     // assert
     assert.equal(text, request);
+  });
+}
+
+for (const count of [1, 12]) {
+  test(`PBL-05: the row of a form with ${String(count)} plugins names the count`, () => {
+    // act
+    const label = selectedLabel(count);
+
+    // assert
+    assert.equal(label, `Selected plugins (${String(count)})`);
+  });
+}
+
+const long = "one two three four five six seven eight nine ten eleven twelve";
+for (const { title, name, description, expected } of [
+  {
+    title: "without a description",
+    name: "app@tools",
+    description: "",
+    expected: { first: "app@tools", more: [] },
+  },
+  {
+    title: "with a short description",
+    name: "app@tools",
+    description: "one two",
+    expected: { first: "app@tools", more: ["one two"] },
+  },
+  {
+    title: "with a long description, which ends in a cut",
+    name: "app@tools",
+    description: long,
+    expected: {
+      first: "app@tools",
+      more: ["one two three four", "five six seven eig\u2026"],
+    },
+  },
+  {
+    title: "with a long name, which is never cut",
+    name: "a-plugin-with-a-name@of-a-marketplace",
+    description: "one",
+    expected: { first: "a-plugin-with-a-nam", more: ["e@of-a-marketplace", "one"] },
+  },
+]) {
+  test("PBL-05: the rows of a selected plugin " + title, () => {
+    // act
+    const { first, more } = selectedRows(name, description, 30);
+
+    // assert
+    assert.deepStrictEqual({ first, more: more.map(stripVTControlCharacters) }, expected);
   });
 }

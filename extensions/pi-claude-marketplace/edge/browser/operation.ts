@@ -33,9 +33,9 @@ export interface Work {
   /** The scope of the row that the user started from. An operation on several plugins has no row. */
   readonly from: Scope | undefined;
   /** The place in the browser that the user started from. */
-  readonly start: object;
+  start: object;
   /** What the marker stood on there. */
-  readonly mark: string | number;
+  mark: string | number;
   progress?: Progress | undefined;
   /** Whether its command began and no browser shows its result yet. */
   isRunning?: boolean;

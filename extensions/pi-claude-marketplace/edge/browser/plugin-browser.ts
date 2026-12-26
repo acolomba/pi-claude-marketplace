@@ -37,11 +37,13 @@ import {
   openingItem,
   optionLabels,
   partialRequest,
+  selectedLabel,
+  selectedRows,
 } from "./install-form.ts";
 import { type InstallOutcome, unavailableText } from "./install-outcome.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
-import { renewInspection, renewPages } from "./open-pages.ts";
+import { renewInspection, renewPages, withMembers } from "./open-pages.ts";
 import {
   fetchEnd,
   progressAfter,
@@ -269,6 +271,10 @@ interface BatchForm extends InstallOptions {
   /** What the only checked plugin offers. */
   readonly offer?: Detail | undefined;
 }
+/** The list of the plugins that a form of the checked ones installs (PBL-05). */
+interface MembersPage extends Pick<BatchForm, "market"> {
+  readonly kind: "members";
+}
 /** A form that shows the offer of one plugin. */
 type OfferForm =
   Extract<Form, { readonly kind: "form" }> | (BatchForm & { readonly offer: Detail });
@@ -301,6 +307,7 @@ type Page =
   | Detail
   | Form
   | BatchForm
+  | MembersPage
   | { readonly kind: "message"; readonly message: Message }
   | Clearing
   | BulkPage
@@ -609,6 +616,15 @@ function markOf({ id, cursor }: Position): string | number {
   return id ?? cursor;
 }
 
+/** The rows of a list of checked plugins. Each stands for a plugin, whichever scope its row has. */
+function memberEntries(plugins: readonly PluginEntry[]): readonly ListEntry<PluginEntry>[] {
+  return plugins.map((record) => ({
+    id: JSON.stringify([record.marketplace, record.name]),
+    record,
+    tall: false,
+  }));
+}
+
 /** The marketplace whose plugins a list shows, or nothing for a list of all. */
 function marketOf(page: Page): MarketplaceEntry | undefined {
   return page.kind === "catalog" ? page.market : undefined;
@@ -658,6 +674,14 @@ export class PluginBrowser {
   /** What the user checked in this browser. It ends with the browser (TUI-S45). */
   private checked: Checked = new Set();
   private readonly membersOf = keepLast(membersOf);
+  private readonly memberEntries = keepLast(memberEntries);
+  private readonly selectedRows = perWidth((plugin: PluginEntry, width) =>
+    selectedRows(
+      marks[plugin.status] + " " + pluginId(plugin),
+      clean(plugin.description ?? ""),
+      width,
+    ),
+  );
   private readonly sourceScopes = keepLast(sourceScopes);
   private readonly messagesIn = keepLast(messagesIn);
   private readonly messageRows = perWidth(messageRows);
@@ -800,6 +824,7 @@ export class PluginBrowser {
       this.close();
     } else {
       this.position = previous;
+      this.readMissing();
     }
   }
   private inspect(
@@ -823,6 +848,7 @@ export class PluginBrowser {
         } else {
           // A result can have renewed the lists during the read.
           open({ kind: "detail", plugin: this.find(plugin, plugin.scope) ?? plugin, info });
+          this.followChecks();
           if (this.markets !== markets) {
             void this.inspectOpen();
           }
@@ -883,6 +909,8 @@ export class PluginBrowser {
       entries = this.lists.catalog(page, page.query);
     } else if (page.kind === "filters") {
       entries = this.lists.checklist(this.query, this.filters);
+    } else if (page.kind === "members") {
+      entries = this.memberEntries(this.membersIn(page));
     } else if (page.kind !== "root" || this.tab === "Settings") {
       return [];
     } else if (this.tab === "Messages") {
@@ -1181,6 +1209,7 @@ export class PluginBrowser {
           local: initialLocal(detail.plugin, operation),
         };
         if (operation === "install") {
+          this.push({ kind: "document", lines: [] });
           this.readOffer({ ...form, kind: "form" }, detail.plugin);
         } else if (
           operation !== "uninstall" &&
@@ -1194,9 +1223,8 @@ export class PluginBrowser {
       },
     };
   }
-  /** Reads what the plugin of a form offers and opens the form. */
+  /** Reads what the plugin of a form offers and opens the form with it. */
   private readOffer(form: OfferForm | BatchForm, plugin: PluginName): void {
-    this.push({ kind: "document", lines: [] });
     void this.inspectOffer(form.scope, plugin, (detail) => {
       this.openForm(withOffer(form, detail));
     });
@@ -1207,12 +1235,42 @@ export class PluginBrowser {
     this.position = newPosition(form, openingItem(offerOf(form).info.status, length));
   }
   /** Reads the offer of an open form again. The choices and the marker stay. */
-  private renewForm(form: OfferForm): Promise<void> {
+  private renewForm(form: OfferForm | BatchForm, plugin: PluginName): Promise<void> {
     const mark = idOf(this.actions(this.page)[this.position.cursor]);
-    return this.inspectOffer(form.scope, offerOf(form).plugin, (detail) => {
+    return this.inspectOffer(this.choicesOf(form).scope, plugin, (detail) => {
       this.position = newPosition(withOffer(form, detail));
       this.markAction(this.position, mark);
     });
+  }
+  /**
+   * The only plugin of a form whose offer the form does not have yet, or has from
+   * a source that its scope does not use now.
+   */
+  private missingOffer(form: OfferForm | BatchForm): PluginEntry | undefined {
+    const [only, ...others] = this.pluginsOf(form);
+    const source =
+      only && !others.length ? this.sourceOf(only, this.choicesOf(form).scope) : undefined;
+    const offer = hasOffer(form) ? offerOf(form).plugin : undefined;
+    const isRead = source && offer && same(source, offer) && source.scope === offer.scope;
+    return isRead ? undefined : source;
+  }
+  /** Reads the offer that the open form lacks, after its plugins or their sources changed. */
+  private readMissing(): void {
+    const { page } = this;
+    if (page.kind === "batch" || (page.kind === "form" && page.operation === "install")) {
+      const plugin = this.missingOffer(page);
+      if (plugin) {
+        void this.renewForm(page, plugin);
+      }
+    }
+  }
+  /** Whether a form shows an offer. That of checked plugins needs exactly one of them. */
+  private showsOffer(page: Page): page is OfferForm {
+    return (
+      hasOffer(page) &&
+      (page.kind === "form" ||
+        (this.membersIn(page).length === 1 && this.missingOffer(page) === undefined))
+    );
   }
   private sourceOf(plugin: PluginName, scope: Scope): PluginEntry | undefined {
     return this.find(plugin, scope) ?? this.find(plugin, "user");
@@ -1261,23 +1319,31 @@ export class PluginBrowser {
   }
   /** What a form can choose now. The lists can change while it is open. */
   private choicesOf(form: Form | BatchForm): Choices {
-    const { scope, local } = form;
+    const { local } = form;
     if (form.kind !== "batch" && form.operation !== "install") {
       // A fetch writes no declaration.
       const hasLayers = form.operation !== "fetch" && form.detail.plugin.layer === "both";
-      return { scopes: form.scopes, scope, local, hasLayers };
+      return { scopes: form.scopes, scope: form.scope, local, hasLayers };
     }
 
-    const plugins = form.kind === "batch" ? this.membersIn(form) : [form.detail.plugin];
+    const plugins = this.pluginsOf(form);
+    const permitted = batchScopes(this.markets, plugins);
+    // TUI-S66: the choice of the user counts again when its scope is permitted again.
+    const [first = form.scope] = permitted;
+    const scope = permitted.includes(form.scope) ? form.scope : first;
+    const scopes = permitted.length ? permitted : [scope];
     const isLocal = isLocalOnly(this.markets, plugins, scope);
-    const scopes = form.kind === "batch" ? batchScopes(this.markets, plugins) : form.scopes;
     return { scopes, scope, local: local || isLocal, hasLayers: !isLocal };
+  }
+  /** The plugins that a form is about. */
+  private pluginsOf(form: Form | BatchForm): readonly PluginEntry[] {
+    return form.kind === "batch" ? this.membersIn(form) : [form.detail.plugin];
   }
   private formItems(form: Form): Item[] {
     const { operation } = form;
     const changeScope = (scope: Scope) => {
       if (operation === "install") {
-        void this.renewForm({ ...form, kind: "form", scope });
+        void this.renewForm({ ...form, kind: "form", scope }, form.detail.plugin);
       } else {
         form.scope = scope;
       }
@@ -1347,7 +1413,30 @@ export class PluginBrowser {
   /** Ends the checks of installed plugins in every open browser. */
   private uncheck(plugins: readonly PluginName[]): void {
     this.checked = afterInstall(this.checked, plugins);
-    this.below?.uncheck(plugins);
+    this.followChecks();
+    if (this.below) {
+      this.below.uncheck(plugins);
+      this.below.readMissing();
+    }
+  }
+  /** Leaves the pages of a batch that has no plugin any more, wherever they are open. */
+  private followChecks(): void {
+    const { position, work } = this;
+    const kept = withMembers(this.positions(), (market) => this.membersIn({ market }).length);
+    this.stack.splice(0, this.stack.length, ...kept.slice(0, -1));
+    this.position = at(kept, -1);
+    if (this.position === position) {
+      return;
+    }
+
+    // Nobody waits for the offer of a form that is gone.
+    this.epoch++;
+    this.reading = false;
+    this.redraw();
+    if (work?.start === position) {
+      work.start = this.position;
+      work.mark = markOf(this.position);
+    }
   }
   /** Opens the form of the checked plugins. That of one plugin shows its offer. */
   private installChecked(): void {
@@ -1359,22 +1448,20 @@ export class PluginBrowser {
 
     const scope = startScope(this.markets, members, market?.scope);
     const form: BatchForm = { ...noOptions, kind: "batch", market, scope, local: false };
-    const [only] = members;
-    if (only && members.length === 1) {
-      this.readOffer(form, only);
-      return;
-    }
-
     const isShort = members.some((p) => {
       const offer = this.sourceOf(p, scope);
       return offer && needsPartial(offer.status);
     });
     this.push(form, isShort ? 0 : this.batchItems(form).length - 1);
+    const [only, ...others] = members;
+    if (only && !others.length) {
+      this.readOffer(form, only);
+    }
   }
   private batchItems(form: BatchForm): Item[] {
     const changeScope = (scope: Scope) => {
-      if (hasOffer(form)) {
-        void this.renewForm({ ...form, scope });
+      if (this.showsOffer(form)) {
+        void this.renewForm({ ...form, scope }, form.offer.plugin);
       } else {
         this.position.page = { ...form, scope };
       }
@@ -1383,6 +1470,13 @@ export class PluginBrowser {
     return [
       ...this.choiceItems(form, changeScope),
       ...this.optionItems(form),
+      {
+        label: selectedLabel(this.membersIn(form).length),
+        id: "selected",
+        run: () => {
+          this.push({ kind: "members", market: form.market });
+        },
+      },
       {
         label: "Install " + this.batchName(form),
         id: "install",
@@ -1393,15 +1487,16 @@ export class PluginBrowser {
     ];
   }
   private batchName(form: BatchForm): string {
-    const count = form.offer ? 1 : this.membersIn(form).length;
+    const count = this.membersIn(form).length;
     return String(count) + (count === 1 ? " plugin" : " plugins");
   }
   private submitBatch(form: BatchForm): void {
-    const { scope, offer, market } = form;
-    const members = offer ? [offer.plugin] : this.membersIn(form);
-    const place = batchPlace(this.markets, members, scope, market?.scope);
-    const choice = { ...form, local: this.choicesOf(form).local };
-    if (offer) {
+    const members = this.membersIn(form);
+    const { scope, local } = this.choicesOf(form);
+    const place = batchPlace(this.markets, members, scope, form.market?.scope);
+    const choice = { ...form, scope, local };
+    if (this.showsOffer(form)) {
+      const { offer } = form;
       const subject = { target: clean(offer.plugin.name), place, from: offer.plugin.scope };
       this.submitInstall(choice, offer, subject);
       return;
@@ -1609,6 +1704,7 @@ export class PluginBrowser {
         return this.tab === "Settings" ? [this.reloadItem()] : [];
       case "filters":
       case "catalog":
+      case "members":
       case "document":
       case "info":
         return [];
@@ -1686,14 +1782,14 @@ export class PluginBrowser {
   }
 
   private submit(form: Form): void {
-    const { operation, scope, detail } = form;
-    const { local } = this.choicesOf(form);
+    const { operation, detail } = form;
+    const { scope, local } = this.choicesOf(form);
     const subject = this.subject(
       { ...keyFor(detail.plugin, operation), scope, local },
       detail.plugin,
     );
     if (operation === "install") {
-      this.submitInstall({ ...form, local }, detail, subject);
+      this.submitInstall({ ...form, scope, local }, detail, subject);
       return;
     }
 
@@ -1736,6 +1832,11 @@ export class PluginBrowser {
   }
   /** Starts an operation on a plugin whose page or offer the browser just read. */
   private start(command: PluginChange, { plugin, info }: Detail, subject: Subject): void {
+    if (command.action === "install" && !this.findMarket(plugin.marketplace, plugin.scope)) {
+      this.say("The marketplace changed. Check the offer again.", true);
+      return;
+    }
+
     const check =
       command.action === "install"
         ? { ...this.offerCheck(plugin, command.scope), confirmed: info }
@@ -1952,6 +2053,7 @@ export class PluginBrowser {
     }
 
     let text = result;
+    const { page } = this;
     const isThere = this.position === work.start;
     const hasMoved = markOf(this.position) !== work.mark;
     let waits = isThere;
@@ -1967,14 +2069,20 @@ export class PluginBrowser {
     this.notice = { text, isError: message.isError, pointer, waits, presented: false };
     work.isRunning = false;
     this.own = work;
-    const form = isThere ? this.formToAskAgain(outcome) : undefined;
+    const form = isThere ? this.formToAskAgain(page, outcome) : undefined;
     if (isThere && !form) {
       await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
       return true;
     }
 
     if (form) {
-      await this.renewForm(form);
+      if (this.page.kind !== form.kind) {
+        this.push({ kind: "document", lines: [] });
+      }
+
+      await this.renewForm(form, offerOf(form).plugin);
+    } else {
+      this.readMissing();
     }
 
     if (markets) {
@@ -1986,13 +2094,16 @@ export class PluginBrowser {
   /**
    * PBL-03: the form to stay on, when its source got something that Pi leaves out
    * after the user read the offer. A form whose source is gone has nothing to ask.
+   * Info of an unavailable plugin takes the place of the form of a checked one. The
+   * new lists ended that form, so `before` is the page that it was.
    */
-  private formToAskAgain(outcome: Outcome): OfferForm | undefined {
-    const { page } = this;
-    // Info of an unavailable plugin takes the place of the form of a checked one.
-    const isRead = lacksConsent(outcome) || (page.kind === "batch" && isBarred(outcome));
+  private formToAskAgain(before: Page, outcome: Outcome): OfferForm | undefined {
+    const isEnded = before.kind === "batch" && isBarred(outcome);
+    const page = isEnded ? before : this.page;
     const isAsked =
-      hasOffer(page) && isRead && this.sourceOf(offerOf(page).plugin, page.scope) !== undefined;
+      hasOffer(page) &&
+      (isEnded || lacksConsent(outcome)) &&
+      this.sourceOf(offerOf(page).plugin, this.choicesOf(page).scope) !== undefined;
     return isAsked ? page : undefined;
   }
   /** Goes back from the form that led to the operation, and from actions that Installed lost. */
@@ -2086,6 +2197,7 @@ export class PluginBrowser {
       }
     }
 
+    this.followChecks();
     this.entries();
     return this.position.id !== id;
   }
@@ -2101,7 +2213,7 @@ export class PluginBrowser {
   /** Goes to the page that led to the one of a plugin. Returns false when it lost the plugin. */
   private goAbove(route: readonly Position[]): boolean {
     this.stack.length = 0;
-    if (this.tab === "Messages") {
+    if (this.tab === "Messages" || route.some(({ page }) => page.kind === "members")) {
       const above = route.slice(
         0,
         route.findIndex(({ page }) => page.kind === "detail"),
@@ -2144,12 +2256,12 @@ export class PluginBrowser {
       return;
     }
 
-    if (!isFresh || command.plugin === undefined || page.kind === "batch") {
+    if (!isFresh || command.plugin === undefined || !previous) {
       this.leaveForm();
       return;
     }
 
-    if (!this.goAbove(route) || previous?.page.kind !== "detail") {
+    if (!this.goAbove(route) || previous.page.kind !== "detail") {
       return;
     }
 
@@ -2514,9 +2626,9 @@ export class PluginBrowser {
   }
   /** What Space does with a plugin. On a list with boxes, only a box takes it. */
   private pressSpace(p: PluginEntry): void {
-    if (!this.hasBoxes()) {
+    if (this.page.kind === "root" && this.tab === "Installed") {
       this.toggle(p);
-    } else if (isAddable(p)) {
+    } else if (this.hasBoxes() && isAddable(p)) {
       this.check(p);
     }
   }
@@ -2660,6 +2772,8 @@ export class PluginBrowser {
         return caption(page.operation) + " · " + clean(page.detail.plugin.name);
       case "batch":
         return "Install · " + this.batchName(page);
+      case "members":
+        return "Selected plugins";
       case "remove":
         return "Uninstall " + clean(page.detail.plugin.name) + "?";
       case "clear":
@@ -2763,7 +2877,7 @@ export class PluginBrowser {
       // The form of checked plugins needs this row for its own choices.
       ...(form.kind === "batch" ? [] : [""]),
     ];
-    if (!hasOffer(form)) {
+    if (!this.showsOffer(form)) {
       return [...trust, ...rows];
     }
 
@@ -2939,12 +3053,27 @@ export class PluginBrowser {
       };
     });
   }
+  private marketRows({ market, installed }: MarketPage): Line[] {
+    const count = market.pluginCount;
+    const noun = count === 1 ? " plugin" : " plugins";
+    return [
+      ...this.fields([
+        ["Source", market.source],
+        ["Available", count === undefined ? "unknown" : String(count) + noun],
+        ["Installed", installed.join(", ") || "none"],
+        ["Autoupdate", market.autoupdate ? "on" : "off"],
+      ]),
+      "",
+      ...this.buttons(),
+    ];
+  }
   private body(page: Page, space: number): Line[] {
     switch (page.kind) {
       case "root":
         return this.tab === "Settings" ? this.buttons() : this.list(space);
       case "filters":
       case "catalog":
+      case "members":
         return this.list(space);
       case "actions":
         return this.buttons();
@@ -2958,21 +3087,8 @@ export class PluginBrowser {
         return this.document(infoLines(page).map(cleanLine), space);
       case "detail":
         return [...this.details(page, space), ...this.buttons()];
-      case "market": {
-        const count = page.market.pluginCount;
-        const noun = count === 1 ? " plugin" : " plugins";
-        return [
-          ...this.fields([
-            ["Source", page.market.source],
-            ["Available", count === undefined ? "unknown" : String(count) + noun],
-            ["Installed", page.installed.join(", ") || "none"],
-            ["Autoupdate", page.market.autoupdate ? "on" : "off"],
-          ]),
-          "",
-          ...this.buttons(),
-        ];
-      }
-
+      case "market":
+        return this.marketRows(page);
       case "form":
       case "batch":
         return this.form(page, space);
@@ -3085,6 +3201,12 @@ export class PluginBrowser {
       return this.messageLines(record, selected);
     }
 
+    if (this.page.kind === "members" && isPlugin(record)) {
+      const { first, more } = this.selectedRows(record, this.width);
+      const lead = selected ? "  " + this.accent("❯ " + first) : "    " + first;
+      return [lead, ...more.map((row) => "      " + this.muted(row))];
+    }
+
     const prefix = selected ? "  " + this.accent("❯ ") : "    ";
     const focus = (text: string) => (selected ? this.accent(text) : text);
     const lines: string[] = [];
@@ -3192,7 +3314,7 @@ export class PluginBrowser {
     }
 
     const pos = this.position;
-    const room = this.hasPairs(free) ? free - (free % 2) : free;
+    const room = free - (free % this.unitOf(free));
     const { offset, end, lastOffset } = windowOf(this.windowIn(room));
     pos.offset = offset;
     const shown = end - offset;
@@ -3215,20 +3337,30 @@ export class PluginBrowser {
     return [...lines, ...this.withScrollbar(rows, this.scroller)];
   }
   /**
-   * Whether every shown entry takes two rows, so that an odd row would hold only
-   * the scrollbar. Of the messages it looks at the shown ones alone (PBC-07).
+   * The rows that every entry takes, or 1 when they differ. A row beyond the last
+   * whole entry would hold only the scrollbar. Of the messages it looks at the
+   * shown ones alone (PBC-07).
    */
-  private hasPairs(room: number): boolean {
+  private unitOf(room: number): number {
     const { shown, tall } = this.position;
+    if (this.page.kind === "members") {
+      const [unit = 1, ...others] = new Set(shown.map((entry) => this.heightOf(entry)));
+      return others.length || unit > room ? 1 : unit;
+    }
+
     if (this.page.kind !== "root" || this.tab !== "Messages") {
-      return tall;
+      return 1 + Number(tall);
     }
 
     const { offset, end } = windowOf(this.windowIn(room));
-    return shown.slice(offset, end).every((entry) => this.heightOf(entry) === 2);
+    return 1 + Number(shown.slice(offset, end).every((entry) => this.heightOf(entry) === 2));
   }
-  // Only a message and the sentence of a search that found no marketplace can take more rows.
+  /** The rows of an entry. A message, a checked plugin and the sentence of Filters can take more. */
   private heightOf({ record, tall }: ListEntry<ListRecord>): number {
+    if (this.page.kind === "members" && isPlugin(record)) {
+      return 1 + this.selectedRows(record, this.width).more.length;
+    }
+
     if (isMessage(record)) {
       const { result, command } = this.messageRows(record, this.width - 9);
       return result.length + command.length;
@@ -3269,6 +3401,10 @@ export class PluginBrowser {
     return filters && (!this.query || this.isFiltered()) ? "Ctrl+F filters" : "type to search";
   }
   private recordHint(record: ListRecord, wide: boolean): string {
+    if (this.page.kind === "members") {
+      return " · Enter select";
+    }
+
     const search = " · type to search";
     if (isFilter(record)) {
       const use = record.checked === undefined ? "Enter select" : "Space toggle";
@@ -3351,7 +3487,7 @@ export class PluginBrowser {
   private footer(): Line[] {
     const wide = this.width >= 70;
     const help: string[] = [];
-    if (this.scroller && hasOffer(this.page)) {
+    if (this.scroller && this.showsOffer(this.page)) {
       help.push("PgUp/PgDn info");
     }
 

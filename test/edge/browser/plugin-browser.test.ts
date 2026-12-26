@@ -3826,6 +3826,8 @@ const failedFetch = (selection: PickerResult) =>
     : answer(selection);
 const toClearing = [...toMessages, clearKey];
 const toMarket = [right, right, enter];
+/** The list of the two checked plugins. */
+const toSelected = [" ", down, " ", "i", up, enter];
 const actionsKey = "\x01";
 const toActions = [right, actionsKey];
 const toScopes = [...toActions, enter];
@@ -3891,6 +3893,15 @@ const pointerTargets = [
     route: [enter, enter, up],
     keys: [" "],
   },
+  { title: "Selected plugins row", text: "Selected plugins", route: [" ", "i"], keys: [up] },
+  {
+    title: "marked Selected plugins row",
+    text: "❯ Selected plugins",
+    route: [" ", "i", up],
+    keys: [enter],
+  },
+  { title: "plugin of a batch", text: "lint", route: toSelected, keys: [down] },
+  { title: "marked plugin of a batch", text: "❯ ○ app", route: toSelected, keys: [enter] },
   { title: "checkbox", text: "[ ] Unavailable", route: [filtersKey], keys: [down, down, " "] },
   { title: "checkbox label", text: "Unavailable", route: [filtersKey], keys: [down, down] },
   { title: "Cancel button", text: "Cancel", route: toRemoval, keys: [enter] },
@@ -10098,6 +10109,7 @@ describe("checked plugins", () => {
         layer,
         "[ ] Partial (omit unsupported components)",
         "[ ] Map model (Claude to Pi)",
+        "Selected plugins (2)",
         "❯ Install 2 plugins",
       ]);
       assert.deepStrictEqual(view.calls, []);
@@ -10110,7 +10122,7 @@ describe("checked plugins", () => {
     await view.press(" ", down, down, " ", "i");
 
     // act
-    await view.press(home, left, down, right, down, " ", down, " ", down, enter);
+    await view.press(home, left, down, right, down, " ", down, " ", end, enter);
 
     // assert
     assert.deepStrictEqual(
@@ -10369,6 +10381,297 @@ describe("checked plugins", () => {
     assert.equal(focusedRow(form), "❯ Install 3 plugins");
     assert.equal(focusedRow(below.screen()), "❯ Install 2 plugins");
     assert.match(below.screen(), /‹ Install · 2 plugins\n/u);
+  });
+
+  describe("Selected plugins", () => {
+    const toList = ["i", end, up, enter];
+    const times = (count: number, key: string) => Array.from({ length: count }, () => key);
+    const checkAll = (count: number) =>
+      Array.from({ length: count }, (_, i) => (i ? [down, " "] : [" "])).flat();
+    const isInstall = ({ action }: PickerResult) => action === "install";
+
+    /**
+     * A browser that gets new lists with every call of `change`: a browser above it
+     * installs another plugin and closes, so the pages of the lower one stay open.
+     */
+    function changing(markets: MarketplaceEntry[], ...lists: MarketplaceEntry[][]) {
+      let current = markets;
+      const view = setup(markets, { perform: answer, refresh: () => Promise.resolve(current) });
+      const change = async () => {
+        current = lists.shift()!;
+        const go = delayedCommand();
+        const upper = setup([names("zed")], {
+          session: view.session,
+          perform: (selection) => (isInstall(selection) ? go.promise : answer(selection)),
+        });
+        await upper.press(enter, enter, enter, "\x03");
+        go.resolve(outcome());
+        await setImmediate();
+        await setImmediate();
+        return view.screen();
+      };
+
+      return { view, change };
+    }
+
+    test("PBL-05: one plugin has the row and the list too", async () => {
+      // arrange
+      const view = setup([names("app", "lib")], { perform: answer });
+
+      // act
+      const form = await view.press(" ", "i");
+      const list = await view.press(up, enter);
+
+      // assert
+      assert.match(form, /\nSelected plugins \(1\)\n❯ Install 1 plugin\n/u);
+      assert.deepStrictEqual(list.split("\n").slice(3), [
+        "‹ Selected plugins",
+        "❯ ○ app@tools",
+        "Code formatter",
+        "1\u20131 of 1",
+        "↑ ↓ navigate · Enter select",
+        "Esc back",
+      ]);
+    });
+
+    test("PBL-05: the list has the order in which the plugins install", async () => {
+      // arrange
+      const other = market([plugin({ name: "app", marketplace: "extras", scope: "user" })], {
+        name: "extras",
+        scope: "user",
+      });
+      const view = installer([names("lint", "App", "kit"), other]);
+      await view.press(...checkAll(4), ...toList);
+
+      // act
+      const list = view.screen();
+      await view.press(escape, end, enter);
+
+      // assert
+      const shown = [...list.matchAll(/○ (\S+)@/gu)].map(([, name]) => name);
+      assert.equal(shown.length, 4);
+      assert.deepStrictEqual(
+        changes(view).map(({ plugin: name }) => name),
+        shown,
+      );
+    });
+
+    for (const { rows, ranges } of [
+      { rows: 24, ranges: ["1\u20137 of 12", "6\u201312 of 12"] },
+      { rows: 20, ranges: ["1\u20136 of 12", "7\u201312 of 12"] },
+    ]) {
+      test(`PBL-05: twelve plugins scroll by whole entries at ${rows} rows`, async () => {
+        // arrange
+        const all = Array.from({ length: 12 }, (_, i) => "lib-" + String(i + 1).padStart(2, "0"));
+        const view = setup([names(...all)]);
+        view.terminal.rows = rows;
+
+        // act
+        const first = await view.press(...checkAll(12), ...toList);
+        const last = await view.press(end);
+
+        // assert
+        assert.deepStrictEqual([rangeOf(first), rangeOf(last)], ranges);
+        assert.match(last, /\n❯ ○ lib-12@tools /u);
+        for (const screen of [first, last]) {
+          assert.equal(
+            screen.match(/○ lib/gu)?.length,
+            screen.match(/Code formatter/gu)?.length,
+            screen,
+          );
+        }
+      });
+    }
+
+    test("PBL-05: a description is no row of the list, and a click on it marks its plugin", async () => {
+      // arrange
+      const view = setup(
+        [
+          market([
+            plugin({ name: "app", description: undefined }),
+            plugin({ name: "kit", description: "❯ ○ lint@tools " + "words ".repeat(60) }),
+            plugin({ name: "lint", description: undefined }),
+          ]),
+        ],
+        { perform: answer },
+      );
+      await view.press(...checkAll(3), ...toList);
+      const lines = frameOf(view);
+      const text = lines.findIndex(
+        (line) => line.startsWith("      ") && line.includes("❯ ○ lint@tools"),
+      );
+
+      // act
+      const first = clickAt(view, { x: 8, y: text });
+      const second = clickAt(view, { x: 8, y: text + 1 });
+      await setImmediate();
+
+      // assert
+      assert.ok(lines[text - 1]?.startsWith("    ○ kit@tools"), lines.join("\n"));
+      assert.match(lines[text + 1] ?? "", /^ {6}\S.*…/u);
+      assert.ok(lines[text + 2]?.startsWith("    ○ lint@tools"), lines.join("\n"));
+      assert.equal(focusedRow(first), "❯ ○ kit@tools");
+      assert.match(second, /Working/u);
+      assert.match(view.screen(), /‹ kit\n/u);
+    });
+
+    for (const { title, route, back } of [
+      { title: "the page of a plugin", route: [enter], back: 1 },
+      { title: "its Info", route: [enter, end, enter], back: 2 },
+      { title: "its own form", route: [enter, enter, home, right], back: 2 },
+    ]) {
+      test("PBL-05: the form is as before after " + title, async () => {
+        // arrange
+        const view = setup([...inBoth("app", "kit"), numbered(9)], { perform: answer });
+        view.terminal.rows = 20;
+        await view.press(...times(11, down), " ", ...times(8, up), " ", "i");
+        const form = await view.press(home, left, down, right, down, " ", down, down);
+        const list = await view.press(enter, down);
+
+        // act
+        const opened = await view.press(...route);
+        const listAgain = await view.press(...times(back, escape));
+        const formAgain = await view.press(escape);
+
+        // assert
+        assert.notEqual(opened, list);
+        assert.equal(listAgain, list);
+        assert.equal(formAgain, form);
+        assert.match(form, /\(x\) Project[\s\S]*\(x\) Local[\s\S]*\[x\] Partial/u);
+        assert.equal(focusedRow(form), "❯ Selected plugins (2)");
+      });
+    }
+
+    test("PBL-05: Space opens and changes nothing in the list", async () => {
+      // arrange
+      const view = setup([names("app", "kit")]);
+      const list = await view.press(" ", down, " ", ...toList);
+
+      // act
+      const after = await view.press(" ");
+
+      // assert
+      assert.equal(after, list);
+      assert.deepStrictEqual(view.calls, []);
+    });
+
+    for (const { title, route, back } of [
+      { title: "the form", route: ["i"], back: [] },
+      { title: "the list", route: [...toList, down], back: [escape] },
+      { title: "the page of a plugin", route: [...toList, enter], back: [escape, escape] },
+    ]) {
+      test("PBL-05: a refresh leaves two of three plugins under " + title, async () => {
+        // arrange
+        const { view, change } = changing([names("app", "kit", "lint")], [names("app", "kit")]);
+        await view.press(...checkAll(3), ...route);
+
+        // act
+        const shown = await change();
+        const form = await view.press(...back);
+
+        // assert
+        assert.match(shown, /✓ Installed zed\./u);
+        assert.match(form, /‹ Install · 2 plugins\n[\s\S]*Selected plugins \(2\)\n/u);
+        assert.match(form, /Install 2 plugins\n/u);
+        assert.equal(
+          focusedRow(form),
+          back.length ? "❯ Selected plugins (2)" : "❯ Install 2 plugins",
+        );
+      });
+
+      test("PBL-05: a refresh leaves one of two plugins under " + title, async () => {
+        // arrange
+        const { view, change } = changing([names("app", "kit")], [names("app")]);
+        await view.press(...checkAll(2), ...route);
+
+        // act
+        await change();
+        const form = await view.press(...back);
+
+        // assert
+        assert.match(form, /‹ Install · 1 plugin\n○ app@tools\nStatus: available/u);
+        assert.equal(
+          focusedRow(form),
+          back.length ? "❯ Selected plugins (1)" : "❯ Install 1 plugin",
+        );
+      });
+
+      test("PBL-05: a refresh leaves no plugin under " + title, async () => {
+        // arrange
+        const { view, change } = changing([names("app", "kit")], [names("lib")]);
+        await view.press(...checkAll(2), ...route);
+
+        // act
+        const shown = await change();
+        const isOnPage = back.length === 2;
+        const list = await view.press(...(isOnPage ? [escape] : []));
+
+        // assert
+        assert.match(shown, isOnPage ? /‹ app\n/u : /○ lib/u);
+        assert.match(shown, /✓ Installed zed\./u);
+        assert.deepStrictEqual(boxes(view), ["❯ [ ] ○ lib (available)  @tools  [project]"]);
+        assert.match(list, /1\u20131 of 1/u);
+        await view.press(escape);
+        assert.equal(view.exits(), 1);
+      });
+    }
+
+    test("TUI-S66: a scope that is not permitted for a while comes back as chosen", async () => {
+      // arrange
+      const [project, user] = inBoth("app", "kit");
+      const both = [project!, user!];
+      const { view, change } = changing(both, [project!], both);
+      const before = await view.press(" ", down, down, " ", "i");
+
+      // act
+      const without = await change();
+      const again = await change();
+
+      // assert
+      assert.match(before, /\( \) Project \(this repository\) {2}\(x\) User/u);
+      assert.match(without, /Scope: Project \(this repository\)\n/u);
+      assert.match(again, /\( \) Project \(this repository\) {2}\(x\) User/u);
+    });
+
+    for (const { title, plugins, route } of [
+      { title: "several plugins", plugins: ["app", "kit"], route: [" ", down, down, " ", "i"] },
+      { title: "one checked plugin", plugins: ["app"], route: [" ", "i"] },
+      { title: "a plugin from its own form", plugins: ["app"], route: [down, enter, enter] },
+    ]) {
+      test("TUI-S66: installs " + title + " into Project when User lost it", async () => {
+        // arrange
+        const [project, user] = inBoth(...plugins);
+        const { view, change } = changing([project!, user!], [project!]);
+        const before = await view.press(...route);
+
+        // act
+        const form = await change();
+        await view.press(end, enter);
+
+        // assert
+        assert.match(before, /\(x\) User \(all projects\)/u);
+        assert.match(form, /Scope: Project \(this repository\)\n/u);
+        assert.deepStrictEqual(
+          view.calls.filter(isInstall).map(({ plugin: name, scope }) => [name, scope]),
+          plugins.map((name) => [name, "project"]),
+        );
+      });
+    }
+
+    test("TUI-S66: a form without any source runs nothing and says why", async () => {
+      // arrange
+      const { view, change } = changing([names("app")], [market([], { name: "other" })]);
+      await view.press(enter, enter);
+
+      // act
+      const form = await change();
+      const refused = await view.press(end, enter);
+
+      // assert
+      assert.match(form, /‹ Install · app\n/u);
+      assert.match(refused, /⊘ The marketplace changed\. Check the offer again\./u);
+      assert.deepStrictEqual(view.calls.filter(isInstall), []);
+    });
   });
 
   describe("one plugin", () => {

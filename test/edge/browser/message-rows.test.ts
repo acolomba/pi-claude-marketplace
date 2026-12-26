@@ -153,7 +153,7 @@ test("PBO-04: the page shows every line and command from a row of its own", () =
 test("PBC-07: a message is built once for each width in a row", () => {
   // arrange
   const built: [number, number][] = [];
-  const rowsOf = perWidth(({ id }, width) => {
+  const rowsOf = perWidth(({ id }: Message, width) => {
     built.push([id, width]);
     return { id };
   });

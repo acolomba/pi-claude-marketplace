@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   renewInspection,
   renewPages,
+  withMembers,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/open-pages.ts";
 
 import type {
@@ -131,18 +132,18 @@ describe("renewPages", () => {
 
   test("PBO-02: renews the offer in the form of a checked plugin and leaves a form without one", () => {
     // arrange
-    const several = { page: { kind: "batch", ...choices } } as const;
-    const positions = [
-      { page: { kind: "batch", offer: { ...detail, info }, ...choices } } as const,
-      several,
-    ].map((position) => ({ ...position }));
+    const batch = { kind: "batch", market: undefined, ...choices } as const;
+    const several = { page: batch };
+    const positions = [{ page: { ...batch, offer: { ...detail, info } } }, several].map(
+      (position) => ({ ...position }),
+    );
 
     // act
     renewPages(positions, records(fresh));
 
     // assert
     assert.deepStrictEqual(positions, [
-      { page: { kind: "batch", offer: { ...detail, plugin: current }, ...choices } },
+      { page: { ...batch, offer: { ...detail, plugin: current } } },
       several,
     ]);
   });
@@ -172,6 +173,42 @@ describe("renewPages", () => {
     // assert
     assert.ok(positions.every(({ page }, index) => page === before[index]));
   });
+});
+
+describe("withMembers", () => {
+  const root = { page: { kind: "root" } } as const;
+  const catalog = { page: { kind: "catalog", market: old } } as const;
+  const ofAll = { page: { kind: "batch", market: undefined, ...choices } } as const;
+  const ofOne = { page: { kind: "batch", market: old, ...choices } } as const;
+  const listOfOne = { page: { kind: "members", market: old } } as const;
+  const above = { page: detail } as const;
+  const positions = [root, ofAll, catalog, ofOne, listOfOne, above];
+
+  for (const { title, count, expected } of [
+    {
+      title: "keeps every page while the batches have plugins",
+      count: () => 1,
+      expected: positions,
+    },
+    {
+      title: "leaves the pages of the batch that lost its last plugin, not the page above",
+      count: (shown: MarketplaceEntry | undefined) => (shown ? 0 : 2),
+      expected: [root, ofAll, catalog, above],
+    },
+    {
+      title: "leaves all pages of empty batches",
+      count: () => 0,
+      expected: [root, catalog, above],
+    },
+  ]) {
+    test("PBL-05: " + title, () => {
+      // act
+      const kept = withMembers(positions, count);
+
+      // assert
+      assert.deepStrictEqual(kept, expected);
+    });
+  }
 });
 
 describe("renewInspection", () => {

@@ -1,5 +1,9 @@
 /** @fileoverview What the form of an installation asks beside its scope and its configuration. */
 
+import { visibleWidth } from "@earendil-works/pi-tui";
+
+import { cut, proseRows } from "./browser-text.ts";
+
 import type { PluginStatus } from "../../shared/notification-types.ts";
 
 /** The options of an installation. The user turns them on for one plugin and one offer. */
@@ -17,6 +21,34 @@ export const optionLabels = {
   partial: "Partial (omit unsupported components)",
   mapModel: "Map model (Claude to Pi)",
 } as const;
+
+/** The row of a form that opens the list of its plugins (PBL-05). */
+export function selectedLabel(count: number): string {
+  return "Selected plugins (" + String(count) + ")";
+}
+
+/**
+ * The rows of a plugin on that list. The first one stands under the other names,
+ * and `more` stands deeper, so that no text of a catalog looks like a plugin. The
+ * name is never cut. The description has two rows at most, and a cut shows.
+ */
+export function selectedRows(
+  name: string,
+  description: string,
+  width: number,
+): { readonly first: string; readonly more: readonly string[] } {
+  const room = width - 11;
+  const [first = "", ...names] = visibleWidth(name) > width - 9 ? proseRows(name, room) : [name];
+  const [start, ...rest] = description ? proseRows(description, room) : [];
+  return {
+    first,
+    more: [
+      ...names,
+      ...(start === undefined ? [] : [start]),
+      ...(rest.length ? [cut(rest.join(" "), room)] : []),
+    ],
+  };
+}
 
 /** Whether an install can work, also after a download or with Partial. The status alone decides it. */
 export function isInstallable(status: PluginStatus): boolean {

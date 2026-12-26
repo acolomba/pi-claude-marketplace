@@ -16,7 +16,14 @@ type RecordPage =
   | DetailPage
   | { readonly kind: "info"; readonly of: MarketPage | DetailPage }
   | { readonly kind: "form" | "remove"; readonly detail: InspectedPlugin }
-  | { readonly kind: "batch"; readonly offer?: InspectedPlugin | undefined };
+  | (BatchPage & { readonly kind: "batch"; readonly offer?: InspectedPlugin | undefined })
+  | (BatchPage & { readonly kind: "members" });
+
+/** The form of the checked plugins, or the list of them. */
+interface BatchPage {
+  /** The marketplace whose page opened the form, or nothing for all of them. */
+  readonly market: MarketplaceEntry | undefined;
+}
 
 /** The pages that show no record, or look it up when they are drawn. */
 interface OtherPage {
@@ -31,6 +38,17 @@ interface OpenPage {
 interface Records {
   readonly market: (name: string, scope: Scope) => MarketplaceEntry | undefined;
   readonly plugin: (plugin: PluginEntry) => PluginEntry | undefined;
+}
+
+/** Leaves out the pages of a batch without plugins. `count` takes the marketplace of its form. */
+// fallow-ignore-next-line private-type-leak -- The same page types as those of `renewPages`.
+export function withMembers<T extends OpenPage>(
+  positions: readonly T[],
+  count: (market: MarketplaceEntry | undefined) => number,
+): readonly T[] {
+  return positions.filter(
+    ({ page }) => (page.kind !== "batch" && page.kind !== "members") || count(page.market) > 0,
+  );
 }
 
 function renewMarket({ market }: MarketPage, records: Records): MarketPage {
