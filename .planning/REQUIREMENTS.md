@@ -20,7 +20,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - **[trial]** -- the research read the route and did not run it. The phase tries it before it plans the work.
 - **[decision]** -- the row changes a recorded rule, a file outside the NFR-10 roots, a use of the network, or what every session sees. The maintainer decides in the discuss step of the owning phase.
 
-**Rows** are the row ids of the FEATURES files. Every row that the research marks OPEN-BUILDABLE or QUESTION stands in exactly one requirement or in "Closed by decision".
+**Rows** are the row ids of the FEATURES files. Every row that they mark OPEN-BUILDABLE or QUESTION stands in exactly one requirement or in "Closed by decision".
 
 ## v1 Requirements
 
@@ -50,7 +50,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHEV-04**: `FileChanged` hooks run when a watched file changes, and hooks set the watch list. Rows: EV-28, IE-107, IE-108, OH-04, OH-44, EX-35, MA-22.
 - [ ] **PHEV-05**: `ConfigChange` hooks run when a config file changes that has the role of a Claude Code settings file on Pi. Rows: EV-25, IE-101, IE-102, MA-21.
 - [ ] **PHEV-06**: `PreModelSwitch` hooks run on a switch of the session model, and a refusal puts the model back. Rows: EV-34, IE-111 to IE-118, OH-32, OH-33, EX-18, MA-20, AS-12.
-- [ ] **PHEV-07**: `PreSkillShellCommand` hooks run before a `!` command of a skill or command, and can change or stop it. Rows: EV-06, IE-67 to IE-72, OH-34 to OH-36, EX-16, MA-25, IF-04, BD-15.
+- [ ] **PHEV-07**: `PreSkillShellCommand` hooks run before a `!` command of a skill or command, and can stop it. A hook that returns a changed command has Claude Code's effect. Rows: EV-06, IE-67 to IE-72, OH-34 to OH-36, EX-16, MA-25, IF-04, BD-15.
 - [ ] **PHEV-08**: `MessageDisplay` hooks run on the text of the model's messages and can change what the user sees. **[trial]** Rows: EV-13, IE-73 to IE-77, OH-46, EX-31, AS-13.
 - [ ] **PHEV-09**: `Interrupt` hooks run when the user stops a run. Rows: EV-21, IE-98, IE-99, EX-32, MA-23, AS-05.
 - [ ] **PHEV-10**: `Setup` hooks run in the cases that Claude Code runs them and that Pi has. Rows: EV-02, IE-60, EX-29, MA-19.
@@ -66,6 +66,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHIO-04**: A `SessionStart` or `UserPromptSubmit` hook can name the session, and a `SessionStart` hook can give the first user message and reload the skills. **[trial]** Rows: OH-02, OH-03, OH-05, OH-08.
 - [ ] **PHIO-05**: `continue: false` after a tool ends the turn. **[trial]** Rows: OU-02.
 - [ ] **PHIO-06**: `terminalSequence` sets the terminal title, and rings or notifies in the forms that Claude Code allows. **[trial]** Rows: OU-09, OU-10.
+- [ ] **PHIO-10**: The text that a `PreCompact` hook prints becomes instructions of that compaction. **[trial]** Row of STACK.md: F-14.
 - [ ] **PHIO-07**: Hook output is read by Claude Code's rules: the async line and its timeout, a wrong event name, a schema failure, and several JSON lines. Rows: OU-11, OU-12, OU-14, OU-15, OU-16.
 - [ ] **PHIO-08**: A `PreToolUse` hook that allows an MCP call skips the approval dialog of pi-mcp-adapter. Rows: OH-13.
 - [ ] **PHIO-09**: The user sees the hook notices that Claude Code shows, each with its severity. Rows: EX-41, EX-48, EX-49, EX-50.
@@ -109,7 +110,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PSKL-05**: `ultrathink` raises the effort of the run, and its variable turns that off. Rows: BD-20, BD-21.
 - [ ] **PSKL-06**: Discovery finds a `SKILL.md` at the plugin root, dot-named command files, and a linked skill, command, or agent whose target stays inside the plugin or its marketplace (amends SK-5 and D-14). Rows: DN-03, DN-04, DN-05, DN-06, DN-09.
 - [ ] **PSKL-07**: The list of plugin skills that the model sees follows Claude Code's budget and its settings. Rows: DN-17, DN-18, G-23.
-- [ ] **PSKL-08**: A message can start several skills or name one later in its text, a repeated start gives a short note, and started skills come back after a compaction. Rows: IN-03, IN-04, IN-08, IN-09.
+- [ ] **PSKL-08**: A message can start several skills, a repeated start gives a short note, and started skills come back after a compaction. Rows: IN-03, IN-08, IN-09.
 - [ ] **PSKL-09**: An item with `user-invocable: false` does not show in the `/` menu (amends D-RG8-04). **[decision]** Rows: SK-09, CM-09.
 - [ ] **PSKL-10**: A fork waits when background tasks are off, offers the plugin's MCP tools, ends with Claude Code's text, and can start another fork. Rows: FK-05, FK-12, FK-13, FK-14.
 
@@ -120,7 +121,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PMNF-03**: `engines` and `optionalDependencies` have the effect that Claude Code gives them. Rows: M-18, M-20, Y-10.
 - [ ] **PMNF-04**: A catalog's own fields work, and one bad entry does not refuse the catalog. A duplicate plugin name still does (D-PS-16). Rows: K-04, K-07 to K-11, K-13, E-05.
 - [ ] **PMNF-05**: A `settings.json` with no key that Claude Code honors does not make a plugin partial, and `info` names a manifest field that nothing reads. Rows: C-23, C-24.
-- [ ] **PMNF-06**: The entry's `relevance` and the `binaries` field have the effect that Claude Code gives them, once the phase finds the contract. **[decision]** Rows: E-11, C-21.
+- [ ] **PMNF-06**: The `binaries` field has the effect that Claude Code gives it, once the phase finds the contract. **[decision]** Rows: C-21.
 
 ### Plugin sources (PSRK)
 
@@ -147,17 +148,18 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 ### MCP servers (PMCP)
 
 - [ ] **PMCP-01**: A server with `headersHelper` connects under each MCP implementation. Rows: P-12.
-- [ ] **PMCP-02**: Each server form that Claude Code takes installs: `ws`, a leading `~`, a path without `./`, a bundle in the plugin or at an address, its options, and a server that still names `oauth.xaa`. Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
+- [ ] **PMCP-02**: Each server form that Claude Code takes installs: `ws`, a leading `~`, a bundle in the plugin or at an address, its options, and a server that still names `oauth.xaa`. A path without `./` is refused, as in Claude Code. Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
 - [ ] **PMCP-03**: The same server declared twice connects once. Rows: P-30.
 - [ ] **PMCP-04**: A resource of a server can be named with `@` in a prompt, and the skills that a server offers are skills of the plugin. Rows: P-39, P-41.
 - [ ] **PMCP-05**: The MCP time limits and the environment rule work. Rows: N-18, N-19, N-20, N-25.
-- [ ] **PMCP-06**: The tool permission fields of a server hold for the model's calls (amends ANAME-07), and MCP events reach the session. **[decision]** Rows: P-21, P-22, P-42, N-29.
+- [ ] **PMCP-06**: The tool permission fields of a server hold for the model's calls (amends ANAME-07). **[decision]** Rows: P-21, P-22.
 
 ### Workflows (PWFL)
 
 - [ ] **PWFL-01**: The user approves a workflow that the model starts, and one variable turns workflows off. Rows: W-44, N-31.
 - [ ] **PWFL-02**: The agents of a workflow run the plugin's hooks and see its skills. Rows: W-47, W-48.
 - [ ] **PWFL-03**: A workflow script can set an agent's effort, the user is told of each option that the engine ignores, and a dot-named script installs. **[decision]** Rows: W-14, W-20, W-52.
+- [ ] **PWFL-04**: The model knows the installed workflows of the plugins, with their names and descriptions, before it starts one. Row of STACK.md: F-45.
 
 ### New component kinds (PKND)
 
@@ -169,8 +171,8 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 ## Closed by decision
 
 - **Declined, D-CPL-02** (themes, language servers, hooks modules): C-03, C-11, C-12, C-13, C-14, C-19, U-19, SRC-10, NT-14.
-- **Deferred to a later milestone, D-CPL-03** (tools of our own): IN-05, AT-05, AT-06, AT-07, AT-08, TN-90, EV-17, EV-18, IE-91 to IE-95, EX-23, EX-24.
-- **Declined, D-CPL-05** (administrator policies): G-05 to G-20, X-16.
+- **Deferred to a later milestone, D-CPL-03** (tools of our own, and the rows that need one): IN-04, IN-05, N-29, P-42, AT-05, AT-06, AT-07, AT-08, TN-90, EV-17, EV-18, IE-91 to IE-95, EX-23, EX-24.
+- **Declined, D-CPL-05** (administrator policies, and the suggestions that work only for marketplaces that an administrator lists): E-11, G-05 to G-20, X-16.
 
 ## Out of Scope
 
@@ -187,3 +189,102 @@ The roadmap fills this table.
 
 | Requirement | Phase | Status |
 | --- | --- | --- |
+| PLDG-01 | Phase 1 | Pending |
+| PLDG-02 | Phase 1 | Pending |
+| PLDG-03 | Phase 2 | Pending |
+| PLDG-04 | Phase 3 | Pending |
+| PLDG-05 | Phase 24 | Pending |
+| PLDG-06 | Phase 2 | Pending |
+| PLDG-07 | Phase 24 | Pending |
+| PLDG-08 | Phase 24 | Pending |
+| PMDL-01 | Phase 4 | Pending |
+| PMDL-02 | Phase 4 | Pending |
+| PMDL-03 | Phase 4 | Pending |
+| PMDL-04 | Phase 4 | Pending |
+| PHEV-01 | Phase 9 | Pending |
+| PHEV-02 | Phase 9 | Pending |
+| PHEV-03 | Phase 10 | Pending |
+| PHEV-04 | Phase 10 | Pending |
+| PHEV-05 | Phase 10 | Pending |
+| PHEV-06 | Phase 13 | Pending |
+| PHEV-07 | Phase 12 | Pending |
+| PHEV-08 | Phase 13 | Pending |
+| PHEV-09 | Phase 9 | Pending |
+| PHEV-10 | Phase 10 | Pending |
+| PHEV-11 | Phase 13 | Pending |
+| PHEV-12 | Phase 9 | Pending |
+| PHEV-13 | Phase 13 | Pending |
+| PHIO-01 | Phase 8 | Pending |
+| PHIO-02 | Phase 8 | Pending |
+| PHIO-03 | Phase 8 | Pending |
+| PHIO-04 | Phase 8 | Pending |
+| PHIO-05 | Phase 9 | Pending |
+| PHIO-06 | Phase 8 | Pending |
+| PHIO-10 | Phase 8 | Pending |
+| PHIO-07 | Phase 7 | Pending |
+| PHIO-08 | Phase 9 | Pending |
+| PHIO-09 | Phase 7 | Pending |
+| PHRN-01 | Phase 6 | Pending |
+| PHRN-02 | Phase 6 | Pending |
+| PHRN-03 | Phase 6 | Pending |
+| PHRN-04 | Phase 6 | Pending |
+| PHRN-05 | Phase 11 | Pending |
+| PHRN-06 | Phase 5 | Pending |
+| PHRN-07 | Phase 7 | Pending |
+| PHRN-08 | Phase 7 | Pending |
+| PHRN-09 | Phase 15 | Pending |
+| PHRN-10 | Phase 6 | Pending |
+| PENF-01 | Phase 10 | Pending |
+| PENF-02 | Phase 10 | Pending |
+| PENF-03 | Phase 7 | Pending |
+| PAGT-01 | Phase 14 | Pending |
+| PAGT-02 | Phase 14 | Pending |
+| PAGT-03 | Phase 14 | Pending |
+| PAGT-04 | Phase 14 | Pending |
+| PAGT-05 | Phase 14 | Pending |
+| PAGT-06 | Phase 15 | Pending |
+| PAGT-07 | Phase 16 | Pending |
+| PAGT-08 | Phase 15 | Pending |
+| PSKL-01 | Phase 11 | Pending |
+| PSKL-02 | Phase 15 | Pending |
+| PSKL-03 | Phase 12 | Pending |
+| PSKL-04 | Phase 12 | Pending |
+| PSKL-05 | Phase 12 | Pending |
+| PSKL-06 | Phase 11 | Pending |
+| PSKL-07 | Phase 16 | Pending |
+| PSKL-08 | Phase 12 | Pending |
+| PSKL-09 | Phase 11 | Pending |
+| PSKL-10 | Phase 15 | Pending |
+| PMNF-01 | Phase 5 | Pending |
+| PMNF-02 | Phase 5 | Pending |
+| PMNF-03 | Phase 5 | Pending |
+| PMNF-04 | Phase 5 | Pending |
+| PMNF-05 | Phase 5 | Pending |
+| PMNF-06 | Phase 5 | Pending |
+| PSRK-01 | Phase 17 | Pending |
+| PSRK-02 | Phase 17 | Pending |
+| PSRK-03 | Phase 17 | Pending |
+| PSRK-04 | Phase 18 | Pending |
+| PSRK-05 | Phase 18 | Pending |
+| POPT-01 | Phase 19 | Pending |
+| POPT-02 | Phase 19 | Pending |
+| PCMD-01 | Phase 20 | Pending |
+| PCMD-02 | Phase 20 | Pending |
+| PCMD-03 | Phase 20 | Pending |
+| PCMD-04 | Phase 20 | Pending |
+| PCMD-05 | Phase 20 | Pending |
+| PCMD-06 | Phase 20 | Pending |
+| PMCP-01 | Phase 21 | Pending |
+| PMCP-02 | Phase 21 | Pending |
+| PMCP-03 | Phase 21 | Pending |
+| PMCP-04 | Phase 21 | Pending |
+| PMCP-05 | Phase 21 | Pending |
+| PMCP-06 | Phase 21 | Pending |
+| PWFL-01 | Phase 22 | Pending |
+| PWFL-02 | Phase 22 | Pending |
+| PWFL-03 | Phase 22 | Pending |
+| PWFL-04 | Phase 22 | Pending |
+| PKND-01 | Phase 16 | Pending |
+| PKND-02 | Phase 16 | Pending |
+| PKND-03 | Phase 23 | Pending |
+| PKND-04 | Phase 23 | Pending |

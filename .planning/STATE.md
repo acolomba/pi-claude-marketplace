@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 status: planning
-last_updated: "2026-12-26T03:09:27.057Z"
+last_updated: "2026-12-26T03:49:17.000Z"
 last_activity: 2026-12-26
 progress:
-  total_phases: 0
+  total_phases: 24
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -22,14 +22,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** None. PR #391 merged on 2026-12-25, and no milestone is active.
+**Current focus:** Phase 1 (The Ledger and Its Gate) of milestone parity-ledger.
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-26 — Milestone parity-ledger started
+Phase: 1 of 24 (The Ledger and Its Gate)
+Plan: Not started
+Status: Roadmap written, waits for the maintainer's approval
+Last activity: 2026-12-26 — Roadmap of milestone parity-ledger written
 
 
 ## Known Snags for the Next Close
@@ -103,7 +103,10 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
   still say "pending the maintainer's review" or "the maintainer has not
   confirmed it". The merge of PR #391 did not change their status.
 - Check the published package at the next release (BACKLOG PKGWIN-01).
-- Start the next milestone with /new-gsd-milestone <name>
+- Approve the roadmap of parity-ledger, or ask for a change. Decide whether a
+  slice of phases ships in a pull request of its own (ROADMAP.md, "Pull
+  requests").
+- Then run /gsd-discuss-phase 1.
 
 ## Performance Metrics
 
@@ -120,10 +123,15 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ### Roadmap Evolution
 
-None.
+- 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 99 of 99
+  requirements. Phases 1 to 3 build the ledger, Phase 4 fixes the model
+  names, Phases 5 to 23 close the gaps, and Phase 24 closes the milestone.
 
 ### Blockers/Concerns
 
+- [parity-ledger] The gate accepts an `open` row only while its requirement
+  stands in the active REQUIREMENTS.md, so no other milestone starts before
+  this one closes.
 - [runtime-gaps `01/`] Open for the maintainer: the reinstall row and
   import's install row carry no `{hook type mismatch}` (IN-01); no scenario
   pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
@@ -133,6 +141,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-12-26T02:23:19.000Z
-Stopped at: No active milestone; planning records are in line with main at 79954da0
+Last session: 2026-12-26T03:49:17.000Z
+Stopped at: Roadmap of parity-ledger written, not yet approved
 Resume file: None

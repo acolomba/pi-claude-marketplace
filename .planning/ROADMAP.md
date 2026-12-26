@@ -2,6 +2,8 @@
 
 ## Milestones
 
+- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 99 requirements)*
+
 ### Completed milestones
 
 - ✅ **foreground-child-hooks** Foreground Child Hooks — completed 2026-12-25 on branch `features/runtime-gaps` (PR [#391](https://github.com/acolomba/pi-claude-marketplace/pull/391), merged to main 2026-12-25 as squash `4b35314e`); 1 phase, 9 plans, 10/10 requirements. [Archive](milestones/foreground-child-hooks-ROADMAP.md), [requirements](milestones/foreground-child-hooks-REQUIREMENTS.md), [audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md).
@@ -30,6 +32,536 @@
 Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 ## Phases
+
+### In progress milestone parity-ledger -- Claude Code Parity Ledger
+
+**Milestone goal:** Know, for each thing that Claude Code can do with a
+plugin, whether this extension does it, and close every gap that Pi's feature
+set lets us close (D-CPL-01).
+
+Inputs: `.planning/PROJECT.md` (Current Milestone, D-CPL-01 to D-CPL-05),
+`.planning/REQUIREMENTS.md` (99 requirements with their rows), and
+`.planning/research/` (2026-12-26). The research read code and documents. It
+ran nothing. `EV-12` and similar ids are rows of the FEATURES files.
+
+#### Order
+
+1. Phase 1 builds the ledger, its gate, and its rendered pages. Phase 2 enters
+   every row and corrects the documents. Phase 3 compares the ledger with a
+   Claude Code release. No gap is built before Phase 3 is done, because Phases
+   2 and 3 can find rows that nobody listed.
+2. Phase 4 comes next, because `opus` and `sonnet` select an older model here
+   than in Claude Code today.
+3. Phases 5 to 23 close the gaps. Each groups the requirements that change the
+   same code.
+4. Phase 24 closes what can only close at the end.
+
+The `Depends on` line of each phase holds the rule. Phases of different tracks
+can run side by side when their dependencies are done. Two phases of one track
+change the same code, so they can conflict in a merge even when neither
+depends on the other:
+
+| Track | Phases in order | Code that they change |
+| --- | --- | --- |
+| Hooks | 6 and 7, then 8, 9, 10, 12, 13 | `domain/components/hooks/`, `bridges/hooks/` |
+| Skills and agents | 4, then 11, 14, 15, 16 | `bridges/skills/`, `bridges/commands/`, `bridges/agents/`, `child-hooks.ts`, `fork-child.ts`, `orchestrators/run-settings/` |
+| Catalog and commands | 5, then 17, 18, 20 | the manifest and source readers in `domain/`, `orchestrators/marketplace/`, `orchestrators/plugin/`, `edge/` |
+| Options, MCP, and companions | 19, then 21, 22, 23 | `persistence/config-io.ts`, `bridges/mcp/`, `bridges/workflows/`, `platform/` |
+
+Shared parts come before the phases that use them:
+
+- Phase 5 builds the reader of a plugin's `settings.json`. Phase 16 uses it.
+- Phase 6 settles how a matcher and a tool name are read, Phase 7 how the
+  answer of a hook is read, and Phase 8 the input fields that every event has.
+  Phases 9, 10, 12, and 13 then add events. They edit the same event table,
+  so they depend on each other and never run side by side.
+- Phase 9 builds the stop of a run and the use of the permission dialogs. Its
+  own events and Phase 22 use them.
+- Phase 10 builds one step for bash calls. `CLAUDE_ENV_FILE` and the three
+  bash variables use it.
+- Phase 11 builds one rule for symbolic links. Skills, commands, agents, and
+  hooks files use it.
+- Phase 14 extends our code in a child session. Phase 15 uses it.
+- Phase 17 builds the archive reader that unpacks foreign files, the download,
+  and the header commands. Phases 18 and 21 use them.
+- Phase 19 builds the saved option values. Phases 21 and 23 use them.
+- Phase 21 builds the client of pi-mcp-adapter's protocol event. Phase 23 uses
+  it.
+
+| Phase | Requirements | Rows | [trial] | [decision] |
+| --- | --- | --- | --- | --- |
+| 1 | PLDG-01, PLDG-02 | - | - | - |
+| 2 | PLDG-03, PLDG-06 | all | - | - |
+| 3 | PLDG-04 | - | - | - |
+| 4 | PMDL-01..04 | 5 | - | PMDL-04 |
+| 5 | PMNF-01..06, PHRN-06 | 25 | - | PMNF-02, PMNF-06 |
+| 6 | PHRN-01..04, PHRN-10 | 25 | - | - |
+| 7 | PHIO-07, PHIO-09, PHRN-07, PHRN-08, PENF-03 | 19 | - | - |
+| 8 | PHIO-01..04, PHIO-06, PHIO-10 | 24 | PHIO-04, PHIO-06, PHIO-10 | - |
+| 9 | PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12 | 27 | PHIO-05 | - |
+| 10 | PENF-01, PENF-02, PHEV-03..05, PHEV-10 | 26 | PENF-01 | - |
+| 11 | PSKL-01, PSKL-06, PSKL-09, PHRN-05 | 13 | - | PSKL-09 |
+| 12 | PHEV-07, PSKL-03..05, PSKL-08 | 27 | - | - |
+| 13 | PHEV-06, PHEV-08, PHEV-11, PHEV-13 | 28 | PHEV-08 | - |
+| 14 | PAGT-01..05 | 20 | PAGT-01, PAGT-03 | - |
+| 15 | PAGT-06, PAGT-08, PHRN-09, PSKL-02, PSKL-10 | 15 | - | PAGT-08 |
+| 16 | PKND-01, PKND-02, PAGT-07, PSKL-07 | 11 | - | - |
+| 17 | PSRK-01..03 | 6 | - | - |
+| 18 | PSRK-04, PSRK-05 | 11 | - | PSRK-05 |
+| 19 | POPT-01, POPT-02 | 7 | - | POPT-02 |
+| 20 | PCMD-01..06 | 19 | - | PCMD-04, PCMD-05 |
+| 21 | PMCP-01..06 | 17 | - | PMCP-06 |
+| 22 | PWFL-01..04 | 8 | - | PWFL-03 |
+| 23 | PKND-03, PKND-04 | 6 | - | - |
+| 24 | PLDG-05, PLDG-07, PLDG-08 | - | - | - |
+
+#### Pull requests
+
+A slice of phases can ship in a pull request of its own. The maintainer
+decides whether to cut and where. These cuts are possible:
+
+- **After Phase 4:** the ledger, the release check, and the current models.
+  GitHub runs a scheduled workflow only from the default branch, so the
+  release check starts to run when this slice merges.
+- **After Phase 8:** names, catalog, and the hooks that run today.
+- **After Phase 13:** the new hook events, skills, and commands.
+- **After Phase 16:** agents and the session prompt.
+- **After Phase 21:** sources, options, plugin commands, and MCP servers.
+- **After Phase 24:** workflows, monitors, channels, and the close.
+
+A cut has one condition. While a gap is open, its ledger row names a
+requirement of `.planning/REQUIREMENTS.md`, and the gate checks that. So the
+milestone stays open between two slices, and no other milestone starts there.
+Only the last slice closes the milestone.
+
+#### Milestone rules
+
+- **Every gap phase (4 to 23)** updates the ledger rows that it closes in the
+  same change, ships a cucumber scenario for each change that a user can see
+  and that fails without the change, and updates the documents. The phases
+  below do not repeat this.
+- **Green gate.** Every phase leaves `npm run check` green on the combined
+  tree.
+- **Closing states.** Each row ends in one of the three states of
+  REQUIREMENTS.md. A project rule is never a gap. It is a question for the
+  maintainer.
+- **Trial first.** In a phase with a `[trial]` requirement, the first plan
+  tries the route with a real Pi and records what happened. The other plans
+  wait for it. When the route fails, the row becomes a named gap with the
+  missing API, the package, and the version. A companion gap also gets a
+  drafted request, and a Pi gap gets none (D-RG-02).
+- **Decision first.** The discuss step asks the maintainer about each
+  `[decision]` requirement and each question that the phase lists. A declined
+  requirement closes with its decision ID and changes no other phase. A
+  decision that waits for the maintainer's review closes nothing.
+- **Network and files.** A new use of the network needs a decision row
+  (NFR-5), and a new place for files needs one too (NFR-10). The row exists
+  before the code.
+- **Upstream evidence.** Each phase pins the Claude Code 2.1.358 contract that
+  it builds, with `.agents/skills/claude-code-compat-research`, before a
+  scenario pins it.
+- **New rows.** A buildable row that Phase 2 or 3 finds gets a requirement or
+  a decision before Phase 4 starts.
+- **Limits.** A phase that changes code with a limit that can be closed closes
+  it there. Phase 24 takes what is left (PLDG-07).
+- **Release.** The version bump offer belongs to the pull request step, not to
+  a phase.
+
+- [ ] **Phase 1: The Ledger and Its Gate** - One ledger with a rendered page for each area, and a check that refuses a row that is not true
+- [ ] **Phase 2: Every Row and the Corrected Documents** - Each researched capability has one state, and no document states a gap that does not exist
+- [ ] **Phase 3: Release Check** - A scheduled run names what a new Claude Code release has and the ledger lacks
+- [ ] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects
+- [ ] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them
+- [ ] **Phase 6: Hook Matching and Sources** - Matchers, `if` rules, tool names, and broken hook sources behave as in Claude Code
+- [ ] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there
+- [ ] **Phase 8: Hook Input and Session Output** - Hooks get every input field that Pi can supply, and can set the status text, the session name, and the terminal title
+- [ ] **Phase 9: Stop, Batch, and Permission Hooks** - A hook can end the turn, see a whole tool batch, and answer a permission dialog
+- [ ] **Phase 10: Shell Environment and Watch Hooks** - `CLAUDE_ENV_FILE` reaches later shell calls, and hooks run on setup, loaded instructions, and changed files
+- [ ] **Phase 11: Skill and Command Discovery** - Skills, commands, and links that Claude Code finds are found here, and the run fields take every spelling
+- [ ] **Phase 12: Skill Text and Its Shell Commands** - `!` commands, `@` references, `ultrathink`, and repeated starts give the text that Claude Code gives
+- [ ] **Phase 13: Model, Message, and Worktree Hooks** - The last new hook events run, and each new event also works in a skill
+- [ ] **Phase 14: Agent Fields and Context** - An agent keeps its turn limit, its memory, its tools, and the context that Claude Code gives it
+- [ ] **Phase 15: Agent Starts, Forks, and Worktrees** - Agents can be named, limited, and isolated, and forks follow Claude Code
+- [ ] **Phase 16: Output Styles and the Main Agent** - The user picks an output style of a plugin, or starts the session as one of its agents
+- [ ] **Phase 17: Plugin Sources** - Plugins install from `npm`, `archive`, and `command` sources
+- [ ] **Phase 18: Marketplace Sources and Plugin Folders** - The remaining marketplace source fields and the plugin folder variables work
+- [ ] **Phase 19: Plugin Options** - A user sets the options of a plugin, and secrets stay out of sight
+- [ ] **Phase 20: Plugin Commands** - The remaining install forms, flags, and `--json` output of the plugin commands work
+- [ ] **Phase 21: MCP Servers** - Each server form that Claude Code starts also starts here
+- [ ] **Phase 22: Workflows** - The user approves a workflow that the model starts, and its agents run the plugin's hooks and skills
+- [ ] **Phase 23: Monitors and Channels** - Plugin monitors feed the session, and a channel can start a turn once the user turned it on
+- [ ] **Phase 24: Close** - The ledger is the one place for state, and no row is left open
+
+#### Phase 1: The Ledger and Its Gate
+
+**Goal**: A maintainer reads the state of a Claude Code capability in one ledger, and `npm run check` refuses a row that is not true. The hook events are the first area, because the code, the Agent SDK types, and the documentation name the same 35 events.
+**Depends on**: Nothing
+**Requirements**: PLDG-01, PLDG-02
+**Decision first**: Ask whether `not-applicable` is a valid closing state. The research marks 88 rows with it, and D-CPL-01 does not name it. Ask too how the ledger marks a row that D-CPL-03 defers, because the schema of the research has `declined` and no deferred state.
+**Trial first**: No.
+**Notes**: ARCHITECTURE.md sections 1 and 2 hold the design: one JSON file for each area in `parity/`, rendered pages in `docs/parity/`, `check:parity` inside `check:static`, and Claude Code's own name as the row id. The lists of build inputs in `ci.yml` and `.pre-commit-config.yaml` both gain the new paths. During the milestone a row can also be `open`, with the ID of a requirement in the active REQUIREMENTS.md. Give the scope decision in PROJECT.md its ID SC-1, because the gate looks up decision IDs.
+**Success Criteria** (what must be TRUE):
+  1. A maintainer opens the page of the hook events under `docs/parity/` and reads for each of the 35 events its id, one state, the evidence, and the Claude Code version that was checked (PLDG-01).
+  2. `npm run check` fails and names the row and the reason for a row with no valid state, a shipped row whose scenario does not exist, a decision ID that PROJECT.md lacks or that waits for review, a gap without its API, package, and version, and a row that a table in the code contradicts (PLDG-02).
+  3. The check also fails when a rendered page is out of date, or when an `open` row names a requirement that the active REQUIREMENTS.md does not hold (PLDG-02).
+  4. A pull request that changes only the ledger runs the gate.
+**Plans**: TBD
+
+#### Phase 2: Every Row and the Corrected Documents
+
+**Goal**: The ledger holds every capability that the research found, each with one state, and the documents of the project no longer claim a gap that does not exist.
+**Depends on**: Phase 1
+**Requirements**: PLDG-03, PLDG-06
+**Decision first**: Bring the maintainer each decision that a `declined` row cites and that still waits for review.
+**Trial first**: No.
+**Notes**: The FEATURES files hold 1,120 rows, and STACK.md holds 46 more verdicts. The requirements name rows by the ids of the FEATURES files, and the ledger names them by Claude Code's names, so this phase records which ledger row stands for which research row. STACK.md and FEATURES disagree at least on `PreModelSwitch` (F-35, EV-34), three notification types (F-33 and F-41, NT-03, NT-07, NT-08), the workflow option `effort` (F-40, W-14), and `PreCompact` output as instructions (F-14, OH-49). F-14 and F-45 (the model knows the installed workflows) have no requirement yet. If the new check finds either one buildable, it needs a requirement or a decision before Phase 4. Each shipped row with a limit also says whether the limit can be closed, for Phase 24.
+**Success Criteria** (what must be TRUE):
+  1. Every row of the three FEATURES files and every verdict of STACK.md stands in the ledger with exactly one state, and a maintainer can find the ledger row of any research id (PLDG-03).
+  2. Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03).
+  3. Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none.
+  4. None of the claims that the research lists as wrong is left in the documents, and each Pi or companion gap that a document names is a gap row of the ledger (PLDG-06).
+**Plans**: TBD
+
+#### Phase 3: Release Check
+
+**Goal**: A maintainer learns from a red run that a new Claude Code release has a plugin capability that the ledger does not hold.
+**Depends on**: Phase 2
+**Requirements**: PLDG-04
+**Decision first**: Ask whether a red run is signal enough or the job also opens an issue, which needs a write permission. Ask where the row of a capability stands that a later release adds, until someone builds it.
+**Trial first**: No.
+**Notes**: ARCHITECTURE.md section 3 holds the design and two extractors that ran once. The sources are the types of the Agent SDK for hooks and the tables of the documentation for the other names. The check never runs a downloaded file, and it stays out of `npm run check`, so an upstream change cannot stop a release.
+**Success Criteria** (what must be TRUE):
+  1. A maintainer starts the check by hand, and it also runs on a schedule. With the release that the ledger was checked against, the run is green (PLDG-04).
+  2. When a release has a capability that the ledger does not hold, or lacks one that the ledger holds, the run is red and its summary names it. A trial run with one known event taken out of the ledger shows this (PLDG-04).
+  3. When an extraction returns nothing or loses its place in the source, the run is red and says so in other words than for a missing row (PLDG-04).
+  4. Each capability that the first run finds and the ledger lacked has a row with a state before Phase 4 starts.
+**Plans**: TBD
+
+#### Phase 4: Current Models
+
+**Goal**: A skill, a command, an agent, and a hook matcher that name a Claude model mean the same model as in Claude Code 2.1.358.
+**Depends on**: Phase 3
+**Requirements**: PMDL-01, PMDL-02, PMDL-03, PMDL-04
+**Decision first**: PMDL-04. An agent then runs on the model of its frontmatter with no `--map-model`. This amends AG-7 and D-PG7-11 and changes the model of agents that are installed today.
+**Trial first**: No. PMDL-01 has one route to try early: a virtual model that a child in Pi's own process also sees (AF-06).
+**Notes**: Plan the alias table and the matcher table first. They are small, and users of `opus` and `sonnet` get an older model until they land. Pin the order of `CLAUDE_CODE_SUBAGENT_MODEL`, the call, and the agent's own model against the documentation before the plan (AR-14).
+**Success Criteria** (what must be TRUE):
+  1. A skill, a command, or an agent with `model: opus` or `model: sonnet` runs on version 5.6 when Pi has that model and a key for it (PMDL-01).
+  2. An agent whose model names a family runs on a model of that family that is available when the run starts, without a new install (PMDL-01).
+  3. A `PostModelSwitch` hook that names `claude-opus-5-6` or `claude-sonnet-5-6` runs on a switch to that model, a hook for another model does not, and the install reports no matcher mismatch for these names (PMDL-02).
+  4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a subagent runs on that model wherever Claude Code lets the variable decide (PMDL-03).
+  5. An agent runs on the model of its frontmatter with no flag, or PMDL-04 is closed with the maintainer's decision ID (PMDL-04).
+**Plans**: TBD
+
+#### Phase 5: Plugin Names, Manifest, and Catalog
+
+**Goal**: What an author writes in `plugin.json` and `marketplace.json` has the effect that it has in Claude Code, and the user can read it.
+**Depends on**: Phase 3
+**Requirements**: PMNF-01, PMNF-02, PMNF-03, PMNF-04, PMNF-05, PMNF-06, PHRN-06
+**Decision first**: PMNF-02 renames the components of an installed plugin when its two names differ, so ask for the rule and the command that moves it. PMNF-06 comes after the phase looked for the contract. `binaries` needs the network (C-21, NFR-5). Ask too which Claude Code version the extension says that it matches for `engines` (M-18), and which commands can remove or rename a plugin that the catalog dropped or renamed, because a load changes nothing (K-11, K-13, APL-D1).
+**Trial first**: No.
+**Notes**: PHRN-06 is here because it uses the same fact as PMNF-02: two plugins can have one manifest name. PMNF-05 builds the reader of a plugin's `settings.json`, and Phase 16 reads the `agent` key with it.
+**Success Criteria** (what must be TRUE):
+  1. `list`, `info`, and `browse` show the display name, author, links, license, keywords, category, and tags of a plugin where Claude Code shows them, and the value of the catalog entry wins (PMNF-01).
+  2. The components of a plugin carry the manifest name, one documented command moves an installed plugin to it, and of two enabled plugins with one manifest name the hooks of one run. If the maintainer declines the rename, PMNF-02 has a decision ID (PMNF-02, PHRN-06).
+  3. A plugin whose `engines` range does not fit is not installed or updated, and an older release that fits is taken. An optional dependency installs with its plugin, and the user can remove it alone (PMNF-03).
+  4. One bad entry leaves the rest of the catalog usable, a renamed plugin moves to its new name, and `marketplace info` shows the catalog's own description and version (PMNF-04).
+  5. A plugin with an unrelated `settings.json` installs without `--partial`, `info` names each manifest field that nothing reads, and `binaries` has its effect or a decision ID (PMNF-05, PMNF-06).
+**Plans**: TBD
+
+#### Phase 6: Hook Matching and Sources
+
+**Goal**: A hook runs for the calls and events that its matcher and its `if` rule select in Claude Code, and one broken hook source does not take the others down.
+**Depends on**: Phase 3
+**Requirements**: PHRN-01, PHRN-02, PHRN-03, PHRN-04, PHRN-10
+**Decision first**: Ask about PHRN-03, which amends D-CF5-19, and PHRN-04, which changes D-RG2-02 and can stop the hooks of an installed plugin whose file has no `hooks` key (SRC-13).
+**Trial first**: No. TN-21 needs a probe of what `ListAgents` returns upstream.
+**Notes**: This phase changes the tables that each new event uses. The key that turns all plugin hooks off belongs in our config files, beside the two HTTP lists (SRC-17). A setting that an administrator makes is declined (D-CPL-05), and this one belongs to the user.
+**Success Criteria** (what must be TRUE):
+  1. A `SessionStart` hook with the matcher `start.*` runs, and `if` rules such as `Grep(<pattern>)`, `Read`, `mcp__*`, `Skill(<name>)`, and `Bash(run_in_background:true)` select only the calls that they name (PHRN-01).
+  2. A hook that names a Claude Code tool, such as `ToolSearch`, `Workflow`, `Skill`, `SendMessage`, or `CronCreate`, runs when the Pi or companion tool for the same work is called (PHRN-02).
+  3. A plugin with a hook on a tool that Pi lacks installs without `--partial` for it (PHRN-03).
+  4. A plugin with one malformed hook source keeps its other hooks, with Claude Code's exceptions, and a hooks file with no `hooks` key is refused with a reason that the user sees (PHRN-04).
+  5. A user sets one key and no plugin hook runs. When the user removes it, they run again (PHRN-10).
+**Plans**: TBD
+
+#### Phase 7: Hook Process, Answers, and Notices
+
+**Goal**: The process of a hook starts, ends, and fails as in Claude Code, its answer is read by the same rules, and the user sees the same notices.
+**Depends on**: Phase 3
+**Requirements**: PHIO-07, PHIO-09, PHRN-07, PHRN-08, PENF-03
+**Decision first**: None.
+**Trial first**: No. OU-16 (several JSON lines) and EX-49 (the notice for a timeout) need a probe of Claude Code before a scenario pins them.
+**Notes**: Phases 8, 9, 10, 12, and 13 return their answers through this reader, so it comes first. The Windows rows need a run on Windows. If none is possible, the open check goes to `.planning/WINDOWS.md`.
+**Success Criteria** (what must be TRUE):
+  1. A hook that prints `{"async": true}` goes on in the background while the turn continues, and it ends at its `asyncTimeout` (PHIO-07).
+  2. An answer with the wrong event name, a broken schema, or several JSON lines has the effect that it has in Claude Code (PHIO-07).
+  3. The user sees a notice when a `Stop` hook blocks, a `UserPromptSubmit` hook times out, or a `SessionEnd` hook fails, and each notice shows as an error, a warning, or information (PHIO-09).
+  4. A hook that ends but leaves its output open holds the turn for 10 seconds at most, a hook that ignores SIGTERM does not hold the end of the session, and the documented variables change the limits (PHRN-07).
+  5. A hook process does not see the variables that Claude Code removes, the shell prefix wraps its command, and on Windows a hook with no `shell` runs in Git Bash, or in PowerShell without it (PHRN-08, PENF-03).
+**Plans**: TBD
+
+#### Phase 8: Hook Input and Session Output
+
+**Goal**: A hook reads every input field that Pi can supply, and what it says about the session shows in the terminal.
+**Depends on**: Phase 7
+**Requirements**: PHIO-01, PHIO-02, PHIO-03, PHIO-04, PHIO-06, PHIO-10
+**Decision first**: Ask about the forms of `terminalSequence` that need a write to the terminal (OU-10), because IL-2 forbids `process.stdout`, and about the user's own servers in `mcp_server` (IE-23), which D-PG6-07 leaves out.
+**Trial first**: PHIO-04 (the order of the hook's first message and the prompt of the command line, and a skill that is listed twice) PHIO-06 (a write while Pi draws), and PHIO-10 (a compaction that our code runs with the hook's text, with its usage records, retries, and overflow).
+**Notes**: The fields that every event has land in one place, so the events of Phases 9, 10, 12, and 13 get them without more work.
+**Success Criteria** (what must be TRUE):
+  1. The input of each hook names the prompt, a scratch folder, the model, and the size of the context window where Pi has them (PHIO-01).
+  2. Session, prompt, tool, agent, and stop events carry their remaining fields, such as the cost of an expired cache, the attachments of a prompt, and the running background tasks (PHIO-02).
+  3. While a hook with a `statusMessage` runs, the user reads that text, and it goes away when the hook ends (PHIO-03).
+  4. A hook names the session, and a `SessionStart` hook gives the first user message and adds a skill that the session then has. If the trial fails, the ledger names the gap (PHIO-04).
+  5. A `terminalSequence` sets the terminal title and rings or notifies in the allowed forms, and any other sequence does nothing. If the trial fails, the ledger names the gap (PHIO-06). The text of a `PreCompact` hook steers its compaction, or the ledger names the gap (PHIO-10).
+**Plans**: TBD
+
+#### Phase 9: Stop, Batch, and Permission Hooks
+
+**Goal**: A hook can end the turn after a tool, act on a whole batch of tool calls, and answer a permission dialog for the user.
+**Depends on**: Phase 6, Phase 8
+**Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12
+**Decision first**: None.
+**Trial first**: PHIO-05. `ctx.abort()` marks the run as aborted, so the trial shows what the user sees and which hooks still run. `PostToolBatch`, `PermissionRequest`, and `Interrupt` rest on the result.
+**Notes**: The stop of a run comes first in the phase. An `Interrupt` hook must not run when our own stop ended the run. pi-mcp-adapter's approval event serves PHEV-02 and PHIO-08. Phase 2 settles which other notification types PHEV-12 covers.
+**Success Criteria** (what must be TRUE):
+  1. A `PostToolUse` hook that answers `continue: false` ends the turn, and the user reads its reason (PHIO-05).
+  2. A `PostToolBatch` hook runs once after all tool calls of one model message, its context reaches the next model call, and its block stops that call (PHEV-01).
+  3. A `PermissionRequest` hook runs at our `ask` dialog and at the approval of pi-mcp-adapter, and its decision settles the dialog without the user. A `PreToolUse` hook that allows an MCP call keeps that approval from opening (PHEV-02, PHIO-08).
+  4. A `Notification` hook for `permission_prompt` runs when a permission dialog waits for the user (PHEV-12).
+  5. An `Interrupt` hook runs when the user stops a run, and not when a hook ended it (PHEV-09).
+**Plans**: TBD
+
+#### Phase 10: Shell Environment and Watch Hooks
+
+**Goal**: What a hook writes to `CLAUDE_ENV_FILE` is set in the later shell calls of the session, and hooks run on setup, loaded instructions, changed files, and changed settings.
+**Depends on**: Phase 9
+**Requirements**: PENF-01, PENF-02, PHEV-03, PHEV-04, PHEV-05, PHEV-10
+**Decision first**: Ask about the flags that `Setup` adds to Pi's command line (`--init`, `--init-only`, `--maintenance`), before the plan (EV-02).
+**Trial first**: PENF-01. Two routes exist: a bash tool of our own with a `spawnHook`, and a line in front of the command. The trial shows what happens beside a bash tool of another extension and in a pi-subagents child.
+**Notes**: The bash step lands before the events, because `Setup` and `FileChanged` hooks also write to the file (EN-17). PENF-02 uses the same step. This reopens D-RG1-03.
+**Success Criteria** (what must be TRUE):
+  1. A variable that a `SessionStart`, `Setup`, or `FileChanged` hook writes to `CLAUDE_ENV_FILE` is set in every later bash call of the session, and a plain assignment also in a PowerShell call (PENF-01).
+  2. A bash call sees `CLAUDE_EFFORT`, `CLAUDE_PID`, and `CLAUDE_CODE_CHILD_SESSION` (PENF-02).
+  3. An `InstructionsLoaded` hook runs once for each instruction file at the start of a session and after a compaction, with its path and the reason (PHEV-03).
+  4. A `FileChanged` hook runs when a watched file changes, appears, or goes away, a hook can change the list, and a `ConfigChange` hook runs when one of Pi's settings files changes (PHEV-04, PHEV-05).
+  5. A `Setup` hook runs in the cases that the maintainer approved, with its trigger (PHEV-10).
+**Plans**: TBD
+
+#### Phase 11: Skill and Command Discovery
+
+**Goal**: The extension finds the skills, commands, agents, and hooks files that Claude Code finds in a plugin, and reads their run fields in every spelling.
+**Depends on**: Phase 5
+**Requirements**: PSKL-01, PSKL-06, PSKL-09, PHRN-05
+**Decision first**: PSKL-09, which amends D-RG8-04. Ask with it about the links and the dot-named files of PSKL-06 and PHRN-05, because they amend SK-5, CM-4, and D-14.
+**Trial first**: No.
+**Notes**: One link rule serves skills, commands, agents, and hooks files: the real target stays inside the plugin or its marketplace (NFR-10). The name of a skill at the plugin root depends on the name rule of Phase 5.
+**Success Criteria** (what must be TRUE):
+  1. `disable-model-invocation: yes` and `background: off` have the effect of `true` and `false`, frontmatter over 64 KB is refused, and a YAML alias in a run field does not change how the skill runs (PSKL-01).
+  2. A plugin whose only skill is a `SKILL.md` at its root installs that skill, and a command file with a dot name becomes a command (PSKL-06).
+  3. A linked skill, command, agent, or hooks file works when its target stays inside the plugin or its marketplace. A link that leaves them is refused, and the user learns why (PSKL-06, PHRN-05).
+  4. An item with `user-invocable: false` does not show in the `/` menu, and every other row stays, or PSKL-09 is closed with the maintainer's decision ID (PSKL-09).
+**Plans**: TBD
+
+#### Phase 12: Skill Text and Its Shell Commands
+
+**Goal**: The text that a skill or command puts in front of the model is the text that Claude Code gives, and a hook can stop each `!` command in it.
+**Depends on**: Phase 10, Phase 11
+**Requirements**: PHEV-07, PSKL-03, PSKL-04, PSKL-05, PSKL-08
+**Decision first**: Ask about two rows that lean in part on the `Skill` tool, which D-CPL-03 defers: the `!` lines of a skill that the model starts (BD-14), and the short note for a second start by the model (IN-08). The maintainer picks a route without the tool or defers the row. PSKL-04 also amends D-PG11-06.
+**Trial first**: No.
+**Notes**: `platform/prompt-shell.ts` runs each `!` command, so the hook and the output rules change one place. OH-36 says that Claude Code never applies `updatedInput` of `PreSkillShellCommand` and stops the command instead. Pin that before the plan, because PHEV-07 says "change or stop".
+**Success Criteria** (what must be TRUE):
+  1. A `PreSkillShellCommand` hook runs before each `!` command of a skill or command, knows who started it, and can stop it with a reason (PHEV-07).
+  2. A `!` command gives mixed output, a file and a preview for a long output, and no failure for a search with no match. One setting turns these commands off (PSKL-03).
+  3. `@folder` gives a listing, `@image` gives the image, and `@pdf` gives its text (PSKL-04).
+  4. `ultrathink` raises the effort for that run only, and its variable turns that off (PSKL-05).
+  5. One message starts several skills, a repeated start gives a short note, and started skills are back after a compaction (PSKL-08).
+**Plans**: TBD
+
+#### Phase 13: Model, Message, and Worktree Hooks
+
+**Goal**: The last hook events that Pi can carry run, and each event of this milestone also works in the hooks of a skill.
+**Depends on**: Phase 4, Phase 12
+**Requirements**: PHEV-06, PHEV-08, PHEV-11, PHEV-13
+**Decision first**: None.
+**Trial first**: PHEV-08 (does the hook hold up the text, and does the first text show before the change). The research also asks for a trial of the way back in PHEV-06 (does it change the saved default model, EV-34) and of the changed call in PHEV-11 (EV-29).
+**Notes**: `PreModelSwitch` runs after Pi changed the model and puts it back, so the new model is active while the hook runs. The ledger row names that limit. PHEV-13 closes here because this is the last phase that adds an event. Phase 15 uses the worktree event.
+**Success Criteria** (what must be TRUE):
+  1. When a `PreModelSwitch` hook refuses a switch, the session has its former model again, the saved default did not change, and the user reads the reason (PHEV-06).
+  2. A `MessageDisplay` hook gets the model's text as it arrives and changes what the user sees, not what the model later reads. If the trial fails, the ledger names the gap (PHEV-08).
+  3. A subagent call that asks for a worktree runs in the folder that a `WorktreeCreate` hook names, and a hook that fails stops the call (PHEV-11).
+  4. A skill whose frontmatter has a hook on any event that Phases 9, 10, 12, or 13 added runs that hook while the skill is active (PHEV-13).
+**Plans**: TBD
+
+#### Phase 14: Agent Fields and Context
+
+**Goal**: An installed agent runs with the limits, tools, memory, and context that its file gives it in Claude Code.
+**Depends on**: Phase 4
+**Requirements**: PAGT-01, PAGT-02, PAGT-03, PAGT-04, PAGT-05
+**Decision first**: Ask where the notes of `memory: local` live, because NFR-10 must name the folder (AF-21, D-RG15-02), and confirm that every agent loads the user's global context file, which makes each prompt longer (AR-03, PRD decision 22).
+**Trial first**: PAGT-01 and PAGT-03. Stop a real child at a turn limit, in the foreground and in the background, and read what pi-subagents reports. Then add notes to the prompt of a child.
+**Notes**: Our code already runs in both kinds of child, in `child-hooks.ts` and in the background load of `index.ts`. A compaction inside a child (AF-26) was not tried either.
+**Success Criteria** (what must be TRUE):
+  1. An agent with `maxTurns` stops at that number in the foreground and in the background, and a fork that reaches the limit is reported as partial (PAGT-01).
+  2. An agent and a fork see the user's global context file and a git status, and an agent with `omitClaudeMd`, `Explore`, and `Plan` see neither (PAGT-02).
+  3. An agent with `memory: local` reads in one run what it wrote in an earlier one, the notes are not in the repository, and a fork to a plugin agent sees the notes of that agent (PAGT-03).
+  4. An agent whose tool lists leave no tool starts with none, one whose tool names mean nothing is refused at its start while the plugin stays installed, and a denied MCP server is denied with no `tools` list (PAGT-04).
+  5. The remaining fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns (PAGT-05).
+**Plans**: TBD
+
+#### Phase 15: Agent Starts, Forks, and Worktrees
+
+**Goal**: The model and the user can start and name an agent as in Claude Code, and a skill's limits and a fork hold in every child.
+**Depends on**: Phase 13, Phase 14
+**Requirements**: PAGT-06, PAGT-08, PHRN-09, PSKL-02, PSKL-10
+**Decision first**: PAGT-08, which amends D-RG15-04 and needs a place for the worktree in NFR-10. Ask too about a fork that starts a fork (FK-13, D-RG6-06).
+**Trial first**: No. The research asks for a trial of three smaller routes: the MCP tools of a waiting fork under pi-mcp-adapter (FK-12), the end text of a background fork (FK-14), and the effort of a workflow child (SK-17).
+**Notes**: These rows change the call of the `subagent` tool, the fork launch, and the run limits. A `WorktreeCreate` hook of Phase 13 can name the worktree that PAGT-08 uses.
+**Success Criteria** (what must be TRUE):
+  1. The model names an installed agent without a search, the user starts one with `@agent-<plugin>:<name>`, a named agent gets a later message, and `Explore`, `Plan`, and `general-purpose` in a plugin's text reach an agent (PAGT-06).
+  2. An agent with `isolation: worktree` changes files in a worktree of its own and leaves the user's checkout as it was, or PAGT-08 is closed with the maintainer's decision ID (PAGT-08).
+  3. The `disallowed-tools` of a skill hold for the user's own MCP servers and in every child, also one in Pi's own process, and the skill's effort reaches a child whose agent sets none (PSKL-02, PHRN-09).
+  4. A fork waits when background tasks are off, offers the plugin's MCP tools, can start another fork, and ends with Claude Code's text (PSKL-10).
+**Plans**: TBD
+
+#### Phase 16: Output Styles and the Main Agent
+
+**Goal**: An output style or an agent of a plugin can shape the whole session, and the user stays in control of it.
+**Depends on**: Phase 5, Phase 14
+**Requirements**: PKND-01, PKND-02, PAGT-07, PSKL-07
+**Decision first**: Ask about the `agent` key of a plugin's `settings.json` (T-01), because it changes every session of the user and Claude Code marks it as deprecated, and about the name of the start option (AR-16).
+**Trial first**: No.
+**Notes**: The four requirements change the system prompt in `before_agent_start`, so they share one step that builds it. Themes stay declined (D-CPL-02).
+**Success Criteria** (what must be TRUE):
+  1. After an install, the user lists the output styles of a plugin, chooses one, sees which one is on, and turns it off. The style keeps or replaces the coding instructions as its field says (PKND-01).
+  2. A style that its plugin forces is on while the plugin is enabled, the install says so, and it ends when the plugin is disabled (PKND-02).
+  3. A session that starts as a plugin agent has that agent's instructions, model, and tool limits, and starts no agent type that the agent's `tools` leave out (PAGT-07).
+  4. The list of plugin skills that the model gets stays inside Claude Code's budget, no skill name is lost, and a setting of the user hides or shortens one skill (PSKL-07).
+**Plans**: TBD
+
+#### Phase 17: Plugin Sources
+
+**Goal**: A plugin with an `npm`, `archive`, or `command` source installs, and nothing of a foreign package runs or leaves its folder without the user's consent.
+**Depends on**: Phase 5
+**Requirements**: PSRK-01, PSRK-02, PSRK-03
+**Decision first**: D-CPL-04 accepted the three sources. The phase settles the exact commands, the headers, and the consent text against Claude Code, and records them in PROJECT.md before the plan.
+**Trial first**: No.
+**Notes**: The phase stands alone because it runs foreign code and unpacks foreign archives. The archive reader treats each entry as hostile: no absolute path, no `..`, no link that leaves the folder, and a limit on the size. Node has no zip reader, so the phase chooses between a package and code of our own. Phase 18 and Phase 21 use the reader, the download, and the header commands.
+**Success Criteria** (what must be TRUE):
+  1. A plugin with an `npm` source installs, updates, and uninstalls, and no install script of the package runs (PSRK-01).
+  2. A plugin with an `archive` source installs over HTTPS. A wrong checksum, or an entry that would leave the plugin's folder, refuses the install and leaves no file (PSRK-02).
+  3. For a `command` source the user reads the exact command, nothing runs before the user accepts it, and a changed command asks again (PSRK-03).
+  4. `list`, `search`, `info` without `--fetch`, `uninstall`, and a load still use no network for these plugins (NFR-5).
+**Plans**: TBD
+
+#### Phase 18: Marketplace Sources and Plugin Folders
+
+**Goal**: A marketplace can say where its catalog is and how to reach it, and a user can move, share, or try plugin folders as in Claude Code.
+**Depends on**: Phase 17
+**Requirements**: PSRK-04, PSRK-05
+**Decision first**: PSRK-05. A plugin folder for one session was once left out as against SC-1, another cache folder changes NFR-10, and a plugin from an address needs a network row (NFR-5). Ask too where a header with a secret is kept (S-16).
+**Trial first**: No.
+**Notes**: `CLAUDE_CODE_PLUGIN_DIR_WATCH` reloads a hooks module, and D-CPL-02 declines that kind (N-06).
+**Success Criteria** (what must be TRUE):
+  1. A marketplace installs with its catalog at another path, with only some folders checked out, with request headers, and from a catalog that stands in the config file. `import` brings each of these forms over (PSRK-04).
+  2. No output shows a request header that holds a secret (PSRK-04).
+  3. With the seed folder set, a plugin installs from it without the network, and with the cache folder set, plugins live there, or PSRK-05 has a decision ID for the variable (PSRK-05).
+  4. A plugin folder that the user names at the start works for that session and leaves no record, or PSRK-05 has a decision ID for the option (PSRK-05).
+**Plans**: TBD
+
+#### Phase 19: Plugin Options
+
+**Goal**: A user gives a plugin the values that it asks for, changes them later, and no secret shows up in a file that is shared.
+**Depends on**: Phase 3
+**Requirements**: POPT-01, POPT-02
+**Decision first**: POPT-02: where a secret is kept. Pi has no keychain call. Claude Code itself can fall back to a file with mode 0600.
+**Trial first**: No.
+**Notes**: Our config files can hold the values beside the declarations, so an update and a `reset` keep them. Dialogs exist in the terminal and in RPC mode only, so the other modes take values as arguments. Phase 21 uses the values for the options of a bundle, and Phase 23 for those of a channel.
+**Success Criteria** (what must be TRUE):
+  1. An install or an enable asks for each option that has no value, and with no dialog the user passes `--config KEY=VALUE` (POPT-01).
+  2. `configure <plugin>` changes a value, the plugin's components use it after `/reload`, and it is still there after an update (POPT-01).
+  3. A sensitive option is masked while the user types, no output shows it, and the shared config file does not hold it (POPT-02).
+  4. A dialog that the user cancels saves no value (POPT-01).
+**Plans**: TBD
+
+#### Phase 20: Plugin Commands
+
+**Goal**: A user who knows the `claude plugin` commands can use the same forms and flags here.
+**Depends on**: Phase 18, Phase 19
+**Requirements**: PCMD-01, PCMD-02, PCMD-03, PCMD-04, PCMD-05, PCMD-06
+**Decision first**: PCMD-04 (commands for plugin authors) and PCMD-05 (a change with no `/reload`, which amends NFR-2). Ask too whether a local count of skill starts for `stats` fits IL-4 (X-45).
+**Trial first**: No.
+**Notes**: `install --marketplace` takes every marketplace form of Phase 18, so it comes after that phase. `validate` reuses the rules of Phase 5. Check first whether `DISABLE_UPDATES` has an effect on plugins upstream (N-15).
+**Success Criteria** (what must be TRUE):
+  1. `install <plugin>` finds the plugin in the recorded catalogs and names the matches when there are several. One command installs from a marketplace address or a git address (PCMD-01).
+  2. Each command that has `--json` in Claude Code prints one JSON result here (PCMD-02).
+  3. `disable --all`, the enabled, disabled, and data-size views of `list`, and the `errors`, `manage`, and `stats` views work (PCMD-03).
+  4. A plugin author starts, checks, and tags a plugin, or PCMD-04 has a decision ID (PCMD-04).
+  5. After an install the new components work with no separate `/reload`, or PCMD-05 has a decision ID. The variables limit the wait and turn updates off (PCMD-05, PCMD-06).
+**Plans**: TBD
+
+#### Phase 21: MCP Servers
+
+**Goal**: Each server form that starts in Claude Code starts here, and its resources, limits, and permissions work as there.
+**Depends on**: Phase 17, Phase 19
+**Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06
+**Decision first**: PMCP-06. The permission fields amend ANAME-07, and the phase first finds out whether Claude Code obeys them for a plugin's server. Ask too about the network row for a bundle at an address (P-29, NFR-5).
+**Trial first**: No. The research did not run the relay for `ws` servers (P-04) or the way to keep a leading `~` (P-08), so try both early.
+**Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. The protocol event of pi-mcp-adapter serves the skills of a server, and Phase 23 uses the same client.
+**Success Criteria** (what must be TRUE):
+  1. A server with `headersHelper` connects under pi-mcp-adapter and under Pi's built-in MCP, and `docs/mcp-compatibility.md` names the difference (PMCP-01).
+  2. A plugin with a `ws` server, a command with a leading `~`, a bundle in the plugin or at an address, or a server that still names `oauth.xaa` installs, and its tools answer (PMCP-02).
+  3. A server that the user and a plugin both declare connects once (PMCP-03).
+  4. The user names a resource with `@<server>:<uri>` in a prompt, and the skills that a server offers are skills of the plugin (PMCP-04).
+  5. The MCP time limits and the environment rule hold, and the tool permission fields work or have a decision ID (PMCP-05, PMCP-06).
+**Plans**: TBD
+
+#### Phase 22: Workflows
+
+**Goal**: The user decides whether the model may start a plugin's workflow, and the agents of that workflow work under the plugin's hooks and with its skills.
+**Depends on**: Phase 9
+**Requirements**: PWFL-01, PWFL-02, PWFL-03, PWFL-04
+**Decision first**: PWFL-03, because today a script is installed byte for byte (WBRG-01), and a rename of `effort` changes the file. Ask too whether an approval dialog fits a Pi that has no permission system (W-44), and whether the extension may write the engine's own setting that loads us in a workflow's child (W-47, NFR-10).
+**Trial first**: No. The research did not try our extension inside a workflow's child (W-47, W-48), so the first plan does.
+**Notes**: The approval is a permission dialog, so the `PermissionRequest` and `Notification` hooks of Phase 9 apply to it. A workflow that the user starts by a typed command gets no dialog, and that is a Pi gap (W-45).
+**Success Criteria** (what must be TRUE):
+  1. When the model starts a workflow of a plugin, the user is asked, and a refusal stops it. One variable turns workflows off (PWFL-01).
+  2. A plugin's `PreToolUse` hook blocks a call of a workflow's agent, and that agent can use the plugin's skills (PWFL-02). The model names the installed workflows when the user asks (PWFL-04).
+  3. The install names each option of a script that the engine ignores, and a script with a dot name installs (PWFL-03).
+  4. The `effort` of a script's agent takes effect, or it has a decision ID (PWFL-03).
+**Plans**: TBD
+
+#### Phase 23: Monitors and Channels
+
+**Goal**: A plugin can feed the session from outside, and nothing from outside starts a turn unless the user allowed it.
+**Depends on**: Phase 19, Phase 21
+**Requirements**: PKND-03, PKND-04
+**Decision first**: Ask how the user turns a channel on, with a start option, a saved setting, or both (C-09). D-CPL-02 already says that a channel is off until then.
+**Trial first**: No. The research read the protocol event of pi-mcp-adapter and did not run it (C-07), so the first plan of channels tries it.
+**Notes**: A monitor is a process that runs as long as the session, so its end on `/reload`, disable, uninstall, and session end belongs to the first plan. The text of a channel comes from a remote sender, so the threat model covers it. Claude Code starts no monitor in print mode.
+**Success Criteria** (what must be TRUE):
+  1. A plugin's monitor starts with the session, or at the first run of the skill that it names, and each line of its output reaches the model (PKND-03).
+  2. When the session ends, or the plugin is disabled or uninstalled, no monitor process is left (PKND-03).
+  3. A message on a channel that the user did not turn on starts no turn. After the user turned it on, the same message does (PKND-04).
+  4. Under Pi's built-in MCP the user reads that the channel does not work, and the ledger names the Pi gap (PKND-04).
+**Plans**: TBD
+
+#### Phase 24: Close
+
+**Goal**: The ledger is the one place that states what the extension does, every row has a closing state, and the next parity milestone starts from it.
+**Depends on**: Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15, Phase 16, Phase 17, Phase 18, Phase 19, Phase 20, Phase 21, Phase 22, Phase 23
+**Requirements**: PLDG-05, PLDG-07, PLDG-08
+**Decision first**: Ask about each limit that can be closed and that no phase closed: close it now or give it a row of its own.
+**Trial first**: No.
+**Notes**: The research marks 76 rows as shipped with a limit. The ledger owns the state, and a page owns the explanation (ARCHITECTURE.md section 1). The audit form of the gate refuses `open` rows even while REQUIREMENTS.md still exists. Run the release check once more, because Claude Code releases during the milestone.
+**Success Criteria** (what must be TRUE):
+  1. A user finds the state of a capability on the ledger's pages, and the pages under `docs/` link to it and do not mark it a second time by hand (PLDG-05).
+  2. Each shipped row with a limit says whether the limit can be closed, and each limit that can be closed is closed or has a row of its own (PLDG-07).
+  3. The audit form of the gate finds no open row: each one is shipped, declined or deferred by the maintainer, or a named gap.
+  4. `AGENTS.md` says that a parity milestone is audited against the ledger, and the milestone skill and the compatibility research skill use it (PLDG-08).
+**Plans**: TBD
 
 <details>
 <summary>✅ foreground-child-hooks — Foreground Child Hooks — COMPLETED 2026-12-25</summary>
@@ -178,6 +710,35 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 </details>
 
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+| --- | --- | --- | --- |
+| 1. The Ledger and Its Gate | 0/TBD | Not started | - |
+| 2. Every Row and the Corrected Documents | 0/TBD | Not started | - |
+| 3. Release Check | 0/TBD | Not started | - |
+| 4. Current Models | 0/TBD | Not started | - |
+| 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |
+| 6. Hook Matching and Sources | 0/TBD | Not started | - |
+| 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |
+| 8. Hook Input and Session Output | 0/TBD | Not started | - |
+| 9. Stop, Batch, and Permission Hooks | 0/TBD | Not started | - |
+| 10. Shell Environment and Watch Hooks | 0/TBD | Not started | - |
+| 11. Skill and Command Discovery | 0/TBD | Not started | - |
+| 12. Skill Text and Its Shell Commands | 0/TBD | Not started | - |
+| 13. Model, Message, and Worktree Hooks | 0/TBD | Not started | - |
+| 14. Agent Fields and Context | 0/TBD | Not started | - |
+| 15. Agent Starts, Forks, and Worktrees | 0/TBD | Not started | - |
+| 16. Output Styles and the Main Agent | 0/TBD | Not started | - |
+| 17. Plugin Sources | 0/TBD | Not started | - |
+| 18. Marketplace Sources and Plugin Folders | 0/TBD | Not started | - |
+| 19. Plugin Options | 0/TBD | Not started | - |
+| 20. Plugin Commands | 0/TBD | Not started | - |
+| 21. MCP Servers | 0/TBD | Not started | - |
+| 22. Workflows | 0/TBD | Not started | - |
+| 23. Monitors and Channels | 0/TBD | Not started | - |
+| 24. Close | 0/TBD | Not started | - |
+
 ## Carried Forward
 
 - foreground-child-hooks: BACKLOG FGCHILDHOOK-01 (narrowed to plugin MCP tools), FGCHILDLIMIT-01, FGCHILDCOPY-01, FGCHILDRETRY-01, and FGCHILDCOST-01 in [BACKLOG.md](BACKLOG.md); threat T-01-06 and the other tech-debt items in [the archived audit](milestones/foreground-child-hooks-MILESTONE-AUDIT.md); the maintainer's review of D-FCH-01 to D-FCH-05 and of the agent change at a workflow launch (D-RG4-02)
@@ -193,7 +754,7 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 - component-features: upstream fixes wait on the user's review on forks `acolomba/pi` (`fix/input-transform-expand-opt-out`) and `acolomba/pi-subagents` (`fix/mcp-direct-tools-adapter-7`); MCPBG-01, PIEXPAND-01, WFLOCAL-01 and MCPCANARY-01 stay in [BACKLOG.md](BACKLOG.md); D-CF7-05 awaits a live probe of Claude Code.
 - `DEPADV-01` and `WOUT-01` remain in [BACKLOG.md](BACKLOG.md): Pi's shrinkwrap pins a nested `brace-expansion@5.0.9`, and workflow output is unobserved.
 - Closed under D-BG-1001 (behavioral-gaps Phase 10, pending user review, P10-DC-01): the json-output `09/` D-03 choice. The LLM tools return `isError: true`, never throw; Pi 1.5.0 delivers a returned `isError` to the model as a failed tool result.
-- `DBLEMIT-01`, `PSRC-01`, `USRCFG-01`, `MIGR-01`, and `NAMEFOLD-01` stay in [BACKLOG.md](BACKLOG.md), out of this milestone's scope.
+- `PSRC-01` and `USRCFG-01` in [BACKLOG.md](BACKLOG.md) are now in the scope of parity-ledger (Phases 17 and 19). `DBLEMIT-01` and `MIGR-01` are closed there, and `NAMEFOLD-01` stays out of scope.
 - `HOSTED-DNS-01` remains accepted under D-PL5-31 until a hostname-resolution policy is designed and implemented.
 
 Earlier carried items remain in [the archived roadmap](milestones/v1.20-ROADMAP.md), and their current dispositions are tracked in [WINDOWS.md](WINDOWS.md).
