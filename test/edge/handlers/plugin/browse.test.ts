@@ -817,6 +817,22 @@ const inspect: SubcommandHandler = (args, ctx, run) => {
   return Promise.resolve(undefined);
 };
 
+/** Answers Info of each plugin of the marketplace, and notes the plugin in `events`. */
+function inspectAny(events: string[] = []): SubcommandHandler {
+  return (args, ctx, run) => {
+    const name = args.slice(0, args.indexOf("@"));
+    events.push("read " + name);
+    notify(ctx, run, {
+      kind: "plugin-info",
+      marketplaceName: "official",
+      marketplaceScope: args.endsWith("user") ? "user" : "project",
+      marketplaceDetails: { autoupdate: false },
+      plugin: { name, status: "available", componentsResolved: true, components: {} },
+    });
+    return Promise.resolve();
+  };
+}
+
 test("rechecks state generation before invoking the Info handler", async (t) => {
   // arrange
   const cwd = await seedOffer(t);
@@ -3018,6 +3034,7 @@ for (const { title, keys = [], source, layer = {}, message } of [
     await mergeMarketplaceIntoState(user.extensionRoot, "official", { ...record, scope: "user" });
     await rm(path.join(project.extensionRoot, "state.json"));
     const browser = await mount(cwd, {
+      pluginInfo: inspectAny(),
       async install(args, ctx, run) {
         await mergeMarketplaceIntoState(project.extensionRoot, "official", {
           ...record,
@@ -3059,61 +3076,56 @@ for (const [fault, commands, message] of [
   ["changed", 0, "⊘ Nothing installed. Failed: alpha, beta."],
 ] as const) {
   const title = fault === undefined ? "" : " when the target scope is " + fault;
-  test(
-    "PBL-05: installs each checked plugin without a new read of its offer" + title,
-    async (t) => {
-      // arrange
-      const cwd = await seedOffer(t);
-      await mkdir(path.join(cwd, "marketplaces", "official", "plugins", "beta"));
+  test("PBL-05: reads each checked plugin once, before the first install" + title, async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    await mkdir(path.join(cwd, "marketplaces", "official", "plugins", "beta"));
+    await writeCatalog(cwd, twoEntryCatalog("official"));
+    const events: string[] = [];
+    const browser = await mount(cwd, {
+      pluginInfo: inspectAny(events),
+      install(args, ctx, run) {
+        events.push(args);
+        const name = args.slice(0, args.indexOf("@"));
+        notify(ctx, run, {
+          marketplaces: [
+            {
+              name: "official",
+              scope: "project",
+              plugins: [
+                {
+                  name,
+                  status: "installed",
+                  version: "1.0.0",
+                  dependencies: [],
+                  severity: "info",
+                  needsReload: true,
+                },
+              ],
+            },
+          ],
+        });
+        return Promise.resolve();
+      },
+    });
+    browser.press(" ", down, " ", "i");
+    const config = locationsFor("project", cwd).localConfigJsonPath;
+    if (fault === "unreadable") {
+      await writeFile(config, "{");
+    } else if (fault === "changed") {
+      await writeFile(config, JSON.stringify({ marketplaces: { official: { source: cwd } } }));
+    } else if (fault === "installed") {
+      await seedMarketplace(cwd, "official", oneInstalledPlugin());
       await writeCatalog(cwd, twoEntryCatalog("official"));
-      const installs: string[] = [];
-      // The mock of the Info handler refuses every call.
-      const browser = await mount(cwd, {
-        install(args, ctx, run) {
-          installs.push(args);
-          const name = args.slice(0, args.indexOf("@"));
-          notify(ctx, run, {
-            marketplaces: [
-              {
-                name: "official",
-                scope: "project",
-                plugins: [
-                  {
-                    name,
-                    status: "installed",
-                    version: "1.0.0",
-                    dependencies: [],
-                    severity: "info",
-                    needsReload: true,
-                  },
-                ],
-              },
-            ],
-          });
-          return Promise.resolve();
-        },
-      });
-      browser.press(" ", down, " ", "i");
-      const config = locationsFor("project", cwd).localConfigJsonPath;
-      if (fault === "unreadable") {
-        await writeFile(config, "{");
-      } else if (fault === "changed") {
-        await writeFile(config, JSON.stringify({ marketplaces: { official: { source: cwd } } }));
-      } else if (fault === "installed") {
-        await seedMarketplace(cwd, "official", oneInstalledPlugin());
-        await writeCatalog(cwd, twoEntryCatalog("official"));
-      }
+    }
 
-      // act
-      const screen = await browser.choose();
+    // act
+    const screen = await browser.choose();
 
-      // assert
-      assert.ok(screen.includes(message), screen.join("\n"));
-      assert.deepStrictEqual(
-        installs,
-        ["alpha@official --scope project", "beta@official --scope project"].slice(2 - commands),
-      );
-      await browser.close();
-    },
-  );
+    // assert
+    assert.ok(screen.includes(message), screen.join("\n"));
+    const installs = ["alpha@official --scope project", "beta@official --scope project"];
+    assert.deepStrictEqual(events, ["read alpha", "read beta", ...installs.slice(2 - commands)]);
+    await browser.close();
+  });
 }
