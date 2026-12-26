@@ -1339,6 +1339,16 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
     block: { reason: "refused", keys: ["count"] },
   },
   {
+    title:
+      "D-PO1-05: an option whose text is too long for a variable blocks the server that names it",
+    server: { command: "${user_config.token}", args: ["${user_config.mode}"] },
+    options: resolveOptions(REFUSABLE_SCHEMA, {
+      kind: "values",
+      values: new Map([["mode", "漢".repeat(50_000)]]),
+    }),
+    block: { reason: "too-long", keys: ["mode"] },
+  },
+  {
     title: "D-PO1-05: a server that names only a usable option runs beside a refused one",
     server: { command: "node", args: ["${user_config.mode}"] },
     options: PARTLY_REFUSED,

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  fitsEnvironment,
+  longTextRefusal,
   savedOptionText,
   typedOptionValue,
   type OptionRule,
@@ -10,6 +12,7 @@ import {
   type SavedPluginOptions,
 } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 
+void ({ cause: "length", reason: "mode is too long." } satisfies RefusedOption);
 void ({
   kind: "unreadable",
   reason: "claude-plugins.json cannot be read",
@@ -595,3 +598,29 @@ for (const { label, option, text } of [
     assert.strictEqual(typed.reason.includes(MARKED), false);
   });
 }
+
+for (const { label, nameLength, text, fits } of [
+  { label: "a text that fills the variable", nameLength: 4, text: "x".repeat(131_066), fits: true },
+  { label: "one byte more", nameLength: 4, text: "x".repeat(131_067), fits: false },
+  { label: "one byte more in the name", nameLength: 5, text: "x".repeat(131_066), fits: false },
+  { label: "few characters of many bytes", nameLength: 4, text: "漢".repeat(43_689), fits: false },
+]) {
+  test(`${fits ? "fits" : "does not fit"} ${label} into the environment, counted in bytes with the name, = and the null byte (D-PO1-05)`, () => {
+    // act
+    const fitted = fitsEnvironment(nameLength, text);
+
+    // assert
+    assert.strictEqual(fitted, fits);
+  });
+}
+
+test("refuses a text that is too long for a variable with a reason that names the key (D-PO1-05)", () => {
+  // act
+  const refusal = longTextRefusal("note");
+
+  // assert
+  assert.deepStrictEqual(refusal, {
+    cause: "length",
+    reason: "note is too long for an environment variable (over 128 KB).",
+  });
+});

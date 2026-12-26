@@ -258,6 +258,10 @@ describe("composeMcpConfigNoticesText", () => {
       reason: "refused",
       line: "because the saved values of these plugin options do not fit: count, mode. Set the options with /claude:plugin configure, and then run /reload.",
     },
+    {
+      reason: "too-long",
+      line: "because the values of these plugin options are too long for an environment variable (over 128 KB): count, mode. Set the options with /claude:plugin configure, and then run /reload.",
+    },
   ] as const) {
     test(`D-PO1-05: an option-blocked line with the reason ${reason} says what to correct`, () => {
       // act

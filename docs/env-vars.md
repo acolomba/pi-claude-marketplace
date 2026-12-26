@@ -363,11 +363,12 @@ A plugin that declares no `userConfig` keeps every `${user_config.KEY}` in conte
 
 #### When a value cannot be used
 
-The extension refuses an option in three cases (D-PO1-02, D-PO1-03):
+The extension refuses an option in four cases (D-PO1-02, D-PO1-03, D-PO1-05):
 
 - The saved value does not fit the option, for example `"many"` for a number.
 - The saved values cannot be read, for example because the user's `claude-plugins.json` is not valid JSON or `pluginConfigs` is not an object. This refuses every option of the plugin, also one that has only a default.
 - The option is sensitive and has a saved value in the file.
+- The saved value or the default is too long for an environment variable. The limit is 131,072 bytes for the name, the `=`, the value, and the null byte at the end. This is the limit of Linux, and the extension uses it on every platform. A longer variable in Pi's environment stops every program that Pi starts.
 
 The default never takes the place of a refused value. A hook that names the option does not start, and an MCP server that names it is held back. The other parts of the plugin work (`features/hook/options.feature`, `features/mcp-server/saved-options.feature`).
 
@@ -377,7 +378,9 @@ You can see the reason in three places (D-PO1-08, `features/plugin/options.featu
 - `list` shows `{invalid options}` or `{unreadable}` on the plugin's row, also when the plugin is disabled.
 - `info` shows the same reason and names each refused option.
 
-`{invalid options}` means that a saved value does not fit. Save another one with `configure`, and then run `/reload`. For a sensitive option, delete its key from the file. `{unreadable}` means that the file, or the plugin's entry in it, cannot be read. Correct the file by hand, because `configure` refuses such a file and leaves it as it is. A damaged install record shows `{unreadable}` too, with its own cause and remedy. See [Options the install record cannot read](mcp-compatibility.md#options-the-install-record-cannot-read).
+The limit of 65,536 characters in `configure` does not replace the last case. A character can take up to three bytes there, and a value can grow when the variable names in it are filled for MCP servers. `configure` then saves the value, and the parts that name the option do not start (`features/hook/options.feature`, `features/mcp-server/saved-options.feature`). A value that is too long only after the fill holds back the MCP servers alone, so only the message about the server says it. The extension does not limit the size of all variables together.
+
+`{invalid options}` means that a saved value does not fit or is too long. Save another one with `configure`, and then run `/reload`. For a sensitive option, delete its key from the file. `{unreadable}` means that the file, or the plugin's entry in it, cannot be read. Correct the file by hand, because `configure` refuses such a file and leaves it as it is. A damaged install record shows `{unreadable}` too, with its own cause and remedy. See [Options the install record cannot read](mcp-compatibility.md#options-the-install-record-cannot-read).
 
 No message of this extension repeats a value that you typed or saved (D-PO1-09). The messages name the option and its rule.
 

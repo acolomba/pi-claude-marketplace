@@ -1007,6 +1007,21 @@ for (const { title, notices, expectedValid } of [
     expectedValid: true,
   },
   {
+    title: "accepts an option-blocked notice with the too-long reason (D-PO1-05)",
+    notices: [
+      {
+        kind: "option-blocked",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "p",
+        server: "s",
+        names: ["note"],
+        reason: "too-long",
+      },
+    ],
+    expectedValid: true,
+  },
+  {
     title: "accepts an option-blocked notice with the home-path reason (D-PG10-11)",
     notices: [
       {

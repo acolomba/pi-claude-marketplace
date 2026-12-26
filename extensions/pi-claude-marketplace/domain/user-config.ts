@@ -12,7 +12,8 @@
 // D-PO1-03: the resolver is the one place that turns the declared options and
 // the saved values into what a component reads. A saved value that fits wins
 // over the default, and one that does not fit leaves the option with a reason
-// and no value.
+// and no value. So does a text that no process variable can hold, because a
+// hook gets its options as variables.
 //
 // D-PG10-19: the resolver keeps the values that hooks and content read apart
 // from the values that MCP fields read, because Claude Code applies a
@@ -28,6 +29,8 @@ import Type from "typebox";
 import { Compile } from "typebox/compile";
 
 import {
+  fitsEnvironment,
+  longTextRefusal,
   savedOptionText,
   type OptionRule,
   type RefusedOption,
@@ -307,11 +310,25 @@ interface OptionDraft {
   readonly refused: Map<string, RefusedOption>;
 }
 
+/** Whether the variable that gives a hook the option `key` can hold `text`. */
+function fitsHookVariable(key: string, text: string): boolean {
+  return fitsEnvironment(hookOptionVariableName(key).length, text);
+}
+
+/** Gives a declared option its text, or refuses a text that is too long for a variable. */
+function takeText(draft: OptionDraft, key: string, text: string): void {
+  if (fitsHookVariable(key, text)) {
+    draft.values.set(key, text);
+    draft.mcpValues.set(key, text);
+  } else {
+    draft.refused.set(key, longTextRefusal(key));
+  }
+}
+
 /** Gives an option with no saved value its default (D-PG10-06, D-PG10-07). */
 function takeDefault(draft: OptionDraft, key: string, option: UserConfigOption): void {
   if (option.default !== undefined) {
-    draft.values.set(key, String(option.default));
-    draft.mcpValues.set(key, String(option.default));
+    takeText(draft, key, String(option.default));
   } else if (option.required === true) {
     draft.unsetRequired.push(key);
   } else {
@@ -328,8 +345,7 @@ function takeSaved(
 ): void {
   const saved = savedOptionText(key, option, value);
   if (saved.ok) {
-    draft.values.set(key, saved.text);
-    draft.mcpValues.set(key, saved.text);
+    takeText(draft, key, saved.text);
   } else {
     draft.refused.set(key, { cause: "value", reason: saved.reason });
   }
@@ -343,7 +359,7 @@ function takeSaved(
  */
 function takeUndeclared(draft: OptionDraft, key: string, value: unknown): void {
   const saved = savedOptionText(key, UNDECLARED_OPTION, value);
-  if (!OPTION_KEY.test(key) || !saved.ok) {
+  if (!OPTION_KEY.test(key) || !saved.ok || !fitsHookVariable(key, saved.text)) {
     return;
   }
 
@@ -410,6 +426,33 @@ export function resolveOptions(
     ...resolved,
     sensitive,
     ...(refused.size === 0 ? {} : { refused }),
+  };
+}
+
+/**
+ * D-PO1-05: `options` without each MCP value that is too long for the process
+ * variable of its option. Such an option is refused with a reason, so
+ * `mcpOptionBlock` stops the servers that name it. `written` gives the text
+ * that goes into the environment for a value.
+ */
+export function withoutLongMcpValues(
+  options: ResolvedOptions,
+  written: (value: string) => string,
+): ResolvedOptions {
+  const long = [...options.mcpValues].flatMap(([key, value]) =>
+    fitsEnvironment(OWNED_VARIABLE_PREFIX.length + OWNED_HASH_LENGTH, written(value)) ? [] : [key],
+  );
+  if (long.length === 0) {
+    return options;
+  }
+
+  return {
+    ...options,
+    mcpValues: new Map([...options.mcpValues].filter(([key]) => !long.includes(key))),
+    refused: new Map([
+      ...(options.refused ?? []),
+      ...long.map((key) => [key, longTextRefusal(key)] as const),
+    ]),
   };
 }
 

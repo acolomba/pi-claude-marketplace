@@ -638,6 +638,7 @@ This extension holds a server back when it names an option without a usable valu
 
 - The server names an option with no value. This is a `required` option with no default and no saved value, which only a `--partial` install reaches, or a key that the plugin does not declare and that you did not save. Claude Code also does not run such a server, and it runs the other servers of the plugin (D-PG10-21).
 - The saved value does not fit the option, or the option is sensitive and has a saved value.
+- The value of the option is too long for an environment variable. See [When a value cannot be used](env-vars.md#when-a-value-cannot-be-used).
 - The saved values cannot be read. This holds back every server that names an option.
 - The `command` of a stdio server, or an element of its `args`, starts with an option whose value is `~` or starts with `~/`. An option with no text before it does not change this. pi-mcp-adapter would turn that value into a path in your home directory, and Claude Code keeps the `~` (D-PG10-11). See [Syntax that only pi-mcp-adapter knows](#syntax-that-only-pi-mcp-adapter-knows).
 - The options in the install record do not parse. See [Options the install record cannot read](#options-the-install-record-cannot-read).

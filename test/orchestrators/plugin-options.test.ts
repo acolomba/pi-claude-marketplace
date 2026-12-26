@@ -741,3 +741,29 @@ test("D-PG10-11: the apply after a command sets the new value of an option that 
   // assert
   assert.strictEqual(scope.env[ownedName("user", "catalog", "alpha", "team")], "/opt/~/tool");
 });
+
+test("D-PO1-05 / D-PO1-06: a value that is too long after its variable names are filled never enters the environment, and a command leaves the old one", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "too-long");
+  await seedPathServer(scope);
+  await seedSavedOptions(scope, { "alpha@catalog": { note: "old", team: "blue" } });
+  const optionVariables = createPluginOptionVariables(scope.deps);
+  await optionVariables.applyUserScope();
+  scope.env.PI_CM_WORD = "a word of thirty characters ok";
+  await seedSavedOptions(scope, {
+    "alpha@catalog": { note: "漢".repeat(50_000), team: "${PI_CM_WORD}".repeat(5000) },
+  });
+  const names = ["note", "team"].map((key) => ownedName("user", "catalog", "alpha", key));
+
+  // act
+  await optionVariables.applyAgain();
+  const afterCommand = names.map((name) => scope.env[name]);
+  await optionVariables.applyUserScope();
+
+  // assert
+  assert.deepStrictEqual(afterCommand, ["old", "blue"]);
+  assert.deepStrictEqual(
+    names.map((name) => scope.env[name]),
+    [undefined, undefined],
+  );
+});

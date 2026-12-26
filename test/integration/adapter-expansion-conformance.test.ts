@@ -29,10 +29,10 @@ import path from "node:path";
 import { test } from "node:test";
 
 import {
-  adapterOptionValues,
   ownedOptionVariables,
   serializeLiteral,
   serializeSegments,
+  withAdapterOptionValues,
 } from "../../extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts";
 import {
   adapterFieldEncoder,
@@ -1008,7 +1008,7 @@ function optionFieldRun(
   });
   const variables = ownedOptionVariables(
     { scope: "user", marketplace: "mp", plugin: "plug" },
-    adapterOptionValues(options.mcpValues, OPTION_ENVIRONMENT),
+    withAdapterOptionValues(options, OPTION_ENVIRONMENT).mcpValues,
   );
   const names = new Map([...variables].map(([key, { name }]) => [key, name]));
   const context: McpSubstitutionContext = {
@@ -1076,7 +1076,7 @@ function joinedOutput(
   );
   const variables = ownedOptionVariables(
     { scope: "user", marketplace: "mp", plugin: "plug" },
-    adapterOptionValues(options.mcpValues, environment),
+    withAdapterOptionValues(options, environment).mcpValues,
   );
   const { entry } = substituteAndInject(
     optionEntry(field, raw),

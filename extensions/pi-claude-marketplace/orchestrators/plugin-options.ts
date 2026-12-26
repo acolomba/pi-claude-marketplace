@@ -18,9 +18,11 @@
  * a removed variable would turn a reference into the empty string.
  *
  * D-PO1-05: a variable holds the value that the user saved, else the option's
- * default, with each `${NAME}` inside it filled from Pi's environment once. The
- * saved values come from the user scope's file for both scopes
- * (D-PO1-01), are read once per apply, and are kept nowhere (D-PO1-03).
+ * default, with each `${NAME}` inside it filled from Pi's environment once. A
+ * text that is too long for one variable is refused, because with it in Pi's
+ * environment no child process of Pi starts. The saved values come from the user
+ * scope's file for both scopes (D-PO1-01), are read once per apply, and are kept
+ * nowhere (D-PO1-03).
  *
  * D-PO1-06: the apply after a command leaves the variable of an option that
  * has no usable value now, or whose new value pi-mcp-adapter would expand to a
@@ -36,7 +38,7 @@
  */
 import { homedir } from "node:os";
 
-import { adapterOptionValues, ownedOptionVariables } from "../bridges/mcp/adapter-escape.ts";
+import { ownedOptionVariables, withAdapterOptionValues } from "../bridges/mcp/adapter-escape.ts";
 import { mcpOptionBlock, serverOptionKeys } from "../domain/claude-mcp-variables.ts";
 import { OWNED_VARIABLE_PREFIX, ownedOptionVariableName } from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
@@ -137,8 +139,11 @@ async function stateVariables(
   const found = await Promise.all(
     enabled.map(async ({ marketplace, mp, plugin, record }): Promise<StateVariables> => {
       const address = { scope: locations.scope, marketplace, plugin };
-      const options = recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`));
-      const values = adapterOptionValues(options.mcpValues, env);
+      const options = withAdapterOptionValues(
+        recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`)),
+        env,
+      );
+      const values = options.mcpValues;
       const left =
         entries === "in use"
           ? await homePathKeys(recordedServersSourceFor(locations, mp, plugin), values)

@@ -11,6 +11,7 @@ import {
   parseUserConfig,
   replaceUserConfigReferences,
   resolveOptions,
+  withoutLongMcpValues,
   type OwnedOptionAddress,
   type ResolvedOptions,
   type UserConfigOption,
@@ -632,6 +633,51 @@ describe("resolveOptions", () => {
     );
   });
 
+  test("refuses a saved value and a default that are too long for the hook variable, and leaves out such an undeclared key (D-PO1-05)", () => {
+    // arrange
+    const tooLong = "x".repeat(131_072);
+    const manyBytes = "漢".repeat(50_000);
+    const schema = {
+      note: { type: "string", title: "Note", description: "The note.", default: "short" },
+      page: { type: "string", title: "Page", description: "The page.", default: tooLong },
+      mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+    } satisfies UserConfigSchema;
+
+    // act
+    const options = resolveOptions(
+      schema,
+      savedValues([
+        ["note", manyBytes],
+        ["extra", manyBytes],
+      ]),
+    );
+
+    // assert
+    assert.deepStrictEqual(options, {
+      declared: true,
+      values: new Map([["mode", "fast"]]),
+      mcpValues: new Map([["mode", "fast"]]),
+      unsetRequired: [],
+      sensitive: new Set(),
+      refused: new Map([
+        [
+          "page",
+          {
+            cause: "length",
+            reason: "page is too long for an environment variable (over 128 KB).",
+          },
+        ],
+        [
+          "note",
+          {
+            cause: "length",
+            reason: "note is too long for an environment variable (over 128 KB).",
+          },
+        ],
+      ]),
+    });
+  });
+
   test("gives equal results for the same schema and saved values (D-PO1-03)", () => {
     // arrange
     const schema = {
@@ -650,6 +696,75 @@ describe("resolveOptions", () => {
     // assert
     assert.deepStrictEqual(second, first);
     assert.deepStrictEqual(second.values, new Map([["mode", "slow"]]));
+  });
+});
+
+describe("withoutLongMcpValues", () => {
+  test("gives back the options when every written value fits its process variable (D-PO1-05)", () => {
+    // arrange
+    const options = resolveOptions(undefined);
+
+    // act
+    const kept = withoutLongMcpValues(options, () => "x".repeat(200_000));
+
+    // assert
+    assert.strictEqual(kept, options);
+  });
+
+  test("refuses an MCP value whose written text is too long when no option was refused before (D-PO1-05)", () => {
+    // arrange
+    const options = resolveOptions({ mode: modeOption() });
+
+    // act
+    const kept = withoutLongMcpValues(options, () => "x".repeat(200_000));
+
+    // assert
+    assert.deepStrictEqual(kept, {
+      ...options,
+      mcpValues: new Map(),
+      refused: new Map([
+        [
+          "mode",
+          {
+            cause: "length",
+            reason: "mode is too long for an environment variable (over 128 KB).",
+          },
+        ],
+      ]),
+    });
+  });
+
+  test("refuses each MCP value whose written text is too long, beside the options refused before (D-PO1-05)", () => {
+    // arrange
+    const options = resolveOptions(
+      {
+        count: { type: "number", title: "Count", description: "The count." },
+        note: { type: "string", title: "Note", description: "The note.", default: "long" },
+        mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+      },
+      savedValues([["count", "many"]]),
+    );
+
+    // act
+    const kept = withoutLongMcpValues(options, (value) =>
+      value === "long" ? "x".repeat(131_026) : "x".repeat(131_025),
+    );
+
+    // assert
+    assert.deepStrictEqual(kept, {
+      ...options,
+      mcpValues: new Map([["mode", "fast"]]),
+      refused: new Map([
+        ["count", { cause: "value", reason: "count: It takes a number." }],
+        [
+          "note",
+          {
+            cause: "length",
+            reason: "note is too long for an environment variable (over 128 KB).",
+          },
+        ],
+      ]),
+    });
   });
 });
 

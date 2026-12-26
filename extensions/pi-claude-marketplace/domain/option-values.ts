@@ -31,10 +31,11 @@ export type SavedPluginOptions =
 /**
  * Why an option has no value although it may have a default (D-PO1-03):
  * `store` when the saved values cannot be read, `value` when the saved value
- * does not fit the option.
+ * does not fit the option, and `length` when the saved value or the default is
+ * too long for the process variable that carries it.
  */
 export interface RefusedOption {
-  readonly cause: "store" | "value";
+  readonly cause: "store" | "value" | "length";
   readonly reason: string;
 }
 
@@ -53,6 +54,14 @@ export type TypedOptionValue =
 /** The longest text of a value, in UTF-16 code units, as in Claude Code. */
 const TEXT_LIMIT = 65_536;
 
+/**
+ * The longest string that Linux takes in the environment of a new process, in
+ * bytes: the name, `=`, the value, and the null byte at the end. With a longer
+ * one in Pi's environment, no child process of Pi starts. It holds on every
+ * platform, so that a value works on all of them.
+ */
+const ENVIRONMENT_STRING_LIMIT = 131_072;
+
 /** The words of a boolean value, compared in lower case, as in Claude Code. */
 const BOOLEAN_WORDS: ReadonlyMap<string, boolean> = new Map([
   ["true", true],
@@ -64,6 +73,19 @@ const BOOLEAN_WORDS: ReadonlyMap<string, boolean> = new Map([
   ["no", false],
   ["off", false],
 ]);
+
+/** Whether a process variable whose name has `nameLength` ASCII characters can hold `text`. */
+export function fitsEnvironment(nameLength: number, text: string): boolean {
+  return nameLength + "=".length + Buffer.byteLength(text) + 1 <= ENVIRONMENT_STRING_LIMIT;
+}
+
+/** The refusal of an option whose text no process variable can hold. */
+export function longTextRefusal(key: string): RefusedOption {
+  return {
+    cause: "length",
+    reason: `${key} is too long for an environment variable (over 128 KB).`,
+  };
+}
 
 /** Says why a sensitive option takes no value, or nothing for another option. */
 function sensitiveRefusal(key: string, option: OptionRule): string | undefined {

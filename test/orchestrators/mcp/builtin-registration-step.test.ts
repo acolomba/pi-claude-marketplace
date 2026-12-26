@@ -1177,6 +1177,28 @@ describe("builtinRegistrationStep", () => {
     verify(ctx);
   });
 
+  test("D-PO1-05: a server whose option text is too long for its environment is not registered", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    process.env.PI_CM_STEP_TOKEN = "a word of thirty-three characters";
+    const logged = captureDebugLog(t);
+    await writeState(fixture, "user", {
+      demo: optionRecord(fixture, "${PI_CM_STEP_TOKEN}".repeat(4000)),
+    });
+    const ctx = sessionContext(fixture, false);
+    const pi = emptyRegistry();
+
+    // act
+    await builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") });
+
+    // assert
+    assert.deepStrictEqual(logged, [
+      "[mcp] MCP server plugin_demo_keyed not registered: it names plugin options (too-long): tool",
+    ]);
+    verify(pi);
+    verify(ctx);
+  });
+
   test("D-PO1-05: a server whose saved option value does not fit is not registered, although the option has a default", async (t) => {
     // arrange
     const fixture = await session(t);

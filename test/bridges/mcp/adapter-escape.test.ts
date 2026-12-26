@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 
 import {
-  adapterOptionValues,
   ownedOptionVariables,
   serializeLiteral,
   serializeSegments,
@@ -324,7 +323,7 @@ describe("serializeLiteral", () => {
   }
 });
 
-describe("adapterOptionValues", () => {
+describe("withAdapterOptionValues", () => {
   test("D-PO1-05 / AVAR-05: fills each value once, in map order, and withholds a name that a plain or a remote field withholds", () => {
     // arrange
     const mcpValues = new Map([
@@ -341,11 +340,11 @@ describe("adapterOptionValues", () => {
     };
 
     // act
-    const values = adapterOptionValues(mcpValues, env);
+    const filled = withAdapterOptionValues({ ...resolveOptions({}), mcpValues }, env);
 
     // assert
     assert.deepStrictEqual(
-      [...values],
+      [...filled.mcpValues],
       [
         ["url", "https://${OTHER}/api"],
         ["remote", "[]"],
@@ -354,9 +353,7 @@ describe("adapterOptionValues", () => {
       ],
     );
   });
-});
 
-describe("withAdapterOptionValues", () => {
   test("D-PO1-05: fills the MCP values of the options and keeps the rest", () => {
     // arrange
     const options = resolveOptions({
@@ -369,6 +366,34 @@ describe("withAdapterOptionValues", () => {
 
     // assert
     assert.deepStrictEqual(filled, { ...options, mcpValues: new Map([["tool", "/opt/run"]]) });
+  });
+
+  test("D-PO1-05: refuses an option whose filled and escaped text is too long for its variable", () => {
+    // arrange
+    const mcpValues = new Map([
+      ["grown", "${WORD}".repeat(5000)],
+      ["escaped", "$env:".repeat(4000)],
+      ["short", "${WORD}"],
+    ]);
+    const env = { WORD: "a word of thirty characters ok" };
+
+    // act
+    const filled = withAdapterOptionValues({ ...resolveOptions({}), mcpValues }, env);
+
+    // assert
+    assert.deepStrictEqual(filled, {
+      ...resolveOptions({}),
+      mcpValues: new Map([["short", "a word of thirty characters ok"]]),
+      refused: new Map(
+        ["grown", "escaped"].map((key) => [
+          key,
+          {
+            cause: "length",
+            reason: `${key} is too long for an environment variable (over 128 KB).`,
+          },
+        ]),
+      ),
+    });
   });
 });
 

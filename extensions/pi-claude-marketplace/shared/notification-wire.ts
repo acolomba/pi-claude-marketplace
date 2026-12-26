@@ -811,6 +811,7 @@ const MCP_CONFIG_NOTICE = Type.Union([
       reason: Type.Union([
         Type.Literal("unreadable"),
         Type.Literal("refused"),
+        Type.Literal("too-long"),
         Type.Literal("unset"),
         Type.Literal("home-path"),
       ]),

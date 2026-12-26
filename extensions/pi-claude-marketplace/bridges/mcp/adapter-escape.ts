@@ -20,7 +20,11 @@
 // guards a plain reference gets.
 
 import { fillOptionValue } from "../../domain/claude-mcp-variables.ts";
-import { OWNED_VARIABLE_PREFIX, ownedOptionVariableName } from "../../domain/user-config.ts";
+import {
+  OWNED_VARIABLE_PREFIX,
+  ownedOptionVariableName,
+  withoutLongMcpValues,
+} from "../../domain/user-config.ts";
 import { ADAPTER_EMPTY_ENV } from "../../shared/session-env.ts";
 
 import type { ClaudeEnv, FieldClass, Segment } from "../../domain/claude-mcp-variables.ts";
@@ -137,37 +141,28 @@ export interface OwnedOptionVariable {
 // deny-list withholds is withheld.
 const EVERY_FIELD_CLASS: readonly FieldClass[] = ["plain", "remote"];
 
-/**
- * D-PO1-05 / AVAR-05: one plugin's MCP value map with the variable names
- * inside each value filled from `env`, as pi-mcp-adapter's servers get them.
- * `ownedOptionVariables` writes these values to Pi's process.
- */
-export function adapterOptionValues(
-  mcpValues: ReadonlyMap<string, string>,
-  env: ClaudeEnv,
-): ReadonlyMap<string, string> {
-  return new Map(
-    [...mcpValues].map(([key, value]) => [key, fillOptionValue(value, env, EVERY_FIELD_CLASS)]),
-  );
-}
-
-/**
- * D-PO1-05: `options` with its MCP values as `adapterOptionValues` fills them.
- * The stage and the sync of the held-back entries judge a server on this
- * result, so both decide on the text that the adapter will use.
- */
-export function withAdapterOptionValues(options: ResolvedOptions, env: ClaudeEnv): ResolvedOptions {
-  return { ...options, mcpValues: adapterOptionValues(options.mcpValues, env) };
-}
-
 function ownedValue(value: string): string {
   return serializeLiteral(value, false) + (PARTIAL_TRIGGER_TAIL.test(value) ? SPLIT_TOKEN : "");
 }
 
 /**
+ * D-PO1-05 / AVAR-05: `options` with the variable names inside each MCP value
+ * filled from `env`, as pi-mcp-adapter's servers get them. An option whose
+ * variable cannot hold the text is refused instead. The stage, the sync of the
+ * held-back entries, and the process variables all read this result, so they
+ * decide on the text that the adapter will use.
+ */
+export function withAdapterOptionValues(options: ResolvedOptions, env: ClaudeEnv): ResolvedOptions {
+  const filled = [...options.mcpValues].map(
+    ([key, value]) => [key, fillOptionValue(value, env, EVERY_FIELD_CLASS)] as const,
+  );
+  return withoutLongMcpValues({ ...options, mcpValues: new Map(filled) }, ownedValue);
+}
+
+/**
  * D-PG10-23 / AVAR-05: the owned process variable of each option of one
  * plugin, by option key, in the map's order. `values` come from
- * `adapterOptionValues`, so their variable names are filled once and what is
+ * `withAdapterOptionValues`, so their variable names are filled once and what is
  * left is text. Each value is written as a literal run, so the adapter's later
  * `$env:` and `{env:` passes cannot expand a marker in it. A value that ends in
  * a partial trigger gets the split token after it: an entry that an earlier
@@ -189,7 +184,7 @@ export function ownedOptionVariables(
 
 /**
  * D-PG10-23 / D-PO1-06: `env` with the option variables of one plugin's
- * current values, which come from `adapterOptionValues`, and with no other
+ * current values, which come from `withAdapterOptionValues`, and with no other
  * option variable. Pi's process can still hold the value that an option had
  * before, so a variable of `env` does not say whether the option has one now.
  */

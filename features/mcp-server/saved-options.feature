@@ -401,7 +401,7 @@ Feature: MCP server saved options
       | adapter | 1    | user        | call the stub                                                                                                                               |
       | adapter | 2    | user        | call the stub                                                                                                                               |
       | adapter | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                               |
-      | adapter | 2    | tool result | mcp returned: example.org/api {env:MCP_CLIENT_SECRET} {env:MCP_CLIENT_SECRET}:echo:ping                                                                |
+      | adapter | 2    | tool result | mcp returned: example.org/api {env:MCP_CLIENT_SECRET} {env:MCP_CLIENT_SECRET}:echo:ping                                                     |
       | builtin | 1    | user        | call the stub                                                                                                                               |
       | builtin | 2    | user        | call the stub                                                                                                                               |
       | builtin | 2    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
@@ -410,7 +410,7 @@ Feature: MCP server saved options
       | builtin | 3    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
       | builtin | 3    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
       | builtin | 3    | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
-      | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: example.org/api {env:MCP_CLIENT_SECRET} {env:MCP_CLIENT_SECRET}:echo:ping                                      |
+      | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: example.org/api {env:MCP_CLIENT_SECRET} {env:MCP_CLIENT_SECRET}:echo:ping                           |
 
   @adapter-only
   Scenario: A server keeps the old option value until the reload when the new one does not fit (D-PO1-06)
@@ -883,6 +883,74 @@ Feature: MCP server saved options
       """
 
   @mcp
+  Scenario: An install whose filled option value is too long for a variable holds the server back and says so (D-PO1-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "The note.", "default": "short" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"env": {"STUB_TAG": "${user_config.note}"}}}, "plain": {"stub": {}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to save "${PI_CM_WORD}", 5000 times in a row, as the option "note" of the plugin "demo@fixtures"
+    Given pi runs with the scripted model, the mcp implementation, and the environment variable "PI_CM_WORD" set to "a word of thirty characters ok"
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                     |
+      | cascade            | info     | true         |                                                                                                                                             |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","names":["note"],"reason":"too-long"}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+
+  @mcp
+  Scenario: The other server of a plugin runs while an option value is too long for a variable (D-PO1-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "The note.", "default": "short" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"env": {"STUB_TAG": "${user_config.note}"}}}, "plain": {"stub": {}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to save "${PI_CM_WORD}", 5000 times in a row, as the option "note" of the plugin "demo@fixtures"
+    Given pi runs with the scripted model, the mcp implementation, and the environment variable "PI_CM_WORD" set to "a word of thirty characters ok"
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has reloaded pi
+    Given the mcp implementation has listed the tools of the stub mcp server "plain" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "plain" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the model receives these complete mcp calls:
+      | profile | call | role        | text                                                                                                                                       |
+      | adapter | 1    | user        | call the stub                                                                                                                              |
+      | adapter | 2    | user        | call the stub                                                                                                                              |
+      | adapter | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_plain__echo","args":{"text":"ping"}}                                                               |
+      | adapter | 2    | tool result | mcp returned: echo:ping                                                                                                                    |
+      | builtin | 1    | user        | call the stub                                                                                                                              |
+      | builtin | 2    | user        | call the stub                                                                                                                              |
+      | builtin | 2    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_plain__echo","limit":1}                                                                   |
+      | builtin | 2    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_plain__echo: Echoes the text it is given. |
+      | builtin | 3    | user        | call the stub                                                                                                                              |
+      | builtin | 3    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_plain__echo","limit":1}                                                                   |
+      | builtin | 3    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_plain__echo: Echoes the text it is given. |
+      | builtin | 3    | assistant   | tool call mcp__plugin_demo_plain__echo {"text":"ping"}                                                                                     |
+      | builtin | 3    | tool result | mcp__plugin_demo_plain__echo returned: echo:ping                                                                                           |
+
+  @mcp
   Scenario: An install while the saved options cannot be read holds the server back and says so (D-PO1-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
@@ -1182,8 +1250,8 @@ Feature: MCP server saved options
     Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
     When the user runs "/claude:plugin configure demo@fixtures team=blue tool=~/tools"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                            |
-      | cascade            | info     | true         |                                                                                                                                                                                                                                                                    |
+      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                              |
+      | cascade            | info     | true         |                                                                                                                                                                                                                                                                                      |
       | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"region","names":["region"],"reason":"unset"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","names":["tool"],"reason":"home-path"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status     | reasons | scope | version |

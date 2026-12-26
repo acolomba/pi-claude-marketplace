@@ -60,10 +60,10 @@ import {
   readBuiltinServerDescription,
   syncBuiltinRegistrations,
 } from "../../bridges/mcp/index.ts";
-import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
+import { fillOptionValue, mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { foldedMcpServerKey } from "../../domain/name.ts";
-import { declaredOptions } from "../../domain/user-config.ts";
+import { declaredOptions, withoutLongMcpValues } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../../persistence/state-io.ts";
@@ -253,13 +253,18 @@ async function recordRegistrations(
   ]);
   // D-PG10-12: the record's options are resolved at every session, a saved
   // value before a default (D-PO1-05), and their values go into the config Pi
-  // holds in memory; nothing is written to a file.
+  // holds in memory; nothing is written to a file. A stdio server gets them
+  // through its environment, so a text that is too long for one is refused.
   const ctx: McpSubstitutionContext = {
     pluginRoot: source.record.resolvedSource,
     pluginData,
     projectDir: session.cwd,
     env: session.env,
-    options: declaredOptions(recordedOptionsOf(source.record, session.saved.of(plugin))),
+    options: declaredOptions(
+      withoutLongMcpValues(recordedOptionsOf(source.record, session.saved.of(plugin)), (value) =>
+        fillOptionValue(value, session.env, ["plain"]),
+      ),
+    ),
   };
   return serverRegistrations(source.pluginName, recorded.servers, ctx, description, {
     scope: locations.scope,

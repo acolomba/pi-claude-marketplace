@@ -107,6 +107,8 @@ function mcpCaFileRemovedLine(notice: McpCaFileRemovedNotice): string {
 const OPTION_BLOCKED_CAUSES = {
   unreadable: "the saved option values in claude-plugins.json cannot be read",
   refused: "the saved values of these plugin options do not fit",
+  "too-long":
+    "the values of these plugin options are too long for an environment variable (over 128 KB)",
   unset: "it names plugin options that have no value",
   "home-path": "plugin options at the start of its command or arguments hold a home path",
 } as const satisfies Record<McpOptionBlockedNotice["reason"], string>;

@@ -3206,6 +3206,7 @@
                     "anyOf": [
                       { "type": "string", "const": "unreadable" },
                       { "type": "string", "const": "refused" },
+                      { "type": "string", "const": "too-long" },
                       { "type": "string", "const": "unset" },
                       { "type": "string", "const": "home-path" }
                     ]

@@ -231,6 +231,14 @@ Given(
 
 // D-PO1-06: an edit with no command, so nothing but the file tells Pi of the
 // new values. Every other member of the file stays as the commands wrote it.
+async function editSavedOptions(file: string, plugin: string, options: unknown): Promise<void> {
+  const config = JSON.parse(await readFile(file, "utf8")) as Readonly<Record<string, unknown>>;
+  const pluginConfigs = { [plugin]: { options } };
+  const edited = `${JSON.stringify({ ...config, pluginConfigs }, null, 2)}\n`;
+  await writeFile(file, edited);
+  assert.strictEqual(await readFile(file, "utf8"), edited);
+}
+
 Given(
   "the user has edited the {string} file of the {word} scope by hand to hold these saved options of the plugin {string}:",
   async function (
@@ -240,12 +248,24 @@ Given(
     plugin: string,
     text: string,
   ) {
-    const file = path.join(this.scopeRoot(scope), fileName);
-    const config = JSON.parse(await readFile(file, "utf8")) as Readonly<Record<string, unknown>>;
-    const pluginConfigs = { [plugin]: { options: JSON.parse(text) as unknown } };
-    const edited = `${JSON.stringify({ ...config, pluginConfigs }, null, 2)}\n`;
-    await writeFile(file, edited);
-    assert.strictEqual(await readFile(file, "utf8"), edited);
+    await editSavedOptions(path.join(this.scopeRoot(scope), fileName), plugin, JSON.parse(text));
+  },
+);
+
+Given(
+  "the user has edited the {string} file of the {word} scope by hand to save {string}, {int} times in a row, as the option {string} of the plugin {string}",
+  async function (
+    this: ScenarioWorld,
+    fileName: string,
+    scope: string,
+    text: string,
+    times: number,
+    option: string,
+    plugin: string,
+  ) {
+    await editSavedOptions(path.join(this.scopeRoot(scope), fileName), plugin, {
+      [option]: text.repeat(times),
+    });
   },
 );
 
