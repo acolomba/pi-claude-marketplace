@@ -2675,7 +2675,7 @@ Marked IMPORTANT for the same reason as [IDXDOC-01]: one sentence, and left
 alone it reads as a green light for a `SubagentStart` / `SubagentStop`
 admission the event surface does not actually support.
 
-`docs/research/claude-hooks-vs-pi-events.md:310` states that pi-subagents
+`docs/research/claude-hooks-vs-pi-events.md:458` states that pi-subagents
 "already publishes the events the bridge needs".
 `docs/hooks-compatibility.md:23` more cautiously says the pair is "blocked on
 pi-subagents wiring". The precise position, as of pi-subagents 0.56.0:
