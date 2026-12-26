@@ -50,6 +50,7 @@
         "features/hook/session.feature :: A compaction runs SessionStart with source compact between PreCompact and PostCompact",
         "features/hook/tool-use.feature :: A tool hook receives the effort level <level> of the session"
       ],
+      "note": "In Claude Code the folder can change during a session. In Pi it stays the same.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
     },
@@ -325,7 +326,7 @@
       ],
       "limits": [
         {
-          "text": "The value is never `auto`, because Pi does not change the model on its own.",
+          "text": "The value is never `auto`. When Pi itself chooses the model after the first sign-in, the hook gets `command`. Pi has no other automatic change of the model.",
           "requirement": "PHEV-16"
         },
         {
@@ -458,6 +459,10 @@
         {
           "text": "What Pi's tools do not report is left out, such as whether `Write` made a new file, what the file held before, and the totals of a search.",
           "requirement": "PHIO-02"
+        },
+        {
+          "text": "The result of `Glob` has no `filenames` and no `numFiles` when the search finds more than one file.",
+          "requirement": "PHIO-02"
         }
       ],
       "claudeCode": "2.1.358",
@@ -475,6 +480,10 @@
         {
           "text": "The result of a background launch does not name the model in `resolvedModel`.",
           "requirement": "PHIO-02"
+        },
+        {
+          "text": "The result of a background launch has no `description`, because the tool of pi-subagents takes none.",
+          "requirement": "PLDG-09"
         }
       ],
       "note": "The id of a background subagent, its output file, and the tokens have rows of their own.",
@@ -738,7 +747,7 @@
     },
     {
       "id": "hook.input.PreToolUse.tool_input",
-      "capability": "Holds the arguments of the call under the names of Claude Code's own tool, such as `file_path` and `command`, and gives a path to a file as an absolute one.",
+      "capability": "Holds the arguments of the call under the names of Claude Code's own tool, such as `file_path` and `command`. The `file_path` of `Read`, `Write`, and `Edit` is always absolute.",
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/tool-use.feature :: A Read hook receives and rewrites a Claude file input",

@@ -66,7 +66,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 ### Hook input and output (PHIO)
 
 - [ ] **PHIO-01**: Each hook gets the common input fields that Pi can supply: `prompt_id`, `scratchpad_dir`, `model`, and the context window size. Rows: CI-05, CI-06, CI-09, CI-10.
-- [ ] **PHIO-02**: Each event gets its remaining input fields that Pi can supply. Rows: IE-05 to IE-08, IE-12, IE-13, IE-23, IE-25, IE-27, IE-27b, IE-39, IE-40, IE-24, IE-27a, IE-28, IE-41, IE-51.
+- [ ] **PHIO-02**: Each event gets its remaining input fields that Pi can supply. Rows: IE-05 to IE-08, IE-12, IE-13, IE-23, IE-25, IE-27, IE-27b, IE-39, IE-40, IE-24, IE-27a, IE-28, IE-41, IE-42, IE-51.
 - [ ] **PHIO-03**: A `statusMessage` shows while its hook runs. Rows: HF-04.
 - [ ] **PHIO-04**: A `SessionStart` or `UserPromptSubmit` hook can name the session, and a `SessionStart` hook can give the first user message and reload the skills. **[trial]** Rows: OH-02, OH-03, OH-05, OH-08.
 - [ ] **PHIO-05**: `continue: false` after a tool ends the turn. **[trial]** Rows: OU-02.

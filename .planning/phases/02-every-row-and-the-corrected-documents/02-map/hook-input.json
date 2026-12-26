@@ -236,8 +236,8 @@
         "IE-26"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PHIO-02",
-      "reason": "tool-result-agent.ts gives a background launch no `resolvedModel`, and the documentation lists it."
+      "now": "shipped-with-limit PHIO-02 PLDG-09",
+      "reason": "The result of a background launch names no model (PHIO-02), and it has no `description`, because the tool of pi-subagents takes none (PLDG-09)."
     },
     "hook.input.PostToolUse.tool_response.Agent.agentId": {
       "research": [
@@ -460,8 +460,8 @@
         "IE-42"
       ],
       "seed": "shipped",
-      "now": "open PLDG-09",
-      "reason": "The seed takes the row from the type of the field in stop-failure.ts. No code gives it a value: runStopFailure in settle.ts builds the event with `error` and `last_assistant_message` only."
+      "now": "open PHIO-02",
+      "reason": "No code of the extension fills the field. PHIO-02 asks for each field that Pi can supply, and Pi gives the text of the error."
     },
     "hook.input.StopFailure.hook_event_name": {
       "research": []

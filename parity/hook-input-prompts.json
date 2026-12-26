@@ -107,6 +107,10 @@
         {
           "text": "The types `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, and `cloud_credential_error` never come, because the error text of Pi does not name them. Such an error has another type, often `unknown`.",
           "requirement": "PHIO-02"
+        },
+        {
+          "text": "An HTTP 529 answer gives `overloaded` and not `server_error`, so a hook whose matcher is `server_error` does not run for it.",
+          "requirement": "PHIO-02"
         }
       ],
       "claudeCode": "2.1.358",
@@ -116,8 +120,8 @@
       "id": "hook.input.StopFailure.error_details",
       "capability": "Gives more details about the error, such as `429 Too Many Requests`, when there are any.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "This does not work: no code of the extension fills the field. No requirement names this yet. Pi gives an extension the text of the error, which `last_assistant_message` holds today.",
+      "requirement": "PHIO-02",
+      "note": "No code fills the field, although Pi gives the text of the error.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
     },
@@ -203,9 +207,12 @@
         {
           "text": "The file has Pi's own form, so a script that looks for the lines of Claude Code finds none.",
           "requirement": "PHIO-11"
+        },
+        {
+          "text": "The field is missing when the subagent has no file as the hook runs.",
+          "requirement": "PHIO-11"
         }
       ],
-      "note": "The field is missing when the subagent has no file as the hook runs.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
     },
