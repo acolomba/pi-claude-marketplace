@@ -18,6 +18,8 @@ const cellsOf = (line) =>
     .split(/(?<!\\)\|/)
     .map((cell) => cell.trim());
 
+const codeOf = (text) => [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
+
 // The lines of a page outside its code blocks.
 function proseOf(text) {
   let fence;
@@ -40,7 +42,10 @@ function proseOf(text) {
   return { lines, isWhole: fence === undefined };
 }
 
-/** The headings and the tables of a documentation page. Each table knows the heading above it. */
+/**
+ * The headings, the tables, and the code spans in the text of a documentation page. Each table and each
+ * code span knows the heading above it.
+ */
 export function readPage(name, text) {
   const { lines, isWhole } = proseOf(text);
 
@@ -50,6 +55,7 @@ export function readPage(name, text) {
 
   const headings = [];
   const tables = [];
+  const words = [];
   let table;
 
   lines.forEach((line, index) => {
@@ -61,6 +67,7 @@ export function readPage(name, text) {
 
     if (!TABLE_LINE.test(line)) {
       table = undefined;
+      words.push(...codeOf(line).map((code) => ({ heading: headings.at(-1) ?? "", code })));
     } else if (table !== undefined) {
       table.rows.push(cellsOf(line));
     } else if (RULE_LINE.test(lines[index + 1] ?? "")) {
@@ -75,6 +82,7 @@ export function readPage(name, text) {
   return {
     name,
     headings,
+    words,
     // The first row of a table is the line that separates its head. A cell that is not there is an
     // empty one, as in a browser.
     tables: tables.map(({ heading, columns, rows }) => ({
@@ -88,10 +96,18 @@ export function readPage(name, text) {
 const takes = (wanted, text) => (typeof wanted === "string" ? wanted === text : wanted.test(text));
 
 // A cell as its text and as the texts of its code spans.
-const cellOf = (text) => ({
-  text,
-  code: [...text.matchAll(/`([^`]+)`/g)].map((match) => match[1]),
-});
+const cellOf = (text) => ({ text, code: codeOf(text) });
+
+/** The headings of a page between two others. */
+export function headingsBetween({ name, headings }, first, last) {
+  const [start, end] = [first, last].map((heading) => headings.indexOf(heading));
+
+  if (start === -1 || end < start) {
+    throw new CouldNotRead(`the page ${name}: holds no "${first}" with "${last}" below it`);
+  }
+
+  return headings.slice(start + 1, end);
+}
 
 /**
  * What `read` finds in the cells of each row, in every table of a page that stands below `heading`

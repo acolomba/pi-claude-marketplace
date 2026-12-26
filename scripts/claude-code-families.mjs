@@ -1,5 +1,5 @@
 import { atLeast, CouldNotRead } from "./claude-code-download.mjs";
-import { namesBelow } from "./claude-code-pages.mjs";
+import { headingsBetween, namesBelow } from "./claude-code-pages.mjs";
 
 /**
  * The families of ledger ids that a source lists completely, and their comparison with the ledger
@@ -74,7 +74,64 @@ const sourceFields = (release) =>
     ([type, fields]) => type.code.flatMap((name) => fields.code.map((field) => `${name}.${field}`)),
   );
 
-// The topics of the settings index that mean something to a plugin, each with its own floor.
+// The tables of the hooks page that hold the fields of a tool, one section for each tool. The first
+// table of a section is about the input of the tool, and the next one is about its response.
+const toolTables = (page) =>
+  headingsBetween(page, "PreToolUse input", "PreToolUse decision control").flatMap((tool) =>
+    page.tables
+      .filter(({ heading }) => heading === tool)
+      .map((table, index) => ({ tool, table, isInput: index === 0 })),
+  );
+
+const toolFields = (isInput, floor) => (release) => {
+  const page = release.page("hooks");
+  const fields = toolTables(page)
+    .filter((found) => found.isInput === isInput)
+    .flatMap(({ tool, table }) =>
+      namesBelow({ ...page, tables: [table] }, { heading: tool, column: "Field", floor: 1 }).map(
+        (field) => `${tool}.${field}`,
+      ),
+    );
+
+  return atLeast(
+    floor,
+    fields,
+    `the page hooks, the ${isInput ? "input" : "response"} of the tools`,
+  );
+};
+
+// The second table of Bash holds the fields of `bashEditDiff`, which is one field of its response.
+const responseFields = each(toolFields(false, 15), (field) => [
+  field.replace(/^Bash\./, "bashEditDiff."),
+]);
+
+// The text of the page also names fields that stand in no table, such as `tool_response.plan`.
+const namedResponseFields = (release) => {
+  const fields = release
+    .page("hooks")
+    .words.flatMap(({ code }) => /^tool_response\.(\w+)$/.exec(code)?.[1] ?? []);
+
+  return atLeast(2, fields, "the page hooks, the fields of `tool_response` in its text");
+};
+
+// A tool whose response has a table, and each word in the text of its section.
+const wordsOfTools = (release) => {
+  const page = release.page("hooks");
+
+  return toolTables(page)
+    .filter(({ isInput }) => !isInput)
+    .flatMap(({ tool }) => [
+      tool,
+      ...page.words
+        .filter(({ heading, code }) => heading === tool && /^\w+$/.test(code))
+        .map(({ code }) => `${tool}.${code}`),
+    ]);
+};
+
+const inResponse = (source) => below("PostToolUse.tool_response", source);
+
+// The topics of the settings index that mean something to a plugin, each with its own floor. The names
+// of the other topics need a row too, or an entry in the baseline that says why they have none.
 const PLUGIN_TOPICS = { "Hooks and automation": 8, MCP: 10, "Plugins and skills": 19 };
 const OTHER_TOPICS = [
   "Agents, sessions, and worktrees",
@@ -108,6 +165,8 @@ const settings = (release) =>
   );
 
 // A name with a dot is a part of a key.
+const keyOf = ({ name }) => name.split(".", 1)[0];
+
 const settingsOf =
   ([topic, floor]) =>
   (release) =>
@@ -115,7 +174,7 @@ const settingsOf =
       floor,
       settings(release).filter((setting) => setting.topic === topic),
       `the topic "${topic}" of the settings index`,
-    ).map(({ name }) => name.split(".", 1)[0]);
+    ).map(keyOf);
 
 // The least number of options that a working reader finds for a command. `plugin details` and
 // `plugin test` have none, and a new command has no number yet.
@@ -142,13 +201,25 @@ const LEAST_OPTIONS = {
 
 // The heading `plugin marketplace add` stands above the command `cli.plugin.marketplace.add`.
 const HEAD = "plugin ";
+const withoutMarks = (heading) => heading.replaceAll("`", "");
+
+// The page of the commands. A heading there can have code marks.
+function cliPage(release) {
+  const page = release.page(CLI);
+
+  return {
+    ...page,
+    headings: page.headings.map(withoutMarks),
+    tables: page.tables.map((table) => ({ ...table, heading: withoutMarks(table.heading) })),
+  };
+}
+
 const nameOf = (...words) => words.join(" ").replaceAll(" ", ".");
 
 const cliCommands = (release) =>
   atLeast(
     18,
-    release
-      .page(CLI)
+    cliPage(release)
       .headings.filter((heading) => heading.startsWith(HEAD))
       .map((heading) => heading.slice(HEAD.length)),
     `the page ${CLI}, the headings that begin with "${HEAD}"`,
@@ -160,7 +231,7 @@ const flagsIn = (text) =>
 // `/plugin tag [path] [--push]` names a command and its options, and `/plugin` alone names none.
 const sessionCommands = (release) =>
   namesBelow(
-    release.page(CLI),
+    cliPage(release),
     { heading: "/plugin in a session", column: "Command", floor: 19 },
     ([cell]) => {
       const [text = ""] = cell.code;
@@ -173,7 +244,7 @@ const sessionCommands = (release) =>
 const cliOptions = (release) => [
   ...cliCommands(release).flatMap((command) =>
     namesBelow(
-      release.page(CLI),
+      cliPage(release),
       {
         heading: `${HEAD}${command}`,
         column: /^(?:Flag|Option)$/,
@@ -199,11 +270,20 @@ const FAMILIES = [
   { id: "hook.event", asks: [types("hook.event"), cells("hooks", "Hook lifecycle", "Event", 32)] },
   {
     id: "hook.input",
-    asks: [types("hook.input"), everyEvent(cells("hooks", "Common input fields", "Field", 11))],
+    asks: [
+      types("hook.input"),
+      everyEvent(cells("hooks", "Common input fields", "Field", 11)),
+      below("PreToolUse.tool_input", toolFields(true, 38)),
+      inResponse(responseFields),
+      inResponse(namedResponseFields),
+    ],
+    knows: [inResponse(wordsOfTools)],
+    ofEvents: true,
   },
   {
     id: "hook.output",
     asks: [types("hook.output"), everyEvent(cells("hooks", "JSON output", "Field", 4))],
+    ofEvents: true,
   },
   { id: "hook.type", asks: [types("hook.type")] },
   { id: "hook.handler", asks: [types("hook.handler")] },
@@ -259,8 +339,12 @@ const FAMILIES = [
   },
   {
     id: "setting.key",
-    asks: Object.entries(PLUGIN_TOPICS).map(settingsOf),
-    knows: [each(settings, ({ name }) => [name]), types("setting.key")],
+    asks: [
+      ...Object.entries(PLUGIN_TOPICS).map(settingsOf),
+      each(settings, (setting) => [keyOf(setting)]),
+      types("setting.key"),
+    ],
+    knows: [each(settings, ({ name }) => [name])],
   },
   // The page lists each variable of Claude Code. Most of them mean nothing to a plugin, so only the
   // rows are judged.
@@ -284,8 +368,11 @@ export function attempt(lost, read) {
 }
 
 // A field of every event stands under `*`, so `PostToolUse.continue` has the name `*.continue`.
-const isNamed = (name, known) =>
-  known.has(name) || known.has(["*", ...name.split(".").slice(1)].join("."));
+function isNamed(name, known, events) {
+  const [first, ...rest] = name.split(".");
+
+  return known.has(name) || (events.has(first) && known.has(["*", ...rest].join(".")));
+}
 
 // A part continues a name whose parts no source lists.
 function isPart(name, known) {
@@ -298,14 +385,16 @@ function isPart(name, known) {
 
 // `lost` holds an error for each source of the family that could not be read.
 function compareFamily(release, ids, family) {
-  const { id: prefix, asks = [], knows = [], rowsNeedName = true, hasParts = true } = family;
+  const { id: prefix, asks = [], knows = [], ofEvents = false } = family;
+  const { rowsNeedName = true, hasParts = true } = family;
   const lost = new Set();
   const namesOf = (sources) => sources.flatMap((read) => attempt(lost, () => read(release)) ?? []);
   const asked = new Set(namesOf(asks));
   const known = new Set([...asked, ...namesOf(knows)]);
+  const events = new Set(ofEvents ? namesOf([types("hook.event")]) : []);
   const shortId = (id) => id.slice(prefix.length + 1);
   const rows = [...ids].filter((id) => id.startsWith(`${prefix}.`));
-  const unnamed = rows.filter((id) => !isNamed(shortId(id), known));
+  const unnamed = rows.filter((id) => !isNamed(shortId(id), known, events));
   const noName = unnamed.filter((id) => !hasParts || !isPart(shortId(id), known));
 
   return {
@@ -368,7 +457,10 @@ export function compareFamilies(release, ids, { namesWithNoRow, rowsWithNoName }
   );
 
   return {
-    compared,
+    compared: compared.map((result) => ({
+      ...result,
+      accepted: names.explained.filter((id) => result.noRow.includes(id)).length,
+    })),
     uncompared: byFamily([
       ...[...ids].filter((id) => !isInFamily(id)),
       ...compared.flatMap(({ uncompared }) => uncompared),
@@ -408,12 +500,15 @@ const TYPE_FAMILIES = [
 const oneText = (texts) => texts?.toSorted(byText).join(" | ") ?? "not in the types any more";
 
 /**
- * The rows whose type or comment in the SDK changed between two releases, with both texts
- * (D-CPL3-05). A field of several objects has several texts, in no order. A name that is gone from the
- * types is a change too, because a page can still hold it. A family that one release does not give
- * goes into `lost`.
+ * The names that a row covers and whose type or comment in the SDK changed between two releases, with
+ * both texts (D-CPL3-05). A row covers its own name, and it can stand in for another one. A field of
+ * several objects has several texts, in no order. A name that is gone from the types is a change too,
+ * because a page can still hold it. A family that one release does not give goes into `lost`.
  */
-export function changedTexts(before, after, ids, lost) {
+export function changedTexts(before, after, ids, { namesWithNoRow }, lost) {
+  const replaced = namesWithNoRow.filter(({ standsIn }) => standsIn !== undefined);
+  const covered = new Set([...ids, ...replaced.flatMap((entry) => entry.ids)]);
+
   return TYPE_FAMILIES.flatMap((family) => {
     const old = attempt(lost, () => before.namesOf(family));
     const names = attempt(lost, () => after.namesOf(family));
@@ -421,7 +516,7 @@ export function changedTexts(before, after, ids, lost) {
     return old === undefined || names === undefined
       ? []
       : [...old]
-          .filter(([id]) => ids.has(id))
+          .filter(([id]) => covered.has(id))
           .map(([id, texts]) => ({ id, before: oneText(texts), after: oneText(names.get(id)) }));
   }).filter((change) => change.before !== change.after);
 }

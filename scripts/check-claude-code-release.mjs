@@ -31,6 +31,13 @@ import { readLedger, rowProblems } from "./parity-ledger.mjs";
  *   an agent has its own table in the documentation (D-CPL3-04).
  * - A row whose id continues a known name is a part of that name, so an invented part passes. The
  *   report counts such rows.
+ * - The fields of a tool's input and of its response come from the tables and the text of the hooks
+ *   page, which leave out many tools. The check does not read the types in `sdk-tools.d.ts`. So a
+ *   change of another tool, or of the meaning of a field, is not seen.
+ * - A name under `namesWithNoRow` of the baseline has no row on purpose. A changed text of it shows
+ *   only when another row stands in for it. The report counts such names.
+ * - A new part of a setting, such as `worktree.baseRef`, asks for no row of its own. It shows only in
+ *   the text of its key, when that text is compared.
  * - The page of the tools leaves out old and limited ones. So a tool that Claude Code removed is not
  *   seen. The report counts the row of such a tool with the rows that nothing compares.
  * - A row under `rowsWithNoName` of the baseline has no name in a source either, so its end is not
@@ -173,7 +180,9 @@ function compareWithLedger(baseline, states, sources, { now, before, lost }) {
   const changed =
     now === undefined || before === undefined
       ? []
-      : changedTexts(before, now, ids, lost).filter(({ id }) => !found.noName.includes(id));
+      : changedTexts(before, now, ids, baseline, lost).filter(
+          ({ id }) => !found.noName.includes(id),
+        );
 
   return {
     counts: [comparedSection(compared), uncomparedSection(uncompared, ids.size)],
@@ -217,12 +226,14 @@ function noteSections(sources, baseline, now, count) {
 }
 
 const partsText = (parts) => (parts > 0 ? `, ${parts} of them only as a part of a name` : "");
+const acceptedText = (count) =>
+  count > 0 ? ` (${count} of them with a reason to have no row)` : "";
 
 const comparedSection = (compared) => ({
   title: "Names that need a row, and rows, by family",
-  items: compared.map(({ family, names, rows, parts }) => ({
+  items: compared.map(({ family, names, accepted, rows, parts }) => ({
     name: family,
-    text: `${names} and ${rows}${partsText(parts)}`,
+    text: `${names}${acceptedText(accepted)} and ${rows}${partsText(parts)}`,
   })),
 });
 
