@@ -319,8 +319,20 @@ function declarationNotice({ row, scope }: ActionRow, selection: PluginSelection
   } as const;
 }
 
-function describeMember({ row, marketplace }: ActionRow): string {
-  const name = row.name.includes("@") ? row.name : row.name + "@" + marketplace;
+function memberName({ row, marketplace }: ActionRow): string {
+  return row.name.includes("@") ? row.name : row.name + "@" + marketplace;
+}
+
+function describeMember(member: ActionRow): string {
+  const { row } = member;
+  const name = memberName(member);
+  const outcome = installOutcome(row.status, row.reasons);
+  const omitted = outcome?.kind === "partial" ? outcome.omitted : [];
+  if (omitted.length) {
+    const reasons = row.reasons.filter((reason) => !omitted.includes(reason));
+    return name + ": " + [...omissionNotes(omitted), ...targetNotes({ ...row, reasons })].join(" ");
+  }
+
   const reason = row.reasons.length ? " (" + row.reasons.join(", ") + ")" : "";
   return row.status === "skipped" ? "Skipped " + name + reason : name + " " + row.status + reason;
 }
@@ -331,7 +343,9 @@ function targetNotes(row: ResolvedRow): string[] {
     return [];
   }
 
-  const notes: string[] = row.reasons.map((reason) => {
+  // A dependency that the user named keeps its files, and the headline says all of it (D-04-07).
+  const reasons = row.reasons.includes("dependency promoted") ? [] : row.reasons;
+  const notes: string[] = reasons.map((reason) => {
     if (reason === "requires pi-subagents") {
       return "Running agents requires pi-subagents. Install pi-subagents to use them.";
     }
@@ -487,6 +501,12 @@ function otherNotes(target: ActionRow, facts: readonly (ActionRow | string)[]): 
   });
 }
 
+/** Why another plugin of the command failed, whose row has a cause and no reason. */
+function memberCauses(member: ActionRow): string[] {
+  const [first = "failed.", ...rest] = failureOf(member.row).causes;
+  return [memberName(member) + ": " + first, ...rest];
+}
+
 /** The failure of an install, an enable, a disable or a removal, whose row says why. */
 function changeFailure(
   target: ActionRow,
@@ -500,8 +520,15 @@ function changeFailure(
     return { ...fallback, text: failure.causes.join(" ") };
   }
 
-  // The failure already has the causes of its own row.
-  return { ...fallback, notes: otherNotes(target, facts), failure };
+  // The failure already has the causes of its own row. A dependency can add its own.
+  const isFailed = (fact: ActionRow | string): fact is ActionRow =>
+    typeof fact !== "string" &&
+    fact !== target &&
+    fact.row.status === "failed" &&
+    !fact.row.reasons.length;
+  const causes = [...failure.causes, ...facts.filter(isFailed).flatMap(memberCauses)];
+  const others = facts.filter((fact) => !isFailed(fact));
+  return { ...fallback, notes: otherNotes(target, others), failure: { ...failure, causes } };
 }
 
 /** Reads the row of an install. Only this function says how an install ended (PBL-01). */
@@ -606,10 +633,27 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
   return { ...fallback, success: true, notes: actionNotes(facts, target) };
 }
 
+/**
+ * An install without Partial makes a dependency explicit, unless the dependency itself
+ * lacks some parts. Its row says only that the plugin is installed, and why not in a cause.
+ */
+function dependencyResult(result: BrowserResult): BrowserResult {
+  return result.outcome?.kind === "already installed"
+    ? { ...result, outcome: { kind: "needs-partial" }, failure: { reason: "", causes: [] } }
+    : result;
+}
+
 /** Why the target scope cannot take the plugin that the user saw. */
 interface TargetProblem {
   readonly kind: NonNullable<BrowserResult["problem"]>;
   readonly text: string;
+}
+
+/** What the check before an installation found. */
+interface TargetCheck {
+  readonly problem?: TargetProblem;
+  /** Whether the target scope has the plugin as a dependency, which an install makes explicit. */
+  readonly isDependency?: boolean;
 }
 
 async function checkTarget(
@@ -617,7 +661,7 @@ async function checkTarget(
   selection: PluginSelection,
   check: OfferCheck,
   sourceIdentities: WeakMap<MarketplaceEntry, string>,
-): Promise<TargetProblem | undefined> {
+): Promise<TargetCheck> {
   const { marketplace, plugin } = selection;
   const { source, target, isAdded } = check;
   const [records, layers] = await Promise.all([
@@ -625,14 +669,18 @@ async function checkTarget(
     loadTargetLayers({ cwd, scope: target, local: false }),
   ]);
   if (layers.kind === "unreadable") {
-    return { kind: "unreadable", text: "Cannot read " + target + " configuration." };
+    const text = "Cannot read " + target + " configuration.";
+    return { problem: { kind: "unreadable", text } };
   }
 
   const own = records.find((m) => m.scope === target && m.record.name === marketplace);
   const resolved = own ?? records.find((m) => m.scope === "user" && m.record.name === marketplace);
-  if (own && Object.hasOwn(own.record.plugins, plugin)) {
+  const record =
+    own && Object.hasOwn(own.record.plugins, plugin) ? own.record.plugins[plugin] : undefined;
+  const isDependency = record?.provenance === "dependency";
+  if (record && !isDependency) {
     const text = "Already installed in " + target + " scope: " + plugin + ".";
-    return { kind: "installed", text };
+    return { problem: { kind: "installed", text } };
   }
 
   const current = layer(layers.current.marketplaces, layers.other.marketplaces, marketplace);
@@ -648,10 +696,11 @@ async function checkTarget(
     !isExpected ||
     sourceLogical(resolved.record.source as ParsedSource) !== sourceIdentities.get(source)
   ) {
-    return { kind: "changed", text: "The marketplace changed. Check the offer again." };
+    const text = "The marketplace changed. Check the offer again.";
+    return { problem: { kind: "changed", text } };
   }
 
-  return undefined;
+  return { isDependency };
 }
 
 /** Runs a fetch and keeps its events, because the rows leave out what a stop ended. */
@@ -736,11 +785,11 @@ export function makeBrowseHandler(
       return;
     }
 
-    /** Reads the offer, or returns why the command must not run. */
+    /** Reads the offer. A result means that the command must not run. */
     async function checkOffer(
       selection: PluginSelection,
       check: OfferCheck,
-    ): Promise<BrowserResult | undefined> {
+    ): Promise<{ readonly result?: BrowserResult; readonly isDependency?: boolean | undefined }> {
       const { source, confirmed } = check;
       const isRead = selection.action === "info";
       const { plugin, marketplace } = selection;
@@ -751,22 +800,23 @@ export function makeBrowseHandler(
           ? resultFor(lookup, await runSelection(handlers, lookup, ctx, run, { offerOnly: true }))
           : undefined;
       if (read && (!read.info || read.info.status === "failed")) {
-        return read;
+        return { result: read };
       }
 
-      const problem = await checkTarget(cwd, selection, check, sourceIdentities);
+      const { problem, isDependency } = await checkTarget(cwd, selection, check, sourceIdentities);
       if (problem) {
         const { kind, text } = problem;
-        return { success: false, reload: false, ...read, info: undefined, text, problem: kind };
+        const ended = { success: false, reload: false, ...read, info: undefined };
+        return { result: { ...ended, text, problem: kind } };
       }
 
-      if (isRead || !read) {
-        return read;
+      if (read && isRead) {
+        return { result: read };
       }
 
-      return isDeepStrictEqual(confirmed, read.info)
-        ? undefined
-        : { ...read, info: undefined, text: "The offer changed. Check it again." };
+      return !read || isDeepStrictEqual(confirmed, read.info)
+        ? { isDependency }
+        : { result: { ...read, info: undefined, text: "The offer changed. Check it again." } };
     }
 
     let opened: PluginBrowser | undefined;
@@ -787,12 +837,16 @@ export function makeBrowseHandler(
               }
 
               assert(selection.plugin !== undefined);
-              const refused = check && (await checkOffer(selection, check));
-              if (refused) {
-                return refused;
+              const checked = check && (await checkOffer(selection, check));
+              if (checked?.result) {
+                return checked.result;
               }
 
-              return resultFor(selection, await runSelection(handlers, selection, ctx, run));
+              const items = await runSelection(handlers, selection, ctx, run);
+              const result = resultFor(selection, items);
+              return checked?.isDependency === true && !selection.partial
+                ? dependencyResult(result)
+                : result;
             },
             session,
             exit: (wish) => {

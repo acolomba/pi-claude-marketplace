@@ -1213,3 +1213,62 @@ Feature: Plugin TUI install results
     Then the browser and typed installations match before and after reload
     When the user quits pi after browsing
     Then the plugin picker attempts to lock the project scope 1 time during confirmation
+
+  Scenario: A result names the parts that a dependency loses
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the marketplace "tools" is added to the project scope
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      1.0.0
+      Components: Skills
+      ❯ Install
+      Info
+      ⊘ Install failed for app: dependency failed. See Messages.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Install failed for app: dependency failed.
+      lib@tools: Plugin "lib" is not installable: unsupported hooks
+      Scope: [project]
+      /claude:plugin install app@tools --scope project
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    When the user presses "Escape Left Left Left Enter Enter Up Up Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      ❯ Info
+      ✓ Installed app. lib@tools: Omitted: unsupported hooks.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 1.0.0   | true    |
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

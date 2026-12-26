@@ -1472,7 +1472,7 @@ for (const [row, message] of [
   });
 }
 
-for (const { row, others, lines, isError, reload } of [
+for (const { row, others, lines, isError, reload, mayRetry = false } of [
   {
     row: {
       name: "alpha",
@@ -1516,6 +1516,65 @@ for (const { row, others, lines, isError, reload } of [
     lines: ["Installed alpha. Some options are not set. ⚠ Warning hook"],
     isError: false,
     reload: true,
+  },
+  {
+    row: {
+      name: "alpha",
+      status: "installed",
+      severity: "info",
+      needsReload: true,
+      dependencies: [],
+    },
+    others: [
+      {
+        name: "beta",
+        status: "partially-installed",
+        reasons: ["unsupported hooks", "lsp", "options not set", "requires pi-subagents"],
+        severity: "warning",
+        needsReload: true,
+        dependencies: [],
+      },
+    ],
+    lines: [
+      "Installed alpha. beta@official: Omitted: lsp, unsupported hooks. Some options are not set. Running agents requires pi-subagents. Install pi-subagents to use them. ⚠ Warning hook",
+    ],
+    isError: false,
+    reload: true,
+  },
+  {
+    row: {
+      name: "alpha",
+      status: "failed",
+      reasons: ["dependency failed"],
+      severity: "error",
+      needsReload: false,
+    },
+    others: [
+      {
+        name: "beta",
+        status: "failed",
+        reasons: [],
+        cause: new Error("beta lacks a part", { cause: new Error("lsp") }),
+        severity: "error",
+        needsReload: false,
+      },
+      {
+        name: "gamma",
+        status: "failed",
+        reasons: [],
+        severity: "error",
+        needsReload: false,
+      },
+    ],
+    lines: [
+      "Install failed for alpha: dependency failed. ⚠ Warning hook",
+      "beta@official: beta lacks a part",
+      "lsp",
+      "gamma@official: failed.",
+    ],
+    isError: true,
+    mayRetry: true,
+    reload: false,
   },
   {
     row: {
@@ -1575,7 +1634,7 @@ for (const { row, others, lines, isError, reload } of [
         isError: message.isError,
         mayRetry: message.mayRetry,
       })),
-      [{ lines, isError, mayRetry: false }],
+      [{ lines, isError, mayRetry }],
     );
     assert.equal(session.reloadDue, reload);
     await browser.close();
@@ -2747,6 +2806,88 @@ for (const { title, isReached } of [
     assert.equal(canceling.at(-1), "Canceling…");
     assert.equal(ended.at(-1), "⊘ Fetch canceled for alpha. See Messages.");
     assert.deepStrictEqual(kinds, ["network", ...(isReached ? ["aborted"] : []), "network"]);
+    await browser.close();
+  });
+}
+
+/** A record of a plugin that another one brought along. */
+function dependencyPlugin(): MarketplaceRecord["plugins"] {
+  const { alpha } = oneInstalledPlugin();
+  assert.ok(alpha);
+  return { alpha: { ...alpha, provenance: "dependency" } };
+}
+
+const refusedRow = {
+  name: "alpha",
+  status: "failed",
+  reasons: ["already installed"],
+  severity: "error",
+  needsReload: false,
+} as const;
+
+for (const { title, row, partial = [], isChanged = false, message, lines } of [
+  {
+    title: "becomes explicit without a reload",
+    row: {
+      name: "alpha",
+      status: "installed",
+      reasons: ["already installed", "dependency promoted"],
+      dependencies: [],
+      severity: "info",
+      needsReload: false,
+    },
+    message: "✓ Installed alpha.",
+    lines: ["Installed alpha."],
+  },
+  {
+    title: "needs Partial when it lacks some parts",
+    row: refusedRow,
+    message: "⊘ alpha needs Partial.",
+    lines: ["alpha needs Partial."],
+  },
+  {
+    title: "is already installed when Partial could not help",
+    row: refusedRow,
+    partial: ["\x1b[H", down, " ", end],
+    message: "⊘ Install failed for alpha: already installed.",
+    lines: ["Install failed for alpha: already installed."],
+  },
+  {
+    title: "stays as it is when its marketplace changed",
+    row: undefined,
+    isChanged: true,
+    message: "⊘ The marketplace changed. Check the offer again.",
+    lines: ["The marketplace changed. Check the offer again."],
+  },
+] as const) {
+  test("PBL-05: a dependency that the user installs " + title, async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    const session = createBrowserSession();
+    const install: SubcommandHandler = (_args, ctx, run) => {
+      assert.ok(row);
+      notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: [row] }] });
+      return Promise.resolve();
+    };
+
+    const actions = { pluginInfo: inspect, install };
+    const browser = await mount(cwd, actions, undefined, undefined, session);
+    await browser.choose();
+    await browser.choose();
+    browser.press(...partial);
+    await seedMarketplace(cwd, "official", dependencyPlugin());
+    if (isChanged) {
+      const config = locationsFor("project", cwd).localConfigJsonPath;
+      await writeFile(config, JSON.stringify({ marketplaces: { official: { source: cwd } } }));
+    }
+
+    // act
+    const screen = await browser.choose();
+
+    // assert
+    assert.ok(screen.includes(message), screen.join("\n"));
+    assert.deepStrictEqual(session.messages[0]?.lines, lines);
+    assert.equal(session.reloadDue, false);
     await browser.close();
   });
 }

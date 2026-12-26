@@ -678,3 +678,114 @@ Feature: Plugin TUI install many
       | ghp@gits | 1.0.0   | true    |
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  @mcp
+  Scenario: Partial covers only the plugins whose content was known
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git repository "ghp" adds this .mcp.json to the plugin "ghp":
+      """
+      {"mcpServers": {"live": {"type": "ws", "url": "ws://127.0.0.1:9/"}}}
+      """
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | part | 1.0.0   |
+    Given the published plugin "part" of the marketplace "tools" has an output style
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ [x] ⊖ ghp (partially-available)  @gits  [project]
+      ✓ Installed part. Needs Partial: ghp.
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | part@tools | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name       |
+      | skill | part-skill |
+    When the user presses "Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed part. Needs Partial: ghp.
+      ghp@gits: needs Partial (unsupported mcp).
+      part@tools: Omitted: unsupported component.
+      Scope: [project]
+      /claude:plugin install ghp@gits --scope project
+      /claude:plugin install part@tools --scope project --partial
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Left Left Left i" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 1 plugin
+      ⊖ ghp@gits
+      Status: partially available · Version: 1.0.0
+      ⊖ MCP server: live · unsupported \u2014 ws
+      Skills · supported
+      ⊘ unsupported mcp
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      ❯ Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Selected plugins (1)
+      Install 1 plugin
+      Changes applied. Reload now ^R
+      """
+    When the user presses "End Up Up Up Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
+      ✓ Installed ghp. Omitted: unsupported mcp.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | ghp@gits   | 1.0.0   | true    |
+      | part@tools | 1.0.0   | true    |
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A dependency that is also checked becomes an explicit installation
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
+      ✓ Installed 2 plugins.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope gives "lib@tools" the provenance "explicit"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the user has run "/claude:plugin uninstall app@tools --scope project"
+    When the user runs "/claude:plugin prune --scope project"
+    Then the result has these fields:
+      | kind         | prune-empty |
+      | severity     | info        |
+      | needs reload | false       |
+      | scope        | project     |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | true    |
