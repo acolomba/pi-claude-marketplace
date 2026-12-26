@@ -18,11 +18,9 @@
     "hook.behavior.pre-compact-stdout-is-an-instruction": {
       "research": ["OH-49"]
     },
-    "hook.behavior.several-json-lines-are-a-failure": {
-      "research": [],
-      "seed": "no row",
-      "now": "open PHIO-07",
-      "reason": "Stands in for the row of the seed whose name says that the lines are text, which a run of Claude Code 2.1.358 disproved. The state and the requirement are those of the seed."
+    "hook.behavior.several-json-lines-are-text": {
+      "research": ["OU-16"],
+      "settled": "The research asked for a probe. Runs of Claude Code 2.1.358 without a network, with a UserPromptSubmit hook: two objects without a known field were taken as plain text, and two objects of which one held suppressOutput or systemMessage were reported as a failure."
     },
     "hook.behavior.top-level-additional-context-is-ignored": {
       "research": ["OU-13"],
@@ -340,11 +338,5 @@
       "research": ["OU-12"]
     }
   },
-  "noRow": {
-    "hook.behavior.several-json-lines-are-text": {
-      "research": ["OU-16"],
-      "standsIn": ["hook.behavior.several-json-lines-are-a-failure"],
-      "reason": "Its name is wrong. Claude Code 2.1.358 does not read several JSON objects as text: in a run without a network, a UserPromptSubmit hook that printed two of them was reported as failed, and with onFailure block it blocked the prompt."
-    }
-  }
+  "noRow": {}
 }

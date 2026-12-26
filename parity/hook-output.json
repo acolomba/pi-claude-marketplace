@@ -50,11 +50,11 @@
       "source": "https://code.claude.com/docs/en/hooks#precompact-output"
     },
     {
-      "id": "hook.behavior.several-json-lines-are-a-failure",
-      "capability": "Counts an output of several JSON objects, one on each line, as a failure of the hook: it is no answer, and Claude does not read it as text.",
+      "id": "hook.behavior.several-json-lines-are-text",
+      "capability": "Reads an output of several JSON objects, one on each line, as plain text when none of them sets a field of an answer. When one of them does, the hook counts as failed.",
       "state": "open",
       "requirement": "PHIO-07",
-      "note": "The extension gives such an output to nobody and lets the action go on, but it reports no failure, also not under `onFailure`.",
+      "note": "The extension uses such an output in neither case and lets the action go on. The text does not reach Claude, and no failure is reported, also not under `onFailure`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#json-output"
     },
