@@ -382,7 +382,7 @@
           "decision": "D-MB-13"
         },
         {
-          "text": "Two plugin servers whose names differ only in a hyphen and an underscore, or in characters that Claude Code writes as an underscore, do not both run. With pi-mcp-adapter, the second plugin does not install.",
+          "text": "Two plugin servers whose names differ only in a hyphen and an underscore, or in characters that Claude Code writes as an underscore, do not both run. A plugin that brings the second one does not install, unless pi-mcp-adapter cannot run that server.",
           "requirement": "PLDG-07"
         },
         {
