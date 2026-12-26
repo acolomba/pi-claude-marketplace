@@ -9,9 +9,25 @@
         "DN-08"
       ]
     },
+    "command.behavior.disable-model-invocation-true-words": {
+      "research": [
+        "CM-07"
+      ]
+    },
+    "command.behavior.dot-named-command": {
+      "research": [
+        "DN-09"
+      ],
+      "settled": "The research reads it in the program. The page about the commands of a plugin does not name the case."
+    },
     "command.behavior.file-that-starts-with-the-plugin-name": {
       "research": [
         "DN-12"
+      ]
+    },
+    "command.behavior.linked-command": {
+      "research": [
+        "DN-05"
       ]
     },
     "command.behavior.model-sees-the-commands": {
@@ -25,11 +41,21 @@
       ],
       "settled": "The scenario compares the filled text with the argument. The `!` command that does not run has its own row under PSKL-03."
     },
+    "command.behavior.user-invocable-hides-the-menu-item": {
+      "research": [
+        "CM-09"
+      ]
+    },
     "frontmatter.command.agent": {
       "research": [
         "CM-14"
       ],
       "thin": "Shown for an agent of the plugin. A built-in agent such as `Explore` is shown for a skill only."
+    },
+    "frontmatter.command.allowed-tools": {
+      "research": [
+        "CM-10"
+      ]
     },
     "frontmatter.command.argument-hint": {
       "research": [
@@ -45,6 +71,11 @@
     "frontmatter.command.background": {
       "research": [
         "CM-15"
+      ]
+    },
+    "frontmatter.command.compatibility": {
+      "research": [
+        "CM-19"
       ]
     },
     "frontmatter.command.context": {
@@ -74,6 +105,23 @@
       ],
       "thin": "Shown for `high` in a run. No scenario of this area runs at `medium`, `xhigh`, or `max`. The level of the session after a typed command is shown for a skill, and for a command that the model starts."
     },
+    "frontmatter.command.hooks": {
+      "research": [
+        "FM-01",
+        "CM-17"
+      ],
+      "settled": "FM-01 is about a skill or command. Its part about a skill stands in `frontmatter.skill.hooks`."
+    },
+    "frontmatter.command.license": {
+      "research": [
+        "CM-19"
+      ]
+    },
+    "frontmatter.command.metadata": {
+      "research": [
+        "CM-19"
+      ]
+    },
     "frontmatter.command.model": {
       "research": [
         "CM-12"
@@ -85,6 +133,11 @@
         "CM-01"
       ],
       "settled": "The page excludes the field for a command file in `.claude/commands/`. docs/research/parity-gaps/skills-commands.md records that the program reads it for the command of a plugin."
+    },
+    "frontmatter.command.paths": {
+      "research": [
+        "CM-18"
+      ]
     },
     "frontmatter.command.shell": {
       "research": [
@@ -110,6 +163,11 @@
       ],
       "thin": "`Plan` is not shown. `general-purpose` is shown as the agent that takes the place of an unknown name."
     },
+    "frontmatter.skill.allowed-tools": {
+      "research": [
+        "SK-10"
+      ]
+    },
     "frontmatter.skill.argument-hint": {
       "research": [
         "SK-04"
@@ -124,6 +182,11 @@
     "frontmatter.skill.background": {
       "research": [
         "SK-20"
+      ]
+    },
+    "frontmatter.skill.compatibility": {
+      "research": [
+        "SK-27"
       ]
     },
     "frontmatter.skill.context": {
@@ -161,6 +224,16 @@
       ],
       "settled": "FM-01 is about a skill or command, and SK-22 about a skill. Both are answered here for the skill. The part of FM-01 about a command stands in `frontmatter.command.hooks`."
     },
+    "frontmatter.skill.license": {
+      "research": [
+        "SK-26"
+      ]
+    },
+    "frontmatter.skill.metadata": {
+      "research": [
+        "SK-25"
+      ]
+    },
     "frontmatter.skill.model": {
       "research": [
         "SK-14"
@@ -170,6 +243,11 @@
     "frontmatter.skill.name": {
       "research": [
         "SK-01"
+      ]
+    },
+    "frontmatter.skill.paths": {
+      "research": [
+        "SK-23"
       ]
     },
     "frontmatter.skill.shell": {
@@ -190,6 +268,28 @@
       ],
       "thin": "Shown in the list of the session. That the model gets the same text is shown for the field `description`."
     },
+    "skill.behavior.background-false-words": {
+      "research": [
+        "SK-21"
+      ],
+      "settled": "forkFrontmatterOf in domain/fork-plan.ts takes YAML false and the texts `false` and `no`, and compares them as written."
+    },
+    "skill.behavior.disable-model-invocation-true-words": {
+      "research": [
+        "SK-07"
+      ]
+    },
+    "skill.behavior.effort-reaches-a-child": {
+      "research": [
+        "SK-17"
+      ],
+      "settled": "The page says that a subagent runs at the level of the session. That the `effort` of a skill counts too comes from a run of Claude Code 2.1.347, in docs/research/claude-skill-run-settings.md."
+    },
+    "skill.behavior.frontmatter-size-limit": {
+      "research": [
+        "SK-29"
+      ]
+    },
     "skill.behavior.frontmatter-that-does-not-parse": {
       "research": [
         "SK-28"
@@ -198,6 +298,34 @@
       "now": "shipped-with-limit PLDG-07",
       "reason": "The new scenario shows it, and synthesizeUnparseableSkill in bridges/skills/frontmatter-degrade.ts does it: such a skill gets `disable-model-invocation: true`. The page says that the skill loads with no fields and names no such rule. No requirement names it.",
       "thin": "That Claude Code lets the model start such a skill follows from the page, which says that no field is set. Nobody ran it."
+    },
+    "skill.behavior.model-alias-selects-the-current-model": {
+      "research": [
+        "SK-15"
+      ]
+    },
+    "skill.behavior.tool-limits-for-user-mcp-servers": {
+      "research": [
+        "SK-12"
+      ],
+      "settled": "The backlog entry OWNSERVERLIMIT-01 names the calls that a limit misses. The scenarios of `mcp__*` with the user's own server show that this rule holds."
+    },
+    "skill.behavior.tool-limits-in-an-in-process-child": {
+      "research": [
+        "FM-10",
+        "SK-13"
+      ],
+      "settled": "FM-10 and SK-13 are the same behavior. child-hooks.ts checks no limit."
+    },
+    "skill.behavior.user-invocable-hides-the-menu-item": {
+      "research": [
+        "SK-09"
+      ]
+    },
+    "skill.behavior.yaml-alias-in-a-run-field": {
+      "research": [
+        "SK-30"
+      ]
     },
     "skill.variable.ARGUMENTS": {
       "research": [
