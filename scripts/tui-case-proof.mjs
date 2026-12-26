@@ -144,6 +144,13 @@ async function changeRecord(root, fault) {
     return replace(file, state);
   }
 
+  if (fault === "kept dependency") {
+    const { lib } = state.marketplaces.extras.plugins;
+    assert.strictEqual(lib.provenance, "explicit");
+    lib.provenance = "dependency";
+    return replace(file, state);
+  }
+
   const { plugins } = state.marketplaces.tools;
   if (fault === "lost sibling") {
     delete plugins.app;
@@ -618,6 +625,7 @@ const recordFaults = new Set([
   "lost sibling",
   "pruned dependency",
   "started member",
+  "kept dependency",
 ]);
 
 async function inject(world, fault, text) {

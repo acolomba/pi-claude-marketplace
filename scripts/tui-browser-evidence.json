@@ -96,6 +96,7 @@
   ["U18-one","adapter","0075008c4056f8068932dbe457b78d7709ba2e0081a66cbdb014ceeb49c55a44",11,"the browser says \"Fetching ghp…   Cancel ^X\" above its hints","lost cancel","plugin/operations.steps.ts:88",25],
   ["U11-known","adapter","42d0e4a71bbe8b0cb23c4756a56dc145e0d3f7ef3411ce5c55b54a27b61b1136",14,"the project scope stages these skills and prompts:","missing skill","plugin/installation.steps.ts:546",23],
   ["U12-dependency","adapter","b577bf97ded785b838977fd5d7b1c86ece5d0bb86a89ead9c89787193383c502",13,"the installation record of the project scope holds these plugins:","pruned dependency","plugin/installation.steps.ts:561",13],
+  ["U19-brought","adapter","86a31a2d6658c86bdb899807d52761b3751d307214c1a7f26d57ff2f77e0f058",12,"the installation record of the project scope gives \"lib@extras\" the provenance \"explicit\"","kept dependency","plugin/installation.steps.ts:749",14],
   ["U15-progress","adapter","87ad779931286e7d95f4349e36e4e8ea3ade4100b368f9e9a966c5ebf7d5219d",13,"the browser says \"Installing three@gits: 1 of 3 done   Cancel ^X\" above its hints","lost progress","plugin/operations.steps.ts:88",25],
   ["U16-cancel","adapter","9ac850df7b94522e2043c65f8d2e2b4d33f3e826d8c9e0b2a16f146cc816c2bd",20,"the installation record of the project scope holds these plugins:","started member","plugin/installation.steps.ts:561",21],
   ["U17-closed","adapter","b026d7865c9d39a74851a413832bf5b790321396af4f3c44c6111a074cba5bac",20,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",23],

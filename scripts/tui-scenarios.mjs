@@ -1669,6 +1669,7 @@ const onlyInPi = new Set([
   "A changed generation blocks the confirmed install",
   "A concurrent install in the same layer is refused without another write",
   "A dependency already installed is reported as skipped",
+  "A dependency from another marketplace does not stop the plugins of that marketplace",
   "A dependency that is also checked becomes an explicit installation",
   "A failed fetch keeps the version that was there",
   "A failed fetch shows no credential of its source",

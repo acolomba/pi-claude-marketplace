@@ -279,9 +279,10 @@ export async function runBatch(
   const ends: BatchEnd[] = [];
   const total = steps.filter(runs).length;
   let done = 0;
-  // The first install declares the marketplace in its own configuration, and one into
-  // Project takes the marketplace of User along (D-MF-04).
-  const added = new Set<string>();
+  // An install declares its marketplace in its own configuration, and one into Project
+  // takes the marketplaces of User along, also those of its dependencies (D-MF-04).
+  // One that failed can have done so too. The check still compares each source.
+  let hasRun = false;
   for (const step of steps) {
     const { command, check, lacksPartial } = step;
     const plugin = { name: command.plugin, marketplace: command.marketplace };
@@ -298,20 +299,18 @@ export async function runBatch(
     onStart({ current: clean(plugin.name + "@" + plugin.marketplace), done, total });
     const unexpected = { text: "Command failed unexpectedly.", info: undefined };
     // eslint-disable-next-line no-await-in-loop -- The installs share the state lock of a scope.
-    const result = await perform(
+    const result: BrowserResult = await perform(
       command,
-      added.has(plugin.marketplace) ? { ...check, isAdded: true } : check,
+      hasRun ? { ...check, isAdded: true } : check,
     ).catch(() => ({
       ...unexpected,
       success: false,
       reload: false,
     }));
-    const end = endOf(plugin, result);
-    ends.push(end);
+    ends.push(endOf(plugin, result));
     done += 1;
-    if (end.kind === "installed") {
-      added.add(plugin.marketplace);
-    }
+    // A problem stopped the member before its command.
+    hasRun ||= result.problem === undefined;
   }
 
   return ends;

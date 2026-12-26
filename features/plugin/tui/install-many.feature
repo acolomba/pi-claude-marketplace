@@ -792,6 +792,36 @@ Feature: Plugin TUI install many
       | id        | version | enabled |
       | lib@tools | 1.0.0   | true    |
 
+  Scenario: A dependency from another marketplace does not stop the plugins of that marketplace
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | kit  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "extras" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib@extras   |
+    Given the marketplace "tools" allows dependencies on the marketplace "extras"
+    Given the marketplace "tools" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space Down Space i Home Left End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
+      ✓ Installed 3 plugins in Project scope.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 1.0.0   | true    |
+      | kit@extras | 1.0.0   | true    |
+      | lib@extras | 1.0.0   | true    |
+    Then the installation record of the project scope gives "lib@extras" the provenance "explicit"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: The row above the hints counts the plugins that are done
     Given the git repository "one" holds these plugins:
       | name  | version | path |

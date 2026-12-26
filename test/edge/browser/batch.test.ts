@@ -471,37 +471,53 @@ describe("runBatch", () => {
     });
   });
 
-  for (const { title, target, first, isAdded } of [
-    { title: "an install into Project", target: "project", first: result(), isAdded: true },
-    { title: "an install into User", target: "user", first: result(), isAdded: true },
+  for (const { title, target, run, isAdded } of [
+    { title: "an install into Project", target: "project", run: result, isAdded: true },
+    { title: "an install into User", target: "user", run: result, isAdded: true },
     {
-      title: "a failed install into Project",
+      title: "a command that failed",
       target: "project",
-      first: result({ success: false, outcome: { kind: "failed" } }),
+      run: () => result({ success: false, reload: false, outcome: { kind: "failed" } }),
+      isAdded: true,
+    },
+    {
+      title: "a command that broke off",
+      target: "project",
+      run: () => {
+        throw new Error("no answer");
+      },
+      isAdded: true,
+    },
+    {
+      title: "a check that let no command run",
+      target: "project",
+      run: () => result({ success: false, reload: false, outcome: undefined, problem: "changed" }),
       isAdded: undefined,
     },
   ] as const) {
-    test("PBL-05: the next install knows of the marketplace after " + title, async () => {
+    test("PBL-05: the next installs expect a changed target scope after " + title, async () => {
       // arrange
       const markets = [
         market("user", [app, kit]),
         market("user", [plugin("lint")], { name: "extras" }),
       ];
-      const lint = plugin("lint", { marketplace: "extras" });
-      const steps = planBatch(markets, [app, kit, lint], { ...chosen, scope: target });
+      const steps = planBatch(markets, [app, lint, kit], { ...chosen, scope: target });
       const seen: unknown[] = [];
 
       // act
-      await runAll(steps, ({ plugin: name }, check) => {
+      await runAll(steps, async ({ plugin: name }, check) => {
         seen.push([name, check.isAdded]);
-        return Promise.resolve(name === "app" ? first : result());
+        await setImmediate();
+        return name === "app"
+          ? run()
+          : result({ success: false, outcome: undefined, problem: "installed" });
       });
 
       // assert
       assert.deepStrictEqual(seen, [
         ["app", undefined],
+        ["lint", isAdded],
         ["kit", isAdded],
-        ["lint", undefined],
       ]);
     });
   }

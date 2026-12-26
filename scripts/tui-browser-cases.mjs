@@ -1213,6 +1213,14 @@ cases.push(
     "X Space Down Space i Enter Exit",
   ),
   route(
+    "U19-brought",
+    catalog(
+      [tools(user), { name: "extras", scope: user, local: false }],
+      [app, kitOfExtras, { ...kitOfExtras, name: "lib" }],
+    ),
+    "X Space Down Space Down Space i Home Left End Enter Exit",
+  ),
+  route(
     "U13-message",
     catalog([tools(user)], [app, kit]),
     "X Space Down Space i Up Up Space End Enter Right Right Right Enter Back Exit",
@@ -3090,6 +3098,11 @@ const branches = [
     "install-many",
     "A dependency that is also checked becomes an explicit installation",
     [["U12-dependency", [], 13, "pruned dependency"]],
+  ],
+  [
+    "install-many",
+    "A dependency from another marketplace does not stop the plugins of that marketplace",
+    [["U19-brought", [], 12, "kept dependency"]],
   ],
   [
     "install-results",

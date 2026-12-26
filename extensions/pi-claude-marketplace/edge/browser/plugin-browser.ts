@@ -224,7 +224,7 @@ export interface OfferCheck {
   readonly target: Scope;
   readonly source: MarketplaceEntry;
   readonly confirmed?: PluginInfoRow;
-  /** Whether an install of the same batch just added or declared this source in the target scope. */
+  /** Whether the same batch already ran an install, which can have added or declared this source. */
   readonly isAdded?: boolean;
 }
 
