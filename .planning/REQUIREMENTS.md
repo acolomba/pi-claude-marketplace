@@ -1,0 +1,189 @@
+# Requirements: pi-claude-marketplace, milestone parity-ledger (Claude Code Parity Ledger)
+
+**Defined:** 2026-12-26
+**Core Value:** A Pi user can run `/claude:plugin install <plugin>@<marketplace>` and, after `/reload`, have every supported Claude plugin component appear as a working Pi-native artifact -- atomically, recoverably, and with soft-dependency degradation that never blocks the install.
+
+**Milestone goal:** know, for each thing that Claude Code can do with a plugin, whether this extension does it, and close every gap that Pi's feature set lets us close (D-CPL-01).
+
+**Evidence:** `.planning/research/` (SUMMARY.md, FEATURES-HOOKS.md, FEATURES-SKILLS-AGENTS.md, FEATURES-CONTAINER.md, STACK.md, ARCHITECTURE.md, 2026-12-26), read against Claude Code 2.1.358, Pi 1.11.0 and 1.12.0, pi-subagents 0.91.0, pi-mcp-adapter 7.0.1, and pi-dynamic-workflows 3.15.0 and 3.19.1. Nothing in it was run.
+
+**How a requirement closes:** each row that a requirement names ends in one of these states, and the ledger records it.
+
+1. Shipped, with a cucumber scenario that fails without the change.
+2. Declined or deferred by the maintainer, with a decision ID in `.planning/PROJECT.md`. A decision that waits for the maintainer's review does not count.
+3. A named Pi or companion gap: the missing API, the package, and the version that was read. A row of this milestone reaches this state only after a trial shows that the route in the research does not work. A companion gap also gets a drafted request under `.planning/upstream/`. A Pi gap gets none (D-RG-02).
+
+A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is never a state 3 reason. It is a question for the maintainer.
+
+**Marks:**
+
+- **[trial]** -- the research read the route and did not run it. The phase tries it before it plans the work.
+- **[decision]** -- the row changes a recorded rule, a file outside the NFR-10 roots, a use of the network, or what every session sees. The maintainer decides in the discuss step of the owning phase.
+
+**Rows** are the row ids of the FEATURES files. Every row that the research marks OPEN-BUILDABLE or QUESTION stands in exactly one requirement or in "Closed by decision".
+
+## v1 Requirements
+
+### The ledger (PLDG)
+
+- [ ] **PLDG-01**: A maintainer can read one ledger that has a row for each Claude Code plugin capability. A row holds a stable id (Claude Code's own name where it has one), one state, the evidence for the state, and the Claude Code version that was checked.
+- [ ] **PLDG-02**: `npm run check` fails on a ledger row with no valid state, a shipped row whose scenario does not exist, a decision ID that PROJECT.md does not hold or that waits for review, a gap without the missing API, package and version, and a row that a table in the code contradicts.
+- [ ] **PLDG-03**: The ledger holds every row of the three FEATURES files and of STACK.md. Where two of them disagree on a state, the row is checked in the code again and holds one state.
+- [ ] **PLDG-04**: A scheduled check reads each new Claude Code release and turns red when the release has a capability that the ledger does not hold, or lacks one that the ledger holds. It fails when an extraction returns nothing.
+- [ ] **PLDG-05**: A user reads the state of a capability in one place: the pages under `docs/` take it from the ledger and do not state it a second time by hand.
+- [ ] **PLDG-06**: Each claim in the project's documents that the research found wrong is corrected or removed, and a Pi or companion gap that a document names is one that the ledger holds.
+- [ ] **PLDG-07**: Each shipped row that has a limit says whether the limit can be closed. A limit that can be closed is closed or gets a row of its own.
+- [ ] **PLDG-08**: The project instructions say that a milestone that claims parity is audited against the ledger, and the milestone skill and the compatibility research skill use it.
+
+### Models (PMDL)
+
+- [ ] **PMDL-01**: The model aliases of a skill, a command, and an agent select the models that Claude Code 2.1.358 selects, `opus` and `sonnet` 5.6 included, and an agent's `model` that names a family selects a model of that family when the run starts. Rows: SK-15, AF-06.
+- [ ] **PMDL-02**: A hook matcher on a model name knows every model name of Claude Code 2.1.358. Rows: MA-16.
+- [ ] **PMDL-03**: `CLAUDE_CODE_SUBAGENT_MODEL` selects the model of subagents as in Claude Code. Rows: AR-14.
+- [ ] **PMDL-04**: An agent runs on the model that its frontmatter names, with no `--map-model`, when Pi has that model and a key for it. This amends AG-7 and D-PG7-11. **[decision]** Rows: AF-04.
+
+### Hook events (PHEV)
+
+- [ ] **PHEV-01**: `PostToolBatch` hooks run after a batch of tool calls, with their input, their added context, and their blocking rule. Rows: EV-12, IE-82 to IE-85, OH-26, EX-17.
+- [ ] **PHEV-02**: `PermissionRequest` hooks run where a permission dialog exists: the `ask` dialog of this extension and the approval of pi-mcp-adapter. Rows: EV-08, IE-78 to IE-80, OH-37 to OH-40, EX-27, MA-26, IF-03.
+- [ ] **PHEV-03**: `InstructionsLoaded` hooks run for the instruction files that Pi loads at the session start and after a compaction. Rows: EV-23, IE-61 to IE-63, EX-30, MA-24.
+- [ ] **PHEV-04**: `FileChanged` hooks run when a watched file changes, and hooks set the watch list. Rows: EV-28, IE-107, IE-108, OH-04, OH-44, EX-35, MA-22.
+- [ ] **PHEV-05**: `ConfigChange` hooks run when a config file changes that has the role of a Claude Code settings file on Pi. Rows: EV-25, IE-101, IE-102, MA-21.
+- [ ] **PHEV-06**: `PreModelSwitch` hooks run on a switch of the session model, and a refusal puts the model back. Rows: EV-34, IE-111 to IE-118, OH-32, OH-33, EX-18, MA-20, AS-12.
+- [ ] **PHEV-07**: `PreSkillShellCommand` hooks run before a `!` command of a skill or command, and can change or stop it. Rows: EV-06, IE-67 to IE-72, OH-34 to OH-36, EX-16, MA-25, IF-04, BD-15.
+- [ ] **PHEV-08**: `MessageDisplay` hooks run on the text of the model's messages and can change what the user sees. **[trial]** Rows: EV-13, IE-73 to IE-77, OH-46, EX-31, AS-13.
+- [ ] **PHEV-09**: `Interrupt` hooks run when the user stops a run. Rows: EV-21, IE-98, IE-99, EX-32, MA-23, AS-05.
+- [ ] **PHEV-10**: `Setup` hooks run in the cases that Claude Code runs them and that Pi has. Rows: EV-02, IE-60, EX-29, MA-19.
+- [ ] **PHEV-11**: `WorktreeCreate` hooks run for a subagent call that asks for a worktree, and can name the worktree's path. Rows: EV-29, IE-109, OH-45, EX-20.
+- [ ] **PHEV-12**: `Notification` hooks run for a permission prompt, and for each other notification type that the ledger marks as buildable. Rows: NT-02.
+- [ ] **PHEV-13**: Each event that this milestone adds also works in the hooks of a skill. Rows: FM-06.
+
+### Hook input and output (PHIO)
+
+- [ ] **PHIO-01**: Each hook gets the common input fields that Pi can supply: `prompt_id`, `scratchpad_dir`, `model`, and the context window size. Rows: CI-05, CI-06, CI-09, CI-10.
+- [ ] **PHIO-02**: Each event gets its remaining input fields that Pi can supply. Rows: IE-05 to IE-08, IE-12, IE-13, IE-23, IE-25, IE-27, IE-27b, IE-39, IE-40.
+- [ ] **PHIO-03**: A `statusMessage` shows while its hook runs. Rows: HF-04.
+- [ ] **PHIO-04**: A `SessionStart` or `UserPromptSubmit` hook can name the session, and a `SessionStart` hook can give the first user message and reload the skills. **[trial]** Rows: OH-02, OH-03, OH-05, OH-08.
+- [ ] **PHIO-05**: `continue: false` after a tool ends the turn. **[trial]** Rows: OU-02.
+- [ ] **PHIO-06**: `terminalSequence` sets the terminal title, and rings or notifies in the forms that Claude Code allows. **[trial]** Rows: OU-09, OU-10.
+- [ ] **PHIO-07**: Hook output is read by Claude Code's rules: the async line and its timeout, a wrong event name, a schema failure, and several JSON lines. Rows: OU-11, OU-12, OU-14, OU-15, OU-16.
+- [ ] **PHIO-08**: A `PreToolUse` hook that allows an MCP call skips the approval dialog of pi-mcp-adapter. Rows: OH-13.
+- [ ] **PHIO-09**: The user sees the hook notices that Claude Code shows, each with its severity. Rows: EX-41, EX-48, EX-49, EX-50.
+
+### Hook matching and running (PHRN)
+
+- [ ] **PHRN-01**: A matcher and an `if` rule take every form that Claude Code takes. Rows: MA-05, IF-12, IF-13, IF-15, IF-18, IF-21, IF-23.
+- [ ] **PHRN-02**: A hook that names a Claude Code tool runs for the Pi or companion tool that does the same work. Rows: TN-12 to TN-16, TN-18 to TN-24.
+- [ ] **PHRN-03**: A hook on a tool that Pi does not have does not make the plugin partial, as in Claude Code (amends D-CF5-19). Rows: MA-30.
+- [ ] **PHRN-04**: One malformed hook source or entry leaves the others working, with the exceptions that Claude Code makes. A hooks file with no `hooks` key is refused as Claude Code refuses it. Rows: SRC-11, SRC-12, SRC-13.
+- [ ] **PHRN-05**: A symbolic link in a hooks path is followed when its target stays inside the plugin or its marketplace. Rows: SRC-14.
+- [ ] **PHRN-06**: When two enabled plugins have the same manifest name, the hooks of one run, as in Claude Code. Rows: SRC-16.
+- [ ] **PHRN-07**: Hook timing follows Claude Code: the wait for open output, the end of a session, the missing-script rule after a timeout, and the environment variables that change the limits. Rows: AS-07, AS-15, AS-16, EX-45, EX-47.
+- [ ] **PHRN-08**: On Windows, a hook with no `shell` runs in the shell that Claude Code chooses. Rows: HF-14, HF-15.
+- [ ] **PHRN-09**: A skill's hooks and tool limits behave as in Claude Code in the remaining cases. Rows: FM-07, FM-10, SK-13.
+- [ ] **PHRN-10**: A user can turn off all plugin hooks with one setting. Rows: SRC-17, G-21.
+
+### Shell environment (PENF)
+
+- [ ] **PENF-01**: The variables that a hook writes to `CLAUDE_ENV_FILE` reach the later bash and PowerShell calls of the session. **[trial]** Rows: EN-15, EN-16, EN-17, EN-19.
+- [ ] **PENF-02**: A bash call gets `CLAUDE_EFFORT`, `CLAUDE_PID`, and `CLAUDE_CODE_CHILD_SESSION`. Rows: EN-20.
+- [ ] **PENF-03**: A hook process does not get the variables that Claude Code removes, and the shell prefix variable wraps hook commands. Rows: EN-21, EN-22, EN-23.
+
+### Agents (PAGT)
+
+- [ ] **PAGT-01**: An agent stops after its `maxTurns`, in the foreground and in the background, and a fork that reaches the limit is reported as partial. **[trial]** Rows: AF-07, FK-15.
+- [ ] **PAGT-02**: An agent and a fork start with the context that Claude Code gives them: the user's global context file, a git status, and none of it for `omitClaudeMd`, `Explore`, and `Plan`. Rows: AF-25, AR-03, AR-04, FK-09, FK-10.
+- [ ] **PAGT-03**: An agent with `memory: local` keeps its memory, and a fork to a plugin agent gives the agent its memory. **[trial]** Rows: AF-21, FK-11.
+- [ ] **PAGT-04**: An agent whose tool lists leave no tool starts with none or is refused, as in Claude Code, and a denied MCP server is denied with no `tools` list. Rows: AF-11, AF-12, AF-15, AT-04.
+- [ ] **PAGT-05**: The remaining agent fields work: a long name, a numeric effort, a skill of another plugin, the limit of 32 skills, `autoCompactWindow`, `cacheTtl`, and a file with lone carriage returns. Rows: AF-02, AF-09, AF-18, AF-19, AF-26, AF-28, AF-35.
+- [ ] **PAGT-06**: The model knows each installed agent before it calls one, a user can start one with an `@` mention, a call can name an agent for later messages, and the built-in agent names that a plugin's text uses reach an agent. Rows: AR-05, AR-07, AR-11, AR-19.
+- [ ] **PAGT-07**: The main session can run as a plugin agent, from the plugin's `settings.json` or a start option, with the agent's tool limits. Rows: AR-15, AR-16, AR-17, T-01.
+- [ ] **PAGT-08**: An agent with `isolation: worktree` works in a worktree of its own (amends D-RG15-04, and NFR-10 for the worktree's path). **[decision]** Rows: AF-24.
+
+### Skills and commands (PSKL)
+
+- [ ] **PSKL-01**: The run fields of a skill or command take each spelling that Claude Code takes, and the size limit and the YAML alias rule apply. Rows: SK-07, CM-07, SK-21, SK-29, SK-30.
+- [ ] **PSKL-02**: The limits and the effort of a skill reach the user's own MCP servers and the children that it starts. Rows: SK-12, SK-17, IN-12.
+- [ ] **PSKL-03**: A `!` command gives the text that Claude Code gives: mixed output, a file for a long output, a search with no match, and a start by the model. A user can turn these commands off. Rows: BD-11 to BD-14, BD-22, G-22.
+- [ ] **PSKL-04**: An `@` reference in a body reads a folder, an image, and a PDF file. Rows: BD-17, BD-18.
+- [ ] **PSKL-05**: `ultrathink` raises the effort of the run, and its variable turns that off. Rows: BD-20, BD-21.
+- [ ] **PSKL-06**: Discovery finds a `SKILL.md` at the plugin root, dot-named command files, and a linked skill, command, or agent whose target stays inside the plugin or its marketplace (amends SK-5 and D-14). Rows: DN-03, DN-04, DN-05, DN-06, DN-09.
+- [ ] **PSKL-07**: The list of plugin skills that the model sees follows Claude Code's budget and its settings. Rows: DN-17, DN-18, G-23.
+- [ ] **PSKL-08**: A message can start several skills or name one later in its text, a repeated start gives a short note, and started skills come back after a compaction. Rows: IN-03, IN-04, IN-08, IN-09.
+- [ ] **PSKL-09**: An item with `user-invocable: false` does not show in the `/` menu (amends D-RG8-04). **[decision]** Rows: SK-09, CM-09.
+- [ ] **PSKL-10**: A fork waits when background tasks are off, offers the plugin's MCP tools, ends with Claude Code's text, and can start another fork. Rows: FK-05, FK-12, FK-13, FK-14.
+
+### Manifest and catalog (PMNF)
+
+- [ ] **PMNF-01**: The user sees a plugin's display name, author, links, license, keywords, category, and tags, and the entry's values win over `plugin.json`. Rows: M-03, M-06 to M-10, E-08, E-09, E-10.
+- [ ] **PMNF-02**: The manifest name is the prefix of a plugin's components, as in Claude Code. An installed plugin moves to the new names through a documented command. **[decision]** Rows: M-02.
+- [ ] **PMNF-03**: `engines` and `optionalDependencies` have the effect that Claude Code gives them. Rows: M-18, M-20, Y-10.
+- [ ] **PMNF-04**: A catalog's own fields work, and one bad entry does not refuse the catalog. A duplicate plugin name still does (D-PS-16). Rows: K-04, K-07 to K-11, K-13, E-05.
+- [ ] **PMNF-05**: A `settings.json` with no key that Claude Code honors does not make a plugin partial, and `info` names a manifest field that nothing reads. Rows: C-23, C-24.
+- [ ] **PMNF-06**: The entry's `relevance` and the `binaries` field have the effect that Claude Code gives them, once the phase finds the contract. **[decision]** Rows: E-11, C-21.
+
+### Plugin sources (PSRK)
+
+- [ ] **PSRK-01**: A plugin with an `npm` source installs, updates, and uninstalls, with install scripts off (D-CPL-04). Rows: S-05.
+- [ ] **PSRK-02**: A plugin with an `archive` source installs from a zip file over HTTPS. The checksum is checked when the source gives one, and no entry of the file can leave the plugin's folder (D-CPL-04). Rows: S-06, E-12, E-13.
+- [ ] **PSRK-03**: A plugin with a `command` source installs after the user accepts the exact command, and a changed command asks again (D-CPL-04). Rows: S-07, X-06.
+- [ ] **PSRK-04**: A marketplace can name another catalog path, request headers, a sparse checkout, and a catalog written in the config. Rows: S-12, S-13, S-16, S-17, S-20.
+- [ ] **PSRK-05**: The plugin cache and seed folder variables, and the plugin folder variables and options, work as in Claude Code. **[decision]** Rows: N-04, N-05, N-06, N-07, X-50, X-51.
+
+### Plugin options (POPT)
+
+- [ ] **POPT-01**: A user sets a plugin's options in a dialog, at install, at enable, or with `configure`, and the values are kept. Rows: U-12, U-13, X-04, X-23, X-24, G-04.
+- [ ] **POPT-02**: A sensitive option is masked, never shown, and kept outside the shared config file. **[decision]** Rows: U-11.
+
+### Commands and settings (PCMD)
+
+- [ ] **PCMD-01**: A user installs a plugin by its bare name, or from a marketplace or git address in the same command. Rows: X-02, X-07, X-08.
+- [ ] **PCMD-02**: The commands that have `--json` in Claude Code give that output here. Rows: X-09, X-20, X-37.
+- [ ] **PCMD-03**: The remaining flags and views of the plugin commands work. Rows: X-14, X-19, X-21, X-43, X-44, X-45.
+- [ ] **PCMD-04**: A plugin author can start, check, and tag a plugin with the commands that Claude Code has. **[decision]** Rows: X-28, X-31, X-33, X-34.
+- [ ] **PCMD-05**: A change to the installed plugins takes effect with no separate `/reload` where Claude Code needs none. **[decision]** Rows: X-49.
+- [ ] **PCMD-06**: The variables that limit an install and turn off updates work. Rows: N-09, N-15.
+
+### MCP servers (PMCP)
+
+- [ ] **PMCP-01**: A server with `headersHelper` connects under each MCP implementation. Rows: P-12.
+- [ ] **PMCP-02**: Each server form that Claude Code takes installs: `ws`, a leading `~`, a path without `./`, a bundle in the plugin or at an address, its options, and a server that still names `oauth.xaa`. Rows: P-04, P-08, P-17, P-27, P-28, P-29, U-20.
+- [ ] **PMCP-03**: The same server declared twice connects once. Rows: P-30.
+- [ ] **PMCP-04**: A resource of a server can be named with `@` in a prompt, and the skills that a server offers are skills of the plugin. Rows: P-39, P-41.
+- [ ] **PMCP-05**: The MCP time limits and the environment rule work. Rows: N-18, N-19, N-20, N-25.
+- [ ] **PMCP-06**: The tool permission fields of a server hold for the model's calls (amends ANAME-07), and MCP events reach the session. **[decision]** Rows: P-21, P-22, P-42, N-29.
+
+### Workflows (PWFL)
+
+- [ ] **PWFL-01**: The user approves a workflow that the model starts, and one variable turns workflows off. Rows: W-44, N-31.
+- [ ] **PWFL-02**: The agents of a workflow run the plugin's hooks and see its skills. Rows: W-47, W-48.
+- [ ] **PWFL-03**: A workflow script can set an agent's effort, the user is told of each option that the engine ignores, and a dot-named script installs. **[decision]** Rows: W-14, W-20, W-52.
+
+### New component kinds (PKND)
+
+- [ ] **PKND-01**: A plugin's output styles install, and the user can choose one, see it, and turn it off. A style keeps or replaces the coding instructions as its field says (D-CPL-02). Rows: C-15, C-16, G-24.
+- [ ] **PKND-02**: A style that its plugin forces is on while the plugin is on, and the install says so. Rows: C-17.
+- [ ] **PKND-03**: A plugin's monitors start with the session or with their skill, their output reaches the model, and they stop with the session (D-CPL-02). Rows: C-04, C-05, C-06.
+- [ ] **PKND-04**: A channel of a plugin can start a turn, only after the user turned that channel on (D-CPL-02). Under Pi's built-in MCP the ledger names the Pi gap. Rows: C-07, C-08, C-09.
+
+## Closed by decision
+
+- **Declined, D-CPL-02** (themes, language servers, hooks modules): C-03, C-11, C-12, C-13, C-14, C-19, U-19, SRC-10, NT-14.
+- **Deferred to a later milestone, D-CPL-03** (tools of our own): IN-05, AT-05, AT-06, AT-07, AT-08, TN-90, EV-17, EV-18, IE-91 to IE-95, EX-23, EX-24.
+- **Declined, D-CPL-05** (administrator policies): G-05 to G-20, X-16.
+
+## Out of Scope
+
+| Feature | Reason |
+| --- | --- |
+| A change to Pi itself | D-RG-02 |
+| Claude Code's `local` scope | SC-1 |
+| Other plugin formats, and reading the content of `.claude/` in place | Maintainer decisions of 2026-12-13 |
+| Rows that the research marks as a Pi or companion gap | They enter the ledger as gaps (PLDG-03). A draft request goes to a companion only through the maintainer |
+
+## Traceability
+
+The roadmap fills this table.
+
+| Requirement | Phase | Status |
+| --- | --- | --- |
