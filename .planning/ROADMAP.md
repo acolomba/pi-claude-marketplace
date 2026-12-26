@@ -206,11 +206,11 @@ Only the last slice closes the milestone.
   2. `npm run check` fails and names the row and the reason for a row with no valid state, a shipped row whose scenario does not exist, a decision ID that PROJECT.md lacks or that waits for review, a gap without its API, package, and version, and a row that a table in the code contradicts (PLDG-02).
   3. The check also fails when a rendered page is out of date, or when an `open` row names a requirement that the active REQUIREMENTS.md does not hold (PLDG-02).
   4. A pull request that changes only the ledger runs the gate.
-**Plans**: 3 plans
+**Plans**: 1/3 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 01-01-PLAN.md — The ledger of the 35 hook events, its pages, and the gate in `npm run check`, the commit hook, and CI
+- [x] 01-01-PLAN.md — The ledger of the 35 hook events, its pages, and the gate in `npm run check`, the commit hook, and CI
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 01-02-PLAN.md — The gate checks scenarios, decisions, requirements, and gap versions, and each rule is tried with a planted fault
@@ -729,7 +729,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. The Ledger and Its Gate | 0/TBD | Not started | - |
+| 1. The Ledger and Its Gate | 1/3 | In Progress | - |
 | 2. Every Row and the Corrected Documents | 0/TBD | Not started | - |
 | 3. Release Check | 0/TBD | Not started | - |
 | 4. Current Models | 0/TBD | Not started | - |
