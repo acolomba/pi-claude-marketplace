@@ -272,7 +272,7 @@ Plans:
   4. The result accounts for every selection. Successful and unavailable items leave the selection. A retry includes eligible failures without reinstalling successes.
   5. The decisions deferred from Phase 2 are met: TUI-S87 has its scenario, and the comparison allowances for `Install` on a remote or partial plugin and for the companion rows are gone.
 
-**Plans**: 4/8 plans executed in 8 waves
+**Plans**: 5/8 plans executed in 8 waves
 **UI hint**: yes
 
 Plans:
@@ -289,7 +289,7 @@ Plans:
 - [x] 04-04-PLAN.md — Check several plugins in Browse and install them with one form.
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 04-05-PLAN.md — Keep the selection right while the lists change, and open what is selected.
+- [x] 04-05-PLAN.md — Keep the selection right while the lists change, and open what is selected.
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 04-06-PLAN.md — Say what happened to each plugin of a batch.
@@ -367,7 +367,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 1. Persistent Browser and First Install | 17/17 | Complete    | 2026-12-23 |
 | 2. Search and Navigation | 9/9 | Complete    | 2026-12-24 |
 | 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
-| 4. Compatibility and Batch Installs | 4/8 | In Progress | - |
+| 4. Compatibility and Batch Installs | 5/8 | In Progress | - |
 | 5. Installed Plugin Management | 0/TBD | Not started | - |
 | 6. Marketplace Management | 0/TBD | Not started | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
