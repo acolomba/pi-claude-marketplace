@@ -59,6 +59,10 @@
       "research": [
         "P-59"
       ],
+      "seed": "shipped-with-limit PMCP-11",
+      "now": "shipped-with-limit PLDG-07 PMCP-11",
+      "reason": "Two more differences: a failed server is not started in the next session with pi-mcp-adapter, which PMCP-11 covers, and `info` has one text for several states with Pi's built-in MCP, which no requirement names.",
+      "settled": "Read Failed discovery in docs/configuration.md and init.ts of pi-mcp-adapter 7.0.1, and getPendingNamespaces in types.d.ts of Pi with declarePending in extensions/mcp/index.js. The promise of a pending namespace fails with the reason, so `info` can tell the states apart. A server that is registered with the exposure `direct` is not in that list.",
       "thin": "Shown is a local server that cannot start, when the model connects it. No scenario shows a remote server, or what the model reads with Pi's built-in MCP."
     },
     "mcp.behavior.instructions": {
@@ -95,7 +99,12 @@
     "mcp.behavior.long-tool-name": {
       "research": [
         "P-53"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "docs/mcp-compatibility.md and AGTLONGNAME-01 in the backlog name a case where a long name does stop something: pi-subagents requires the full name in the child, and pi-mcp-adapter registers the cut one, so the agent does not start.",
+      "settled": "Read mcp-direct-tool-grant.js and child-tool-plan.js of pi-subagents and formatToolName in types.ts of pi-mcp-adapter 7.0.1. The extension writes the grant, so it can write one that names no cut tool. That was not tried. No requirement names it, so the limit names PLDG-07.",
+      "thin": "The names that differ are measured by agents-adapter-grant-conformance.test.ts. That the agent does not start was read in the source of pi-subagents."
     },
     "mcp.behavior.lost-call-is-sent-again": {
       "research": [
@@ -217,8 +226,9 @@
         "P-56"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit D-MB-13 D-PG1-07",
-      "reason": "The seed has no limit here, but two pairs of scenarios show names that differ: names over 64 characters under both programs, and a hyphen under Pi's built-in MCP."
+      "now": "shipped-with-limit D-MB-13 D-PG1-07 PLDG-07",
+      "reason": "The seed has no limit here, but two pairs of scenarios show names that differ: names over 64 characters under both programs, and a hyphen under Pi's built-in MCP. docs/mcp-compatibility.md names two more: a pair of servers with one name, and a character that pi-mcp-adapter keeps.",
+      "settled": "Read joinToolName in types.ts of pi-mcp-adapter 7.0.1, which replaces only the dot, and naming.js of @earendil-works/pi-mcp. Another key for the second server of a pair would let both run, at the price of the names of its tools, and a tool of ours can carry another name. No requirement names either, so both limits name PLDG-07. D-MB-30 orders the pairs under Pi's built-in MCP and calls the difference a gap."
     },
     "mcp.behavior.unknown-fields-are-ignored": {
       "research": [
@@ -233,6 +243,7 @@
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
       "reason": "docs/mcp-compatibility.md and the scenario about an unset variable in a header show that the adapter puts in an empty value. PMCP-11 names only a header, so the limit for the other fields names PLDG-07.",
+      "settled": "Read the D-CF1-13 rule and the interpolation of pi-mcp-adapter 7.0.1. The second filling can be avoided with an escaped variable of the process that we set, as for the options of a plugin (D-PG10-11), so the limit names PLDG-07.",
       "thin": "Shown in env and headers. command, args, and url are filled in the same way, and no scenario has a variable of the user in them that reaches a server."
     },
     "mcp.field.alwaysLoad": {
@@ -263,7 +274,11 @@
     "mcp.field.headers": {
       "research": [
         "P-11"
-      ]
+      ],
+      "seed": "shipped-with-limit PMCP-11",
+      "now": "shipped-with-limit PLDG-07 PMCP-11",
+      "reason": "docs/mcp-compatibility.md names a second difference: such a header also turns the sign-in off.",
+      "settled": "Read resolveOAuthHeaders in mcp-auth-fetch.ts of pi-mcp-adapter 7.0.1, which refuses an empty header and a header whose variable has no value. With PMCP-11 the text of an unset variable stays, which closes a part. An empty header stays, and a change of the entry that we write closes it, so the limit names PLDG-07."
     },
     "mcp.field.headersHelper": {
       "research": [
@@ -338,7 +353,11 @@
     "mcp.field.type.stdio": {
       "research": [
         "P-01"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-MB-16",
+      "reason": "docs/mcp-compatibility.md names the folder in which the server starts, and D-MB-16 decides that no cwd is written.",
+      "settled": "Read runtime.js of Pi, which resolves the folder of the session, and server-manager.ts of pi-mcp-adapter 7.0.1, which takes defaultCwd, also the folder of the session. So the limit holds with both programs."
     },
     "mcp.field.type.ws": {
       "research": [
