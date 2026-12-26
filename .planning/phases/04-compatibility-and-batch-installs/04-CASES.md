@@ -610,19 +610,19 @@ All 269 cases match at their first size and at 60x20, in `pi-tui-compare-{uiFMBW
 
 [04-REVIEW-FIX.md](04-REVIEW-FIX.md) has the nine findings with their commits and checks. They added eight cases: U19-brought, U20-quick, U21-joined, U22-lacks, U23-scoped, U24-nofit, V6-more and V7-hidden. Only U20-quick also runs on the pin. The fault `wrong reason` got two more pairs of texts, and `kept dependency` is a new fault. No rule of the comparison changed.
 
-The totals after them were 278 cases with 4,458 folders, 202 shared scenarios, 290 scenarios under pi-mcp-adapter, and 309 rows in the ledger. The evidence below is older than these fixes.
+The totals after them were 278 cases with 4,458 folders, 202 shared scenarios, 290 scenarios under pi-mcp-adapter, and 309 rows in the ledger. The final evidence below includes these fixes.
 
 [04-REVIEW-FIX-2.md](04-REVIEW-FIX-2.md) has the five findings of the second review. They added six cases: U25-late, V8-user, V8-project, V9-scope, V10-parts and V11-option. All run only in Pi. U21-joined got shorter, because `Retry` no longer asks. The fault `false success` is new. No rule of the comparison changed.
 
-The new totals are 284 cases with 4,554 folders, 202 shared scenarios, 296 scenarios under pi-mcp-adapter, and 315 rows in the ledger. The evidence below is older than these fixes too.
+The new totals are 284 cases with 4,554 folders, 202 shared scenarios, 296 scenarios under pi-mcp-adapter, and 315 rows in the ledger. The final evidence below includes these fixes.
 
 [04-REVIEW-FIX-3.md](04-REVIEW-FIX-3.md) has the five findings of the third review and three points of the security audit. V9-user and V9-project replace V9-scope, whose changed dependency lives on in V12-off. New are also U26-held, V13-version, V14-open, V15-others and V16-declared. All run only in Pi. In U25-late the names changed, so that the plugin that brings the other one in runs first. The fault `newer version` is new, and `lost names` also takes away `Needs Partial: …`. No step file and no rule of the comparison changed.
 
-The new totals are 291 cases with 4,666 folders, 202 shared scenarios, 303 scenarios under pi-mcp-adapter, and 322 rows in the ledger. The evidence below is older than these fixes too.
+The new totals are 291 cases with 4,666 folders, 202 shared scenarios, 303 scenarios under pi-mcp-adapter, and 322 rows in the ledger. The final evidence below includes these fixes.
 
 [04-REVIEW-FIX-4.md](04-REVIEW-FIX-4.md) has the two findings of the fourth review and the gaps A, B, C, N4 and N5 of the security audit. New are U26-part, V17-needs and V18-newer. All run only in Pi. In U25-late the text of the result changed. `info.feature` has a new scenario for the typed `info`. No fault, no step file and no rule of the comparison changed.
 
-The new totals are 294 cases with 4,714 folders, 202 shared scenarios, 306 scenarios under pi-mcp-adapter, and 325 rows in the ledger. The evidence below is older than these fixes too.
+The new totals are 294 cases with 4,714 folders, 202 shared scenarios, 306 scenarios under pi-mcp-adapter, and 325 rows in the ledger. The final evidence below includes these fixes.
 
 [04-REVIEW-FIX-5.md](04-REVIEW-FIX-5.md) has the two findings of the fifth review. A unit test proves the fix. No case, scenario or fault changed, so the totals stay.
 
