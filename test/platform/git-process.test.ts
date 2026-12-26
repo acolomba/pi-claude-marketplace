@@ -435,6 +435,20 @@ async function realGit(options: RealGitOptions): Promise<GitProcess> {
   });
 }
 
+// A git remote helper that lists one `HEAD`. Git starts it only for a protocol
+// that the config allows.
+function remoteHelperScript(oid: string): string {
+  return `#!/bin/sh
+while read -r line; do
+  case "$line" in
+    capabilities) printf 'fetch\\n\\n' ;;
+    list*) printf '${oid} HEAD\\n\\n' ;;
+    *) exit 0 ;;
+  esac
+done
+`;
+}
+
 async function laneFixture(t: TestContext): Promise<LaneFixture> {
   const root = await caseDirectory(t);
   const repository = await createGitTestRepository(t, { boundary: "local" });
@@ -3057,13 +3071,20 @@ describe("createGitProcess operands and lanes", () => {
   test("D-SG-38: leaves a remote helper that the user's protocol list leaves out to the config, as upstream does", async (t) => {
     // arrange
     const fixture = await laneFixture(t);
+    const oid = "1".repeat(40);
+    const helpers = path.join(fixture.root, "helpers");
+    await mkdir(helpers);
+    await writeFile(path.join(helpers, "git-remote-foo"), remoteHelperScript(oid), { mode: 0o755 });
     const git = await fixture.gitWith(
-      { GIT_ALLOW_PROTOCOL: "https:file" },
+      {
+        GIT_ALLOW_PROTOCOL: "https:file",
+        PATH: `${helpers}${path.delimiter}${process.env.PATH ?? ""}`,
+      },
       `[protocol "foo"]\n\tallow = always\n`,
     );
 
     // act
-    const listed = git.run({
+    const listed = await git.run({
       subcommand: "ls-remote",
       lane: "network",
       operands: ["foo::bar"],
@@ -3071,7 +3092,7 @@ describe("createGitProcess operands and lanes", () => {
     });
 
     // assert
-    await assert.rejects(listed, rejectsAs("failed", 128));
+    assert.strictEqual(listed.stdout, `${oid}\tHEAD\n`);
   });
 
   test("D-SG-38: refuses a submodule at an absolute path under a user protocol list that names file", async (t) => {
