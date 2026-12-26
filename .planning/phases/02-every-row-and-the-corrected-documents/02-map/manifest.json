@@ -4,6 +4,27 @@
     "parity/manifest.json"
   ],
   "rows": {
+    "manifest.channels.displayName": {
+      "research": [
+        "C-08"
+      ]
+    },
+    "manifest.channels.server": {
+      "research": [
+        "C-07"
+      ]
+    },
+    "manifest.channels.userConfig": {
+      "research": [
+        "C-08"
+      ]
+    },
+    "manifest.command.allowedTools": {
+      "research": [
+        "MF-08",
+        "M-25"
+      ]
+    },
     "manifest.command.argumentHint": {
       "research": [
         "MF-07",
@@ -35,12 +56,32 @@
         "M-25"
       ]
     },
+    "manifest.plugin.$schema": {
+      "research": [
+        "M-01"
+      ]
+    },
     "manifest.plugin.agents": {
       "research": [
         "MF-09",
         "M-26"
       ],
       "settled": "We also take a folder in this field, and Claude Code takes only files. A plugin that Claude Code loads loads here, so this is no limit."
+    },
+    "manifest.plugin.author": {
+      "research": [
+        "M-06"
+      ]
+    },
+    "manifest.plugin.binaries": {
+      "research": [
+        "C-21"
+      ]
+    },
+    "manifest.plugin.channels": {
+      "research": [
+        "C-07"
+      ]
     },
     "manifest.plugin.commands": {
       "research": [
@@ -76,6 +117,44 @@
       ],
       "thin": "Shown under Pi's built-in MCP only, because no list and no info reads the field."
     },
+    "manifest.plugin.displayName": {
+      "research": [
+        "M-03"
+      ]
+    },
+    "manifest.plugin.documentationUrl": {
+      "research": [
+        "M-13"
+      ]
+    },
+    "manifest.plugin.engines": {
+      "research": [
+        "M-18"
+      ]
+    },
+    "manifest.plugin.experimental": {
+      "research": []
+    },
+    "manifest.plugin.experimental.evals": {
+      "research": [
+        "C-22"
+      ]
+    },
+    "manifest.plugin.experimental.monitors": {
+      "research": [
+        "C-04"
+      ]
+    },
+    "manifest.plugin.experimental.themes": {
+      "research": [
+        "C-03"
+      ]
+    },
+    "manifest.plugin.homepage": {
+      "research": [
+        "M-07"
+      ]
+    },
     "manifest.plugin.hooks": {
       "research": [
         "M-27"
@@ -96,6 +175,26 @@
         "SRC-02"
       ]
     },
+    "manifest.plugin.icon": {
+      "research": [
+        "M-12"
+      ]
+    },
+    "manifest.plugin.keywords": {
+      "research": [
+        "M-10"
+      ]
+    },
+    "manifest.plugin.license": {
+      "research": [
+        "M-09"
+      ]
+    },
+    "manifest.plugin.lspServers": {
+      "research": [
+        "C-11"
+      ]
+    },
     "manifest.plugin.mcpServers": {
       "research": [
         "M-28"
@@ -104,6 +203,46 @@
       "now": "shipped-with-limit PMCP-02",
       "reason": "Claude Code also takes a bundle in this field, and domain/mcp-resolution.ts reads none, so a plugin that names one is partial.",
       "thin": "The partial plugin of a bundle is shown for a bundle in the plugin, and not for one at an address."
+    },
+    "manifest.plugin.metadata": {
+      "research": [
+        "M-11"
+      ]
+    },
+    "manifest.plugin.name": {
+      "research": [
+        "M-02"
+      ]
+    },
+    "manifest.plugin.network": {
+      "research": [
+        "M-21"
+      ]
+    },
+    "manifest.plugin.optionalDependencies": {
+      "research": [
+        "M-20"
+      ]
+    },
+    "manifest.plugin.outputStyles": {
+      "research": [
+        "C-15"
+      ]
+    },
+    "manifest.plugin.privacyPolicyUrl": {
+      "research": [
+        "M-15"
+      ]
+    },
+    "manifest.plugin.repository": {
+      "research": [
+        "M-08"
+      ]
+    },
+    "manifest.plugin.settings": {
+      "research": [
+        "C-23"
+      ]
     },
     "manifest.plugin.skills": {
       "research": [
@@ -115,6 +254,26 @@
     "manifest.plugin.skills.root": {
       "research": [
         "MF-02"
+      ]
+    },
+    "manifest.plugin.supportUrl": {
+      "research": [
+        "M-14"
+      ]
+    },
+    "manifest.plugin.syntaxHighlighting": {
+      "research": [
+        "C-18"
+      ]
+    },
+    "manifest.plugin.termsOfServiceUrl": {
+      "research": [
+        "M-16"
+      ]
+    },
+    "manifest.plugin.types": {
+      "research": [
+        "C-20"
       ]
     },
     "manifest.plugin.userConfig": {
@@ -135,6 +294,17 @@
     "manifest.plugin.workflows": {
       "research": [
         "M-29"
+      ]
+    },
+    "manifest.settings.agent": {
+      "research": [
+        "AR-15",
+        "T-01"
+      ]
+    },
+    "manifest.settings.subagentStatusLine": {
+      "research": [
+        "T-02"
       ]
     },
     "manifest.variable.CLAUDE_PLUGIN_DATA": {
