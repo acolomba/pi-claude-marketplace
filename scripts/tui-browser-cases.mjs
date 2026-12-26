@@ -1873,6 +1873,11 @@ cases.push(
     catalog([gits(project)], [remotely(ghp)]),
     "X Enter Down Enter Up Enter Enter Back Left Left Exit",
   ),
+  route(
+    "V5-journey",
+    catalog([tools(user), { name: "extras", scope: user, local: false }], [app, kitOfExtras]),
+    ["X Space", typed("kit"), "Enter Space i Up Enter Back Down Enter Back Exit"],
+  ),
   route("G1-empty", repository, "X Right Right Right Exit"),
   route("G2-list", twoResults, [
     "X Right Enter End Up Enter End Enter Right Enter Back",
@@ -3221,6 +3226,11 @@ const branches = [
     "reload-now",
     "A remote plugin works after Fetch, Install and Reload now",
     [["Z5-journey", [], 15, "lost result"]],
+  ],
+  [
+    "reload-now",
+    "Several plugins work after a search, an install and Reload now",
+    [["V5-journey", [], 15, "lost hidden count"]],
   ],
   [
     "retry",

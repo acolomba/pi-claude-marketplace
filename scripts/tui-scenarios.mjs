@@ -773,6 +773,10 @@ const firstOnlyInPi = new Map([
     "A remote plugin works after Fetch, Install and Reload now",
     'the user opens the plugin picker with "/claude:plugin browse" in pi\'s terminal',
   ],
+  [
+    "Several plugins work after a search, an install and Reload now",
+    'the user opens the plugin picker with "/claude:plugin browse" in pi\'s terminal',
+  ],
   ["Info shows which components Pi leaves out", "the user quits pi after browsing"],
   ["Info names the variables that a server does not get", "the user quits pi after browsing"],
   ["Info names the state of an installed server (BLT-05)", "the user quits pi after browsing"],

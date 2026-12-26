@@ -2,7 +2,8 @@ Feature: Plugin TUI reload now
 
   Reload now makes Pi load what the browser changed, with no typed command and no restart.
   The scenarios install local plugins in a real Pi terminal and ask that Pi which skills it has. One of them reloads
-  while a prompt runs, which Pi cannot do. The last one takes a plugin from a git repository to a skill that works.
+  while a prompt runs, which Pi cannot do. The last two take plugins to skills that work, one from a git repository
+  and two that the user checked.
 
   Scenario: Reload now activates the plugin that the browser installed
     Given the marketplace "tools" is published as a dir source
@@ -185,6 +186,81 @@ Feature: Plugin TUI reload now
     Then the plugin picker is closed without a duplicate notice
     Then the running pi has the skill "ghp-skill"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
+
+  Scenario: Several plugins work after a search, an install and Reload now
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | kit  | 1.0.0   |
+    Given the marketplace "extras" is added to the user scope
+    Given the browser terminal loads the plugin registry probe
+    Given the running pi has no skill "app-skill"
+    Given the running pi has no skill "kit-skill"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space" in the plugin browser
+    When the user types "kit" in the plugin browser
+    When the user presses "Enter Space" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [x] ○ kit (available)  @extras  [user]
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 2 (1 hidden) · Enter details · type to search
+      ← → tabs · Esc clear search
+      """
+    When the user presses "i" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 2 plugins
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Selected plugins (2)
+      ❯ Install 2 plugins
+      """
+    When the user presses "Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Selected plugins
+      ❯ ○ app@tools
+      ○ kit@extras
+      1\u20132 of 2
+      """
+    When the user presses "Escape Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins match \u201ckit\u201d. Esc clears the search.
+      ✓ Installed 2 plugins.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Ctrl+R" in the plugin browser, which reloads pi
+    Then the plugin picker is closed without a duplicate notice
+    Then the running pi has the skill "app-skill"
+    Then the running pi has the skill "kit-skill"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the plugin browser shows these rows:
+      """
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
+      """
+    Then the plugin browser shows these hints:
+      """
+      Ctrl+F filters
+      ← → tabs · Esc close
+      """
     When the user presses "Left Left" in the plugin browser
     Then the plugin browser shows these rows:
       """

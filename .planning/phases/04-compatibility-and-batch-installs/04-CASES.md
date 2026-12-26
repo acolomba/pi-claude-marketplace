@@ -24,8 +24,7 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 | [retry.feature](../../../features/plugin/tui/retry.feature) | J4-fail, V1-again, V2-rest, V3-other, V4-declared |
 | [selection.feature](../../../features/plugin/tui/selection.feature) | Q1-box, Q2-click, Q3-keep, Q4-none, Q5-market, Q6-ends, Q7-removed, Q8-scope |
 | [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one, U3-scope, U4-fail, U5-list, U6-follow, U7-mixed, U8-partial, U9-none, U10-names, U11-known, U12-dependency, U13-message, U15-progress, U16-cancel, U17-closed, U18-one |
-
-Each plan adds its own rows.
+| [reload-now.feature](../../../features/plugin/tui/reload-now.feature) | V5-journey |
 
 ## Rules of the comparison
 
@@ -122,7 +121,6 @@ The key of a check is the name of the plugin with the name of its marketplace, s
 | Q1-box | With all statuses shown, the partial, the remote and the available plugin have `[ ]`. The installed and the unavailable one have blanks, also in the catalog of the marketplace. After `Space` the row says `[x]`, and the hints say `Space deselect · i install 1`. `Space` on the unavailable row changes nothing, and its hints have no `Space` | `wrong check` |
 | Q2-click | One click on `[ ]` checks the row that the marker is not on. One click on a name moves the marker and changes no box. The second one opens the page | `wrong check` |
 | Q3-keep | `app` and `kit` are checked. With the search `kit` the hint is `i install 2 (1 hidden)`, and with a filter that shows no plugin `i install 2 (2 hidden)`. After another tab and `Disable plugin` of a third plugin both boxes are still checked | `lost hidden count` |
-
 | Q4-none | With `app` checked, the search `zzz` matches nothing. While the field is open, `i` is text. After `Enter` the hint is `i install 1 (1 hidden) · type to search`, and `i` opens the form of `app`. With a filter that leaves no row the hint is `i install 1 (1 hidden) · Ctrl+F filters` | `lost hidden count` |
 | Q5-market | One plugin of each of two marketplaces is checked. On the page of `tools` the hint is `i install 1`, and the form has `app` alone. The one of `extras` stays checked | `wrong selection count` |
 | Q6-ends | `ghp` and `app` are checked. The fetch finds a server of `ghp` that no program can read. On Browse the hint is then `i install 1`, and with the unavailable plugins shown `ghp` has no box | `wrong selection count` |
@@ -139,7 +137,6 @@ A form for one checked plugin has the title and the last row of a batch, and the
 | --- | --- | --- |
 | U1-two | `app@tools` and `kit@extras` are in User. One form, one Enter: `✓ Installed 2 plugins.` Both are declared, recorded and staged in User, and Project has no file of declarations. Their rows are gone, no hint names `i install`, and the message lists both commands in the order of the list | `missing skill`, on disk |
 | U2-one | The form says `Install · 1 plugin` and has the offer of `app`. The user changes the scope to Project: `✓ Installed app in Project scope.` In the catalog of the User marketplace `app` is still available, and its box is not checked | `wrong selection count` |
-
 | U3-scope | `app` is only in User and `kit` only in Project. The form of both has one scope, `Project (this repository)`, because Project may use a marketplace of User and not the other way round. The form of `app` alone has both scopes and starts in User | `wrong scope` |
 | U5-list | `Selected plugins` has a row for each of three plugins, with its marketplace, and a description of two lines at most. A row opens the page of the plugin, with the whole text in Info. On the way back the list marks the same plugin, and the form still has Partial on | `lost member` |
 | U6-follow | The user installs one plugin after the other from the list. The list and the title of the form then have two plugins and one. The form of the last one has its offer. After the last install Browse shows, and no page of a batch without plugins | `wrong selection count` |
@@ -216,6 +213,12 @@ The message keeps for each plugin its command and what the list said of it: the 
 | Its catalog cannot be read | Waits, and names the catalog |
 
 One plugin that is left installs as a single one does. It gets a row for its download with Cancel, a message of its own, and its form when the offer changed.
+
+## The journey
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| V5-journey | `app@tools` and `kit@extras` are in User, and the running Pi has no skill of them. The user checks `app`, searches for `kit` and checks it: `i install 2 (1 hidden)`. The form has two plugins, and `Selected plugins (2)` names both. One Enter: `✓ Installed 2 plugins.` with one reload notice. After `Ctrl+R` the same Pi has both skills. A new browser has no notice, no `i install` and no message | `lost hidden count` |
 
 ## Inventory rows
 
@@ -362,6 +365,7 @@ The edge probe could not classify these two.
 | V2-rest | The form with Project, Local and Map model, before the run |
 | V3-other | The whole failure and its message, before the second process |
 | V4-declared | The failure and Retry of a plugin that nothing declares |
+| V5-journey | The whole journey up to the result. The reload, the skills and the next browser are only in Pi, because the pin has no other Pi to reload |
 | D9-variables | Info. In the form the pin names the MCP implementation (PBC-04), so only the shared scenario compares its lines |
 
 ## Evidence
