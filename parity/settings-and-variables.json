@@ -12,6 +12,15 @@
       "source": "https://code.claude.com/docs/en/env-vars"
     },
     {
+      "id": "env.var.CLAUDE_AUTO_BACKGROUND_TASKS",
+      "capability": "Moves a subagent that has run for about two minutes to the background when it is set to `1`, so that the conversation goes on.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. Claude Code has this off unless a user sets it. In pi-subagents, a user can set a keyboard shortcut that moves a running agent to the background, `foregroundDetachShortcut`. In a run with no terminal, the variable also turns on `mcp.behavior.long-call-goes-to-the-background`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
       "id": "env.var.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS",
       "capability": "Turns off work in the background, so each skill or command that runs in a subagent is waited for.",
       "state": "open",
@@ -26,6 +35,24 @@
       "state": "open",
       "requirement": "PLDG-09",
       "note": "Proposed: not applicable. Pi does not have these skills.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_DISABLE_FILE_MENTIONS",
+      "capability": "Gives Claude only the paths of the files and folders that a text names with `@`, and not their content, when it is set to `1`.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. This extension attaches only a file that a skill or command names in its own text (`skill.behavior.file-reference`), and the documentation does not say whether the variable also holds for those.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND",
+      "capability": "Makes Claude wait, in the terminal, for the result of a call that a server runs as an MCP task, when it is set to `1`.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. This extension does not turn on the tasks of a server yet (`mcp.behavior.tasks`), so there is no such result to wait for.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -86,6 +113,42 @@
       "source": "https://code.claude.com/docs/en/env-vars"
     },
     {
+      "id": "env.var.CLAUDE_CODE_FORK_SUBAGENT",
+      "capability": "Turns off, when it is set to `0`, the mode in which Claude starts forks of the conversation by itself and cannot wait for a subagent.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. In pi-subagents, each call says whether its agent gets the conversation and whether the model waits for it, so there is no such mode.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS",
+      "capability": "Sets how many subagents of one session can run at once. Without it, 64 can, or 32 on a computer with 4 GB of memory or less.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: declined. pi-subagents runs the subagents here, and it has settings of its own for this, `globalConcurrencyLimit` and `maxActiveAsyncRunsPerSession`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH",
+      "capability": "Sets how many characters of the description of an MCP tool, and of the instructions of a server, reach the model. Without it, 4,096 do, and 16,384 for a tool that Claude loads through a search.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: declined. The description of a tool reaches the model whole here, so there is no limit to raise. Pi and pi-mcp-adapter decide themselves how much of the instructions of a server the model gets.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH",
+      "capability": "Sets how many levels of subagents can stand below the main conversation. Without it, three can.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: declined. pi-subagents has a setting of its own for this, `maxSubagentDepth`, which is 2 unless the user changes it (`agent.behavior.agents-start-agents`).",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
       "id": "env.var.CLAUDE_CODE_MCP_ALLOWLIST_ENV",
       "capability": "Starts an MCP server that is a program with only a few safe variables and its own `env`, and not with all variables of the shell.",
       "state": "open",
@@ -107,6 +170,15 @@
       "state": "open",
       "requirement": "PLDG-09",
       "note": "Proposed: declined. With pi-mcp-adapter, a server whose tool list is saved starts at its first use, so few servers start at once. Pi's built-in MCP starts all servers in the background, and the first message waits at most 10 seconds, only for servers with `alwaysLoad`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_MCP_TOOL_DISCOVERY",
+      "capability": "Sets whether Claude Code tells an MCP server, in the `_meta` of `tools/list`, that tool search or Code Mode is on.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The keys name two functions of Claude Code, and Pi has other ones.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -187,10 +259,28 @@
       "source": "https://code.claude.com/docs/en/env-vars"
     },
     {
+      "id": "env.var.CLAUDE_CODE_SUBAGENT_EFFORT",
+      "capability": "Sets how hard a subagent or an agent of a workflow thinks when nothing else names an effort for it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. The `effort` in the file of an agent works. For all agents, a user can set `subagents.defaultThinking` in the settings of Pi, which pi-subagents reads.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
       "id": "env.var.CLAUDE_CODE_SUBAGENT_MODEL",
       "capability": "Sets the model of each subagent that gets no model in another way.",
       "state": "open",
       "requirement": "PMDL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_SUBAGENT_MODEL_FORCE",
+      "capability": "Runs every subagent and every agent of a workflow on one model when it is set to `1`, also one that names another model.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. It builds on `CLAUDE_CODE_SUBAGENT_MODEL`, which has no effect here yet.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -344,6 +434,33 @@
     {
       "id": "env.var.MCP_DISCOVERY_CACHE",
       "capability": "Turns on or off the cache that keeps what Claude Code knows about a remote MCP server between sessions.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.MCP_DISCOVERY_CACHE_MAX_STALE_S",
+      "capability": "Sets after how many seconds Claude Code throws away what its cache holds about a remote MCP server. Without it, after 14,400.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.MCP_DISCOVERY_CACHE_STRIKES",
+      "capability": "Sets how many refreshes in a row can fail before Claude Code throws away what its cache holds about a remote MCP server. Without it, one.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.MCP_DISCOVERY_CACHE_TTL_S",
+      "capability": "Sets for how many seconds Claude Code uses what its cache holds about a remote MCP server before it refreshes it. Without it, for 900.",
       "state": "open",
       "requirement": "PLDG-09",
       "note": "Proposed: not applicable. It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",

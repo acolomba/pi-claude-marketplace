@@ -6,7 +6,7 @@ Each row is a field of a plugin's plugin.json or settings.json, or a variable th
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (32)
+## Open (33)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -20,6 +20,7 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `manifest.plugin.author` | Says who made the plugin, with a name and, if the author wants, an email address and a link. | PMNF-01 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#fields) |
 | `manifest.plugin.binaries` | Lists programs by name and checksum, which Claude Code downloads into the plugin's `bin/` folder at the install. Today a plugin of one of Anthropic's marketplaces that has the field is partial, and in any other marketplace the field is ignored. | PMNF-06 | 2.1.358 (`binary:'binaries' must be an object mapping basenames to { sha256 }`) |
 | `manifest.plugin.channels` | Declares the channels of a plugin, through which a chat app or another service can send a message into a running session. | PKND-04 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#channels) |
+| `manifest.plugin.dependencies.marketplace` | Names the marketplace of a dependency that stands in another marketplace than the plugin. This works, and no scenario proves it: a dependency written as an object with `name` and `marketplace` is installed from that marketplace. The row `plugin.behavior.dependency-in-another-marketplace` says when such a dependency is allowed. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/plugins/dependencies#declare-a-dependency-with-a-version-constraint) |
 | `manifest.plugin.displayName` | Gives the plugin a name for people, which the lists and dialogs show in place of `name`. | PMNF-01 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#displayname) |
 | `manifest.plugin.documentationUrl` | Links to the plugin's documentation from its page in Anthropic's web directory. Proposed: not applicable. Only the web directory reads the link. A session of Claude Code never shows it. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields) |
 | `manifest.plugin.engines` | Says which versions of Claude Code a plugin works with; on any other version it is not installed, updated, or loaded. Today the field is ignored, so a plugin installs whatever range it names. | PMNF-03 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#fields) |

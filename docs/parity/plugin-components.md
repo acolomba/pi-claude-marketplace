@@ -6,14 +6,16 @@ Each row is a component that a plugin can hold, a rule for its dependencies, or 
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (15)
+## Open (17)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `frontmatter.style.description` | Describes an output style in the list from which the user chooses one. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
 | `frontmatter.style.force-for-plugin` | Applies an output style of a plugin for as long as the plugin is enabled, in place of the style that the user chose. | PKND-02 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
 | `frontmatter.style.keep-coding-instructions` | Keeps Claude Code's own instructions for writing software beside an output style, which replaces them otherwise. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
+| `frontmatter.style.name` | Names an output style. Without it, the name of the file is the name of the style. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
 | `manifest.userConfig.sensitive` | Marks an option as secret: its input is masked, and its value goes to the credential store and not to `settings.json`. A part works today: the text of a skill, command, or agent shows a placeholder in place of the value. | POPT-02 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration) |
 | `plugin.behavior.channel-answers-a-permission-question` | Sends a permission question also to a channel, so the user can answer it from a chat on another device. Proposed: deferred. It needs the channels of PKND-04 first, and Pi itself never asks before a tool runs, so there is no question to send today. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/channels-reference#relay-permission-prompts) |
 | `plugin.behavior.dependency-with-a-command-source` | Never installs a dependency by itself when its source is a `command` or its entry has a `headersHelper`; the user installs such a plugin first. Proposed: not applicable. A plugin with either one does not install here at all today, so there is nothing to hold back. The work that adds one of them has to bring this rule with it. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/plugins/dependencies#constrain-a-dependency-that-has-a-non-git-source) |

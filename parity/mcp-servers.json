@@ -523,6 +523,24 @@
       "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication"
     },
     {
+      "id": "mcp.field.headersHelper.CLAUDE_CODE_MCP_SERVER_NAME",
+      "capability": "Tells the command of `headersHelper` the name of the server, so that one script can serve several servers.",
+      "state": "open",
+      "requirement": "PMCP-01",
+      "note": "PMCP-01 asks only that such a server connects. The command must also get this variable.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication"
+    },
+    {
+      "id": "mcp.field.headersHelper.CLAUDE_CODE_MCP_SERVER_URL",
+      "capability": "Tells the command of `headersHelper` the address of the server, so that one script can serve several servers.",
+      "state": "open",
+      "requirement": "PMCP-01",
+      "note": "PMCP-01 asks only that such a server connects. The command must also get this variable. When the address holds the value of a credential variable of the user, Claude Code writes `REDACTED` in its place.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication"
+    },
+    {
       "id": "mcp.field.oauth.authServerMetadataUrl",
       "capability": "Gives the `https` address where the sign-in server of a remote server describes itself, in place of the address that Claude Code would find.",
       "state": "shipped",

@@ -184,6 +184,15 @@
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
     {
+      "id": "hook.env.CLAUDE_CODE_BASH_EDIT_DIFF",
+      "capability": "Sets whether a `PostToolUse` hook gets the list of the files that changed while a Bash command ran: always with `1`, never with `0`.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. The list itself does not reach a hook here yet (`hook.input.PostToolUse.tool_response.bashEditDiff`).",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
       "id": "hook.env.CLAUDE_CODE_BRIDGE_SESSION_ID",
       "capability": "Gives the id of the session on claude.ai while the user steers it with Remote Control, so a script can link to it.",
       "state": "open",
@@ -200,6 +209,33 @@
         "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
       ],
       "note": "The commands of tools do not get it yet. That has its own row.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME",
+      "capability": "Skips a tool call that a hook has put off, when the session is resumed with `-p` and the variable is `1`.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. A hook cannot put off a tool call here yet (`hook.output.PreToolUse.permissionDecision.defer`).",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS",
+      "capability": "Stops the `Notification` hooks for a permission request with no answer, in a session that another program hosts through the Agent SDK.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. It is about a program that hosts Claude Code, such as its desktop app.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL",
+      "capability": "Drops a tool call that a hook has put off, when its tool is gone at the time the session is resumed with `-p`. Without it, the call stays, and a new prompt does not reach Claude.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. A hook cannot put off a tool call here yet (`hook.output.PreToolUse.permissionDecision.defer`).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
@@ -227,6 +263,24 @@
       "state": "open",
       "requirement": "PLDG-09",
       "note": "Proposed: not applicable. The inbox between sessions of Claude Code does not exist in Pi, so nothing asks for the secret.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY",
+      "capability": "Starts the PowerShell of a hook by the rules for scripts that the computer has, when it is set to `1`. Without it, Claude Code starts PowerShell with `-ExecutionPolicy Bypass`.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. A hook that names PowerShell waits itself (`hook.handler.command.shell.powershell`), and this extension passes no execution policy to PowerShell today.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_PROPAGATE_TRACEPARENT",
+      "capability": "Hands the trace of a request on to the commands of hooks, in `TRACEPARENT`, and to remote MCP servers, when the requests to the model go through a proxy of the user.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no trace of its requests that a hook could get.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
