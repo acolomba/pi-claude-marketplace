@@ -199,7 +199,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 | A change to Pi itself | D-RG-02 |
 | Claude Code's `local` scope | SC-1 |
 | Other plugin formats, and reading the content of `.claude/` in place | Maintainer decisions of 2026-12-13 |
-| Rows that the research marks as a Pi or companion gap | They enter the ledger as gaps (PLDG-03). A draft request goes to a companion only through the maintainer |
+| Capabilities for which a second reading finds no public interface | Only such a row is a gap (PLDG-03, D-CPL2-07). The research marked more rows as gaps, and the ledger holds none so far. A draft request goes to a companion only through the maintainer |
 
 ## Traceability
 
