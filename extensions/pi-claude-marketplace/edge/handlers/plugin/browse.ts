@@ -633,16 +633,6 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
   return { ...fallback, success: true, notes: actionNotes(facts, target) };
 }
 
-/**
- * An install without Partial makes a dependency explicit, unless the dependency itself
- * lacks some parts. Its row says only that the plugin is installed, and why not in a cause.
- */
-function dependencyResult(result: BrowserResult): BrowserResult {
-  return result.outcome?.kind === "already installed"
-    ? { ...result, outcome: { kind: "needs-partial" }, failure: { reason: "", causes: [] } }
-    : result;
-}
-
 /** Why the target scope cannot take the plugin that the user saw. */
 interface TargetProblem {
   readonly kind: NonNullable<BrowserResult["problem"]>;
@@ -819,6 +809,29 @@ export function makeBrowseHandler(
         : { result: { ...read, info: undefined, text: "The offer changed. Check it again." } };
     }
 
+    /**
+     * An install without Partial makes a dependency explicit, unless the dependency itself
+     * lacks some parts. Its row says only that the plugin is installed. The row is the same
+     * when another Pi made the dependency explicit after the check, and then Partial would
+     * not help. Only the record tells the two apart.
+     */
+    async function dependencyResult(
+      selection: PluginSelection,
+      check: OfferCheck,
+      result: BrowserResult,
+    ): Promise<BrowserResult> {
+      if (result.outcome?.kind !== "already installed") {
+        return result;
+      }
+
+      const { isDependency } = await checkTarget(cwd, selection, check, sourceIdentities).catch(
+        () => ({ isDependency: false }),
+      );
+      return isDependency === true
+        ? { ...result, outcome: { kind: "needs-partial" }, failure: { reason: "", causes: [] } }
+        : result;
+    }
+
     let opened: PluginBrowser | undefined;
     let next: "reload" | undefined;
     try {
@@ -844,8 +857,8 @@ export function makeBrowseHandler(
 
               const items = await runSelection(handlers, selection, ctx, run);
               const result = resultFor(selection, items);
-              return checked?.isDependency === true && !selection.partial
-                ? dependencyResult(result)
+              return check && checked?.isDependency === true && !selection.partial
+                ? dependencyResult(selection, check, result)
                 : result;
             },
             session,

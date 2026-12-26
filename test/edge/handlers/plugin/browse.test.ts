@@ -2892,6 +2892,55 @@ for (const { title, row, partial = [], isChanged = false, message, lines } of [
   });
 }
 
+for (const { title, row, isUnreadable = false, message } of [
+  {
+    title: "in the same configuration",
+    row: refusedRow,
+    message: "⊘ Install failed for alpha: already installed. See Messages.",
+  },
+  {
+    title: "in the other configuration",
+    row: {
+      ...refusedRow,
+      status: "skipped",
+      reasons: ["already installed in local layer"],
+      severity: "info",
+    },
+    message: "Added the Base declaration for alpha [project], already installed in Local.",
+  },
+  {
+    title: "and left records that cannot be read",
+    row: refusedRow,
+    isUnreadable: true,
+    message: "⊘ Install failed for alpha: already installed. Could not refresh the browser.",
+  },
+] as const) {
+  test("PBL-05: a dependency needs no Partial when another Pi installed it " + title, async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    const install: SubcommandHandler = async (_args, ctx, run) => {
+      await seedMarketplace(cwd, "official", oneInstalledPlugin());
+      if (isUnreadable) {
+        await writeFile(locationsFor("project", cwd).stateJsonPath, "{");
+      }
+
+      notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: [row] }] });
+    };
+
+    const browser = await mount(cwd, { pluginInfo: inspect, install });
+    await browser.choose();
+    await browser.choose();
+    await seedMarketplace(cwd, "official", dependencyPlugin());
+
+    // act
+    const screen = await browser.choose();
+
+    // assert
+    assert.ok(screen.join("\n").includes(message), screen.join("\n"));
+    await browser.close();
+  });
+}
+
 for (const { title, keys = [], source, layer = {}, message } of [
   { title: "the source of User", message: "✓ Installed 2 plugins in Project scope." },
   {
