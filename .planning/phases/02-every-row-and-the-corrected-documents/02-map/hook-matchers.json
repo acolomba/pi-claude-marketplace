@@ -125,7 +125,7 @@
       ],
       "seed": "shipped-with-limit PLDG-07",
       "now": "shipped-with-limit D-PG1-08 PLDG-07",
-      "reason": "D-PG1-08 adds a limit to the missing time limit of the seed.",
+      "reason": "D-PG1-08 adds a limit to the missing time limit of the seed. The hooks page names the cut names of the built-in MCP, and no limit held them.",
       "settled": "HOOKMATCHRUN-01 has two effects, so the row has two limits. A probe of 2.1.358 with a pattern that keeps Node busy for more than a minute on the name `Write` ended in less than one second, with the other hooks run. So Claude Code has a bound that we lack. PHRN-01 is about forms, so PLDG-07 stays."
     },
     "hook.behavior.matcher-regular-expression-on-session-events": {
@@ -139,7 +139,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit D-MB-08 D-PG1-08 PLDG-07",
-      "reason": "The finished row hook.input.PreToolUse.tool_name has these three limits for the same name."
+      "reason": "The finished row hook.input.PreToolUse.tool_name has these three limits for the same name. The hooks page names the cut names of the built-in MCP, and no limit held them."
     },
     "hook.behavior.tools-that-the-extension-could-register": {
       "research": [

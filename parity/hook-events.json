@@ -233,6 +233,10 @@
         {
           "text": "The hook does not run for the tool calls of a workflow's agents.",
           "requirement": "PWFL-02"
+        },
+        {
+          "text": "With pi-mcp-adapter, the hook does not run for a call that the adapter makes inside its `mcp` tool, as when only the server can check the arguments.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
@@ -254,6 +258,10 @@
         {
           "text": "The hook does not run for the tool calls of a workflow's agents.",
           "requirement": "PWFL-02"
+        },
+        {
+          "text": "With pi-mcp-adapter, the hook does not run for a call that the adapter makes inside its `mcp` tool, as when only the server can check the arguments.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
@@ -318,6 +326,10 @@
         {
           "text": "The hook does not run for the tool calls of a workflow's agents, so it blocks none of them.",
           "requirement": "PWFL-02"
+        },
+        {
+          "text": "With pi-mcp-adapter, the hook does not run for a call that the adapter makes inside its `mcp` tool, as when only the server can check the arguments, so it blocks none of them.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",

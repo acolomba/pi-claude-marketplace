@@ -222,7 +222,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit D-MB-08 PLDG-07",
-      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user.",
+      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user. The hooks page names the cut names of the built-in MCP, and no limit held them.",
       "thin": "Compared for Bash, Grep, and an MCP tool. The change of `-` to `_` is shown for PreToolUse only, and the names of a server of the user were read."
     },
     "hook.input.PostToolUse.tool_response": {
@@ -311,7 +311,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit D-MB-08 D-PG1-08 PLDG-07",
-      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user.",
+      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user. The hooks page names the cut names of the built-in MCP, and no limit held them.",
       "thin": "Compared for Read and an MCP tool. The change of `-` to `_` is shown for PreToolUse only, and the names of a server of the user were read."
     },
     "hook.input.PostToolUseFailure.tool_use_id": {
@@ -363,7 +363,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit D-MB-08 D-PG1-08 PLDG-07",
-      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user.",
+      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user. The hooks page names the cut names of the built-in MCP, and no limit held them.",
       "thin": "Compared for Bash, Glob, and MCP tools, and by other rows for Read, Write, Edit, and Grep. That a server of the user keeps the adapter's names was read in docs/hooks-compatibility.md."
     },
     "hook.input.PreToolUse.tool_use_id": {

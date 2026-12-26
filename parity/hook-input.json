@@ -435,6 +435,10 @@
         {
           "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
@@ -659,6 +663,10 @@
         {
           "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
@@ -789,6 +797,10 @@
         },
         {
           "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end.",
           "requirement": "PLDG-07"
         }
       ],

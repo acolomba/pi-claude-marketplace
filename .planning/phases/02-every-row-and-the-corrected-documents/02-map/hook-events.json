@@ -116,15 +116,15 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
-      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open."
+      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call."
     },
     "hook.event.PostToolUseFailure": {
       "research": [
         "EV-11"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09 PWFL-02",
-      "reason": "SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open."
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call."
     },
     "hook.event.PreCompact": {
       "research": [
@@ -151,8 +151,8 @@
         "EV-07"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09 PWFL-02",
-      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open."
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call."
     },
     "hook.event.SessionEnd": {
       "research": [
