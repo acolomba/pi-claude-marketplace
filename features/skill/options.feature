@@ -731,3 +731,39 @@ Feature: Skill options
       | name         | description                          | location                                                                       |
       | demo-options | Reports in ${user_config.mode} mode. | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md |
       | demo-skill   | A skill of demo 1.0.0.               | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-skill/SKILL.md   |
+
+  Scenario: A skill whose own command names an unset option does not start (D-PO2-03)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "word": { "type": "string", "title": "Word", "description": "A word.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      Check: !`printf ${user_config.word}`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    When the user runs "/skill:demo-options"
+    Then the result has these fields:
+      | kind         | usage-error                                                                                                                     |
+      | severity     | error                                                                                                                           |
+      | needs reload | false                                                                                                                           |
+      | message      | Shell command failed for pattern "!`printf ${user_config.word}`": [stderr]\nbash: line 1: ${user_config.word}: bad substitution |
+      | usage        |                                                                                                                                 |

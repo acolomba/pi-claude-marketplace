@@ -75,7 +75,7 @@ pi-subagents reads an agent from a file, so the value stands in that file as tex
 
 ### Values in a shared project
 
-An agent of a project-scope plugin has its file in the project, under `.pi/agents/`. The file holds your value as text, even though you saved it in your own user configuration. If you commit that file, everyone who can read the repository can read your value. Keep the generated files under `.pi/agents/` out of a shared repository when a value is private.
+An agent of a project-scope plugin has its file in the project, under `.pi/agents/`. The file holds your value as text, even though you saved it in your own user configuration. If you commit that file, everyone who can read the repository can read your value. When a value is private, keep the generated files under `.pi/agents/` out of a shared repository, and also `.pi/pi-claude-marketplace/agents-index.json`: it holds a hash of the text, from which someone can guess a short value.
 
 ### When an option has no usable value
 

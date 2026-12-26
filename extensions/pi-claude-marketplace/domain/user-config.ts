@@ -89,9 +89,10 @@ export interface ResolvedOptions {
    * What hooks and content read: each saved value that fits, and the
    * declared default of an option with no saved value, as text. The defaults
    * come first, then the saved keys in the order of the file, undeclared
-   * keys included (D-PO1-02). Claude Code gives hooks and content saved
-   * values only. Treating a declared default as a saved value here is this
-   * project's rule under D-PG10-19.
+   * keys included (D-PO1-02). Claude Code fills content with a
+   * default too, but gives hooks saved values only. Treating a declared
+   * default as a saved value for hooks is this project's rule under
+   * D-PG10-19.
    */
   readonly values: ReadonlyMap<string, string>;
   /**

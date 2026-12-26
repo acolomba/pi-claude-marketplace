@@ -105,9 +105,10 @@ Pi has no permission modes, so every command runs, as in Claude Code's `bypassPe
 
 ### An option value inside a command
 
-When the author's command itself holds `${user_config.KEY}`, the shell gets your value as it is, with nothing escaped, as in Claude Code (D-PO2-03, `features/skill/options.feature:248`). So `~` becomes your home folder, a value with spaces becomes several words, and a value such as `x; echo y` runs a second command. Save only a value whose meaning in a shell you know.
+When the author's command itself holds `${user_config.KEY}`, the shell gets your value as it is, with nothing escaped, as in Claude Code (D-PO2-03, `features/skill/options.feature:248`). So `~` becomes your home folder, a value with spaces becomes several words, and a value such as `x; echo y` runs a second command. A variable that the value names, such as `$HOME`, gets its value from Pi's own environment, which also holds your saved options that are not secret. Save only a value whose meaning in a shell you know. Before you save a value that somebody else wrote, look at the commands of the plugin that name the option.
 
 - When the value holds `$(`, a backtick, or a line break, the skill or command does not start, as in Claude Code (`features/skill/options.feature:290`). The text is `Plugin option "dir" can't go into a shell command, because its value holds "$(", a backtick, or a line break.`
+- An option with no value stays as written. Bash refuses such a text, so the skill or command does not start (`features/skill/options.feature:735`). What Claude Code does here was not measured.
 - When a command with a value fails, the message shows the command as the author wrote it, and it leaves out the output (`features/skill/options.feature:381`). The output can repeat your value. What Claude Code shows in this case was not measured.
 - A sensitive option gives the fixed text here too, and the shell reads that text.
 
@@ -166,7 +167,7 @@ Pi reads only `name`, `description`, `argument-hint`, and `disable-model-invocat
 - `allowed-tools` is ignored with no warning. In Claude Code it only grants tools, and Pi runs every tool without asking.
 - `arguments` and `shell` work, as described above (D-CF1-01, D-CF1-02).
 - `argument-hint` on a command shows in Pi's own row of the command. A manifest `argumentHint` wins over the hint in the file. On a skill, the hint shows on the alias rows only (D-PG11-09).
-- `disable-model-invocation: true` on a skill leaves the skill out of the model's skill list, and you can still type it. When the model reads the skill's `SKILL.md`, it gets the file as written, and the read starts no run setting and no fork (D-RG8-06). On a command, the `run_plugin_command` tool refuses it with Claude Code's text. Pi reads only the boolean `true`.
+- `disable-model-invocation: true` on a skill leaves the skill out of the model's skill list, and you can still type it. When the model reads the skill's `SKILL.md`, it gets the file as written, and the read starts no run setting and no fork (D-RG8-06). On a command, the `run_plugin_command` tool refuses it with Claude Code's text. Pi reads only the boolean `true`, so an option reference such as `${user_config.KEY}` in this field does not stop the model.
 - `user-invocable: false` refuses a typed call with Claude Code's text, and the model can still start the skill or command (D-RG8-01, D-RG8-02). Pi's own `/skill:` row and template row stay in the menu, and the alias rows leave the item out. Claude Code hides it from `/`. Reason: Pi gap. Pi lists every skill command and every template that it loads (D-RG8-04). See [Skills and commands that you may not type](#skills-and-commands-that-you-may-not-type).
 
 ## Effort and tool limits
@@ -634,7 +635,6 @@ No scenario proves these behaviors. Unit tests cover some of them:
 
   - A reference in your arguments whose value names a file attaches nothing.
   - A read result that also holds an image keeps the reference.
-  - An option with no value inside the author's command stays as written. Bash refuses such a text, so the skill does not start. What Claude Code does here was not measured.
   - An agent in Pi's own process that starts after its main session ended gets no value.
   - A filled file of more than 4,000,000 characters keeps the text of the file.
 
