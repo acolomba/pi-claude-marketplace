@@ -155,6 +155,8 @@ async function changeRecord(root, fault) {
 }
 
 // The first three faults make Info say what the typed command does not.
+const boxRow = /^( {2}[❯ ] )\[([ x])\]/u;
+
 const rowFaults = {
   "false support": (lines) =>
     lines.map((line) =>
@@ -186,6 +188,27 @@ const rowFaults = {
     const row = lines.findIndex((line) => /^ +\u2296 (?:Hook|MCP server): /u.test(line));
     assert.ok(row >= 0, "nothing is left out");
     return lines.toSpliced(row, 1);
+  },
+  "wrong check": (lines) => {
+    const row = lines.findIndex((line) => boxRow.test(line));
+    assert.ok(row >= 0, "no plugin has a box");
+    const turned = (_, start, mark) => start + (mark === "x" ? "[ ]" : "[x]");
+    return lines.with(row, lines[row].replace(boxRow, turned));
+  },
+  "wrong selection count": (lines) => {
+    const count = /(?<=i install |Install · )\d+/u;
+    const row = lines.findIndex((line) => count.test(line));
+    assert.ok(row >= 0, "nothing says how many plugins are checked");
+    return lines.with(
+      row,
+      lines[row].replace(count, (n) => Number(n) + 1),
+    );
+  },
+  "lost hidden count": (lines) => {
+    const count = / \(\d+ hidden\)/u;
+    const row = lines.findIndex((line) => count.test(line));
+    assert.ok(row >= 0, "no checked plugin is hidden");
+    return lines.with(row, lines[row].replace(count, ""));
   },
   "wrong total": (lines) =>
     lines.with(1, lines[1].replace(/Messages(?: \(\d+\+?\))?/u, "Messages (9)")),
@@ -361,7 +384,7 @@ function ignoreQuery(tui, names, observe) {
     assert.ok(name, "the search hides no plugin");
     const row = lines.some((line) => line.includes("No marketplaces match"))
       ? "    tools [project]"
-      : "    ○ " + name + " (available)  @tools  [project]";
+      : "    [ ] ○ " + name + " (available)  @tools  [project]";
     observe(lines, lines.toSpliced(field + 1, 0, row));
     return lines.toSpliced(field + 1, 0, row);
   };
@@ -374,7 +397,7 @@ async function ignoreScope(world, tui, observe) {
   assert.match(control, /\(x\) (?:Project|User)/u, "every scope is shown");
   const [market, scope] = control.includes("(x) User") ? ["tools", "project"] : ["extras", "user"];
   const { plugins } = await json(world.requirePublished(market).manifestPath);
-  const row = "    ○ " + plugins[0].name + " (available)  @" + market + "  [" + scope + "]";
+  const row = "    [ ] ○ " + plugins[0].name + " (available)  @" + market + "  [" + scope + "]";
   tui.screenLines = () => {
     const lines = read();
     const field = lines.findIndex((line) => fieldRow.test(line));

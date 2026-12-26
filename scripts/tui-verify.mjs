@@ -77,11 +77,13 @@ async function verify(theme) {
     await key("Enter");
     assert.deepStrictEqual(screen().slice(-2), ["❯ Install", "Info"]);
     await key("Enter");
-    assert.deepStrictEqual(screen().slice(-5), [
+    assert.deepStrictEqual(screen().slice(-7), [
       "⚠ Plugins can run code on your computer.",
       "Install only plugins that you trust.",
       "Scope: Project (this repository)",
       "Configuration: (x) Base  ( ) Local",
+      "[ ] Partial (omit unsupported components)",
+      "[ ] Map model (Claude to Pi)",
       "❯ Install",
     ]);
     await capture("scope-80x24");

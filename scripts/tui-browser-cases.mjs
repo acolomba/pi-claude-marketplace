@@ -314,6 +314,8 @@ const everywhere = catalog(
 );
 const formatter = { ...app, name: "formatter" };
 const pair = [app, lintOffer];
+const kit = { ...app, name: "kit" };
+const old = { ...app, name: "old" };
 const installedApp = [held(project)];
 const installedRepository = catalog([tools(project)], undefined, installedApp);
 const searchable = catalog([tools(project)], pair);
@@ -433,6 +435,7 @@ const keys = {
   Release: { name: "Release Enter", text: "\x1b[13;1:3u", unchanged: true },
   Secondary: { name: "Secondary button", text: "\x1b[<2;4;8M", unchanged: true },
   Ignore: { name: "Ignore Enter", text: "\r", unchanged: true },
+  IgnoreSpace: { name: "Ignore Space", text: pickerKeys.Space, unchanged: true },
   IgnoreDown: { name: "Ignore Down", text: pickerKeys.Down, unchanged: true },
   Inspect: { name: "Inspect missing source", text: "\r" },
 };
@@ -671,7 +674,7 @@ cases.push(
   route("C9-join-ok", described("\u034f✓ Installed"), inspectProse, quoted),
   route("C9-join-stop", described("\u034f⊘ Install failed"), inspectProse, quoted),
   route("C10", described(notes), "X Enter End Enter Back Back Exit"),
-  // The comparison knows the checkbox of `app` and not of a crafted name.
+  // The pin does not quote the crafted name of the scenario in the row below a result.
   route("C11-forged", { ...catalog([tools(project)]), failure: lockHeld("Install", project) }, [
     "X Enter Enter",
     fails,
@@ -1065,6 +1068,43 @@ cases.push(
     "X Enter Down Enter Up Enter Down Space End " + cancel,
     "The sources of the pin never move, so the comparison ends before the install.",
   ),
+  // Beside `Fetch plugins` and `Reinstall plugins` the page of a marketplace packs its rows
+  // on a small screen, so Q1 ends before it. Q2 shows the boxes of a catalog.
+  route(
+    "Q1-box",
+    everyStatus,
+    "X Ctrl+F Space Down Down Space Back Space Down Down IgnoreSpace Exit",
+  ),
+  route("Q2-click", searchable, [
+    "X Space",
+    ...click("[ ]"),
+    ...click("app"),
+    ...click("app"),
+    "Back Right Right Enter Enter Space Back Back Exit",
+  ]),
+  // An empty list keeps the place of the marker in Pi (PBC-03), so the marker goes to the
+  // first row before the filter. The page of an installed plugin has more actions on the
+  // pin, so the comparison ends before the plugin is disabled there.
+  route("Q3-keep", catalog([tools(project)], [app, kit, old], [held(project, false, old)]), [
+    "X Space Down Space",
+    typed("kit"),
+    "Enter Back Up Ctrl+F Down Space Back Ctrl+F Down Space Back Right Left Exit",
+  ]),
+  route(
+    "U1-two",
+    catalog(
+      [tools(user), { name: "extras", scope: user, local: false }],
+      [app, { ...kit, market: "extras", version: "2.0.0" }, { ...lintOffer, market: "extras" }],
+    ),
+    "X Space Down Space i Enter Left Left Enter Back Exit",
+  ),
+  // On a small screen `Selected plugins (1)` takes a row of Info on the pin, so the form
+  // opens on a larger one until Pi has that row. U1 shows a form at each size.
+  route("U2-one", personal, [
+    "X Space",
+    { name: "Room for the form", columns: 90, rows: 28, everywhere: true },
+    "i Home Left End Enter Right Right Down Enter Enter Back Back Exit",
+  ]),
   route(
     "Y1-fetch",
     {
@@ -1696,10 +1736,12 @@ cases.push(
     "X Right Down Space Down Exit",
     "Pi waits in a scenario until the result goes by itself.",
   ),
+  // The catalog has a box for the remote plugin and none for the installed one. The page of
+  // the marketplace behind it packs its rows on a small screen, as in Q1.
   route("G13-market", catalog([gits(project)], [inGits, ...remotes("one")]), [
     "X Right Right Enter",
     ...click("Fetch plugins"),
-    "Enter Back Right Enter Enter Enter Enter Enter Enter",
+    "Enter Back Right Enter Enter Enter Enter Enter Enter Back",
   ]),
   // The pin ends each operation at once. These routes send the keys of the
   // scenarios, and the scenarios check what Pi shows while an operation runs.
@@ -1768,7 +1810,7 @@ export function* journeys(scenario, all) {
         ? scenario.events.map((event) =>
             event.restore === 2 ? { ...event, columns, rows } : event,
           )
-        : scenario.events.filter((event) => !event.columns);
+        : scenario.events.filter((event) => !event.columns || event.everywhere);
       if (columns === 60 && !shrinks(scenario)) {
         events.splice(
           1,
@@ -2720,6 +2762,31 @@ const branches = [
     "install-partial",
     "The result names omissions that came after the consent",
     [["J8-named", [], 12, "lost omission"]],
+  ],
+  [
+    "selection",
+    "A box stands before each plugin that can be installed",
+    [["Q1-box", [], 10, "wrong check"]],
+  ],
+  [
+    "selection",
+    "A click on the box checks a plugin and a click on its name marks it",
+    [["Q2-click", [], 7, "wrong check"]],
+  ],
+  [
+    "selection",
+    "Checked plugins stay checked behind a search, a filter and another tab",
+    [["Q3-keep", [], 10, "lost hidden count"]],
+  ],
+  [
+    "install-many",
+    "Two checked plugins install one after the other",
+    [["U1-two", [], 17, "missing skill"]],
+  ],
+  [
+    "install-many",
+    "One checked plugin shows its offer and loses its check after the install",
+    [["U2-one", [], 6, "wrong selection count"]],
   ],
   [
     "install-scope",
