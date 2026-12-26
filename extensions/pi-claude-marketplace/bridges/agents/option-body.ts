@@ -4,7 +4,8 @@
 // text holds the values of the options that it names. The agents index stores
 // the finished text with its references, the template, and the hash of the text
 // as it was written. From these two a session start can write the file again
-// when a value changed, and can tell a text that the user edited.
+// when a value changed, and can tell a text that the user edited. While a start
+// changes the file, the index also stores the hash of the new text (NFR-3).
 //
 // The value is the last thing that goes into the text. A template is therefore
 // taken after the names in it are rewritten, the preloaded skills are added,
@@ -47,26 +48,46 @@ export function stagedOptionBody(
 
 /**
  * What the text `body` of an agent file and its stored part become with
- * `options`, or `undefined` when the user edited the text. Both come back as
- * they are when nothing changed. A text that already holds the new values gets
- * only its hash corrected: an earlier run stopped before it saved the index.
+ * `options`, or `undefined` when the user edited the text. The file holds a
+ * text of this extension when its hash is the written one or the announced
+ * one (`nextHash`), or when it already holds the new values.
+ *
+ * NFR-3: the index names the text that the file holds at each moment. So it
+ * holds `announced` before the file changes, which names the held text and the
+ * new one, then `stored` once the file changed, or `kept` when the file could
+ * not change. `announced` is the given object for a text that stays, and so is
+ * `stored` when nothing changed at all.
  */
 export function nextOptionBody(
   stored: AgentOptionBody,
   body: string,
   options: ResolvedOptions,
-): { readonly body: string; readonly stored: AgentOptionBody } | undefined {
-  const filled = fillAgentOptions(stored.template, options);
+):
+  | {
+      readonly body: string;
+      readonly announced: AgentOptionBody;
+      readonly stored: AgentOptionBody;
+      readonly kept: AgentOptionBody;
+    }
+  | undefined {
+  const { template, writtenHash, nextHash } = stored;
+  const filled = fillAgentOptions(template, options);
   const filledHash = hashOf(filled);
   const heldHash = hashOf(body);
   if (heldHash === filledHash) {
-    return {
-      body,
-      stored: stored.writtenHash === filledHash ? stored : { ...stored, writtenHash: filledHash },
-    };
+    const isSettled = writtenHash === filledHash && nextHash === undefined;
+    const settled = isSettled ? stored : { template, writtenHash: filledHash };
+    return { body, announced: stored, stored: settled, kept: settled };
   }
 
-  return heldHash === stored.writtenHash
-    ? { body: filled, stored: { ...stored, writtenHash: filledHash } }
-    : undefined;
+  if (heldHash !== writtenHash && heldHash !== nextHash) {
+    return undefined;
+  }
+
+  return {
+    body: filled,
+    announced: { template, writtenHash: heldHash, nextHash: filledHash },
+    stored: { template, writtenHash: filledHash },
+    kept: { template, writtenHash: heldHash },
+  };
 }

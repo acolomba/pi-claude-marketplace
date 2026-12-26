@@ -36,15 +36,27 @@ export function optionText(note: string): string {
   return `\nFollow ${note}.\n---\nA body line after a rule.\n`;
 }
 
-/** `row` of an agent whose text was last written with `note`. */
-export function withOptionBody(row: AgentsIndexEntry, note: string): AgentsIndexEntry {
+/**
+ * `row` of an agent whose text was last written with `note`. With `nextNote`,
+ * the row also announces the text with that value (NFR-3).
+ */
+export function withOptionBody(
+  row: AgentsIndexEntry,
+  note: string,
+  nextNote?: string,
+): AgentsIndexEntry {
   return {
     ...row,
     optionBody: {
       template: OPTION_TEMPLATE,
-      writtenHash: createHash("sha256").update(optionText(note), "utf8").digest("hex"),
+      writtenHash: optionTextHash(note),
+      ...(nextNote !== undefined && { nextHash: optionTextHash(nextNote) }),
     },
   };
+}
+
+function optionTextHash(note: string): string {
+  return createHash("sha256").update(optionText(note), "utf8").digest("hex");
 }
 
 /**

@@ -30,6 +30,11 @@ function writtenWith(note: string): AgentOptionBody {
   return { template: TEMPLATE, writtenHash: sha256(`\nFollow ${note}.\n`) };
 }
 
+/** What a row stores while the text with `note` gives way to the text with `nextNote`. */
+function announcing(note: string, nextNote: string): AgentOptionBody {
+  return { ...writtenWith(note), nextHash: sha256(`\nFollow ${nextNote}.\n`) };
+}
+
 describe("stagedOptionBody", () => {
   for (const { title, note } of [
     { title: "a value", note: "core" },
@@ -59,13 +64,32 @@ describe("stagedOptionBody", () => {
 });
 
 describe("nextOptionBody", () => {
-  test("D-PO2-05: writes the new value over a text that this extension wrote", () => {
-    // act
-    const next = nextOptionBody(writtenWith("core"), "\nFollow core.\n", noteOptions("blue"));
+  for (const { title, stored, held } of [
+    { title: "the written text", stored: writtenWith("core"), held: "core" },
+    {
+      title: "the written text of a stopped start",
+      stored: announcing("core", "red"),
+      held: "core",
+    },
+    {
+      title: "the announced text of a stopped start",
+      stored: announcing("red", "core"),
+      held: "core",
+    },
+  ]) {
+    test(`D-PO2-05 / NFR-3: writes the new value over ${title} and announces it beside the held text`, () => {
+      // act
+      const next = nextOptionBody(stored, `\nFollow ${held}.\n`, noteOptions("blue"));
 
-    // assert
-    assert.deepStrictEqual(next, { body: "\nFollow blue.\n", stored: writtenWith("blue") });
-  });
+      // assert
+      assert.deepStrictEqual(next, {
+        body: "\nFollow blue.\n",
+        announced: announcing("core", "blue"),
+        stored: writtenWith("blue"),
+        kept: writtenWith("core"),
+      });
+    });
+  }
 
   test("D-PO2-05: gives the same stored part back when no value changed", () => {
     // arrange
@@ -76,24 +100,43 @@ describe("nextOptionBody", () => {
 
     // assert
     assert.strictEqual(next?.body, "\nFollow core.\n");
+    assert.strictEqual(next.announced, stored);
     assert.strictEqual(next.stored, stored);
+    assert.strictEqual(next.kept, stored);
   });
 
-  test("NFR-3: corrects the hash of a text that already holds the new value", () => {
-    // act
-    const next = nextOptionBody(writtenWith("core"), "\nFollow blue.\n", noteOptions("blue"));
+  for (const { title, stored } of [
+    { title: "no stored hash names", stored: writtenWith("core") },
+    { title: "the announced hash names", stored: announcing("core", "blue") },
+    { title: "the written hash names", stored: announcing("blue", "core") },
+  ]) {
+    test(`NFR-3: only settles the stored part of a text with the new value that ${title}`, () => {
+      // act
+      const next = nextOptionBody(stored, "\nFollow blue.\n", noteOptions("blue"));
 
-    // assert
-    assert.deepStrictEqual(next, { body: "\nFollow blue.\n", stored: writtenWith("blue") });
-  });
+      // assert
+      assert.deepStrictEqual(next, {
+        body: "\nFollow blue.\n",
+        announced: stored,
+        stored: writtenWith("blue"),
+        kept: writtenWith("blue"),
+      });
+      assert.strictEqual(next.announced, stored);
+    });
+  }
 
-  test("D-PO2-05: gives nothing for a text that the user edited", () => {
-    // act
-    const next = nextOptionBody(writtenWith("core"), "\nFollow my rule.\n", noteOptions("blue"));
+  for (const { title, stored } of [
+    { title: "a settled row", stored: writtenWith("core") },
+    { title: "a row of a stopped start", stored: announcing("core", "blue") },
+  ]) {
+    test(`D-PO2-05: gives nothing for a text that the user edited, with ${title}`, () => {
+      // act
+      const next = nextOptionBody(stored, "\nFollow my rule.\n", noteOptions("blue"));
 
-    // assert
-    assert.strictEqual(next, undefined);
-  });
+      // assert
+      assert.strictEqual(next, undefined);
+    });
+  }
 
   test("D-PO2-05: a value that UTF-8 cannot hold is no edit once the file was read back", () => {
     // arrange

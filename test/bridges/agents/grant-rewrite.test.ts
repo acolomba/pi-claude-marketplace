@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -91,6 +91,68 @@ function lockLost(locations: ScopedLocations): () => void {
   return () => {
     throw new StateLockCompromisedError(locations.scope, locations.stateLockFile);
   };
+}
+
+/** The caller's lock check that runs `act` at its `call`-th call, counted from one. */
+function atLockCheck(call: number, act: () => void): () => void {
+  let calls = 0;
+  return () => {
+    calls += 1;
+    if (calls === call) {
+      act();
+    }
+  };
+}
+
+/** The text of each target and the index rows, at each call of the returned lock check. */
+function recordedLockChecks(
+  locations: ScopedLocations,
+  target: string,
+): { readonly states: unknown[]; readonly check: () => void } {
+  const states: unknown[] = [];
+  const check = (): void => {
+    const { agents } = JSON.parse(readFileSync(indexPath(locations), "utf8")) as {
+      agents: unknown;
+    };
+    states.push({ text: readFileSync(target, "utf8"), agents });
+  };
+
+  return { states, check };
+}
+
+/** The scope of two agents, `NAME` and `OTHER_NAME`, whose texts were written with one value. */
+interface TwoAgents {
+  readonly locations: ScopedLocations;
+  /** The rows of both agents, each with its own notes as `withOptionBody` takes them. */
+  readonly rows: (
+    notes: readonly [note: string, nextNote?: string | undefined],
+    otherNotes: readonly [note: string, nextNote?: string | undefined],
+  ) => AgentsIndexEntry[];
+  /** What the two files and the index hold now. */
+  readonly held: () => Promise<{ readonly texts: string[]; readonly rows: unknown }>;
+}
+
+async function twoAgents(t: TestContext, note: string): Promise<TwoAgents> {
+  const locations = await userScope(t);
+  const target = agentPath(locations);
+  const other = agentPath(locations, OTHER_NAME);
+  const rows: TwoAgents["rows"] = (notes, otherNotes) => [
+    withOptionBody(storedRow(target, "adapter"), ...notes),
+    withOptionBody(storedRow(other, "adapter", OTHER_NAME), ...otherNotes),
+  ];
+  await writeAgent(target, adapterBlock() + optionText(note));
+  await writeAgent(other, adapterBlock(OTHER_NAME) + optionText(note));
+  await writeIndex(locations, rows([note], [note]));
+  const held: TwoAgents["held"] = async () => ({
+    texts: await Promise.all([readFile(target, "utf8"), readFile(other, "utf8")]),
+    rows: await readIndexRows(locations),
+  });
+  return { locations, rows, held };
+}
+
+/** The texts of the two agents of `twoAgents`, each with its value. */
+function twoTexts(note: string, otherNote: string): string[] {
+  return [adapterBlock() + optionText(note), adapterBlock(OTHER_NAME) + optionText(otherNote)];
 }
 
 async function userScope(t: TestContext): Promise<ScopedLocations> {
@@ -666,17 +728,19 @@ describe("rewriteAgents option values", () => {
     const row = storedRow(target, "adapter");
     await writeAgent(target, adapterBlock() + optionText("core"));
     await writeIndex(locations, [withOptionBody(row, "core")]);
-    const lockChecks: string[] = [];
-    const lockCheck = (): void => {
-      lockChecks.push(readFileSync(target, "utf8"));
-    };
+    const { states, check } = recordedLockChecks(locations, target);
 
     // act
-    await rewriteAgents(locations, withNote("builtin", "blue"), createRemovalOps(), lockCheck);
+    await rewriteAgents(locations, withNote("builtin", "blue"), createRemovalOps(), check);
 
-    // assert: one check stands before the one rename, and one before the save
+    // assert: one check stands before each save, and one before the one rename
+    const oldText = adapterBlock() + optionText("core");
     const expectedText = builtinBlock() + optionText("blue");
-    assert.deepStrictEqual(lockChecks, [adapterBlock() + optionText("core"), expectedText]);
+    assert.deepStrictEqual(states, [
+      { text: oldText, agents: [withOptionBody(row, "core")] },
+      { text: oldText, agents: [withOptionBody(row, "core", "blue")] },
+      { text: expectedText, agents: [withOptionBody(row, "core", "blue")] },
+    ]);
     assert.strictEqual(await readFile(target, "utf8"), expectedText);
     assert.deepStrictEqual(await readIndexRows(locations), [
       withOptionBody(swappedRow(row, "builtin"), "blue"),
@@ -853,9 +917,29 @@ describe("rewriteAgents option values", () => {
     assert.deepStrictEqual(await filesOf(locations, target), before);
   });
 
+  test("MGRT-01 / NFR-3: a swap of the grant form alone saves the index only after the rename", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const row = withOptionBody(storedRow(target, "adapter"), "core");
+    await writeAgent(target, adapterBlock() + optionText("core"));
+    await writeIndex(locations, [row]);
+    const { states, check } = recordedLockChecks(locations, target);
+
+    // act
+    await rewriteAgents(locations, withNote("builtin", "core"), createRemovalOps(), check);
+
+    // assert: one check stands before the rename, and one before the only save
+    assert.deepStrictEqual(states, [
+      { text: adapterBlock() + optionText("core"), agents: [row] },
+      { text: builtinBlock() + optionText("core"), agents: [row] },
+    ]);
+    assert.deepStrictEqual(await readIndexRows(locations), [swappedRow(row, "builtin")]);
+  });
+
   for (const { label, held } of [
-    { label: "before the rename", held: "core" },
-    { label: "before the index save", held: "blue" },
+    { label: "before the new text is announced", held: "core" },
+    { label: "before the only index save", held: "blue" },
   ]) {
     test(`D-06: a lock lost ${label} changes neither the file nor the index`, async (t) => {
       // arrange
@@ -878,4 +962,232 @@ describe("rewriteAgents option values", () => {
       assert.deepStrictEqual(await filesOf(locations, target), before);
     });
   }
+});
+
+describe("rewriteAgents after an interrupted start", () => {
+  for (const { label, call, texts, nextNote } of [
+    { label: "before the first save", call: 1, texts: twoTexts("core", "core") },
+    {
+      label: "before the first rename",
+      call: 2,
+      texts: twoTexts("core", "core"),
+      nextNote: "blue",
+    },
+    { label: "between two renames", call: 3, texts: twoTexts("blue", "core"), nextNote: "blue" },
+    { label: "before the last save", call: 4, texts: twoTexts("blue", "blue"), nextNote: "blue" },
+  ] satisfies {
+    readonly label: string;
+    readonly call: number;
+    readonly texts: readonly string[];
+    readonly nextNote?: string;
+  }[]) {
+    test(`NFR-3 / D-PO2-05: a lock lost ${label} leaves files that a later start gives another value`, async (t) => {
+      // arrange
+      const { locations, rows, held } = await twoAgents(t, "core");
+      const interrupted = rewriteAgents(
+        locations,
+        withNote("adapter", "blue"),
+        createRemovalOps(),
+        atLockCheck(call, lockLost(locations)),
+      );
+      await assert.rejects(interrupted, StateLockCompromisedError);
+      const heldAfterStop = await held();
+      const later = withNote("adapter", "green");
+
+      // act
+      const needed = await needsAgentRewrite(locations, later);
+      await rewriteAgents(locations, later, createRemovalOps(), lockHeld);
+
+      // assert
+      assert.strictEqual(needed, true);
+      assert.deepStrictEqual(await held(), {
+        texts: twoTexts("green", "green"),
+        rows: rows(["green"], ["green"]),
+      });
+      assert.strictEqual(await needsAgentRewrite(locations, later), false);
+      assert.deepStrictEqual(heldAfterStop, {
+        texts,
+        rows: rows(["core", nextNote], ["core", nextNote]),
+      });
+    });
+  }
+
+  test("NFR-3 / MGRT-01: a new block and a new value that lost the last save still get another value", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const row = storedRow(target, "adapter");
+    await writeAgent(target, adapterBlock() + optionText("core"));
+    await writeIndex(locations, [withOptionBody(row, "core")]);
+    const interrupted = rewriteAgents(
+      locations,
+      withNote("builtin", "blue"),
+      createRemovalOps(),
+      atLockCheck(3, lockLost(locations)),
+    );
+    await assert.rejects(interrupted, StateLockCompromisedError);
+    assert.strictEqual(await readFile(target, "utf8"), builtinBlock() + optionText("blue"));
+
+    // act
+    await rewriteAgents(locations, withNote("builtin", "green"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(await readFile(target, "utf8"), builtinBlock() + optionText("green"));
+    assert.deepStrictEqual(await readIndexRows(locations), [
+      withOptionBody(swappedRow(row, "builtin"), "green"),
+    ]);
+  });
+
+  for (const { label, note } of [
+    { label: "the same value", note: "blue" },
+    { label: "another value", note: "green" },
+    { label: "the value that the file still holds", note: "core" },
+  ]) {
+    test(`NFR-3: a rename that fails gives its row the hash of the held text again, and the next start writes ${label}`, async (t) => {
+      // arrange
+      const { locations, rows, held } = await twoAgents(t, "core");
+      const withoutStagedFile = atLockCheck(2, () => {
+        rmSync(locations.agentsStagingDir, { recursive: true });
+      });
+      const ops = createRemovalOps();
+      await rewriteAgents(locations, withNote("adapter", "blue"), ops, withoutStagedFile);
+      const heldAfterFailure = await held();
+
+      // act
+      await rewriteAgents(locations, withNote("adapter", note), ops, lockHeld);
+
+      // assert
+      assert.deepStrictEqual(heldAfterFailure, {
+        texts: twoTexts("core", "blue"),
+        rows: rows(["core"], ["blue"]),
+      });
+      assert.deepStrictEqual(await held(), {
+        texts: twoTexts(note, note),
+        rows: rows([note], [note]),
+      });
+    });
+  }
+
+  test("NFR-3 / MGRT-01: a swap that fails keeps the row of a stopped start, whose file may hold either text", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const row = withOptionBody(storedRow(target, "adapter"), "core", "blue");
+    await writeAgent(target, adapterBlock() + optionText("blue"));
+    await writeIndex(locations, [row]);
+    const input: AgentRewriteInput = {
+      active: "builtin",
+      loadOptions: () => Promise.resolve(() => undefined),
+    };
+
+    // act
+    await rewriteAgents(locations, input, createRemovalOps(), () => {
+      rmSync(locations.agentsStagingDir, { recursive: true });
+    });
+
+    // assert
+    assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + optionText("blue"));
+    assert.deepStrictEqual(await readIndexRows(locations), [row]);
+  });
+
+  test("NFR-3: a first save that fails leaves every file as it was", async (t) => {
+    // arrange
+    const { locations } = await twoAgents(t, "core");
+    const targets = [agentPath(locations), agentPath(locations, OTHER_NAME)];
+    const unwritableIndex = atLockCheck(1, () => {
+      rmSync(indexPath(locations));
+      mkdirSync(indexPath(locations));
+    });
+
+    // act
+    const rewrite = rewriteAgents(
+      locations,
+      withNote("adapter", "blue"),
+      createRemovalOps(),
+      unwritableIndex,
+    );
+
+    // assert
+    await assert.rejects(rewrite, { code: "EISDIR" });
+    assert.deepStrictEqual(
+      await Promise.all(targets.map((target) => readFile(target, "utf8"))),
+      twoTexts("core", "core"),
+    );
+  });
+
+  for (const { label, held } of [
+    { label: "the written text", held: "core" },
+    { label: "the announced text", held: "blue" },
+  ]) {
+    test(`NFR-3: a start with no new value settles a row whose file holds ${label}, and the next start has no work`, async (t) => {
+      // arrange
+      const locations = await userScope(t);
+      const target = agentPath(locations);
+      const row = storedRow(target, "adapter");
+      await writeAgent(target, adapterBlock() + optionText(held));
+      await writeIndex(locations, [withOptionBody(row, "core", "blue")]);
+      const before = await stat(target);
+      const input = withNote("adapter", held);
+
+      // act
+      const needed = await needsAgentRewrite(locations, input);
+      await rewriteAgents(locations, input, createRemovalOps(), lockHeld);
+
+      // assert
+      const after = await stat(target);
+      assert.strictEqual(needed, true);
+      assert.deepStrictEqual([after.ino, after.mtimeMs], [before.ino, before.mtimeMs]);
+      assert.deepStrictEqual(await readIndexRows(locations), [withOptionBody(row, held)]);
+      assert.strictEqual(await needsAgentRewrite(locations, input), false);
+    });
+  }
+
+  for (const { label, note } of [
+    { label: "the written value", note: "core" },
+    { label: "the announced value", note: "blue" },
+    { label: "another value", note: "green" },
+  ]) {
+    test(`D-PO2-05: a text that the user edited after an interrupted start stays, with ${label} saved`, async (t) => {
+      // arrange
+      const locations = await userScope(t);
+      const target = agentPath(locations);
+      await writeAgent(target, adapterBlock() + optionText("blue, and my own rule"));
+      await writeIndex(locations, [withOptionBody(storedRow(target, "adapter"), "core", "blue")]);
+      const before = await filesOf(locations, target);
+
+      // act
+      const needed = await needsAgentRewrite(locations, withNote("adapter", note));
+      await rewriteAgents(locations, withNote("adapter", note), createRemovalOps(), lockHeld);
+
+      // assert
+      assert.strictEqual(needed, false);
+      assert.deepStrictEqual(await filesOf(locations, target), before);
+    });
+  }
+
+  test("D-PO2-05: an edit that the user saves during the pass stays, in this start and the next", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const row = storedRow(target, "adapter");
+    const edited = adapterBlock() + optionText("core, and my own rule");
+    await writeAgent(target, adapterBlock() + optionText("core"));
+    await writeIndex(locations, [withOptionBody(row, "core")]);
+    const debugLines = captureDebugLog(t);
+    const editing = atLockCheck(1, () => {
+      writeFileSync(target, edited, "utf8");
+    });
+
+    // act
+    await rewriteAgents(locations, withNote("adapter", "blue"), createRemovalOps(), editing);
+    await rewriteAgents(locations, withNote("adapter", "green"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(await readFile(target, "utf8"), edited);
+    assert.deepStrictEqual(await readIndexRows(locations), [withOptionBody(row, "core")]);
+    assert.deepStrictEqual(debugLines, [
+      `[mcp] agent ${NAME}: rewrite skipped: the file changed during the rewrite`,
+      `[mcp] agent ${NAME}: the user edited the text, so it keeps its option values`,
+    ]);
+  });
 });

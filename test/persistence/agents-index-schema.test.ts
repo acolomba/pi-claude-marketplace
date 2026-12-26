@@ -420,10 +420,28 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR option body", () => {
     assert.strictEqual(isAccepted, true);
   });
 
+  test("NFR-3: accepts a row that also stores the hash of the text that a start is about to write", () => {
+    // arrange
+    const entry = {
+      ...MGRT_ROW,
+      optionBody: { template: "text", writtenHash: "0f0f", nextHash: "1e1e" },
+    };
+
+    // act
+    const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check(entry);
+
+    // assert
+    assert.strictEqual(isAccepted, true);
+  });
+
   for (const { label, optionBody } of [
     { label: "no hash", optionBody: { template: "text" } },
     { label: "no template", optionBody: { writtenHash: "0f0f" } },
     { label: "a hash that is no string", optionBody: { template: "text", writtenHash: 42 } },
+    {
+      label: "an announced hash that is no string",
+      optionBody: { template: "text", writtenHash: "0f0f", nextHash: 42 },
+    },
     { label: "no members at all", optionBody: null },
   ]) {
     test(`D-PO2-05: rejects a row whose option body has ${label}`, () => {
