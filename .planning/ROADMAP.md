@@ -113,7 +113,7 @@ Phase 6 do not depend on the result.
   4. When the store cannot be read or holds a value that the schema refuses, each hook and MCP server that names the option is refused with a reason. The other parts of the plugin work, and the file stays as it was (OPTST-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: 5/12 plans executed
+**Plans**: 7/12 plans executed
 
 Plans:
 **Wave 1**
@@ -126,9 +126,9 @@ Plans:
 - [x] 01-12-PLAN.md — A hook whose program comes from an option and cannot start shows the option's name and not its value
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 01-05-PLAN.md — `configure` for a plugin in both scopes and for a disabled plugin, its refusals, and tab completion
+- [x] 01-05-PLAN.md — `configure` for a plugin in both scopes and for a disabled plugin, its refusals, and tab completion
 - [ ] 01-06-PLAN.md — MCP servers get saved values under pi-mcp-adapter and under Pi's built-in MCP
-- [ ] 01-07-PLAN.md — The load, `apply`, `list`, and `info` show each refused option
+- [x] 01-07-PLAN.md — The load, `apply`, `list`, and `info` show each refused option
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 01-08-PLAN.md — A server that waits for an option is held back in `mcp-adapter.json` and not left out
@@ -383,7 +383,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Saved Values in Hooks and MCP Servers | 5/12 | In Progress | - |
+| 1. Saved Values in Hooks and MCP Servers | 7/12 | In Progress | - |
 | 2. Saved Values in Skills, Commands, and Agents | 0/TBD | Not started | - |
 | 3. Install Values and Unset Options | 0/TBD | Not started | - |
 | 4. Secrets File and Lifecycle | 0/TBD | Not started | - |
