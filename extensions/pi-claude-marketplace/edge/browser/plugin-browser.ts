@@ -745,8 +745,12 @@ export class PluginBrowser {
     const info = await read.then((result) => result.info).catch(() => undefined);
     // A later operation reads the plugin again itself.
     if (info?.name === plugin.name && info.status !== "failed" && this.markets === markets) {
+      const shown = this.page;
       renewInspection(this.positions(), { plugin, info });
-      this.redraw();
+      // A page that stays the same keeps its frame, so no key is lost before the next one.
+      if (this.page !== shown) {
+        this.redraw();
+      }
     }
   }
   /** Every open page, with the one that shows at the end. */

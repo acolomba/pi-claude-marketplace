@@ -7942,11 +7942,12 @@ describe("the installation of a remote plugin", () => {
 
   /**
    * A browser whose three steps wait. `found` is what the read after the download
-   * gives, and every later one.
+   * gives, and every later one. `behind` holds the later reads of a page.
    */
   function remoteBrowser(
     found: BrowserResult = whole,
     markets: MarketplaceEntry[] = [market([remote])],
+    behind?: Promise<BrowserResult>,
   ) {
     const steps = { fetch: delayedCommand(), read: delayedCommand(), install: delayedCommand() };
     const given: Record<string, unknown>[] = [];
@@ -7967,7 +7968,8 @@ describe("the installation of a remote plugin", () => {
         }
 
         if (action === "info") {
-          return Promise.resolve(now);
+          const isHeld = behind && now !== unknown && !offer;
+          return isHeld ? behind : Promise.resolve(now);
         }
 
         const isStopped = control && (() => control.signal.aborted);
@@ -8327,6 +8329,26 @@ describe("the installation of a remote plugin", () => {
     // assert
     assert.match(page, /‹ fmt\n[\s\S]*Components: Skills · unsupported: MCP server: live\n/u);
     assert.match(page, /❯ Install\nFetch\nInfo\n/u);
+  });
+
+  test("PBC-05: the read of the page behind the form loses no key", async () => {
+    // arrange
+    const behind = delayedCommand();
+    const found = inPart("partially-available");
+    const { view, download, readOffer } = remoteBrowser(found, undefined, behind.promise);
+    await view.press(...toInstall);
+    await download();
+    await readOffer();
+    await view.press(up, up);
+
+    // act
+    behind.resolve(found);
+    await setImmediate();
+    // The key comes before the next frame.
+    view.browser.handleInput(" ");
+
+    // assert
+    assert.equal(focusedRow(view.screen()), "❯ [x] Partial (omit unsupported components)");
   });
 
   test("PBL-03: a download that finds omissions keeps the scope", async () => {
