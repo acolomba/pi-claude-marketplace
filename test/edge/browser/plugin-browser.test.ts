@@ -5583,7 +5583,7 @@ describe("the messages of a session", () => {
         assert.deepStrictEqual(others, []);
         const { confirmed, ...rest } = message;
         assert.deepStrictEqual(
-          [confirmed?.info.name, confirmed?.scope, confirmed?.sourceKey],
+          [confirmed?.info?.name, confirmed?.scope, confirmed?.sourceKey],
           ["fmt", "project", "/tools"],
         );
         assert.deepStrictEqual(rest, {
@@ -8393,7 +8393,7 @@ describe("the installation of a remote plugin", () => {
     assert.equal(given.at(-1)?.partial, undefined);
     assert.deepStrictEqual(message?.commands, [typed]);
     assert.equal(message.selection.partial, undefined);
-    assert.equal(message.confirmed?.info.status, "available");
+    assert.equal(message.confirmed?.info?.status, "available");
   });
 
   for (const { title, keys, box, notice, command } of [
@@ -9284,6 +9284,49 @@ describe("Retry of a change", () => {
     );
   }
 
+  test("PBL-03: a download that left nothing out installs without the earlier Partial", async () => {
+    // arrange
+    const far = { name: "fmt", status: "remote", componentsResolved: false } as const;
+    const message = failedTo(install, { confirmed: { ...confirmed, info: far } });
+    const { view } = failedView(message, [userMarket()], () =>
+      Promise.resolve(outcome({ info: offerOf() })),
+    );
+    await view.press(...toFirstMessage);
+
+    // act
+    await view.press(down, enter);
+
+    // assert
+    const { partial: _, ...whole } = install;
+    assert.deepStrictEqual(commandsOf(view), [whole]);
+  });
+
+  for (const [title, kind] of [
+    ["needs Partial for itself", "needs-partial"],
+    ["fails", "failed"],
+  ] as const) {
+    test(
+      "PBL-05: a dependency whose own install " + title + " is still called installed",
+      async () => {
+        // arrange
+        const needs = { success: false, reload: false, outcome: { kind } } as const;
+        const { view } = failedView(
+          failedTo(install, { confirmed }),
+          [market([installed({ scope: "user", layer: "none" })], { scope: "user" })],
+          ({ action }) => Promise.resolve(outcome(action === "info" ? { info: offerOf() } : needs)),
+        );
+        await view.press(...toFirstMessage);
+
+        // act
+        await view.press(down, enter);
+
+        // assert
+        const [line] = view.session.messages[0]?.lines ?? [];
+        assert.match(line ?? "", /It is installed as a dependency\.$/u);
+      },
+    );
+  }
+
   test("PBO-05: an offer that nobody can install any more shows its Info and runs nothing", async () => {
     // arrange
     const info = offerOf({ status: "unavailable", reasons: ["unsupported hooks"] });
@@ -9451,12 +9494,15 @@ describe("Retry of several plugins", () => {
     mapModel: true,
     ...changes,
   });
-  const seen = {
-    scope: "project",
-    sourceKey: "/tools",
+  /** What Info says of a plugin that leaves nothing out. */
+  const infoFor = (name: string, changes: Partial<PluginInfoRow> = {}): PluginInfoRow => ({
+    name,
     status: "available",
-    version: "1",
-  } as const;
+    componentsResolved: true,
+    components: {},
+    ...changes,
+  });
+  const seen = { scope: "project", sourceKey: "/tools" } as const;
   /** The message of an install of these plugins, of which `left` did not get in. */
   const batchOf = (
     all: readonly string[],
@@ -9467,7 +9513,10 @@ describe("Retry of several plugins", () => {
       {
         action: "install",
         scope: "project",
-        installs: all.map((name) => ({ command: command(name), seen: { ...seen, ...offer } })),
+        installs: all.map((name) => ({
+          command: command(name),
+          seen: { ...seen, info: infoFor(name), ...offer },
+        })),
       },
       {
         unfinished: left.map((name) => ({ scope: "project", marketplace: "tools", plugin: name })),
@@ -9523,7 +9572,7 @@ describe("Retry of several plugins", () => {
     const { view } = failedView(
       batchOf(["app", "kit", "lib"], ["kit", "lib"]),
       [names("app", "kit", "lib")],
-      () => go.promise,
+      (selection) => (selection.action === "info" ? answer(selection) : go.promise),
     );
     await view.press(...toFirstMessage);
 
@@ -9540,6 +9589,29 @@ describe("Retry of several plugins", () => {
     assert.match(view.screen(), /⊘ Installed kit\. Not started: lib\./u);
   });
 
+  test("PBO-05: Escape while a new attempt reads its plugins starts none", async () => {
+    // arrange
+    const read = delayedCommand();
+    const { view } = failedView(
+      batchOf(["app", "kit"], ["app", "kit"]),
+      [names("app", "kit")],
+      () => read.promise,
+    );
+    await view.press(...toFirstMessage);
+
+    // act
+    const reading = await view.press(enter);
+    const list = await view.press(escape);
+    read.resolve(outcome());
+    await setImmediate();
+
+    // assert
+    assert.match(reading, /\nWorking…\n/u);
+    assert.match(list, /❯ ⊘ Failed\./u);
+    assert.equal(view.screen(), list);
+    assert.deepStrictEqual(commandsOf(view), []);
+  });
+
   test("PBO-05: the last plugin that is left installs as a single one does", async () => {
     // arrange
     const { view } = failedView(
@@ -9548,15 +9620,7 @@ describe("Retry of several plugins", () => {
       (selection) =>
         Promise.resolve(
           selection.action === "info"
-            ? outcome({
-                info: {
-                  name: "kit",
-                  status: "available",
-                  version: "sha-1234",
-                  componentsResolved: true,
-                  components: {},
-                },
-              })
+            ? outcome({ info: infoFor("kit") })
             : outcome({ text: "Installed kit." }),
         ),
     );
@@ -9573,13 +9637,9 @@ describe("Retry of several plugins", () => {
     );
   });
 
-  for (const { title, lists, status = "available" } of [
-    { title: "version", lists: [market([plugin({ name: "kit", version: "2" })])] },
-    {
-      title: "status",
-      lists: [names("kit")],
-      status: "partially-available",
-    },
+  for (const { title, lists = [names("kit")], now = {} } of [
+    { title: "version", now: { version: "2" } },
+    { title: "status", now: { status: "partially-available" } },
     {
       title: "source",
       lists: [market([plugin({ name: "kit" })], { sourceKey: "/other" })],
@@ -9587,9 +9647,8 @@ describe("Retry of several plugins", () => {
   ] as const) {
     test("PBO-05: another " + title + " of the last plugin opens its form", async () => {
       // arrange
-      const info = { name: "kit", componentsResolved: true, components: {} } as const;
       const { view } = failedView(batchOf(["app", "kit"], ["kit"]), [...lists], () =>
-        Promise.resolve(outcome({ info: { ...info, status } })),
+        Promise.resolve(outcome({ info: infoFor("kit", now) })),
       );
       await view.press(...toFirstMessage);
 
@@ -9682,22 +9741,24 @@ describe("Retry of several plugins", () => {
       const list = await view.press(enter);
 
       // assert
-      assert.deepStrictEqual(later(), [inPartOf("app")]);
-      assert.match(list, /Installed app\. Needs Partial: kit\./u);
-      assert.match(await view.press(left, left, left), /\[x\] ⊖ kit/u);
+      assert.deepStrictEqual(later(), []);
+      assert.match(list, /⊘ Needs Partial: app, kit\. See Selected plugins\./u);
+      assert.match(await view.press(left, left, left), /\[x\] ⊖ app[\s\S]*\[x\] ⊖ kit/u);
     });
   }
 
-  for (const [title, omits, isAsked] of [
-    ["the same", ["⊖ MCP server: live · unsupported \u2014 ws", "unsupported mcp"], false],
-    ["something else", ["unsupported hooks"], true],
+  const leavesOut = (reason: "unsupported mcp" | "unsupported hooks") =>
+    infoFor("kit", { status: "partially-available", reasons: [reason] });
+  for (const [title, info, isAsked] of [
+    ["the same", leavesOut("unsupported mcp"), false],
+    ["something else", leavesOut("unsupported hooks"), true],
     ["what nobody read before", undefined, true],
   ] as const) {
     test("PBL-03: the last plugin leaves out " + title + " and asks only if it must", async () => {
       // arrange
       const kit = {
         command: { ...command("kit"), partial: true },
-        seen: { ...seen, status: "partially-available" as const, omits },
+        seen: { ...seen, info },
       };
       const { view } = failedView(
         failedTo(
@@ -9705,14 +9766,8 @@ describe("Retry of several plugins", () => {
           { unfinished: [{ scope: "project", marketplace: "tools", plugin: "kit" }] },
         ),
         [market([plugin({ name: "kit", status: "partially-available" })])],
-        ({ action }) => {
-          const { info } = inPart("partially-available");
-          assert.ok(info?.componentsResolved);
-          const components = { mcp: [{ name: "plugin:kit:live", unsupportedFeature: "ws" }] };
-          return Promise.resolve(
-            outcome(action === "info" ? { info: { ...info, name: "kit", components } } : {}),
-          );
-        },
+        ({ action }) =>
+          Promise.resolve(outcome(action === "info" ? { info: leavesOut("unsupported mcp") } : {})),
       );
       await view.press(...toFirstMessage);
 
@@ -9725,7 +9780,7 @@ describe("Retry of several plugins", () => {
     });
   }
 
-  test("PBL-05: a batch reads only the plugins that Partial changes, before its first install", async () => {
+  test("PBO-05: a batch reads each of its plugins before its first install", async () => {
     // arrange
     const view = setup(
       [market([plugin({ name: "app" }), plugin({ name: "kit", status: "partially-available" })])],
@@ -9739,6 +9794,7 @@ describe("Retry of several plugins", () => {
     assert.deepStrictEqual(
       view.calls.map(({ action, plugin: name }) => [action, name]),
       [
+        ["info", "app"],
         ["info", "kit"],
         ["install", "app"],
         ["install", "kit"],
@@ -9773,23 +9829,15 @@ describe("Retry of several plugins", () => {
   test("PBO-05: downloads the last plugin with a Cancel before it installs", async () => {
     // arrange
     const far = plugin({ name: "kit", status: "remote", fetchable: true });
+    const remoteKit = { name: "kit", status: "remote", componentsResolved: false } as const;
     const fetched = delayedCommand();
     const { view, controls } = failedView(
-      batchOf(["app", "kit"], ["kit"], { status: "remote" }),
+      batchOf(["app", "kit"], ["kit"], { info: remoteKit }),
       [market([far])],
       (selection) =>
         selection.action === "fetch"
           ? fetched.promise
-          : Promise.resolve(
-              outcome({
-                info: {
-                  name: "kit",
-                  status: "remote",
-                  componentsResolved: false,
-                  dependencies: [],
-                },
-              }),
-            ),
+          : Promise.resolve(outcome({ info: remoteKit })),
     );
     await view.press(...toFirstMessage);
 
@@ -9884,6 +9932,352 @@ describe("Retry of several plugins", () => {
     assert.deepStrictEqual(commandsOf(view), []);
     assert.match(list, /\n✓ Nothing left to retry\.\n/u);
   });
+});
+
+describe("Retry keeps to what the user agreed to", () => {
+  type Info = Partial<PluginInfoRow>;
+  const token = 'required option "token" has no default, so it is not set';
+  const infoFor = (name: string, changes: Info = {}): PluginInfoRow => ({
+    name,
+    status: "available",
+    componentsResolved: true,
+    components: { skills: ["check"] },
+    ...changes,
+  });
+  const partly = (changes: Info = {}): Info => ({
+    status: "partially-available",
+    reasons: ["options not set"],
+    notes: [token],
+    ...changes,
+  });
+  /** What can change without another version, reason or status. */
+  const changed = partly({
+    notes: ['required options "token", "url" have no default, so they are not set'],
+  });
+  const failure = {
+    success: false,
+    reload: false,
+    outcome: { kind: "failed" },
+    failure: { reason: "lock held", causes: [] },
+  } as const;
+  const taken = { outcome: { kind: "installed" } } as const;
+  const places = [
+    { scope: "project", choose: [home, left], label: "Project (this repository)" },
+    { scope: "user", choose: [], label: "User (all projects)" },
+  ] as const;
+  const statusIn = ({ status = "available" }: Info) =>
+    status === "partially-available" || status === "remote" ? status : "available";
+
+  /**
+   * A first attempt to install these plugins of User's marketplace, checked in this
+   * order. `brought` came in as dependencies. Each other one fails, except `app`.
+   */
+  async function attempted(options: {
+    readonly offers: Readonly<Record<string, Info>>;
+    readonly brought?: readonly string[];
+    readonly scope?: "project" | "user";
+    readonly partial?: boolean;
+    readonly appFails?: boolean;
+  }) {
+    const { brought = [], scope = "project", partial = false, appFails = false } = options;
+    const offers = { ...options.offers };
+    const names = Object.keys(offers);
+    const held = new Set<string>();
+    const entry = (name: string, place: "project" | "user") => {
+      const isHeld = held.has(name) && place === scope;
+      const layer = brought.includes(name) ? "none" : "base";
+      return isHeld
+        ? // The record of an installed plugin has a version that no offer had.
+          installed({ name, scope: place, layer, version: "hash-1" })
+        : plugin({ name, scope: place, version: undefined, status: statusIn(offers[name] ?? {}) });
+    };
+
+    const lists = () => {
+      const inUser = market(
+        names.map((name) => entry(name, "user")),
+        { scope: "user" },
+      );
+      const inProject = market(names.map((name) => entry(name, "project")));
+      return held.size && scope === "project" ? [inProject, inUser] : [inUser];
+    };
+
+    let install = (name: string): Partial<BrowserResult> => {
+      if (name !== "app" || appFails) {
+        return failure;
+      }
+
+      for (const each of ["app", ...brought]) {
+        held.add(each);
+      }
+
+      return taken;
+    };
+
+    let isStopped = false;
+    const view = setup(lists(), {
+      refresh: () => Promise.resolve(lists()),
+      perform: ({ action, plugin: name = "" }) => {
+        if (action === "info") {
+          return Promise.resolve(outcome({ info: infoFor(name, offers[name]) }));
+        }
+
+        const result = install(name);
+        if (!isStopped && brought.length) {
+          isStopped = true;
+          view.key("\x18");
+        }
+
+        return Promise.resolve(outcome(result));
+      },
+    });
+    const checks = names.flatMap((_, index) => (index ? [down, " "] : [" "]));
+    const { choose } = places.find((place) => place.scope === scope) ?? places[0];
+    const toPartial = partial ? [down, down, " "] : [];
+    await view.press(...checks, "i", ...choose, ...toPartial, end, enter);
+    await setImmediate();
+    const commands = () =>
+      view.calls
+        .filter(({ action }) => action !== "info")
+        .map(({ plugin: name, scope: place, partial: isPart = false }) =>
+          [name, place, ...(isPart ? ["in part"] : [])].join(" "),
+        );
+    const first = commands().length;
+    return {
+      view,
+      offers,
+      held,
+      later: () => commands().slice(first),
+      /** Says what the installs of the new attempts give. */
+      next: (give: (name: string) => Partial<BrowserResult>) => {
+        install = give;
+      },
+      /** Opens the newest message and marks its Retry. */
+      openMessage: async () => {
+        for (let i = 0; i < 6 && !/^Scope \^S: .* Clear messages/mu.test(view.screen()); i++) {
+          await view.press(/^(‹|Search)/mu.test(view.screen()) ? escape : right);
+        }
+
+        await view.press(home, enter);
+        for (let i = 0; i < 3 && !view.screen().includes("❯ Retry"); i++) {
+          await view.press(down);
+        }
+
+        assert.match(view.screen(), /❯ Retry/u);
+      },
+    };
+  }
+
+  for (const { scope, label } of places) {
+    for (const [title, offer, isPartial] of [
+      ["", {}, false],
+      [" in part", partly(), true],
+    ] as const) {
+      test(`PBO-05: makes a dependency${title} explicit without a question, ${scope}`, async () => {
+        // arrange
+        const { view, later, next, openMessage } = await attempted({
+          offers: { app: {}, lib: offer },
+          brought: ["lib"],
+          scope,
+          partial: isPartial,
+        });
+        next(() => taken);
+        await openMessage();
+
+        // act
+        const list = await view.press(enter);
+
+        // assert
+        assert.deepStrictEqual(later(), [`lib ${scope}${isPartial ? " in part" : ""}`]);
+        assert.match(list, /✓ Installed lib/u);
+      });
+
+      test(`PBO-05: makes two dependencies${title} explicit, ${scope}`, async () => {
+        // arrange
+        const { view, later, next, openMessage } = await attempted({
+          offers: { app: {}, kit: offer, lib: offer },
+          brought: ["kit", "lib"],
+          scope,
+          partial: isPartial,
+        });
+        next(() => taken);
+        await openMessage();
+
+        // act
+        const list = await view.press(enter);
+
+        // assert
+        const suffix = isPartial ? " in part" : "";
+        assert.deepStrictEqual(later(), [`kit ${scope}${suffix}`, `lib ${scope}${suffix}`]);
+        assert.match(list, /✓ Installed 2 plugins/u);
+      });
+    }
+
+    test(`PBO-05: asks about a changed dependency in the chosen scope alone, ${scope}`, async () => {
+      // arrange
+      const { view, offers, later, next, openMessage } = await attempted({
+        offers: { app: {}, lib: {} },
+        brought: ["lib"],
+        scope,
+      });
+      next(() => taken);
+      offers["lib"] = { components: { skills: ["check", "more"] } };
+      await openMessage();
+
+      // act
+      const form = await view.press(enter);
+      const before = later();
+      await view.press(end, enter);
+
+      // assert
+      assert.ok(form.includes(`\nScope: ${label}\n`), form);
+      assert.match(form, /‹ Install · lib\n[\s\S]*⊘ The offer changed\. Check it again\./u);
+      assert.deepStrictEqual(before, []);
+      assert.deepStrictEqual(later(), ["lib " + scope]);
+    });
+  }
+
+  for (const [title, before, now] of [
+    ["two options have no value instead of one", partly(), changed],
+    ["one option has no value instead of two", changed, partly()],
+    [
+      "another option has no value",
+      partly(),
+      partly({ notes: ['required option "url" has no default, so it is not set'] }),
+    ],
+  ] as const) {
+    test("PBL-03: the last plugin asks again when " + title, async () => {
+      // arrange
+      const { view, offers, later, openMessage } = await attempted({
+        offers: { app: {}, lib: before },
+        partial: true,
+      });
+      offers["lib"] = now;
+      await openMessage();
+
+      // act
+      const form = await view.press(enter);
+
+      // assert
+      assert.deepStrictEqual(later(), []);
+      assert.match(form, /‹ Install · lib\n[\s\S]*⊘ The offer changed\. Check it again\./u);
+    });
+
+    test("PBL-03: none of several installs in part when " + title, async () => {
+      // arrange
+      const { view, offers, later, next, openMessage } = await attempted({
+        offers: { app: {}, kit: partly(), lib: before },
+        partial: true,
+        appFails: true,
+      });
+      next(() => taken);
+      offers["lib"] = now;
+      await openMessage();
+
+      // act
+      const list = await view.press(enter);
+
+      // assert
+      assert.deepStrictEqual(later(), ["app project"]);
+      assert.match(list, /✓ Installed app[^\n]*\. Needs Partial: kit, lib\./u);
+    });
+  }
+
+  test("PBL-03: a changed plugin that comes in as a dependency is not only called open", async () => {
+    // arrange
+    const { view, offers, held, later, next, openMessage } = await attempted({
+      offers: { app: {}, lib: partly() },
+      brought: ["lib"],
+      partial: true,
+      appFails: true,
+    });
+    next(() => {
+      held.add("app").add("lib");
+      return taken;
+    });
+    offers["lib"] = changed;
+    await openMessage();
+
+    // act
+    const list = await view.press(enter);
+    await openMessage();
+    const form = await view.press(enter);
+
+    // assert
+    assert.deepStrictEqual(later(), ["app project"]);
+    assert.match(list, /⊘ Installed app[^\n]*\. Installed as a dependency: lib\./u);
+    assert.deepStrictEqual(view.session.messages.at(0)?.lines.slice(1), [
+      "lib@tools: installed as a dependency of another plugin.",
+      "lib@tools: needs Partial.",
+    ]);
+    assert.match(form, /‹ Install · lib\n[\s\S]*\nScope: Project \(this repository\)\n/u);
+  });
+
+  test("PBL-03: an answer that says nothing twice keeps no consent", async () => {
+    // arrange
+    const { view, offers, later, openMessage } = await attempted({
+      offers: { app: partly(), lib: partly() },
+      partial: true,
+      appFails: true,
+    });
+    const unread = { status: "failed", reasons: ["unreadable"] } as const;
+    Object.assign(offers, { app: partly(), lib: unread });
+    await openMessage();
+
+    // act
+    const list = await view.press(enter);
+
+    // assert
+    assert.deepStrictEqual(later(), ["lib project"]);
+    assert.match(list, /Needs Partial: app\./u);
+  });
+
+  test("PBO-05: dependencies that all need a new consent get the form of the first one", async () => {
+    // arrange
+    const { view, offers, later, openMessage } = await attempted({
+      offers: { app: {}, kit: partly(), lib: partly() },
+      brought: ["kit", "lib"],
+      partial: true,
+    });
+    offers["lib"] = changed;
+    await openMessage();
+
+    // act
+    const form = await view.press(enter);
+
+    // assert
+    assert.deepStrictEqual(later(), []);
+    assert.match(form, /‹ Install · kit\n[\s\S]*\n\[ \] Partial [\s\S]*⊘ kit needs Partial\.\n/u);
+  });
+
+  for (const [scope, target] of [
+    ["project", "user"],
+    ["user", "project"],
+  ] as const) {
+    test(`PBL-01: the page of a dependency in ${scope} still installs it into ${target}`, async () => {
+      // arrange
+      const lib = { name: "lib", version: "1.0.0" };
+      const markets = [
+        market([installed({ ...lib, scope, layer: "none" })], { scope }),
+        market([plugin({ ...lib, scope: target })], { scope: target }),
+      ];
+      const view = setup(markets, {
+        perform: () => Promise.resolve(outcome({ info: infoFor("lib") })),
+      });
+
+      // act
+      const form = await view.press(right, enter, down, down, enter);
+      await view.press(end, enter);
+
+      // assert
+      const label = target === "user" ? "User (all projects)" : "Project (this repository)";
+      assert.ok(form.includes("Scope: " + label), form);
+      const installs = view.calls.filter(({ action }) => action === "install");
+      assert.deepStrictEqual(
+        installs.map(({ plugin: name, scope: place }) => [name, place]),
+        [["lib", target]],
+      );
+    });
+  }
 });
 
 describe("pages that are open when an operation ends", () => {

@@ -1293,6 +1293,15 @@ cases.push(
     "Only Pi can stop a batch. The comparison ends before it.",
   ),
   route(
+    "U25-late",
+    catalog(
+      [tools(project)],
+      [remotely({ ...app, name: "fan" }), { ...kit, dependencies: ["fan"] }],
+    ),
+    "X Space Down Space i Up Up Up Space End Back Exit",
+    "The pin has no download that finds a part to leave out before the next plugin.",
+  ),
+  route(
     "U17-closed",
     threeRemote,
     "X Space Down Space Down Space i Interrupt X Exit",
@@ -1334,6 +1343,48 @@ cases.push(
     { ...catalog([tools(project)], [app]), failure: lockHeld("Install", project) },
     ["X Enter Enter", fails, "Back Right Right Right Enter Back Exit"],
     "The pin holds one text for each source. The comparison ends before the change.",
+  ),
+  // The pin installs a batch at once, so no Cancel leaves its dependencies open.
+  route(
+    "V8-user",
+    catalog([tools(user)], [remotely({ ...app, dependencies: ["lib"] }), lib]),
+    "X Space Down Space i Up End Back Exit",
+    "Only Pi can stop a batch. The comparison ends before it.",
+  ),
+  route(
+    "V8-project",
+    catalog([tools(user)], [remotely({ ...app, dependencies: ["lib"] }), lib]),
+    "X Space Down Space i Home Left End Back Exit",
+    "Only Pi can stop a batch. The comparison ends before it.",
+  ),
+  route(
+    "V9-scope",
+    catalog([tools(user)], [remotely({ ...app, dependencies: ["lib"] }), lib]),
+    "X Space Down Space i Up End Back Exit",
+    "Only Pi can stop a batch. The comparison ends before it.",
+  ),
+  route(
+    "V10-parts",
+    catalog(
+      [tools(user)],
+      [
+        { ...app, dependencies: ["far", "kit", "lib"] },
+        remotely({ ...app, name: "far" }),
+        kitInPart,
+        { ...kitInPart, name: "lib" },
+      ],
+    ),
+    "X Space Down Down Space Down Space i Left Down Down Space End Back Exit",
+    "Only Pi can stop a batch. The comparison ends before it.",
+  ),
+  route(
+    "V11-option",
+    {
+      ...catalog([tools(project)], [withoutHooks(["ConfigChange"]), kitInPart]),
+      failure: lockHeld("Install", project),
+    },
+    ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter Back Exit"],
+    "Only Pi reads a plugin again for Retry. The comparison ends before it.",
   ),
   route(
     "V4-declared",
@@ -3141,6 +3192,11 @@ const branches = [
   ],
   [
     "install-many",
+    "A plugin that needs Partial and came in as a dependency is named as installed",
+    [["U25-late", [], 11, "wrong reason"]],
+  ],
+  [
+    "install-many",
     "Closing the browser lets the running plugin finish and starts no other",
     [["U17-closed", [], 20, "lost retry"]],
   ],
@@ -3168,6 +3224,34 @@ const branches = [
     "retry",
     "Retry asks again when only a hidden part of the source changed",
     [["V7-hidden", [], 12, "wrong reason"]],
+  ],
+  [
+    "retry",
+    "Retry asks nothing about a dependency that did not change",
+    [
+      ["V8-user", ["user", "Up End", "Installed app"], 17, "wrong reason"],
+      [
+        "V8-project",
+        ["project", "Home Left End", "Installed app in Project scope"],
+        17,
+        "wrong reason",
+      ],
+    ],
+  ],
+  [
+    "retry",
+    "Retry asks about a changed dependency in the scope that the user chose",
+    [["V9-scope", [], 17, "wrong scope"]],
+  ],
+  [
+    "retry",
+    "Retry keeps Partial for dependencies that leave out the same",
+    [["V10-parts", [], 18, "wrong reason"]],
+  ],
+  [
+    "retry",
+    "Retry installs nothing in part when one plugin would lose more",
+    [["V11-option", [], 14, "false success"]],
   ],
   [
     "retry",

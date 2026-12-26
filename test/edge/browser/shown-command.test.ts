@@ -101,7 +101,7 @@ test("PBO-04: shows the command that a user could type, with the same arguments"
   );
   const [fetch] = shownCommands({ ...base, action: "fetch" });
   const [fetchAll] = shownCommands({ action: "fetch" });
-  const seen = { scope: "user", sourceKey: "/tools", status: "available", version: "1" } as const;
+  const seen = { info: undefined, scope: "user", sourceKey: "/tools" } as const;
   const batch = shownCommands({
     action: "install",
     scope: "project",

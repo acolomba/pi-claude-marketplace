@@ -122,19 +122,6 @@ function omissionRows(info: PluginInfoRow): string[] {
   );
 }
 
-/**
- * What an install with Partial leaves out, as the user reads it. Nothing when the
- * read of the plugin failed. The same content in another scope gives the same text.
- */
-export function omissionsOf(info: PluginInfoRow | undefined): readonly string[] | undefined {
-  if (!info || info.status === "failed") {
-    return undefined;
-  }
-
-  const reasons = info.reasons?.filter((reason) => reason !== "installs disabled") ?? [];
-  return [...omissionRows(info), ...reasons];
-}
-
 /** The reasons of the plugin's row. */
 function reasonRows(detail: InspectedPlugin): DocumentLine[] {
   return shownReasons(detail).map((reason) => ({ inspection: "⊘ " + clean(reason) }));

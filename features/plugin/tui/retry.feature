@@ -918,6 +918,183 @@ Feature: Plugin TUI retry
       """
     Then the terminal has exposed no source credentials
 
+  Scenario Outline: Retry asks nothing about a dependency that did not change
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  |         |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned | dependencies |
+      | app  | github      | app        | false  | lib          |
+    Given the marketplace "tools" is added to the user scope
+    Given the git host holds its answer for the plugin "app"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i <keys>" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Installing app@tools: 0 of 2 done   Cancel ^X"
+    Then the git host is holding a request for "app"
+    When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
+    When the git host gives its answer for the plugin "app"
+    Then the plugin browser waits until it says "⊘ <first>. Installed as a dependency: lib. See Messages."
+    Then the installation record of the <scope> scope gives "lib@tools" the provenance "dependency"
+    When the user presses "Left Left Enter Down Enter" in the plugin browser
+    Then the plugin browser waits until it says "✓ Installed lib."
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed lib.  [<scope>]
+      /claude:plugin install lib@tools --scope <scope>
+      ⊘ <first>. Installed as a dependency: lib.  [<scope>]
+      /claude:plugin install app@tools --scope <scope>  +1 more
+      ✓ Installed lib.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the <scope> scope gives "lib@tools" the provenance "explicit"
+
+    Examples:
+      | scope   | keys          | first                          |
+      | user    | Up End        | Installed app                  |
+      | project | Home Left End | Installed app in Project scope |
+
+  Scenario: Retry asks about a changed dependency in the scope that the user chose
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned | dependencies |
+      | app  | github      | app        | false  | lib          |
+    Given the marketplace "tools" is added to the user scope
+    Given the git host holds its answer for the plugin "app"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Installing app@tools: 0 of 2 done   Cancel ^X"
+    Then the git host is holding a request for "app"
+    When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
+    When the git host gives its answer for the plugin "app"
+    Then the plugin browser waits until it says "⊘ Installed app. Installed as a dependency: lib. See Messages."
+    Then the installation record of the user scope gives "lib@tools" the provenance "dependency"
+    When the published plugin "lib" of the marketplace "tools" has the skill "more" described as "More checks" with this body:
+      """
+      Check more.
+      """
+    When the user presses "Left Left Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · lib
+      ○ lib@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: User (all projects)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      ❯ Install
+      ⊘ The offer changed. Check it again.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser waits until it says "✓ Installed lib."
+    Then the installation record of the user scope gives "lib@tools" the provenance "explicit"
+
+  Scenario: Retry keeps Partial for dependencies that leave out the same
+    Given the git repository "far" holds these plugins:
+      | name | version | path |
+      | far  | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies  |
+      | app  | 1.0.0   | far, kit, lib |
+      | kit  |         |               |
+      | lib  |         |               |
+    Given the published plugin "kit" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name  | event      | matcher |
+      | moved | CwdChanged |         |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | far  | github      | far        | false  |
+    Given the marketplace "tools" is added to the user scope
+    Given the git host holds its answer for the plugin "far"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Down Space Down Space i Left Down Down Space End" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Installing app@tools: 0 of 3 done   Cancel ^X"
+    Then the git host is holding a request for "far"
+    When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
+    When the git host gives its answer for the plugin "far"
+    Then the plugin browser waits until it says "⊘ Installed app in Project scope. Installed as a dependency: kit, lib. See Messages."
+    When the user presses "Left Left Enter Down Enter" in the plugin browser
+    Then the plugin browser waits until it says "✓ Installed 2 plugins in Project scope."
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed 2 plugins in Project scope.  [project]
+      /claude:plugin install kit@tools --scope project --partial  +1 more
+      ⊘ Installed app in Project scope. Installed as a dependency: kit, lib.  [project]
+      /claude:plugin install app@tools --scope project --partial  +2 more
+      ✓ Installed 2 plugins in Project scope.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope gives "kit@tools" the provenance "explicit"
+    Then the installation record of the project scope gives "lib@tools" the provenance "explicit"
+
+  Scenario: Retry installs nothing in part when one plugin would lose more
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the published plugin "kit" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "kit",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the other process releases the state lock of the project scope
+    When the published plugin "kit" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "kit",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true },
+          "url": { "type": "string", "title": "Address", "description": "The address.", "required": true }
+        }
+      }
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ⊘ Needs Partial: app, kit. See Selected plugins.  [project]
+      /claude:plugin install app@tools --scope project  +1 more
+      ⊘ Install failed: lock held.  [project]
+      /claude:plugin install app@tools --scope project --partial  +1 more
+      ⊘ Needs Partial: app, kit. See Selected plugins.
+      1\u20132 of 2
+      """
+    Then the project scope has no installed plugins
+
   Scenario: A plugin that is declared but not installed can be tried again
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

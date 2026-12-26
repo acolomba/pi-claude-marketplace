@@ -1,9 +1,12 @@
 /** @fileoverview What a new attempt of a failed or stopped operation could still change (PBO-05). */
 
+import { isDeepStrictEqual } from "node:util";
+
 import { isInstallable } from "./install-form.ts";
 
+import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { Message, Selection } from "./browser-session.ts";
+import type { ConfirmedOffer, Message, Selection } from "./browser-session.ts";
 import type { BulkInstall, MarketplaceEntry, PluginEntry } from "./plugin-browser.ts";
 
 type PluginChange = Extract<Selection, { readonly plugin: string }>;
@@ -60,6 +63,61 @@ export function installScopes(
   });
 }
 
+/** Whether a scope has a plugin only because another one needs it. Nothing declares such a plugin. */
+export function isDependencyIn(
+  markets: readonly MarketplaceEntry[],
+  { name, marketplace }: Pick<PluginEntry, "name" | "marketplace">,
+  scope: Scope,
+): boolean {
+  const entry = entryOf(marketIn(markets, marketplace, scope), name);
+  return entry?.installed === true && entry.layer === "none";
+}
+
+export function confirmedOffer(
+  info: PluginInfoRow | undefined,
+  { scope, sourceKey }: Pick<MarketplaceEntry, "scope" | "sourceKey">,
+): ConfirmedOffer {
+  return { info, scope, sourceKey };
+}
+
+/**
+ * Whether a marketplace still has the source that the user saw. The first attempt
+ * can have declared it in the target scope, or taken that of User along (D-MF-04).
+ */
+export function hasSameSource(
+  seen: ConfirmedOffer,
+  now: Pick<ConfirmedOffer, "scope" | "sourceKey">,
+  target: Scope,
+): boolean {
+  return now.sourceKey === seen.sourceKey && (now.scope === seen.scope || now.scope === target);
+}
+
+/** What Info says of the plugin itself, without what it says of the scope that was read. */
+function contentOf({ scope: _, reasons = [], ...content }: PluginInfoRow) {
+  return { ...content, reasons: reasons.filter((reason) => reason !== "installs disabled") };
+}
+
+/**
+ * Whether what a new attempt would install is still what the user agreed to for a
+ * scope (PBO-05, PBL-03). Info answers, and never a list: it reads an offer without
+ * regard to what is installed, so a plugin that came in as a dependency is the same.
+ * An offer that nobody could read is not. Who installs a remote plugin agrees to a
+ * download that leaves nothing out, so such a download is no change either.
+ */
+export function isSameOffer(seen: ConfirmedOffer, now: ConfirmedOffer, target: Scope): boolean {
+  const { info: before } = seen;
+  const { info } = now;
+  if (!before || !info || !hasSameSource(seen, now, target)) {
+    return false;
+  }
+
+  if (before.status === "remote" && info.status === "available") {
+    return before.version === undefined || before.version === info.version;
+  }
+
+  return isDeepStrictEqual(contentOf(before), contentOf(info));
+}
+
 /** Whether the chosen configuration of the scope declares the plugin of an entry. */
 function isDeclared({ layer }: PluginEntry, local: boolean | undefined): boolean {
   return layer === "both" || layer === (local ? "local" : "base");
@@ -73,10 +131,9 @@ function isDeclared({ layer }: PluginEntry, local: boolean | undefined): boolean
 function canInstall(markets: readonly MarketplaceEntry[], selection: PluginChange): boolean {
   const { plugin: name, marketplace, scope, local } = selection;
   const own = marketIn(markets, marketplace, scope);
-  const entry = entryOf(own, name);
-  const isDependency = entry?.installed === true && entry.layer === "none";
+  const key = { name, marketplace };
   return (
-    (isDependency || installScopes(markets, { name, marketplace }).includes(scope)) &&
+    (isDependencyIn(markets, key, scope) || installScopes(markets, key).includes(scope)) &&
     // Base cannot use a marketplace that only Local declares.
     (local === true || own?.layer !== " (Local)")
   );

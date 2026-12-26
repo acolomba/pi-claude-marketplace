@@ -12,7 +12,8 @@ export type Selection = Omit<PluginChange, "expectedRemoval"> | BulkFetch | Bulk
 
 /** What the user saw and accepted before an install. */
 export interface ConfirmedOffer {
-  readonly info: PluginInfoRow;
+  /** What Info said of it. Nothing when nobody could read it. */
+  readonly info: PluginInfoRow | undefined;
   /** The scope of the marketplace, and the key of its source. */
   readonly scope: Scope;
   readonly sourceKey: string;

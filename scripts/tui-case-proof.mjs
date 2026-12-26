@@ -266,6 +266,14 @@ const rowFaults = {
     assert.ok(reason, "no failure");
     return lines.map((line) => line.replace(...reason));
   },
+  "false success": (lines) => {
+    const open = "⊘ Needs Partial: ";
+    assert.ok(
+      lines.some((line) => line.includes(open)),
+      "no plugin needs Partial",
+    );
+    return lines.map((line) => line.replace(open, "✓ Installed "));
+  },
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
   "forged action": (lines) => {
     const dismiss = lines.findIndex((line) => line.slice(4) === "Dismiss message");

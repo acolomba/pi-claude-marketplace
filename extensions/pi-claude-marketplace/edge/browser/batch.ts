@@ -1,14 +1,21 @@
 /** @fileoverview Installs several plugins, each with its own typed install (PBL-05). */
 
 import assert from "node:assert/strict";
-import { isDeepStrictEqual } from "node:util";
 
 import { caption, clean } from "./browser-text.ts";
 import { chosenOptions, type InstallOptions, needsPartial } from "./install-form.ts";
-import { installScopes, same } from "./retry.ts";
+import {
+  confirmedOffer,
+  hasSameSource,
+  installScopes,
+  isDependencyIn,
+  isSameOffer,
+  same,
+} from "./retry.ts";
 import { isTypable } from "./shown-command.ts";
 
 import type { FetchedSource } from "../../orchestrators/plugin/fetch.ts";
+import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { FetchEnd, Progress } from "./operation.ts";
 import type {
@@ -19,7 +26,6 @@ import type {
   OfferCheck,
   PluginChange,
   PluginEntry,
-  SeenOffer,
 } from "./plugin-browser.ts";
 import type { PluginName } from "./selection.ts";
 
@@ -101,31 +107,6 @@ export function batchPlace(
   return isApart ? " in " + caption(scope) + " scope" : "";
 }
 
-/** What the user can read of an offer in the lists. */
-export function seenOffer(
-  { scope, sourceKey }: MarketplaceEntry,
-  plugin: Pick<PluginEntry, "status" | "version"> | undefined,
-): SeenOffer {
-  return { scope, sourceKey, status: plugin?.status, version: plugin?.version };
-}
-
-function hasSameContent(seen: SeenOffer, now: SeenOffer): boolean {
-  return now.status === seen.status && now.version === seen.version;
-}
-
-/**
- * Whether a marketplace still has the source that the user saw. The first attempt
- * can have declared it in the target scope, or taken that of User along (D-MF-04).
- */
-function hasSameSource(seen: SeenOffer, now: SeenOffer, target: Scope): boolean {
-  return now.sourceKey === seen.sourceKey && (now.scope === seen.scope || now.scope === target);
-}
-
-/** Whether an offer is still the one that the user confirmed for a scope (PBO-05). */
-export function isSameOffer(seen: SeenOffer, now: SeenOffer, target: Scope): boolean {
-  return hasSameContent(seen, now) && hasSameSource(seen, now, target);
-}
-
 /** One plugin of a batch, as the user saw it at the press of the last row. */
 export interface BatchStep extends MemberInstall {
   readonly check: OfferCheck;
@@ -163,58 +144,65 @@ export function planBatch(
     const options = chosenOptions({ partial: partial && isKnown, mapModel });
     return {
       command: { action: "install", plugin: name, marketplace, scope, local: isLocal, ...options },
-      seen: seenOffer(source, entry),
+      seen: confirmedOffer(undefined, source),
       check: { target: scope, source },
       lacksPartial: !partial && entry !== undefined && needsPartial(entry.status),
     };
   });
 }
 
-/**
- * Fixes what a new attempt runs for the members that are left. Each one keeps the
- * choices of the first attempt. The consent to Partial covers only the content
- * that the user saw then (PBL-03).
- */
+/** Notes for a new attempt what each plugin offered before the first command. */
+export function noteOffers(
+  steps: readonly BatchStep[],
+  offers: readonly (PluginInfoRow | undefined)[],
+): readonly BatchStep[] {
+  return steps.map((step, index) => ({ ...step, seen: { ...step.seen, info: offers[index] } }));
+}
+
+/** Fixes what a new attempt runs for the members that are left, before anybody reads them again. */
 export function repeatBatch(
   markets: readonly MarketplaceEntry[],
   { installs }: BulkInstall,
 ): readonly BatchStep[] {
-  return installs.map(({ command: { partial, ...command }, seen }) => {
-    const { plugin: name, marketplace, scope } = command;
+  return installs.map((install) => {
+    const { marketplace, scope } = install.command;
     const source = sourceFor(markets, marketplace, scope);
-    const entry = source.plugins.find((p) => same(p, { name, marketplace }));
-    const now = seenOffer(source, entry);
-    const hasConsent = partial === true && hasSameContent(seen, now);
-    return {
-      command: hasConsent ? { ...command, partial } : command,
-      seen,
-      check: { target: scope, source },
-      lacksPartial: !hasConsent && entry !== undefined && needsPartial(entry.status),
-      isMoved: !hasSameSource(seen, now, scope),
-    };
+    const isMoved = !hasSameSource(install.seen, source, scope);
+    return { ...install, check: { target: scope, source }, lacksPartial: false, isMoved };
   });
 }
 
-/** Whether a step carries a consent to leave something out. */
-export function hasOmissions({ command, seen }: MemberInstall): boolean {
-  return command.partial === true && seen.status !== undefined && needsPartial(seen.status);
-}
+/**
+ * Takes Partial from every member of a new attempt, unless it still leaves out only
+ * what the user agreed to (PBL-03). One box gave the consent for all of them, and
+ * `--partial` covers the dependencies of a plugin too. So one member could bring in
+ * another one that lost its consent.
+ */
+export function checkConsent(
+  steps: readonly BatchStep[],
+  offers: readonly (PluginInfoRow | undefined)[],
+): readonly BatchStep[] {
+  const isCovered = steps.every(({ seen, check: { source, target } }, index) => {
+    const info = offers[index];
+    // A plugin that lost nothing before and loses nothing now needs no comparison.
+    if (seen.info && !needsPartial(seen.info.status) && info?.status === "available") {
+      return true;
+    }
 
-/** Notes for a new attempt what the user could read of the omissions before the first one. */
-export function noteOmissions(step: BatchStep, omits: SeenOffer["omits"]): BatchStep {
-  return { ...step, seen: { ...step.seen, omits } };
-}
-
-/** Whether a new attempt leaves out what the user could read before the first one (PBL-03). */
-export function hasSameOmissions(seen: SeenOffer, omits: SeenOffer["omits"]): boolean {
-  return omits !== undefined && isDeepStrictEqual(seen.omits, omits);
-}
-
-/** Takes the consent from a step that would leave out something else than before. */
-export function checkOmissions(step: BatchStep, omits: SeenOffer["omits"]): BatchStep {
-  const { partial, ...command } = step.command;
-  const isCovered = !partial || hasSameOmissions(step.seen, omits);
-  return isCovered ? step : { ...step, command, lacksPartial: true };
+    return isSameOffer(seen, confirmedOffer(info, source), target);
+  });
+  return steps.map((step, index) => {
+    const { partial, ...command } = step.command;
+    const key = { name: command.plugin, marketplace: command.marketplace };
+    const status =
+      offers[index]?.status ?? step.check.source.plugins.find((p) => same(p, key))?.status;
+    const hasConsent = partial === true && isCovered;
+    return {
+      ...step,
+      command: hasConsent ? step.command : command,
+      lacksPartial: !hasConsent && status !== undefined && needsPartial(status),
+    };
+  });
 }
 
 /** How the install of one member ended. */
@@ -228,7 +216,7 @@ export interface BatchEnd {
     | "unavailable"
     /** The user stopped the batch before it. */
     | "not-started"
-    /** The same, but the target scope has it as a dependency of another plugin. */
+    /** It ran no install of its own, but the target scope has it for another plugin. */
     | "dependency";
   /** Why its row says that it was not installed. Empty without such a row. */
   readonly reason: string;
@@ -286,7 +274,8 @@ function idleEnd(
   return { plugin, kind, reason: "", lines: memberLines(plugin, kind, { text }), reload: false };
 }
 
-function runs({ lacksPartial, isMoved }: BatchStep): boolean {
+/** Whether a member runs its command. */
+export function runs({ lacksPartial, isMoved }: BatchStep): boolean {
   return !lacksPartial && isMoved !== true;
 }
 
@@ -360,26 +349,39 @@ export async function runBatch(
   return ends;
 }
 
+/** Whether a member has no install of its own, so that only the lists say whether its scope has it. */
+function isOpen({ kind }: BatchEnd): boolean {
+  return kind === "failed" || kind === "not-started" || kind === "needs-partial";
+}
+
 /**
- * Says of the members that a stop left out whether the target scope has them now.
- * An earlier member can have brought one along, and another Pi can have installed one.
+ * Says of the members that are open whether the target scope has them now.
+ * Another member can have brought one along, and another Pi can have installed one.
  */
-export function afterStop(
+export async function afterRun(
   ends: readonly BatchEnd[],
-  markets: readonly MarketplaceEntry[],
+  readLists: () => Promise<readonly MarketplaceEntry[]>,
   scope: Scope,
-): readonly BatchEnd[] {
+): Promise<readonly BatchEnd[]> {
+  if (!ends.some(isOpen)) {
+    return ends;
+  }
+
+  const markets = await readLists();
   return ends.map((end) => {
-    const { kind, plugin } = end;
-    const entry = kind === "not-started" ? entryIn(markets, plugin, scope) : undefined;
-    if (!entry?.installed) {
+    const { kind, plugin, lines } = end;
+    if (!isOpen(end) || !entryIn(markets, plugin, scope)?.installed) {
       return end;
     }
 
-    // Nothing declares a dependency.
-    return entry.layer === "none"
-      ? idleEnd(plugin, "dependency")
-      : idleEnd(plugin, "already installed", "already installed.");
+    if (!isDependencyIn(markets, plugin, scope)) {
+      return { ...idleEnd(plugin, "already installed", "already installed."), reload: end.reload };
+    }
+
+    const found = idleEnd(plugin, "dependency");
+    // Why it has no install of its own stays true.
+    const why = kind === "not-started" ? [] : lines;
+    return { ...found, lines: [...found.lines, ...why], reload: end.reload };
   });
 }
 
@@ -425,7 +427,11 @@ function listOf(plugins: readonly PluginName[]): string {
 }
 
 /** The shorter result of a batch that installed nothing, where one reason holds for all. */
-function shortText(ends: readonly BatchEnd[], scope: Scope): string | undefined {
+function shortText(
+  ends: readonly BatchEnd[],
+  scope: Scope,
+  isSelected: (plugin: PluginName) => boolean,
+): string | undefined {
   const has = (...kinds: BatchEnd["kind"][]) => ends.every(({ kind }) => kinds.includes(kind));
   if (has("failed") && ends.every(({ reason }) => reason)) {
     const reasons = new Set(ends.flatMap(({ reason }) => reason.split(", ")));
@@ -443,22 +449,32 @@ function shortText(ends: readonly BatchEnd[], scope: Scope): string | undefined 
     return [
       "Needs Partial: " + listOf(needing) + ".",
       ...(barred.length ? ["Unavailable: " + listOf(barred) + "."] : []),
-      ...(needing.length > 1 ? ["See Selected plugins."] : []),
+      ...(needing.length > 1 && needing.every(isSelected) ? ["See Selected plugins."] : []),
     ].join(" ");
   }
 
   return undefined;
 }
 
-/** The result of a batch. `place` names the scope where it is not clear, or is empty (TUI-S82). */
-export function batchText(ends: readonly BatchEnd[], scope: Scope, place: string): FetchEnd {
+/**
+ * The result of a batch. `place` names the scope where it is not clear, or is empty
+ * (TUI-S82). `isSelected` says whether `Selected plugins` still has a plugin.
+ */
+export function batchText(
+  ends: readonly BatchEnd[],
+  scope: Scope,
+  place: string,
+  isSelected: (plugin: PluginName) => boolean,
+): FetchEnd {
   const installed = pluginsOf(ends, "installed");
   const failed = pluginsOf(ends, "failed");
   const notStarted = pluginsOf(ends, "not-started");
   const brought = pluginsOf(ends, "dependency");
-  // Each of these is left from a batch that the user stopped.
+  // An installation of its own is still open for each of these.
   const left = notStarted.length + brought.length;
-  const nothing = left ? "Canceled." : "Nothing installed.";
+  // A dependency is installed, so nothing says the opposite beside it.
+  const none = brought.length ? "" : "Nothing installed.";
+  const nothing = notStarted.length ? "Canceled." : none;
   const what = installed.length === 1 ? listOf(installed) : String(installed.length) + " plugins";
   const groups = [
     ["Installed as a dependency", brought],
@@ -473,9 +489,11 @@ export function batchText(ends: readonly BatchEnd[], scope: Scope, place: string
     ...groups
       .filter(([, plugins]) => plugins.length)
       .map(([label, plugins]) => label + ": " + listOf(plugins) + "."),
-  ].join(" ");
+  ]
+    .filter(Boolean)
+    .join(" ");
   return {
-    text: shortText(ends, scope) ?? text,
+    text: shortText(ends, scope, isSelected) ?? text,
     causes: ends.flatMap(({ lines }) => lines),
     isError: !installed.length || failed.length + left > 0,
   };

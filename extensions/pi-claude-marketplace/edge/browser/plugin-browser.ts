@@ -1,30 +1,26 @@
 /** @fileoverview Pi owns the viewport. Only the current page may accept a completed read. */
 import assert from "node:assert/strict";
-import { isDeepStrictEqual } from "node:util";
 
 import { isKeyRelease, parseKey, visibleWidth } from "@earendil-works/pi-tui";
 
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import {
-  afterStop,
+  afterRun,
   type BatchStep,
   batchPlace,
   batchScopes,
   batchText,
-  checkOmissions,
+  checkConsent,
   firstProgress,
-  hasOmissions,
-  hasSameOmissions,
   installedBy,
   isLocalOnly,
-  isSameOffer,
   marketChangedText,
-  noteOmissions,
+  noteOffers,
   planBatch,
   repeatBatch,
   runBatch,
-  seenOffer,
+  runs,
   startScope,
   uncheckedBy,
   unfinishedBy,
@@ -39,15 +35,7 @@ import {
 } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { emptyHints, installHint, pluginHints } from "./footer-hints.ts";
-import {
-  componentSummary,
-  infoRows,
-  marks,
-  omissionsOf,
-  pageNote,
-  pluginId,
-  statusWords,
-} from "./info-rows.ts";
+import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
 import {
   afterDownload,
   chosenOptions,
@@ -75,7 +63,17 @@ import {
   workRow,
 } from "./operation.ts";
 import { PointerTracker } from "./pointer.ts";
-import { installScopes, isBatch, offerIn, retrySelection, same, unreadMarket } from "./retry.ts";
+import {
+  confirmedOffer,
+  installScopes,
+  isBatch,
+  isDependencyIn,
+  isSameOffer,
+  offerIn,
+  retrySelection,
+  same,
+  unreadMarket,
+} from "./retry.ts";
 import {
   afterInstall,
   afterRefresh,
@@ -163,23 +161,10 @@ export interface BulkInstall {
   /** The plugins in the order of the run. */
   readonly installs: readonly MemberInstall[];
 }
-/**
- * An offer as the lists had it. A later browser does not know the entry of its
- * marketplace, so that has its scope and its source.
- */
-export interface SeenOffer {
-  readonly scope: Scope;
-  readonly sourceKey: string;
-  /** Without one, the marketplace did not have the plugin. */
-  readonly status: PluginEntry["status"] | undefined;
-  readonly version: string | undefined;
-  /** What Partial leaves out, when the install uses it and Info could be read. */
-  readonly omits?: readonly string[] | undefined;
-}
 /** The install of one of several plugins, with what the user saw of it at the press. */
 export interface MemberInstall {
   readonly command: PluginChange;
-  readonly seen: SeenOffer;
+  readonly seen: ConfirmedOffer;
 }
 /** An operation on one plugin, which can change something. */
 export interface PluginChange extends PluginSelection {
@@ -502,13 +487,6 @@ function endOf(command: Command, target: string, outcome: Outcome): FetchEnd {
     causes: details ?? failure?.causes ?? [],
     isError: !success && declaration !== "added" && unchanged !== true,
   };
-}
-
-function confirmedOffer(
-  info: PluginInfoRow,
-  { scope, sourceKey }: MarketplaceEntry,
-): ConfirmedOffer {
-  return { info, scope, sourceKey };
 }
 
 function countOf({ length }: readonly unknown[]): string {
@@ -1390,7 +1368,11 @@ export class PluginBrowser {
     }
 
     const plugins = this.pluginsOf(form);
-    const permitted = batchScopes(this.markets, plugins);
+    // Only a new attempt has a form for a dependency in the scope that has it. An
+    // installation of its own is possible there alone.
+    const isPromotion =
+      form.kind === "form" && isDependencyIn(this.markets, form.detail.plugin, form.scope);
+    const permitted = isPromotion ? [form.scope] : batchScopes(this.markets, plugins);
     // TUI-S66: the choice of the user counts again when its scope is permitted again.
     const [first = form.scope] = permitted;
     const scope = permitted.includes(form.scope) ? form.scope : first;
@@ -1572,14 +1554,17 @@ export class PluginBrowser {
       return;
     }
 
-    this.beginBatch(planBatch(this.markets, members, choice), scope, place);
+    const planned = planBatch(this.markets, members, choice);
+    this.beginBatch(planned, scope, place, async () =>
+      noteOffers(planned, await this.readOffers(planned)),
+    );
   }
-  /** Installs several plugins, each with its own command. */
+  /** Installs several plugins, each with its own command. `prepare` runs before the first one. */
   private beginBatch(
     planned: readonly BatchStep[],
     scope: Scope,
     place: string,
-    settle: typeof checkOmissions = noteOmissions,
+    prepare?: () => Promise<readonly BatchStep[]>,
   ): void {
     const commandOf = (steps: readonly BatchStep[]): BulkInstall => {
       const installs = steps.map(({ command: change, seen }) => ({ command: change, seen }));
@@ -1592,11 +1577,11 @@ export class PluginBrowser {
       const control = new AbortController();
       work.isRunning = true;
       let steps = planned;
-      const progress = planned.some(hasOmissions) ? firstProgress(planned) : undefined;
-      if (progress) {
+      const progress = firstProgress(planned);
+      if (prepare && progress) {
         work.cancel = control;
         work.progress = progress;
-        steps = await this.settleOmissions(planned, settle);
+        steps = await prepare();
       }
 
       const ran = await runBatch(steps, {
@@ -1610,9 +1595,9 @@ export class PluginBrowser {
           this.renderOpen();
         },
       });
-      const isStopped = ran.some(({ kind }) => kind === "not-started");
-      const ends = isStopped ? afterStop(ran, await this.listsNow(), scope) : ran;
-      const end = batchText(ends, scope, place);
+      const ends = await afterRun(ran, () => this.listsNow(), scope);
+      const { view } = this.options.session;
+      const end = batchText(ends, scope, place, (p) => !!view && isChecked(view.checked, p));
       const reload = ends.some((member) => member.reload);
       return {
         ...end,
@@ -1626,23 +1611,15 @@ export class PluginBrowser {
       };
     });
   }
-  /** Reads what each consent to Partial covers now, before any command runs. */
-  private settleOmissions(
-    steps: readonly BatchStep[],
-    settle: typeof checkOmissions,
-  ): Promise<readonly BatchStep[]> {
+  /** Reads what each plugin of a batch offers now. One that cannot be read gives nothing. */
+  private readOffers(steps: readonly BatchStep[]): Promise<readonly (PluginInfoRow | undefined)[]> {
     return Promise.all(
-      steps.map(async (step) => {
-        if (!hasOmissions(step)) {
-          return step;
-        }
-
-        const { plugin, marketplace } = step.command;
-        const { scope } = step.check.source;
+      steps.map(async ({ command: { plugin, marketplace }, check }) => {
+        const { scope } = check.source;
         const read = await this.options
-          .perform({ action: "info", plugin, marketplace, scope }, step.check)
+          .perform({ action: "info", plugin, marketplace, scope }, check)
           .catch(() => undefined);
-        return settle(step, omissionsOf(read?.info));
+        return read?.info?.status === "failed" ? undefined : read?.info;
       }),
     );
   }
@@ -1786,7 +1763,7 @@ export class PluginBrowser {
   /** Starts an operation from the list of messages, on the plugin that the lists have now. */
   private startAgain(selection: Selection, { confirmed }: Message): void {
     if (isBatch(selection)) {
-      this.installRest(selection);
+      void this.installRest(selection);
       return;
     }
 
@@ -1797,9 +1774,7 @@ export class PluginBrowser {
 
     const { action, plugin: name, marketplace, scope } = selection;
     if (action === "install") {
-      this.installAgain(selection, ({ info }, source) =>
-        isDeepStrictEqual(confirmed, confirmedOffer(info, source)),
-      );
+      this.installAgain(selection, confirmed);
       return;
     }
 
@@ -1816,49 +1791,67 @@ export class PluginBrowser {
     }
   }
   /** Installs what is left of several plugins. The last one installs as a single plugin does. */
-  private installRest(selection: BulkInstall): void {
+  private async installRest(selection: BulkInstall): Promise<void> {
     const { scope, installs } = selection;
     const [only, ...others] = installs;
     if (only && !others.length) {
-      const { command, seen } = only;
-      this.installAgain(command, ({ plugin, info }, source) => {
-        // The user saw the version of the list, and Info can have another word for it.
-        const version = this.find(plugin, plugin.scope)?.version;
-        const now = seenOffer(source, { status: plugin.status, version });
-        const isCovered = !hasOmissions(only) || hasSameOmissions(seen, omissionsOf(info));
-        return isSameOffer(seen, now, scope) && isCovered;
-      });
+      this.installAgain(only.command, only.seen);
       return;
     }
 
-    const members = installs.map(({ command: { plugin: name, marketplace } }) => ({
-      name,
-      marketplace,
-    }));
-    const place = batchPlace(this.markets, members, scope, undefined);
-    this.beginBatch(repeatBatch(this.markets, selection), scope, place, checkOmissions);
+    const repeated = repeatBatch(this.markets, selection);
+    this.push({ kind: "document", lines: [] });
+    const epoch = ++this.epoch;
+    this.reading = true;
+    const steps = checkConsent(repeated, await this.readOffers(repeated));
+    if (epoch !== this.epoch) {
+      return;
+    }
+
+    this.back();
+    // A dependency has no box, so only its form can ask for the consent again. One at a time.
+    const stuck = steps.some(runs)
+      ? undefined
+      : steps.find(({ command: { plugin: name, marketplace } }) =>
+          isDependencyIn(this.markets, { name, marketplace }, scope),
+        );
+    if (stuck) {
+      this.installAgain(stuck.command, stuck.seen);
+    } else {
+      const members = installs.map(({ command: { plugin: name, marketplace } }) => ({
+        name,
+        marketplace,
+      }));
+      this.beginBatch(steps, scope, batchPlace(this.markets, members, scope, undefined));
+    }
+
+    this.redraw();
   }
-  /** Repeats an installation of the offer that the user confirmed. Another offer opens the form. */
-  private installAgain(
-    selection: PluginChange,
-    isConfirmed: (detail: Detail, source: MarketplaceEntry) => boolean,
-  ): void {
-    const { plugin: name, marketplace, scope } = selection;
-    const { local = false, partial = false, mapModel = false } = selection;
+  /**
+   * Repeats an installation of the offer that the user confirmed, in its scope.
+   * Another offer opens the form, and so does one that still needs a consent.
+   */
+  private installAgain(selection: PluginChange, seen: ConfirmedOffer | undefined): void {
+    const { partial = false, ...plain } = selection;
+    const { plugin: name, marketplace, scope, local = false, mapModel = false } = plain;
     const key = { name, marketplace };
     this.push({ kind: "document", lines: [] });
     const scopes = installScopes(this.markets, key);
     void this.inspectOffer(scope, key, (detail) => {
-      const { plugin } = detail;
+      const { plugin, info } = detail;
       const { source } = this.offerCheck(plugin, scope);
-      if (isConfirmed(detail, source)) {
+      const isSame = !!seen && isSameOffer(seen, confirmedOffer(info, source), scope);
+      if (isSame && (partial || !needsPartial(info.status))) {
+        // A Partial from before a download covers nothing, as in the first attempt.
+        const isDownloaded = seen.info?.status !== info.status;
         this.back();
-        this.start(selection, detail, this.subject(selection, plugin));
+        this.start(isDownloaded ? plain : selection, detail, this.subject(selection, plugin));
         this.redraw();
       } else {
         const choice = { scope, scopes, local, partial, mapModel };
         this.openForm({ ...choice, kind: "form", operation: "install", detail });
-        this.say("The offer changed. Check it again.", true);
+        const request = partialRequest(clean(name), false);
+        this.say(isSame ? request : "The offer changed. Check it again.", true);
       }
     });
   }
@@ -2316,7 +2309,17 @@ export class PluginBrowser {
     }
 
     const { isError, ...end } = endOf(command, target + place, outcome);
-    const notes = (outcome.notes ?? []).flatMap((note) => note.split("\n"));
+    const { plugin: name, marketplace } = command;
+    const isStillDependency =
+      command.action === "install" &&
+      name !== undefined &&
+      !outcome.success &&
+      isDependencyIn(this.markets, { name, marketplace }, command.scope);
+    const notes = [
+      ...(outcome.notes ?? []),
+      // The row alone would read as if the plugin were not there.
+      ...(isStillDependency ? ["It is installed as a dependency."] : []),
+    ].flatMap((note) => note.split("\n"));
     const text = [end.text, ...notes].map(shownText).filter(Boolean).join(" ");
     const causes = end.causes.map(shownText).filter(Boolean);
     const [only, ...others] = outcome.installed ?? [];

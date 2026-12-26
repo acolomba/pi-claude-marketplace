@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  confirmedOffer,
   installScopes,
+  isDependencyIn,
+  isSameOffer,
   retrySelection,
   same,
   unreadMarket,
@@ -18,6 +21,7 @@ import type {
   PluginEntry,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
 import type { FetchedSource } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
+import type { PluginInfoRow } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 function plugin(changes: Partial<PluginEntry> = {}): PluginEntry {
@@ -86,6 +90,103 @@ const change = (
   scope: Scope = "project",
   local = false,
 ) => ({ action, plugin: "app", marketplace: "tools", scope, local }) as const;
+
+describe("isSameOffer", () => {
+  type Resolved = Extract<PluginInfoRow, { readonly componentsResolved: true }>;
+  const whole: Resolved = {
+    name: "app",
+    status: "available",
+    version: "1.0.0",
+    componentsResolved: true,
+    components: { skills: ["check"] },
+  };
+  const inPart = {
+    ...whole,
+    status: "partially-available",
+    reasons: ["options not set"],
+    notes: ['required option "token" has no default, so it is not set'],
+  } as const;
+  const { version: _, ...unversioned } = inPart;
+  const far = { name: "app", status: "remote", componentsResolved: false } as const;
+  const withTwo = ['required options "token", "url" have no default, so they are not set'];
+
+  for (const [title, before, now, expected] of [
+    ["the same content", whole, whole, true],
+    ["the same omissions of a plugin without a version", unversioned, unversioned, true],
+    ["another version", whole, { ...whole, version: "2.0.0" }, false],
+    ["a version that nobody knew", unversioned, inPart, false],
+    ["an option more without a value", inPart, { ...inPart, notes: withTwo }, false],
+    ["more left out", inPart, { ...inPart, reasons: ["unsupported hooks"] }, false],
+    ["another skill", whole, { ...whole, components: { skills: ["check", "more"] } }, false],
+    ["no answer now", whole, undefined, false],
+    ["no answer before", undefined, whole, false],
+    ["what User's catalog says", whole, { ...whole, scope: "user" }, true],
+    [
+      "a scope that installs it disabled",
+      whole,
+      { ...whole, reasons: ["installs disabled"] },
+      true,
+    ],
+    ["a plugin that is still remote", far, far, true],
+    ["a download that leaves nothing out", far, whole, true],
+    ["a download of the version it had", { ...far, version: "1.0.0" }, whole, true],
+    ["a download of another version", { ...far, version: "0.9.0" }, whole, false],
+    ["a download that leaves something out", far, inPart, false],
+  ] as const) {
+    test("PBO-05: compares an offer with " + title, () => {
+      // arrange
+      const place = { scope: "project", sourceKey: "/tools" } as const;
+
+      // act
+      const isSame = isSameOffer(
+        confirmedOffer(before, place),
+        confirmedOffer(now, place),
+        "project",
+      );
+
+      // assert
+      assert.equal(isSame, expected);
+    });
+  }
+
+  for (const [title, before, now, expected] of [
+    ["another source", {}, { sourceKey: "/other" }, false],
+    ["User's marketplace, declared in the target", { scope: "user" }, {}, true],
+    ["another scope than the target", {}, { scope: "user" }, false],
+  ] as const) {
+    test("PBO-05: compares the marketplace of an offer: " + title, () => {
+      // arrange
+      const place = { scope: "project", sourceKey: "/tools" } as const;
+
+      // act
+      const isSame = isSameOffer(
+        confirmedOffer(whole, { ...place, ...before }),
+        confirmedOffer(whole, { ...place, ...now }),
+        "project",
+      );
+
+      // assert
+      assert.equal(isSame, expected);
+    });
+  }
+});
+
+describe("isDependencyIn", () => {
+  for (const [title, entry, scope, expected] of [
+    ["what nothing declares", installed({ layer: "none" }), "project", true],
+    ["what a configuration declares", installed(), "project", false],
+    ["what is not installed", plugin(), "project", false],
+    ["a dependency of the other scope", installed({ layer: "none" }), "user", false],
+  ] as const) {
+    test("PBO-05: tells a dependency from " + title, () => {
+      // act
+      const isDependency = isDependencyIn([market([entry])], entry, scope);
+
+      // assert
+      assert.equal(isDependency, expected);
+    });
+  }
+});
 
 describe("retrySelection", () => {
   for (const [title, selection, markets] of [
@@ -310,7 +411,7 @@ describe("retrySelection", () => {
 describe("an install of several plugins", () => {
   const member = (name: string, marketplace = "tools"): MemberInstall => ({
     command: { ...change("install"), action: "install", plugin: name, marketplace, partial: true },
-    seen: { scope: "project", sourceKey: "/tools", status: "available", version: "1.0.0" },
+    seen: { info: undefined, scope: "project", sourceKey: "/tools" },
   });
   const batch = (...installs: MemberInstall[]) =>
     ({ action: "install", scope: "project", installs }) as const;
