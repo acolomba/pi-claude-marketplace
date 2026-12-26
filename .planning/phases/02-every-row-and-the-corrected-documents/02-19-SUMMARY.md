@@ -64,7 +64,7 @@ coverage:
     requirement: PLDG-06
     verification:
       - kind: e2e
-        ref: "features/agent/frontmatter.feature, scenario 'An install refuses an agent whose tools have no Pi form, where Claude Code runs it with no tools (AG-11)', seen failing on the old sentence"
+        ref: "features/agent/frontmatter.feature, scenario 'An install refuses an agent whose tools have no Pi form, where Claude Code runs it with those tools (AG-11)', seen failing on the old sentence"
         status: pass
       - kind: unit
         ref: "test/bridges/agents/convert.test.ts and test/bridges/agents/grant-forms.test.ts, 290 tests"
@@ -113,7 +113,7 @@ States now, against the seed: skills 62 rows (28 open, 23 shipped, 8 shipped wit
 
 ## New scenario
 
-`features/agent/frontmatter.feature`: "An install refuses an agent whose tools have no Pi form, where Claude Code runs it with no tools (AG-11)". It failed on the old sentence, with the old cause in the diff, and passes with the new one. It is the last scenario of its file. The row `agent.behavior.empty-tool-list` stays open and does not cite it, because the scenario shows a difference.
+`features/agent/frontmatter.feature`: "An install refuses an agent whose tools have no Pi form, where Claude Code runs it with those tools (AG-11)". It failed on the old sentence, with the old cause in the diff, and passes with the new one. It is the last scenario of its file. The row `agent.behavior.empty-tool-list` stays open and does not cite it, because the scenario shows a difference.
 
 ## Acceptance criteria
 

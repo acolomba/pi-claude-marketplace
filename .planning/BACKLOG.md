@@ -6271,6 +6271,9 @@ Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the hook matchers). 
 - `**` needs at least one folder. `Write(**/*.key)` misses `server.key` in the project folder, and `Read(**/.env)` misses `.env`. `Write(*.key)` matches at every depth.
 - A pattern that matches a folder does not hold for the files below it: `Edit(src)` misses `src/a.ts`, and `Read(./secrets/*)` misses `secrets/deep/a`.
 - `?` and `[...]` are read as plain letters.
+- In a `disallowed-tools` rule, `Read(secrets/**)` misses `a/secrets/b`. A deny rule of Claude Code matches that folder name at every depth.
+- A `Read(<path>)` rule of `disallowed-tools` does not refuse an edit or a write of the file. A deny rule of Claude Code does.
+- Claude Code matches no `Write(<path>)` rule. Here one works, which refuses more and not less.
 - Open: whether `disallowed-tools` follows two more rules that the page gives for deny rules in settings. `src/**` matches a `src` at any depth, and a `Read` rule also blocks Edit and Write.
 
 The judge of the limits was called with these paths. Claude Code was run for `**/src/**` only.

@@ -1674,7 +1674,7 @@ Feature: Agent frontmatter
       | 2    | assistant   | tool call subagent_agents {"agent":"demo:waiting"}                                                                                                                                                                                                                                                           |
       | 2    | tool result | subagent_agents returned: agent demo:waiting\npath {agent dir}/agents/pi-claude-marketplace-demo-waiting.md\ndescription Runs when it is asked.\naliases pi-claude-marketplace-demo-waiting\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
 
-  Scenario: An install refuses an agent whose tools have no Pi form, where Claude Code runs it with no tools (AG-11)
+  Scenario: An install refuses an agent whose tools have no Pi form, where Claude Code runs it with those tools (AG-11)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |

@@ -186,11 +186,23 @@
       ],
       "limits": [
         {
-          "text": "The sign `**` stands for at least one folder in a path rule, so `Write(**/*.key)` does not refuse a write to `server.key` in the project folder.",
+          "text": "The sign `**` stands for at least one folder in a path rule, so `Edit(**/*.key)` does not refuse a write to `server.key` in the project folder.",
           "requirement": "PLDG-07"
         },
         {
-          "text": "A path rule that matches a folder, such as `Edit(src)` or `Read(./secrets/*)`, does not refuse the files below that folder.",
+          "text": "A path rule that matches a folder does not refuse the files below it, so `Edit(src)` misses `src/a.ts`, and `Read(./secrets/*)` misses `secrets/deep/a`.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "A rule with one folder before `/**`, such as `Read(secrets/**)`, holds only for that folder in the project folder. Claude Code also refuses a folder of that name further down.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "In a path rule, the signs `?` and `[...]` are read as plain letters.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "A `Read(<path>)` rule does not refuse an edit or a write of that file.",
           "requirement": "PLDG-07"
         },
         {
@@ -438,11 +450,23 @@
       ],
       "limits": [
         {
-          "text": "The sign `**` stands for at least one folder in a path rule, so `Write(**/*.key)` does not refuse a write to `server.key` in the project folder.",
+          "text": "The sign `**` stands for at least one folder in a path rule, so `Edit(**/*.key)` does not refuse a write to `server.key` in the project folder.",
           "requirement": "PLDG-07"
         },
         {
-          "text": "A path rule that matches a folder, such as `Edit(src)` or `Read(./secrets/*)`, does not refuse the files below that folder.",
+          "text": "A path rule that matches a folder does not refuse the files below it, so `Edit(src)` misses `src/a.ts`, and `Read(./secrets/*)` misses `secrets/deep/a`.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "A rule with one folder before `/**`, such as `Read(secrets/**)`, holds only for that folder in the project folder. Claude Code also refuses a folder of that name further down.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "In a path rule, the signs `?` and `[...]` are read as plain letters.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "A `Read(<path>)` rule does not refuse an edit or a write of that file.",
           "requirement": "PLDG-07"
         },
         {
