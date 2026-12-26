@@ -1,0 +1,162 @@
+{
+  "area": "settings-and-variables",
+  "files": [
+    "parity/settings-and-variables.json"
+  ],
+  "rows": {
+    "env.var.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": {
+      "research": [
+        "N-12"
+      ]
+    },
+    "env.var.CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
+      "research": [
+        "N-01"
+      ]
+    },
+    "env.var.CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE": {
+      "research": [
+        "N-02"
+      ]
+    },
+    "env.var.CLAUDE_CODE_PLUGIN_PREFER_HTTPS": {
+      "research": [
+        "N-03"
+      ],
+      "thin": "An update of an installed plugin with the variable set is in no scenario."
+    },
+    "env.var.CLAUDE_CODE_SYNC_PLUGIN_INSTALL": {
+      "research": [
+        "N-08"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "open PLDG-09",
+      "reason": "Nothing reads the variable, and the method keeps such a row out of the works states. PCMD-06 names only the variable that limits the wait.",
+      "settled": "Read the entry of the variable in env-vars and searched the extension for its name: no reader. With autoapply on, the load installs before the first message (index.ts, resources_discover), whatever the variable says."
+    },
+    "env.var.CLAUDE_CONFIG_DIR": {
+      "research": [
+        "N-16"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The variable moves the plugins of Claude Code too. Here only orchestrators/import/settings.ts reads it, and PI_CODING_AGENT_DIR moves the plugins.",
+      "thin": "The scenario names a folder that cannot be read, /dev/null, because no step gives a path of the sandbox to a variable. It shows that import looks there and not in ~/.claude. An import that succeeds from such a folder is not shown."
+    },
+    "env.var.DISABLE_AUTOUPDATER": {
+      "research": [
+        "N-13"
+      ]
+    },
+    "env.var.ENABLE_TOOL_SEARCH": {
+      "research": [
+        "N-22"
+      ],
+      "seed": "shipped-with-limit PMCP-10",
+      "now": "open PMCP-10",
+      "reason": "A search of the extension and of the three installed companions for the variable found no reader. Another setting with a like effect does not make the variable work."
+    },
+    "env.var.FORCE_AUTOUPDATE_PLUGINS": {
+      "research": [
+        "N-14"
+      ]
+    },
+    "env.var.MAX_MCP_OUTPUT_TOKENS": {
+      "research": [
+        "N-21"
+      ],
+      "seed": "shipped-with-limit PMCP-09",
+      "now": "open PMCP-09",
+      "reason": "A search of the extension and of the three installed companions for the variable found no reader. Another setting with a like effect does not make the variable work."
+    },
+    "env.var.MCP_PROTOCOL_NEGOTIATION": {
+      "research": [
+        "N-23"
+      ],
+      "seed": "shipped-with-limit PLDG-09",
+      "now": "open PLDG-09",
+      "reason": "A search of the extension and of the three installed companions for the variable found no reader. Another setting with a like effect does not make the variable work."
+    },
+    "env.var.MCP_SDK_GENERATION": {
+      "research": [
+        "N-23"
+      ],
+      "seed": "shipped-with-limit PLDG-09",
+      "now": "open PLDG-09",
+      "reason": "A search of the extension and of the three installed companions for the variable found no reader. Another setting with a like effect does not make the variable work."
+    },
+    "setting.key.allowedHttpHookUrls": {
+      "research": [
+        "HF-34"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-RG11-02",
+      "reason": "The rules are the same, but only the config files of this extension count, and import does not copy the list. D-RG11-02 says so, and the maintainer confirmed it.",
+      "thin": "That a list in the settings of Claude Code has no effect is read from the code and is in no scenario."
+    },
+    "setting.key.autoUpdate": {
+      "research": [
+        "G-03"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "Import does not copy the value (orchestrators/import/marketplaces.ts). The update runs again after each reload (docs/env-vars.md). D-PL8-02 is about that, but the gate refuses it, because nobody confirmed it. So the limit names PLDG-09.",
+      "thin": "The second update after a reload is read from the code and the page and is in no scenario."
+    },
+    "setting.key.disableWorkflows": {
+      "research": [
+        "G-25"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "open PLDG-09",
+      "reason": "Nothing reads the setting. Removing the engine is another act of the user, and PWFL-01 names only the variable.",
+      "settled": "Read settings-reference#disableworkflows and searched the extension for the name: no reader."
+    },
+    "setting.key.disabledMcpServers": {
+      "research": [
+        "G-30"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "open PLDG-09",
+      "reason": "Nothing reads the list. It is kept for each project, and the field of an entry in mcp-adapter.json is another place that counts for the scope of the plugin.",
+      "settled": "Read mcp#disable-a-server-without-removing-it and docs/mcp-compatibility.md, sections about the user's own values of an entry and about Pi's /mcp manager."
+    },
+    "setting.key.enableWorkflows": {
+      "research": [
+        "G-25"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "open PLDG-09",
+      "reason": "Nothing reads the setting. PWFL-01 names only the variable CLAUDE_CODE_DISABLE_WORKFLOWS.",
+      "settled": "Read settings-reference#enableworkflows and searched the extension for the name: no reader."
+    },
+    "setting.key.enabledPlugins": {
+      "research": [
+        "G-01"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "Claude Code lets a project turn off a plugin of the user (plugins/loading, the table of six sources). A scenario that was run once and not kept showed that the skill of the user's plugin stays when claude-plugins.json of the project holds false for it and apply has run.",
+      "thin": "The limit itself is in no scenario that stays."
+    },
+    "setting.key.extraKnownMarketplaces": {
+      "research": [
+        "G-02"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "shipped-with-limit PLDG-07 PSRK-04",
+      "reason": "Two of the forms that import leaves out belong to PSRK-04, which builds them.",
+      "settled": "Read settings-reference#extraknownmarketplaces with its table of source types and aliases, orchestrators/import/settings.ts, and orchestrators/import/marketplaces.ts. The kinds file and settings give a warning and no marketplace. The fields are ignored without a word."
+    },
+    "setting.key.httpHookAllowedEnvVars": {
+      "research": [
+        "HF-35"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-RG11-02",
+      "reason": "As allowedHttpHookUrls.",
+      "thin": "That a list in the settings of Claude Code has no effect is read from the code and is in no scenario."
+    }
+  },
+  "noRow": {}
+}

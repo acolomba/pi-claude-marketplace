@@ -1,0 +1,260 @@
+{
+  "title": "Settings and environment variables",
+  "about": "Each row is a setting of Claude Code or an environment variable that changes how plugins work.",
+  "rows": [
+    {
+      "id": "env.var.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+      "capability": "Turns off all traffic that Claude Code does not need, and the background update of plugins with it. Every value that is not empty counts, `0` too.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/background-update.feature :: The <variable> variable set to <value> keeps the TUI from updating an autoupdate marketplace"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS",
+      "capability": "Sets how many milliseconds a git command may take when a marketplace or a plugin is cloned or refreshed. Without it, the limit is two minutes.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/failed-add.feature :: Adding a marketplace whose git host holds the clone past CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS fails as network unreachable, says how to raise the limit, and succeeds once the host serves it",
+        "features/marketplace/failure-messages.feature :: Updating a url marketplace whose git host holds the request past CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS fails as network unreachable and says how to raise the limit",
+        "features/plugin/failure-messages.feature :: Installing a plugin whose git host holds the clone past CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS fails as network unreachable and says how to raise the limit"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE",
+      "capability": "Keeps the copy of a marketplace that is on the disk, and does not clone it again, when an update cannot reach the git host.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/url-source-update.feature :: Updating a url marketplace whose git host is unreachable keeps its checkout when CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE is set",
+        "features/plugin/url-marketplace-update.feature :: Updating a plugin keeps its marketplace when the marketplace's git host is unreachable and CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE is set"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_PLUGIN_PREFER_HTTPS",
+      "capability": "Clones a GitHub source written as `owner/repo` over HTTPS and never over SSH, for marketplaces and for plugins.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/github-transport.feature :: With CLAUDE_CODE_PLUGIN_PREFER_HTTPS set, adding a github marketplace clones it over https and runs no probe",
+        "features/marketplace/github-refresh.feature :: With CLAUDE_CODE_PLUGIN_PREFER_HTTPS set, a github marketplace refreshes over https with no probe",
+        "features/plugin/github-transport.feature :: With CLAUDE_CODE_PLUGIN_PREFER_HTTPS set, a github plugin installs over https with no probe"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_SYNC_PLUGIN_INSTALL",
+      "capability": "Makes a run with `-p` wait until its plugins are installed before it sends the first message. Without it, they install in the background.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "No requirement names this yet. Nothing reads the variable today. With the setting `autoapply` on, Pi installs the plugins of the config files before the first message, in every mode.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CONFIG_DIR",
+      "capability": "Names the folder that Claude Code uses in place of `~/.claude`, for its settings, its sessions, and its plugins.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/import.feature :: Importing the user scope reads the claude code settings from the folder that CLAUDE_CONFIG_DIR names"
+      ],
+      "limits": [
+        {
+          "text": "Only `/claude:plugin import` reads the variable, to find the settings of Claude Code. Installed plugins stay in Pi's own folder, which the variable `PI_CODING_AGENT_DIR` moves.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.DISABLE_AUTOUPDATER",
+      "capability": "Turns the background update off, so no plugin changes by itself. A user can still update a plugin with a command.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/background-update.feature :: The DISABLE_AUTOUPDATER variable keeps the TUI from updating an autoupdate marketplace"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.ENABLE_TOOL_SEARCH",
+      "capability": "Chooses when the tools of MCP servers are loaded on demand: always, never, or only when their descriptions fill a set share of the context.",
+      "state": "open",
+      "requirement": "PMCP-10",
+      "note": "Nothing reads the variable today. The tools of a plugin server always load on demand, unless the server sets `alwaysLoad`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.FORCE_AUTOUPDATE_PLUGINS",
+      "capability": "Keeps the background update of plugins on when another variable, such as `DISABLE_AUTOUPDATER`, turns updates off.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/background-update.feature :: The FORCE_AUTOUPDATE_PLUGINS variable overrides DISABLE_AUTOUPDATER in the TUI"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.MAX_MCP_OUTPUT_TOKENS",
+      "capability": "Sets how many tokens the answer of an MCP tool may have. Without it, the limit is 25,000 tokens.",
+      "state": "open",
+      "requirement": "PMCP-09",
+      "note": "Nothing reads the variable today. pi-mcp-adapter has a setting of its own for this, `outputGuard`, and Pi's built-in MCP has a fixed limit.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.MCP_PROTOCOL_NEGOTIATION",
+      "capability": "Sets whether Claude Code asks each MCP server for the newer revision of the protocol, or stays with the older one.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. The variable matters only once the newer revision is usual here. Today a user can set `protocolVersion` on the entry of a server in `mcp-adapter.json`, and an update of the plugin keeps it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.MCP_SDK_GENERATION",
+      "capability": "Keeps every MCP server on the older handshake of the protocol when it is set to `v1`.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. The variable matters only once the newer revision is usual here. Today a user can set `protocolVersion` on the entry of a server in `mcp-adapter.json`, and an update of the plugin keeps it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "setting.key.allowedHttpHookUrls",
+      "capability": "Lists the web addresses that an HTTP hook may call, with `*` for any text. The lists of all settings files count together, and without a list every address is allowed.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/http-settings.feature :: An HTTP URL must match the whole allowed pattern",
+        "features/hook/http-settings.feature :: An empty HTTP allowlist refuses every hook",
+        "features/hook/http-settings.feature :: A trusted project can add an HTTP destination"
+      ],
+      "limits": [
+        {
+          "text": "A list in the settings of Claude Code does not count here, and `/claude:plugin import` does not copy it. The user writes it into `claude-plugins.json`, under the same name.",
+          "decision": "D-RG11-02"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#allowedhttphookurls"
+    },
+    {
+      "id": "setting.key.autoUpdate",
+      "capability": "Updates a marketplace and the plugins installed from it in the background. Unless it is set, only official marketplaces update by themselves.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/marketplace/background-update.feature :: The auto update setting of a marketplace updates its plugins in the background and leaves those of a marketplace without it",
+        "features/marketplace/autoupdate.feature :: A newly added marketplace named <name> has autoupdate <setting> until a config file sets it"
+      ],
+      "limits": [
+        {
+          "text": "`/claude:plugin import` does not copy the value. The user sets it with `/claude:plugin marketplace autoupdate` or `noautoupdate`.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "Claude Code runs the background update once each time it starts. Here it runs again after `/reload` and in each new session, because Pi loads the extension again.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#extraknownmarketplaces"
+    },
+    {
+      "id": "setting.key.disableWorkflows",
+      "capability": "Turns off all workflows, those of plugins and those that Claude Code brings.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "No requirement names this yet. Nothing here reads the setting today. To turn all workflows off, a user can remove the workflow engine from Pi.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#disableworkflows"
+    },
+    {
+      "id": "setting.key.disabledMcpServers",
+      "capability": "Keeps the MCP servers that the user turned off in `/mcp` off in one project, while their plugin stays on.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "No requirement names this yet. Today a user of pi-mcp-adapter can write `\"disabled\": true` into the entry of a server, and an update of the plugin keeps it. In Pi's built-in MCP, `/mcp` turns a server off for the current session only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#disable-a-server-without-removing-it"
+    },
+    {
+      "id": "setting.key.enableWorkflows",
+      "capability": "Turns workflows on or off for the user. It is the choice that Claude Code saves when the user changes it in `/config`.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "No requirement names this yet. Nothing here reads the setting today. To turn all workflows off, a user can remove the workflow engine from Pi.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#enableworkflows"
+    },
+    {
+      "id": "setting.key.enabledPlugins",
+      "capability": "Says for each plugin whether it is on. A project can turn a plugin on for all who work in it, and it can turn a plugin of the user off.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/import.feature :: Importing the user's claude code settings adds their marketplace and installs their enabled plugin",
+        "features/plugin/import.feature :: Importing leaves out a plugin the claude code settings disable",
+        "features/plugin/apply.feature :: Apply disables a plugin set to disabled in a config by hand"
+      ],
+      "limits": [
+        {
+          "text": "A project cannot turn off a plugin of the user. Each of the two scopes has its own list, and `false` in a project counts only for a plugin that the project itself has.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "The list here is `plugins` in `claude-plugins.json`. `/claude:plugin import` copies the list of Claude Code once, and a later change there needs a new import.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#enabledplugins"
+    },
+    {
+      "id": "setting.key.extraKnownMarketplaces",
+      "capability": "Names the marketplaces that Claude Code should know, each with its source, so that all who work in a project get the same ones.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/import.feature :: Importing adds an extra known marketplace that no enabled plugin names",
+        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref",
+        "features/plugin/import.feature :: Importing settings that declare an ssh git marketplace adds it over ssh"
+      ],
+      "limits": [
+        {
+          "text": "`/claude:plugin import` leaves out a source of the kind `file`. It also does not copy `autoUpdate`.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "`/claude:plugin import` leaves out a source of the kind `settings`, which holds the catalog itself. It ignores `path`, `headers`, `headersHelper`, and `sparsePaths` in the other kinds.",
+          "requirement": "PSRK-04"
+        },
+        {
+          "text": "Claude Code also takes the name `additionalMarketplaces` for this setting. `/claude:plugin import` does not read it.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "The list here is `marketplaces` in `claude-plugins.json`. `/claude:plugin import` copies the list of Claude Code once, and a later change there needs a new import.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#extraknownmarketplaces"
+    },
+    {
+      "id": "setting.key.httpHookAllowedEnvVars",
+      "capability": "Lists the environment variables that the headers of an HTTP hook may use. A hook gets a variable only if its own list names it too.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/http-settings.feature :: Only variables allowed by the hook and the config fill HTTP headers"
+      ],
+      "limits": [
+        {
+          "text": "A list in the settings of Claude Code does not count here, and `/claude:plugin import` does not copy it. The user writes it into `claude-plugins.json`, under the same name.",
+          "decision": "D-RG11-02"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#httphookallowedenvvars"
+    }
+  ]
+}
