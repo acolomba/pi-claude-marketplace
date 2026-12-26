@@ -271,10 +271,16 @@
     {
       "id": "hook.env.CLAUDE_EFFORT",
       "capability": "Tells the hook how hard the model thinks: `low`, `medium`, `high`, `xhigh`, or `max`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/process.feature :: A hook command gets the session effort level and keeps an inherited attended flag",
         "features/hook/process.feature :: A hook command under the thinking level minimal gets no effort variable"
+      ],
+      "limits": [
+        {
+          "text": "At Pi's levels `off` and `minimal` the variable is missing, although the model may run at an effort of its own.",
+          "requirement": "PHIO-11"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"

@@ -144,7 +144,10 @@
       "research": [
         "EN-05"
       ],
-      "thin": "The scenario shows one level."
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-11",
+      "reason": "The same difference as for the input field `effort.level`: at `minimal` Pi asks the model for `low`, and at `off` the default of the model counts.",
+      "thin": "The scenarios show one level that is set, and `minimal`. `off` is not shown."
     },
     "hook.env.CLAUDE_ENV_FILE": {
       "research": [
