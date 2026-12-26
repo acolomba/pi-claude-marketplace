@@ -32,4 +32,4 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [MCP servers](mcp-servers.md) | 31 | 10 | 0 | 1 | 1 | 0 | 17 |
 | [Components and options of a plugin](plugin-components.md) | 15 | 17 | 0 | 0 | 5 | 0 | 10 |
 | [Skills](skills.md) | 28 | 5 | 0 | 2 | 1 | 0 | 26 |
-| [Workflows](workflows.md) | 9 | 14 | 0 | 0 | 0 | 0 | 14 |
+| [Workflows](workflows.md) | 30 | 14 | 0 | 0 | 0 | 0 | 14 |
