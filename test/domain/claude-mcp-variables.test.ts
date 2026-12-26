@@ -1396,12 +1396,85 @@ describe("mcpOptionBlock", () => {
       const expectedBlock = block;
 
       // act
-      const optionBlock = mcpOptionBlock(server, options);
+      const optionBlock = mcpOptionBlock(server, options, {});
 
       // assert
       assert.deepStrictEqual(optionBlock, expectedBlock);
     });
   }
+});
+
+const BEFORE_OPTION_ENV = {
+  PI_CM_SET: "/opt",
+  PI_CM_EMPTY: "",
+  CLAUDE_CODE_OAUTH_TOKEN: "dummy-token",
+};
+
+describe("mcpOptionBlock: what stands before an option with a home path", () => {
+  for (const { title, before } of [
+    { title: "an unset variable with an empty default", before: "${PI_CM_UNSET:-}" },
+    { title: "an unset variable", before: "${PI_CM_UNSET}" },
+    { title: "an empty variable whose default has text", before: "${PI_CM_EMPTY:-/opt}" },
+    { title: "a withheld variable", before: "${CLAUDE_CODE_OAUTH_TOKEN}" },
+    {
+      title: "an empty default of a withheld name",
+      before: "${CLAUDE_CODE_OAUTH_REFRESH_TOKEN:-}",
+    },
+    {
+      title: "an option without text and an empty default",
+      before: "${user_config.note}${PI_CM_UNSET:-}",
+    },
+  ]) {
+    test(`D-PG10-11: ${title} leaves the option at the start of the command and of an args element`, () => {
+      // arrange
+      const value = `${before}\${user_config.tool}`;
+      const expectedBlock = { reason: "home-path", keys: ["tool"] };
+
+      // act
+      const commandBlock = mcpOptionBlock({ command: value }, OPTIONS, BEFORE_OPTION_ENV);
+      const argsBlock = mcpOptionBlock(
+        { command: "node", args: [value] },
+        OPTIONS,
+        BEFORE_OPTION_ENV,
+      );
+
+      // assert
+      assert.deepStrictEqual([commandBlock, argsBlock], [expectedBlock, expectedBlock]);
+    });
+  }
+
+  for (const { title, before } of [
+    { title: "a set variable", before: "${PI_CM_SET}" },
+    { title: "a set variable with an empty default", before: "${PI_CM_SET:-}" },
+    { title: "a default with text", before: "${PI_CM_UNSET:-/opt}" },
+    { title: "a withheld name with no value", before: "${CLAUDE_CODE_OAUTH_REFRESH_TOKEN}" },
+    { title: "the plugin root", before: "${CLAUDE_PLUGIN_ROOT}" },
+    { title: "the project folder", before: "${CLAUDE_PROJECT_DIR}" },
+    { title: "the variable of another option", before: "${PI_CLAUDE_MARKETPLACE_OPTION_note}" },
+    { title: "a space", before: "${PI_CM_UNSET:- }" },
+  ]) {
+    test(`D-PG10-11: ${title} before the option blocks nothing for its home path`, () => {
+      // arrange
+      const args = [`${before}\${user_config.tool}`];
+
+      // act
+      const block = mcpOptionBlock({ command: "node", args }, OPTIONS, BEFORE_OPTION_ENV);
+
+      // assert
+      assert.strictEqual(block, undefined);
+    });
+  }
+
+  test("D-PG10-11: a variable before the option counts as text for Pi's built-in MCP", () => {
+    // arrange
+    const server = { command: "${PI_CM_UNSET:-}${user_config.tool}" };
+
+    // act
+    const block = mcpOptionBlock(server, OPTIONS, undefined);
+
+    // assert
+    assert.strictEqual(block, undefined);
+  });
 });
 
 describe("serverOptionKeys", () => {

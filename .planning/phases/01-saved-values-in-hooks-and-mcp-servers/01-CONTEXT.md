@@ -63,7 +63,7 @@ The maintainer asked for an autonomous run. No question of this phase went to th
   - A directory and a file are saved as typed. The path is not checked, not made absolute, and `~` stays.
   - A `multiple` option takes one text. A list needs a hand edit until the form of Phase 6.
   - An empty value is refused, and the reason says that a hand edit of the file removes a saved value.
-  - A value with a line end, and one of more than 65,536 characters, is refused.
+  - A value with a line end, and one of more than 65,536 characters, is refused. `configure` also refuses a value that the environment variable of its hooks cannot hold (over 131,072 bytes with the name): the resolver would refuse it, and the reason for this difference from Claude Code is a limit of the operating system.
   - When one key comes twice, the last pair counts. Each pair is checked.
 - **A saved value fits** when its text would pass the rules above. Its text is `String(value)`. So `"3"` fits a number and `"yes"` fits a boolean. An array fits a `multiple` option only, when each item fits. `null` and an object never fit. A saved `""` fits a string, a directory, or a file, and the component then gets an empty text.
 - A component gets the text of the saved value, as in Claude Code: `3.5`, `true`, and the items of a list joined with commas (probe D1).

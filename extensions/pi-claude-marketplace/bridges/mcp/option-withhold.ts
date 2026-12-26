@@ -258,7 +258,7 @@ function isHeldBack(
   entry: Readonly<Record<string, unknown>>,
   owner: McpMarkerOwner,
   facts: OwnerServerFacts,
-  scope: Scope,
+  { scope, env }: Pick<OptionWithholdInput, "scope" | "env">,
 ): boolean {
   const { options } = facts;
   const declared =
@@ -267,7 +267,7 @@ function isHeldBack(
       : undefined;
   return declared === undefined
     ? namesUnusableOption(entry, options, owner, scope)
-    : mcpOptionBlock(declared.config, declaredOptions(options)) !== undefined;
+    : mcpOptionBlock(declared.config, declaredOptions(options), env) !== undefined;
 }
 
 /** The entry the sync leaves in place of `entry`; `entry` itself when nothing changes. */
@@ -288,7 +288,7 @@ function nextEntry(key: string, entry: unknown, input: OptionWithholdInput): unk
   const adapterEnv = withCurrentOptionVariables(env, { scope, ...owner }, options.mcpValues);
   return withHeldBackState(
     withOAuthSetting(entry, marker, adapterEnv),
-    isHeldBack(key, entry, owner, { ...recorded, options }, scope),
+    isHeldBack(key, entry, owner, { ...recorded, options }, input),
   );
 }
 

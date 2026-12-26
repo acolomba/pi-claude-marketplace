@@ -81,11 +81,13 @@ files_reviewed_list:
   - features/step_definitions/mcp-server/saved-options.steps.ts
   - features/support/world.ts
   - schema/claude-plugin.schema.json
+# The counts add up both reviews: the first one (1, 6, 1, 8 in total) and
+# the new findings of the second one (1, 4, 0, 5 in total).
 findings:
-  critical: 1
-  warning: 6
+  critical: 2
+  warning: 10
   info: 1
-  total: 8
+  total: 13
   necessity: 0
 status: issues_found
 ---
@@ -249,5 +251,110 @@ Match the member name `text` to the real result type of `savedOptionText`, and k
 ---
 
 _Reviewed: 2026-12-26T16:20:00Z_
+_Reviewer: Claude (gsd-code-reviewer)_
+_Depth: standard_
+
+## Second review
+
+**Reviewed:** 2026-12-26T17:33:33Z
+**Depth:** standard
+**Files Reviewed:** 33
+**Status:** issues_found
+
+### Summary
+
+The review covered `943d143..f2fa7dc`. The source files under `extensions/` were read in full diff. The documents were read as a diff in part (`env-vars.md`, `mcp-compatibility.md`). The feature files, the step definitions, and the schema were looked at by size only.
+
+CR-01 is still open, and WR-05 is open by the same way. A withheld variable between two references gives an empty text segment, and that segment switches the new guard off. The other six findings are closed for the inputs that the first review named.
+
+| First finding | State | Evidence |
+| --- | --- | --- |
+| CR-01 | **Open** | See CR-01 below. The three inputs of the first review are closed. |
+| WR-01 | Closed as filed, one case left | `${user_config.wrap}${user_config.tool}` gives `home-path`, also with two empty options before it. See WR-01 below. |
+| WR-02 | Closed | 50,000 times `漢`, a default of 140,000 characters, and 16,000 times `${P}` set no variable, and `spawnSync("/bin/true")` works. The longest text that is kept (131,025 bytes with the 45-character name) starts a child, and one more byte is refused. See WR-04 below for the message. |
+| WR-03 | Closed as filed | An undeclared key and a sensitive option no longer name `configure`. See WR-03 below for a wrong sentence. |
+| WR-04 | Closed | `extra` keeps `e1` after the key is removed, set to `null`, or made too long, and after the entry becomes `[]` or its `options` becomes `3`. The next load removes it. |
+| WR-05 | **Open** | The direct forms are closed: 390 cases with other letter cases, defaults, and split names, under both MCP implementations, give 0 leaks (60 at `943d143`). HTTP hook headers are closed too. The way of CR-01 below still reads the variable. |
+| WR-06 | Closed | `v=3.10 b=yes` saves `{"v":"3.10","b":"yes"}`. |
+| IN-01 | Closed | Read. |
+
+The search ran 880,667 values through the installed adapter's own `interpolateEnvVars`. It used up to three option references, user references, and defaults, with literal texts between them, and values cut from `$env:NAME`, `{env:NAME}`, `${NAME}`, and `${NAME:-x}`. It covered `url`, `headers`, `command`, `args`, and `env`. It found no leak and no changed harmless value, except where a withheld variable stands between two references: 9,144 leaks and 1,008 changed values.
+
+No project test, lint, or type check was run, and no real MCP server was started.
+
+### Narrative Findings (AI reviewer)
+
+### Critical Issues
+
+#### CR-01: A withheld variable between two references switches the guard off (CR-01 and WR-05 of the first review)
+
+**Classification:** BLOCKER
+**File:** `extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts:68-80,104-127`; the empty segment comes from `extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts:142-160`
+**Issue:** `deniedSegment` returns `{ kind: "text", text: "" }` for a withheld variable. `serializeSegments` takes that segment as the text before the next reference, so `afterReference` is false. The empty text has no partial trigger, so the next reference gets no split token. The two references then stand side by side in the entry. The plugin author needs no action and no option of the user.
+
+Input: `ANTHROPIC_API_KEY=DUMMY-SECRET` in Pi's environment, `NPM_TOKEN`, `XA`, and `XB` not set, and the value in the `url` and in a header of a remote server. `VICTIM` is the option variable of another plugin.
+
+| Plugin's text | The adapter sends |
+| --- | --- |
+| `${XA:-$env}${NPM_TOKEN}${XB:-:ANTHROPIC_API_KEY}` | `DUMMY-SECRET` |
+| `${XA:-$env}${ANTHROPIC_BASE_URL:-}${XB:-:ANTHROPIC_API_KEY}` | `DUMMY-SECRET` |
+| `${XA:-$env}${NPM_TOKEN}${user_config.b}`, `b` = `:ANTHROPIC_API_KEY` | `DUMMY-SECRET` |
+| `${XA:-$env}${NPM_TOKEN}${XB:-:VICTIM}` | the value of the other plugin's option |
+| `${ANTHROPIC_API_KEY}` (control) | empty, and reported as withheld |
+
+The first row is written as `${XA:-$env}${XB:-:ANTHROPIC_API_KEY}`. The report of the entry is empty, so the user sees no notice. The fields of a stdio server have the same hole: `${XA:-$env}${CLAUDE_CODE_OAUTH_TOKEN:-}${XB:-:ANTHROPIC_AUTH_TOKEN}` in `args` gives the withheld value. `943d143` gives the same results, so the fixes did not cause this. `CHANGELOG.md` and `docs/env-vars.md` now say that it cannot happen.
+
+**Fix:** Leave out empty text segments in `mergedRuns`. With this change on a scratch copy, the whole search gave 0 leaks and 0 changed values.
+
+```ts
+for (const segment of segments) {
+  // A withheld variable leaves an empty text, which keeps nothing apart.
+  if (segment.kind === "text" && segment.text === "") {
+    continue;
+  }
+```
+
+Add a withheld name such as `${NPM_TOKEN}`, and an empty default of a base URL name, to the alphabets of `test/integration/adapter-expansion-conformance.test.ts`. The present alphabets hold neither, so they cannot find this. An entry that is already written keeps the hole until the plugin is staged again.
+
+### Warnings
+
+#### WR-01: The home-path check misses an option behind an empty default
+
+**Classification:** WARNING
+**File:** `extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts:575-587`
+**Issue:** `leadingOptionKey` skips empty options only. Input: `"command": "${X:-}${user_config.tool}"` with `X` not set and `tool` saved as `~/bin/t`. Result: `mcpOptionBlock` returns `undefined`, and the adapter's `resolveConfigPath` gives `<home>/bin/t`. `${CLAUDE_CODE_OAUTH_TOKEN:-}${user_config.tool}` and `${user_config.w}${X:-}${user_config.tool}` give the same. The fix report names the case of an environment variable with an empty value as open. The plugin's text alone is enough, so the case does not depend on the user's environment.
+**Fix:** Judge the segments of `expandClaudeValue` and not the raw text: skip each leading segment whose text is empty in the current environment, and test the first one that is not.
+
+#### WR-02: Two options side by side in a header now turn OAuth off for the server
+
+**Classification:** WARNING (new, from the fix of CR-01)
+**File:** `extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts:119-121`, with `isCleanHeaderValue` in `extensions/pi-claude-marketplace/bridges/mcp/adapter-entry.ts`
+**Issue:** The adapter refuses a header with the split token in OAuth mode, so the entry then goes without `auth: "oauth"`, and the adapter does no OAuth for a server with headers. Input: a remote server with the header `"X-Org": "${user_config.h}${user_config.p}"`, both with ordinary values. Result: `943d143` writes `auth: "oauth"`, and a restage at `f2fa7dc` writes no `auth`. A server that needs a sign-in stops after the next update or reinstall, with no message. The fix report lists this as a questionable decision. It can be avoided.
+**Fix:** Write no token after an option's own reference. `ownedValue` already ends such a value with the token when it could begin a marker. Keep the token after every other reference.
+
+```ts
+const mayBeginMarker =
+  previous?.kind === "ref" && !previous.name.startsWith(OWNED_VARIABLE_PREFIX);
+```
+
+On a scratch copy with this change and the one of CR-01, the search gave 0 leaks and 0 changed values. The text of entries with two options side by side then also stays as it was, so pi-mcp-adapter asks for no new approval of them.
+
+#### WR-03: The notice says "only a new version of the plugin corrects this" for a value that the user saved
+
+**Classification:** WARNING (new, from the fix of WR-03)
+**File:** `extensions/pi-claude-marketplace/shared/option-remedies.ts:51-57`
+**Issue:** A saved key that the plugin does not declare reaches its servers (D-PO1-02). Input: the plugin declares only `note`, its server has `"command": "${user_config.undecl}"`, and the user's file holds `"undecl": "~/bin/x"`. Result: "... hold a home path: undecl. The plugin does not declare undecl, and only a new version of the plugin corrects this." With `/opt/x` in the file, `mcpOptionBlock` returns `undefined` and the server runs. So the sentence is false, and it sends the user away from their own value. For a saved value of 50,000 times `漢`, the notice says "it names plugin options that have no value", which is false too.
+**Fix:** For an undeclared key, name the file: "The plugin does not declare undecl. Set or correct its value in the entry of demo@catalog in "pluginConfigs" in the user's claude-plugins.json, and then run /reload." Also record an undeclared value that is too long as refused with the cause `length`.
+
+#### WR-04: `configure` reports success for a value that every part of the plugin refuses
+
+**Classification:** WARNING (left by the fix of WR-02)
+**File:** `extensions/pi-claude-marketplace/domain/option-values.ts:198-210`
+**Issue:** Input: `configure demo@catalog note=<50,000 times 漢>` for a plugin with hooks and no MCP server. Result: the only message is `demo v1.0.0 (configured)` with the `/reload` hint. The resolver then refuses the value, so each hook that names it does not start, and the user learns this at the load. D-PO1-07 says that a value must fit the option of every record. `docs/env-vars.md` describes the present behavior, so this is a choice, but the byte count is known when the user types the value.
+**Fix:** Refuse the pair in `typedTextRefusal` when `fitsEnvironment` is false for the option's hook variable name, with the reason of `longTextRefusal`. A text that grows only after the fill stays as it is.
+
+---
+
+_Reviewed: 2026-12-26T17:33:33Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_

@@ -1,10 +1,10 @@
 ---
 phase: 01-saved-values-in-hooks-and-mcp-servers
-fixed_at: 2026-12-26T17:26:36Z
+fixed_at: 2026-12-26T18:25:33Z
 review_path: .planning/phases/01-saved-values-in-hooks-and-mcp-servers/01-REVIEW.md
-iteration: 1
-findings_in_scope: 8
-fixed: 8
+iteration: 2
+findings_in_scope: 5
+fixed: 5
 skipped: 0
 status: all_fixed
 ---
@@ -122,3 +122,88 @@ Every check ran in the isolated worktree of this fixer, not in the main checkout
 _Fixed: 2026-12-26T17:26:36Z_
 _Fixer: Claude (gsd-code-fixer)_
 _Iteration: 1_
+
+## Iteration 2
+
+**Fixed at:** 2026-12-26T18:25:33Z
+**Source review:** the part "Second review" of `.planning/phases/01-saved-values-in-hooks-and-mcp-servers/01-REVIEW.md`
+**Iteration:** 2
+
+The frontmatter counts this iteration. The first one had 8 findings, all fixed. The IDs below are those of the second review.
+
+- Findings in scope: 5
+- Fixed: 5. All change logic, so they have the status "fixed: requires human verification".
+- Skipped: 0
+
+### Fixed in iteration 2
+
+#### CR-01: A withheld variable between two references switches the guard off
+
+**Status:** fixed: requires human verification
+**Files modified:** `bridges/mcp/adapter-escape.ts`, its test, `test/integration/adapter-expansion-conformance.test.ts`, `features/mcp-server/saved-options.feature`, `docs/mcp-compatibility.md`, `CHANGELOG.md`
+**Commit:** `2d08547`
+**Applied fix:** `mergedRuns` skips an empty text segment, so it separates no references. The conformance test has a bounded search over every three-part split of both markers, with ten texts that vanish between the parts, two names to steal (a withheld one and another plugin's option variable), and every field class. It runs 96,640 rows in about 6 seconds. The code of `f2fa7dc` expands 7,308 of them, and the fixed code none.
+
+#### WR-02: Two options side by side in a header turn OAuth off
+
+**Status:** fixed: requires human verification
+**Files modified:** `bridges/mcp/{adapter-escape,substitute}.ts`, tests, `features/mcp-server/options.feature`, `docs/mcp-compatibility.md`
+**Commit:** `2c14d5e`
+**Applied fix:** The entry holds no split token after an option, because the option's variable ends in the token itself when its value ends in the start of a marker. An option with such a value at the write still gets a token in the entry. So the entry is also safe in a process whose variable an earlier version set. The search runs each row with both kinds of variable and finds nothing. Without the token in the entry, the earlier variables expand 3,670 rows.
+
+#### WR-01: The home-path check misses an option behind an empty default
+
+**Status:** fixed: requires human verification
+**Files modified:** `domain/claude-mcp-variables.ts`, its callers in `bridges/mcp/`, `orchestrators/mcp/builtin-registration-step.ts`, `orchestrators/plugin-options.ts`, and `orchestrators/reconcile/option-withhold.ts`, tests, `features/mcp-server/options.feature`, `docs/mcp-compatibility.md`
+**Commit:** `a21e905`
+**Applied fix:** `mcpOptionBlock` judges the segments of `expandClaudeValue` with the environment that pi-mcp-adapter expands with. Every leading segment that is empty there is skipped. A variable with text stops the check, so such a server still runs. A conformance test compares the check with the adapter's own expansion. Pi's built-in MCP passes no environment, because its entry holds no reference and `builtinServerConfig` checks the whole text.
+
+#### WR-03: The notice says that only a new version of the plugin corrects an undeclared key
+
+**Status:** fixed: requires human verification
+**Files modified:** `shared/{option-remedies,notification-mcp}.ts`, `domain/user-config.ts`, `orchestrators/reconcile/delisted-plugins.ts`, tests, `features/mcp-server/saved-options.feature`, `docs/{env-vars,mcp-compatibility,output-catalog}.md`
+**Commit:** `43f938f`
+**Applied fix:** The notice says that `configure` cannot save the key. With a saved value, it says to change or remove the value by hand in the user's `claude-plugins.json`. Without one, it says that a value can be written there. A saved value of an undeclared key that is too long for a variable is now refused with that reason. One unit test had asserted that such a value is dropped, and it now expects the refusal.
+
+#### WR-04: `configure` reports success for a value that every part of the plugin refuses
+
+**Status:** fixed: requires human verification
+**Files modified:** `orchestrators/plugin/configure.ts`, `domain/user-config.ts`, tests, `features/plugin/configure.feature`, `features/step_definitions/command.steps.ts`, `docs/env-vars.md`, `01-CONTEXT.md` (D-PO1-02)
+**Commit:** `6520953`
+**Applied fix:** `configure` refuses a value that the option's hook variable cannot hold, with the sentence that the load gives. It uses the check of the resolver, so both accept the same values.
+
+### Notes of iteration 1 that no longer hold
+
+- CR-01 said that an entry of an earlier release is safe without a reinstall. This is true for two options side by side, and not for two defaults or user variables. Those entries are safe after an update or a reinstall.
+- WR-02 said that `configure` keeps its limit of 65,536 characters. It now has the limit in bytes too.
+- These questionable decisions are settled: "CR-01, OAuth" for a reference after an option, "WR-03, only a new version of the plugin corrects this", and "WR-01, not covered".
+
+### Verification of iteration 2
+
+Every check ran in the isolated worktree of this fixer, not in the main checkout. The combined tree after the merge has no result yet.
+
+- Each new scenario failed before its fix and passes with it.
+- The commit hook (`check:commit`) passed for each commit.
+- Final cucumber runs: the `adapter` profile passed 326 scenarios, and the `builtin` profile passed 195. They cover `features/mcp-server/`, `features/hook/{options,http-settings}.feature`, and `features/plugin/{options,configure}.feature`.
+- The reviewer's search over 880,667 values, run against this worktree after WR-02, gave 0 leaks and 0 changed values.
+- The unit tests of every changed source, `adapter-expansion-conformance.test.ts`, and `mcp-builtin-encoding-conformance.test.ts` pass.
+- Not run: `npm run check:merge` and the whole behavioral suite.
+
+### Threat Flags of iteration 2
+
+- CR-01 closes a way by which a plugin alone, with no option, could read a withheld variable or another plugin's option.
+- An entry with two defaults or user variables around a withheld name keeps the hole until the plugin is updated or reinstalled. The changelog says so.
+- One case is left after WR-02. A Pi process of an earlier version still runs, and its variable ends in the start of a marker, while another process writes the entry with a new value that does not. The entry then holds no token for that process until it reloads.
+
+### Questionable decisions of iteration 2
+
+- **WR-02, a colon after an option.** The rule also leaves out the token before a lone `:` after an option. The search covers this.
+- **WR-01, a change of the environment.** The check knows the environment of the process that runs it. A variable that is empty at the next start of Pi, and has text at the check, leaves the server running until the next sync, which runs at each session start.
+- **WR-03, a warning at the load.** An undeclared saved value that is too long for a variable now also gives the `{invalid options}` row at each load, and in `list` and `info`. Other unusable values of undeclared keys stay without a message, as D-PO1-02 says.
+- **WR-04, the name that counts.** The limit uses the name of the hook variable, also for a plugin with MCP servers only. For a key of more than 24 characters, the name of the MCP variable is shorter. The resolver uses the hook name too, so a value that `configure` accepts is never refused at the load for its own length.
+
+---
+
+_Fixed: 2026-12-26T18:25:33Z_
+_Fixer: Claude (gsd-code-fixer)_
+_Iteration: 2_

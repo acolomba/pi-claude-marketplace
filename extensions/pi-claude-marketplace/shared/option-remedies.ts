@@ -14,6 +14,9 @@ export function sensitiveOptionSentence(key: string): string {
   return `${key} is sensitive, and claude-plugins.json cannot hold its value.`;
 }
 
+/** The form of an option key, verbatim from Claude Code. No saved value has another key. */
+export const OPTION_KEY = /^[A-Za-z_]\w*$/;
+
 /** The option keys of one plugin that have no usable value. */
 export interface UnusableOptions {
   /** The plugin, as `plugin@marketplace`. */
@@ -22,8 +25,31 @@ export interface UnusableOptions {
   /** The keys of `keys` whose saved value is the fault. */
   readonly savedRefused: readonly string[];
   readonly sensitive: readonly string[];
-  /** The keys of `keys` that the plugin names and does not declare. */
+  /** The keys of `keys` that the plugin does not declare. */
   readonly undeclared: readonly string[];
+}
+
+/** The member of the user's `claude-plugins.json` that holds the saved values of a plugin. */
+function savedEntry(id: string): string {
+  return `the entry of ${id} in "pluginConfigs" in the user's claude-plugins.json`;
+}
+
+/**
+ * What the user does about a key that the plugin does not declare. A value
+ * written by hand still reaches the plugin's hooks and servers (D-PO1-02).
+ */
+function undeclaredRemedy(key: string, { id, savedRefused }: UnusableOptions): string {
+  if (!OPTION_KEY.test(key)) {
+    return `The plugin does not declare ${key}, and no saved option can have this name.`;
+  }
+
+  const byHand = savedRefused.includes(key)
+    ? `Change or remove the value by hand in ${savedEntry(id)}`
+    : `You can write a value by hand in ${savedEntry(id)}`;
+  return (
+    `/claude:plugin configure cannot save ${key}, because the plugin does not declare it. ` +
+    `${byHand}, and then run /reload.`
+  );
 }
 
 /**
@@ -43,16 +69,9 @@ export function optionRemedies(options: UnusableOptions): readonly string[] {
       ? [`Run /claude:plugin configure ${id} KEY=VALUE to save a new value, and then run /reload.`]
       : []),
     ...(removed.length > 0
-      ? [
-          `Remove ${removed.join(", ")} from the entry of ${id} in "pluginConfigs" in the user's ` +
-            "claude-plugins.json, and then run /reload.",
-        ]
+      ? [`Remove ${removed.join(", ")} from ${savedEntry(id)}, and then run /reload.`]
       : []),
     ...unsavable.map(sensitiveOptionSentence),
-    ...(undeclared.length > 0
-      ? [
-          `The plugin does not declare ${undeclared.join(", ")}, and only a new version of the plugin corrects this.`,
-        ]
-      : []),
+    ...undeclared.map((key) => undeclaredRemedy(key, options)),
   ];
 }

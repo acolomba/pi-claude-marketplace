@@ -26,11 +26,17 @@
 // NFR-5: offline. It names no git surface.
 
 import {
+  longTextRefusal,
   typedOptionValue,
+  type OptionRule,
   type OptionValue,
   type TypedOptionValue,
 } from "../../domain/option-values.ts";
-import { parseUserConfig, type UserConfigSchema } from "../../domain/user-config.ts";
+import {
+  fitsHookVariable,
+  parseUserConfig,
+  type UserConfigSchema,
+} from "../../domain/user-config.ts";
 import { writePluginOptions } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { savedOptionsIn } from "../../persistence/saved-options.ts";
@@ -150,14 +156,25 @@ interface JudgedOption {
   readonly typed: TypedOptionValue;
 }
 
+/**
+ * Judges one text against one option. A value that the resolver refuses,
+ * because no environment variable can hold it, is not saved (D-PO1-02).
+ */
+function judgeText({ key, text }: TypedOption, option: OptionRule): TypedOptionValue {
+  const typed = typedOptionValue(key, option, text);
+  return typed.ok && !fitsHookVariable(key, String(typed.value))
+    ? { ok: false, reason: longTextRefusal(key).reason }
+    : typed;
+}
+
 /** Judges one pair against each record that declares its key. */
 function judgePair(
   installed: readonly DeclaringPlugin[],
-  { key, text }: TypedOption,
+  pair: TypedOption,
 ): readonly JudgedOption[] {
   return installed.flatMap(({ scope, options }) => {
-    const option = ownValue(options, key);
-    return option === undefined ? [] : [{ scope, typed: typedOptionValue(key, option, text) }];
+    const option = ownValue(options, pair.key);
+    return option === undefined ? [] : [{ scope, typed: judgeText(pair, option) }];
   });
 }
 

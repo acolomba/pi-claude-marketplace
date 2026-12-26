@@ -456,6 +456,48 @@ Feature: MCP server saved options
       | builtin | 3    | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
       | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: example.org/api {env:MCP_CLIENT_SECRET} {env:MCP_CLIENT_SECRET}:echo:ping                           |
 
+  @mcp
+  Scenario: Values with a withheld variable between them reach a server as the joined text (D-PO1-05, AVAR-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "end": { "type": "string", "title": "End", "description": "The end.", "default": "none" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"env": {"STUB_TAG": "${PI_CM_NOTHING:-$env}${CLAUDE_CODE_OAUTH_TOKEN:-}${PI_CM_NOTHING:-:MCP_CLIENT_SECRET} ${PI_CM_NOTHING:-{env}${CLAUDE_CODE_OAUTH_TOKEN:-}${user_config.end}"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold these saved options of the plugin "demo@fixtures":
+      """
+      { "end": ":MCP_CLIENT_SECRET}" }
+      """
+    Given pi runs with the scripted model, the mcp implementation, and the environment variable "MCP_CLIENT_SECRET" set to "dummy-credential"
+    Given the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the model receives these complete mcp calls:
+      | profile | call | role        | text                                                                                                                                        |
+      | adapter | 1    | user        | call the stub                                                                                                                               |
+      | adapter | 2    | user        | call the stub                                                                                                                               |
+      | adapter | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                               |
+      | adapter | 2    | tool result | mcp returned: $env:MCP_CLIENT_SECRET {env:MCP_CLIENT_SECRET}:echo:ping                                                     |
+      | builtin | 1    | user        | call the stub                                                                                                                               |
+      | builtin | 2    | user        | call the stub                                                                                                                               |
+      | builtin | 2    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
+      | builtin | 2    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
+      | builtin | 3    | user        | call the stub                                                                                                                               |
+      | builtin | 3    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
+      | builtin | 3    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
+      | builtin | 3    | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
+      | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: $env:MCP_CLIENT_SECRET {env:MCP_CLIENT_SECRET}:echo:ping                           |
+
   @adapter-only
   Scenario: A server keeps the old option value until the reload when the new one does not fit (D-PO1-06)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
@@ -1000,6 +1042,40 @@ Feature: MCP server saved options
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+
+  @mcp
+  Scenario: A saved value that is too long for a variable is reported for an option that the plugin does not declare, with the file to correct (D-PO1-05, D-PO1-08)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.region}"]}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to save "漢", 50000 times in a row, as the option "region" of the plugin "demo@fixtures"
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                                                                        |
+      | cascade            | info     | true         |                                                                                                                                                                                                |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","marketplace":"fixtures","names":["region"],"reason":"too-long","undeclared":["region"]}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | region is too long for an environment variable (over 128 KB)., /claude:plugin configure cannot save region, because the plugin does not declare it. Change or remove the value by hand in the entry of demo@fixtures in "pluginConfigs" in the user's claude-plugins.json, and then run /reload. | false           |       |                  |
 
   @mcp
   Scenario: An install whose filled option value is too long for a variable holds the server back and says so (D-PO1-05)

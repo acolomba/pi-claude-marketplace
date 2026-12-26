@@ -247,13 +247,13 @@ function withFilledOptions(input: StageMcpInput): StageMcpInput {
  * running, in declared order.
  */
 function optionBlockedServers(input: StageMcpInput): readonly McpOptionBlockedNotice[] {
-  const { locations, marketplaceName, options, pluginName, servers } = input;
+  const { env, locations, marketplaceName, options, pluginName, servers } = input;
   if (options === undefined) {
     return [];
   }
 
   return Object.entries(servers).flatMap(([server, config]) => {
-    const block = mcpOptionBlock(config, options);
+    const block = mcpOptionBlock(config, options, env);
     const subject = {
       scope: locations.scope,
       plugin: pluginName,

@@ -183,7 +183,7 @@ function enabledRecords(state: ExtensionState): RecordSource[] {
 // D-PG10-21: the command that staged the plugin already reported a server
 // that its options block, so the skip is logged and gets no notice.
 function skipCause(config: unknown, ctx: McpSubstitutionContext): string {
-  const block = mcpOptionBlock(config, ctx.options);
+  const block = mcpOptionBlock(config, ctx.options, undefined);
   return block === undefined
     ? "Pi would not run it as Claude Code does"
     : `it names plugin options (${block.reason}): ${block.keys.join(", ")}`;

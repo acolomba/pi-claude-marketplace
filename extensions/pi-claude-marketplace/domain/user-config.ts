@@ -28,6 +28,8 @@ import { createHash } from "node:crypto";
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
+import { OPTION_KEY } from "../shared/option-remedies.ts";
+
 import {
   fitsEnvironment,
   longTextRefusal,
@@ -132,9 +134,6 @@ export interface OwnedOptionAddress {
   readonly plugin: string;
   readonly key: string;
 }
-
-/** The option key pattern, verbatim from Claude Code. */
-const OPTION_KEY = /^[A-Za-z_]\w*$/;
 
 /** The reference pattern, verbatim from Claude Code. */
 const USER_CONFIG_REFERENCE = /\$\{user_config\.([^}]+)\}/g;
@@ -317,8 +316,8 @@ interface OptionDraft {
   readonly undeclared: Set<string>;
 }
 
-/** Whether the variable that gives a hook the option `key` can hold `text`. */
-function fitsHookVariable(key: string, text: string): boolean {
+/** Whether the variable that gives a hook the option `key` can hold `text` (D-PO1-05). */
+export function fitsHookVariable(key: string, text: string): boolean {
   return fitsEnvironment(hookOptionVariableName(key).length, text);
 }
 
@@ -362,15 +361,20 @@ function takeSaved(
  * Takes a saved key that the plugin does not declare, as Claude Code does:
  * hooks read it always, and MCP fields only when the plugin declares a
  * `userConfig` (D-PO1-02). A name that no option can have and a value with no
- * usable text are left out.
+ * usable text are left out. A text that is too long for a variable is refused.
  */
 function takeUndeclared(draft: OptionDraft, key: string, value: unknown): void {
   const saved = savedOptionText(key, UNDECLARED_OPTION, value);
-  if (!OPTION_KEY.test(key) || !saved.ok || !fitsHookVariable(key, saved.text)) {
+  if (!OPTION_KEY.test(key) || !saved.ok) {
     return;
   }
 
   draft.undeclared.add(key);
+  if (!fitsHookVariable(key, saved.text)) {
+    draft.refused.set(key, longTextRefusal(key));
+    return;
+  }
+
   draft.values.set(key, saved.text);
   if (draft.declared) {
     draft.mcpValues.set(key, saved.text);

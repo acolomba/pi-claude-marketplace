@@ -636,7 +636,7 @@ describe("resolveOptions", () => {
     );
   });
 
-  test("refuses a saved value and a default that are too long for the hook variable, and leaves out such an undeclared key (D-PO1-05)", () => {
+  test("refuses a saved value and a default that are too long for the hook variable, an undeclared key included (D-PO1-05)", () => {
     // arrange
     const tooLong = "x".repeat(131_072);
     const manyBytes = "漢".repeat(50_000);
@@ -652,6 +652,7 @@ describe("resolveOptions", () => {
       savedValues([
         ["note", manyBytes],
         ["extra", manyBytes],
+        ["bad-name", manyBytes],
       ]),
     );
 
@@ -677,7 +678,15 @@ describe("resolveOptions", () => {
             reason: "note is too long for an environment variable (over 128 KB).",
           },
         ],
+        [
+          "extra",
+          {
+            cause: "length",
+            reason: "extra is too long for an environment variable (over 128 KB).",
+          },
+        ],
       ]),
+      undeclared: new Set(["extra"]),
     });
   });
 

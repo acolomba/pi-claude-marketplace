@@ -56,6 +56,12 @@ async function createTree(t: TestContext, label: string): Promise<Tree> {
   return { cwd, user: locationsFor("user", cwd), project: locationsFor("project", cwd) };
 }
 
+/**
+ * The longest text for the option `mode` in three-byte characters: with the
+ * name `CLAUDE_PLUGIN_OPTION_MODE`, `=`, and the null byte, it has 131,072 bytes.
+ */
+const LONGEST_WORD = `${"漢".repeat(43_681)}ab`;
+
 /** Records the plugin `demo@catalog` with `userConfig` in the scope of `loc`. */
 async function seedDemo(
   loc: ScopedLocations,
@@ -115,6 +121,24 @@ test("saves the values of a user plugin and reports the version and the reload",
   assert.deepStrictEqual(written, {
     ...DECLARED,
     pluginConfigs: { "demo@catalog": { options: { mode: "slow", count: 3 } } },
+  });
+});
+
+test("D-PO1-05: saves a value that fills the hook variable", async (t) => {
+  // arrange
+  const tree = await createTree(t, "longest");
+  await seedDemo(tree.user, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+
+  // act
+  const { severity } = await configure(tree, [{ key: "mode", text: LONGEST_WORD }]);
+  const written: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+
+  // assert
+  assert.strictEqual(severity, undefined);
+  assert.deepStrictEqual(written, {
+    ...DECLARED,
+    pluginConfigs: { "demo@catalog": { options: { mode: LONGEST_WORD } } },
   });
 });
 
@@ -442,6 +466,12 @@ for (const { label, userConfig, pairs, cause } of [
     userConfig: OPTIONS,
     pairs: [{ key: "token", text: MARKED }],
     cause: "token is sensitive, and claude-plugins.json cannot hold its value.",
+  },
+  {
+    label: "a value one byte too long for the hook variable",
+    userConfig: OPTIONS,
+    pairs: [{ key: "mode", text: `${LONGEST_WORD}x` }],
+    cause: "mode is too long for an environment variable (over 128 KB).",
   },
 ]) {
   test(`D-PO1-07: saves nothing for ${label} and says why without the value`, async (t) => {

@@ -492,6 +492,27 @@ Feature: Plugin configure
       | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | This plugin has no options "nokey", "other". Known options: mode, count, region, loud, size, token., count: It takes a number between 1 and 5., loud must be true or false (or 1/0, yes/no, on/off). | false           |       |                  |
     Then the config bytes of the user scope are unchanged
 
+  Scenario: Configure refuses a value that is too long for an environment variable (D-PO1-02, D-PO1-05)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the config bytes of the user scope are remembered
+    When the user configures the option "mode" of the plugin "demo@fixtures" with "漢", 50000 times in a row
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                 | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | mode is too long for an environment variable (over 128 KB). | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+
   Scenario Outline: Configure refuses a value outside the rule of its option: <pairs> (D-PO1-02)
     Given a config in scope user and layer base, with this text:
       """

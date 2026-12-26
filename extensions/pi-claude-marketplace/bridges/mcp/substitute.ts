@@ -60,12 +60,13 @@ export interface McpFieldEncoder {
 /**
  * pi-mcp-adapter's encoder for one plugin (AVAR-03, D-PG10-11). The adapter
  * expands a kept `${NAME}` reference itself at connect time, so the encoder
- * writes each reference as text and never reads the environment. An option
- * becomes a reference to the process variable `names` gives for its key.
+ * writes each reference as text and no value of the environment. An option
+ * becomes a reference to the process variable `names` gives for its key, and
+ * the environment says whether its value needs a guard after it (AVAR-05).
  */
 export function adapterFieldEncoder(names: ReadonlyMap<string, string>): McpFieldEncoder {
   return {
-    expanded: (segments, secret) => serializeSegments(segments, secret),
+    expanded: (segments, secret, env) => serializeSegments(segments, secret, env),
     literal: (text, secret) => serializeLiteral(text, secret),
     optionForm: { kind: "reference", names },
   };
