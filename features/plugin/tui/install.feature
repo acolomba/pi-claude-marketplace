@@ -1,7 +1,8 @@
 Feature: Plugin TUI install
 
   An install runs once after confirmation and leaves both scopes unchanged on cancellation.
-  Local marketplaces provide skills and an MCP server for an isolated Pi session.
+  Local marketplaces provide skills and an MCP server for an isolated Pi session. A loopback https git host serves a
+  plugin that was not fetched yet, and logs the requests that Pi makes.
 
   Scenario: Add a local marketplace and install through a resized browser
     Given the marketplace "extras" is published as a dir source
@@ -362,3 +363,87 @@ Feature: Plugin TUI install
     Then the plugin picker is closed without a duplicate notice
     When the user quits pi after browsing
     Then the plugin picker attempts to lock the project scope 1 time during confirmation
+
+  Scenario: Installing a remote plugin downloads it first
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ◌ remote
+      Marketplace:  gits
+      Version:      unknown
+      ❯ Install
+      Fetch
+      Info
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · ghp
+      ◌ ghp@gits
+      Status: remote · Version: unknown
+      Compatibility unknown until the source is fetched.
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      ❯ Install
+      """
+    Then the git host receives no request
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ● installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      Fetch
+      ❯ Info
+      ✓ Installed ghp.
+      Changes applied. Reload now ^R
+      """
+    Then the git host receives these requests:
+      | method | path                                            | status |
+      | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+      | GET    | /acme/ghp.git/info/refs?service=git-upload-pack | 200    |
+      | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed ghp.
+      Scope: [project]
+      /claude:plugin install ghp@gits --scope project
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | ghp-skill |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id       |
+      | ghp@gits |
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | ghp@gits | 1.0.0   | true    |

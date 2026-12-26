@@ -24,7 +24,7 @@ import {
 import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
-import { installOutcome } from "../../browser/install-outcome.ts";
+import { installOutcome, unavailableText } from "../../browser/install-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
@@ -528,7 +528,7 @@ function installResult(
     case "unavailable":
       return {
         ...ended,
-        text: "This plugin is unavailable and cannot be installed.",
+        text: unavailableText,
         notes: otherNotes(target, facts),
         failure: { reason: row.reasons.join(", "), causes: row.reasons },
       };

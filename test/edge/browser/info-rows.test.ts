@@ -149,6 +149,23 @@ describe("infoRows", () => {
     });
   }
 
+  for (const { status, limits } of [
+    { status: "remote", limits: ["Compatibility unknown until the source is fetched."] },
+    { status: "available", limits: [] },
+    { status: "partially-available", limits: [] },
+  ] as const) {
+    test("PBL-01: the form of a plugin that is " + status + " says what is unknown", () => {
+      // arrange
+      const entry = plugin({ status, version: undefined });
+
+      // act
+      const lines = infoRows({ plugin: entry, info: unresolved({ status }) }, "install");
+
+      // assert
+      assert.deepStrictEqual(lines.slice(2), [...limits, "No description provided."]);
+    });
+  }
+
   test("PBC-04: a remote plugin says once that its compatibility is unknown", () => {
     // arrange
     const info = unresolved({ dependencies: ["lib@tools", "lint@tools"] });

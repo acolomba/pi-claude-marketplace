@@ -11,6 +11,9 @@ const omissions: readonly Reason[] = [
   "options not set",
 ];
 
+/** What the browser says when nobody can install the plugin. Info has the reason. */
+export const unavailableText = "This plugin is unavailable and cannot be installed.";
+
 export type InstallOutcome =
   | { readonly kind: "installed" | "needs-partial" | "unavailable" | "failed" }
   | { readonly kind: "partial"; readonly omitted: readonly Reason[] };

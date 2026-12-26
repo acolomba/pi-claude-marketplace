@@ -208,7 +208,7 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
   const companions = companionRows(info, true);
   const runtime = runtimeRows(info);
   if (mode === "install") {
-    const support = [...offerRows(detail, supported), ...companions];
+    const support = [...limitRows(plugin), ...offerRows(detail, supported), ...companions];
     return [title, state + " · " + version, ...support, ...runtime, description];
   }
 

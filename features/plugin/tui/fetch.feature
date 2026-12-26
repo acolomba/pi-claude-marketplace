@@ -21,11 +21,12 @@ Feature: Plugin TUI fetch
       Status:       ◌ remote
       Marketplace:  gits
       Version:      unknown
-      ❯ Fetch
+      ❯ Install
+      Fetch
       Info
       """
     Then the git host receives no request
-    When the user presses "Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ ghp
@@ -108,10 +109,11 @@ Feature: Plugin TUI fetch
       Status:       ◌ remote
       Marketplace:  gits
       Version:      unknown
-      ❯ Fetch
+      ❯ Install
+      Fetch
       Info
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ pin
@@ -150,10 +152,11 @@ Feature: Plugin TUI fetch
       Status:       ◌ remote
       Marketplace:  gits
       Version:      unknown
-      ❯ Fetch
+      ❯ Install
+      Fetch
       Info
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Fetch · ghp
@@ -219,7 +222,7 @@ Feature: Plugin TUI fetch
       ◌ lint-more (remote)  @gits  [project]
       1\u20132 of 2
       """
-    When the user presses "Enter Enter" in the plugin browser
+    When the user presses "Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ lint
@@ -317,7 +320,7 @@ Feature: Plugin TUI fetch
     Given the marketplace "gits" is added to the project scope
     Given the git host answers 404 for the plugin "ghp"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter" in the plugin browser
+    When the user presses "Enter Down Enter" in the plugin browser
     When the git host serves the plugin "ghp" again
     When the git host holds the response body for the plugin "ghp"
     When the user presses "Enter" while the browser works and sees "Fetching ghp…   Cancel ^X"
@@ -330,6 +333,7 @@ Feature: Plugin TUI fetch
       Status:       ◌ remote
       Marketplace:  gits
       Version:      unknown
+      Install
       Fetch
       ❯ Info
       ⊘ Fetch canceled for ghp. See Messages.
@@ -361,7 +365,7 @@ Feature: Plugin TUI fetch
       | ghp  | github      | ghp        | false  |
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter" in the plugin browser
+    When the user presses "Enter Down" in the plugin browser
     When the user presses "Enter" while the read of the plugin is pending
     When the user presses "Down" while the browser works and sees "❯ Info"
     When the user presses "Enter" while the browser works and sees "Compatibility unknown until the source is fetched."
@@ -418,7 +422,7 @@ Feature: Plugin TUI fetch
     Given the user starts the prompt "Wait for the file" in pi's terminal, whose tool keeps running
     When the user runs "/claude:plugin browse", and its first read of the project scope is pending
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter" in the plugin browser
+    When the user presses "Enter Down" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Fetching ghp…   Cancel ^X"
     Then the git host is holding a request for "ghp"
     When the pending read finishes, and a browser opens on "❯ ◌ ghp (remote)  @gits  [project]"
@@ -435,6 +439,7 @@ Feature: Plugin TUI fetch
       Status:       ◌ remote
       Marketplace:  gits
       Version:      unknown
+      Install
       ❯ Fetch
       Info
       ⊘ Fetch canceled for ghp. See Messages.

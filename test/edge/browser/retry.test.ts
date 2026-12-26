@@ -90,6 +90,7 @@ describe("retrySelection", () => {
     ["a fetch with a source", change("fetch"), [market([remote()])]],
     ["a fetch of an installed plugin", change("fetch"), [market([installed({ fetchable: true })])]],
     ["an install that the scope offers", change("install"), [market([plugin()])]],
+    ["an install of a plugin that was not fetched", change("install"), [market([remote()])]],
     ["an install in Project from the User marketplace", change("install"), [inUser([plugin()])]],
     [
       "an install in Project of what User has installed",
@@ -396,7 +397,11 @@ describe("installScopes", () => {
       markets: [market([plugin({ status: "unavailable" })])],
       expected: [],
     },
-    { title: "no scope for a plugin to fetch first", markets: [market([remote()])], expected: [] },
+    {
+      title: "the scope of a plugin that was not fetched",
+      markets: [market([remote()])],
+      expected: ["project"],
+    },
   ] satisfies { title: string; markets: MarketplaceEntry[]; expected: Scope[] }[]) {
     test("gives " + title, () => {
       // act

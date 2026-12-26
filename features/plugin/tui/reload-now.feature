@@ -134,7 +134,7 @@ Feature: Plugin TUI reload now
     Given the browser terminal loads the plugin registry probe
     Given the running pi has no skill "ghp-skill"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter" in the plugin browser
+    When the user presses "Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ ghp

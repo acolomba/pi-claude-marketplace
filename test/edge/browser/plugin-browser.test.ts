@@ -526,7 +526,7 @@ test("keeps the User catalog as source for a Project target without its own cata
   ]);
 });
 
-test("shows remote source warnings without offering to fetch", async () => {
+test("shows remote source warnings without offering a fetch that gets nothing", async () => {
   // arrange
   const view = setup(
     [market([plugin({ status: "remote", description: undefined, version: undefined })])],
@@ -546,17 +546,17 @@ test("shows remote source warnings without offering to fetch", async () => {
   );
   // act
   const detail = await view.press(enter);
-  const info = view.key(enter);
+  const info = await view.press(end, enter);
   const inert = view.key(enter);
   const back = view.key(escape);
   // assert
-  assert.match(detail, /❯ Info/u);
+  assert.match(detail, /❯ Install\nInfo\n/u);
   assert.match(
     info,
     /Version: unknown\nStatus: remote\nNo description provided.\nSome files skipped\nCompatibility unknown/u,
   );
   assert.equal(inert, info);
-  assert.equal(back, detail);
+  assert.match(back, /Install\n❯ Info\n/u);
   assert.equal(view.calls.length, 1);
 });
 
@@ -609,17 +609,6 @@ for (const { status, version, lines } of [
       "Partial cannot override this unavailable result.",
     ],
   })),
-  {
-    status: "remote",
-    version: undefined,
-    lines: [
-      "◌ fmt@tools [project]",
-      "Version: unknown",
-      "Status: remote",
-      "Remote description",
-      "Compatibility unknown until the source is fetched.",
-    ],
-  },
   { status: "failed", version: undefined, lines: ["Inspection failed"] },
 ] as const) {
   test(
@@ -642,7 +631,6 @@ for (const { status, version, lines } of [
                     status,
                     componentsResolved: false,
                     ...(version && { version }),
-                    ...(status === "remote" && { description: "Remote\ndescription" }),
                     ...(status === "unavailable" && {
                       reasons: ["source missing", "unsupported component"],
                       notes: ["Some files\nskipped", "⊘ untrusted note"],
@@ -2025,14 +2013,14 @@ for (const { title, rows, held, info, expected } of [
     rows: 24,
     held: plugin({ status: "remote", description: undefined }),
     info: { componentsResolved: false } as const,
-    expected: ["", ...fieldsOf("◌ remote"), ""],
+    expected: ["", ...fieldsOf("◌ remote"), "", "Install"],
   },
   {
     title: "has no blank row above the actions below 24 rows",
     rows: 23,
     held: plugin({ status: "remote", description: undefined }),
     info: { componentsResolved: false } as const,
-    expected: fieldsOf("◌ remote"),
+    expected: [...fieldsOf("◌ remote"), "Install"],
   },
 ]) {
   test("PBC-04: the page of a plugin " + title, async () => {
@@ -2044,7 +2032,7 @@ for (const { title, rows, held, info, expected } of [
     view.terminal.rows = rows;
 
     // act
-    await view.press(right, right, enter, enter, enter);
+    await view.press(right, right, enter, enter, enter, end);
 
     // assert
     assert.deepStrictEqual(pageRows(view), expected);
@@ -2087,7 +2075,7 @@ test("PBC-04: Info and its page run the offline info command alone", async () =>
   });
 
   // act
-  const info = await view.press(enter, enter);
+  const info = await view.press(enter, end, enter);
 
   // assert
   assert.match(
@@ -6769,7 +6757,12 @@ describe("Fetch", () => {
     });
 
   for (const { title, entry, keys, expected } of [
-    { title: "a remote plugin", entry: remote(), keys: [enter], expected: ["❯ Fetch", "Info"] },
+    {
+      title: "a remote plugin",
+      entry: remote(),
+      keys: [enter],
+      expected: ["❯ Install", "Fetch", "Info"],
+    },
     {
       title: "an available plugin that can change",
       entry: plugin({ fetchable: true }),
@@ -6820,7 +6813,7 @@ describe("Fetch", () => {
     await view.press(enter);
 
     // act
-    const page = await view.press(enter);
+    const page = await view.press(down, enter);
     const list = await view.press(escape);
 
     // assert
@@ -6858,7 +6851,7 @@ describe("Fetch", () => {
     const view = fetching([market([remote()])], [market([plugin()])]);
 
     // act
-    const page = await view.press(enter, enter);
+    const page = await view.press(enter, down, enter);
 
     // assert
     assert.deepStrictEqual(menuOf(page), ["Install", "❯ Info"]);
@@ -6872,7 +6865,7 @@ describe("Fetch", () => {
     });
 
     // act
-    const running = await view.press(enter, enter);
+    const running = await view.press(enter, down, enter);
     const refused = await view.press(enter);
 
     // assert
@@ -6956,7 +6949,7 @@ describe("Fetch", () => {
     });
 
     // act
-    await view.press(enter, enter);
+    await view.press(enter, down, enter);
 
     // assert
     assert.deepStrictEqual(linesOf(view), [
@@ -7135,7 +7128,7 @@ describe("Fetch", () => {
     const several = heldFetch([market([remote()])]);
     const single = heldFetch([market([remote()])]);
     await several.view.press(...toMarket, down, enter);
-    await single.view.press(enter, enter);
+    await single.view.press(enter, down, enter);
     const events: FetchProgress[] = [
       { kind: "started", sources: [of("one"), of("two")] },
       { kind: "begun", source: of("one") },
@@ -7336,7 +7329,7 @@ describe("Fetch", () => {
   test("PBO-03: the canceled fetch of one plugin names it and is no success", async () => {
     // arrange
     const { view, finish } = heldFetch([market([remote()])]);
-    await view.press(enter, enter, cancelKey);
+    await view.press(enter, down, enter, cancelKey);
 
     // act
     const ended = await finish({ canceled: true });
@@ -7923,6 +7916,478 @@ describe("the options of an installation", () => {
   });
 });
 
+describe("the installation of a remote plugin", () => {
+  const remote = plugin({ status: "remote", version: undefined, fetchable: true });
+  const read = (info: PluginInfoRow) => outcome({ success: false, reload: false, info });
+  const unknown = read({ name: "fmt", status: "remote", componentsResolved: false });
+  const whole = read({
+    name: "fmt",
+    status: "available",
+    componentsResolved: true,
+    components: {},
+  });
+  const broken = read({
+    name: "fmt",
+    status: "unavailable",
+    componentsResolved: false,
+    reasons: ["malformed mcp"],
+  });
+  const stopKey = "\x18";
+  /** One turn for each step that waits for the one before it. */
+  const settled = async (view: View) => {
+    await setImmediate();
+    await setImmediate();
+    return view.screen();
+  };
+
+  /**
+   * A browser whose three steps wait. `found` is what the read after the download
+   * gives, and every later one.
+   */
+  function remoteBrowser(
+    found: BrowserResult = whole,
+    markets: MarketplaceEntry[] = [market([remote])],
+  ) {
+    const steps = { fetch: delayedCommand(), read: delayedCommand(), install: delayedCommand() };
+    const given: Record<string, unknown>[] = [];
+    let now = unknown;
+    let isDownloaded = false;
+    const status = found.info?.status === "failed" ? "available" : found.info?.status;
+    const fresh = [market([plugin({ fetchable: true, ...(status && { status }) })])];
+    const view = setup(markets, {
+      refresh: () => Promise.resolve(now === unknown ? markets : fresh),
+      perform({ action, scope, partial }, offer, control) {
+        if (action === "info" && now === unknown && isDownloaded && offer?.target) {
+          given.push({ action, scope, target: offer.target, confirmed: offer.confirmed?.status });
+          return steps.read.promise;
+        }
+
+        if (action === "info") {
+          return Promise.resolve(now);
+        }
+
+        const isStopped = control && (() => control.signal.aborted);
+        const confirmed = offer?.confirmed?.status;
+        given.push({ action, scope, partial, target: offer?.target, confirmed, isStopped });
+        return action === "fetch" ? steps.fetch.promise : steps.install.promise;
+      },
+    });
+    const download = (changes: Partial<BrowserResult> = {}) => {
+      isDownloaded = changes.success !== false || changes.unchanged === true;
+      steps.fetch.resolve(outcome({ reload: false, ...changes }));
+      return settled(view);
+    };
+
+    const readOffer = () => {
+      now = found;
+      steps.read.resolve(found);
+      return settled(view);
+    };
+
+    const install = (changes: Partial<BrowserResult> = {}) => {
+      steps.install.resolve(outcome(changes));
+      return settled(view);
+    };
+
+    const ran = () => given.map(({ action }) => action);
+    return { view, steps, given, ran, download, readOffer, install };
+  }
+
+  const canceled = "Install canceled for fmt.";
+  const messagesOf = ({ session }: View) =>
+    session.messages.map(({ lines, commands, isError, mayRetry }) => ({
+      lines,
+      commands,
+      isError,
+      mayRetry,
+    }));
+  const typed = "/claude:plugin install fmt@tools --scope project";
+
+  test("PBL-01: its form says what is unknown and runs nothing", async () => {
+    // arrange
+    const { view, ran } = remoteBrowser();
+
+    // act
+    const form = await view.press(enter, enter);
+
+    // assert
+    assert.match(
+      form,
+      /‹ Install · fmt\n◌ fmt@tools\nStatus: remote · Version: unknown\nCompatibility unknown until the source is fetched\.\n/u,
+    );
+    assert.equal(focusedRow(form), "❯ Install");
+    assert.deepStrictEqual(ran(), []);
+  });
+
+  test("PBO-03: downloads with Cancel, reads the offer and installs without Cancel", async () => {
+    // arrange
+    const { view, given, download, readOffer, install } = remoteBrowser();
+
+    // act
+    const downloading = await view.press(...toInstall);
+    const reading = await download();
+    const kept = await view.press(stopKey);
+    const installing = await readOffer();
+    const inert = await view.press(stopKey);
+    const page = await install();
+
+    // assert
+    const scope = "project";
+    assert.deepStrictEqual(
+      given.map(({ isStopped, ...step }) => ({
+        ...step,
+        aborted: typeof isStopped === "function" ? (isStopped as () => boolean)() : undefined,
+      })),
+      [
+        {
+          action: "fetch",
+          scope,
+          partial: undefined,
+          target: undefined,
+          confirmed: undefined,
+          aborted: false,
+        },
+        { action: "info", scope, target: scope, confirmed: undefined, aborted: undefined },
+        {
+          action: "install",
+          scope,
+          partial: undefined,
+          target: scope,
+          confirmed: "available",
+          aborted: undefined,
+        },
+      ],
+    );
+    assert.match(downloading, /\nFetching fmt… {3}Cancel \^X\n/u);
+    assert.match(reading, /\nInstalling fmt…\n/u);
+    assert.equal(kept, reading);
+    assert.match(installing, /\nInstalling fmt…\n/u);
+    assert.equal(inert, installing);
+    assert.match(page, /‹ fmt\n[\s\S]*❯ Info\n✓ Installed fmt\.\n/u);
+    assert.deepStrictEqual(messagesOf(view), [
+      { lines: ["Installed fmt."], commands: [typed], isError: false, mayRetry: false },
+    ]);
+  });
+
+  test("PBL-01: gets the source where the marketplace is, for an install in Project", async () => {
+    // arrange
+    const markets = [market([{ ...remote, scope: "user" }], { scope: "user" })];
+    const { view, given, download } = remoteBrowser(whole, markets);
+
+    // act
+    await view.press(enter, enter, home, left, end, enter);
+    await download();
+
+    // assert
+    assert.deepStrictEqual(
+      given.map(({ action, scope, target }) => ({ action, scope, target })),
+      [
+        { action: "fetch", scope: "user", target: undefined },
+        { action: "info", scope: "user", target: "project" },
+      ],
+    );
+  });
+
+  test("PBL-01: goes on when another Pi got the source first", async () => {
+    // arrange
+    const { view, ran, download, readOffer, install } = remoteBrowser();
+    await view.press(...toInstall);
+
+    // act
+    await download({ success: false, unchanged: true });
+    await readOffer();
+    const page = await install();
+
+    // assert
+    assert.deepStrictEqual(ran(), ["fetch", "info", "install"]);
+    assert.ok(page.includes("✓ Installed fmt."), page);
+  });
+
+  for (const { title, stop, steps } of [
+    {
+      title: "Cancel ends the download",
+      stop: async ({ view, download }: ReturnType<typeof remoteBrowser>) => {
+        view.browser.handleInput(stopKey);
+        await download({ success: false, canceled: true });
+      },
+      steps: ["fetch"],
+    },
+    {
+      title: "Cancel comes before a download that ends well",
+      stop: async ({ view, download }: ReturnType<typeof remoteBrowser>) => {
+        view.browser.handleInput(stopKey);
+        await download();
+      },
+      steps: ["fetch"],
+    },
+    {
+      title: "Cancel comes in the moment in which the download ended",
+      stop: async ({ view, download }: ReturnType<typeof remoteBrowser>) => {
+        const ended = download();
+        view.browser.handleInput(stopKey);
+        await ended;
+      },
+      steps: ["fetch"],
+    },
+    {
+      title: "the browser closes during the download",
+      stop: async ({ view, download }: ReturnType<typeof remoteBrowser>) => {
+        view.browser.handleInput(closeInput);
+        await download();
+      },
+      steps: ["fetch"],
+    },
+    {
+      title: "the browser closes while the offer is read",
+      stop: async ({ view, download, readOffer }: ReturnType<typeof remoteBrowser>) => {
+        await download();
+        view.browser.handleInput(closeInput);
+        await readOffer();
+      },
+      steps: ["fetch", "info"],
+    },
+  ]) {
+    test("PBO-03: installs nothing when " + title, async () => {
+      // arrange
+      const held = remoteBrowser();
+      await held.view.press(...toInstall);
+
+      // act
+      await stop(held);
+      await settled(held.view);
+
+      // assert
+      assert.deepStrictEqual(held.ran(), steps);
+      assert.deepStrictEqual(messagesOf(held.view), [
+        { lines: [canceled], commands: [typed], isError: true, mayRetry: true },
+      ]);
+      assert.equal(held.view.session.reloadDue, false);
+      assert.equal(held.view.session.work, undefined);
+    });
+  }
+
+  test("PBO-03: Cancel leads to the page of the plugin, with the marker on Install", async () => {
+    // arrange
+    const { view, download } = remoteBrowser();
+    await view.press(...toInstall, stopKey);
+
+    // act
+    const page = await download({ success: false, canceled: true });
+
+    // assert
+    assert.match(
+      page,
+      /‹ fmt\n[\s\S]*❯ Install\nFetch\nInfo\n⊘ Install canceled for fmt\. See Messages\.\n/u,
+    );
+  });
+
+  test("PBO-05: a failed download names its causes, and Retry downloads again", async () => {
+    // arrange
+    const failure = { reason: "source missing", causes: ["git clone failed"] };
+    const { view, ran, download } = remoteBrowser();
+    await view.press(...toInstall);
+
+    // act
+    const page = await download({ success: false, failure });
+    const [message] = messagesOf(view);
+    await view.press(escape, ...toFirstMessage, down, enter);
+    const list = await settled(view);
+
+    // assert
+    assert.match(page, /❯ Install\nFetch\nInfo\n⊘ Install failed for fmt: source missing\./u);
+    assert.deepStrictEqual(message, {
+      lines: ["Install failed for fmt: source missing.", "git clone failed"],
+      commands: [typed],
+      isError: true,
+      mayRetry: true,
+    });
+    assert.deepStrictEqual(ran(), ["fetch", "fetch"]);
+    assert.doesNotMatch(list, /The offer changed/u);
+  });
+
+  for (const { title, end, text } of [
+    {
+      title: "breaks",
+      end: ({ steps }: ReturnType<typeof remoteBrowser>) => {
+        steps.read.reject(new Error("private"));
+      },
+      text: "Command failed unexpectedly.",
+    },
+    {
+      title: "finds another marketplace",
+      end: ({ steps }: ReturnType<typeof remoteBrowser>) => {
+        steps.read.resolve({ ...whole, info: undefined, text: "The marketplace changed." });
+      },
+      text: "The marketplace changed.",
+    },
+    {
+      title: "fails",
+      end: ({ steps }: ReturnType<typeof remoteBrowser>) => {
+        const info = { name: "fmt", status: "failed", componentsResolved: false } as const;
+        steps.read.resolve({ ...read(info), text: "Cannot read fmt." });
+      },
+      text: "Cannot read fmt.",
+    },
+  ]) {
+    test("PBL-01: installs nothing when the read after the download " + title, async () => {
+      // arrange
+      const held = remoteBrowser();
+      await held.view.press(...toInstall);
+      await held.download();
+
+      // act
+      end(held);
+      const page = await settled(held.view);
+
+      // assert
+      assert.deepStrictEqual(held.ran(), ["fetch", "info"]);
+      assert.ok(page.includes("⊘ " + text), page);
+      assert.deepStrictEqual(linesOf(held.view), [[text]]);
+    });
+  }
+
+  test("PBL-03: a plugin that needs nothing is installed without the earlier Partial", async () => {
+    // arrange
+    const { view, given, download, readOffer, install } = remoteBrowser();
+    await view.press(enter, enter, up, up, " ", end, enter);
+    await download();
+    await readOffer();
+
+    // act
+    await install({ success: false, failure: { reason: "lock held", causes: [] } });
+
+    // assert
+    const [message] = view.session.messages;
+    assert.equal(given.at(-1)?.partial, undefined);
+    assert.deepStrictEqual(message?.commands, [typed]);
+    assert.equal(message.selection.partial, undefined);
+    assert.equal(message.confirmed?.info.status, "available");
+  });
+
+  for (const { title, keys, box, notice, command } of [
+    {
+      title: "asks for Partial",
+      keys: [],
+      box: "[ ] Partial",
+      notice: "fmt needs Partial.",
+      command: typed + " --local --map-model",
+    },
+    {
+      title: "asks again when Partial was on before the download",
+      keys: [up, " "],
+      box: "[x] Partial",
+      notice: "Check what Partial omits, then install again.",
+      command: typed + " --local --partial --map-model",
+    },
+  ]) {
+    test("PBL-03: a download that finds omissions " + title, async () => {
+      // arrange
+      const { view, ran, download, readOffer } = remoteBrowser(inPart("partially-available"));
+      await view.press(enter, enter, home, right, end, up, " ", ...keys, end, enter);
+      await download();
+
+      // act
+      const form = await readOffer();
+
+      // assert
+      assert.deepStrictEqual(ran(), ["fetch", "info"]);
+      assert.match(form, /\n⊖ fmt@tools\nStatus: partially available · Version: 1\n⊖ MCP server/u);
+      assert.ok(
+        form.includes(
+          [
+            "Configuration: ( ) Base  (x) Local",
+            box + " (omit unsupported components)",
+            "[x] Map model (Claude to Pi)",
+            "❯ Install",
+            "⊘ " + notice,
+          ].join("\n"),
+        ),
+        form,
+      );
+      assert.deepStrictEqual(messagesOf(view), [
+        { lines: [notice], commands: [command], isError: true, mayRetry: false },
+      ]);
+    });
+  }
+
+  test("PBL-03: the consent to what the download found installs without another one", async () => {
+    // arrange
+    const { view, given, download, readOffer } = remoteBrowser(inPart("partially-available"));
+    await view.press(...toInstall);
+    await download();
+    await readOffer();
+
+    // act
+    await view.press(up, up, " ", end, enter);
+
+    // assert
+    assert.deepStrictEqual(
+      given.map(({ action, partial }) => ({ action, partial })),
+      [
+        { action: "fetch", partial: undefined },
+        { action: "info", partial: undefined },
+        { action: "install", partial: true },
+      ],
+    );
+  });
+
+  test("PBL-01: a download that finds an unavailable plugin shows its Info", async () => {
+    // arrange
+    const { view, ran, download, readOffer } = remoteBrowser(broken);
+    await view.press(...toInstall);
+    await download();
+
+    // act
+    const info = await readOffer();
+    const page = view.key(escape);
+
+    // assert
+    const sentence = "This plugin is unavailable and cannot be installed.";
+    assert.deepStrictEqual(ran(), ["fetch", "info"]);
+    assert.match(info, /‹ Info\n⊘ fmt@tools[\s\S]*Status: unavailable\n[\s\S]*⊘ malformed mcp\n/u);
+    assert.ok(info.includes("⊘ " + sentence), info);
+    assert.match(
+      page,
+      /‹ fmt\nStatus: +⊘ unavailable\n[\s\S]*malformed mcp\n[\s\S]*❯ Fetch\nInfo\n/u,
+    );
+    assert.deepStrictEqual(messagesOf(view), [
+      { lines: [sentence, "malformed mcp"], commands: [typed], isError: true, mayRetry: false },
+    ]);
+  });
+
+  test("PBL-01: an unavailable plugin without a reason has only the sentence", async () => {
+    // arrange
+    const info = { name: "fmt", status: "unavailable", componentsResolved: false } as const;
+    const { view, download, readOffer } = remoteBrowser(read(info));
+    await view.press(...toInstall);
+    await download();
+
+    // act
+    await readOffer();
+
+    // assert
+    assert.deepStrictEqual(linesOf(view), [
+      ["This plugin is unavailable and cannot be installed."],
+    ]);
+  });
+
+  test("PBO-02: goes on when the user leaves, and says the result where the user is", async () => {
+    // arrange
+    const { view, ran, download, readOffer, install } = remoteBrowser();
+    const left = await view.press(...toInstall, escape, escape);
+    await download();
+    await readOffer();
+
+    // act
+    const list = await install();
+
+    // assert
+    assert.match(left, /⌕[\s\S]*\nFetching fmt… {3}Cancel \^X\n/u);
+    assert.deepStrictEqual(ran(), ["fetch", "info", "install"]);
+    assert.match(list, /⌕[\s\S]*\n✓ Installed fmt\.\n/u);
+  });
+});
+
 describe("Retry of a fetch", () => {
   const far = (name: string) => plugin({ name, status: "remote", fetchable: true });
   const of = (name: string): FetchedSource => ({
@@ -7946,7 +8411,7 @@ describe("Retry of a fetch", () => {
         return Promise.resolve(outcome({ reload: false, success: isFixed, failure }));
       },
     });
-    const page = await view.press(enter, enter);
+    const page = await view.press(enter, down, enter);
     const opened = await view.press(escape, ...toFirstMessage);
     isFixed = true;
 
@@ -8354,7 +8819,7 @@ describe("a browser that opens while the operation of an earlier one runs", () =
         return selection.action === "info" ? answer(selection) : go.promise;
       },
     });
-    await first.press(enter, enter, closeInput);
+    await first.press(enter, down, enter, closeInput);
     const { view, open } = reopened(first);
 
     // act
@@ -8406,7 +8871,7 @@ describe("a browser that opens while the operation of an earlier one runs", () =
         return selection.action === "info" ? answer(selection) : delayedCommand().promise;
       },
     });
-    await view.press(enter, enter);
+    await view.press(enter, down, enter);
 
     // act
     await first.browser.settle();
@@ -8838,7 +9303,7 @@ describe("pages that are open when an operation ends", () => {
   }
 
   /** Opens the page of the plugin, starts its fetch and opens Info. */
-  const toInfo = [enter, enter, end, enter];
+  const toInfo = [enter, down, enter, end, enter];
 
   test("PBC-05: Info that opened during the fetch shows what the fetch got", async () => {
     // arrange
@@ -8865,7 +9330,7 @@ describe("pages that are open when an operation ends", () => {
   test("PBC-05: a page that opened again during the fetch shows what the fetch got", async () => {
     // arrange
     const { view, finish } = fetching();
-    const held = await view.press(enter, enter, escape, enter, end);
+    const held = await view.press(enter, down, enter, escape, enter, end);
 
     // act
     const page = await finish();
@@ -8919,7 +9384,7 @@ describe("pages that are open when an operation ends", () => {
       perform: (selection) =>
         selection.action === "info" ? (reads.shift() ?? answer(selection)) : go.promise,
     });
-    await view.press(enter, enter, escape, enter);
+    await view.press(enter, down, enter, escape, enter);
     go.resolve(outcome({ reload: false }));
     await setImmediate();
 
@@ -9115,7 +9580,7 @@ describe("browsers above one another", () => {
       // arrange
       const { perform, isStopped, finish } = heldFetch();
       const below = lower(perform);
-      await below.press(enter, enter);
+      await below.press(enter, down, enter);
       const upper = above(below);
       const seen = upper.screen();
 
@@ -9139,7 +9604,7 @@ describe("browsers above one another", () => {
     // arrange
     const { perform, isStopped } = heldFetch();
     const below = lower(perform);
-    await below.press(enter, enter);
+    await below.press(enter, down, enter);
     const upper = above(below);
 
     // act
@@ -9156,7 +9621,7 @@ describe("browsers above one another", () => {
     const below = setup();
     const fetched = plugin({ name: "lib", status: "remote", fetchable: true });
     const upper = setup([market([fetched])], { session: below.session, perform });
-    await upper.press(enter, enter);
+    await upper.press(enter, down, enter);
 
     // act
     await upper.press(closeInput);

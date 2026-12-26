@@ -1992,7 +1992,8 @@ async function seedGitOffer(t: TestContext, source: object = gitSource) {
 /** Opens the page of alpha, runs its Fetch and gives what the page shows then. */
 async function fetchWith(cwd: string, fetch: SubcommandHandler) {
   const browser = await mount(cwd, { pluginInfo: inspect, fetch });
-  const page = await browser.choose();
+  await browser.choose();
+  const page = browser.press(down);
   const rows = await browser.choose();
   return { browser, page, rows };
 }
@@ -2122,6 +2123,7 @@ test("ISO-01: an action behind the browser is refused when both scopes come to s
   const cwd = await seedGitOffer(t);
   const browser = await mount(cwd, { pluginInfo: inspect });
   await browser.choose();
+  browser.press(down);
   const user = locationsFor("user", cwd).scopeRoot;
   await rm(user, { recursive: true, force: true });
   await mkdir(path.dirname(user), { recursive: true });
@@ -2725,7 +2727,7 @@ for (const { title, isReached } of [
     await browser.choose();
 
     // act
-    const running = browser.press(enter);
+    const running = browser.press(down, enter);
     await began.promise;
     const canceling = browser.press("\x18");
     const ended = await browser.settle();

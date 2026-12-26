@@ -10,12 +10,11 @@ import { readFile } from "node:fs/promises";
 export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messages", "Settings"];
 
 /**
- * `rows` are whole rows of a page, without the marker. `page` is a row that a
- * page must have, and `on` the tab that it must belong to, before the rows count.
+ * `rows` are whole rows of a page, without the marker, and `on` is the tab that
+ * the page must belong to before they count.
  * `tab` is a tab of the strip, and `hint` a part of the footer.
  */
 export const unshipped = {
-  "remote install": { page: /^ {2}Status: +◌ remote(?: |$)/u, rows: ["    Install"] },
   selection: { hint: " · Space select" },
   "selected plugins": { rows: [/^ {4}Selected plugins \(\d+\)$/u] },
   "plugin updates": {
@@ -69,8 +68,8 @@ export function lacks(names, name) {
 /** The rows of a page that the entries `names` leave out, each with its entry. */
 export function unshippedRows(names, lines, tab) {
   return names.flatMap((entry) => {
-    const { page, on, rows = [] } = unshipped[entry];
-    if ((on && on !== tab) || (page && !lines.some((line) => page.test(line)))) {
+    const { on, rows = [] } = unshipped[entry];
+    if (on && on !== tab) {
       return [];
     }
 

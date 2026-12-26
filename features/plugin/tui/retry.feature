@@ -15,13 +15,14 @@ Feature: Plugin TUI retry
     Given the marketplace "gits" is added to the project scope
     Given the git host answers 404 for the plugin "ghp"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 160 columns wide
-    When the user presses "Enter Enter" in the plugin browser
+    When the user presses "Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ ghp
       Status:       ◌ remote
       Marketplace:  gits
       Version:      unknown
+      Install
       ❯ Fetch
       Info
       ⊘ Fetch failed for ghp: source missing. See Messages.
@@ -404,13 +405,14 @@ Feature: Plugin TUI retry
     Given the marketplace "gits" is added to the project scope
     Given the address of the plugin "ghp" of the marketplace "gits" carries a user, a password and a token
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Enter Enter" in the plugin browser
+    When the user presses "Enter Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ ghp
       Status:       ◌ remote
       Marketplace:  gits
       Version:      unknown
+      Install
       ❯ Fetch
       Info
       ⊘ Fetch failed for ghp: source missing. See Messages.

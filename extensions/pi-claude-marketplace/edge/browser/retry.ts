@@ -1,6 +1,6 @@
 /** @fileoverview What a new attempt of a failed or canceled operation could still change (PBO-05). */
 
-import { needsPartial } from "./install-form.ts";
+import { isInstallable } from "./install-form.ts";
 
 import type { Scope } from "../../shared/types.ts";
 import type { Message, Selection } from "./browser-session.ts";
@@ -46,10 +46,7 @@ export function installScopes(
     const offer = entryOf(sourceOf(markets, marketplace, scope), name);
     // An entry of User that User installed can still go into Project.
     return (
-      offer !== undefined &&
-      (offer.status === "available" ||
-        needsPartial(offer.status) ||
-        (offer.installed && offer.scope !== scope))
+      offer !== undefined && (offer.installed ? offer.scope !== scope : isInstallable(offer.status))
     );
   });
 }

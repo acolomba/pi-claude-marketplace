@@ -501,7 +501,8 @@ Feature: Plugin TUI plugin info
       Status:       ◌ remote
       Marketplace:  tools
       Version:      unknown
-      ❯ Fetch
+      ❯ Install
+      Fetch
       Info
       """
     When the user presses "End Enter" in the plugin browser

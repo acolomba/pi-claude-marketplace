@@ -17,13 +17,17 @@ import {
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
 import {
+  afterDownload,
   chosenOptions,
   type InstallOptions,
+  isInstallable,
   needsPartial,
   noOptions,
   openingItem,
   optionLabels,
+  partialRequest,
 } from "./install-form.ts";
+import { type InstallOutcome, unavailableText } from "./install-outcome.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
 import { noticeRows } from "./notice-rows.ts";
 import { renewInspection, renewPages } from "./open-pages.ts";
@@ -73,7 +77,6 @@ import type {
 import type { BrowserSession, ConfirmedOffer, Message, Selection } from "./browser-session.ts";
 import type { DocumentLine } from "./browser-text.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
-import type { InstallOutcome } from "./install-outcome.ts";
 import type { FetchEnd, FetchReport } from "./operation.ts";
 import type { Button, HitTarget } from "./pointer.ts";
 import type { Tab } from "./tab-strip.ts";
@@ -193,6 +196,8 @@ export interface Outcome
   extends Omit<BrowserResult, "info">, Partial<Pick<Message, "unfinished" | "confirmed">> {
   /** What a failed read printed, for the page of the message. No command ran after it. */
   readonly details?: readonly string[];
+  /** The command that ran, when it is not the one that the user submitted. */
+  readonly ran?: PluginChange;
 }
 /** An operation that ended, for the browser that shows its result. */
 export interface EndedOperation {
@@ -336,10 +341,10 @@ function lacksConsent({ outcome }: Outcome): boolean {
 }
 
 /** The first line of a result. */
-function summaryOf(action: Operation, target: string, outcome: Outcome): string {
+function summaryOf({ action, partial }: Command, target: string, outcome: Outcome): string {
   const { success, failure, canceled, text } = outcome;
   if (lacksConsent(outcome)) {
-    return target + " needs Partial.";
+    return partialRequest(target, partial === true);
   }
 
   if (isBarred(outcome)) {
@@ -358,14 +363,14 @@ function summaryOf(action: Operation, target: string, outcome: Outcome): string 
 }
 
 /** How an operation ended, before its texts are safe to show. */
-function endOf({ action, marketplace }: Command, target: string, outcome: Outcome): FetchEnd {
+function endOf(command: Command, target: string, outcome: Outcome): FetchEnd {
   const { report, success, declaration, unchanged, failure, details } = outcome;
   if (report) {
-    return fetchEnd(report, marketplace === undefined ? "" : target);
+    return fetchEnd(report, command.marketplace === undefined ? "" : target);
   }
 
   return {
-    text: summaryOf(action, target, outcome),
+    text: summaryOf(command, target, outcome),
     causes: details ?? failure?.causes ?? [],
     isError: !success && declaration !== "added" && unchanged !== true,
   };
@@ -1016,8 +1021,7 @@ export class PluginBrowser {
     }
 
     const targets = installScopes(this.markets, p);
-    const isOffered = p.status === "available" || needsPartial(p.status);
-    if (targets.length && (p.installed || isOffered)) {
+    if (targets.length && (p.installed || isInstallable(p.status))) {
       const label = p.installed ? "Install in " + caption(at(targets, 0)) + " scope" : "Install";
       items.push(this.operation(detail, "install", label, targets));
     }
@@ -1097,7 +1101,8 @@ export class PluginBrowser {
       (detail) => {
         const { info } = detail;
         const { status } = info;
-        if (status !== "available" && !needsPartial(status)) {
+        assert.ok(status !== "failed");
+        if (!isInstallable(status)) {
           this.showSupport(source, info);
           return;
         }
@@ -1476,14 +1481,79 @@ export class PluginBrowser {
     this.position.offset = 0;
   }
   /** Starts an operation on a plugin whose page or offer the browser just read. */
-  private start(command: PluginChange, { plugin, info }: Detail): void {
+  private start(command: PluginChange, detail: InspectedPlugin): void {
+    const { plugin, info } = detail;
     const check =
       command.action === "install"
         ? { ...this.offerCheck(plugin, command.scope), confirmed: info }
         : undefined;
     this.begin(command, this.subject(command, plugin), (work) =>
-      this.execute(command, work, check),
+      check && info.status === "remote"
+        ? this.installRemote(command, work, check)
+        : this.execute(command, work, check),
     );
+  }
+  /**
+   * Installs a plugin whose source is not here yet (PBL-01). The typed fetch gets
+   * the source and the browser reads it. The install runs only when that leaves
+   * nothing out, so it never has Partial (PBL-03). Only the download can be
+   * stopped (PBO-03). A stop, a closed browser and a failure end it before the
+   * install begins.
+   */
+  private async installRemote(
+    { partial: _, ...command }: PluginChange,
+    work: Work,
+    { target, source, confirmed: seen }: Required<OfferCheck>,
+  ): Promise<Outcome> {
+    const ended = {
+      text: "Command failed unexpectedly.",
+      success: false,
+      reload: false,
+      confirmed: confirmedOffer(seen, source),
+    };
+    const control = new AbortController();
+    const isStopped = () => control.signal.aborted || this.closed;
+    const { plugin, marketplace } = command;
+    const key = { plugin, marketplace, scope: source.scope };
+    work.verb = words.fetch.now;
+    work.cancel = control;
+    const download = await this.execute({ ...key, action: "fetch" }, work);
+    work.cancel = undefined;
+    if (isStopped()) {
+      return { ...ended, canceled: true };
+    }
+
+    // There is nothing to fetch when another Pi just got the source.
+    if (!download.success && !download.unchanged) {
+      return { ...ended, ...download, confirmed: ended.confirmed };
+    }
+
+    work.verb = words.install.now;
+    this.options.session.view?.renderOpen();
+    const read = await this.options
+      .perform({ ...key, action: "info" }, { target, source })
+      .catch(() => undefined);
+    if (isStopped()) {
+      return { ...ended, canceled: true };
+    }
+
+    const offer = read?.info;
+    if (!offer || offer.status === "failed") {
+      return { ...ended, text: read?.text ?? ended.text };
+    }
+
+    const kind = afterDownload(offer.status);
+    if (kind === "unavailable") {
+      const failure = { reason: "", causes: offer.reasons ?? [] };
+      return { ...ended, text: unavailableText, outcome: { kind }, failure };
+    }
+
+    if (kind) {
+      return { ...ended, outcome: { kind } };
+    }
+
+    const installed = await this.execute(command, work, { target, source, confirmed: offer });
+    return { ...installed, ran: command };
   }
   private subject(command: PluginSelection, plugin: PluginEntry): Subject {
     const place = this.placeOf(command, plugin);
@@ -1513,6 +1583,7 @@ export class PluginBrowser {
       start: this.position,
       mark: markOf(this.position),
       // PBO-03: a fetch writes only to a cache, so it alone can stop at any time.
+      // The install of a remote plugin starts with one and brings its own control.
       cancel: command.action === "fetch" ? new AbortController() : undefined,
     };
     this.endNotice();
@@ -1590,7 +1661,7 @@ export class PluginBrowser {
    * the lists are read again, so that closing the browser cannot lose it.
    */
   private async finish(
-    command: Command,
+    submitted: Command,
     work: Work,
     run: (work: Work) => Promise<Outcome | undefined>,
   ): Promise<void> {
@@ -1600,6 +1671,7 @@ export class PluginBrowser {
       return;
     }
 
+    const command = outcome.ran ?? submitted;
     const message = this.report(command, work, outcome);
     await this.present({ command, work, outcome, message });
   }

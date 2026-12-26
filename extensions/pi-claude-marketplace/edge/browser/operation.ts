@@ -25,7 +25,8 @@ export interface Progress {
 
 /** The operation that runs, as it was submitted. Its texts are safe to show. */
 export interface Work {
-  readonly verb: (typeof words)[keyof typeof words]["now"];
+  /** What its command does now. The install of a remote plugin fetches first. */
+  verb: (typeof words)[keyof typeof words]["now"];
   readonly target: string;
   /** The end of the text of a success, such as " in Local". */
   readonly place: string;
@@ -39,8 +40,9 @@ export interface Work {
   /** Whether its command began and no browser shows its result yet. */
   isRunning?: boolean;
   /**
-   * Stops a fetch while its command runs. PBO-03: no other operation has it,
-   * because the others change several files under a lock.
+   * Stops a fetch while its command runs, also the one that an install starts
+   * with. PBO-03: no other command has it, because the others change several
+   * files under a lock.
    */
   cancel?: AbortController | undefined;
   /** Whether the user asked for the stop, and the command has not reported yet. */
