@@ -3337,7 +3337,6 @@ function skillStart(overrides: Partial<SkillHooksInput> = {}): SkillHooksInput {
     pluginId: "alpha",
     skill: "review",
     resolvedSource: asAbsolutePluginRoot("/router/user/alpha"),
-    options: resolveOptions(undefined),
     hooks: {
       PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "skill-pre" }] }],
     },

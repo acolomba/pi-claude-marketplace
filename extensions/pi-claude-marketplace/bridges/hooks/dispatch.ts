@@ -229,10 +229,11 @@ export interface BucketOutcome {
 /**
  * D-CF5-10: one entry per hook key. A Map keeps a key at the position it was
  * first set, so a copy stays at the first copy's position, with the handler
- * fields and the origin of the last copy. The rebuild flattens a skill's
- * hooks after its plugin's, so a command that both declare runs once, as the
- * skill's hook, with the skill's environment (D-RG10-03). A merge records the
- * skill copies that set `once`, which a success spends (D-RG10-03).
+ * fields, the origin, and the options of the last copy. The rebuild flattens a
+ * skill's hooks after its plugin's, so a command that both declare runs once,
+ * as the skill's hook, with the skill's environment (D-RG10-03), which holds
+ * no plugin option (D-PO1-04). A merge records the skill copies that set
+ * `once`, which a success spends (D-RG10-03).
  */
 function dedupeHooks(entries: readonly RoutingEntry[]): DedupedRoutingEntry[] {
   const hooks = new Map<string, DedupedRoutingEntry>();
@@ -250,7 +251,12 @@ function mergedHook(first: DedupedRoutingEntry, entry: RoutingEntry): DedupedRou
   const merged =
     entry.handlerDecl.type === "prompt" || entry.handlerDecl.type === "agent"
       ? entry
-      : { ...first, handlerDecl: entry.handlerDecl, origin: entry.origin };
+      : {
+          ...first,
+          handlerDecl: entry.handlerDecl,
+          origin: entry.origin,
+          options: entry.options,
+        };
   const onceCopies = [...onceCopiesOf(first), ...onceCopiesOf(entry)];
   return onceCopies.length === 0 ? merged : { ...merged, onceCopies };
 }

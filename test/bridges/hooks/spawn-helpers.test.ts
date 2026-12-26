@@ -9,6 +9,7 @@ import {
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import {
+  RefusedPluginOptionError,
   ShellFormOptionReferenceError,
   SkillHookDataReferenceError,
   UnreadablePluginOptionsError,
@@ -16,6 +17,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
+import type { SavedPluginOptions } from "../../../extensions/pi-claude-marketplace/domain/option-values.ts";
 import type { UserConfigSchema } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import type { ClaudePluginVars } from "../../../extensions/pi-claude-marketplace/shared/vars.ts";
 
@@ -64,6 +66,86 @@ const OPTION_SCHEMA = {
 function optionEntry(command: string, args: readonly unknown[]): RoutingEntry {
   return { ...execEntry(command, args), options: resolveOptions(OPTION_SCHEMA) };
 }
+
+const REFUSED_VALUE = "marked-saved-value";
+
+const REFUSAL_SCHEMA = {
+  mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+  count: { type: "number", title: "Count", description: "The count.", min: 1, max: 5, default: 2 },
+  level: { type: "number", title: "Level", description: "The level.", min: 1, max: 5, default: 3 },
+} satisfies UserConfigSchema;
+
+const COUNT_REASON = "count: It takes a number between 1 and 5.";
+
+function savedValues(values: Readonly<Record<string, unknown>>): SavedPluginOptions {
+  return { kind: "values", values: new Map(Object.entries(values)) };
+}
+
+/** An exec-form hook of a plugin whose saved `count` and `level` do not fit. */
+function refusedExecEntry(command: string, args: readonly unknown[]): RoutingEntry {
+  return {
+    ...execEntry(command, args),
+    options: resolveOptions(
+      REFUSAL_SCHEMA,
+      savedValues({ level: REFUSED_VALUE, count: REFUSED_VALUE }),
+    ),
+  };
+}
+
+/** `ab` has a usable value and `AB` has none, and both give one variable name. */
+function sharedVariable(): RoutingEntry["options"] {
+  return resolveOptions(
+    {
+      ab: { type: "string", title: "Lower", description: "The lower.", default: "low" },
+      AB: { type: "number", title: "Upper", description: "The upper.", default: 1 },
+    },
+    savedValues({ AB: REFUSED_VALUE }),
+  );
+}
+
+function shellForm(entry: RoutingEntry, command: string): RoutingEntry {
+  return { ...entry, handlerDecl: { type: "command", command } };
+}
+
+function isCountRefusal(error: unknown): boolean {
+  assert.ok(error instanceof RefusedPluginOptionError);
+  assert.deepStrictEqual(
+    { key: error.key, reason: error.reason, message: error.message },
+    {
+      key: "count",
+      reason: COUNT_REASON,
+      message: `Plugin option "count" has no usable value. ${COUNT_REASON}`,
+    },
+  );
+  return true;
+}
+
+function isUnreadable(key: string): (error: unknown) => boolean {
+  return (error) => {
+    assert.ok(error instanceof UnreadablePluginOptionsError);
+    assert.deepStrictEqual(
+      { plugin: error.plugin, key: error.key },
+      { plugin: "exec-substitution@catalog", key },
+    );
+    return true;
+  };
+}
+
+/** Texts that name the option `count` by its variable. */
+const COUNT_VARIABLE_TEXTS = [
+  { name: "the variable name alone", text: "CLAUDE_PLUGIN_OPTION_COUNT" },
+  { name: "the variable after a dollar sign", text: "run $CLAUDE_PLUGIN_OPTION_COUNT" },
+  { name: "the variable inside braces", text: "run ${CLAUDE_PLUGIN_OPTION_COUNT:-1}" },
+  { name: "the variable between percent signs", text: "run %CLAUDE_PLUGIN_OPTION_COUNT%" },
+] as const;
+
+/** Texts that hold the variable of `count` only as a part of another name. */
+const OTHER_VARIABLE_TEXTS = [
+  { name: "a longer name with a digit", text: "run $CLAUDE_PLUGIN_OPTION_COUNT_2" },
+  { name: "a longer name with a letter", text: "run $CLAUDE_PLUGIN_OPTION_COUNTER" },
+  { name: "a name that starts earlier", text: "run $MY_CLAUDE_PLUGIN_OPTION_COUNT" },
+  { name: "the prefix alone", text: "env | grep CLAUDE_PLUGIN_OPTION_" },
+] as const;
 
 describe("planSpawn", () => {
   test("fills Claude's three path variables into exec-form arguments and leaves other placeholders literal", () => {
@@ -210,6 +292,224 @@ describe("planSpawn", () => {
     // assert
     assert.deepStrictEqual(spawnPlan, { command: "/usr/bin/hook", args: ["/p/x"], shell: false });
   });
+
+  for (const { name, command, args } of [
+    { name: "an argument", command: "/usr/bin/hook", args: ["--count=${user_config.count}"] },
+    { name: "the command", command: "/usr/bin/${user_config.count}", args: [] },
+  ]) {
+    test(`D-PO1-04: refuses an exec-form hook that references a refused option in ${name}, without the saved value`, () => {
+      // arrange
+      const entry = refusedExecEntry(command, args);
+
+      // act & assert
+      assert.throws(() => planSpawn(entry, PATH_VARS), isCountRefusal);
+    });
+  }
+
+  for (const { name, text } of COUNT_VARIABLE_TEXTS) {
+    test(`D-PO1-04: refuses an exec-form argument with ${name} of a refused option`, () => {
+      // arrange
+      const entry = refusedExecEntry("/bin/sh", ["-c", text]);
+
+      // act & assert
+      assert.throws(() => planSpawn(entry, PATH_VARS), isCountRefusal);
+    });
+
+    test(`D-PO1-04: refuses a shell-form command with ${name} of a refused option`, () => {
+      // arrange
+      const entry = shellForm(refusedExecEntry("", []), text);
+
+      // act & assert
+      assert.throws(() => planSpawn(entry, PATH_VARS), isCountRefusal);
+    });
+  }
+
+  for (const { name, text } of OTHER_VARIABLE_TEXTS) {
+    test(`D-PO1-04: runs an exec-form argument with ${name}`, () => {
+      // arrange
+      const entry = refusedExecEntry("/bin/sh", ["-c", text]);
+
+      // act
+      const spawnPlan = planSpawn(entry, PATH_VARS);
+
+      // assert
+      assert.deepStrictEqual(spawnPlan, { command: "/bin/sh", args: ["-c", text], shell: false });
+    });
+
+    test(`D-PO1-04: runs a shell-form command with ${name}`, () => {
+      // arrange
+      const entry = shellForm(refusedExecEntry("", []), text);
+
+      // act
+      const spawnPlan = planSpawn(entry, PATH_VARS);
+
+      // assert
+      assert.deepStrictEqual(spawnPlan, { command: text, args: [], shell: true });
+    });
+  }
+
+  test("D-PO1-04: names the first refused option in the order of the saved keys", () => {
+    // arrange
+    const entry = refusedExecEntry("/usr/bin/hook", [
+      "${user_config.count}",
+      "${user_config.level}",
+    ]);
+
+    // act & assert
+    assert.throws(
+      () => planSpawn(entry, PATH_VARS),
+      (error: unknown) => {
+        assert.ok(error instanceof RefusedPluginOptionError);
+        assert.strictEqual(error.key, "level");
+        return true;
+      },
+    );
+  });
+
+  test("D-PO1-04: refuses an exec-form hook whose path value holds a reference to a refused option", () => {
+    // arrange
+    const entry = refusedExecEntry("/usr/bin/hook", ["${CLAUDE_PROJECT_DIR}"]);
+
+    // act & assert
+    assert.throws(
+      () => planSpawn(entry, { ...PATH_VARS, projectDir: "/w/${user_config.count}" }),
+      isCountRefusal,
+    );
+  });
+
+  test("D-PO1-04: fills the usable options of a plugin that has a refused one", () => {
+    // arrange
+    const entry = refusedExecEntry("/usr/bin/hook", ["${user_config.mode}", 7]);
+
+    // act
+    const spawnPlan = planSpawn(entry, PATH_VARS);
+
+    // assert
+    assert.deepStrictEqual(spawnPlan, {
+      command: "/usr/bin/hook",
+      args: ["fast", "7"],
+      shell: false,
+    });
+  });
+
+  test("D-PG10-10: a shell-form reference to a refused option keeps the shell-form refusal", () => {
+    // arrange
+    const command = "run ${user_config.count} $CLAUDE_PLUGIN_OPTION_COUNT";
+    const entry = shellForm(refusedExecEntry("", []), command);
+
+    // act & assert
+    assert.throws(
+      () => planSpawn(entry, PATH_VARS),
+      (error: unknown) => {
+        assert.ok(error instanceof ShellFormOptionReferenceError);
+        assert.strictEqual(error.command, command);
+        return true;
+      },
+    );
+  });
+
+  test("D-PO1-04: with one refused key of two that share a variable, a hook runs by the other key's reference", () => {
+    // arrange
+    const entry = {
+      ...execEntry("/usr/bin/hook", ["${user_config.ab}"]),
+      options: sharedVariable(),
+    };
+
+    // act
+    const spawnPlan = planSpawn(entry, PATH_VARS);
+
+    // assert
+    assert.deepStrictEqual(spawnPlan, { command: "/usr/bin/hook", args: ["low"], shell: false });
+  });
+
+  test("D-PO1-04: with one refused key of two that share a variable, a hook that names the variable is refused", () => {
+    // arrange
+    const entry = {
+      ...execEntry("/usr/bin/hook", ["$CLAUDE_PLUGIN_OPTION_AB"]),
+      options: sharedVariable(),
+    };
+
+    // act & assert
+    assert.throws(
+      () => planSpawn(entry, PATH_VARS),
+      (error: unknown) => {
+        assert.ok(error instanceof RefusedPluginOptionError);
+        assert.strictEqual(error.key, "AB");
+        return true;
+      },
+    );
+  });
+
+  for (const { name, text } of COUNT_VARIABLE_TEXTS) {
+    test(`D-PO1-04: refuses an exec-form argument with ${name} when the record's options do not parse`, () => {
+      // arrange
+      const entry: RoutingEntry = {
+        ...execEntry("/bin/sh", ["-c", text]),
+        options: { ...resolveOptions({}), unreadable: true },
+      };
+
+      // act & assert
+      assert.throws(() => planSpawn(entry, PATH_VARS), isUnreadable("COUNT"));
+    });
+
+    test(`D-PO1-04: refuses a shell-form command with ${name} when the record's options do not parse`, () => {
+      // arrange
+      const entry: RoutingEntry = {
+        ...shellForm(execEntry("", []), text),
+        options: { ...resolveOptions({}), unreadable: true },
+      };
+
+      // act & assert
+      assert.throws(() => planSpawn(entry, PATH_VARS), isUnreadable("COUNT"));
+    });
+  }
+
+  for (const { name, entry } of [
+    { name: "a plugin that declares no options", entry: execEntry("", []) },
+    { name: "a plugin with a refused option", entry: refusedExecEntry("", []) },
+    {
+      name: "a record whose options do not parse",
+      entry: {
+        ...execEntry("", []),
+        options: { ...resolveOptions({}), unreadable: true },
+      } satisfies RoutingEntry,
+    },
+  ]) {
+    test(`D-PO1-04: leaves option names as written in a skill's exec-form hook of ${name}`, () => {
+      // arrange
+      const skillEntry: RoutingEntry = {
+        ...entry,
+        origin: SKILL_ORIGIN,
+        handlerDecl: {
+          type: "command",
+          command: "${CLAUDE_PLUGIN_ROOT}/${user_config.count}",
+          args: ["${user_config.count}", "$CLAUDE_PLUGIN_OPTION_COUNT", 7],
+        },
+      };
+
+      // act
+      const spawnPlan = planSpawn(skillEntry, PATH_VARS);
+
+      // assert
+      assert.deepStrictEqual(spawnPlan, {
+        command: "/p/${user_config.count}",
+        args: ["${user_config.count}", "$CLAUDE_PLUGIN_OPTION_COUNT", "7"],
+        shell: false,
+      });
+    });
+
+    test(`D-PO1-04: leaves option names as written in a skill's shell-form hook of ${name}`, () => {
+      // arrange
+      const command = "run ${user_config.count} $CLAUDE_PLUGIN_OPTION_COUNT";
+      const skillEntry: RoutingEntry = { ...shellForm(entry, command), origin: SKILL_ORIGIN };
+
+      // act
+      const spawnPlan = planSpawn(skillEntry, PATH_VARS);
+
+      // assert
+      assert.deepStrictEqual(spawnPlan, { command, args: [], shell: true });
+    });
+  }
 
   test("fills the path variables into an exec-form command with no arguments", () => {
     // arrange

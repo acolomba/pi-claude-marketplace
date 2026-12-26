@@ -68,6 +68,7 @@ import {
   ledgerHookReasons,
   loadTargetLayers,
   resolveInstallMarketplaceSource,
+  savedHookOptions,
   stagedHooksPath,
   writeAdoptingConfigEntries,
 } from "./shared.ts";
@@ -397,7 +398,8 @@ async function prepareRootDeclarationPreview(args: {
  * HSRC-05: fills the hook router with each materialized member that staged
  * hooks, from its staged copy under the command's own scope, as the load
  * does. Every cascade member carries what this needs; the D-04-07 promotion
- * builds it for the one record it re-materializes. A failed fill is a debug
+ * builds it for the one record it re-materializes. One read of the store gives
+ * the saved option values of every member (D-PO1-03). A failed fill is a debug
  * line and never fails the command that committed the state.
  */
 export async function hydrateInstalledHooks(args: {
@@ -412,6 +414,7 @@ export async function hydrateInstalledHooks(args: {
   }
 
   const locations = locationsFor(args.scope, args.cwd);
+  const optionsOf = await savedHookOptions(args.cwd);
   for (const member of withHooks) {
     try {
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
@@ -425,7 +428,7 @@ export async function hydrateInstalledHooks(args: {
         hooksJsonPath,
         cwd: args.cwd,
         logPrefix: "install",
-        options: member.options,
+        options: optionsOf(member.key, member.userConfig),
       });
     } catch (cacheErr) {
       hookDebugLog(

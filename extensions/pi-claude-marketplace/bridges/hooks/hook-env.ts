@@ -11,7 +11,7 @@
 
 import path from "node:path";
 
-import { hookOptionVariableName } from "../../domain/user-config.ts";
+import { HOOK_VARIABLE_PREFIX, hookOptionVariableName } from "../../domain/user-config.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { claudeSessionEnvFor } from "../../shared/session-env.ts";
 
@@ -79,11 +79,17 @@ export function hookPathVars(
  * HOOK-05: `CLAUDE_CODE_REMOTE` is intentionally NOT set. Pi runs locally, and
  * the documented absence is the upstream-parity contract.
  *
- * D-PG10-10: each option value of the entry is exported as
- * `CLAUDE_PLUGIN_OPTION_<KEY>`, after the three path variables and before the
- * lane's additions and the session env, so no option can replace a lane
- * marker or a session var. Two keys that name one variable leave the later
- * key's value. A declared default counts as a saved value here (D-PG10-19).
+ * D-PG10-10: each option value of the entry, a saved value or else the
+ * declared default, is exported as `CLAUDE_PLUGIN_OPTION_<KEY>`, after the
+ * three path variables and before the lane's additions and the session env, so
+ * no option can replace a lane marker or a session var. When two keys name one
+ * variable, the saved key that is later in the user's file gives the value
+ * (D-PO1-04).
+ *
+ * D-PO1-04: the variable of an option with no usable value is removed, also
+ * when the user's shell exports it or another key with a value gives the same
+ * name. A record whose options do not parse gives a hook no option variable at
+ * all, whatever the shell exports.
  *
  * `extra` carries per-lane additions -- the async-rewake lane stamps its
  * dispatch marker through it. It is spread BEFORE the session env, so a lane
@@ -133,6 +139,8 @@ export async function prepareHookEnv(
     delete env.CLAUDE_PLUGIN_DATA;
   }
 
+  removeUnusableOptions(env, entry);
+
   if (transCtx.effort === undefined) {
     delete env.CLAUDE_EFFORT;
   } else {
@@ -146,6 +154,20 @@ export async function prepareHookEnv(
   }
 
   return env;
+}
+
+// A variable of the user's shell must not stand in for an option without a
+// usable value (D-PO1-04). A record whose options do not parse does not tell
+// its keys, so there every option variable goes.
+function removeUnusableOptions(env: NodeJS.ProcessEnv, entry: RoutingEntry): void {
+  const { refused, unreadable } = entry.options;
+  const names =
+    unreadable === true
+      ? Object.keys(env).filter((name) => name.startsWith(HOOK_VARIABLE_PREFIX))
+      : Array.from(refused?.keys() ?? [], hookOptionVariableName);
+  for (const name of names) {
+    Reflect.deleteProperty(env, name);
+  }
 }
 
 // The plugin data folder that a plugin's own hook gets; a skill's hook gets

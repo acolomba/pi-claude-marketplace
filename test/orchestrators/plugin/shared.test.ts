@@ -14,6 +14,7 @@ import {
   githubSource,
   pathSource,
 } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import {
   applyPartialCascadeFold,
   assertNoCrossPluginConflicts,
@@ -47,6 +48,7 @@ import {
   resolvePluginVersion,
   resolveTagPinnedPluginVersion,
   retiresWorkflowCommand,
+  savedHookOptions,
   stagedHooksPath,
   sweepWorkflowsStaging,
   undeclarableMarketplaceRefusal,
@@ -4087,4 +4089,52 @@ describe("stagedHooksPath", () => {
       );
     });
   });
+});
+
+describe("savedHookOptions", () => {
+  const userConfig = {
+    mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+  } as const;
+
+  for (const { name, config, expected } of [
+    {
+      name: "the saved value of the plugin",
+      config: {
+        pluginConfigs: {
+          "demo@mp": { options: { mode: "slow" } },
+          "other@mp": { options: { mode: "other" } },
+        },
+      },
+      expected: resolveOptions(userConfig, {
+        kind: "values",
+        values: new Map([["mode", "slow"]]),
+      }),
+    },
+    {
+      name: "the default when only another plugin has a saved value",
+      config: { pluginConfigs: { "other@mp": { options: { mode: "other" } } } },
+      expected: resolveOptions(userConfig),
+    },
+    {
+      name: "a refusal when the store cannot be read",
+      config: { pluginConfigs: [] },
+      expected: resolveOptions(userConfig, {
+        kind: "unreadable",
+        reason: '"pluginConfigs" in claude-plugins.json is not an object',
+      }),
+    },
+  ]) {
+    test(`D-PO1-03: gives a plugin's hooks ${name}`, async () => {
+      await withTempScopes(async ({ cwd }) => {
+        // arrange
+        await writeFile(locationsFor("user", cwd).baseConfigJsonPath, JSON.stringify(config));
+
+        // act
+        const optionsOf = await savedHookOptions(cwd);
+
+        // assert
+        assert.deepStrictEqual(optionsOf("demo@mp", userConfig), expected);
+      });
+    });
+  }
 });

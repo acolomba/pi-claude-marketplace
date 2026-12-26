@@ -102,7 +102,6 @@ import {
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { parsePluginSource } from "../../domain/source.ts";
-import { resolveOptions } from "../../domain/user-config.ts";
 import { isPluginDirectoryMarketplace } from "../../domain/version.ts";
 import {
   isRecordedButDisabled,
@@ -129,7 +128,7 @@ import type {
 import type { DependencyRangeIntersection } from "../../domain/dependency-range.ts";
 import type { ReleaseTagCandidate } from "../../domain/release-tag.ts";
 import type { GitBackedSource } from "../../domain/source.ts";
-import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { UserConfigSchema } from "../../domain/user-config.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { RemoteTag } from "../../platform/git.ts";
@@ -452,8 +451,9 @@ export interface CascadeMemberOutcome extends Pick<
   readonly declaresWorkflows: boolean;
   /**
    * Where the member materialized, whether its hooks phase staged a copy of
-   * its composed hooks (HSRC-05), and the options of its resolution
-   * (D-PG10-10).
+   * its composed hooks (HSRC-05), and the `userConfig` that its resolution
+   * declares (D-PG10-10), which the hydration resolves with the saved values
+   * (D-PO1-03).
    *
    * Carried so the caller can hydrate a member's hooks into the routing table
    * the way it already hydrates the requesting plugin's: a dependency whose
@@ -462,11 +462,11 @@ export interface CascadeMemberOutcome extends Pick<
    *
    * Never rendered. The row composer reads a structural subset of this type
    * that declares none of these fields, so no cascade row can interpolate the
-   * path or an option value.
+   * path or an option default.
    */
   readonly pluginRoot: string;
   readonly hasStagedHooks: boolean;
-  readonly options: ResolvedOptions;
+  readonly userConfig: UserConfigSchema | undefined;
   /** D-PL10-16: the member's own discovery notes, omitted when it raised none. */
   readonly discoveryWarnings?: readonly DiscoveryWarning[];
   /**
@@ -1277,7 +1277,7 @@ function recordMaterializedMember(
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
     pluginRoot: summary.resolved.pluginRoot,
     hasStagedHooks: summary.resolved.hooksValue !== undefined,
-    options: resolveOptions(summary.resolved.declaredUserConfig),
+    userConfig: summary.resolved.declaredUserConfig,
     ...(summary.discoveryWarnings.length > 0 && {
       discoveryWarnings: summary.discoveryWarnings,
     }),

@@ -149,7 +149,8 @@ export interface CacheEntry {
  * D-RG10-03: one start's parsed hooks of a plugin skill. `start` is the
  * number that the runtime gave the start. `spent` holds the slots
  * (`<event>|<group>|<handler>`, the keys of `ifPredicates`) of the handlers
- * that `once` used up, which the rebuild does not route.
+ * that `once` used up, which the rebuild does not route. `options` are those
+ * of a plugin that declares none (D-PO1-04).
  */
 export interface SkillHookShare extends CacheEntry {
   readonly counts: { readonly hooks: number; readonly matcherCharacters: number };

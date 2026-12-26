@@ -345,7 +345,10 @@ export interface ReadAndCachePluginHooksOptions {
   readonly hooksJsonPath: string;
   readonly cwd: string;
   readonly logPrefix: string;
-  /** D-PG10-10: the options of the resolution the caller staged the hooks from. */
+  /**
+   * D-PG10-10 / D-PO1-03: the declared options of the version whose hooks the
+   * caller staged, resolved with the saved values.
+   */
   readonly options: ResolvedOptions;
 }
 

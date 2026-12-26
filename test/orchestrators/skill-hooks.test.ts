@@ -755,15 +755,12 @@ describe("createSkillHookSession", () => {
     ]);
   });
 
-  test("D-RG10-01: a start of a project-scope skill in a trusted project routes it with the plugin's recorded options", async () => {
+  test("D-RG10-01: a start of a project-scope skill in a trusted project routes it", async () => {
     // arrange
     const runtime = createHooksRuntime();
     runtime.recordProjectTrust(CWD, true);
-    const userConfig = {
-      mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
-    };
     const starter = starterOver(runtime, {
-      "/work/.pi/pi-claude-marketplace": stateWith("project", guardPlugin({ userConfig })),
+      "/work/.pi/pi-claude-marketplace": stateWith("project", guardPlugin()),
     });
 
     // act
@@ -778,17 +775,38 @@ describe("createSkillHookSession", () => {
         pluginId: "demo",
         resolvedSource: "/plugins/demo",
         command: "guard-pre",
-        options: {
-          declared: true,
-          values: new Map([["mode", "fast"]]),
-          mcpValues: new Map([["mode", "fast"]]),
-          unsetRequired: [],
-          sensitive: new Set(),
-        },
+        options: NO_OPTIONS,
         origin: { kind: "skill", skill: "demo-guard", start: 1, group: 0, handler: 0 },
       },
     ]);
   });
+
+  for (const { name, userConfig } of [
+    {
+      name: "declares an option with a default",
+      userConfig: {
+        mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+      },
+    },
+    { name: "holds options that do not parse", userConfig: "not-an-object" },
+  ]) {
+    test(`D-PO1-04: a start of a skill whose plugin record ${name} routes its hook with no option`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      const starter = starterOver(runtime, {
+        "/agent/pi-claude-marketplace": stateWith("user", guardPlugin({ userConfig })),
+      });
+
+      // act
+      await starter.start(guardStart(), context(false));
+
+      // assert
+      assert.deepStrictEqual(
+        routedHooks(runtime).map(({ command, options }) => ({ command, options })),
+        [{ command: "guard-pre", options: NO_OPTIONS }],
+      );
+    });
+  }
 
   test("D-RG10-03: a start of a project-scope skill in a project that Pi does not trust reads no state, routes nothing, and says why", async (t) => {
     // arrange

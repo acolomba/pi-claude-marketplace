@@ -4288,12 +4288,15 @@ describe("hook dedupe (D-CF5-10)", () => {
     );
   });
 
-  test("D-RG10-03: runs a command that the plugin and its skill both declare once, with the skill copy's origin and fields", async () => {
+  test("D-RG10-03: runs a command that the plugin and its skill both declare once, with the skill copy's origin, fields, and options", async () => {
     // arrange
     const runtime = createHooksRuntime();
     const pluginCopy: RoutingEntry = {
       ...hookEntry({ pluginId: "demo", rawMatcher: "Bash", declarationIndex: 0, timeout: 5 }),
       handlerDecl: { type: "command", command: "guard ${CLAUDE_PLUGIN_DATA}", timeout: 5 },
+      options: resolveOptions({
+        mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+      }),
     };
     const skillOrigin = { kind: "skill", skill: "guard", start: 1, group: 0, handler: 0 } as const;
     const skillCopy: RoutingEntry = {
@@ -4302,6 +4305,7 @@ describe("hook dedupe (D-CF5-10)", () => {
       matcher: parseMatcher("*"),
       handlerDecl: { ...pluginCopy.handlerDecl, timeout: 9 },
       origin: skillOrigin,
+      options: resolveOptions(undefined),
     };
     const other = hookEntry({
       pluginId: "other",
@@ -4309,14 +4313,14 @@ describe("hook dedupe (D-CF5-10)", () => {
       declarationIndex: 0,
       timeout: 6,
     });
-    const ran: Array<{ pluginId: string; rawMatcher: string; timeout: unknown; origin: unknown }> =
-      [];
+    const ran: unknown[] = [];
     const executor: HookExecutor = (entry) => {
       ran.push({
         pluginId: entry.pluginId,
         rawMatcher: entry.rawMatcher,
         timeout: entry.handlerDecl.timeout,
         origin: entry.origin,
+        options: [...entry.options.values],
       });
       return Promise.resolve({ kind: "noop" });
     };
@@ -4338,10 +4342,28 @@ describe("hook dedupe (D-CF5-10)", () => {
 
     // assert
     assert.deepStrictEqual(ran, [
-      { pluginId: "demo", rawMatcher: "Bash", timeout: 5, origin: PLUGIN_HOOK_ORIGIN },
-      { pluginId: "other", rawMatcher: "Bash", timeout: 6, origin: PLUGIN_HOOK_ORIGIN },
-      { pluginId: "demo", rawMatcher: "Bash", timeout: 9, origin: skillOrigin },
-      { pluginId: "other", rawMatcher: "Bash", timeout: 6, origin: PLUGIN_HOOK_ORIGIN },
+      {
+        pluginId: "demo",
+        rawMatcher: "Bash",
+        timeout: 5,
+        origin: PLUGIN_HOOK_ORIGIN,
+        options: [["mode", "fast"]],
+      },
+      {
+        pluginId: "other",
+        rawMatcher: "Bash",
+        timeout: 6,
+        origin: PLUGIN_HOOK_ORIGIN,
+        options: [],
+      },
+      { pluginId: "demo", rawMatcher: "Bash", timeout: 9, origin: skillOrigin, options: [] },
+      {
+        pluginId: "other",
+        rawMatcher: "Bash",
+        timeout: 6,
+        origin: PLUGIN_HOOK_ORIGIN,
+        options: [],
+      },
     ]);
   });
 });
@@ -4366,7 +4388,6 @@ describe("once hooks of a skill (D-RG10-03)", () => {
       pluginId: "demo",
       skill: "review",
       resolvedSource: asAbsolutePluginRoot("/plugins/demo"),
-      options: resolveOptions(undefined),
       hooks: onceHooks,
       cwd: "/workspace/once",
       drops: runtime.pluginHookDrops(),
@@ -7755,7 +7776,6 @@ describe("prompt concurrency per event", () => {
         skill: "review",
         cwd: ctx.cwd,
         hooks: { PreToolUse: [{ hooks: [{ type: "prompt", prompt: "skill" }] }] },
-        options: resolveOptions(undefined),
         drops: routing.pluginHookDrops(),
       };
       await register("busy");

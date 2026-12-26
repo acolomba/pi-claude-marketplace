@@ -5,7 +5,6 @@ import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createGitHubCloneNotes } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import {
   addedMarketplaceBlocks,
@@ -122,7 +121,7 @@ function cascadeMember(overrides: Partial<CascadeMemberOutcome> = {}): CascadeMe
     declaresWorkflows: false,
     pluginRoot: "/market/plugins/dep",
     hasStagedHooks: false,
-    options: resolveOptions(undefined),
+    userConfig: undefined,
     fellBackToCurrentCopy: false,
     reEnabledFromRecord: false,
     ...overrides,
@@ -389,7 +388,7 @@ describe("row outcomes", () => {
           marketplace: "mp",
           pluginRoot: "/market/plugins/app",
           hasStagedHooks: false,
-          options: resolveOptions(undefined),
+          userConfig: undefined,
         },
       ],
       resourcesChanged: true,
@@ -837,12 +836,12 @@ describe("promotion", () => {
 
     // assert
     assert.deepStrictEqual(
-      promotion?.materialized.map(({ key, options, hasStagedHooks }) => ({
+      promotion?.materialized.map(({ key, userConfig: declared, hasStagedHooks }) => ({
         key,
-        options,
+        userConfig: declared,
         hasStagedHooks,
       })),
-      [{ key: "app@mp", options: resolveOptions(userConfig), hasStagedHooks: false }],
+      [{ key: "app@mp", userConfig, hasStagedHooks: false }],
     );
     assert.strictEqual(promotion?.version, "1.2.3");
     assert.deepStrictEqual(sink.mcpConfigNotices, []);
@@ -990,7 +989,7 @@ describe("promotion", () => {
             marketplace: "mp",
             pluginRoot: record.resolvedSource,
             hasStagedHooks: "hooksValue" in resolved,
-            options: resolveOptions(undefined),
+            userConfig: undefined,
           },
         ],
         mcpConfigNotices: [],
@@ -1181,7 +1180,7 @@ describe("cascade projections", () => {
     });
   });
 
-  test("D-PG10-10: a member's options leave its dependency row unchanged", () => {
+  test("D-PG10-10: a member's declared options leave its dependency row unchanged", () => {
     // arrange
     const softDeps = {
       piSubagentsLoaded: false,
@@ -1190,11 +1189,11 @@ describe("cascade projections", () => {
     } satisfies SoftDepStatus;
     const root = installedRow({ key: "app@mp" });
     const optioned = cascadeMember({
-      options: resolveOptions({
+      userConfig: {
         token: { type: "string", title: "Token", description: "The token.", default: "abc" },
-      }),
+      },
     });
-    const { options: _options, ...plain } = optioned;
+    const { userConfig: _userConfig, ...plain } = optioned;
 
     // act
     const withOptions = dependencyInstallsMember([], [root, optioned], "app@mp", softDeps);
