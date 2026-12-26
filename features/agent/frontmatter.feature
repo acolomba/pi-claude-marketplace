@@ -1646,3 +1646,30 @@ Feature: Agent frontmatter
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | requires pi-subagents | project | 1.0.0   |
+
+  Scenario: An agent whose background field is false leaves the launch mode to pi-subagents, as Claude Code reads it
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given pi-subagents hides its builtin agents
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file       | name    | description            | background | body             |
+      | waiting.md | waiting | Runs when it is asked. | false      | Answer the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply               | tool            | arguments                |
+      |                     | subagent_agents | {"agent":"demo:waiting"} |
+      | The agent is shown. |                 |                          |
+    When the user prompts "Show the agent."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                                                                                                                         |
+      | 1    | user        | Show the agent.                                                                                                                                                                                                                                                                                              |
+      | 2    | user        | Show the agent.                                                                                                                                                                                                                                                                                              |
+      | 2    | assistant   | tool call subagent_agents {"agent":"demo:waiting"}                                                                                                                                                                                                                                                           |
+      | 2    | tool result | subagent_agents returned: agent demo:waiting\npath {agent dir}/agents/pi-claude-marketplace-demo-waiting.md\ndescription Runs when it is asked.\naliases pi-claude-marketplace-demo-waiting\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |

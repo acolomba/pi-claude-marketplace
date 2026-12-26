@@ -1,0 +1,210 @@
+{
+  "area": "agents",
+  "files": [
+    "parity/agents.json"
+  ],
+  "rows": {
+    "agent.behavior.agent-file-names": {
+      "research": [
+        "DN-10"
+      ]
+    },
+    "agent.behavior.agent-that-inherits-the-conversation": {
+      "research": [
+        "AR-21"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "No scenario runs such a call. A trial with a saved session worked: the child got the earlier messages, then pages of instructions of pi-subagents with the text of the agent. The step that compares messages would state those pages. The trial also showed the limit that the note names: the child follows the called agent and has only its tools."
+    },
+    "agent.behavior.agents-start-agents": {
+      "research": [
+        "AR-13"
+      ],
+      "thin": "The scenarios show the second level. That a third level is refused is read in pi-subagents, and shown by no scenario."
+    },
+    "agent.behavior.background-call": {
+      "research": [
+        "AR-10"
+      ]
+    },
+    "agent.behavior.background-false": {
+      "research": [
+        "AF-23"
+      ],
+      "seed": "shipped-with-limit PSKL-10",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The text of PSKL-10 is about forks only, so it does not cover an agent that a call starts. A row of the research says that a child extension can bring MCP servers to a waiting child, so the limit can perhaps be closed, and no requirement names it.",
+      "thin": "The scenario shows that the agent carries no launch mode. No scenario starts an agent with the field and waits for it."
+    },
+    "agent.behavior.body-is-the-system-prompt": {
+      "research": [
+        "AR-01"
+      ]
+    },
+    "agent.behavior.built-in-names-in-a-fork": {
+      "research": [
+        "AR-18"
+      ],
+      "thin": "`Explore` is shown by its name. `general-purpose` is shown only as the agent that takes the place of an unknown one, and `Plan` in no scenario."
+    },
+    "agent.behavior.call-sets-isolation": {
+      "research": [
+        "AR-09"
+      ],
+      "thin": "The refusal of a project with changes is read in the records of the project and shown by no scenario."
+    },
+    "agent.behavior.call-sets-model-effort-and-folder": {
+      "research": [
+        "AR-08"
+      ],
+      "thin": "The call names the full id of a model of Pi. An alias of Claude Code, such as `haiku`, is not shown."
+    },
+    "agent.behavior.continue-a-finished-agent": {
+      "research": [
+        "AR-12"
+      ],
+      "seed": "shipped-with-limit PAGT-06",
+      "now": "open PLDG-10",
+      "reason": "No scenario continues an agent of a plugin. A trial with `subagent_resume` and the id of the run worked: pi-subagents answered that it revived the run of the agent. A scripted step cannot name an id that is new in each run."
+    },
+    "agent.behavior.deny-every-mcp-tool": {
+      "research": [
+        "AF-14"
+      ],
+      "thin": "For an agent without a `tools` list, the run of the child is shown with pi-mcp-adapter only."
+    },
+    "agent.behavior.file-that-does-not-parse": {
+      "research": [
+        "AF-34"
+      ]
+    },
+    "agent.behavior.mcp-tools-in-the-tool-list": {
+      "research": [
+        "AF-16"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "Two scenarios of features/mcp-server/agent-grants.feature show that a call that waits for such an agent fails: under pi-mcp-adapter the tool is unknown, and under Pi's built-in MCP the call is refused. The same limit as for `background: false`, so the same reason.",
+      "thin": "The whole server is granted as `mcp__plugin_demo_stub`, and the documented spelling with `__*` at the end is not shown for `tools`."
+    },
+    "agent.behavior.model-starts-an-agent": {
+      "research": [
+        "AR-06"
+      ]
+    },
+    "agent.behavior.project-context-files": {
+      "research": [
+        "AR-02"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "No scenario puts a context file into the project. A trial with an `AGENTS.md` worked: the step that finds a context file in the call of an agent's model passed. The budget of five new scenarios went to other rows, and one scenario with the steps that exist can prove this one."
+    },
+    "agent.tool.Agent": {
+      "research": [
+        "AT-02"
+      ]
+    },
+    "agent.tool.Bash": {
+      "research": [
+        "AT-01"
+      ]
+    },
+    "agent.tool.Edit": {
+      "research": [
+        "AT-01"
+      ]
+    },
+    "agent.tool.Glob": {
+      "research": [
+        "AT-01"
+      ]
+    },
+    "agent.tool.Grep": {
+      "research": [
+        "AT-01"
+      ]
+    },
+    "agent.tool.LS": {
+      "research": [
+        "AT-01"
+      ]
+    },
+    "agent.tool.Read": {
+      "research": [
+        "AT-01"
+      ]
+    },
+    "agent.tool.Skill": {
+      "research": [
+        "AT-03"
+      ]
+    },
+    "agent.tool.Task": {
+      "research": [
+        "AT-02"
+      ]
+    },
+    "agent.tool.Write": {
+      "research": [
+        "AT-01"
+      ]
+    },
+    "frontmatter.agent.background": {
+      "research": [
+        "AF-22"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A trial showed that a call with `async: false` runs such an agent in the foreground, where Claude Code keeps it in the background. The comment at isTrueBackground in convert.ts names this too. The extension could change such a call, and no requirement names it.",
+      "thin": "The limit was seen in a trial and stands in no scenario."
+    },
+    "frontmatter.agent.description": {
+      "research": [
+        "AF-03"
+      ]
+    },
+    "frontmatter.agent.disallowedTools": {
+      "research": [
+        "AF-13"
+      ],
+      "thin": "Shown as one text. The spelling as a YAML list is not shown in the cited scenarios."
+    },
+    "frontmatter.agent.effort": {
+      "research": [
+        "AF-08"
+      ],
+      "thin": "Shown in the list of the agents for `max`, `med`, and `HIGH`. `low` and `xhigh` are not shown, and no run compares the level."
+    },
+    "frontmatter.agent.memory": {
+      "research": [
+        "AF-20"
+      ],
+      "settled": "Read agentMemory in convert.ts, D-RG15-01 and D-RG15-02, and src/agents/agent-memory.js of pi-subagents: the folders are those of Pi, the prompt text is that of pi-subagents, and at most 200 lines or 16 KiB of MEMORY.md go into the prompt. D-RG15-01 waits for the maintainer, so it cannot be the reason. A child extension of ours could do both, and PAGT-03 is about `local` and forks only, so both limits are PLDG-07.",
+      "thin": "The size of 16 KB is read in the code of pi-subagents and shown by no scenario."
+    },
+    "frontmatter.agent.model.inherit": {
+      "research": [
+        "AF-05"
+      ]
+    },
+    "frontmatter.agent.name": {
+      "research": [
+        "AF-01"
+      ]
+    },
+    "frontmatter.agent.skills": {
+      "research": [
+        "AF-17"
+      ]
+    },
+    "frontmatter.agent.tools": {
+      "research": [
+        "AF-10"
+      ],
+      "thin": "Shown as one text. The spelling as a YAML list is not shown in the cited scenarios."
+    }
+  },
+  "noRow": {}
+}

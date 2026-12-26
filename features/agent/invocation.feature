@@ -557,3 +557,126 @@ Feature: Agent invocation
       | tool |
       | grep |
       | read |
+
+  Scenario Outline: A foreground run of an agent whose tools list names only <claude tool> offers the child only <pi tool>
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | tools         | body                                                                  |
+      | reviewer.md | reviewer | Reviews the files it is given. | <claude tool> | Review the files named in the task and report every problem you find. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                           |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems.     |          |                                                                     |
+      | The reviewer found no problems. |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the agent's model call 2 is offered these of the tools an agent can name:
+      | tool      |
+      | <pi tool> |
+
+    Examples:
+      | claude tool | pi tool |
+      | Read        | read    |
+      | Bash        | bash    |
+      | Edit        | edit    |
+      | Write       | write   |
+      | Grep        | grep    |
+      | Glob        | find    |
+      | LS          | ls      |
+
+  Scenario: A call that names a model and a folder runs the agent on that model in that folder
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | body                                                                  |
+      | reviewer.md | reviewer | Reviews the files it is given. | Review the files named in the task and report every problem you find. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                                                                                      |
+      |                                 | bash     | {"command":"mkdir docs"}                                                                                                       |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"model":"faux/claude-haiku-5-5","cwd":"{project dir}/docs"} |
+      |                                 | bash     | {"command":"pwd"}                                                                                                              |
+      | The README has no problems.     |          |                                                                                                                                |
+      | The reviewer found no problems. |          |                                                                                                                                |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/faux-1           |
+      | 3    | faux/claude-haiku-5-5 |
+      | 4    | faux/claude-haiku-5-5 |
+      | 5    | faux/faux-1           |
+    Then the model call 4 receives these messages:
+      | role        | text                                |
+      | user        | task Review the README.             |
+      | assistant   | tool call bash {"command":"pwd"}    |
+      | tool result | bash returned: {project dir}/docs\n |
+
+  Scenario: A call that names an effort runs the agent at that thinking level
+    Given pi runs with a scripted model that reasons and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | body                                                                  |
+      | reviewer.md | reviewer | Reviews the files it is given. | Review the files named in the task and report every problem you find. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                                                      |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"model":"faux/faux-1:high"} |
+      | The README has no problems.     |          |                                                                                                |
+      | The reviewer found no problems. |          |                                                                                                |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model calls run at these thinking levels:
+      | call | thinking level |
+      | 1    | medium         |
+      | 2    | high           |
+      | 3    | medium         |
+
+  Scenario: A call that asks for worktree isolation runs the agent in a git worktree of the project
+    Given the project is a git repository with one commit
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | body                                                                  |
+      | reviewer.md | reviewer | Reviews the files it is given. | Review the files named in the task and report every problem you find. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                                                                                                    |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"worktree":true}                                                          |
+      |                                 | bash     | {"command": "if [ $(git rev-parse --git-dir) = $(git rev-parse --git-common-dir) ]; then echo main worktree; else echo linked worktree; fi"} |
+      | The README has no problems.     |          |                                                                                                                                              |
+      | The reviewer found no problems. |          |                                                                                                                                              |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                                                                                       |
+      | user        | task Review the README.                                                                                                                                    |
+      | assistant   | tool call bash {"command":"if [ $(git rev-parse --git-dir) = $(git rev-parse --git-common-dir) ]; then echo main worktree; else echo linked worktree; fi"} |
+      | tool result | bash returned: linked worktree\n                                                                                                                           |
