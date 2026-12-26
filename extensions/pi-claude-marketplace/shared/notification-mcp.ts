@@ -115,6 +115,22 @@ const OPTION_BLOCKED_CAUSES = {
   "home-path": "plugin options at the start of its command or arguments hold a home path",
 } as const satisfies Record<McpOptionBlockedNotice["reason"], string>;
 
+/**
+ * The keys of a notice whose saved value is the fault. A key that the plugin
+ * does not declare has no default, so its value is always a saved one.
+ */
+function savedFaultsOf({
+  names,
+  reason,
+  undeclared = [],
+}: McpOptionBlockedNotice): readonly string[] {
+  if (reason === "refused") {
+    return names;
+  }
+
+  return reason === "unset" ? [] : undeclared;
+}
+
 function mcpOptionBlockedLine(notice: McpOptionBlockedNotice): string {
   const keys = notice.names.map(printable);
   const remedies =
@@ -123,7 +139,7 @@ function mcpOptionBlockedLine(notice: McpOptionBlockedNotice): string {
       : optionRemedies({
           id: printable(`${notice.plugin}@${notice.marketplace}`),
           keys,
-          savedRefused: notice.reason === "refused" ? keys : [],
+          savedRefused: savedFaultsOf(notice).map(printable),
           sensitive: (notice.sensitive ?? []).map(printable),
           undeclared: (notice.undeclared ?? []).map(printable),
         });

@@ -37,6 +37,7 @@
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
+import { unsavableOptionsOf } from "../../domain/user-config.ts";
 import { recordedOptionsOf, unreadableUserConfigOf } from "../../persistence/state-io.ts";
 import { CauseListError } from "../../shared/errors.ts";
 import { CORRECT_SAVED_OPTIONS, optionRemedies } from "../../shared/option-remedies.ts";
@@ -310,12 +311,16 @@ interface OptionRefusal extends RefusedOption {
   readonly key: string;
 }
 
-/** The refused options of a record, in the order of its manifest. */
+/** The refused options of a record: the declared ones in the order of its manifest, then the others. */
 function refusalsOf(
   record: Pick<PluginInstallRecord, "userConfig">,
   options: ResolvedOptions,
 ): readonly OptionRefusal[] {
-  return Object.keys(record.userConfig ?? {}).flatMap((key) => {
+  const keys = new Set([
+    ...Object.keys(record.userConfig ?? {}),
+    ...(options.refused?.keys() ?? []),
+  ]);
+  return [...keys].flatMap((key) => {
     const refused = options.refused?.get(key);
     return refused === undefined ? [] : [{ key, ...refused }];
   });
@@ -388,16 +393,15 @@ function optionFaultOf(
     return undefined;
   }
 
+  const keys = refusals.map(({ key }) => key);
+  const { sensitive, undeclared } = unsavableOptionsOf(keys, options);
+  const savedRefused = refusals
+    .filter(({ key, cause }) => cause === "value" || undeclared.includes(key))
+    .map(({ key }) => key);
   const remedies =
     reason === "unreadable"
       ? [CORRECT_SAVED_OPTIONS]
-      : optionRemedies({
-          id,
-          keys: refusals.map(({ key }) => key),
-          savedRefused: refusals.flatMap(({ key, cause }) => (cause === "value" ? [key] : [])),
-          sensitive: [...options.sensitive],
-          undeclared: [],
-        });
+      : optionRemedies({ id, keys, savedRefused, sensitive, undeclared });
   const cause = new CauseListError([...refusalSentences(refusals), ...remedies]);
   return { reason, cause };
 }

@@ -1044,6 +1044,40 @@ Feature: MCP server saved options
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
 
   @mcp
+  Scenario: A saved value that is too long for a variable is reported for an option that the plugin does not declare, with the file to correct (D-PO1-05, D-PO1-08)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.region}"]}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to save "漢", 50000 times in a row, as the option "region" of the plugin "demo@fixtures"
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                                                                        |
+      | cascade            | info     | true         |                                                                                                                                                                                                |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","marketplace":"fixtures","names":["region"],"reason":"too-long","undeclared":["region"]}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                                                                                                                                                                                      | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | region is too long for an environment variable (over 128 KB)., /claude:plugin configure cannot save region, because the plugin does not declare it. Change or remove the value by hand in the entry of demo@fixtures in "pluginConfigs" in the user's claude-plugins.json, and then run /reload. | false           |       |                  |
+
+  @mcp
   Scenario: An install whose filled option value is too long for a variable holds the server back and says so (D-PO1-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """

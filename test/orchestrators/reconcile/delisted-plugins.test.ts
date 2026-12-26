@@ -800,6 +800,34 @@ describe("reportRefusedOptions", () => {
     ]);
   });
 
+  test("D-PO1-08: names the file for a refused value that the plugin does not declare, after the declared options", () => {
+    // arrange
+    const saved = savedFor({ "demo@mp": savedValues({ extra: "漢".repeat(50_000), count: 9 }) });
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    reportRefusedOptions(
+      "project",
+      stateOf(marketplaceDeclaring({ demo: DECLARED })),
+      saved,
+      outcomes,
+    );
+
+    // assert
+    assert.deepStrictEqual(outcomes, [
+      optionRow(
+        "demo",
+        "invalid options",
+        new CauseListError([
+          "count: It takes a number between 1 and 5.",
+          "extra is too long for an environment variable (over 128 KB).",
+          CONFIGURE_DEMO,
+          '/claude:plugin configure cannot save extra, because the plugin does not declare it. Change or remove the value by hand in the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
+        ]),
+      ),
+    ]);
+  });
+
   test("D-PO1-08: names both ways out for a sensitive option and one that configure can save", () => {
     // arrange
     const saved = savedFor({ "demo@mp": savedValues({ token: "dummy-secret", count: 9 }) });

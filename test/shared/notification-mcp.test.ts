@@ -301,10 +301,20 @@ describe("composeMcpConfigNoticesText", () => {
     {
       label: "an option that the plugin does not declare",
       notice: { names: ["a\u2028b"], reason: "unset", undeclared: ["a\u2028b"] },
-      line: "because it names plugin options that have no value: a\\u2028b. The plugin does not declare a\\u2028b, and only a new version of the plugin corrects this.",
+      line: "because it names plugin options that have no value: a\\u2028b. The plugin does not declare a\\u2028b, and no saved option can have this name.",
+    },
+    {
+      label: "an undeclared option with no value",
+      notice: { names: ["region"], reason: "unset", undeclared: ["region"] },
+      line: 'because it names plugin options that have no value: region. /claude:plugin configure cannot save region, because the plugin does not declare it. You can write a value by hand in the entry of hello@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
+    },
+    {
+      label: "an undeclared option whose saved value holds a home path",
+      notice: { names: ["tool", "region"], reason: "home-path", undeclared: ["region"] },
+      line: 'because plugin options at the start of its command or arguments hold a home path: tool, region. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload. /claude:plugin configure cannot save region, because the plugin does not declare it. Change or remove the value by hand in the entry of hello@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
     },
   ] as const) {
-    test(`D-PO1-07: an option-blocked line does not name configure for ${label}`, () => {
+    test(`D-PO1-07: an option-blocked line gives the way out for ${label}`, () => {
       // act
       const text = composeMcpConfigNoticesText("option-blocked", [
         {

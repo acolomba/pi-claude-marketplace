@@ -223,6 +223,20 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
     },
   },
   {
+    state: "mcp-option-blocked-undeclared-saved",
+    notice: {
+      kind: "option-blocked",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      marketplace: "mp",
+      server: "srv",
+      names: ["region"],
+      reason: "too-long",
+      undeclared: ["region"],
+    },
+  },
+  {
     state: "mcp-option-blocked-home-path",
     notice: {
       kind: "option-blocked",
