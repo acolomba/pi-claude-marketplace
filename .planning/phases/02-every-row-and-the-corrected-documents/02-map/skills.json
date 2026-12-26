@@ -164,8 +164,7 @@
     "skill.behavior.hooks-size-limit": {
       "research": [
         "FM-04"
-      ],
-      "thin": "Shown for the characters of the matchers. No scenario registers more than 1,024 hooks; a unit test does."
+      ]
     },
     "skill.behavior.hooks-start-with-the-skill": {
       "research": [
@@ -295,8 +294,7 @@
       "research": [
         "IN-10"
       ],
-      "settled": "New scenario for the two forms with a name of the plugin and for the form with a star.",
-      "thin": "A rule with a name is shown for a command only, and not for a skill that the model reads."
+      "settled": "New scenario for the two forms with a name of the plugin and for the form with a star."
     },
     "skill.behavior.skill-two-folders-down": {
       "research": [

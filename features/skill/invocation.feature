@@ -283,8 +283,8 @@ Feature: Skill invocation
       """
       Build:
       ```!
-      echo one
-      echo two
+      word=one
+      echo "$word"
       ```
       Done.
       """
@@ -297,7 +297,7 @@ Feature: Skill invocation
     When the user prompts "/skill:demo-fenced"
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                                       |
-      | 1    | user | <skill name="demo-fenced" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fenced/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fenced.\n\nBuild:\none\ntwo\nDone.\n</skill> |
+      | 1    | user | <skill name="demo-fenced" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fenced/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fenced.\n\nBuild:\none\nDone.\n</skill> |
 
   Scenario: A failing context command in a skill reports what it wrote to stderr
     Given pi runs with the scripted model

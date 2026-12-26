@@ -5861,6 +5861,11 @@
       "now": "open PLDG-10",
       "reason": "A trial showed the text of a CLAUDE.md of the project in the system prompt of a workflow's agent. No step can state it: the one that reads a system prompt is about the memory of an agent."
     },
+    "workflow.behavior.failed-agent-gives-null": {
+      "seed": "shipped-with-limit PLDG-09",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "The engine has no way to stop one agent, and no requirement names it, as for the message of log(). The unknown model keeps its earlier limit."
+    },
     "workflow.behavior.long-script": {
       "seed": "shipped",
       "now": "open PLDG-10",
@@ -5936,17 +5941,13 @@
   "thin": {
     "agent.behavior.agents-start-agents": "The scenarios show the second level. That a third level is refused is read in pi-subagents, and shown by no scenario.",
     "agent.behavior.background-false": "The scenario shows that the agent carries no launch mode. No scenario starts an agent with the field and waits for it.",
-    "agent.behavior.built-in-names-in-a-fork": "`Explore` is shown by its name. `general-purpose` is shown only as the agent that takes the place of an unknown one, and `Plan` in no scenario.",
     "agent.behavior.call-sets-isolation": "The refusal of a project with changes is read in the records of the project and shown by no scenario.",
     "agent.behavior.call-sets-model-effort-and-folder": "The call names the full id of a model of Pi. An alias of Claude Code, such as `haiku`, is not shown.",
     "agent.behavior.deny-every-mcp-tool": "For an agent without a `tools` list, the run of the child is shown with pi-mcp-adapter only.",
-    "agent.behavior.mcp-tools-in-the-tool-list": "The whole server is granted as `mcp__plugin_demo_stub`, and the documented spelling with `__*` at the end is not shown for `tools`.",
     "frontmatter.agent.background": "The limit was seen in a trial and stands in no scenario.",
-    "frontmatter.agent.disallowedTools": "Shown as one text. The spelling as a YAML list is not shown in the cited scenarios.",
     "frontmatter.agent.effort": "The first scenario shows the level that the listing holds, and the second one a run with the level of the call. None runs an agent with `effort` in its file.",
     "frontmatter.agent.memory": "The size of 16 KB is read in the code of pi-subagents and shown by no scenario.",
     "frontmatter.agent.model.inherit": "The scenario compares the messages that the model gets, and not the name of the model.",
-    "frontmatter.agent.tools": "Shown as one text. The spelling as a YAML list is not shown in the cited scenarios.",
     "cli.plugin.details": "No scenario shows the parts of a plugin together with an MCP server; the MCP server has its own scenario with a plugin that is not installed.",
     "cli.plugin.install.scope": "The scenarios compare the records of the user scope and the row of the project scope.",
     "cli.plugin.marketplace.add": "The scenarios of the command show a branch as the ref. A tag is shown through import.",
@@ -6103,7 +6104,6 @@
     "frontmatter.command.effort": "Shown for `high` in a run. No scenario of this area runs at `medium`, `xhigh`, or `max`. The level of the session after a typed command is shown for a skill, and for a command that the model starts.",
     "frontmatter.command.model": "Shown for the alias `haiku` only.",
     "frontmatter.command.shell": "No scenario runs on Windows, where the default differs and `shell: bash` with no Git Bash refuses the start.",
-    "frontmatter.skill.agent": "`Plan` is not shown. `general-purpose` is shown as the agent that takes the place of an unknown name.",
     "frontmatter.skill.arguments": "Shown as a YAML list. The spelling as one text with spaces is not shown.",
     "frontmatter.skill.description": "The cut at 1,536 characters, which the page names, is not in the sentence, and no scenario shows it.",
     "frontmatter.skill.disallowed-tools": "The calls that the notes except are not shown in the cited scenarios.",
@@ -6120,18 +6120,15 @@
     "skill.behavior.fork-that-still-runs": "The scenario runs with a stand-in for the launch of pi-subagents.",
     "skill.behavior.fork-without-a-terminal": "Shown for JSON mode. No scenario runs a fork in print mode.",
     "skill.behavior.hooks-end-with-the-session": "A new, a continued, and a forked session are shown. The end of Pi itself is not, because nothing can run after it.",
-    "skill.behavior.hooks-size-limit": "Shown for the characters of the matchers. No scenario registers more than 1,024 hooks; a unit test does.",
     "skill.behavior.link-out-of-the-marketplace": "Shown for a link to a skill folder. A link to a single SKILL.md is not shown.",
-    "skill.behavior.skill-rules-in-disallowed-tools": "A rule with a name is shown for a command only, and not for a skill that the model reads.",
     "skill.behavior.two-items-with-one-bare-name": "Nobody has checked in Claude Code what happens for two plugins with the same bare name (D-CF2-02).",
     "skill.behavior.typed-start": "Shown with Pi's name of a skill, /skill:demo-greet, and with Claude Code's name of a command. The row names-that-start-a-skill shows Claude Code's names of a skill.",
-    "workflow.agent.label": "The scenario shows the label in the prompt of the agent. The progress view itself is read in the engine's code, and shown by no scenario.",
-    "workflow.agent.phase": "As the label: the scenario shows the phase in the prompt, not in the progress view.",
+    "workflow.agent.label": "The scenario reads the progress entries that the engine writes into the session. The screen of the progress view is read in the engine's code.",
+    "workflow.agent.phase": "The scenario reads the progress entries that the engine writes into the session. The screen of the progress view is read in the engine's code.",
     "workflow.behavior.nested-workflows": "That Claude Code stops at one level comes from a reading of version 2.1.322. The page does not say it.",
     "workflow.behavior.no-import-and-no-files": "The scenario tries the three plain ways: import(), require(), and process. It does not try to break out of the engine's sandbox.",
     "workflow.behavior.two-scripts-with-one-name": "That the last script wins in Claude Code comes from a reading of version 2.1.322. The page does not say it.",
-    "workflow.global.budget": "The scenario reads the three values with no target. That tokenBudget in the call of the tool sets one is read in the engine's code.",
-    "workflow.global.phase": "As the label: the scenario shows the phase in the prompt, not in the progress view.",
+    "workflow.global.phase": "The scenario reads the progress entries that the engine writes into the session. The screen of the progress view is read in the engine's code.",
     "workflow.global.pipeline": "That Claude Code leaves out the next stages after null comes from a reading of version 2.1.322. The page does not say it.",
     "workflow.meta.phases": "The scenario shows that the first listed phase holds the first agent. The list in the progress view is read in the engine's code."
   },
@@ -6386,7 +6383,7 @@
     },
     "PLDG-07": {
       "rows": 0,
-      "limits": 140
+      "limits": 141
     },
     "PLDG-09": {
       "rows": 141,

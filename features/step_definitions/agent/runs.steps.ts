@@ -1,7 +1,8 @@
 /**
  * @fileoverview Steps about running a bridged agent: the parts of the child's
  * system prompt that the agent file and the agent's memory file supply, and
- * the tools that pi-subagents offers the child the run starts (AGT-02).
+ * the tools that pi-subagents offers the child the run starts (AGT-02), and
+ * the notice that reports the end of a background run.
  *
  * pi-subagents words the rest of a child's system prompt and adds tools of
  * its own, and a release may change either, so these steps state only what
@@ -15,7 +16,12 @@ import { type DataTable, Then } from "@cucumber/cucumber";
 
 import { readStagedAgentFile } from "../../lib/agent-files.ts";
 import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
-import { modelCallsOf, numberedModelCall } from "../../lib/scripted-model/script.ts";
+import {
+  callMessageRows,
+  modelCallsOf,
+  numberedModelCall,
+} from "../../lib/scripted-model/script.ts";
+import { projectSubagentNoticeAgent } from "../../lib/upstream/subagents.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -125,5 +131,16 @@ Then(
     assert.notDeepStrictEqual(parentTools, [], `model call ${parent} is offered no nameable tool`);
     assert.deepStrictEqual(offeredNameableTools(this, child), parentTools);
     this.markTurnCompared();
+  },
+);
+
+// D-RG4-02: a background run wakes the model when its child ends. pi-subagents
+// words the notice, so the step compares only the agent that it names.
+Then(
+  "the last message of model call {int} is pi-subagents' notice that the agent {string} ended",
+  function (this: ScenarioWorld, number: number, agent: string) {
+    const [, role, text = ""] =
+      callMessageRows([numberedModelCall(this.requireTurn().logs, number)]).at(-1) ?? [];
+    assert.deepStrictEqual([role, projectSubagentNoticeAgent(text)], ["user", agent]);
   },
 );

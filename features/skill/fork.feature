@@ -354,6 +354,8 @@ Feature: Skill fork
     Then the model calls run at these thinking levels:
       | call | thinking level |
       | 1    | high           |
+    Then pi's thinking level is "medium"
+    Then the session holds no entry of the type "claude-run-settings"
 
   Scenario: A typed skill that forks runs the subagent start and stop hooks with Claude Code's agent name
     Given pi runs with the scripted model and these companions:
@@ -1205,3 +1207,110 @@ Feature: Skill fork
       | call | role | text                                                                  |
       | 1    | user | /skill:demo-fork\n\npi-subagents sent a response that cannot be read. |
       | 1    | user | And then?                                                             |
+
+  Scenario: A typed skill that forks to Plan runs in a child that has only the read-only tools
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Plans the notes.
+      context: fork
+      agent: Plan
+      background: false
+      ---
+
+      Plan the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                |
+      | Planned two notes.   |
+    When the user prompts "/skill:demo-fork"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                     |
+      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nPlan the notes. |
+    Then the agent's model call 1 is offered these of the tools an agent can name:
+      | tool  |
+      | read  |
+      | grep  |
+      | find  |
+      | ls    |
+      | bash  |
+
+  Scenario: A typed skill that forks to general-purpose runs in a child that has every tool that an agent can name
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Summarizes the notes.
+      context: fork
+      agent: general-purpose
+      background: false
+      ---
+
+      Summarize the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                |
+      | The notes are short. |
+    When the user prompts "/skill:demo-fork"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                        |
+      | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fork\n\nSummarize the notes. |
+    Then the agent's model call 1 is offered these of the tools an agent can name:
+      | tool  |
+      | read  |
+      | grep  |
+      | find  |
+      | ls    |
+      | bash  |
+      | edit  |
+      | write |
+
+  Scenario: A typed skill with an agent and no context runs in the conversation and starts no child
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "stay" with this skill file:
+      """
+      ---
+      name: stay
+      description: Finds the notes.
+      agent: Explore
+      ---
+
+      Find the notes.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply            |
+      | Found two notes. |
+    When the user prompts "/skill:demo-stay"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                        |
+      | 1    | user | <skill name="demo-stay" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-stay/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-stay.\n\nFind the notes.\n</skill> |

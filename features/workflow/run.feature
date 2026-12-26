@@ -127,7 +127,7 @@ Feature: Workflow run
 
     Examples:
       | global            | script                                                                                                                                                                         | returned text          |
-      | parallel function | return JSON.stringify(await parallel([() => "first", () => { throw new Error("No second."); }, async () => "third"]));                                                         | ["first",null,"third"] |
+      | parallel function | let go; const ready = new Promise((resolve) => { go = resolve; }); return JSON.stringify(await parallel([() => ready, () => { throw new Error("No second."); }, async () => { go("first"); return "third"; }])); | ["first",null,"third"] |
       | pipeline function | return JSON.stringify(await pipeline(["a", "b"], (item) => { if (item === "b") { throw new Error("No b."); } return item + 1; }, (last, item, index) => [last, item, index])); | [["a1","a",0],null]    |
       | budget object     | return JSON.stringify([budget.total, budget.spent(), String(budget.remaining())]);                                                                                             | [null,0,"Infinity"]    |
 
@@ -199,3 +199,28 @@ Feature: Workflow run
       | 2    | assistant   | tool call workflow {"script":"export const meta = {name:\"draft\",description:\"Calls hello.\"}; return \"draft: \" + await workflow(\"demo:hello\");"} |
       | 2    | tool result | workflow returned: started the workflow draft                                                                                                           |
     Then the workflow run ends with the status "completed" and the result "draft: Hello from demo."
+
+  Scenario: The budget object of a workflow that the model starts with a token budget gives the script the total, what is spent, and what remains
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/spend.js" with this text:
+      """
+      export const meta = {name:"spend",description:"Reads its budget."};
+
+      const read = () => [budget.total, budget.spent(), budget.remaining()];
+      const before = read();
+      await agent("Count to one.");
+      const [total, spent, remaining] = read();
+      return JSON.stringify([before, total, spent > 0, remaining === total - spent]);
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     | tool     | arguments                                                    |
+      |           | workflow | {"name":"demo:spend","tokenBudget":500000,"background":false} |
+      | One.      |          |                                                              |
+      | Run done. |          |                                                              |
+    When the user prompts "Start the count." and the model starts a workflow run
+    Then the workflow run ends with the status "completed" and the result "[[500000,0,500000],500000,true,true]"
+    Then the model call 2 receives these messages:
+      | role | text                                |
+      | user | Task label: agent 1\n\nCount to one. |

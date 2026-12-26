@@ -175,8 +175,7 @@
     "frontmatter.skill.agent": {
       "research": [
         "SK-19"
-      ],
-      "thin": "`Plan` is not shown. `general-purpose` is shown as the agent that takes the place of an unknown name."
+      ]
     },
     "frontmatter.skill.allowed-tools": {
       "research": [

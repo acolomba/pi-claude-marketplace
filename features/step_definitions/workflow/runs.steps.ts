@@ -1,8 +1,8 @@
 /**
  * @fileoverview Steps about running the workflows of a plugin: the workflows
  * a published plugin holds, running one through its command or through a
- * prompt whose model turn starts it, and the result or error the run ends
- * with (HAR-07).
+ * prompt whose model turn starts it, the agents its progress lists, and the
+ * result or error the run ends with (HAR-07).
  *
  * The workflow engine runs a workflow command in the background and does not
  * answer over RPC with the run's result. It does append progress entries to
@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
-import { Given, Then, When } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { DIALOG_METHODS } from "../../lib/pi-process.ts";
 import { promptDisposition } from "../../lib/pi-rpc.ts";
@@ -71,6 +71,13 @@ interface RunOutcome {
   readonly error: string | undefined;
 }
 
+/** An agent as a progress entry of the engine names it. */
+interface ProgressAgent {
+  readonly id: number;
+  readonly phase?: string;
+  readonly label: string;
+}
+
 // The first of `fields` of `entry` that holds text.
 function textField(
   entry: Readonly<Record<string, unknown>>,
@@ -116,6 +123,21 @@ function runOutcome(world: ScenarioWorld): RunOutcome {
   }
 
   return { status, result, error };
+}
+
+// One `phase | label` row per agent of the turn's one run, in the order the run
+// started them. An entry holds only the agents that changed since the entry
+// before it, so the last version of each agent counts.
+function progressAgentRows(world: ScenarioWorld): string[][] {
+  const agents = new Map<unknown, string[]>();
+  for (const record of world.requireTurn().records) {
+    const changed = progressOf(record)?.agents;
+    for (const { id, phase, label } of Array.isArray(changed) ? (changed as ProgressAgent[]) : []) {
+      agents.set(id, [phase ?? "", label]);
+    }
+  }
+
+  return [...agents.values()];
 }
 
 // Runs the workflow command `text` and records what it left as the last turn.
@@ -218,5 +240,14 @@ Then(
   "the workflow run ends with the status {string} and the error {string}",
   function (this: ScenarioWorld, status: string, error: string) {
     assert.deepStrictEqual(runOutcome(this), { status, result: undefined, error });
+  },
+);
+
+// The engine publishes the state that its views show as progress entries, so
+// this reads the group and the name under which a run lists each agent.
+Then(
+  "the progress of the workflow run lists these agents:",
+  function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual([["phase", "label"], ...progressAgentRows(this)], table.raw());
   },
 );

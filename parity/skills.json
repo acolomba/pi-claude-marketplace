@@ -269,6 +269,7 @@
           "requirement": "PLDG-09"
         }
       ],
+      "note": "No scenario shows a fork in print mode (`-p`). A unit test shows that the fork waits there, as in JSON mode.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"
     },
@@ -309,7 +310,8 @@
       "capability": "Limits the hooks that the skills of one plugin can register in a session to 1,024 hooks with 16,384 characters of matchers. A skill that goes past a limit registers none of its hooks.",
       "state": "shipped",
       "scenarios": [
-        "features/skill/hooks.feature :: A skill whose hooks pass its plugin's matcher limit registers none of its hooks"
+        "features/skill/hooks.feature :: A skill whose hooks pass its plugin's matcher limit registers none of its hooks",
+        "features/skill/hooks.feature :: A skill whose hooks pass its plugin's limit of 1024 hooks registers none of its hooks"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#limits-on-skill-hooks"
@@ -544,7 +546,8 @@
       "state": "shipped",
       "scenarios": [
         "features/skill/run-tool-limits.feature :: A Skill limit refuses a plugin command the model runs and a skill it reads",
-        "features/skill/run-tool-limits.feature :: The rule <rule> in a skill's disallowed-tools refuses the start that it names"
+        "features/skill/run-tool-limits.feature :: The rule <rule> in a skill's disallowed-tools refuses the start that it names",
+        "features/skill/run-tool-limits.feature :: A Skill name limit refuses a skill after a staged file of the plugin stops parsing (D-RG5-04)"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#restrict-claudes-skill-access"

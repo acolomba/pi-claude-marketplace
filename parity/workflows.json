@@ -63,6 +63,7 @@
       "scenarios": [
         "features/workflow/agent-steps.feature :: A workflow's agents run under the phase and the label that the script gives them"
       ],
+      "note": "No scenario shows the progress view itself. The scenario reads the state that the workflow engine writes for its views into the session, and there each agent has its label.",
       "claudeCode": "2.1.358",
       "source": "binary:- agent(prompt: string, opts?: {label?: string, phase?: string, schema?: object,"
     },
@@ -71,7 +72,7 @@
       "capability": "Names the model of this one agent. With no value the agent runs on the model of the session.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/workflow/listing.feature :: A workflow's agent runs on the model of its phase, or on the model that its own call names"
+        "features/workflow/agent-steps.feature :: A workflow's agent runs on the model of its phase, or on the model that its own call names"
       ],
       "limits": [
         {
@@ -93,6 +94,7 @@
       "scenarios": [
         "features/workflow/agent-steps.feature :: A workflow's agents run under the phase and the label that the script gives them"
       ],
+      "note": "No scenario shows the progress view itself. The scenario reads the state that the workflow engine writes for its views into the session, and there each agent has its phase.",
       "claudeCode": "2.1.358",
       "source": "binary:- agent(prompt: string, opts?: {label?: string, phase?: string, schema?: object,"
     },
@@ -220,11 +222,15 @@
       ],
       "limits": [
         {
+          "text": "The user cannot stop one agent of a run. The workflow engine stops only the whole run, and its script does not go on.",
+          "requirement": "PLDG-07"
+        },
+        {
           "text": "A call that names a model that Pi does not know throws an error, and the run ends when the script does not catch it.",
           "requirement": "PLDG-09"
         }
       ],
-      "note": "Advice: decline. When `workflow.agent.model` has no limit any more, nothing is left to do here.",
+      "note": "Advice for the unknown model: decline. When `workflow.agent.model` has no limit any more, nothing is left to do about it here.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/workflows#what-the-saved-script-looks-like"
     },
@@ -390,7 +396,8 @@
       "capability": "Tells the script the token target of the turn, what is spent, and what remains, so that a loop can stop in time. Without a target, `total` is `null`.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/workflow/run.feature :: The <global> of a workflow script gives the script the same value as in Claude Code"
+        "features/workflow/run.feature :: The <global> of a workflow script gives the script the same value as in Claude Code",
+        "features/workflow/run.feature :: The budget object of a workflow that the model starts with a token budget gives the script the total, what is spent, and what remains"
       ],
       "limits": [
         {
@@ -474,6 +481,7 @@
       "scenarios": [
         "features/workflow/agent-steps.feature :: A workflow's agents run under the phase and the label that the script gives them"
       ],
+      "note": "No scenario shows the progress view itself. The scenario reads the state that the workflow engine writes for its views into the session, and there each agent has its phase.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/workflows#edit-a-saved-script"
     },
@@ -570,6 +578,7 @@
           "requirement": "PLDG-07"
         }
       ],
+      "note": "No scenario shows the progress view, or the plan before the first agent starts. By its source, the `/workflows` view of the workflow engine lists every phase from the start of the run, also one with no agent yet. The panel below the editor leaves out a phase with no agent.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/workflows#edit-a-saved-script"
     },
@@ -578,7 +587,7 @@
       "capability": "Names the model for the agents of one phase.",
       "state": "shipped",
       "scenarios": [
-        "features/workflow/listing.feature :: A workflow's agent runs on the model of its phase, or on the model that its own call names"
+        "features/workflow/agent-steps.feature :: A workflow's agent runs on the model of its phase, or on the model that its own call names"
       ],
       "note": "How the workflow engine reads the name of a model is a limit of `workflow.agent.model`.",
       "claudeCode": "2.1.358",
