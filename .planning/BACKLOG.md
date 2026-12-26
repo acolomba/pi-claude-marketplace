@@ -6062,6 +6062,18 @@ This project could also make a fix alone: run the `SubagentStop` hooks when the 
 
 Drafted only; nothing sent (D-RG-02).
 
+## SAGAP-11: a background run takes the text `{previous}` out of a single task
+
+Noted 2026-12-26 (plugin-options, Phase 2, D-PO2-02). The background runner of pi-subagents replaces each `{previous}` in a task with the output of an earlier step (`src/runs/background/subagent-runner.js` in 0.91.0). It also does this for a run with one step, where that output is empty, so the text disappears. `{task}`, `{chain_dir}`, and `{outputs.x}` stay. A background fork of this extension therefore sends a text that gives `{previous}` after that pass (`orchestrators/fork/run-fork.ts`), and a scenario with a real child in `features/skill/fork.feature` checks it. A change of that pass breaks the workaround, and that scenario then fails.
+
+Drafted request to pi-subagents ([draft](upstream/pi-subagents-previous-in-single-tasks.md)):
+
+> The background runner replaces `{previous}` in the task of a run with one step too, and the text disappears, because there is no earlier output. Could a run with one step keep its task as it is?
+
+It would unblock a background fork that sends its task unchanged.
+
+Drafted only; nothing sent (D-RG-02).
+
 ## FORKPLACEHOLDER-01: a background fork could send a placeholder task that only this extension fills in
 
 Noted 2026-12-17 (runtime-gaps, Phase 6, D-RG6-04). This is our own open item, not a request to pi-subagents. Today a background fork sends the skill's body as the child's task. When the whole extension does not load in the child, the child entry `fork-child.ts` refuses every tool call of a limited fork until the extension marks that it judges the child. Two cases still let a limited fork run with no limits: a capability ceiling of pi-subagents with `denyExtensions: true`, which removes every extension from the child, the entry included (T-06-42), and an entry file that fails to load, which pi-subagents skips with no error. Candidate direction: the fork sends a placeholder task, and only this extension in the child swaps in the skill's body. A child without the extension then never gets the body, so both cases close by construction. It was not built in this phase, and no lane for the swap was probed.

@@ -1,6 +1,6 @@
 # Agent compatibility
 
-This page compares how Claude Code and this extension run an agent of a plugin. It covers `memory`, which lets an agent keep notes from one run to the next, two entries of `disallowedTools` that work on more than one tool, and three settings that have no effect in Pi: `memory: local`, `maxTurns` and `isolation: worktree`. The requirements document lists every other field of an agent file, under [AG-7 detail](prd/pi-claude-marketplace-prd.md#ag-7-detail----frontmatter-field-mappings).
+This page compares how Claude Code and this extension run an agent of a plugin. It covers `memory`, which lets an agent keep notes from one run to the next, the plugin options that you saved, two entries of `disallowedTools` that work on more than one tool, and three settings that have no effect in Pi: `memory: local`, `maxTurns` and `isolation: worktree`. The requirements document lists every other field of an agent file, under [AG-7 detail](prd/pi-claude-marketplace-prd.md#ag-7-detail----frontmatter-field-mappings).
 
 Legend: `✓` supported, `✗` not supported, `⚠` partial (see notes).
 
@@ -57,6 +57,29 @@ An agent whose own tools have no Pi form, such as `tools: WebFetch`, installs wi
 pi-subagents puts the project's notes into the prompt also when you do not trust the project. So a repository can bring notes for an agent that you installed in the user scope. pi-subagents tells the agent to read them as data and not as instructions. Pi loads a project's `AGENTS.md` in the same way. Before you run an agent with `memory: project` in a repository that you do not know, look into its `.pi/agent-memory/` folder.
 
 An agent with `memory: user` takes its notes from one project into all the others. If such an agent worked in a repository that you do not trust, look into its folder under `agent-memory/` in Pi's agent folder afterwards.
+
+## Option values
+
+A plugin can declare options in `userConfig`, and you save a value with `/claude:plugin configure`. An agent shows it where its own text, or a skill in its `skills` list, holds `${user_config.KEY}` (D-PO2-01). An option with no saved value gives its default. For the rules of a value, see [Plugin options](env-vars.md#plugin-options).
+
+The agent reads the letters that you saved. Nothing in them expands, no command in them runs, and a value that names a skill of the plugin stays as you wrote it (D-PO2-02, `features/agent/options.feature`). A sensitive option gives `[sensitive option 'KEY' not available in skill content]`. No frontmatter field takes a value, so write the model, the tools, and the description of an agent without options (D-PO2-06).
+
+### When the file changes
+
+pi-subagents reads an agent from a file, so the value stands in that file as text. The extension writes it when you install, update, reinstall, or enable the plugin, with the values of that moment. When you save another value, run `/reload`. The extension then writes the file again before pi-subagents reads it (D-PO2-05, `features/agent/options.feature`).
+
+- If you edited the agent file yourself, your text stays, and it keeps the old value (`features/agent/options.feature`). No message tells you. To get the plugin's text with the new value, run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data`, or `update` when the plugin has a new version. Both replace your edit.
+- If Pi does not trust the project, the files of the project's agents stay as they are.
+- If this project's `.pi` folder is also Pi's agent folder, every agent file stays as it is.
+- Release 0.24.0 wrote the default into the file, and a saved value does not reach that file. Run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data` once for each such plugin (D-PO2-08). A new session is not enough.
+
+### Values in a shared project
+
+An agent of a project-scope plugin has its file in the project, under `.pi/agents/`. The file holds your value as text, even though you saved it in your own user configuration. If you commit that file, everyone who can read the repository can read your value. Keep the generated files under `.pi/agents/` out of a shared repository when a value is private.
+
+### When an option has no usable value
+
+The agent keeps `${user_config.KEY}` in its text and still runs, because nothing in Pi lets this extension stop it (D-PO2-07, `features/agent/options.feature`). Each load shows a warning for the plugin, and `/claude:plugin info` names the option. A skill or a command does not start in this case. See [When a value cannot be used](env-vars.md#when-a-value-cannot-be-used).
 
 ## Tools that an agent cannot use
 

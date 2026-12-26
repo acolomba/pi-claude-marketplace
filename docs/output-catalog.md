@@ -598,7 +598,7 @@ A plugin installed with `--partial` while a required option in its `userConfig` 
 Plugin list: 1 success
 ```
 
-An installed plugin with a value under `pluginConfigs` in the user's `claude-plugins.json` that does not fit its option. The option has no value, so each hook that names it does not start, and each MCP server that names it is held back. `{invalid options}` comes after every other reason of the row, whatever its status, and `search` shows the same row. When the saved values cannot be read, each plugin that declares an option shows `{unreadable}` instead, once. The keys and the reasons live on the `info` surface. Severity `info`; no reload-hint (inventory row).
+An installed plugin with a value under `pluginConfigs` in the user's `claude-plugins.json` that does not fit its option. The option has no value, so each hook, skill, and command that names it does not start, each MCP server that names it is held back, and an agent that names it keeps the reference in its text (D-PO2-07). `{invalid options}` comes after every other reason of the row, whatever its status, and `search` shows the same row. When the saved values cannot be read, each plugin that declares an option shows `{unreadable}` instead, once. The keys and the reasons live on the `info` surface. Severity `info`; no reload-hint (inventory row).
 
 ### Partially-upgradable inventory row (FSTAT-04 / D-66-02 / D-66-03)
 
@@ -4746,7 +4746,7 @@ Reconcile: 1 warning
 
 ### Load or apply warning, a plugin whose recorded options do not parse (D-PG10-25)
 
-An enabled plugin whose install record holds its options in a form that does not parse, for example after a hand edit. The extension does not guess at the options: it refuses every part of the plugin that names one. Pi's built-in MCP does not register such a server, pi-mcp-adapter gets the server's `mcp-adapter.json` entry with `"disabled": true`, an exec-form hook that names an option fails as unreadable, and no option variable is set. The row is `(failed)` at `warning` severity with `{unreadable}`, and its `cause:` line names the parse failure and the remedy. It follows the delisted rows, and a plugin this pass already reported, uninstalled, or disabled gets none. A disabled plugin gets no row. The row returns at each new session until an `enable`, a `reinstall`, or an `update` that restages writes the options again. The cause line names `disable` and `enable`, which keep the plugin's data. `list` and `info` show the same fault as `{unreadable}` on the plugin's row, after any other reason, a disabled row included. The trailing tally counts the row as one warning; no reload-hint.
+An enabled plugin whose install record holds its options in a form that does not parse, for example after a hand edit. The extension does not guess at the options: it refuses every part of the plugin that names one. Pi's built-in MCP does not register such a server, pi-mcp-adapter gets the server's `mcp-adapter.json` entry with `"disabled": true`, an exec-form hook that names an option fails as unreadable, a skill or a command that names one does not start, an agent keeps the reference in its text (D-PO2-07), and no option variable is set. The row is `(failed)` at `warning` severity with `{unreadable}`, and its `cause:` line names the parse failure and the remedy. It follows the delisted rows, and a plugin this pass already reported, uninstalled, or disabled gets none. A disabled plugin gets no row. The row returns at each new session until an `enable`, a `reinstall`, or an `update` that restages writes the options again. The cause line names `disable` and `enable`, which keep the plugin's data. `list` and `info` show the same fault as `{unreadable}` on the plugin's row, after any other reason, a disabled row included. The trailing tally counts the row as one warning; no reload-hint.
 
 <!-- catalog-state: reconcile-plugin-options-unreadable -->
 
@@ -4762,7 +4762,7 @@ Reconcile: 1 warning
 
 ### Load or apply warning, a saved option value that does not fit (D-PO1-08)
 
-An enabled plugin with a value under `pluginConfigs` in the user's `claude-plugins.json` that does not fit its option. The option has no value, not even its default. Each hook that names it does not start, and each MCP server that names it is held back (D-PO1-05). The row is `(failed)` at `warning` severity with `{invalid options}`. It has one `cause:` line for each refused option, in the order of the manifest, and then the way out. No line repeats a saved value (D-PO1-09). `configure` cannot save a sensitive option, so for such an option the last line names the entry to remove from the file instead. The saved value of a key that the plugin does not declare has a row only when it is too long for an environment variable. Its line comes after those of the declared options, and the last line names the entry to correct by hand. A refusal of more than one kind has a line for each kind. The row follows the same rules as the row above: a plugin that this pass already reported gets none, a disabled plugin gets none, and it returns at each load until the value is corrected. `list` and `info` show the same reason. The trailing tally counts the row as one warning; no reload-hint.
+An enabled plugin with a value under `pluginConfigs` in the user's `claude-plugins.json` that does not fit its option. The option has no value, not even its default. Each hook, skill, and command that names it does not start, each MCP server that names it is held back, and an agent that names it keeps the reference and still runs (D-PO1-05, D-PO2-07). The row is `(failed)` at `warning` severity with `{invalid options}`. It has one `cause:` line for each refused option, in the order of the manifest, and then the way out. No line repeats a saved value (D-PO1-09). `configure` cannot save a sensitive option, so for such an option the last line names the entry to remove from the file instead. The saved value of a key that the plugin does not declare has a row only when it is too long for an environment variable. Its line comes after those of the declared options, and the last line names the entry to correct by hand. A refusal of more than one kind has a line for each kind. The row follows the same rules as the row above: a plugin that this pass already reported gets none, a disabled plugin gets none, and it returns at each load until the value is corrected. `list` and `info` show the same reason. The trailing tally counts the row as one warning; no reload-hint.
 
 <!-- catalog-state: reconcile-plugin-options-refused -->
 
@@ -4780,7 +4780,7 @@ Reconcile: 1 warning
 
 ### Load or apply warning, saved option values that cannot be read (D-PO1-08)
 
-The saved values cannot be read, for example because `pluginConfigs` is not an object. Nobody knows then whether the user saved a value, so no option takes its default. Each enabled plugin that declares an option gets the row, in both scopes, and a plugin with no option gets none. The first `cause:` line names every option of the plugin and what is wrong in the file, and the second line names the file to correct. The extension does not change the file. Severity `warning`; no reload-hint.
+The saved values cannot be read, for example because `pluginConfigs` is not an object. Nobody knows then whether the user saved a value, so no option takes its default. Each hook, skill, and command that names an option does not start, and an agent keeps the reference (D-PO2-07). Each enabled plugin that declares an option gets the row, in both scopes, and a plugin with no option gets none. The first `cause:` line names every option of the plugin and what is wrong in the file, and the second line names the file to correct. The extension does not change the file. Severity `warning`; no reload-hint.
 
 <!-- catalog-state: reconcile-saved-options-unreadable -->
 
@@ -6230,6 +6230,24 @@ Reload is unavailable: this Pi run does not accept later commands, so the next r
 ```text
 The session is busy, so plugins were not reloaded. Ask again once it is idle.
 ```
+
+A typed skill or command whose body names a plugin option with no usable value does not start (D-PO2-07). You see the reason with an empty usage block, and nothing reaches the model. The first block is for a saved value that does not fit its option (`features/skill/options.feature`), and the second is for saved values that cannot be read (`features/slash-command/options.feature`).
+
+```text
+Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload.
+```
+
+```text
+Plugin option "note" has no usable value. "pluginConfigs" in claude-plugins.json is not an object. Correct the user's claude-plugins.json, and then run /reload.
+```
+
+A `!` command of the author that holds an option takes no value with `$(`, a backtick, or a line break (D-PO2-03, `features/skill/options.feature`).
+
+```text
+Plugin option "dir" can't go into a shell command, because its value holds "$(", a backtick, or a line break.
+```
+
+No text repeats the saved value (D-PO1-09). When the model reads the skill or runs the command, it gets the first or the second text as an error.
 
 `help`, `import`, `bootstrap`, `browse`, `reload`, `pending`, `apply`, and `search` print `Unknown flag` through the shared helper `rejectUnknownFlag` (`edge/handlers/plugin/shared.ts`). The other commands check their flags in other code, such as the flag scan of `list` or `parseCommandArgs` (`edge/args-schema.ts`). Every command prints `Too many arguments.` for a surplus argument, except these: `search` takes any number of terms, and `import`, `bootstrap`, `browse`, `reload`, and `marketplace help` print their own message, such as `bootstrap takes no arguments.`. `configure` takes any number of pairs, and its own sentences repeat no argument (D-PO1-09). The two `--scope` errors come from `parseArgs` (`edge/args.ts`), which throws them. The handler then prints the thrown message as a usage error. `search` runs `parseArgs` through `withParsedArgs` before its other checks, so a `--scope` error comes first. The [search section](#claudeplugin-search-term) shows all eight of its usage errors. The renderer emits the message and usage blocks with one blank line between them.
 
