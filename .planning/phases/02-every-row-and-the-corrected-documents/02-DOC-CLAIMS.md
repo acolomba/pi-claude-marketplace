@@ -149,7 +149,7 @@ Two claims are faults in code and not only in words: HTTP 529, and the alias tab
 | # | Says | True | Ledger rows | Places |
 | --- | --- | --- | --- | --- |
 | 78 | Out of Scope lists parts that work | SSH sources, hosted `marketplace.json`, the interactive browser, and the update at the start of a session all work. | `marketplace.source.*`, `setting.key.autoUpdate` | document: `.planning/PROJECT.md:2344,2352,2354` |
-| 79 | Our use of the defaults of `userConfig` is more than Claude Code does | True for 2.1.323. Since 2.1.334 Claude Code does it too. | `plugin.behavior.options-in-skill-command-and-agent-text` | document: `.planning/BACKLOG.md:1395`; decision: `.planning/PROJECT.md:3039` |
+| 79 | Our use of the defaults of `userConfig` is more than Claude Code does | True for hooks only, which get saved values only (run with 2.1.358). Since 2.1.334 skills and agents get the default too, and MCP and language servers always did. | `plugin.behavior.options-in-skill-command-and-agent-text` | document: `.planning/BACKLOG.md:1395`, `docs/env-vars.md:304`; code comment: `EXT/domain/user-config.ts:12-14,72-74`; decision: `.planning/PROJECT.md:3039` |
 | 80 | CORE-09 is open | It works since D-RG2-03. | `marketplace.entry.strict.false` | archive: `docs/prd/parity-gaps-prd.md:853` |
 | 81 | Pi needs a fixed sentence replaced for an output style | `systemPromptOptions.customPrompt` and `sections` exist. | `frontmatter.style.force-for-plugin`, `frontmatter.style.keep-coding-instructions`, `manifest.plugin.outputStyles` | document: `.planning/BACKLOG.md:5733` |
 

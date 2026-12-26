@@ -391,7 +391,8 @@ function mapEntry(id, row, old = {}) {
     Object.assign(entry, { seed: before, now, reason: old.reason ?? "" });
   }
 
-  if (isSeeded && isUnsettled(id)) {
+  // A text that somebody wrote stays, also where the seed did not guess.
+  if ((isSeeded && isUnsettled(id)) || old.settled?.trim()) {
     entry.settled = old.settled ?? "";
   }
 

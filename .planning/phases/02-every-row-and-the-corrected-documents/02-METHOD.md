@@ -169,6 +169,8 @@ When `check` says that the file is too large, split the area by id family into `
 
 Do not run the whole behavioral suite, `npm run check`, or `npm run check:merge`. The commit hook runs its own checks, and the orchestrator runs the rest.
 
+Never start Claude Code or Pi by hand with the network on. A probe runs under `unshare -n env -i` with a scratch home and no credential, and the SUMMARY says so. The harness of the scenarios isolates its own runs.
+
 ## 10. A commit in this container
 
 Read `.agents/skills/committing/SKILL.md`. A message names no milestone, phase, plan, or wave. A subject that fits: `docs: add the parity rows of the hook input fields`. One commit for each task may hold the rows, the page, the index, the map, and the new scenarios together.
