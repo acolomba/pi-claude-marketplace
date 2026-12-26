@@ -1,6 +1,6 @@
 ---
 phase: 04
-review: 04-REVIEW-2.md
+review: 04-REVIEW-3.md
 titles: json
 findings:
   - id: CR-01
@@ -59,9 +59,29 @@ findings:
     severity: info
     disposition: fixed
     title: "`memberEntries` has two doc comments"
+  - id: CR-05
+    severity: critical
+    disposition: fixed
+    title: "The form of a changed dependency shows an offer that Install does not install"
+  - id: WR-08
+    severity: warning
+    disposition: fixed
+    title: "Retry of several dependencies repeats a failure without end when one of them became complete"
+  - id: WR-09
+    severity: warning
+    disposition: fixed
+    title: "Retry brings in a plugin without the consent that its message has just asked for"
+  - id: IN-04
+    severity: info
+    disposition: fixed
+    title: "A read that never ends before the first command blocks every operation"
+  - id: IN-05
+    severity: info
+    disposition: fixed
+    title: "\"The offer changed\" can stand over an offer that did not change"
 open: 0
-total: 14
-recorded: 2026-12-26T12:59:56Z
+total: 19
+recorded: 2026-12-26T14:10:42Z
 ---
 
 # Phase 04: Code Review Disposition
@@ -82,6 +102,20 @@ recorded: 2026-12-26T12:59:56Z
 | WR-06 | warning | fixed | 04-REVIEW-FIX-2.md (c7ff4add9) |
 | WR-07 | warning | fixed | 04-REVIEW-FIX-2.md (c7ff4add9) |
 | IN-03 | info | fixed | 04-REVIEW-FIX-2.md (0c5de8074) |
+| CR-05 | critical | fixed | 04-REVIEW-FIX-3.md (a48252829) |
+| WR-08 | warning | fixed | 04-REVIEW-FIX-3.md (a48252829) |
+| WR-09 | warning | fixed | 04-REVIEW-FIX-3.md (a48252829) |
+| IN-04 | info | fixed | 04-REVIEW-FIX-3.md (fa5134bc3) |
+| IN-05 | info | fixed | 04-REVIEW-FIX-3.md (a48252829). Fixed for an enabled dependency. Accepted for any other plugin |
+
+Points of the security audit, fixed or accepted in the same round:
+
+| Point | Severity | Disposition | Source |
+|-------|----------|-------------|--------|
+| T-04-26 | high | fixed | 04-REVIEW-FIX-3.md (a48252829) |
+| N1 | low | fixed | 04-REVIEW-FIX-3.md (053b1c608) |
+| N2 | low | fixed | 04-REVIEW-FIX-3.md (a48252829) |
+| N3 | low | accepted | A change between the last read of the lists and the press is not noticed. `Retry` compares with the Info of the first attempt |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
