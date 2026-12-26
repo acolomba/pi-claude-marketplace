@@ -20,8 +20,16 @@
 // may keep the user override the entry replaced, verbatim and inert
 // (AFILE-06). Every change to entry content belongs in this module or the
 // table.
+//
+// D-08-04 / D-PO1-06: the table's `auth` stands only while pi-mcp-adapter can
+// send every header, so it depends on whether a header value is empty. An
+// option can fill a header, and its value can change with no plugin command.
+// `oauthAnswer` is therefore the one place of this decision, for the stage and
+// for the sync of `option-withhold.ts`. While an option with no text keeps
+// `auth` out, the marker says so (`authLeftOut`).
 
 import { adapterEntryDefaults, translateMcpServer } from "../../domain/mcp-server-features.ts";
+import { OWNED_VARIABLE_PREFIX } from "../../domain/user-config.ts";
 import { ADAPTER_EMPTY_ENV } from "../../shared/session-env.ts";
 
 import {
@@ -111,10 +119,17 @@ const ADAPTER_REFERENCE = /\$\{(\w+)\}|\$env:(\w+)|\{env:(\w+)\}/g;
 // (D-CF1-13). Its OAuth scan skips such a reference.
 const DEFAULTED_REFERENCE = /\$\{(\w+):-([^}]*)\}/g;
 
-// The split token names a variable Pi's process sets to the empty string.
+// Pi's process sets the split token's variable to the empty string.
+function adapterValue(env: ClaudeEnv, name: string): string | undefined {
+  if (name === ADAPTER_EMPTY_ENV) {
+    return "";
+  }
+
+  return Object.hasOwn(env, name) ? env[name] : undefined;
+}
+
 function isSetForAdapter(env: ClaudeEnv, name: string): boolean {
-  const value = Object.hasOwn(env, name) ? env[name] : undefined;
-  return name !== ADAPTER_EMPTY_ENV && (value ?? "") !== "";
+  return (adapterValue(env, name) ?? "") !== "";
 }
 
 function isSet(env: ClaudeEnv, name: string): boolean {
@@ -132,9 +147,20 @@ function installTimeHeaderValue(value: string, env: ClaudeEnv): string {
 }
 
 // Exactly one group matches, and `join` writes the others as "".
+function adapterReferences(text: string): string[] {
+  return [...text.matchAll(ADAPTER_REFERENCE)].map((match) => match.slice(1).join(""));
+}
+
 function namesSetForAdapter(text: string, env: ClaudeEnv): boolean {
-  return [...text.matchAll(ADAPTER_REFERENCE)].every((match) =>
-    isSetForAdapter(env, match.slice(1).join("")),
+  return adapterReferences(text).every((name) => isSetForAdapter(env, name));
+}
+
+// The value as the adapter sends it, for a text that has no default left.
+function sentHeaderValue(text: string, env: ClaudeEnv): string {
+  return text.replace(
+    ADAPTER_REFERENCE,
+    (_reference, braced?: string, dollar?: string, curly?: string) =>
+      adapterValue(env, [braced, dollar, curly].join("")) ?? "",
   );
 }
 
@@ -147,31 +173,70 @@ function isCleanHeaderValue(value: unknown, env: ClaudeEnv): boolean {
 
   const installTime = installTimeHeaderValue(value, env);
   return (
-    installTime.trim() !== "" &&
+    sentHeaderValue(installTime, env).trim() !== "" &&
     namesSetForAdapter(value, env) &&
     namesSetForAdapter(installTime, env)
   );
 }
 
+function namesOptionWithoutText(value: unknown, env: ClaudeEnv): boolean {
+  return (
+    typeof value === "string" &&
+    adapterReferences(value).some(
+      (name) =>
+        name.startsWith(OWNED_VARIABLE_PREFIX) && (adapterValue(env, name) ?? "").trim() === "",
+    )
+  );
+}
+
 /**
- * D-08-04: pi-mcp-adapter refuses to connect in OAuth mode when a header value
- * is empty after trimming or names an unset or empty variable. Such an entry
- * loses the table's `auth`, so it keeps connecting without OAuth. A reference
- * with a default reads as the install-time rule resolves it (D-CF1-13). The
- * decision reads only whether each variable is set; no value is written.
+ * D-08-04 / D-PO1-06: whether an entry with these `headers` has the table's
+ * `auth`. pi-mcp-adapter refuses to connect in OAuth mode when a header value
+ * is empty after trimming or names an unset or empty variable, so such an
+ * entry goes without `auth` and connects without OAuth.
+ *
+ * - `stands`: the table gives `auth` to a server with these headers, and each
+ *   header value is clean.
+ * - `left-out`: the table gives it, and a header value is not clean because an
+ *   option that it names has no text in `env`.
+ * - `none`: the table gives none, or a header value is not clean for another
+ *   reason, such as an unset variable of the user.
+ *
+ * A reference with a default reads as the install-time rule resolves it
+ * (D-CF1-13). The answer holds no value.
  */
-function withOAuthDecision(substituted: SubstitutedEntry, env: ClaudeEnv): SubstitutedEntry {
-  const { auth, ...withoutAuth } = substituted.entry;
-  const headers = withoutAuth.headers;
-  if (
-    auth === undefined ||
-    (isPlainObject(headers) &&
-      Object.values(headers).every((value) => isCleanHeaderValue(value, env)))
-  ) {
-    return substituted;
+export function oauthAnswer(headers: unknown, env: ClaudeEnv): "stands" | "left-out" | "none" {
+  const remote = translateMcpServer({ type: "http", headers }, undefined);
+  if (!isPlainObject(headers) || remote.auth === undefined) {
+    return "none";
   }
 
-  return { entry: withoutAuth, report: substituted.report };
+  const unclean = Object.values(headers).filter((value) => !isCleanHeaderValue(value, env));
+  if (unclean.length === 0) {
+    return "stands";
+  }
+
+  return unclean.some((value) => namesOptionWithoutText(value, env)) ? "left-out" : "none";
+}
+
+/** A translated entry, and whether an option with no text keeps its `auth` out. */
+interface TranslatedEntry extends SubstitutedEntry {
+  readonly authLeftOut: boolean;
+}
+
+/** `substituted` with the table's `auth` only when `oauthAnswer` lets it stand. */
+function withOAuthDecision(substituted: SubstitutedEntry, env: ClaudeEnv): TranslatedEntry {
+  const { auth, ...withoutAuth } = substituted.entry;
+  if (auth === undefined) {
+    return { ...substituted, authLeftOut: false };
+  }
+
+  const answer = oauthAnswer(withoutAuth.headers, env);
+  return {
+    entry: answer === "stands" ? substituted.entry : withoutAuth,
+    report: substituted.report,
+    authLeftOut: answer === "left-out",
+  };
 }
 
 /**
@@ -190,10 +255,14 @@ function translatedEntry(
   entry: unknown,
   { substitution, encoder, description }: StampServersInput,
   warnings: string[],
-): SubstitutedEntry {
+): TranslatedEntry {
   if (!isPlainObject(entry)) {
     warnings.push(`mcp server "${name}": entry is not an object; staged as an empty entry`);
-    return { entry: translateMcpServer({}, description), report: { missing: [], blanked: [] } };
+    return {
+      entry: translateMcpServer({}, description),
+      report: { missing: [], blanked: [] },
+      authLeftOut: false,
+    };
   }
 
   // The injection step discards a malformed declared env on a stdio entry
@@ -237,8 +306,9 @@ function isRecordedDefault(
 
 /**
  * Where a carried field's user value lives: the override the marker keeps for
- * a plugin-set field (ANAME-07), the marker's withheld fields for the
- * `disabled` the load set on a withheld entry (D-PG10-25), else the entry.
+ * a plugin-set field (ANAME-07), the marker's `withheld` for the `disabled`
+ * of an entry that this extension holds back, whatever option keeps its server
+ * from running (D-PG10-25, D-PO1-05), else the entry.
  */
 function carrySource(
   field: string,
@@ -283,15 +353,6 @@ function carriedFields(previous: unknown, pluginSet: readonly string[]): Record<
 // pi-mcp-adapter's scan for the references in a url that must name a set
 // variable (`getMissingEnvVars` in its `utils.ts`): each one without a default.
 const URL_REFERENCE = /\$\{(\w+)(:-[^}]*)?\}|\$env:(\w+)|\{env:(\w+)\}/g;
-
-// Pi's process sets the split token's variable to the empty string.
-function adapterValue(env: ClaudeEnv, name: string): string | undefined {
-  if (name === ADAPTER_EMPTY_ENV) {
-    return "";
-  }
-
-  return Object.hasOwn(env, name) ? env[name] : undefined;
-}
 
 // Exactly one name group matches, and `join` writes the others as "".
 function namesUnsetVariable(url: string, env: ClaudeEnv): boolean {
@@ -537,7 +598,8 @@ function defaultFieldsFor(
  * the extension owns (D-PG1-11, D-PG9-01), then the MC-5 marker. The
  * marker names the fields the plugin sets and the defaults to recompute, never
  * carry (D-PG1-13, D-PG9-03), and keeps the
- * server's user override when there is one. A carried field the plugin sets
+ * server's user override when there is one. It also says when an option with
+ * no text keeps the table's `auth` out (D-PO1-06). A carried field the plugin sets
  * takes the plugin's value, so a timeout change in a later version applies
  * (ANAME-07). Carried fields come from `previous` and the override its marker
  * keeps, so a credential-bearing field of an override stays inside the marker
@@ -560,7 +622,11 @@ export function stampServers(input: StampServersInput): {
   const variableReports = new Map<string, VariableReport>();
   const caFileRemoved: Array<{ server: string; reason: McpCaFileRemovedReason }> = [];
   for (const [name, entry] of Object.entries(input.servers)) {
-    const { entry: translated, report } = translatedEntry(name, entry, input, warnings);
+    const {
+      entry: translated,
+      report,
+      authLeftOut,
+    } = translatedEntry(name, entry, input, warnings);
     variableReports.set(name, report);
     const pluginSetFields = pluginSetFieldsIn(translated);
     const { carried, caFileRemoved: removed } = appliedCarriedFields(
@@ -585,6 +651,7 @@ export function stampServers(input: StampServersInput): {
         pluginSetFields,
         defaultFields,
         keptOverride: keptOverrideFor(input.keptOverrides, name),
+        authLeftOut,
       }),
     });
   }

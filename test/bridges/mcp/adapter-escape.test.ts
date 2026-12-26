@@ -8,6 +8,7 @@ import {
   serializeLiteral,
   serializeSegments,
   withAdapterOptionValues,
+  withCurrentOptionVariables,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
@@ -32,6 +33,12 @@ function ref(name: string): Segment {
 
 function refWithDefault(name: string, fallback: string): Segment {
   return { kind: "ref", name, fallback };
+}
+
+/** The process variable of an option, from its joined scope, marketplace, plugin, and key. */
+function ownedName(joined: string): string {
+  const hex = createHash("sha256").update(joined).digest("hex").slice(0, 16);
+  return `PI_CLAUDE_MARKETPLACE_OPTION_${hex}`;
 }
 
 const ROWS: readonly SerializeRow[] = [
@@ -367,11 +374,6 @@ describe("withAdapterOptionValues", () => {
 });
 
 describe("ownedOptionVariables", () => {
-  function ownedName(joined: string): string {
-    const hex = createHash("sha256").update(joined).digest("hex").slice(0, 16);
-    return `PI_CLAUDE_MARKETPLACE_OPTION_${hex}`;
-  }
-
   test("D-PG10-23: names each option of the MCP value map by scope, marketplace, plugin, and key, in map order", () => {
     // arrange
     const mcpValues = new Map([
@@ -424,5 +426,27 @@ describe("ownedOptionVariables", () => {
 
     // assert
     assert.deepStrictEqual([...variables], []);
+  });
+});
+
+describe("withCurrentOptionVariables", () => {
+  test("D-PO1-06: gives the variables of the values now, and no other option variable", () => {
+    // arrange
+    const mode = ownedName("user\0mp\0plug\0mode");
+    const env = {
+      HOME: "/home/u",
+      [mode]: "old",
+      [ownedName("user\0mp\0plug\0lost")]: "old",
+    };
+
+    // act
+    const current = withCurrentOptionVariables(
+      env,
+      { scope: "user", marketplace: "mp", plugin: "plug" },
+      new Map([["mode", "{env:X}"]]),
+    );
+
+    // assert
+    assert.deepStrictEqual(current, { HOME: "/home/u", [mode]: `{env:${SPLIT}X}` });
   });
 });

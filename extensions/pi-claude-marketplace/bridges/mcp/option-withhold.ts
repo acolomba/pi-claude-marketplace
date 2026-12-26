@@ -16,6 +16,18 @@
 // restage writes a fresh entry and reads the user's `disabled` from the
 // marker (`adapter-entry.ts`), and an unstage removes the entry as any other.
 //
+// D-08-04 / D-PO1-06: the sync also takes the OAuth decision of an entry
+// again, with the stage's own function (`oauthAnswer`), because an option can
+// fill a header and pi-mcp-adapter refuses OAuth beside an empty one. So `auth`
+// goes when the option in a header has no text, and comes back when it has
+// one. An entry without `auth` does not say who left it out, so the marker
+// member `authLeftOut` tells this extension's change from the user's: `auth`
+// comes back only beside that member, and any other `auth` than the table's
+// stays. The sync asks only about an entry whose headers name an option, since
+// no other entry can change with a value, and it writes no other field:
+// pi-mcp-adapter asks the user again to approve a project server when its
+// entry changes, and only a restage decides about a `caFile` (D-PG9-14).
+//
 // The sync judges the servers of the owner's install record with the rule of
 // the stage. When the record's servers cannot be read (UF-1, NFR-10), or the
 // record does not name the entry's server, the text of the entry decides: an
@@ -37,9 +49,15 @@ import { declaredOptions, OWNED_VARIABLE_PREFIX } from "../../domain/user-config
 import { atomicWriteJson } from "../../shared/atomic-json.ts";
 
 import { ADAPTER_SERVER_KEYS, readMcpConfigDoc, type McpConfigDoc } from "./adapter-doc.ts";
-import { ownedOptionVariables, withAdapterOptionValues } from "./adapter-escape.ts";
+import { oauthAnswer } from "./adapter-entry.ts";
+import {
+  ownedOptionVariables,
+  withAdapterOptionValues,
+  withCurrentOptionVariables,
+} from "./adapter-escape.ts";
 import {
   CLAUDE_MARKETPLACE_MARKER_KEY,
+  isAuthLeftOut,
   isPlainObject,
   malformedMarkerMember,
   markerObjectOf,
@@ -82,10 +100,14 @@ export interface OptionWithholdInput {
 // (`adapter-escape.ts`), so the text search finds exactly the option references.
 const OPTION_REFERENCE = new RegExp(String.raw`\$\{(${OWNED_VARIABLE_PREFIX}\w+)`, "g");
 
+/** `object` without its own member `name`, the others in their order. */
+function without(object: Readonly<Record<string, unknown>>, name: string): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(object).filter(([member]) => member !== name));
+}
+
 /** The option variables that the fields of `entry` name. */
 function namedOptionVariables(entry: Readonly<Record<string, unknown>>): string[] {
-  const fields = Object.entries(entry).filter(([field]) => field !== CLAUDE_MARKETPLACE_MARKER_KEY);
-  const text = JSON.stringify(Object.fromEntries(fields));
+  const text = JSON.stringify(without(entry, CLAUDE_MARKETPLACE_MARKER_KEY));
   return [...text.matchAll(OPTION_REFERENCE)].map(([, name = ""]) => name);
 }
 
@@ -149,11 +171,62 @@ function restoredEntry(
   marker: MarkerObject,
   withheld: Readonly<Record<string, unknown>>,
 ): Record<string, unknown> {
-  const kept = Object.fromEntries(
-    Object.entries(marker).filter(([member]) => member !== "withheld"),
-  );
   const disabled = Object.hasOwn(withheld, "disabled") ? { value: withheld.disabled } : undefined;
-  return rebuilt(entry, disabled, kept);
+  return rebuilt(entry, disabled, without(marker, "withheld"));
+}
+
+/** The marker with the member `authLeftOut`, at the place where a stage writes it. */
+function withAuthLeftOut(marker: MarkerObject): Record<string, unknown> {
+  return {
+    ...without(marker, "withheld"),
+    authLeftOut: true,
+    ...(Object.hasOwn(marker, "withheld") && { withheld: marker.withheld }),
+  };
+}
+
+/** `entry` with the table's `auth`, at the place where a stage writes it. */
+function withTableAuth(entry: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  const before = Object.hasOwn(entry, "httpTransport") ? "httpTransport" : "headers";
+  const next: Record<string, unknown> = {};
+  for (const [field, value] of Object.entries(entry)) {
+    safeSet(next, field, value);
+    if (field === before) {
+      next.auth = "oauth";
+    }
+  }
+
+  return next;
+}
+
+/**
+ * D-PO1-06: `entry` with `auth` as the option values in its headers decide it.
+ * The table's `auth` goes, and the marker says so, when an option has no text.
+ * It comes back beside that marker member only. An `auth` that the user wrote,
+ * and one that the user removed, stay as they are.
+ */
+function withOAuthSetting(
+  entry: Readonly<Record<string, unknown>>,
+  marker: MarkerObject,
+  env: ClaudeEnv,
+): Readonly<Record<string, unknown>> {
+  if (namedOptionVariables({ headers: entry.headers }).length === 0) {
+    return entry;
+  }
+
+  const answer = oauthAnswer(entry.headers, env);
+  const leftOut = isAuthLeftOut(entry);
+  if (answer === "left-out") {
+    return entry.auth === "oauth" && !leftOut
+      ? { ...without(entry, "auth"), [CLAUDE_MARKETPLACE_MARKER_KEY]: withAuthLeftOut(marker) }
+      : entry;
+  }
+
+  if (!leftOut) {
+    return entry;
+  }
+
+  const decided = { ...entry, [CLAUDE_MARKETPLACE_MARKER_KEY]: without(marker, "authLeftOut") };
+  return answer === "stands" && !Object.hasOwn(entry, "auth") ? withTableAuth(decided) : decided;
 }
 
 /** Whether the text of an entry shows that it cannot run with `options`. */
@@ -176,21 +249,24 @@ function namesUnusableOption(
   return named.length > 0 && (lacksValue || named.some((name) => !usable.has(name)));
 }
 
-/** Whether the entry `key` of the plugin `owner` is held back, by the facts of its record. */
+/**
+ * Whether the entry `key` of the plugin `owner` is held back, by the facts of
+ * its record, whose option values are filled already.
+ */
 function isHeldBack(
   key: string,
   entry: Readonly<Record<string, unknown>>,
   owner: McpMarkerOwner,
   facts: OwnerServerFacts,
-  input: OptionWithholdInput,
+  scope: Scope,
 ): boolean {
-  const options = withAdapterOptionValues(facts.options, input.env);
+  const { options } = facts;
   const declared =
     facts.servers.kind === "recorded"
       ? facts.servers.servers.find(({ name }) => generatedMcpServerKey(owner.plugin, name) === key)
       : undefined;
   return declared === undefined
-    ? namesUnusableOption(entry, options, owner, input.scope)
+    ? namesUnusableOption(entry, options, owner, scope)
     : mcpOptionBlock(declared.config, declaredOptions(options)) !== undefined;
 }
 
@@ -202,10 +278,18 @@ function nextEntry(key: string, entry: unknown, input: OptionWithholdInput): unk
   }
 
   const owner = { plugin: marker.plugin, marketplace: marker.marketplace };
-  const facts = input.factsOf(owner);
-  return facts === undefined
-    ? entry
-    : withHeldBackState(entry, isHeldBack(key, entry, owner, facts, input));
+  const recorded = input.factsOf(owner);
+  if (recorded === undefined || malformedMarkerMember(entry) !== undefined) {
+    return entry;
+  }
+
+  const { scope, env } = input;
+  const options = withAdapterOptionValues(recorded.options, env);
+  const adapterEnv = withCurrentOptionVariables(env, { scope, ...owner }, options.mcpValues);
+  return withHeldBackState(
+    withOAuthSetting(entry, marker, adapterEnv),
+    isHeldBack(key, entry, owner, { ...recorded, options }, scope),
+  );
 }
 
 function nextServers(
@@ -221,8 +305,9 @@ function nextServers(
 }
 
 /**
- * D-PO1-05: holds back and releases the entries of `input.filePath` as the
- * module header describes, and writes the file only when an entry changed.
+ * D-PO1-05 / D-PO1-06: holds back and releases the entries of
+ * `input.filePath` and decides their OAuth setting as the module header
+ * describes, and writes the file only when an entry changed.
  * Returns a `comments-dropped` notice when the rewritten bytes held comments
  * (AFILE-04), or leaves a commented file unwritten under `keepCommentedFile`.
  * A missing file, or one that cannot be read or does not parse, gives none.

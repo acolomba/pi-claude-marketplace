@@ -61,7 +61,7 @@ import {
   type McpConfigDoc,
 } from "./adapter-doc.ts";
 import { inactiveOverrideFields, stampServers } from "./adapter-entry.ts";
-import { ownedOptionVariables, withAdapterOptionValues } from "./adapter-escape.ts";
+import { withAdapterOptionValues, withCurrentOptionVariables } from "./adapter-escape.ts";
 import { walkMcpSources, type McpSourceWalk } from "./collision-slots.ts";
 import { isOwnedBy, isPlainObject, pluginSetFieldsOf } from "./marker.ts";
 import { withHeldBackState } from "./option-withhold.ts";
@@ -485,10 +485,10 @@ function overStoredChoices(
  *
  * D-PG10-11 / D-PG10-23: each option that a server names becomes a reference
  * to its owned process variable, also an option with no value, whose server
- * is held back until the option gets one (D-PO1-05). `env` gains the variable
- * of each option that has a value, with the escaped text Pi's process holds
- * for it, so the `caFile` origin rule and the OAuth decision read an option as
- * the adapter will. The name comes from the function that names the process
+ * is held back until the option gets one (D-PO1-05). `env` gets the variable
+ * of each option that has a value, with the escaped text that Pi's process
+ * gets for it, and no other option variable. So the `caFile` origin rule and
+ * the OAuth decision read an option as the adapter will. The name comes from the function that names the process
  * variables, so a restage of an unchanged plugin writes the same reference.
  */
 function adapterSubstitution(input: StageMcpInput): {
@@ -501,16 +501,17 @@ function adapterSubstitution(input: StageMcpInput): {
     marketplace: input.marketplaceName,
     plugin: input.pluginName,
   };
-  const owned = [
-    ...ownedOptionVariables(plugin, options?.mcpValues ?? new Map<string, string>()).values(),
-  ];
   const named = Object.values(input.servers).flatMap((server) => serverOptionKeys(server));
   return {
     substitution: {
       pluginRoot: input.pluginRoot,
       pluginData: input.pluginData,
       projectDir: locations.scope === "project" ? cwd : undefined,
-      env: { ...input.env, ...Object.fromEntries(owned.map(({ name, value }) => [name, value])) },
+      env: withCurrentOptionVariables(
+        input.env,
+        plugin,
+        options?.mcpValues ?? new Map<string, string>(),
+      ),
       options,
     },
     encoder: adapterFieldEncoder(

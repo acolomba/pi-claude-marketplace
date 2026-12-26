@@ -4,8 +4,8 @@
  * the user wrote (D-08-01, D-08-02, D-CF6-09, D-PG1-11), the fields the user
  * wrote that beat this extension's defaults or that the closed table never
  * writes (D-PG9-03, D-PG9-05), the user's enable of a server the user had
- * disabled, and the whole mcp-adapter.json file as the user keeps it
- * (AFILE-06, D-08-02).
+ * disabled, a field that the user removed (D-PO1-06), and the whole
+ * mcp-adapter.json file as the user keeps it (AFILE-06, D-08-02).
  */
 
 import assert from "node:assert/strict";
@@ -22,6 +22,27 @@ import type { ScenarioWorld } from "../../support/world.ts";
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+// Removes one field of the entry under `key` and keeps every other member.
+// Returns the value that the field had.
+async function removeEntryField(
+  world: ScenarioWorld,
+  scope: string,
+  key: string,
+  field: string,
+): Promise<unknown> {
+  const file = path.join(world.scopeRoot(scope), "mcp-adapter.json");
+  const doc: unknown = JSON.parse(await readFile(file, "utf8"));
+  const servers: unknown = isRecord(doc) ? doc.mcpServers : undefined;
+  assert.ok(isRecord(doc) && isRecord(servers), `${file} holds no mcpServers object`);
+  const entry = servers[key];
+  assert.ok(isRecord(entry) && Object.hasOwn(entry, field), `${key} has no ${field} in ${file}`);
+  const { [field]: removed, ...edited } = entry;
+  const text = `${JSON.stringify({ ...doc, mcpServers: { ...servers, [key]: edited } }, null, 2)}\n`;
+  await writeFile(file, text);
+  assert.strictEqual(await readFile(file, "utf8"), text);
+  return removed;
 }
 
 // The user's own edit of a plugin server's entry, under the key that
@@ -65,18 +86,14 @@ Given(
 Given(
   "the user has enabled the mcp server {string} in the mcp-adapter.json file of the {word} scope",
   async function (this: ScenarioWorld, key: string, scope: string) {
-    const file = path.join(this.scopeRoot(scope), "mcp-adapter.json");
-    const doc: unknown = JSON.parse(await readFile(file, "utf8"));
-    const servers: unknown = isRecord(doc) ? doc.mcpServers : undefined;
-    assert.ok(isRecord(doc) && isRecord(servers), `${file} holds no mcpServers object`);
-    const entry = servers[key];
-    assert.ok(isRecord(entry) && entry.disabled === true, `${key} is not disabled in ${file}`);
-    const enabled = Object.fromEntries(
-      Object.entries(entry).filter(([field]) => field !== "disabled"),
-    );
-    const text = `${JSON.stringify({ ...doc, mcpServers: { ...servers, [key]: enabled } }, null, 2)}\n`;
-    await writeFile(file, text);
-    assert.strictEqual(await readFile(file, "utf8"), text);
+    assert.strictEqual(await removeEntryField(this, scope, key, "disabled"), true);
+  },
+);
+
+Given(
+  "the user has removed the field {string} from the mcp server {string} in the mcp-adapter.json file of the {word} scope",
+  async function (this: ScenarioWorld, field: string, key: string, scope: string) {
+    await removeEntryField(this, scope, key, field);
   },
 );
 

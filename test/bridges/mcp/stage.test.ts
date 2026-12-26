@@ -3637,6 +3637,56 @@ describe("prepareStageMcpServers", () => {
     );
   });
 
+  test("D-PO1-06: a header whose option lost its value leaves auth out, although Pi's process still holds the old value", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-auth-lost-");
+
+    // act
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: { [OWNED_TOKEN]: "old" },
+      options: TOKEN_REQUIRED_OPTIONS,
+      servers: {
+        remote: {
+          type: "http",
+          url: "https://acme.example/mcp",
+          headers: { "X-Token": "${user_config.token}" },
+        },
+      },
+    });
+
+    // assert
+    assert.ok(prepared.kind === "staged");
+    assert.strictEqual(
+      JSON.stringify(prepared._nextDoc),
+      JSON.stringify({
+        mcpServers: {
+          plugin_acme_remote_: {
+            url: "https://acme.example/mcp",
+            headers: { "X-Token": `\${${OWNED_TOKEN}}` },
+            directTools: "search",
+            toolPrefix: "mcp",
+            requestTimeoutMs: 300_000,
+            openUi: false,
+            disabled: true,
+            _piClaudeMarketplace: {
+              plugin: "acme",
+              marketplace: "catalog",
+              defaultFields: { requestTimeoutMs: 300_000, openUi: false },
+              authLeftOut: true,
+              withheld: {},
+            },
+          },
+        },
+      }),
+    );
+  });
+
   test("D-PG10-23: a header that names an option keeps the entry's auth", async (t) => {
     // arrange
     const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-auth-");

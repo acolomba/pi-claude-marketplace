@@ -5,6 +5,10 @@ import path from "node:path";
 import test, { describe, type TestContext } from "node:test";
 
 import {
+  stampServers,
+  userCarriedFields,
+} from "../../../extensions/pi-claude-marketplace/bridges/mcp/adapter-entry.ts";
+import {
   syncWithheldOptionServers,
   withHeldBackState,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/option-withhold.ts";
@@ -12,6 +16,7 @@ import {
   commitPreparedMcp,
   prepareStageMcpServers,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/stage.ts";
+import { adapterFieldEncoder } from "../../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -91,6 +96,108 @@ async function fileIdentity(filePath: string): Promise<readonly bigint[]> {
 }
 
 const HELD = { ...MARKER, withheld: {} };
+
+// The process variable of the option `team` of `demo@mp` in the user scope.
+const TEAM_VARIABLE = "PI_CLAUDE_MARKETPLACE_OPTION_7ad9607a93ebd10b";
+const TEAM = `\${${TEAM_VARIABLE}}`;
+
+/** The option `team` of `demo`, whose value is `value`. */
+function teamOption(value: string) {
+  return { type: "string", title: "Team", description: "The team.", default: value } as const;
+}
+
+/** The facts of `demo` with one remote server, whose header names the option `team`. */
+function webFacts(options: ResolvedOptions): OwnerServerFacts {
+  const config = {
+    type: "http",
+    url: "https://acme.example/mcp",
+    headers: { "X-Team": "${user_config.team}" },
+  };
+  return {
+    servers: { kind: "recorded", servers: [{ name: "web", config }], bundle: false },
+    options,
+  };
+}
+
+/** The entry of the remote server of `demo`, its fields in the order of a stage. */
+function remoteEntry({
+  headers = { "X-Team": TEAM },
+  httpTransport,
+  auth,
+  authLeftOut,
+  ...userFields
+}: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return {
+    url: "https://acme.example/mcp",
+    headers,
+    ...(httpTransport !== undefined && { httpTransport }),
+    ...(auth !== undefined && { auth }),
+    directTools: "search",
+    toolPrefix: "mcp",
+    ...userFields,
+    _piClaudeMarketplace: { ...MARKER, ...(authLeftOut !== undefined && { authLeftOut }) },
+  };
+}
+
+/** The running entry that a stage writes for a server of `demo` in place of `previous`. */
+function stagedInPlaceOf(previous: unknown): Record<string, unknown> {
+  const { stamped } = stampServers({
+    servers: { keyed: { type: "http", url: "https://acme.example/mcp" } },
+    pluginName: "demo",
+    marketplaceName: "mp",
+    substitution: {
+      pluginRoot: "/plugin",
+      pluginData: "/data",
+      projectDir: undefined,
+      env: {},
+      options: undefined,
+    },
+    encoder: adapterFieldEncoder(new Map()),
+    previous: { keyed: previous },
+    keptOverrides: {},
+  });
+  return stamped.keyed as Record<string, unknown>;
+}
+
+/** The staged entry with this `disabled` field and this `withheld` marker member, or without. */
+function keyedEntry(state: {
+  readonly disabled?: boolean;
+  readonly withheld?: Readonly<Record<string, unknown>>;
+}): Record<string, unknown> {
+  const { disabled, withheld } = state;
+  return {
+    url: "https://acme.example/mcp",
+    directTools: "search",
+    toolPrefix: "mcp",
+    requestTimeoutMs: 300_000,
+    openUi: false,
+    ...(disabled !== undefined && { disabled }),
+    _piClaudeMarketplace: {
+      ...MARKER,
+      defaultFields: { requestTimeoutMs: 300_000, openUi: false },
+      ...(withheld !== undefined && { withheld }),
+    },
+  };
+}
+
+// What the user, a load, and a command that writes the entry again do to it.
+// "update" stands for update and reinstall, and "toggle" for a disable and
+// enable of the plugin, which keeps only the user's own fields in between.
+const ENTRY_STEPS = {
+  "user disables": (previous) => ({ ...previous, disabled: true }),
+  "user enables": ({ disabled: _disabled, ...previous }) => previous,
+  "user writes disabled false": (previous) => ({ ...previous, disabled: false }),
+  "load holds back": (previous) => withHeldBackState(previous, true),
+  "load releases": (previous) => withHeldBackState(previous, false),
+  "held-back update": (previous) => withHeldBackState(stagedInPlaceOf(previous), true),
+  "running update": (previous) => withHeldBackState(stagedInPlaceOf(previous), false),
+  "held-back toggle": (previous) =>
+    withHeldBackState(stagedInPlaceOf(userCarriedFields(previous)), true),
+  "running toggle": (previous) =>
+    withHeldBackState(stagedInPlaceOf(userCarriedFields(previous)), false),
+} satisfies Readonly<Record<string, (previous: Readonly<Record<string, unknown>>) => unknown>>;
+
+const HELD_BACK = { disabled: true, withheld: {} };
 
 describe("withHeldBackState", () => {
   for (const { title, entry, heldBack, state } of [
@@ -180,6 +287,124 @@ describe("withHeldBackState", () => {
 
       // assert
       assert.strictEqual(JSON.stringify(next), expectedText);
+    });
+  }
+
+  for (const { title, steps } of [
+    {
+      title: "a held-back server that the user enables is held back again and then runs",
+      steps: [
+        ["load holds back", HELD_BACK],
+        ["user enables", { withheld: {} }],
+        ["load holds back", HELD_BACK],
+        ["load releases", {}],
+      ],
+    },
+    {
+      title: "a held-back server that the user enables runs when its option has a value by then",
+      steps: [
+        ["load holds back", HELD_BACK],
+        ["user enables", { withheld: {} }],
+        ["load releases", {}],
+      ],
+    },
+    {
+      title: "a server that the user disabled before the hold stays disabled",
+      steps: [
+        ["user disables", { disabled: true }],
+        ["load holds back", { disabled: true }],
+        ["load releases", { disabled: true }],
+      ],
+    },
+    {
+      title: "a server that the user disabled and then enabled runs after the hold",
+      steps: [
+        ["user disables", { disabled: true }],
+        ["load holds back", { disabled: true }],
+        ["user enables", {}],
+        ["load holds back", HELD_BACK],
+        ["load releases", {}],
+      ],
+    },
+    {
+      title: "a disabled false of the user comes back",
+      steps: [
+        ["user writes disabled false", { disabled: false }],
+        ["load holds back", { disabled: true, withheld: { disabled: false } }],
+        ["load releases", { disabled: false }],
+      ],
+    },
+    {
+      title: "an update after the user enabled a held-back server leaves it enabled",
+      steps: [
+        ["load holds back", HELD_BACK],
+        ["user enables", { withheld: {} }],
+        ["held-back update", HELD_BACK],
+        ["running update", {}],
+      ],
+    },
+    {
+      title: "an update of a held-back server that nobody disabled leaves it enabled",
+      steps: [
+        ["load holds back", HELD_BACK],
+        ["running update", {}],
+      ],
+    },
+    {
+      title: "an update of a server that the user disabled leaves it disabled",
+      steps: [
+        ["user disables", { disabled: true }],
+        ["load holds back", { disabled: true }],
+        ["held-back update", { disabled: true }],
+        ["running update", { disabled: true }],
+      ],
+    },
+    {
+      title: "an update keeps the disabled false that a hold covers",
+      steps: [
+        ["user writes disabled false", { disabled: false }],
+        ["load holds back", { disabled: true, withheld: { disabled: false } }],
+        ["held-back update", { disabled: true, withheld: { disabled: false } }],
+        ["running update", { disabled: false }],
+      ],
+    },
+    {
+      title: "a toggle after the user enabled a held-back server leaves it enabled",
+      steps: [
+        ["load holds back", HELD_BACK],
+        ["user enables", { withheld: {} }],
+        ["held-back toggle", HELD_BACK],
+        ["running toggle", {}],
+      ],
+    },
+    {
+      title: "a toggle of a server that the user disabled leaves it disabled",
+      steps: [
+        ["user disables", { disabled: true }],
+        ["load holds back", { disabled: true }],
+        ["held-back toggle", { disabled: true }],
+        ["running toggle", { disabled: true }],
+      ],
+    },
+  ] satisfies ReadonlyArray<{
+    title: string;
+    steps: ReadonlyArray<
+      readonly [step: keyof typeof ENTRY_STEPS, state: Parameters<typeof keyedEntry>[0]]
+    >;
+  }>) {
+    test(`D-PO1-05: ${title}`, () => {
+      // arrange
+      const expectedEntries = steps.map(([, state]) => keyedEntry(state));
+
+      // act
+      const entries: Record<string, unknown>[] = [];
+      for (const [step] of steps) {
+        const previous = entries.at(-1) ?? stagedInPlaceOf(undefined);
+        entries.push(ENTRY_STEPS[step](previous) as Record<string, unknown>);
+      }
+
+      // assert
+      assert.deepStrictEqual(entries, expectedEntries);
     });
   }
 });
@@ -424,6 +649,264 @@ describe("syncWithheldOptionServers", () => {
     // assert
     assert.notStrictEqual(heldBack, running);
     assert.deepStrictEqual({ arrived, lost }, { arrived: running, lost: heldBack });
+  });
+
+  for (const { title, team, before, after } of [
+    {
+      title: "an option with a text leaves the table's auth",
+      team: "blue",
+      before: remoteEntry({ auth: "oauth" }),
+      after: remoteEntry({ auth: "oauth" }),
+    },
+    {
+      title: "an option with a text adds no auth that the user removed",
+      team: "blue",
+      before: remoteEntry({}),
+      after: remoteEntry({}),
+    },
+    {
+      title: "an option with a text leaves the user's auth",
+      team: "blue",
+      before: remoteEntry({ auth: "bearer" }),
+      after: remoteEntry({ auth: "bearer" }),
+    },
+    {
+      title: "an option that got a text puts back the auth that was left out",
+      team: "blue",
+      before: remoteEntry({ authLeftOut: true }),
+      after: remoteEntry({ auth: "oauth" }),
+    },
+    {
+      title: "an option that got a text leaves the oauth that the user put back",
+      team: "blue",
+      before: remoteEntry({ auth: "oauth", authLeftOut: true }),
+      after: remoteEntry({ auth: "oauth" }),
+    },
+    {
+      title: "an option that got a text leaves the auth that the user set meanwhile",
+      team: "blue",
+      before: remoteEntry({ auth: false, authLeftOut: true }),
+      after: remoteEntry({ auth: false }),
+    },
+    {
+      title: "an option that lost its text takes the table's auth out",
+      team: "",
+      before: remoteEntry({ auth: "oauth" }),
+      after: remoteEntry({ authLeftOut: true }),
+    },
+    {
+      title: "an option with no text notes nothing for an auth that the user removed",
+      team: "",
+      before: remoteEntry({}),
+      after: remoteEntry({}),
+    },
+    {
+      title: "an option with no text leaves the user's auth",
+      team: "",
+      before: remoteEntry({ auth: { provider: "github" } }),
+      after: remoteEntry({ auth: { provider: "github" } }),
+    },
+    {
+      title: "an option with no text keeps auth left out",
+      team: "",
+      before: remoteEntry({ authLeftOut: true }),
+      after: remoteEntry({ authLeftOut: true }),
+    },
+    {
+      title: "an option with no text leaves the oauth that the user put back",
+      team: "",
+      before: remoteEntry({ auth: "oauth", authLeftOut: true }),
+      after: remoteEntry({ auth: "oauth", authLeftOut: true }),
+    },
+    {
+      title: "an option with no text leaves the auth that the user set meanwhile",
+      team: "",
+      before: remoteEntry({ auth: "bearer", authLeftOut: true }),
+      after: remoteEntry({ auth: "bearer", authLeftOut: true }),
+    },
+    {
+      title: "an Authorization header that the user added gets no auth beside it",
+      team: "blue",
+      before: remoteEntry({
+        authLeftOut: true,
+        headers: { "X-Team": TEAM, Authorization: "Bearer x" },
+      }),
+      after: remoteEntry({ headers: { "X-Team": TEAM, Authorization: "Bearer x" } }),
+    },
+    {
+      title: "a header that a shell variable leaves blank gets no auth beside it",
+      team: "blue",
+      before: remoteEntry({
+        authLeftOut: true,
+        headers: { "X-Team": TEAM, "X-Org": "${PI_CM_UNSET}" },
+      }),
+      after: remoteEntry({ headers: { "X-Team": TEAM, "X-Org": "${PI_CM_UNSET}" } }),
+    },
+    {
+      title: "headers that name no option change nothing",
+      team: "blue",
+      before: remoteEntry({ authLeftOut: true, headers: { "X-Team": "core" } }),
+      after: remoteEntry({ authLeftOut: true, headers: { "X-Team": "core" } }),
+    },
+    {
+      title: "the auth of an sse server comes back after its transport",
+      team: "blue",
+      before: remoteEntry({ authLeftOut: true, httpTransport: "sse" }),
+      after: remoteEntry({ auth: "oauth", httpTransport: "sse" }),
+    },
+    {
+      title: "the user's caFile and timeout stay when auth changes",
+      team: "",
+      before: remoteEntry({ auth: "oauth", caFile: "/etc/ca.pem", requestTimeoutMs: 5000 }),
+      after: remoteEntry({ authLeftOut: true, caFile: "/etc/ca.pem", requestTimeoutMs: 5000 }),
+    },
+    {
+      title: "a member of another shape leaves the entry as it is",
+      team: "blue",
+      before: remoteEntry({ authLeftOut: "yes" }),
+      after: remoteEntry({ authLeftOut: "yes" }),
+    },
+  ]) {
+    test(`D-PO1-06: ${title}, and a second run writes nothing`, async (t) => {
+      // arrange
+      const filePath = await adapterFile(t, configText({ plugin_demo_web_: before }));
+      const scope = userScope(filePath, webFacts(resolveOptions({ team: teamOption(team) })));
+
+      // act
+      await syncWithheldOptionServers(scope);
+      const first = { text: await readFile(filePath, "utf8"), file: await fileIdentity(filePath) };
+      await syncWithheldOptionServers(scope);
+
+      // assert
+      assert.strictEqual(first.text, configText({ plugin_demo_web_: after }));
+      assert.deepStrictEqual(await fileIdentity(filePath), first.file);
+    });
+  }
+
+  for (const { title, before } of [
+    { title: "a running entry", before: remoteEntry({ auth: "oauth" }) },
+    {
+      title: "an entry that is held back already",
+      before: {
+        ...remoteEntry({ auth: "oauth", disabled: true }),
+        _piClaudeMarketplace: { ...MARKER, withheld: {} },
+      },
+    },
+  ]) {
+    test(`D-PO1-06: takes auth out of ${title} whose option lost its value, although Pi's process still holds the old one`, async (t) => {
+      // arrange
+      const filePath = await adapterFile(t, configText({ plugin_demo_web_: before }));
+
+      // act
+      await syncWithheldOptionServers({
+        ...userScope(filePath, webFacts(resolveOptions({ team: TOKEN }))),
+        env: { [TEAM_VARIABLE]: "old" },
+      });
+
+      // assert
+      assert.strictEqual(
+        await readFile(filePath, "utf8"),
+        configText({
+          plugin_demo_web_: {
+            ...remoteEntry({ disabled: true }),
+            _piClaudeMarketplace: { ...MARKER, authLeftOut: true, withheld: {} },
+          },
+        }),
+      );
+    });
+  }
+
+  test("D-PO1-06 / D-PG9-14: the user's caFile stays through a hold, a release, and a new address", async (t) => {
+    // arrange
+    const config = { type: "http", url: "https://${user_config.token}/mcp" };
+    const facts = (token?: string): OwnerServerFacts => ({
+      servers: { kind: "recorded", servers: [{ name: "web", config }], bundle: false },
+      options: tokenOptions(token),
+    });
+    const text = configText({
+      plugin_demo_web_: {
+        url: `https://${OPTION}/mcp`,
+        caFile: "/etc/ca.pem",
+        _piClaudeMarketplace: MARKER,
+      },
+    });
+    const filePath = await adapterFile(t, text);
+
+    // act
+    await syncWithheldOptionServers(userScope(filePath, facts()));
+    const heldBack = await readFile(filePath, "utf8");
+    await syncWithheldOptionServers(userScope(filePath, facts("new.example")));
+
+    // assert
+    assert.deepStrictEqual(
+      { heldBack, released: await readFile(filePath, "utf8") },
+      {
+        heldBack: configText({
+          plugin_demo_web_: {
+            url: `https://${OPTION}/mcp`,
+            caFile: "/etc/ca.pem",
+            disabled: true,
+            _piClaudeMarketplace: HELD,
+          },
+        }),
+        released: text,
+      },
+    );
+  });
+
+  test("D-PO1-06: a remote server's entry has the bytes of a fresh stage after it is held back and after it is released", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "mcp-option-withhold-remote-");
+    const locations = locationsFor("user", cwd);
+    const web = {
+      type: "http",
+      url: "https://acme.example/mcp",
+      headers: { "X-Token": "${user_config.token}" },
+    };
+    const stagedBytes = async (options: ResolvedOptions): Promise<string> => {
+      await rm(locations.mcpAdapterJsonPath, { force: true });
+      await commitPreparedMcp(
+        await prepareStageMcpServers({
+          locations,
+          cwd,
+          marketplaceName: "mp",
+          pluginName: "demo",
+          pluginRoot: path.join(cwd, "demo"),
+          pluginData: path.join(cwd, "data"),
+          env: {},
+          options,
+          servers: { web },
+        }),
+      );
+      return readFile(locations.mcpAdapterJsonPath, "utf8");
+    };
+
+    const syncedBytes = async (options: ResolvedOptions): Promise<string> => {
+      const facts = {
+        servers: {
+          kind: "recorded" as const,
+          servers: [{ name: "web", config: web }],
+          bundle: false,
+        },
+        options,
+      };
+      await syncWithheldOptionServers(userScope(locations.mcpAdapterJsonPath, facts));
+      return readFile(locations.mcpAdapterJsonPath, "utf8");
+    };
+
+    const heldBack = await stagedBytes(tokenOptions());
+    const running = await stagedBytes(tokenOptions("abc"));
+
+    // act
+    const held = await syncedBytes(tokenOptions());
+    const released = await syncedBytes(tokenOptions("abc"));
+
+    // assert
+    assert.deepStrictEqual({ held, released }, { held: heldBack, released: running });
+    assert.deepStrictEqual(
+      [heldBack, running].map((text) => text.includes('"auth": "oauth"')),
+      [false, true],
+    );
   });
 
   test("AFILE-04: reports dropped comments when it rewrites a commented file", async (t) => {
