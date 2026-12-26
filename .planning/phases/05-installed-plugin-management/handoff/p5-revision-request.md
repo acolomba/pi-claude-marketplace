@@ -1,0 +1,12 @@
+Revise the Phase 5 plans after the plan check. Change only what these points need, in 05-01-PLAN.md to 05-09-PLAN.md. Same limits and standing rules as before; commit nothing. 05-CONTEXT.md got the entry [After the removal] under "Decided after research", and D-16 was reworded to fit your measurement.
+
+1. Blocker, 05-02 Task 2 (D-16): the removal question must also name disabled plugins that need the removed one, marked `(disabled)`, and say truthfully what becomes of them. Check in the code what happens to a disabled dependent, now and when the user enables it. They do not block the removal.
+2. Blocker, 05-08 Task 2 and the texts of 05-09 (D-21): a Retry of several updates or reinstalls runs to its end when the browser closes, like the bulk command. It starts the remaining commands, and Messages has the whole result. Name what this needs in the session, how Reload or the end of the session stands to it, and how it stays apart from the rule of the batch install, which starts no other plugin after closing. Add the test.
+3. 05-06 and 05-07 (Bulk consent): the message line of every plugin that lost content says so, for update and reinstall, also beyond the three names of the notice. A test has more than three of them.
+4. 05-04 (D-07): a Partial update whose form drew no offer row counts as "nothing was shown", so every omission declines. The same for Retry. Test the failed read.
+5. 05-04 (D-07): `widensPartialGate` (update-preflight.ts:800, used near :1272) accepts new omissions for a disabled record without `--partial`, and the browser sends the shown offer only with `--partial`. Verify it in the code. If it is so, let the browser always pass what its form showed, so that the check covers this case too, unless the code makes that wrong; then state the limit and let the result name the omission.
+6. 05-08: limit the truth and the prohibition about consent on Retry to a Retry of one plugin whose form showed an offer. A Retry of several keeps the consent of the bulk form.
+7. 05-07 or 05-09 (D-23): the row of Phase 6 in the table "Controls that span phases" of 01-CASES.md names route Q1 and what it still needs. The orchestrator adds the same to ROADMAP.md.
+8. Name the closest analog from 05-PATTERNS.md for each new module where it is missing, in a few words.
+
+Keep the validated form of verify commands, and update counts and totals that change. Return, in at most 35 lines: what changed for each point, any point that you did not follow and why, changed totals, and new "Decisions to revisit".

@@ -81,6 +81,6 @@
     "?? .planning/phases/05-installed-plugin-management/05-09-PLAN.md",
     "?? .planning/sketches/DECISION-SCRATCHPAD.md"
   ],
-  "next_action": "Finish the revision request in /var/tmp/pbt/handoff/p5-revision-request.md, then check the plans again",
+  "next_action": "Finish the revision request in .planning/phases/05-installed-plugin-management/handoff/p5-revision-request.md, then check the plans again",
   "context_notes": "Read .planning/phases/05-installed-plugin-management/.continue-here.md. uncommitted_files was measured just before the pause commit, which takes all of them except the two untracked files that stay out: the decision scratchpad and pi-browser-readiness.md."
 }
