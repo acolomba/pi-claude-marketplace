@@ -17,7 +17,7 @@
 // startup: with scoped models, the scoped model that the settings name, else
 // the first scoped model; without them, the settings default when Pi has
 // auth for it. When Pi starts on a provider default instead, the fresh model
-// is unknown and no hook runs (a named Pi gap).
+// is unknown and no hook runs.
 
 import type { ExtensionContext } from "../../platform/pi-api.ts";
 

@@ -316,7 +316,7 @@ Feature: Marketplace credentials
       | method  | url            | routed to |
       | CONNECT | github.com:443 | git host  |
 
-  Scenario: Applying a config that declares a private GitHub marketplace in pi's print mode adds nothing and leaves no staged clone, and print mode shows nothing, a documented Pi gap (MODE-04, JDOC-02)
+  Scenario: Applying a config that declares a private GitHub marketplace in pi's print mode adds nothing, leaves no staged clone, and prints nothing (MODE-04, JDOC-02)
     Given the marketplace "tools" is published as a github source
     Given the git host requires the user "x-access-token" with the password "stand-in-access-token" for the marketplace "tools"
     Given the user's ssh is denied for "github.com"

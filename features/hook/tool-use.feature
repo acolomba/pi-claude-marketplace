@@ -1929,7 +1929,7 @@ Feature: Hook tool use
       | PreToolUse  | first   | Grep      | {tool use 1} |                | {"pattern":"needle","path":"search.txt","output_mode":"content","-n":true,"head_limit":2} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |                                                                  |
       | PostToolUse | first   | Grep      | {tool use 1} | {milliseconds} | {"pattern":"needle","path":"search.txt","output_mode":"content","-n":true,"head_limit":2} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | {"mode":"content","content":"search.txt:1: needle","numLines":1} |
 
-  Scenario: A Bash result hook receives combined output without invented streams for Bash
+  Scenario: A Bash result hook receives the output of the command in structuredContent, where Claude Code gives it in stdout
     Given pi runs with the scripted model and search tools
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

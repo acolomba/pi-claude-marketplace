@@ -6,8 +6,9 @@
 // handler builds (the boundary event names no stop reason or reply text, so
 // the handler supplies `last_assistant_message` from the cached `agent_end`
 // message and `stop_hook_active` from the loop-protection state, D-PG5-01)
-// and emits the Claude `Stop` stdin envelope. `background_tasks` / `session_crons` are omitted --
-// Pi has no task registry, and the upstream contract admits their absence.
+// and emits the Claude `Stop` stdin envelope. `background_tasks` and
+// `session_crons` are omitted. The bridge does not collect them, and the
+// upstream contract admits their absence.
 
 import type { ClaudeEffort } from "../../../domain/argument-substitution.ts";
 import type { TranslationContext } from "../translation-context.ts";

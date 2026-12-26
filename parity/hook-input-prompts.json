@@ -105,7 +105,7 @@
       ],
       "limits": [
         {
-          "text": "The types `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, and `cloud_credential_error` never come, because the error text of Pi does not name them. Such an error has another type, often `unknown`.",
+          "text": "The types `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, and `cloud_credential_error` never come, because the extension does not look for them in the error text of Pi. Such an error has another type, often `unknown`.",
           "requirement": "PHIO-02"
         },
         {

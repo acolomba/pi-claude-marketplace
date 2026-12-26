@@ -6,8 +6,8 @@
 // refuses it, because its next run loads the changes.
 //
 // Pi cannot reload while a run streams or Pi compacts, and the context is not
-// idle then, so the command refuses with Claude Code's busy words. This is a
-// Pi gap: Claude Code serves the reload in the turn.
+// idle then, so the command refuses with Claude Code's busy words. Claude Code
+// itself serves the reload in the turn.
 //
 // Pi makes the command's context stale once it reloads, so the handler reports
 // `reload-started` first and asks the registration, through `requestReload`,

@@ -262,7 +262,7 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/mcp-tool-names.feature :: Hooks on a plugin MCP tool match it and see it under Claude Code's name",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name pi-mcp-adapter shortened and PostToolUse hooks its full Claude Code name, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)",
+        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name that pi-mcp-adapter shortened and PostToolUse hooks the full name, which Claude Code gives to both (PG-MCP-02, D-PG1-08)",
         "features/hook/mcp-tool-names.feature :: A hook on a built-in tool matches the server as Pi registered it and sees the tool segment folded (MHK-01, D-MB-08)"
       ],
       "limits": [
@@ -719,7 +719,7 @@
       ],
       "limits": [
         {
-          "text": "The types `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, and `cloud_credential_error` never come, because the error text of Pi does not name them. Such an error has another type, often `unknown`.",
+          "text": "The types `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, and `cloud_credential_error` never come, because the extension does not look for them in the error text of Pi. Such an error has another type, often `unknown`.",
           "requirement": "PHIO-02"
         },
         {

@@ -636,7 +636,7 @@ El comando `/claude:plugin install` obtiene automáticamente un complemento remo
 
 ### Import
 
-El comando `import` agrega mercados y complementos ya definidos en la configuración de Claude Code.
+El comando `import` agrega los mercados y los complementos habilitados de tu configuración de Claude Code. Omite un mercado cuya fuente es un único archivo de catálogo (`file`) o un catálogo escrito en la propia configuración (`settings`), junto con los complementos de ese mercado.
 
 ```text
 /claude:plugin import

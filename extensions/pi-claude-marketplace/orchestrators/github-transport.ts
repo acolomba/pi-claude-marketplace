@@ -93,7 +93,7 @@ export function cloneNoteOf(notes: GitHubCloneNotes, subject: string): CloneNote
  * D-SG-24: Claude Code's remote-session variable is not read. It tells Claude
  * Code that a git proxy of its remote sessions carries the session's git, and
  * Pi has no such proxy, so the variable describes the session around Pi, not
- * a transport Pi can use (a capability gap).
+ * a transport Pi can use.
  */
 export function transportForce(env: NodeJS.ProcessEnv): TransportForce | undefined {
   if (preferHttps(env)) {

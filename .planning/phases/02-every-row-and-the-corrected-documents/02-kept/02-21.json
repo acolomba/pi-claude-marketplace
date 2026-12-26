@@ -1,0 +1,12 @@
+[
+  {
+    "claim": 19,
+    "file": "extensions/pi-claude-marketplace/bridges/hooks/payloads/post-model-switch.ts",
+    "reason": "The comment says that `pricing` is never sent, and the translator below it has no such field. It gives no reason, so it blames nothing. The row hook.input.PostModelSwitch.pricing is open."
+  },
+  {
+    "claim": 84,
+    "file": "extensions/pi-claude-marketplace/platform/required-child-extensions.ts",
+    "reason": "The comment says that pi-subagents documents the effect and its own function, and that the symbol is not documented. docs/agents.md of pi-subagents 0.91.0, under Required host extensions, names registerRequiredChildExtensions and no symbol, and no page of the package names the key."
+  }
+]
