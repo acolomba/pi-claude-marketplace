@@ -35,6 +35,7 @@ import { atomicWriteJson } from "../shared/atomic-json.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage, StateGenerationError } from "../shared/errors.ts";
 
+import type { SavedPluginOptions } from "../domain/option-values.ts";
 import type { GitHubSource, HostedManifestSource, UrlSource } from "../domain/source.ts";
 import type { UserConfigSchema } from "../domain/user-config.ts";
 
@@ -360,19 +361,22 @@ export function unreadableUserConfigOf(
 
 /**
  * D-PG10-23: the one reader of a record's `userConfig`; `null` reads as no
- * options (D-PG10-14). D-PG10-25: a stored
- * value that does not parse is logged and reads as declared options with no
- * values, marked `unreadable`, so every option-dependent part fails closed:
- * the built-in MCP leaves out each server that names an option, no option
- * variable is set, and an exec-form hook that names an option is refused as
- * unreadable. The load holds back the record's pi-mcp-adapter entries that
- * name an option and reports the record (`option-withhold.ts`).
+ * options (D-PG10-14). D-PO1-03: `saved` holds what the user saved for the
+ * plugin; without it, each option resolves to its default. D-PG10-25: a stored
+ * `userConfig` that does not parse is logged and reads as declared options with
+ * no values, whatever the user saved. They are marked `unreadable`, so every
+ * option-dependent part fails closed: the built-in MCP leaves out each server
+ * that names an option, no option variable is set, and an exec-form hook that
+ * names an option is refused as unreadable. The load holds back the record's
+ * pi-mcp-adapter entries that name an option and reports the record
+ * (`option-withhold.ts`).
  */
 export function recordedOptionsOf(
   record: Pick<PluginInstallRecord, "userConfig">,
+  saved?: SavedPluginOptions,
 ): ResolvedOptions {
   if (record.userConfig === null) {
-    return resolveOptions(undefined);
+    return resolveOptions(undefined, saved);
   }
 
   const parsed = parseUserConfig(record.userConfig);
@@ -381,7 +385,7 @@ export function recordedOptionsOf(
     return { ...resolveOptions({}), unreadable: true };
   }
 
-  return resolveOptions(parsed.schema);
+  return resolveOptions(parsed.schema, saved);
 }
 
 /**

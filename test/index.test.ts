@@ -1897,7 +1897,7 @@ test("constructs one runtime, completion cache, reconcile operation and reset op
   assert.deepStrictEqual(
     hydrationConstruction?.map((construction) => construction.replaceAll(/\s+/g, " ")),
     [
-      "HOOKS_HYDRATION = { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames }",
+      "HOOKS_HYDRATION = { loadState, readHooksJson, readMcpServerNames: recordedMcpServerNames, readSavedOptions, }",
       "hydration: HOOKS_HYDRATION",
       "createHooksHydration(hooksRuntime, HOOKS_HYDRATION)",
     ],

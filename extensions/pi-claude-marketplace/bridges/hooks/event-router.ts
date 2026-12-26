@@ -69,6 +69,7 @@ import {
   isRecordedButDisabled,
   recordedOptionsOf,
   type ExtensionState,
+  type PluginInstallRecord,
 } from "../../persistence/state-io.ts";
 import { subagentParentSessionId } from "../../platform/subagent-child.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
@@ -146,6 +147,7 @@ import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
 import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { SavedOptions } from "../../persistence/saved-options.ts";
 import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
 import type {
   AgentEndEvent,
@@ -1038,6 +1040,8 @@ export interface HooksHydrationDeps extends HooksFileReader {
   readonly loadState: (extensionRoot: string) => Promise<ExtensionState>;
   /** D-PG6-07: the names of a record's MCP servers, from the one reader of them (MREC-01/02). */
   readonly readMcpServerNames: McpServerNamesReader;
+  /** D-PO1-03: the option values that the user saved, read once for each hydration. */
+  readonly readSavedOptions: (user: ScopedLocations) => Promise<SavedOptions>;
 }
 
 /**
@@ -1187,6 +1191,9 @@ function bindRegistrationCallback<Args extends readonly unknown[], Result>(
  * ISO-04: while the project scope root of `opts.cwd` and the user scope root
  * are not two folders, the project scope is skipped, so a shared store is
  * hydrated, reaped, and swept once, as the user scope.
+ *
+ * D-PO1-01: the saved option values stand in the user scope only, so one read
+ * serves both scopes.
  */
 async function hydrateCacheFromDisk(
   opts: RegisterHooksBridgeOptions,
@@ -1197,6 +1204,10 @@ async function hydrateCacheFromDisk(
   const hydrated: HydratedScope[] = [];
   const relate = opts.scopeRootsRelation ?? scopeRootsRelation;
   const projectLoads = (await relate(opts.cwd)).kind === "distinct";
+  const saved = await reader.readSavedOptions(locationsFor("user", opts.cwd));
+  if (!generationIsCurrent()) {
+    return hydrated;
+  }
 
   for (const scope of SCOPES) {
     if (scope === "project" && !projectLoads) {
@@ -1228,11 +1239,24 @@ async function hydrateCacheFromDisk(
     // homedir-rooted paths so opts.cwd is the right "current project"
     // anchor for path globs.
     // eslint-disable-next-line no-await-in-loop -- each scope's hydrate writes the shared routing table
-    await hydrateScopeFromState(state, loc, opts.cwd, reader, routingState, generationIsCurrent);
+    await hydrateScopeFromState(
+      { state, loc, cwd: opts.cwd, saved },
+      reader,
+      routingState,
+      generationIsCurrent,
+    );
     hydrated.push({ loc });
   }
 
   return hydrated;
+}
+
+/** What one scope's hydration reads from. */
+interface ScopeHydration {
+  readonly state: ExtensionState;
+  readonly loc: ScopedLocations;
+  readonly cwd: string;
+  readonly saved: SavedOptions;
 }
 
 /**
@@ -1244,16 +1268,15 @@ async function hydrateCacheFromDisk(
  * enabled record, with hooks or not (D-PG6-07).
  */
 async function hydrateScopeFromState(
-  state: ExtensionState,
-  loc: ScopedLocations,
-  cwd: string,
+  { state, loc, cwd, saved }: ScopeHydration,
   reader: HooksHydrationDeps,
   routingState: EventRouterRoutingState,
   generationIsCurrent: GenerationGuard,
 ): Promise<void> {
-  for (const target of hydrateTargets(state, loc, cwd)) {
+  for (const { record, ...target } of hydrateTargets(state, loc, cwd)) {
+    const options = recordedOptionsOf(record, saved.of(`${target.pluginId}@${target.marketplace}`));
     // eslint-disable-next-line no-await-in-loop -- each plugin's hydrate writes the shared routing table
-    await tryHydrateOnePlugin(reader, routingState, generationIsCurrent, target);
+    await tryHydrateOnePlugin(reader, routingState, generationIsCurrent, { ...target, options });
     if (!generationIsCurrent()) {
       return;
     }
@@ -1279,7 +1302,7 @@ function hydrateTargets(
   state: ExtensionState,
   loc: ScopedLocations,
   cwd: string,
-): HydrateOnePluginTarget[] {
+): RecordedHooksTarget[] {
   const scopedMarketplaces = Object.entries(state.marketplaces).filter(
     ([, marketplace]) => marketplace.scope === loc.scope,
   );
@@ -1300,7 +1323,7 @@ function hydrateTargets(
           marketplace: mpName,
           pluginId,
           resolvedSource: pluginRecord.resolvedSource,
-          options: recordedOptionsOf(pluginRecord),
+          record: pluginRecord,
           hooksJsonPath: path.join(loc.hooksDir, slug, "hooks.json"),
           hooksDir: loc.hooksDir,
           cwd,
@@ -1326,6 +1349,11 @@ interface HydrateOnePluginTarget {
   readonly hooksJsonPath: string;
   readonly hooksDir: string;
   readonly cwd: string;
+}
+
+/** A hydration target whose options are not resolved yet, with the record that declares them. */
+interface RecordedHooksTarget extends Omit<HydrateOnePluginTarget, "options"> {
+  readonly record: Pick<PluginInstallRecord, "userConfig">;
 }
 
 async function tryHydrateOnePlugin(
@@ -1469,6 +1497,11 @@ async function hydrateProjectScopeForCwdWith(
     return;
   }
 
+  const saved = await reader.readSavedOptions(locationsFor("user", cwd));
+  if (!generationIsCurrent()) {
+    return;
+  }
+
   const loc = locationsFor("project", cwd);
 
   let state: ExtensionState;
@@ -1486,7 +1519,12 @@ async function hydrateProjectScopeForCwdWith(
   }
 
   routingState.setListedHooks("project", listedHookKeys(state, loc, cwd));
-  await hydrateScopeFromState(state, loc, cwd, reader, routingState, generationIsCurrent);
+  await hydrateScopeFromState(
+    { state, loc, cwd, saved },
+    reader,
+    routingState,
+    generationIsCurrent,
+  );
 }
 
 /** D-PG6-07: the plugin MCP servers of `loc`'s scope; a state that fails to load names none. */

@@ -17,6 +17,8 @@ import {
   type UserConfigSchema,
 } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
+import type { SavedPluginOptions } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
+
 void ({ type: "string", title: "Mode", description: "The mode." } satisfies UserConfigOption);
 // @ts-expect-error An option always carries a title and a description.
 void ({ type: "string", default: "fast" } satisfies UserConfigOption);
@@ -28,6 +30,10 @@ void ({ kind: "ok" } satisfies UserConfigParse);
 
 function modeOption(): UserConfigOption {
   return { type: "string", title: "Mode", description: "The mode.", default: "fast" };
+}
+
+function savedValues(entries: ReadonlyArray<readonly [string, unknown]>): SavedPluginOptions {
+  return { kind: "values", values: new Map(entries) };
 }
 
 function pickedOption(extra: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
@@ -383,6 +389,154 @@ describe("resolveOptions", () => {
       sensitive: new Set(["constructor"]),
     } satisfies ResolvedOptions);
     assert.strictEqual(Object.getPrototypeOf(schema), Object.prototype);
+  });
+
+  test("gives a saved value in place of the default, after the defaults and in the order of the file (D-PO1-02, D-PO1-03)", () => {
+    // arrange
+    const schema = {
+      mode: modeOption(),
+      note: { type: "string", title: "Note", description: "D." },
+      root: { type: "directory", title: "Root", description: "D.", required: true },
+      later: { type: "file", title: "Later", description: "D.", required: true },
+      level: { type: "string", title: "Level", description: "D.", default: "low" },
+    } satisfies UserConfigSchema;
+    const saved = savedValues([
+      ["root", "~/work"],
+      ["note", ""],
+      ["mode", "slow"],
+    ]);
+
+    // act
+    const resolved = resolveOptions(schema, saved);
+
+    // assert
+    const expectedValues = [
+      ["level", "low"],
+      ["root", "~/work"],
+      ["note", ""],
+      ["mode", "slow"],
+    ];
+    assert.deepStrictEqual(
+      { ...resolved, values: [...resolved.values], mcpValues: [...resolved.mcpValues] },
+      {
+        declared: true,
+        values: expectedValues,
+        mcpValues: expectedValues,
+        unsetRequired: ["later"],
+        sensitive: new Set(),
+      },
+    );
+  });
+
+  test("gives an option whose saved value does not fit a reason and neither the value nor the default (D-PO1-03)", () => {
+    // arrange
+    const schema = {
+      mode: modeOption(),
+      token: {
+        type: "string",
+        title: "Token",
+        description: "D.",
+        required: true,
+        sensitive: true,
+      },
+      level: { type: "string", title: "Level", description: "D.", default: "low" },
+    } satisfies UserConfigSchema;
+    const saved = savedValues([
+      ["mode", null],
+      ["token", "marked"],
+    ]);
+
+    // act
+    const resolved = resolveOptions(schema, saved);
+
+    // assert
+    assert.deepStrictEqual(resolved, {
+      declared: true,
+      values: new Map([["level", "low"]]),
+      mcpValues: new Map([["level", "low"]]),
+      unsetRequired: [],
+      sensitive: new Set(["token"]),
+      refused: new Map([
+        ["mode", { cause: "value", reason: "mode cannot take the saved value." }],
+        [
+          "token",
+          {
+            cause: "value",
+            reason: "token is sensitive, and claude-plugins.json cannot hold its value.",
+          },
+        ],
+      ]),
+    } satisfies ResolvedOptions);
+  });
+
+  test("refuses every declared option of a plugin whose saved values cannot be read (D-PO1-03)", () => {
+    // arrange
+    const schema = {
+      mode: modeOption(),
+      note: { type: "string", title: "Note", description: "D." },
+      root: { type: "directory", title: "Root", description: "D.", required: true },
+      token: { type: "string", title: "Token", description: "D.", sensitive: true },
+    } satisfies UserConfigSchema;
+    const reason = "claude-plugins.json cannot be read";
+
+    // act
+    const resolved = resolveOptions(schema, { kind: "unreadable", reason });
+
+    // assert
+    assert.deepStrictEqual(resolved, {
+      declared: true,
+      values: new Map(),
+      mcpValues: new Map(),
+      unsetRequired: [],
+      sensitive: new Set(["token"]),
+      refused: new Map([
+        ["mode", { cause: "store", reason }],
+        ["note", { cause: "store", reason }],
+        ["root", { cause: "store", reason }],
+        ["token", { cause: "store", reason }],
+      ]),
+    } satisfies ResolvedOptions);
+  });
+
+  test("compares a saved key as it is written, own keys such as __proto__ included (D-PO1-02)", () => {
+    // arrange
+    const schema: UserConfigSchema = Object.fromEntries([
+      ["__proto__", { type: "string", title: "P", description: "D.", default: "p" }],
+      ["mode", modeOption()],
+    ] satisfies [string, UserConfigOption][]);
+    const saved = savedValues([["__proto__", "saved"]]);
+
+    // act
+    const resolved = resolveOptions(schema, saved);
+
+    // assert
+    assert.deepStrictEqual(
+      [...resolved.values],
+      [
+        ["mode", "fast"],
+        ["__proto__", "saved"],
+      ],
+    );
+  });
+
+  test("gives equal results for the same schema and saved values (D-PO1-03)", () => {
+    // arrange
+    const schema = {
+      mode: modeOption(),
+      level: { type: "string", title: "Level", description: "D.", default: "low" },
+    } satisfies UserConfigSchema;
+    const saved = savedValues([
+      ["mode", "slow"],
+      ["level", null],
+    ]);
+    const first = resolveOptions(schema, saved);
+
+    // act
+    const second = resolveOptions(schema, saved);
+
+    // assert
+    assert.deepStrictEqual(second, first);
+    assert.deepStrictEqual(second.values, new Map([["mode", "slow"]]));
   });
 });
 

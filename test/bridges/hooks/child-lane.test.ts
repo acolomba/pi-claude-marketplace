@@ -26,6 +26,7 @@ import type {
   ChildLaunchRead,
 } from "../../../extensions/pi-claude-marketplace/bridges/hooks/child-lane.ts";
 import type { HooksHost } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
+import type { SavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { ChildHooksAsker } from "../../../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 
@@ -49,6 +50,11 @@ const BLOCKED = {
   block: true,
   reason: `PreToolUse:Bash hook error: [${GUARD_COMMAND}]: not here`,
 };
+
+/** D-PO1-03: a reader of a store in which the user saved no option value. */
+function readNoSavedOptions(): Promise<SavedOptions> {
+  return Promise.resolve({ of: () => ({ kind: "none" }) });
+}
 
 function hooksFile(scope: "user" | "project", cwd: string, plugin: string): string {
   return path.join(locationsFor(scope, cwd).hooksDir, plugin, "hooks.json");
@@ -170,7 +176,12 @@ async function mainSession(
   const childFolder = path.join(root, "elsewhere");
   await mkdir(childFolder);
   const log = path.join(root, "starts.log");
-  const hydration = { loadState, readHooksJson, readMcpServerNames: () => Promise.resolve([]) };
+  const hydration = {
+    loadState,
+    readHooksJson,
+    readMcpServerNames: () => Promise.resolve([]),
+    readSavedOptions: readNoSavedOptions,
+  };
   const runtime = createHooksRuntime();
   const shown = makeCtx(cwd);
   const host: HooksHost = {
@@ -677,6 +688,7 @@ describe("attach", () => {
         loadState: () => Promise.reject(new Error("no state")),
         readHooksJson: () => Promise.reject(new Error("no hooks")),
         readMcpServerNames: () => Promise.reject(new Error("no servers")),
+        readSavedOptions: readNoSavedOptions,
       },
     });
     const child = childOf(hooks, cwd, "child-1");
