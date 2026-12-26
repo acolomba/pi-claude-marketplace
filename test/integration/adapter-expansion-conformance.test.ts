@@ -1161,18 +1161,13 @@ function isPossible(parts: readonly MarkerPart[]): boolean {
   );
 }
 
-function rawOfParts(parts: readonly MarkerPart[]): string {
-  return parts
-    .map(
-      ({ source, text }, index) =>
-        ({
-          text,
-          option: `\${user_config.part${String(index)}}`,
-          variable: `\${PART_${String(index)}}`,
-          default: `\${UNSET_${String(index)}:-${text}}`,
-        })[source],
-    )
-    .join("");
+function rawOfPart({ source, text }: MarkerPart, index: number): string {
+  return {
+    text,
+    option: `\${user_config.part${String(index)}}`,
+    variable: `\${PART_${String(index)}}`,
+    default: `\${UNSET_${String(index)}:-${text}}`,
+  }[source];
 }
 
 function outputOfParts(adapter: Adapter, parts: readonly MarkerPart[]): string {
@@ -1185,7 +1180,7 @@ function outputOfParts(adapter: Adapter, parts: readonly MarkerPart[]): string {
   return joinedOutput(
     adapter,
     "args",
-    { raw: rawOfParts(parts), values: texts("option", "part") },
+    { raw: parts.map(rawOfPart).join(""), values: texts("option", "part") },
     { K: "leak", ...texts("variable", "PART_") },
   );
 }
@@ -1212,6 +1207,142 @@ test("AVAR-05: a marker in three parts never expands, whatever holds each part",
   assert.deepStrictEqual(
     { rows: rows.length, expanded },
     { rows: EXPECTED_MARKER_PART_ROWS, expanded: [] },
+  );
+});
+
+// AVAR-05: plugin text that expands to nothing in every field, as it can stand
+// between two parts of a marker: nothing, a withheld variable that is set and
+// one that is not, a base URL name, an unset variable, an empty one, an empty
+// option, the project folder that Pi's process does not name, and two of them.
+const VANISHING_TEXTS: readonly string[] = [
+  "",
+  "${CLAUDE_CODE_OAUTH_TOKEN}",
+  "${CLAUDE_CODE_OAUTH_REFRESH_TOKEN:-}",
+  "${ANTHROPIC_BASE_URL:-}",
+  "${PI_CM_UNSET}",
+  "${PI_CM_UNSET:-}",
+  "${PI_CM_EMPTY}",
+  "${user_config.none}",
+  "${CLAUDE_PROJECT_DIR}",
+  "${PI_CM_UNSET}${CLAUDE_CODE_OAUTH_TOKEN}",
+];
+
+const SEARCH_PLUGIN = { scope: "user", marketplace: "mp", plugin: "plug" } as const;
+
+const SEARCH_BUILTINS: ClaudeBuiltins = {
+  pluginRoot: "/root",
+  pluginData: "/data",
+  projectDir: undefined,
+};
+
+// Variables that no field may send: a name that both deny-lists withhold, and
+// the option of another plugin.
+const STOLEN_NAMES: readonly string[] = [
+  "MCP_CLIENT_SECRET",
+  ownedOptionVariableName({ scope: "user", marketplace: "mp", plugin: "other", key: "word" }),
+];
+
+const SEARCH_ENVIRONMENT: Environment = {
+  CLAUDE_CODE_OAUTH_TOKEN: "withheld",
+  PI_CM_EMPTY: "",
+  ...Object.fromEntries(STOLEN_NAMES.map((name) => [name, "leak"])),
+};
+
+/** The markers that read one variable, and where each is cut: in its opening, in the name, and at its end. */
+function cutMarkers(name: string): { readonly marker: string; readonly cuts: readonly number[] }[] {
+  return [`{env:${name}}`, `$env:${name}`].map((marker) => ({
+    marker,
+    cuts: [0, 1, 2, 3, 4, 5, 6, marker.length - 1, marker.length],
+  }));
+}
+
+/** Every split of a marker into three parts, each part held by each source. */
+function markerSplits(name: string): MarkerPart[][] {
+  return cutMarkers(name)
+    .flatMap(({ marker, cuts }) =>
+      cuts.flatMap((first) =>
+        cuts
+          .filter((second) => second >= first)
+          .map((second) => [
+            marker.slice(0, first),
+            marker.slice(first, second),
+            marker.slice(second),
+          ]),
+      ),
+    )
+    .flatMap(withSources)
+    .filter((parts) =>
+      parts.every(
+        ({ source, text }) =>
+          (source !== "variable" || !/\$env:\w|\{env:\w+\}/.test(text)) &&
+          (source !== "default" || !text.includes("}")),
+      ),
+    );
+}
+
+// Each marker has 45 splits x 4^3 sources: 2,880. `{env:NAME}` loses 720 with a
+// default that holds `}` and 48 with a variable that holds a marker, and
+// `$env:NAME` loses 160 with such a variable. (2,112 + 2,720) x 2 names x the 10
+// vanishing texts.
+const EXPECTED_VANISHING_ROWS = 96_640;
+
+/** What one split gives in each field, as pi-mcp-adapter sends it. */
+function searchedOutputs(
+  { utils }: Adapter,
+  parts: readonly MarkerPart[],
+  between: string,
+): readonly string[] {
+  const texts = (wanted: PartSource, prefix: string): [string, string][] =>
+    parts.flatMap(({ source, text }, index): [string, string][] =>
+      source === wanted ? [[`${prefix}${String(index)}`, text]] : [],
+    );
+  const declared = [...texts("option", "part"), ["none", ""] as const];
+  const options = resolveOptions(
+    Object.fromEntries(
+      declared.map(([key, text]) => [
+        key,
+        { type: "string", title: key, description: "One part.", default: text },
+      ]),
+    ),
+  );
+  const environment = { ...SEARCH_ENVIRONMENT, ...Object.fromEntries(texts("variable", "PART_")) };
+  const variables = ownedOptionVariables(
+    SEARCH_PLUGIN,
+    withAdapterOptionValues(options, environment).mcpValues,
+  );
+  const raw = parts.map((part, index) => rawOfPart(part, index)).join(between);
+  const context = { ...SEARCH_BUILTINS, env: environment, options };
+  const encoder = adapterFieldEncoder(
+    new Map([...variables].map(([key, { name }]) => [key, name])),
+  );
+  const fields = OPTION_FIELDS.map((field) =>
+    writtenOptionField(field, substituteAndInject(optionEntry(field, raw), context, encoder).entry),
+  );
+  const runtime = {
+    ...environment,
+    [EMPTY_ENV_NAME]: "",
+    ...Object.fromEntries([...variables.values()].map(({ name, value }) => [name, value])),
+  };
+  return fields.map((written) => utils.interpolateEnvVars(written, runtime));
+}
+
+test("AVAR-05: a marker in three parts never expands in any field, whatever vanishes between the parts", async () => {
+  // arrange
+  const adapter = await loadAdapter();
+  const rows = STOLEN_NAMES.flatMap(markerSplits).flatMap((parts) =>
+    VANISHING_TEXTS.map((between) => ({ parts, between })),
+  );
+
+  // act
+  const expanded = rows.filter(({ parts, between }) => {
+    const joined = parts.map(({ text }) => text).join("");
+    return searchedOutputs(adapter, parts, between).some((output) => output !== joined);
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    { rows: rows.length, expanded: expanded.length, first: expanded.slice(0, REPORTED_MISMATCHES) },
+    { rows: EXPECTED_VANISHING_ROWS, expanded: 0, first: [] },
   );
 });
 

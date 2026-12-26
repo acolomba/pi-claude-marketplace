@@ -64,10 +64,16 @@ function escapeTrigger(trigger: string): string {
 }
 
 // A default resolved at install and the text beside it reach the adapter as
-// one literal, so adjacent text segments are escaped as one run.
+// one literal, so adjacent text segments are escaped as one run. A withheld
+// variable leaves an empty text (AVAR-05). It keeps nothing apart, so it is no
+// run: the references around it stand side by side.
 function mergedRuns(segments: readonly Segment[]): Segment[] {
   const runs: Segment[] = [];
   for (const segment of segments) {
+    if (segment.kind === "text" && segment.text === "") {
+      continue;
+    }
+
     const previous = runs.at(-1);
     if (segment.kind === "text" && previous?.kind === "text") {
       runs[runs.length - 1] = { kind: "text", text: previous.text + segment.text };
@@ -97,7 +103,8 @@ function writtenReference({ name, fallback }: Reference): string {
  * literal text after a kept reference when that text could continue a marker
  * begun by the reference's value or default (AVAR-05), and in front of every
  * reference that follows a reference, because their two values can hold the two
- * halves of a marker.
+ * halves of a marker. An empty text segment writes nothing and separates
+ * nothing.
  * A `secret` field (`env` and `headers` values) that starts with `!` gains one
  * more `!`, which the adapter removes instead of running a shell command.
  */

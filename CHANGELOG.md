@@ -8,8 +8,9 @@
   - The values are in the user scope's `claude-plugins.json`, also for a plugin that you installed in a project.
   - A value that does not fit its option stops the hooks and MCP servers that name it. `list` and `info` say why.
   - An MCP server that waits for an option stays disabled. It runs after you set the option and reload.
-  - Security fix: option values that stand side by side no longer make an MCP server get another environment variable.
+  - Security fix: values that stand side by side in a field of an MCP server no longer make the server get another environment variable.
   - Security fix: a plugin's MCP server fields and HTTP hook headers no longer read the options of another plugin.
+  - The MCP servers of an installed plugin get both security fixes when you update or reinstall the plugin.
   - If release 0.24.0 left out a server because of an option, run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data` once.
 
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)

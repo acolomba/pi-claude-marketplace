@@ -456,6 +456,48 @@ Feature: MCP server saved options
       | builtin | 3    | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
       | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: example.org/api {env:MCP_CLIENT_SECRET} {env:MCP_CLIENT_SECRET}:echo:ping                           |
 
+  @mcp
+  Scenario: Values with a withheld variable between them reach a server as the joined text (D-PO1-05, AVAR-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "end": { "type": "string", "title": "End", "description": "The end.", "default": "none" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"env": {"STUB_TAG": "${PI_CM_NOTHING:-$env}${CLAUDE_CODE_OAUTH_TOKEN:-}${PI_CM_NOTHING:-:MCP_CLIENT_SECRET} ${PI_CM_NOTHING:-{env}${CLAUDE_CODE_OAUTH_TOKEN:-}${user_config.end}"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold these saved options of the plugin "demo@fixtures":
+      """
+      { "end": ":MCP_CLIENT_SECRET}" }
+      """
+    Given pi runs with the scripted model, the mcp implementation, and the environment variable "MCP_CLIENT_SECRET" set to "dummy-credential"
+    Given the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the model receives these complete mcp calls:
+      | profile | call | role        | text                                                                                                                                        |
+      | adapter | 1    | user        | call the stub                                                                                                                               |
+      | adapter | 2    | user        | call the stub                                                                                                                               |
+      | adapter | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                               |
+      | adapter | 2    | tool result | mcp returned: $env:MCP_CLIENT_SECRET {env:MCP_CLIENT_SECRET}:echo:ping                                                     |
+      | builtin | 1    | user        | call the stub                                                                                                                               |
+      | builtin | 2    | user        | call the stub                                                                                                                               |
+      | builtin | 2    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
+      | builtin | 2    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
+      | builtin | 3    | user        | call the stub                                                                                                                               |
+      | builtin | 3    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
+      | builtin | 3    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
+      | builtin | 3    | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
+      | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: $env:MCP_CLIENT_SECRET {env:MCP_CLIENT_SECRET}:echo:ping                           |
+
   @adapter-only
   Scenario: A server keeps the old option value until the reload when the new one does not fit (D-PO1-06)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:

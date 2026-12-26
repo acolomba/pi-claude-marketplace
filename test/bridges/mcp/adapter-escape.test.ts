@@ -204,6 +204,24 @@ const ROWS: readonly SerializeRow[] = [
     written: `\${PI_CM_V:-p{en}${SPLIT}\${PI_CM_R}`,
   },
   {
+    title: "AVAR-05: guards a reference after a reference with an empty text between them",
+    segments: [ref("PI_CM_R"), text(""), ref("PI_CM_S")],
+    secret: false,
+    written: `\${PI_CM_R}${SPLIT}\${PI_CM_S}`,
+  },
+  {
+    title: "AVAR-05: escapes a trigger that two texts form around an empty text",
+    segments: [text("$"), text(""), text("{PI_CM_K}")],
+    secret: false,
+    written: `$${SPLIT}{PI_CM_K}`,
+  },
+  {
+    title: "AVAR-05: guards a reference after a partial trigger and an empty text",
+    segments: [text("$en"), text(""), ref("PI_CM_R")],
+    secret: false,
+    written: `$en${SPLIT}\${PI_CM_R}`,
+  },
+  {
     title: "AVAR-03: doubles a leading ! in a secret field",
     segments: [text("!x")],
     secret: true,
