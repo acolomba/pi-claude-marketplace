@@ -1,491 +1,590 @@
-# Architecture Research
+# Architecture: the parity ledger, its gate, and the release check
 
-**Domain:** Pi extension `pi-claude-marketplace`, milestone runtime-gaps (Claude Code run-time parity gaps, scope rows A1-A6, B1-B7, C1-C3)
-**Researched:** 2026-12-14
-**Confidence:** HIGH for the integration points in this tree (read in source); MEDIUM for the companion contracts (read in pi-subagents 0.90.0 and Pi 1.9.1 / 1.10.0 package files, not run); LOW where marked "not verified".
+**Milestone:** parity-ledger (D-CPL-01)
+**Researched:** 2026-12-26
+**Versions read:** Claude Code 2.1.358 and 2.1.346 (binaries), `@anthropic-ai/claude-agent-sdk` 0.3.322, 0.3.331 to 0.3.336, 0.3.346, 0.3.358, Pi 1.11.0 (installed) and 1.12.0, the live docs of 2026-12-26.
 
-Evidence marks used below:
+Every number below comes from a command that I ran, unless the text says "proposal" or "not tested".
 
-- **[src]** read in this tree (`extensions/pi-claude-marketplace/...`, branch `features/runtime-gaps`).
-- **[pi]** read in the type or source files of `@earendil-works/pi-coding-agent` 1.9.1 (`node_modules`), and checked against 1.10.0 (packed into the scratchpad, not installed).
-- **[ps]** read in the files of `pi-subagents` 0.90.0 (packed into the scratchpad: `src/shared/types.d.ts`, `src/agents/agents.d.ts`, `docs/*.md`, `CHANGELOG.md`). Not run.
-- **[cc-docs]** read in code.claude.com/docs/en/hooks (first 100,000 characters of the page).
-- **[nv]** not verified.
+## Summary
 
-## Standard Architecture
+1. Keep the ledger as **JSON files, one per area, in a new top-level folder `parity/`**. Render one page per area under `docs/parity/`. The gate fails when a rendered page is out of date.
+2. Use **Claude Code's own name as the row id**, such as `hook.input.UserPromptSubmit.attachments`. Then the release check is a set difference between the ids and the names that a release holds. No numbering is needed.
+3. Do **not** make the binary the main source of the release check. The brief says that the bundled JavaScript sits in the binary as text. It does not: the binary holds bytecode and strings without separators. New names cannot be read from it reliably.
+4. Use two better sources: **the type file `sdk.d.ts` of `@anthropic-ai/claude-agent-sdk`** for hooks, and **the reference tables of the docs pages** for frontmatter, manifests, variables, and commands. The SDK package names the Claude Code version it belongs to. The binary stays useful for one question: "is this known name still there?"
+5. The gate runs in under one second in a prototype. It refused all seven bad rows that I planted in a scratch folder.
 
-### System Overview
+## 1. The ledger
 
-The new work lands in four places. Three already exist and gain a seam. One (the per-run effect owner) is new.
+### Format: JSON data and a rendered page
 
-```
-                   Pi events (pi.on)                       pi.events bus (in-process)
-  session_start  input  tool_call  tool_result  model_select   task:subagent:lifecycle
-  agent_before_settle  agent_settled  user_bash  turn_*        subagent:async-* / delegation RPC
-        |                                                               |
-        v                                                               v
-┌───────────────────────────────────────────────────────────────────────────────────────┐
-│ bridges/hooks/event-router.ts  (registerHooksBridgeWith: every pi.on of the bridge)    │
-│   NEW subscriptions: model_select (A3), user_bash (C3), agent_settled idle timer (B6), │
-│   pi.events lifecycle (A4 parent lane); CHILD_EVENT_POLICY remap (A4 child lane)       │
-├───────────────────────────────────────────────────────────────────────────────────────┤
-│ bridges/hooks/dispatch.ts   matchingHooks -> dedupeHooks -> runHooks -> foldOutcomes   │
-│   HookExecutor (exists)  ── NEW: handler-type router ──┬─ command  (dispatch-exec.ts)  │
-│                                                         ├─ http     (B1)  -> platform  │
-│                                                         ├─ prompt   (B2)  -> platform  │
-│                                                         ├─ agent    (B3)  -> pi.events │
-│                                                         └─ mcp_tool (C1)  -> injected  │
-│   shared: hook payload builder (TRANSLATORS), wire-protocol JSON reader, on-failure,   │
-│           timeout table, context cap -> one HookExecResult union (exec-result.ts)      │
-├───────────────────────────────────────────────────────────────────────────────────────┤
-│ domain/components/hooks*  admission: BUCKET_A_EVENTS, partitionHooks (handler types),  │
-│   hook-tool-names (Agent/Task), NEW hooks composition (A2, B5 source parse)            │
-└───────────────────────────────────────────────────────────────────────────────────────┘
-┌───────────────────────────────────────────────────────────────────────────────────────┐
-│ edge/command-invocation.ts, edge/skill-aliases.ts, edge/skill-read.ts,                 │
-│ edge/command-tool.ts (run_plugin_command)   = invocation START points                  │
-│        -> NEW orchestrators/run-effects.ts (A6 effort/disallowed-tools, B4 model,      │
-│           B7 refusal check, B5 skill hooks registration, A6 context:fork)              │
-│        -> restore point: agent_settled                                                 │
-└───────────────────────────────────────────────────────────────────────────────────────┘
-┌───────────────────────────────────────────────────────────────────────────────────────┐
-│ install path: domain/hooks-resolution.ts (resolver) + 5 readers of hooks/hooks.json    │
-│   install-outcome.ts hooksPhase, update-swap.ts commitUpdateHooks, enable-disable.ts,  │
-│   install-flow-ledger.ts hydrateInstalledHooks, info.ts  -> NEW one composer (A2)      │
-│ bridges/agents/convert.ts + frontmatter.ts (C2 memory/maxTurns/isolation)              │
-└───────────────────────────────────────────────────────────────────────────────────────┘
+| Question | JSON data and rendered page | YAML data and rendered page | Markdown tables as the source |
+| --- | --- | --- | --- |
+| Can a gate read it without guessing? | yes, `JSON.parse` | yes, but `yaml` is only an indirect dependency today | only with a table parser; a `\|` or a link in a cell breaks it |
+| Schema | `typebox`, already a dependency | the same | none |
+| Two rows with one key | the `check-json` hook refuses a duplicate key | depends on the parser | nothing notices |
+| Merge conflicts | only when two branches change the same row or add at the same place | the same | a longer cell makes `mdformat` pad the whole table again, so every row changes |
+| Reading on GitHub | through the rendered page | through the rendered page | direct |
+| Precedent here | `rule-packs/architecture.json`; `schema/claude-plugin.schema.json` is generated by `scripts/generate-wire-schema.mjs` and a drift test checks it | none | `docs/output-catalog.md` |
+
+**Use JSON.** The padding problem is real: 390 hand-written table rows with a `✓`, `⚠`, or `✗` exist in five compatibility pages and `docs/env-vars.md`, and `docs/hooks-compatibility.md` alone is 404 KB.
+
+### Place and size
+
+One file per area:
+
+```text
+parity/
+  upstream.json            the versions that were compared last
+  hook-events.json         hook.event.*, hook.type.*, hook.group.*, hook.handler.*
+  hook-input.json          hook.input.*
+  hook-output.json         hook.output.*
+  frontmatter.json         frontmatter.skill.*, .command.*, .agent.*
+  manifest.json            manifest.*, component.*, variable.*
+  marketplace.json         marketplace.*
+  commands.json            cli.*
+  behavior.json            what has no name upstream
+docs/parity/<area>.md      rendered, never edited by hand
 ```
 
-### Component Responsibilities
+- About 475 rows get their name from a source: 332 from the SDK types (14 of them are the `source` values that name a marketplace source type; 18 more are the SDK's agent fields, which the agent frontmatter rows cover) and 143 from the docs tables. `behavior.json` comes on top.
+- One file would not pass the commit hook. `check-added-large-files` has `--maxkb=64`, and 475 rows of about 400 bytes are about 190 KB. `hook-input.json` alone has about 150 rows, so check its size, and split it by event group if needed.
+- `docs/` is the wrong home for the source. Prettier does not format JSON there today, and people edit what they find there.
 
-| Component | Today [src] | Change in this milestone |
-|-----------|-------------|---------------------------|
-| `domain/components/hooks/schema.ts` | Typebox schema; `type` is any string; `command` required only when `type === "command"` (`if/then`) | Per-type required fields: `url` (http), `prompt` (prompt, agent), `server` + `tool` (mcp_tool). Decide whether a missing required field is structural (`unavailable`, D-57-04) or a per-handler drop |
-| `domain/components/hooks/partition.ts` | `partitionHandlers` admits only `handler.type === "command"`; every other type becomes `{kind:"handler", handlerType}` in `dropped` | Replace the literal with a closed table `SUPPORTED_HANDLER_TYPES` (and, where upstream limits it, a type-by-event table). Each B row then switches on one entry, so a declined row stays `{unsupported hooks}` without blocking the others |
-| `domain/components/hook-events.ts` | `ADMITTED_EVENT_NAMES` (11 events), `NON_TOOL_EVENT_FIELDS`, `NON_TOOL_EVENT_CLOSED_SETS`, compile-time coverage proof against `ClaudeHookEvent` | New events A3 `PostModelSwitch`, A4 `SubagentStart`/`SubagentStop`, B6 `Notification`. Each needs a matcher disposition |
-| `domain/components/hook-tool-names.ts` | `PI_TO_CLAUDE_TOOL_NAMES satisfies Record<PiToolName, string>` where `PiToolName` comes from Pi's literal `ToolCallEvent` arms; `mapPiToClaudeToolName` passes other names through | A1: a second table for companion tools (`subagent` -> `Agent`; reverse `Agent`, `Task` -> `subagent`), because `subagent` is not a Pi literal tool and cannot join the `satisfies` gate |
-| `domain/hooks-resolution.ts` | Reads only `hooks/hooks.json` for command hooks; `declaresUnloadedHooks` turns a manifest or entry `hooks` field into `unsupported: ["hooks"]` (D-CF5-20, D-CF5-27) | A2: replaced by a composer that reads every source and merges per event |
-| `bridges/hooks/dispatch.ts` | `HookExecutor` type already exists and is injected through `RegisterHooksBridgeOptions.executor`; default is `dispatchHookExec` | The default executor becomes a handler-type router. `hookIdentity` (dedupe, D-CF5-10) reads `decl.command`; it needs a per-type key (url, prompt text, server+tool) |
-| `bridges/hooks/dispatch-exec.ts` | The command executor: `TRANSLATORS` table, `buildPayload`, env, spawn, `parseHookStdout`, `onFailureBlock`, `capHookContext` | Payload build moves to a shared leaf so every executor (and `async-rewake/registry.ts`, which holds a second `TRANSLATORS` copy) uses one builder |
-| `bridges/hooks/wire-protocol.ts` | `parseHookStdout(code, stdout, stderr, event)`; private `normalizeClaudeStdout(parsed, event)` turns a JSON object into a `HookExecResult` | Export the JSON-object reader for http (2xx body) and mcp_tool (text item). Add a reader for the prompt/agent `{ok, reason}` answer |
-| `bridges/hooks/exec-result.ts` | Four-arm `HookExecResult`; `HookFailure` = `exit`, `missing-script`, `spawn`, `run` | `HookFailure` gains non-command kinds (http status, connection, model error). The arms stay four, so every adapter in `event-adapters.ts` keeps working |
-| `bridges/hooks/event-router.ts` | 15 `pi.on` sites; `CHILD_EVENT_POLICY` already maps `SessionStart` -> `"SubagentStart"` and `Stop` -> `"SubagentStop"` in a child, today both suppress | New subscriptions; the child-lane remap for A4 |
-| `bridges/hooks/hook-env.ts` | `prepareHookEnv`, the one env builder for both lanes | A5: `CLAUDE_PID`, `CLAUDE_CODE_CHILD_SESSION` |
-| `orchestrators/run-effects.ts` (NEW) | none | Applies and restores per-run effects of a skill or command (A6, B4), registers skill-scoped hooks (B5) |
-| `bridges/agents/convert.ts` | `SUPPORTED_SOURCE_FIELDS`, `MODEL_MAP`, `mapEffort`, `TOOL_MAP` (already maps `Agent`/`Task` -> `subagent`, D-PG7-08) | C2: `memory` mapping; `MODEL_MAP` and `mapEffort` lift to `domain/` so A6 and B4 can reuse them (a skills or commands bridge may not import `bridges/agents`) |
+### Row schema
 
-## Recommended Project Structure
+| Field | Needed | Content |
+| --- | --- | --- |
+| `id` | always | `<area>.<kind>.<name>`, with Claude Code's own spelling |
+| `capability` | always | one sentence: what Claude Code does |
+| `state` | always | one of the states below |
+| `scenarios` | `shipped`, `shipped-with-limit` | a list of `<feature file> :: <scenario title>` |
+| `limit`, `limitReason` | `shipped-with-limit` | the limit, and either a `gap` or a `decision` |
+| `decision` | `declined`, `not-applicable` | the ID of a row under Key Decisions |
+| `gap` | `gap-pi`, `gap-companion` | `package`, `version`, `missing` (the API that does not exist), `looked` (the file that was read) |
+| `requirement` | `open` | an ID in the active `.planning/REQUIREMENTS.md` |
+| `why` | `not-applicable` | one sentence |
+| `claudeCode` | always | the version at which a person last read this behavior |
+| `source` | always | a docs URL, `sdk.d.ts#<type>`, or `binary:<string>` |
 
-New files only (layer and fallow zone in brackets). Modified files are in the per-row table below.
+The area is the first part of the id, so it needs no field of its own.
 
-```
-extensions/pi-claude-marketplace/
-├── domain/
-│   ├── hooks-composition.ts           # A2/B5: pure merge of hooks sources [domain]
-│   ├── claude-model-effort.ts         # A6/B4/C2: MODEL_MAP + effort map lifted from bridges/agents/convert.ts [domain]
-│   ├── run-effects.ts                 # A6/B4/B7: frontmatter -> typed RunEffects (pure) [domain]
-│   └── components/hooks/
-│       └── handler-types.ts           # B1-B3/C1: SUPPORTED_HANDLER_TYPES (+ type-by-event table) [domain]
-├── bridges/hooks/
-│   ├── hook-payload.ts                # shared TRANSLATORS + buildPayload (both lanes, every executor) [bridges-hooks]
-│   ├── handler-router.ts              # HookExecutor that switches on handlerDecl.type [bridges-hooks]
-│   ├── exec-http.ts                   # B1 executor [bridges-hooks]
-│   ├── exec-prompt.ts                 # B2 executor [bridges-hooks]
-│   ├── exec-agent.ts                  # B3 executor [bridges-hooks]
-│   ├── exec-mcp-tool.ts               # C1 executor, only if a call port exists [bridges-hooks]
-│   ├── payloads/post-model-switch.ts  # A3 [bridges-hooks]
-│   ├── payloads/subagent-start.ts     # A4 [bridges-hooks]
-│   ├── payloads/subagent-stop.ts      # A4 [bridges-hooks]
-│   ├── payloads/notification.ts       # B6 [bridges-hooks]
-│   ├── subagent-lifecycle.ts          # A4 parent lane: pi.events subscription -> dispatch [bridges-hooks]
-│   └── idle-notification.ts           # B6 timer state and dispatch [bridges-hooks]
-├── platform/
-│   ├── http-hook-request.ts           # B1: the second fetch site (fetch-chokepoint exemption) [platform]
-│   ├── model-call.ts                  # B2: the one @earendil-works/pi-ai importer [platform]
-│   └── subagent-bus.ts                # A4/A6/B3: pi-subagents event names and request/response shapes, mirrored [platform]
-└── orchestrators/
-    └── run-effects.ts                 # A6/B4/B5: apply at invocation, restore at agent_settled [orchestrators]
-```
+| State | Meaning | After the milestone |
+| --- | --- | --- |
+| `shipped` | a scenario proves it | valid |
+| `shipped-with-limit` | a scenario proves it, and the limit has a reason | valid |
+| `declined` | the maintainer declined it | valid |
+| `gap-pi`, `gap-companion` | no API carries it | valid |
+| `not-applicable` | no meaning on Pi | valid only with a decision ID, see Pitfall 3 |
+| `open` | an OPEN-BUILDABLE or QUESTION row of the research | **not valid** |
 
-### Structure Rationale
+`open` lets the gate land in the first phase, before the gaps are closed. It needs an ID that stands in the active `REQUIREMENTS.md`. When the milestone closes, that file moves to the archive, and an `open` row that is left fails the gate by itself.
 
-- **Executors live in `bridges/hooks/`, their I/O in `platform/`.** The fallow zone `bridges-hooks` may import `domain`, `persistence`, `shared`, `platform` and nothing else [src `.fallowrc.json`]. So `fetch` and the pi-ai import go in `platform/` (where the rule pack already puts the one `fetch` caller, `platform/hosted-manifest-fetch.ts`), and the executor that shapes the result stays in the bridge. An executor that needs orchestrator data (mcp_tool needs the recorded servers) takes it as an injected port, as `recordedMcpServerNames` is injected today from `index.ts` (D-PG6-07).
-- **`platform/subagent-bus.ts` mirrors the pi-subagents contract and imports nothing from pi-subagents.** pi-subagents is an optional peer; this extension never imports it. Every contract needed here is a `pi.events` channel with a plain-object payload [ps `docs/extension-api.md`], so a local mirror (string constants plus typebox validators of the reply) keeps the soft-dependency rule and adds no rule-pack entry. `platform/subagent-child.ts` is the precedent.
-- **`orchestrators/run-effects.ts` is an orchestrator, not an edge module.** The edge handlers only parse and call (ARCHITECTURE.md: "no business logic"). The apply/restore pair needs the staged frontmatter, the model registry, and a Pi `agent_settled` subscription. It is registered from `index.ts` like `registerCommandInvocation`.
-- **Lift `MODEL_MAP` and `mapEffort` out of `bridges/agents/convert.ts` before A6/B4.** `bridges-skills` and `bridges-commands` may not import `bridges-agents` (fallow boundary), and both rows need the same Claude-alias and effort tables the agents bridge uses (D-CF4-06, AG-7).
+### Three example rows
 
-## Architectural Patterns
+The first and third pass the prototype gate. The second shows the form of an `open` row.
 
-### Pattern 1: One executor interface, one result union (handler types)
-
-**What:** Keep `HookExecutor` (`bridges/hooks/dispatch.ts`) as the only per-entry seam. Its default becomes `handler-router.ts`, which switches exhaustively on `entry.handlerDecl.type` over the closed `SUPPORTED_HANDLER_TYPES`. Every executor returns the existing four-arm `HookExecResult`. The fold (`foldOutcomes`), the notices (`failureNotices`, `blockNotices`), the context cap, and the per-Pi-event adapters (`event-adapters.ts`) stay unchanged.
-
-**When to use:** B1, B2, B3, C1. Not four special cases in `dispatch.ts`: the bucket runners (`collectBucketOutcomes`, `runAndFold`, the edit-batch paths) already call one executor per entry, so a per-type branch anywhere else would duplicate the routing at each call site.
-
-**Trade-offs:** The command executor owns more than spawning. These parts must move to shared leaves first, or each new executor will copy them:
-
-| Shared part | Today [src] | Shared form |
-|---|---|---|
-| Payload | `TRANSLATORS` + `buildPayload` in `dispatch-exec.ts`, and a second `TRANSLATORS` in `async-rewake/registry.ts` | `hook-payload.ts::buildHookPayload(event, raw, transCtx)` |
-| JSON answer | private `normalizeClaudeStdout` in `wire-protocol.ts` | exported reader; http and mcp_tool call it on their body |
-| `onFailure: "block"` | `onFailureBlock(entry, facts: HookExitFacts, noop)`; `HookExitFacts` is process-shaped (`exitCode`, `stdout`, `stderr`, `timedOut`, `startFailed`) | a neutral "ended" fact (succeeded / failed with detail / timed out / could not start) that each executor fills |
-| Timeout | `resolveTimeoutSeconds({raw, event, pluginId, lane})`; per-event defaults in `BLOCKING_EVENT_DEFAULT_SECONDS` | add the handler type: upstream defaults are 600 s for command, http and mcp_tool, 30 s for prompt, 60 s for agent [cc-docs] |
-| Dedupe key | `hookIdentity` = root, type, shell, command, args, if | per type: url (+ headers?) for http, prompt (+ model) for prompt/agent, server + tool + input for mcp_tool [nv: upstream key for non-command types] |
-| Labels | `displayCommand(entry)` and `hookFailureText` read `command`/`args` | a per-type display text (url, `prompt`, `server:tool`) [nv: upstream wording] |
-| Async | `asyncRewake === true \|\| async === true` branches to `spawnAndRegister` before any type check | only `command` is async upstream (`async`/`asyncRewake` are command fields [cc-docs]); the router must check the type first, so an `http` handler with `async: true` does not reach the process registry |
-
-**Example:**
-
-```typescript
-// bridges/hooks/handler-router.ts (sketch)
-export const routeHookExecutor =
-  (executors: HandlerExecutors): HookExecutor =>
-  (entry, event, ctx, pi, runtime) => {
-    const type = entry.handlerDecl.type as SupportedHandlerType; // partition admitted only these
-    switch (type) {
-      case "command": return executors.command(entry, event, ctx, pi, runtime);
-      case "http":    return executors.http(entry, event, ctx, pi, runtime);
-      case "prompt":  return executors.prompt(entry, event, ctx, pi, runtime);
-      case "agent":   return executors.agent(entry, event, ctx, pi, runtime);
+```json
+{
+  "rows": [
+    {
+      "id": "hook.event.PreToolUse",
+      "capability": "Runs before a tool call and can refuse or change it",
+      "state": "shipped",
+      "scenarios": ["features/hook/<file>.feature :: <title of the scenario that refuses a call>"],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse"
+    },
+    {
+      "id": "hook.handler.command.statusMessage",
+      "capability": "Shows the author's text in the spinner while the hook runs",
+      "state": "open",
+      "requirement": "HOOKUI-01",
+      "claudeCode": "2.1.358",
+      "source": "sdk.d.ts#Settings.hooks"
+    },
+    {
+      "id": "hook.event.PreModelSwitch",
+      "capability": "Runs before a model switch and can refuse it",
+      "state": "gap-pi",
+      "gap": {
+        "package": "@earendil-works/pi-coding-agent",
+        "version": "1.12.0",
+        "missing": "an event before a model switch whose handler can cancel it",
+        "looked": "dist/core/extensions/types.d.ts:1295, model_select has no result type"
+      },
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch"
     }
-  };
+  ]
+}
 ```
 
-How each non-command answer maps to the existing decision model:
+`HOOKUI-01` is an invented ID. The prototype ran the first row with a real title of `features/hook/tool-use.feature`; the person who fills the row chooses the scenario that proves the event.
 
-| Type | Answer [cc-docs] | `HookExecResult` |
-|---|---|---|
-| `http` | 2xx empty body: success. 2xx JSON object: the command JSON schema. 2xx other body, non-2xx, connection failure: non-blocking error. Timeout: hook cancelled | JSON object -> the same reader as command stdout. Error -> `noop` with a new `HookFailure` kind, or the `onFailure` block. Timeout -> `noop` with no notice (as `withoutTimeoutFailure` does for command) |
-| `mcp_tool` | one text item holding a JSON output object; `isError: true` is a non-blocking error unless `onFailure: "block"` | same reader on the text item |
-| `prompt`, `agent` | the model answers with a decision in JSON (`ok`/`reason` per earlier research; the schema was outside the part of the page read) [nv] | `ok: false` -> `block` with `reason` (on `Stop` that continues the run through the existing `agent_before_settle` path; on `PreToolUse` it denies). `ok: true` -> `noop`. Unparseable -> `noop` + failure |
+### How ids stay stable
 
-Concurrency: upstream runs at most 12 prompt/agent hooks at once [cc-docs]. `runHooks` today starts every matching hook (D-CF5-09). The router needs a small semaphore for prompt/agent only.
+- An id is Claude Code's name, not a number. Two branches that add different rows cannot take the same id.
+- An id changes only when Claude Code renames the thing. Then the old name is gone upstream and the new one is missing here, and the release check reports both.
+- A field with one name on several events has one row per event, because its state can differ. Fields of every event use `*`: `hook.input.*.session_id`.
+- `hook_event_name`, `hookEventName`, and a handler's `type` get no row. The event and type rows stand for them, and the extractor drops them.
+- A `behavior.*` id is chosen by hand, in kebab case. It never changes after the first merge.
 
-### Pattern 2: Compose once at install, read the staged copy at run time (hook sources)
+### One truth: what happens to the existing pages
 
-**What:** The staged file `<scopeRoot>/pi-claude-marketplace/hooks/<plugin>/hooks.json` already holds the parsed, partitioned supported subset (`writeHookConfig(... hooksValue: parsed.value)`), and every load reads only that file (`event-router.ts` hydrate, line 993) [src]. So a merge of hook sources belongs entirely in the install path. The run-time bridge needs no change for A2.
+| Page | Marked rows today | Proposal |
+| --- | --- | --- |
+| `docs/hooks-compatibility.md` | 167 | Drop the `Claude Code` and `Pi` columns of the event, handler type, handler field, and stdin/stdout tables. Keep the notes. Link each table to its rendered page |
+| `docs/env-vars.md` | 83 | the same |
+| `docs/skills-commands-compatibility.md` | 59 | the same for `## Status`. Its list `## Not proven by a scenario` is a list of rows that cannot be `shipped` yet |
+| `docs/workflows-compatibility.md` | 57 | the same |
+| `docs/mcp-compatibility.md` | 17 | Keep the two implementation columns, and give the row a `limit` where the two differ |
+| `docs/agents-compatibility.md` | 7 | the same as the hooks page |
+| `README.md` | none | It holds no support table. Its feature list and "Partially available plugins" stay. Add one link |
 
-**When to use:** A2 (`plugin.json` `hooks`, marketplace-entry `hooks`), and the parse half of B5 (skill frontmatter `hooks`).
+The rule: **the ledger owns the state, a page owns the explanation.** A page may say how a thing works. It may not say whether it is supported.
 
-**Trade-offs:** Five install-path readers each re-read `path.join(pluginRoot, hooksConfigPath)` and call `parseHooksConfig` themselves [src]:
+If the maintainer wants to keep the marks, the second choice is that the gate reads them: `✓` must match `shipped`, `⚠` `shipped-with-limit`, `✗` any other state. That needs a parser for combined cells such as `` `PermissionRequest`, `PermissionDenied` ``, so it costs more and breaks more often.
 
-1. `orchestrators/plugin/install-outcome.ts` `hooksPhase` (around line 1454)
-2. `orchestrators/plugin/update-swap.ts` `commitUpdateHooks` (around line 1148)
-3. `orchestrators/plugin/enable-disable.ts` (`addRoutesAfterSave.hooksJsonPath`, around line 509, and the loop at 2048)
-4. `orchestrators/plugin/install-flow-ledger.ts` `hydrateInstalledHooks` (around line 401)
-5. `orchestrators/plugin/info.ts` (`readLenientHooksFile` of `hooks/hooks.json`, around line 871)
+`docs/research/*.md` and `docs/prd/parity-gaps-prd.md` are dated evidence. Leave them alone.
 
-All five must take one composed value, or a plugin installs one hook set and shows or hydrates another. Readers 3 and 4 hydrate the router from the **source** file after the state commit; after A2 they should hydrate from the **staged** copy, which is already the composed supported subset. `parseHooksConfig(raw: string, ...)` takes text, so split it into `parseHooksValue(value: unknown, ...)` plus the existing text wrapper; inline objects never pass through `JSON.parse`.
+## 2. The gate
 
-**Example:**
+### Shape
 
-```typescript
-// domain/hooks-composition.ts (sketch; reads injected, as hooks-resolution.ts does)
-export interface HooksSource { readonly kind: "convention" | "manifest-path" | "manifest-inline" | "entry"; readonly value: unknown }
-export async function composePluginHooks(
-  input: { pluginRoot: string; entry: { hooks?: unknown }; manifest: { hooks?: unknown } | null },
-  deps: { statKind: StatKindReader; readFileText: (p: string) => Promise<string> },
-): Promise<{ ok: true; sources: readonly HooksSource[]; merged: unknown } | { ok: false; reason: string }>
+- `scripts/check-parity-ledger.mjs`, in the form of `check-workflow-install-scripts.mjs`: collect all findings, print `file: id: message` to stderr, set exit code 1, and print one line on success only when `CI` is set.
+- `scripts/render-parity-ledger.mjs` writes the pages. A shared `scripts/parity-ledger.mjs` holds the schema, the loader, and the renderer, as `wire-schema.mjs` does for its generator.
+- `package.json`: add `check:parity`, add it to the list of `check:static`, and add `parity:render`.
+
+Files that must change with it:
+
+| File | Change | Why |
+| --- | --- | --- |
+| `.github/workflows/ci.yml` | `parity/**` and `docs/parity/**` in `build_inputs` | without it, a pull request that changes only the ledger runs no gate |
+| `.pre-commit-config.yaml` | the same paths in the `files` of `npm-check` and, for `parity/`, of `prettier` | the two lists must agree (`local-verification`) |
+| `.pre-commit-config.yaml` | exclude `docs/parity/` from `mdformat` and `markdownlint-cli2`, and `added-large-files` if a page passes 64 KB | the renderer would fight `mdformat` over the padding. Not tested |
+| `package.json` | `parity` in the globs of `format` and `format:check` | |
+| `.fallowrc.json` | nothing | `scripts/**` is already allowed without a zone, and an npm script names the file. If fallow reports `unused-file`, use a marker with a reason, as the conventions allow |
+
+`.planning/PROJECT.md` is not a build input, so a docs-only pull request can remove a cited decision without running the gate. The next build change then fails. That is late, but not silent. Making `PROJECT.md` a build input would run `check:commit` on every planning commit. I advise against it.
+
+### How a row names a scenario
+
+Use the feature file and the title: `features/hook/session.feature :: <title>`.
+
+- 2,896 scenarios exist. **No title occurs twice in one file**; one occurs twice across files. So path and title are a unique key.
+- A rename, a move, or a deletion fails the gate, which is what we want.
+- Tags are not possible. `rules/features.md` says "No other tag exists", and it holds only for the source tags and the four MCP tags.
+- Line numbers change with every edit. Do not use them.
+- Read the titles with `@cucumber/gherkin`, which `@cucumber/cucumber` brings. The gate also has to refuse a duplicate title inside one file, because nothing does so today.
+
+### What the gate refuses
+
+| Rule | How | Tried |
+| --- | --- | --- |
+| no state, or fields that do not fit the state | a `typebox` union with one closed shape per state | yes |
+| a duplicate id, in any file | one map over all files | yes |
+| a scenario that does not exist | the path and title lookup | yes |
+| a decision ID with no row | the first cell of each row under `## Key Decisions` of `PROJECT.md` | yes |
+| a decision that still waits for the maintainer | the row says `settled autonomously` and `pending` | yes |
+| a gap with no package, version, missing API, or place read | the schema | yes |
+| a gap version below our declared floor | compare with `peerDependencies` | not tried |
+| a state that the code contradicts | the tables below, in both directions | yes, for three tables |
+| a code table entry with no row | the same tables | not tried |
+| an `open` row whose requirement is not in the active `REQUIREMENTS.md` | text lookup | not tried |
+| a scenario that never names the capability | see below | measured |
+| a rendered page that is out of date | render again and compare | not tried |
+| no scenarios, no decisions, or an empty code table | a floor for each, so a broken reader cannot pass | yes for the code tables |
+
+The prototype printed this for a planted file in my scratch folder:
+
+```text
+hook.event.Stop: the row fits no state (state undefined)
+hook.event.SessionEnd: no such scenario: features/hook/tool-use.feature :: Renamed
+hook.event.PostToolBatch: state shipped, but the code does not support PostToolBatch
+hook.type.http: the row fits no state (state "gap-pi")
+hook.type.http: state gap-pi, but the code supports http
+a.b: decision D-XX-99 has no row under Key Decisions
+a.c: decision D-RG7-05 still waits for the maintainer's review
+a.c: duplicate id
 ```
 
-Each path that a field names goes through `resolveContainedComponentPath` (as `referenceDeclaresModule` does today), and the LIFE-03 symlink walk in `bridges/hooks/stage.ts` (`assertNoSymlinkEscapeInHooksSubtree`, today only `<pluginRoot>/hooks/`) must cover each referenced file.
+It read 2,896 scenarios and 844 decision IDs in 0.8 seconds. AGENTS.md says that a gate's run over the real tree is its only committed proof, so commit neither the planted file nor a test for it.
 
-### Pattern 3: Per-run effects with a start point and a restore point
+### Two facts about PROJECT.md that the gate meets
 
-**What:** One owner, `orchestrators/run-effects.ts`, applies a typed `RunEffects` value (`effort`, `model`, `disallowedTools`, `fork`, `skillHooks`) when an invocation starts, records what it set, and restores at `agent_settled`, only when the current value is still the one it set.
+- The Key Decisions table has 815 rows, and 22 have no ID in the usual form. One of them is "Two scopes only (`user`, `project`)", which AGENTS.md calls **SC-1**. `SC-1` stands only in the Constraints text. A ledger row that cites SC-1 would fail. Give that decision row its ID; do not weaken the gate.
+- Some rows define several IDs, such as `D-PG7-01/02/03`. The reader must split them.
+- 233 rows are marked "settled autonomously", and "pending the maintainer's review" occurs well over a hundred times. D-CPL-01 allows only what "the maintainer" declined. So the gate must refuse such a row as the reason for `declined`, and those rows go to the maintainer as questions.
 
-**When to use:** A6 (`effort`, `disallowed-tools`), B4 (`model`), and as the start point of B5 (skill hooks) and A6 `context: fork`.
+### Code tables to compare
 
-**Start points [src]:**
+| Rows | Table | Note |
+| --- | --- | --- |
+| `hook.event.*` | `ADMITTED_EVENT_NAMES` in `domain/components/hook-events.ts` (exported as `BUCKET_A_EVENTS`), 15 names | shipped if and only if listed |
+| `hook.event.*` | `CLAUDE_HOOK_EVENTS` in `domain/components/hooks/claude-hook-events.ts`, 35 names | must equal the ledger's events. It equals the SDK's list and the docs' list for 2.1.358 |
+| `hook.type.*` | `RUNNABLE_HANDLER_TYPES` in `domain/components/hooks/handler-types.ts` | |
+| `component.*` | `UNSUPPORTED_COMPONENT_KINDS` in `domain/unsupported-components.ts` | listed means not shipped |
+| `frontmatter.agent.*` | `SUPPORTED_SOURCE_FIELDS` in `bridges/agents/convert.ts` | `memory` is handled beside the table (D-RG15-01). `when_to_use` and `thinking` are in the table and not in Claude Code's agent table |
+| `frontmatter.skill.*`, `.command.*` | `UNHONORED_FIELDS` in `domain/invocation-frontmatter.ts` | lists only the fields that get an install line. A field in neither place can still do nothing |
+| `cli.*` | the subcommand lists in `edge/router.ts` | |
+| `hook.handler.*`, `hook.input.*`, `hook.output.*` | **no table** | Only a scenario can prove these. `HOOK_HANDLER_SCHEMA` accepts unknown fields, so it proves nothing: `statusMessage` stands in the schema file and has no effect |
 
-| Invocation | Module | Notes |
-|---|---|---|
-| typed `/plugin:command` | `edge/command-invocation.ts` `registerCommandInvocation` -> `orchestrators/command-invocation.ts` `invokeStagedCommand` | already reads the staged file and its frontmatter (`parseFrontmatter`) |
-| typed `/skill:` and aliases | `edge/skill-aliases.ts` -> `orchestrators/skill-invocation.ts` `invokeBridgedSkill` | same |
-| model runs a command | `edge/command-tool.ts` (`run_plugin_command`) -> `expandStagedCommand` | runs inside a tool's `execute()`, mid-run |
-| model reads a skill | `edge/skill-read.ts` -> `fillSkillRead` on the `read` tool result | Pi has no Skill tool; the model reads the raw `SKILL.md`. This is the only hook point, and it is a `tool_result`, so effects apply from the next model call of the same run [nv: when `setThinkingLevel`/`setActiveTools` take effect mid-run] |
+Most of these constants are not exported. Do not export them for a script. Read them from the syntax tree with `typescript`, as `check-corresponding-tests.mjs` reads imports. The prototype does this, and it throws when a constant is gone or empty.
 
-The staged files keep the source frontmatter keys: the skills bridge rewrites only `name` (`bridges/skills/rewrite-frontmatter.ts`), and the commands bridge rebuilds one line per parsed key (`bridges/commands/staged-command.ts`) [src]. So the run-time reader can take `effort`, `model`, `disallowed-tools`, `context`, `agent`, and `hooks` from the staged file, and plugins installed before this milestone get the effects without a reinstall.
+### The name check
 
-**Pi API [pi 1.9.1 `dist/core/extensions/types.d.ts`]:** `getThinkingLevel()` / `setThinkingLevel(level)` ("clamped to model capabilities", session only), `getActiveTools()` / `setActiveTools(names)`, `setModel(model): Promise<boolean>` (false when the provider has no auth), and the `agent_settled` event. Pi 1.10.0 adds no event or API that changes this [pi 1.10.0].
+A `shipped` row must cite at least one scenario whose title, steps, tables, or doc strings hold the capability's name, or the same words split and in lower case, because the table headers of the suite are written that way (`async rewake` for `asyncRewake`).
 
-**Trade-offs:** Three risks that the design must answer (detail in PITFALLS): another extension or the user changes the same value during the run (restore must compare before it writes); `setModel` fires `model_select` (`source: "set"`), which A3 turns into a `PostModelSwitch` hook run, as upstream fires it for its own changes [cc-docs]; and Pi may record a session model change, so a resume could restore the skill's model [nv].
+Measured on the real suite, this is useful at once. No scenario names `statusMessage`, `suppressOutput`, `terminalSequence`, `omitClaudeMd`, `min`, or `multiple` (both `userConfig` fields) in either form. Short names such as `source` or `model` pass too easily. So this check catches a wrong citation. It does not prove a right one.
 
-### Pattern 4: Companion events over `pi.events`, never an import
+## 3. The release check
 
-**What:** All pi-subagents integration goes through Pi's in-process `EventBus` (`pi.events.on/emit`) [pi], with the contracts mirrored in `platform/subagent-bus.ts`:
+### What the binary can and cannot give
 
-| Contract [ps] | Since | Used by |
-|---|---|---|
-| `task:subagent:lifecycle` (`started`, `completed`, `failed`, `aborted`; foreground single runs only; payload has `id`, `agent`, `description`, `success`, no prompt, no last message) | 0.90.0 | A4 parent lane, foreground |
-| `subagent:async-started` / `subagent:async-complete` (complete carries `results[]` with `summary` and `sessionPath` per child) | earlier than 0.89.2 | A4 parent lane, background (if the child lane is not used) |
-| Structured delegation, `prompt-template:subagent:*` (foreground leaf agent, `context: fresh \| fork`, structured JSON result with a schema, `toolBudget`, cancellation) | 0.35.0 | B3 agent hooks, A6 `context: fork` |
-| `pi-subagents:runtime-agent-register:v1` (register an agent with `description`, `systemPrompt`, `tools`) | 0.58.0 | B3 (a read-only verifier agent: `read`, `grep`, `find`) |
+I ran `npm pack @anthropic-ai/claude-code-linux-x64@2.1.346` (155 MB, 3 seconds here, 305 MB unpacked), read it, and deleted it. The binary under `/opt` has the SHA-256 that the SDK's `manifest.json` names for `linux-x64` 2.1.358, so both are the published files.
 
-**Trade-offs:** `pi.events` is process-local [ps `docs/observability.md`]: a background child is a separate Pi process, so the parent sees only its `async-*` events, and a foreground child runs in the parent's process but loads no ambient extension, this one included (D-PG3-04). Delegation is foreground-only and "requires an active extension context" [ps].
+The application code is bytecode. `hook_event_name` occurs **once** in each binary, inside a run of strings with nothing between them:
 
-## Data Flow
-
-### Hook dispatch with handler types (B1-B3, C1)
-
-```
-Pi event -> compositeHandlerFor / toolResultCompositeHandler / settle handlers
-   -> matchingHooks (matcher, if) -> dedupeHooks (per-type key)
-   -> runHooks: executor(entry) for each, in parallel (prompt/agent capped at 12)
-        handler-router -> command | http | prompt | agent | mcp_tool
-             each: buildHookPayload -> transport -> JSON/ok-reason reader
-                   -> onFailure -> context cap -> HookExecResult
-   -> foldOutcomes (unchanged) -> event-adapters (unchanged) -> notices (HookFailure kinds grow)
+```text
+...invalidateToolDescriptionsredescribeEpochforgetDescribed...ui/resourceUrihook_event_namettlMspollIntervalMs...
+...keep-coding-instructionswhen_to_useobserverMessageuser-invocable-only...omitClaudeMdforce-for-pluginargument-hintdisable-model-invocation...
 ```
 
-### Hook sources at install (A2, B5)
+I found no readable table that says where one string ends. Our own notes in `docs/research/claude-*.md` say the same about bytecode since 2.1.346.
 
+| Extraction from the binary | 2.1.346 | 2.1.358 | Stable? |
+| --- | --- | --- | --- |
+| Is a known name present? `grep -c` for each of the 412 or 413 SDK names and the docs names | all present | all present | **yes**, but it cannot find a new name, and a short name is always present |
+| `strings`, then `grep -o 'Input to command is JSON with[^.]*\.'`, the text of the `/hooks` menu | 25 lines | the same 25 lines, same SHA-256 | **yes**, but it is prose, and it covers part of the fields. `attachments`, new in 2.1.348, is not in it |
+| `grep -oE 'plugin( marketplace\| eval)? [a-z-]+ ?[<[]...'`, the usage lines | 30 lines | 31 lines, the extra one is prose: `plugin as <name>` | **mostly**. A command with no argument, such as `plugin list` or `plugin prune`, has no such line |
+| `grep -oE 'claude plugin [a-z]+'`, with the marketplace verbs | 21 | 22 | **no**. It finds `migrate`, which is real, and also `prunebinary` and `testcc`, which are two strings joined |
+| `CLAUDE_[A-Z0-9_]+`, split at each `CLAUDE_` | 1,321 | 1,375, with 93 added and 39 removed | **no**. Many hits are joined strings, such as `CLAUDE_CODE_EXECPATHCARGO_BUILD_RUSTC_...` |
+| Event names from the zero-separated tables | parts only | parts only, other groups | **no** |
+| Frontmatter, `plugin.json`, and marketplace keys | no anchor | no anchor | **no** |
+
+### Source 1: the types of the Agent SDK
+
+`@anthropic-ai/claude-agent-sdk` is 1.7 MB packed. Its `sdk.d.ts` is plain TypeScript. Its `package.json` holds `claudeCodeVersion`, and SDK `0.3.N` named Claude Code `2.1.N` in every version that I looked at.
+
+A parser of about 60 lines over the TypeScript syntax tree reads:
+
+| Names | Anchor in `sdk.d.ts` |
+| --- | --- |
+| events | the tuple `HOOK_EVENTS` |
+| input fields | `<Event>HookInput` and `BaseHookInput` |
+| output fields | `<Event>HookSpecificOutput`, `SyncHookJSONOutput`, `AsyncHookJSONOutput` |
+| handler types and fields | `Settings["hooks"]` |
+| marketplace sources and their fields | `Settings["extraKnownMarketplaces"]` |
+
+These are exported or public type names, not minified ones. The results:
+
+| SDK | Names | Change from the version before |
+| --- | --- | --- |
+| 0.3.322 | 392 | |
+| 0.3.331 | 393 | one name, no event |
+| 0.3.332 | 405 | **`PreSkillShellCommand`** and its fields |
+| 0.3.334 | 405 | |
+| 0.3.335 | 410 | **`Interrupt`** and its fields |
+| 0.3.346 | 412 | |
+| 0.3.358 | 413 | only `hook.input.UserPromptSubmit.attachments` |
+
+These agree with the CHANGELOG, which names `PreSkillShellCommand` for 2.1.332, `Interrupt` for 2.1.335, and `attachments` for 2.1.348. We found the first two by chance on 2026-12-14, and they are still open in the BACKLOG. The extractor names each of the two in the exact release that brought it.
+
+For 2.1.358, the 35 events of the SDK, of the lifecycle table, and of the headings of the hooks page are the same set. Of the SDK's 303 hook fields, the hooks page misses only `asyncTimeout`.
+
+**The text of a type also shows a change of behavior.** I compared the type and the comment of each name that both versions hold. From 0.3.346 to 0.3.358, 3 changed. From 0.3.322 to 0.3.346, 11 changed, `onFailure` among them. That is few enough to read. It also shows what a name alone hides: `PreSkillShellCommand` has an `updatedInput` output whose comment says "Never applied. Any value keeps the command from running."
+
+Limits: the SDK holds no frontmatter table, no `plugin.json` or `marketplace.json` schema, no path variables, and no commands. Its `AgentDefinition` resembles agent frontmatter but is not the same list: it has `observer`, and it lacks `color`, `isolation`, and `hooks`. Fields marked internal may be removed from the file.
+
+### Source 2: the reference tables of the docs
+
+`curl -fsSL https://code.claude.com/docs/en/<page>.md`, then read the tables outside code fences and select them by heading and first column:
+
+| Rows | Page | Heading, first column | Names |
+| --- | --- | --- | --- |
+| `frontmatter.skill.*` | `skills` | Frontmatter reference, Field | 20 |
+| `frontmatter.agent.*` | `sub-agents` | Frontmatter reference, Field | 19 |
+| `manifest.plugin.*` | `plugins/manifest-reference` | Fields, Field | 35 |
+| `manifest.command.*` | the same | `commands`, Field | 6 |
+| `manifest.userConfig.*` | the same | User configuration, Field | 10 |
+| `manifest.channels.*` | the same | Channels, Field | 3 |
+| `manifest.variable.*` | the same | Environment variables, Variable | 3 |
+| `marketplace.field.*` | `plugins/marketplace-reference` | Top-level fields, Field | 12 |
+| `marketplace.entry.*` | the same | Plugin entries, Field | 15 |
+| `cli.*` | `plugins/cli-reference` | the `### plugin ...` headings | 20 |
+
+That is 143 names. All of them, the commands aside, occur in both binaries.
+
+Three things I met while testing:
+
+- My first pattern for the agent table named a heading that does not exist. The extractor stopped with `ANCHOR LOST` instead of returning nothing. Keep that rule.
+- `plugins-reference.md` moved to `plugins/manifest-reference.md`. **`curl -f` without `-L` answers with exit 0 and 0 bytes**, because a 308 is not an error. The compat-research skill still links to the old address.
+- The docs have no version. A page describes the newest release, and there is no older copy to compare with, so I could not test the docs extraction on two versions. Rows from the docs get the date of the check beside the version.
+
+A hash of a whole page is no use. The hooks page is 308 KB and changes for wording alone.
+
+### Sources that I looked at and leave out
+
+| Source | Why |
+| --- | --- |
+| `json.schemastore.org/claude-code-plugin-manifest.json` and `-marketplace.json` | generated from Claude Code, but on 2026-04-23. It has no `workflows`, `engines`, `defaultEnabled`, or `renames` |
+| CHANGELOG | It has no stable form, but it is the only source for some changes of behavior. From 2.1.347 to 2.1.358, 40 entries that begin with Added, Changed, Removed, or Reverted name a plugin, hook, skill, subagent, MCP, or workflow. Print them in the job summary for a person. Never fail on them |
+| running `claude plugin validate` in CI | runs downloaded code; ruled out |
+
+### The workflow
+
+`.github/workflows/canary-claude-code.yml`, in the form of `canary-pi.yml`:
+
+- `schedule` once a week, `workflow_dispatch`, and `pull_request` for changes to the workflow, `scripts/check-claude-code-release.mjs`, or `parity/upstream.json`.
+- `permissions: contents: read`, one job, 10 minutes.
+- Steps: checkout, Node 24, `npm ci --ignore-scripts`, then `npm run check:claude-code-release`.
+
+`parity/upstream.json` holds the versions that a person last handled:
+
+```json
+{ "claudeCode": "2.1.358", "sdk": "0.3.358", "docsRead": "2026-12-26" }
 ```
-resolver: composePluginHooks(convention file + manifest paths/inline + entry inline)
-   -> parseHooksValue -> partitionHooks -> supported subset + dropped
-install/update/enable: same composer -> writeHookConfig(staged copy) -> projectHookSummaryEntries
-load / hydrate: read staged copy (unchanged)
-B5: skill hooks parsed + partitioned at install (stored per skill under hooksDir),
-    registered into a session overlay by run-effects at first invocation
-```
 
-### Per-run effects (A6, B4, B7)
+The script:
 
-```
-input / tool_result / run_plugin_command
-  -> invocation reads staged frontmatter -> domain/run-effects.ts -> RunEffects
-  -> B7: user-invocable false + typed -> refuse (notifyUsageError), stop
-  -> run-effects.apply(pi, effects): remember previous thinking level, tools, model
-  -> transformed prompt to the model
-agent_settled -> run-effects.restore(): write back only values still equal to what was set
-```
+1. Runs `npm view @anthropic-ai/claude-agent-sdk@latest version claudeCodeVersion --json`. It fails if `claudeCodeVersion` is older than the `latest` of `@anthropic-ai/claude-code`, because the two packages could drift apart.
+2. Runs `npm pack <package>@<version> --ignore-scripts` in a new temporary folder for the newest SDK and for the one in `upstream.json`. It unpacks only `package/sdk.d.ts` and parses it. Nothing from the package runs.
+3. Fetches the six docs pages with `curl -fsSL`.
+4. Extracts the names. Each area has a floor, such as 30 events or 15 skill fields. A missing anchor or an area below its floor is a failure of its own kind.
+5. Compares the names with the ledger ids, in both directions.
+6. Compares the text of each SDK type between the two versions.
+7. Writes the result to `GITHUB_STEP_SUMMARY`, with the CHANGELOG entries.
 
-### Key Data Flows
+| Result | Exit |
+| --- | --- |
+| a name that no row holds | red |
+| a row whose name is gone upstream | red |
+| the type or comment of a row's name changed since `upstream.json` | red, until a person reads it and raises `upstream.json` |
+| an anchor is lost, or an area is below its floor | red, with other words |
+| a newer version with none of these | green |
 
-1. **SubagentStart/Stop, child lane:** a background pi-subagents child loads this extension with `PI_SUBAGENT_CHILD=1` (`platform/subagent-child.ts`). `CHILD_EVENT_POLICY` already names `SessionStart` -> `"SubagentStart"` and `Stop` -> `"SubagentStop"`; today `dispatchesInCurrentSession` treats both as suppress [src `event-router.ts` 175-201]. The remap dispatches the `SubagentStart` bucket at the child's `session_start` and the `SubagentStop` bucket at the child's `agent_before_settle`, so a block continues the child's run through the existing Stop machinery (`settle.ts`). `agent_type`/`agent_id` come from the child identity the bridge already reads (`runtime.childIdentityFor`, `translation-context.ts`), and the launching session from `child-root-session.ts` (D-PG6-01/02).
-2. **SubagentStart/Stop, parent lane:** for a foreground child (no extension loads in it), the parent subscribes to `task:subagent:lifecycle` and dispatches observation-only `SubagentStart`/`SubagentStop`. It cannot inject start context into the child or block its stop, and chain and parallel foreground runs emit nothing [ps]. The two lanes must not both fire for one child: the parent lane takes only `mode: "foreground"` events, and the child lane runs only under `PI_SUBAGENT_CHILD=1`.
-3. **PostModelSwitch:** `pi.on("model_select")` gives `model`, `previousModel`, `source` (`set`, `cycle`, `restore`) [pi]. Upstream sends `from_model` and `to_model` and matches the canonical name of `to_model` [cc-docs]. The matcher is open-set like `UserPromptExpansion` (`parseNameMatcher`), so `nonToolMatcherCondition` in `partition.ts` gets a case. `PreModelSwitch` stays unsupported: Pi has no event before the switch that can refuse it (Pi gap).
+So a release without a change costs nothing. The SDK got 14 versions from 2.1.345 to 2.1.358 in 15 days, so a check that is red for every new version would be ignored within a month.
 
-## Per-row integration map
+**The binary in CI:** leave it out of the first version. Use it by hand when a name is gone from the SDK or the docs, to see whether it is also gone from the program. Put the command in the compat-research skill.
 
-"Gates" lists every gate the row touches: the rule pack (`rule-packs/architecture.json`), fallow zones (`.fallowrc.json`), ESLint BLOCK C / BLOCK F (`eslint.config.js`), NFR-5 decision rows, resolver verdicts (`partitionHooks`, `domain/unsupported-components.ts`), `docs/hooks-compatibility.md`, `docs/output-catalog.md`, and architecture tests under `test/architecture/`.
+Not tested: the workflow file itself, `zizmor` on it, and the npm registry from a GitHub runner.
 
-### A1. `Agent` and `Task` matchers name the pi-subagents tool
+### What the job does when it finds something
 
-- **Modified:** `domain/components/hook-tool-names.ts` (companion table: `subagent` <-> `Agent`, `Task` -> `subagent`; `mapPiToClaudeToolName` reads both tables), `domain/components/hooks/matcher.ts` (`classifyAlternative` reads the reverse table; its lookup type widens from `PiToolName`), `bridges/hooks/tool-input.ts` (a codec: pi-subagents `agent`, `task`, `async`, `model`, `context` <-> Claude `subagent_type`, `prompt`, `run_in_background`, `model`, `description`) [nv: the exact upstream `tool_input` form], `bridges/hooks/payloads/pre-tool-use.ts`, `post-tool-use.ts`, `post-tool-use-failure.ts` (`tool_name`), `bridges/hooks/hook-labels.ts`. Six production files import `mapPiToClaudeToolName` (`event-adapters.ts`, `dispatch.ts`, `hook-labels.ts`, and the three tool payloads), and `matcher.ts` imports `CLAUDE_TO_PI_TOOL_NAMES` [src]; the scope brief counts 13 call sites.
-- **New:** a pure classifier in `domain/` that says whether a `subagent` call is a launch. The `subagent` tool is also the management surface (`action: list`, `status`, `schedule.*`, `worktree.cleanup`, ...) [ps `src/extension/schemas.js`]. Claude's `Agent` is only a launch, so a management call should not fire an `Agent` hook (decision for the discuss step).
-- **Gates:** none in the rule pack or zones. `docs/hooks-compatibility.md` "Matcher syntax" row "Tools without a Pi analog" and the "Tool name mapping" table; `if` field `Agent(<name>)` stays fall-open unless `domain/components/hook-if-targets.ts` gains a prefix, which an architecture test pins by key list.
-- **Resolver:** an `Agent`/`Task` group stops dropping as `unmapped-tool`, so plugins that were `(partially-available) {unsupported hooks}` for this reason become available. Earlier installs keep the dropped group until reinstall (see the generation note under Build Order).
-- **Cucumber:** `features/hook/matchers.feature`, `features/hook/tool-use.feature`; a real child in `features/plugin/subagent-child.feature` (harness `features/lib/upstream/subagents.ts`).
+| Choice | Permission | For | Against |
+| --- | --- | --- | --- |
+| **Red run only (advised)** | `contents: read` | the same signal as the two existing canaries ("a red run is the signal") | GitHub sends the mail to one person, and a scheduled workflow stops after 60 days without activity in a public repository |
+| Open or update one issue | `issues: write` on the job | visible, can be assigned | A new write permission. A bot writes in the maintainer's tracker. The text comes from a download, so names must pass a strict pattern and go through a file, never through the shell |
+| Open a pull request with `open` rows | `contents: write`, `pull-requests: write` | least work for a person | far more power than the signal needs |
 
-### A2. `hooks` in `plugin.json` and in the marketplace entry
+**The maintainer has not been asked about issues opened by a bot.** Start with the red run, and ask.
 
-- **Modified:** `domain/hooks-resolution.ts` (`resolveHooks` calls the composer; `declaresUnloadedHooks` and `elementDeclaresOtherHooks` go away; `hooksConfigPath` becomes a "has hooks" signal or a source list in `domain/resolver-types.ts`), `domain/components/hooks.ts` (split `parseHooksConfig` into a value parser + text wrapper), the five readers listed in Pattern 2, `bridges/hooks/stage.ts` (symlink walk over each referenced file).
-- **New:** `domain/hooks-composition.ts`.
-- **Gates:** no rule-pack or zone change (domain reads through injected readers, as today). PROJECT.md: D-CF5-20 is amended (the brief says so); D-CF5-27 (skip a manifest path that names the convention file) stays as the de-duplication rule. `docs/hooks-compatibility.md` "Configuration surfaces" rows for `plugin.json` `hooks` and marketplace-entry `hooks`, and the "Install-time disposition" bullet that lists them. `docs/output-catalog.md` unchanged (the reason `{unsupported hooks}` stays; fewer plugins carry it).
-- **Upstream contract to verify in the phase:** the manifest merges per event with `hooks/hooks.json`; the marketplace entry "replaces events of the plugin's own configuration" (current doc wording) [nv against 2.1.346].
-- **Cucumber:** `features/hook/configuration.feature`, `features/plugin/partial-install.feature`, `features/plugin/info.feature`.
+## 4. The milestone audit
 
-### A3. `PostModelSwitch` on `model_select`
+`/gsd-audit-milestone` reads the milestone's own `REQUIREMENTS.md`, the phase verifications, and the summaries. It has no step that looks outside that list. That is how parity-gaps closed 42 of 42 requirements with gaps left. The workflow file belongs to GSD, so an update would replace a local change. State the rule in our own files:
 
-- **Modified:** `shared/concerns/hooks.ts` (`ClaudeHookEvent`), `domain/components/hook-events.ts` (`ADMITTED_EVENT_NAMES`, `NON_TOOL_EVENT_FIELDS` -> `"to_model"` with no closed set), `domain/components/hooks/partition.ts` (`nonToolMatcherCondition` open-set case), `bridges/hooks/event-router.ts` (new `pi.on("model_select")`, `CHILD_EVENT_POLICY` entry), `bridges/hooks/dispatch-exec.ts` and `async-rewake/registry.ts` (`TRANSLATORS`, `REQUIRED_EVENT_FIELDS`), `async-rewake/rewake-text.ts` (`MATCH_FIELDS`), `bridges/hooks/timeout.ts` (`BLOCKING_EVENT_DEFAULT_SECONDS`: 30 s upstream [cc-docs]), `bridges/hooks/dispatch.ts` (`CompositeEventFor`, `matchValue`, `noticeLabel`).
-- **New:** `bridges/hooks/payloads/post-model-switch.ts`.
-- **Event-admission checklist.** Every new event touches the same compile-forced tables: the `_BucketAEventsCoverageProof` in `hook-events.ts`, `NON_TOOL_EVENT_FIELDS` (total over `NonToolEvent`), `CHILD_EVENT_POLICY`, both `TRANSLATORS`, `REQUIRED_EVENT_FIELDS`, `MATCH_FIELDS`, `BLOCKING_EVENT_DEFAULT_SECONDS`. A3 is the cheapest event, so do it first and A4/B6 reuse the path.
-- **Gates:** `test/architecture/hooks-translators.test.ts` and `closed-set-enrollment.test.ts` (pinned translator and vocabulary sets). `docs/hooks-compatibility.md` Events table row and the "Event status classification" lists; `PreModelSwitch` stays as a Pi gap.
-- **Cucumber:** new `features/hook/model-switch.feature` (or `features/hook/session.feature`).
+| Place | Rule |
+| --- | --- |
+| **AGENTS.md, "GSD records"** (every agent reads it) | "A milestone that claims parity with Claude Code, for all or for one area, is audited against the ledger and not only against its requirements (D-CPL-01). Its audit report gives the number of rows in each state for the claimed areas, runs `npm run check:parity -- --closed`, and names each row that is not `shipped`." |
+| **AGENTS.md, "Behavioral tests"** | "The change updates the row of the ledger in the same commit." |
+| **`claude-code-compat-research`** | Read the ledger row first. Write the result back to the row: version, source, state. Add the SDK types to the list of evidence, above the docs for hooks. Correct the old links. |
+| **`new-gsd-milestone`, "Before invoking"** | When the milestone is about parity, take the scope from the ledger: list the rows of the area that are not `shipped`, and put the list before the maintainer. Do not take the scope from a plugin sample or from another project. |
+| **`analyze-dependency-releases`** | When Pi or a companion has a new release, list the gap rows with that package and read them again. |
 
-### A4. `SubagentStart` and `SubagentStop`
+`--closed` refuses `open` rows even while `REQUIREMENTS.md` still exists. The audit runs before the archive, so it needs this form.
 
-- **Modified:** the A3 checklist for two events (matcher on the agent type, open set: `general-purpose`, `Explore`, `Plan`, custom and plugin-scoped names [cc-docs]); `bridges/hooks/event-router.ts` (`CHILD_EVENT_POLICY` stops suppressing the two remapped events; `session_start` and `agent_before_settle` dispatch the remapped bucket in a child); `bridges/hooks/settle.ts` (the Stop continuation path serves `SubagentStop` in a child); `bridges/hooks/translation-context.ts` (no new data: identity and root session exist).
-- **New:** `bridges/hooks/payloads/subagent-start.ts`, `subagent-stop.ts`, `bridges/hooks/subagent-lifecycle.ts` (parent lane), `platform/subagent-bus.ts`.
-- **Gates:** `package.json` peer floor `pi-subagents` 0.89.2 -> 0.90.0 for the foreground lane (pinned by `test/architecture/peer-floor.test.ts`, `test/integration/optional-peer-suite-versions.json`, and the PROJECT.md row D-CPR-01). No rule pack or zone change. `docs/hooks-compatibility.md`: the "Hooks in pi-subagents children" table and the Events table rows.
-- **Companion gaps to name:** foreground chain and parallel runs emit no lifecycle event; the lifecycle payload holds no transcript and no last message; the parent cannot block a foreground child's stop or give it start context. Upstream request to pi-subagents: emit `task:subagent:lifecycle` per child of chain and parallel runs, add `lastAssistantMessage` and the child session path to terminal events, and let a host veto a stop.
-- **Cucumber:** `features/plugin/subagent-child.feature` (child lane with real background children), new `features/hook/subagent.feature` (parent lane).
+## Order of the work
 
-### A5. `CLAUDE_CODE_CHILD_SESSION` and `CLAUDE_PID`
+1. Schema, loader, gate, renderer, and the build input lists, with the hook events as the first area. The code tables and all three sources agree there, so the first run proves the gate.
+2. All other rows. Rows with no decision and no gap become `open` with a requirement.
+3. The extractor and the scheduled workflow. Run it once against 0.3.322 on a branch, to see that it reports `PreSkillShellCommand` and `Interrupt`. Do not commit that run.
+4. Build the `open` rows. Each one ships with its scenario and its row.
+5. Take the state columns out of the hand-written pages, change AGENTS.md and the skills, and run the first audit with `--closed`.
 
-- **Modified:** `bridges/hooks/hook-env.ts` `prepareHookEnv` (the one builder both lanes call; the WR-01 drift test covers both). Keep them out of `shared/session-env.ts` `claudeSessionEnvFor`, because that producer also writes Pi's live `process.env`, which every Bash command inherits [src]. Whether upstream also sets them for Bash is open [nv].
-- **Gates:** PROJECT.md D-CF5-16 (deferred row) amended. `docs/hooks-compatibility.md` Environment variables rows; `docs/env-vars.md`. `test/architecture/child-environment.test.ts` may pin the child variable set.
-- **Cucumber:** `features/hook/process.feature`; child case in `features/plugin/subagent-child.feature`.
+Do step 3 before step 4. The extractor finds the rows that a person forgot in step 2.
 
-### A6. Skill and command `effort`, `disallowed-tools`, `context: fork`
+## Pitfalls
 
-- **Modified:** `domain/invocation-frontmatter.ts` (`UNHONORED_FIELDS` shrinks, so the D-CF1-05 / D-CF2-08 / D-CF3-09 install warning stops naming honored fields), `orchestrators/command-invocation.ts`, `orchestrators/skill-invocation.ts` (return the effects with the outcome), `edge/command-invocation.ts`, `edge/skill-aliases.ts`, `edge/skill-read.ts`, `edge/command-tool.ts` (call `run-effects`), `index.ts` (register the restore subscription), `bridges/agents/convert.ts` (import the lifted tables).
-- **New:** `domain/run-effects.ts`, `domain/claude-model-effort.ts`, `orchestrators/run-effects.ts`. For `context: fork`: `platform/subagent-bus.ts` delegation client (shared with B3).
-- **`context: fork` design question:** the invocation must wait for the delegated run and hand its result to the main conversation. From an `input` handler that means awaiting a foreground delegation, then sending the result as the transformed text [nv: Pi's tolerance for a long-awaiting `input` handler; upstream's exact result framing]. Needs a spike in its phase.
-- **Gates:** no rule-pack change (`setThinkingLevel` etc. come through `platform/pi-api.ts`). PROJECT.md D-CF1-05 amended. Docs: the skills and commands compatibility pages that list dropped fields.
-- **Cucumber:** `features/skill/frontmatter.feature`, `features/slash-command/frontmatter.feature`, `features/skill/invocation.feature`, `features/slash-command/model-runs.feature`, `features/skill/model-reads.feature`.
+### Critical
 
-### B1. `http` hooks (decision-gated)
+**1. A `shipped` row whose scenario proves something else.** The gate can see that a scenario exists, not what it proves.
+*Guard:* the name check; a shipped row for an output field cites a scenario with a `Then` about its effect; a reviewer breaks the behavior once and sees the scenario fail, which AGENTS.md already asks for a new scenario ("fails without the change").
+*Rest risk:* high for short names (`model`, `source`, `if`). Take a random sample of ten shipped rows in each audit.
 
-- **Modified:** `domain/components/hooks/handler-types.ts` (admit `http`), `schema.ts` (`url` required), the router.
-- **New:** `bridges/hooks/exec-http.ts` (payload -> POST -> status/body -> `HookExecResult`; header env interpolation limited to `allowedEnvVars`), `platform/http-hook-request.ts` (the `fetch` call, `AbortSignal` timeout, redirect policy).
-- **Gates:**
-  - Rule pack `fetch-chokepoint`: add `platform/http-hook-request.ts` to `exclude` (today only `platform/hosted-manifest-fetch.ts`).
-  - NFR-5: a new decision row. It must say when a hook may reach the network. Today NFR-5 forbids network use in `list`, `info` without `--fetch`, `uninstall`, `marketplace remove`, and a load without `autoapply`. A `SessionStart` http hook runs at session start, next to the load, and a `UserPromptSubmit` http hook may run when the user types a `/claude:plugin` command [nv: whether Pi's `input` event fires before an extension command]. The row should scope the use to "a hook that an installed plugin declares, at the event Claude Code runs it".
-  - ESLint BLOCK F is not touched (it covers `orchestrators/` and `domain/` importing `platform/git`); `bridges/` is outside it.
-  - The URL allowlist (`allowedHttpHookUrls`, `httpHookAllowedEnvVars` are Claude settings keys [cc-docs]): the house home is the layered config (`claude-plugins.json` / `.local.json`, read through `persistence/config-merge.ts`, as `autoapply` is, AAP-D2). The bridge reads it at hydrate time into `HooksRuntime`, like project trust (`recordProjectTrust`), so a dispatch reads no file. A config change then takes `/reload`.
-  - Redaction: a failure text may hold a URL with credentials; reuse `redactShownText` (D-SG-35).
-  - `docs/hooks-compatibility.md` Handler types row; `docs/output-catalog.md` if the failure notice texts are a closed set.
-- **Cucumber:** new `features/hook/http.feature` with a local HTTP stand-in (precedent: `features/lib/mcp-server-http.ts`).
+**2. An extraction that returns nothing and passes.** A lost anchor gives an empty set, and an empty set has no missing rows. The 308 with exit 0 and 0 bytes is a real case.
+*Guard:* a named anchor that throws, a floor per area, `curl -fsSL`, and the reverse comparison: with an empty result, every row of the area is "gone upstream", so the run is red.
 
-### B2. `prompt` hooks (decision-gated)
+**3. "Not applicable" as the way out.** D-CPL-01 names three outcomes, and this is not one of them. `.planning/PROJECT.md:2349` calls five hook events "permanently inapplicable to Pi". Whether that is so is a claim to check again.
+*Guard:* the state needs a decision ID of the maintainer and one sentence. The page prints the count at its top. If the maintainer does not want the state, remove it; the rows become `declined`.
 
-- **New:** `bridges/hooks/exec-prompt.ts` (substitute `$ARGUMENTS` with the payload JSON, call, read `{ok, reason}`), `platform/model-call.ts` (the only importer of `@earendil-works/pi-ai`; `completeSimple(model, context, {signal})` [pi-ai 1.9.1 `dist/compat.d.ts`]; auth through `ctx.modelRegistry.getApiKeyAndHeaders(model)` [pi `dist/core/model-registry.d.ts`]).
-- **Packaging:** Pi's extension loader aliases `@earendil-works/pi-ai` to its own `pi-ai-extension-view.js`, which re-exports `@earendil-works/pi-ai/compat` (where `complete` and `completeSimple` live) [pi 1.9.1 `dist/core/extensions/loader.js` lines 56-73]. So at run time the extension uses Pi's own copy, as it does for `typebox`. `package.json` gains `@earendil-works/pi-ai` as a peer dependency (`*`, like `@earendil-works/pi-tui`); it is already an exact dev dependency.
-- **Gates:** a new rule-pack rule `pi-ai-chokepoint` (banned-import `@earendil-works/pi-ai` everywhere but `platform/model-call.ts`), patterned on `pi-peer-chokepoint`. The model call is also a network request made by the extension, so NFR-5 likely needs a row here too (decision). `test/architecture/peer-floor.test.ts` and `no-telemetry-deps.test.ts` [nv: what each pins].
-- **Alternative the maintainer should see:** run the prompt as a zero-tool pi-subagents leaf (structured delegation accepts `toolBudget: { hard: 0, block: "*" }` and a JSON result schema [ps `docs/extension-api.md`]). That needs no pi-ai import and no new chokepoint, but it starts a child session per hook (latency, cost) and fails when pi-subagents is absent.
-- **Cucumber:** new `features/hook/prompt-hooks.feature`, driven by the faux model of `features/lib/scripted-model/`.
+**4. Our own rule filed as a gap.** This is the mistake that started the milestone.
+*Guard:* a gap names a package, a version, the missing API, and the file that was read, and `package` accepts only Pi and the three companions. A sentence such as "the event is not built" fits no gap, because no API is missing.
 
-### B3. `agent` hooks (decision-gated)
+**5. An autonomous decision used as the maintainer's refusal.** An agent can write a decision row and then cite it.
+*Guard:* the gate refuses rows that are settled autonomously and still pending. An agent could also leave that phrase out, so the audit lists every decision ID that this milestone cites and that is younger than its start.
 
-- **New:** `bridges/hooks/exec-agent.ts`, the delegation client in `platform/subagent-bus.ts`. At bridge registration (or first use), register a runtime agent with the tools `read`, `grep`, `find` (upstream: Read, Grep, Glob [cc-docs]) through `pi-subagents:runtime-agent-register:v1`; dispatch through structured delegation with a `{ok, reason}` result schema and `timeoutMs` 60 s.
-- **Gates:** no rule-pack change. Soft dependency: decide what an `agent` hook does without pi-subagents (install as supported and fail at run time with a non-blocking notice, or a companion-dependent verdict like the MCP verdict per implementation, `orchestrators/plugin/mcp-verdict-read.ts`). Delegation is foreground-only and needs an active extension context [ps]; whether it can be emitted from inside a `tool_call` handler needs a spike.
-- **Cucumber:** new `features/hook/agent-hooks.feature` with the real pi-subagents peer.
+### Moderate
 
-### B4. Skill and command `model` (decision-gated)
+**6. Gap versions grow old.** Pi 1.12.0 is out and the floor is 1.11.0. A gap can close without anyone here noticing.
+*Guard:* the gate refuses a gap version below the declared floor, so raising a floor forces a new look. The scheduled job lists the gap rows whose package has a newer release, as information.
 
-- Same seam as A6 (`orchestrators/run-effects.ts`); `pi.setModel` with the model resolved from the lifted `MODEL_MAP` and the model registry. Depends on A6 for the seam and on A3 for the `model_select` interaction. Gates: PROJECT.md D-CF1-05 amended. Cucumber: `features/skill/frontmatter.feature`, `features/slash-command/frontmatter.feature`.
+**7. A version stamp that nobody earned.** If a script raises `claudeCode` in every row after each release, all rows claim a check that did not happen, and every branch conflicts.
+*Guard:* `claudeCode` changes only when a person reads the behavior again. The compared version stands once, in `upstream.json`.
 
-### B5. Skill frontmatter `hooks` (decision-gated)
+**8. Changes of behavior without a change of name.** In the releases read here, `mcp_tool` hooks got a second try, and `SubagentStop` got and lost the power to block structured output. No name changed.
+*Guard:* the comparison of type texts, and the CHANGELOG entries in the summary. Both depend on a reader. Frontmatter and manifest rows have only the CHANGELOG.
 
-- **Install:** the skills bridge parses the frontmatter `hooks` value with the A2 value parser and partitions it; the supported subset is staged under the scope's `hooksDir` (inside the NFR-10 roots), for example `<hooksDir>/<plugin>/skills/<skill>.json`. `bridges/skills/stage.ts` and the hooks bridge stage would then share a file area: fallow forbids `bridges-skills` -> `bridges-hooks`, so the orchestrator writes it through the hooks bridge (`writeHookConfig` gains a target), or the skills phase records the parsed value and the hooks phase writes it.
-- **Run time:** `HooksRuntime` gains a session overlay (parsed configs keyed by skill), which `rebuildRoutingTablesWith` merges with the per-plugin cache. `run-effects` registers the overlay at the first invocation. Lifetime: "removed when you exit or leave the conversation with `/clear` or `/resume`" [cc-docs], so the overlay clears on `session_start` with reason `new`, `resume`, `fork`, and survives `reload` [nv: upstream on `/reload-plugins`]. `once` is honored only here [cc-docs]: a `RoutingEntry` needs an origin field and a "remove after first success" step in the fold. `dedupeHooks` must keep a skill hook and an identical plugin hook apart or together as upstream does [nv].
-- **Gates:** D-CF1-05 and D-CF5-17 amended. Cucumber: new `features/skill/hooks.feature`.
+**9. Undocumented capabilities.** What stands in neither the SDK nor the docs is invisible to the check. The binary has `claude plugin migrate`, and the commands page has no heading for it.
+*Guard:* none that is reliable. Look through the binary by hand once per parity milestone, and write in the ledger's introduction that the claim is "documented or typed".
 
-### B6. `Notification` with `idle_prompt` only (decision-gated)
+**10. Merge conflicts.** Several branches will change the ledger at once.
+*Guard:* one file per area, one row per name, rows sorted by id (the gate checks the order), and no counters or dates in the data. For a conflict in a rendered page, render again.
 
-- **Modified:** the A3 event checklist (closed set: the upstream matcher values, of which only `idle_prompt` is ever sent, as `StopFailure` admits types Pi never produces, D-88-02); `bridges/hooks/event-router.ts` (start the timer on `agent_settled`, cancel on `input`, `agent_start`, `session_shutdown`, and a generation change).
-- **New:** `bridges/hooks/idle-notification.ts`, `payloads/notification.ts` (`message`, `notification_type`).
-- **Gates:** the timer holds no process alive (`unref`). The idle delay is upstream's [nv: value]. Exit code and stderr are ignored upstream [cc-docs], so the adapter is observation-only. `docs/hooks-compatibility.md` moves `Notification` out of "Blocked on upstream Pi support". Cucumber: new `features/hook/notification.feature`.
+**11. Two truths.** The rendered page says `gap-pi`, and a hand-written note says "supported".
+*Guard:* take the state columns out. Until that is done, say at the top of each old page which one wins.
 
-### B7. Refusal of a typed `user-invocable: false` command (decision-gated)
+### Minor
 
-- **Modified:** `orchestrators/command-invocation.ts` (a `refuse` outcome before expansion) and `orchestrators/skill-invocation.ts` if skills are included; `run_plugin_command` keeps running it, as upstream lets the model run it. Pi still lists the command in completion (D-CF3-02's reason).
-- **Gates:** reopens D-CF3-02 (and D-CF1-09). Cucumber: `features/slash-command/invocation.feature`.
+**12. The gate reads prose.** `settled autonomously` and `pending` are words in a table that people write. If the wording changes, the check passes without a sound. *Guard:* the gate requires that it finds at least one such row, or the decisions table gets a status column.
 
-### C1. `mcp_tool` hooks (research first)
+**13. The SDK package changes form.** It could rename a type, bundle the file, or stop. *Guard:* the anchors throw. The hooks page holds the same names, so the docs extractor can take over.
 
-- **Blocker [pi 1.9.1 and 1.10.0]:** `executeTool(name, args, options)` exists only on `ExtensionToolContext`, the context of a tool's own `execute()`. An event handler's `ExtensionContext` and `ExtensionAPI` have no way to call a tool. Upstream request to Pi: `executeTool` on `ExtensionAPI` (or on the event handler context), with an `AbortSignal`, running the same validation and hooks as a model call. A companion route (a pi-mcp-adapter call API) was not checked for 7.x [nv].
-- **If unblocked:** `bridges/hooks/exec-mcp-tool.ts` with an injected call port; the server name maps through the plugin's recorded servers (`orchestrators/mcp/recorded-servers.ts`, injected like `recordedMcpServerNames`); skip on `SessionStart` at launch, as upstream does [cc-docs]. Cucumber: `features/hook/tool-use.feature` pattern with `features/lib/hook-mcp-tool-server.ts`.
+**14. Release tags.** `publish.yml` calls `ci.yml`, so the gate also runs on a release. It needs no network, so nothing upstream can block a release. Keep the release check out of `npm run check`.
 
-### C2. Agent `maxTurns`, `isolation`, `memory` (research first)
+## Confidence
 
-- **`memory` is not blocked.** pi-subagents has a `memory: { scope: "project" | "user", path }` frontmatter field since 0.33.0, which injects the first 200 lines of `MEMORY.md` and lets an agent with write tools append to it [ps `docs/agents.md`, `src/agents/agent-memory.d.ts`]. Claude's `memory: user | project` maps to `{ scope, path: <agent name> }`; `local` has no pi-subagents scope (named companion gap). Where Claude keeps the files differs from pi-subagents' `agent-memory/` namespace [nv: Claude's paths]. Change: `bridges/agents/convert.ts` (`SUPPORTED_SOURCE_FIELDS`, a mapper with a warning for `local`), `bridges/agents/frontmatter.ts` (emit a nested map; today it writes generated frontmatter line by line).
-- **`maxTurns`:** no turn budget in pi-subagents 0.90.0. `AgentConfig` has `toolBudget` (tool calls, soft/hard), `timeoutMs`, `toolTimeoutMs`, no turn count [ps `src/agents/agents.d.ts`]. A tool budget is not a turn budget, so mapping one onto the other would change behavior. Companion gap; upstream request: a `maxTurns` agent field.
-- **`isolation: worktree`:** `worktree` is a launch parameter of the `subagent` tool and of chain steps, not an agent frontmatter default [ps `docs/tool-reference.md`, `ChainStepConfig.worktree`]. Companion gap; upstream request: an agent-level default (for example `defaultWorktree: true`).
-- **Gates:** none beyond the agents bridge. Cucumber: `features/agent/frontmatter.feature`.
+| Part | Level | Reason |
+| --- | --- | --- |
+| JSON per area, ids from upstream names | high | the hook limits and the title counts were measured; the prototype works |
+| The gate rules marked "yes" | high | each one refused a planted row or threw |
+| The SDK as a source | high | tested on nine versions; it found two known events in the right release |
+| The docs as a source | medium | one point in time only; 143 names extracted, all present in both binaries |
+| The binary cannot show new names | medium | several string readings failed; a parser for the bytecode format was not tried |
+| The workflow | medium | a design after two existing ones; not run |
 
-### C3. `PreToolUse` for a typed `!` line (research first)
+## Questions for the maintainer
 
-- **Pi side [pi]:** `user_bash` gives `command`, `excludeFromContext`, `cwd`; a handler can return `{ operations }` (custom execution) or `{ result }` (full replacement). So a `PreToolUse` block is expressible (return a result holding the block text), and a rewrite of the command too. `PostToolUse` would need `operations` wrapping.
-- **Upstream:** whether Claude Code runs hooks for its `!` bash mode was not read [nv]; this decides the row.
-- **If yes:** one more `pi.on("user_bash")` in `event-router.ts` that builds a synthetic `bash` tool event for the existing `PreToolUse` bucket (`tool_use_id`, `duration_ms` facts are absent). Cucumber: `features/hook/tool-use.feature`.
+1. May a `not-applicable` state exist beside the three outcomes of D-CPL-01?
+2. A new release adds a capability after the milestone has closed. Where does its row stand until someone builds it? The strict reading of D-CPL-01 leaves only "declined" or "gap". An `open` row with a BACKLOG ID would be honest, but it is a fourth outcome that can grow.
+3. May the scheduled job open an issue, or is a red run enough?
+4. May the state columns leave the hand-written compatibility pages?
+5. Which of the decisions that are still "pending the maintainer's review" may count as refusals?
 
-## Scaling Considerations
+## Where our documents are wrong or old
 
-The scale that matters here is hook count per event and run latency, not users.
-
-| Concern | Today | With this milestone |
-|---------|-------|---------------------|
-| Hooks per event | all matching hooks start at once (D-CF5-09) | prompt/agent capped at 12 at once [cc-docs]; http and command uncapped |
-| Turn latency | command hooks block their event up to their timeout | prompt (30 s), agent (60 s), and http (600 s) add network/model latency on `PreToolUse` paths |
-| Session state | routing table per load generation | plus a skill-hook overlay (B5), an idle timer (B6), run-effects bookkeeping (A6/B4); all must reset on a generation change |
-
-### Scaling Priorities
-
-1. **First bottleneck:** prompt/agent hooks on `PreToolUse` serialize every tool call behind a model call. The cap and the per-type timeout are the controls.
-2. **Second bottleneck:** an agent hook starts a child session per tool call; pi-subagents' own spawn budget may refuse it [ps `grant-spawn-budget`, nv].
-
-## Anti-Patterns
-
-### Anti-Pattern 1: A branch per handler type inside `dispatch.ts`
-
-**What people do:** add `if (decl.type === "http")` in `runAndFold`, the edit-batch preflight, and the settle path.
-**Why it's wrong:** three bucket runners plus the async lane each need the branch, and the fold-order guarantee (D-CF5-09) then depends on each copy.
-**Do this instead:** the router behind the existing `HookExecutor` seam.
-
-### Anti-Pattern 2: Merging hook sources at load time
-
-**What people do:** read `plugin.json` `hooks` in `event-router.ts` hydrate.
-**Why it's wrong:** the load reads only the staged copy (D-CF5-03 staged semantics), install and info would disagree, and NFR-10 containment for referenced files would run at every load.
-**Do this instead:** compose at install; stage the merged supported subset.
-
-### Anti-Pattern 3: Importing pi-subagents for its constants
-
-**What people do:** `import { TASK_SUBAGENT_LIFECYCLE_EVENT } from "pi-subagents"`.
-**Why it's wrong:** pi-subagents is an optional peer and not a dependency; the import fails when it is absent and adds a lockfile package.
-**Do this instead:** mirror the channel strings and validate payloads in `platform/subagent-bus.ts`; let the floor test and the canary (`canary-pi.yml`) catch contract drift.
-
-### Anti-Pattern 4: Restoring run effects unconditionally
-
-**What people do:** save the thinking level at invocation and write it back at `agent_settled`.
-**Why it's wrong:** a user who changes the level during the run loses the change; a nested invocation restores the wrong value.
-**Do this instead:** restore only when the current value still equals the value this owner set, and keep one stack per session.
-
-### Anti-Pattern 5: One STATE_SCHEMA_VERSION bump per phase
-
-**What people do:** each phase that admits more hooks bumps the generation so old installs reset.
-**Why it's wrong:** users who update between releases would reset repeatedly; every bump forces `/claude:plugin reset` before any other command (GEN-03).
-**Do this instead:** one decision at milestone end (see Build Order).
-
-## Integration Points
-
-### External Services
-
-| Service | Integration pattern | Notes |
-|---------|---------------------|-------|
-| Pi 1.9.1 | `pi.on("model_select")`, `pi.on("user_bash")`, `agent_settled`, `setThinkingLevel`, `setActiveTools`, `setModel`, `ctx.modelRegistry`, `pi.events` | all present at the current floor [pi]; 1.10.0 adds none of the missing ones (no `executeTool` on `ExtensionAPI`) |
-| pi-ai (through Pi's loader alias) | `completeSimple` in `platform/model-call.ts` | B2 only; new peer dependency |
-| pi-subagents 0.90.0 | `pi.events` channels: lifecycle, async-*, structured delegation, runtime agent registration | A4 floor bump for the lifecycle event; the rest is available at 0.89.2 |
-| Plugin HTTP endpoints | `fetch` in `platform/http-hook-request.ts` | B1 only; NFR-5 row, allowlist |
-
-### Internal Boundaries
-
-| Boundary | Communication | Notes |
-|----------|---------------|-------|
-| `bridges-hooks` -> `platform` | direct import | allowed by `.fallowrc.json`; http, model call, subagent bus |
-| `bridges-hooks` -> `orchestrators` | injected port through `RegisterHooksBridgeOptions` | not allowed directly; mcp_tool call port, recorded servers |
-| `edge` -> `orchestrators/run-effects.ts` | direct call | edge stays parse-and-call |
-| `orchestrators/run-effects.ts` -> `bridges/hooks` | runtime overlay API (B5) | allowed (`orchestrators` -> `bridges-hooks`) |
-| `bridges-skills` -> hooks staging (B5) | through the orchestrator | `bridges-skills` -> `bridges-hooks` is forbidden |
-
-## Suggested Build Order
-
-Phases share three seams: the **event-admission checklist** (A3, A4, B6), the **handler-executor seam** (B1, B2, B3, C1), and the **per-run effect seam** (A6, B4, B5, B7). The **hook-source composer** (A2) feeds B5. The **subagent bus** (`platform/subagent-bus.ts`) is shared by A4, A6 `context: fork`, and B3.
-
-1. **Hook sources (A2).** No decision needed; amends D-CF5-20. Builds the value parser that B5 reuses and fixes the five readers. Independent of everything else, so first.
-2. **Hook vocabulary (A1, A3, A5).** Three small rows. A3 establishes the event-admission path that A4 and B6 copy. A1 and A5 share no code with A3 and could ride in parallel.
-3. **Subagent events (A4)** with the pi-subagents floor bump and `platform/subagent-bus.ts` (lifecycle part). After A3 (same checklist). Has a companion gap to record whatever lane ships.
-4. **Handler-executor seam (refactor, no visible change).** Extract `hook-payload.ts` (removes the two `TRANSLATORS` copies), export the JSON reader, neutral `onFailure` facts, per-type timeout and dedupe, `SUPPORTED_HANDLER_TYPES`, schema per-type fields. Must precede B1-B3/C1. Ship it even if every B row is declined: it removes duplication and lets each later row be a single table entry plus one executor.
-5. **Per-run effect seam with A6 (`effort`, `disallowed-tools`) and B7.** Lift `MODEL_MAP`/`mapEffort` to `domain/`, add `orchestrators/run-effects.ts`. B7 lives in the same invocation modules, is tiny, and its decision does not block A6: if declined, its refusal step is not added.
-6. **Decision-gated rows on the executor seam, one phase each: B1 `http`, B2 `prompt`, B3 `agent`.** Mutually independent after phase 4. B3 shares the delegation client with A6 `context: fork`; build that client in whichever runs first. Each declined row leaves its handler type out of `SUPPORTED_HANDLER_TYPES`, so the plugin keeps `{unsupported hooks}` and nothing else changes.
-7. **`context: fork` (A6 remainder) and B4 `model`** on the run-effect seam. B4 after A3 (the `model_select` interaction must be decided once). `context: fork` after the delegation client exists.
-8. **B5 skill hooks.** Needs phase 1 (value parser), phase 5 (invocation start points), and a runtime overlay. Last of the hooks work because it touches the most seams.
-9. **B6 `Notification idle_prompt`.** Reuses the A3 path plus a timer; independent of 4-8.
-10. **Research rows, run early in parallel as reports, coded only when unblocked:** C1 (likely a Pi gap; draft the `executeTool` request), C2 (`memory` can ship as a small agents-bridge change; `maxTurns` and `isolation` are companion gaps), C3 (read upstream first; if yes, one `user_bash` subscription). None of them blocks a numbered phase, and no numbered phase depends on them.
-11. **Upgrade path (closing).** A2, A1, A3, A4, B1-B3, B5, B6 all admit hook declarations that an earlier install dropped at install (dropped groups never reach the staged copy). Decide once whether this release bumps `STATE_SCHEMA_VERSION` (`persistence/state-io.ts`, now 4) so `/claude:plugin reset` restores them (the D-PG6-21 / RST-03 precedent), or documents a reinstall. Do it after every admission change, in one place.
-
-**Dependency summary:**
-
-```
-A2 ─────────────────────────────► B5
-A3 ──► A4 (same checklist) ──► B6 (same checklist)
-A3 ──► B4 (model_select interaction)
-executor seam (4) ──► B1, B2, B3, C1
-run-effect seam (5: A6 effort/disallowed-tools, B7) ──► B4, context:fork, B5
-subagent bus: A4 (lifecycle) ─ B3 / context:fork (delegation)
-C1, C2, C3: independent research tracks
-all admission changes ──► upgrade path (11)
-```
+| Document | Problem |
+| --- | --- |
+| The brief of this research | says that the bundled JavaScript sits in the binary as text; it is bytecode |
+| `.agents/skills/claude-code-compat-research/SKILL.md` | links `plugins-reference`, which moved (308), and does not name the SDK types as evidence |
+| `docs/hooks-compatibility.md:1350` | "Pi has no per-handler spinner surface". `ctx.ui.setWorkingMessage()` is in Pi 1.11.0, `dist/core/extensions/types.d.ts:103` |
+| `docs/hooks-compatibility.md:180-181` | "the event is not built" for `PreSkillShellCommand` and `Interrupt`. True, but neither a gap nor a decision, so both rows have no valid state |
+| `.planning/PROJECT.md:2429` | the decision that AGENTS.md calls SC-1 carries no ID |
 
 ## Sources
 
-- This tree [src]: `domain/components/hooks.ts`, `hooks/schema.ts`, `hooks/partition.ts`, `hooks/matcher.ts`, `hook-events.ts`, `hook-tool-names.ts`, `hook-if-targets.ts`, `domain/hooks-resolution.ts`, `domain/invocation-frontmatter.ts`, `domain/unsupported-components.ts`; `bridges/hooks/dispatch.ts`, `dispatch-exec.ts`, `exec-result.ts`, `routing-state.ts`, `event-router.ts`, `stage.ts`, `hook-env.ts`; `bridges/agents/convert.ts`; `bridges/commands/staged-command.ts`, `command-record.ts`; `bridges/skills/stage.ts`, `rewrite-frontmatter.ts`; `orchestrators/command-invocation.ts`, `skill-invocation.ts`, `typed-expansion.ts`; `orchestrators/plugin/install-outcome.ts`, `update-swap.ts`, `install-flow-ledger.ts`, `enable-disable.ts`; `edge/command-invocation.ts`, `skill-aliases.ts`, `skill-read.ts`; `shared/session-env.ts`; `persistence/state-io.ts`; `index.ts`; `.fallowrc.json`; `rule-packs/architecture.json`; `package.json`; `docs/hooks-compatibility.md`; `docs/output-catalog.md`; `.planning/PROJECT.md` rows D-CF5-20, D-CF5-27, D-CF1-05, D-CF3-02, D-CF3-09, D-CF4-05, D-CF5-16, D-NSC-01.
-- Pi [pi]: `@earendil-works/pi-coding-agent` 1.9.1 `dist/core/extensions/types.d.ts` (ModelSelectEvent, UserBashEvent and result, ExtensionToolContext.executeTool, ExtensionAPI setThinkingLevel/setActiveTools/setModel/events), `dist/core/event-bus.d.ts`, `dist/core/extensions/loader.js` (pi-ai alias), `dist/core/extensions/pi-ai-extension-view.js`, `dist/core/model-registry.d.ts`; `@earendil-works/pi-ai` 1.9.1 `dist/compat.d.ts`; 1.10.0 `types.d.ts` compared.
-- pi-subagents 0.90.0 [ps]: `src/shared/types.d.ts` (TASK_SUBAGENT_LIFECYCLE_EVENT, SubagentLifecycleEvent, async/child-status events), `src/agents/agents.d.ts` (AgentConfig, ChainStepConfig), `src/agents/agent-memory.d.ts`, `src/extension/schemas.js`, `src/runs/background/result-watcher.js`, `docs/extension-api.md`, `docs/agents.md`, `docs/observability.md`, `docs/tool-reference.md`, `CHANGELOG.md`.
-- Claude Code [cc-docs]: https://code.claude.com/docs/en/hooks (handler types and fields, http result rules, timeouts, `allowedHttpHookUrls`, PreModelSwitch/PostModelSwitch, SubagentStart/Stop, Notification matchers, frontmatter hook lifetime and `once`). The Claude Code 2.1.346 binary was not searched for this file.
+- Repository: `scripts/check-features.mjs`, `scripts/check-workflow-install-scripts.mjs`, `scripts/check-corresponding-tests.mjs`, `scripts/run-parallel.mjs`, `scripts/wire-schema.mjs`, `.github/workflows/{ci,canary-pi,canary-marketplace,lint}.yml`, `.pre-commit-config.yaml`, `.fallowrc.json`, `.agents/skills/{cucumber,local-verification,claude-code-compat-research,new-gsd-milestone}`, `.planning/PROJECT.md`, `.planning/BACKLOG.md`
+- npm: `@anthropic-ai/claude-code-linux-x64@2.1.346`, `@anthropic-ai/claude-agent-sdk` at the versions named above
+- Docs, 2026-12-26: `https://code.claude.com/docs/en/` with `hooks`, `skills`, `sub-agents`, `env-vars`, `plugins/manifest-reference`, `plugins/marketplace-reference`, `plugins/cli-reference`; the index `https://code.claude.com/docs/llms.txt`
+- `https://raw.githubusercontent.com/anthropics/claude-code/main/CHANGELOG.md`
+- `https://json.schemastore.org/claude-code-plugin-manifest.json`, `https://json.schemastore.org/claude-code-marketplace.json`
 
----
-*Architecture research for: pi-claude-marketplace, milestone runtime-gaps*
-*Researched: 2026-12-14*
+## Appendix: the extractors that I ran
+
+The scratch folder does not last, so both prototypes stand here. They are input for the plan, not finished code. The SDK extractor takes the unpacked package folder. It prints `MISSING input` for an event without an input type; the real script must fail there instead.
+
+```js
+import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+const ts = createRequire("/home/user/pi-claude-marketplace/package.json")("typescript");
+const dir = process.argv[2];
+const text = readFileSync(`${dir}/sdk.d.ts`, "utf8");
+const sf = ts.createSourceFile("sdk.d.ts", text, ts.ScriptTarget.ESNext, true);
+const decl = new Map(); let events;
+for (const s of sf.statements) {
+  if (ts.isTypeAliasDeclaration(s)) decl.set(s.name.text, s.type);
+  if (ts.isInterfaceDeclaration(s)) decl.set(s.name.text, ts.factory.createTypeLiteralNode(s.members));
+  if (ts.isVariableStatement(s)) for (const d of s.declarationList.declarations) if (d.name.text === "HOOK_EVENTS") events = d.type.type.elements.map((e) => e.literal.text);
+}
+const out = new Set();
+function lits(t){ // every type literal reachable without entering members
+  if (ts.isTypeLiteralNode(t)) return [t];
+  if (ts.isParenthesizedTypeNode(t)) return lits(t.type);
+  if (ts.isIntersectionTypeNode(t)||ts.isUnionTypeNode(t)) return t.types.flatMap(lits);
+  if (ts.isArrayTypeNode(t)) return lits(t.elementType);
+  if (ts.isTypeReferenceNode(t) && decl.has(t.typeName.getText?.(sf) ?? t.typeName.text)) return lits(decl.get(t.typeName.text));
+  return [];
+}
+const members = (t) => lits(t).flatMap((l) => l.members.filter(ts.isPropertySignature));
+const name = (m) => m.name.text;
+const own = (t) => ts.isTypeReferenceNode(t) ? [] : ts.isIntersectionTypeNode(t) ? t.types.flatMap(own) : ts.isParenthesizedTypeNode(t)? own(t.type) : ts.isUnionTypeNode(t)? t.types.flatMap(own) : members(t);
+for (const e of events) {
+  out.add(`hook.event.${e}`);
+  const i = decl.get(`${e}HookInput`); if (!i) { out.add(`MISSING input ${e}`); continue; }
+  for (const m of own(i)) out.add(`hook.input.${e}.${name(m)}`);
+  const o = decl.get(`${e}HookSpecificOutput`); if (o) for (const m of members(o)) out.add(`hook.output.${e}.${name(m)}`);
+}
+for (const m of members(decl.get("BaseHookInput"))) out.add(`hook.input.*.${name(m)}`);
+for (const m of members(decl.get("SyncHookJSONOutput"))) out.add(`hook.output.*.${name(m)}`);
+for (const m of members(decl.get("AsyncHookJSONOutput"))) out.add(`hook.output.async.${name(m)}`);
+const settings = members(decl.get("Settings"));
+const hooks = settings.find((m) => name(m) === "hooks");
+// hooks: { [k]: { matcher?, hooks: (A|B|..)[] }[] }
+let group; (function walk(n){ if (group) return; if (ts.isTypeLiteralNode(n) && n.members.some((m)=>m.name && name(m)==="hooks")) { group=n; return; } ts.forEachChild(n, walk); })(hooks.type);
+for (const m of group.members) out.add(`hook.group.${name(m)}`);
+const hs = group.members.find((m)=>name(m)==="hooks");
+for (const l of lits(hs.type)) {
+  const type = l.members.find((m)=>name(m)==="type").type.literal.text;
+  out.add(`hook.type.${type}`);
+  for (const m of l.members) out.add(`hook.handler.${type}.${name(m)}`);
+}
+for (const m of members(decl.get("AgentDefinition"))) out.add(`sdk.agent.${name(m)}`);
+const mk = settings.find((m)=>name(m)==="extraKnownMarketplaces");
+(function walk(n){ if (ts.isTypeLiteralNode(n)) { const s=n.members.find((m)=>m.name&&name(m)==="source"); if (s && s.type && ts.isLiteralTypeNode(s.type)) for (const m of n.members) out.add(`marketplace.source.${s.type.literal.text}.${name(m)}`);} ts.forEachChild(n, walk); })(mk.type);
+process.stdout.write([...out].sort().join("\n")+"\n");
+```
+
+The docs extractor reads pages that `curl -fsSL` saved.
+
+```js
+import { readFileSync } from "node:fs";
+const dir = process.argv[2];
+// fence-aware walk: returns [{heading path, header cells, rows}]
+function tables(text) {
+  const out = []; const stack = []; let fence = null; const lines = text.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const f = lines[i].match(/^\s*(`{3,}|~{3,})/); if (f) { if (!fence) fence = f[1]; else if (lines[i].trim().startsWith(fence)) fence = null; continue; }
+    if (fence) continue;
+    const h = lines[i].match(/^(#{1,6}) (.*)$/); if (h) { stack.length = h[1].length - 1; stack[h[1].length - 1] = h[2].trim(); continue; }
+    if (/^\s*\|/.test(lines[i]) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1] ?? "")) {
+      const cells = (l) => l.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map((c) => c.trim());
+      const t = { path: stack.filter(Boolean), header: cells(lines[i]), rows: [] }; i += 2;
+      while (/^\s*\|/.test(lines[i] ?? "")) t.rows.push(cells(lines[i++])); i--; out.push(t);
+    }
+  }
+  return out;
+}
+const spec = [
+  ["frontmatter.skill", "skills", /frontmatter reference/i, /^field$/i],
+  ["frontmatter.agent", "sub-agents", /frontmatter reference/i, /^field$/i],
+  ["manifest.plugin", "plugins_manifest-reference", /^Fields$/, /^field$/i],
+  ["manifest.command", "plugins_manifest-reference", /^`commands`$/, /^field$/i],
+  ["manifest.userConfig", "plugins_manifest-reference", /^User configuration$/, /^field$/i],
+  ["manifest.channels", "plugins_manifest-reference", /^Channels$/, /^field$/i],
+  ["manifest.variable", "plugins_manifest-reference", /^Environment variables$/, /^variable$/i],
+  ["marketplace.field", "plugins_marketplace-reference", /^Top-level fields$/, /^field$/i],
+  ["marketplace.entry", "plugins_marketplace-reference", /^Plugin entries$/, /^field$/i],
+];
+const facts = [];
+for (const [area, page, heading, col] of spec) {
+  const found = tables(readFileSync(`${dir}/${page}.md`, "utf8")).filter((t) => heading.test(t.path.at(-1)) && col.test(t.header[0]));
+  if (found.length === 0) { console.error(`ANCHOR LOST ${area}: ${page} ${heading}`); process.exitCode = 1; continue; }
+  const before = facts.length;
+  for (const r of found.flatMap((t) => t.rows)) for (const m of r[0].matchAll(/`([^`]+)`/g)) facts.push(`${area}.${m[1].replace(/^\$\{|\}$/g, "")}`);
+  console.error(`${area}: ${found.length} table(s), ${facts.length - before} names`);
+}
+for (const m of readFileSync(`${dir}/plugins_cli-reference.md`, "utf8").matchAll(/^### (plugin [a-z -]+)$/gm)) facts.push(`cli.${m[1]}`);
+const hooks = readFileSync(`${dir}/hooks.md`, "utf8");
+for (const t of tables(hooks)) console.error("T", t.path.slice(1).join(" > "), "|", t.header.join(","), t.rows.length);
+console.log([...new Set(facts)].sort().join("\n"));
+```
