@@ -163,7 +163,15 @@
       "research": [
         "C-02"
       ],
-      "thin": "Shown for npm and for a hook only. No scenario installs from a `bun.lock`, and none starts an MCP server that loads a package."
+      "thin": "Shown for npm and for a hook only. No scenario starts an MCP server that loads a package."
+    },
+    "plugin.behavior.node-and-bun-packages.bun": {
+      "research": [
+        "C-02"
+      ],
+      "seed": "no row",
+      "now": "open PLDG-10",
+      "reason": "The seed held both package managers in one row, and no scenario installs from a `bun.lock`."
     },
     "plugin.behavior.option-dialog": {
       "research": [

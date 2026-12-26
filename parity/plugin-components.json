@@ -269,7 +269,7 @@
       "capability": "Sends a permission question also to a channel, so the user can answer it from a chat on another device.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: deferred. It needs the channels of PKND-04 first, and Pi asks few permission questions that a channel could answer.",
+      "note": "Proposed: deferred. It needs the channels of PKND-04 first, and Pi itself never asks before a tool runs, so there is no question to send today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/channels-reference#relay-permission-prompts"
     },
@@ -329,12 +329,13 @@
     },
     {
       "id": "plugin.behavior.missing-dependencies-are-installed",
-      "capability": "Installs the dependencies that a plugin declares and that are missing: with the plugin, when its marketplace is added or updated by itself, and when the plugins are reloaded.",
+      "capability": "Installs the dependencies that a plugin declares and that are missing: with the plugin, when a marketplace is added, when the plugin's marketplace updates automatically, and when the plugins are reloaded.",
       "state": "shipped-with-limit",
       "scenarios": [
         "features/plugin/install-dependencies.feature :: Installing a plugin installs every plugin of its dependency chain",
         "features/plugin/update-dependencies.feature :: Autoupdating a marketplace installs a missing dependency an unchanged plugin now declares",
-        "features/marketplace/add.feature :: Adding a marketplace installs the missing dependency of an installed plugin that it offers"
+        "features/marketplace/add.feature :: Adding a marketplace installs the missing dependency of an installed plugin that it offers",
+        "features/plugin/autoapply.feature :: A config that turns autoapply off keeps a reload read-only"
       ],
       "limits": [
         {
@@ -371,12 +372,21 @@
     },
     {
       "id": "plugin.behavior.node-and-bun-packages",
-      "capability": "Installs the npm or Bun packages that a plugin's lockfile lists into the plugin's copy, so its hooks and MCP servers can load them.",
+      "capability": "Installs the npm packages that a plugin's lockfile lists into the plugin's copy, so its hooks and MCP servers can load them.",
       "state": "shipped",
       "scenarios": [
         "features/plugin/package-dependencies.feature :: Installing a plugin whose lockfile lists an npm package installs the package into the plugin",
         "features/plugin/package-dependencies.feature :: A session start hook of an installed plugin loads the npm package its lockfile lists"
       ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/loading#node-js-package-dependencies"
+    },
+    {
+      "id": "plugin.behavior.node-and-bun-packages.bun",
+      "capability": "Installs the packages that a plugin's `bun.lock` lists with Bun, so its hooks and MCP servers can load them.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a plugin with a `bun.lock` whose package a hook then loads.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/loading#node-js-package-dependencies"
     },

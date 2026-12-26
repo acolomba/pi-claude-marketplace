@@ -231,14 +231,14 @@ Plans:
   2. Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03).
   3. Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none.
   4. None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06).
-**Plans**: 2/22 plans executed
+**Plans**: 3/22 plans executed
 
 Plans:
 **Wave 1**
 - [x] 02-01-PLAN.md — Give the ledger the rules that every later area needs, and prove them with one small area from the seed to the page. The area is `plugin-components`: the components of a plugin and the options that it asks the user for.
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-02-PLAN.md — Write the rows of the area `hook-input`: each field that a hook gets on stdin from an event that the extension runs.
+- [x] 02-02-PLAN.md — Write the rows of the area `hook-input`: each field that a hook gets on stdin from an event that the extension runs.
 - [x] 02-03-PLAN.md — Write the rows of the area `manifest`: each field that a plugin's `plugin.json` and `settings.json` can hold.
 - [ ] 02-04-PLAN.md — Write the rows of the area `skills`: how skills are found and named, how they start, what their text can hold, and how a fork runs.
 
@@ -777,7 +777,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
-| 2. Every Row and the Corrected Documents | 2/22 | In Progress | - |
+| 2. Every Row and the Corrected Documents | 3/22 | In Progress | - |
 | 3. Release Check | 0/TBD | Not started | - |
 | 4. Current Models | 0/TBD | Not started | - |
 | 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |

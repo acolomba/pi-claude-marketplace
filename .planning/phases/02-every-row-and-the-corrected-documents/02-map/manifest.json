@@ -326,7 +326,7 @@
       "seed": "shipped",
       "now": "shipped-with-limit D-PG10-16",
       "reason": "The body of a user-scope agent keeps the variable as written, by D-PG10-16, and Claude Code fills it there.",
-      "thin": "For MCP servers it is shown under pi-mcp-adapter only."
+      "thin": "No scenario fills the variable in the text of an agent of the project scope."
     }
   },
   "noRow": {}

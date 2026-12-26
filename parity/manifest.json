@@ -528,7 +528,7 @@
           "requirement": "PLDG-09"
         },
         {
-          "text": "Claude Code does not look at the version of a plugin in a marketplace from a local folder, and takes each edit at the next reload. Here an edit reaches the user only with a new version.",
+          "text": "Claude Code does not look at the version of a plugin in a marketplace from a local folder, and takes each edit at the next reload. Here `update` and a reload pass over an edited skill, command, agent, or hook list until the version changes. `/claude:plugin reinstall` takes the edit.",
           "requirement": "PLDG-07"
         }
       ],
@@ -601,7 +601,8 @@
         "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in",
         "features/skill/invocation.feature :: A skill's path variables are filled in when it runs",
         "features/slash-command/invocation.feature :: A command's path variables keep the values install gave them",
-        "features/mcp-server/configuration.feature :: A project directory whose name ends in the start of a pi-mcp-adapter marker reaches the server as CLAUDE_PROJECT_DIR (AVAR-01, AVAR-03)",
+        "features/mcp-server/configuration.feature :: A server's env value reaches it as Claude Code expands it",
+        "features/mcp-server/configuration.feature :: A server's env value reaches it as Claude Code expands it, with nothing Pi reinterprets (BLT-02)",
         "features/agent/frontmatter.feature :: A user-scope agent's staged body keeps the project directory variable as written (PG-CORE-05)"
       ],
       "limits": [
