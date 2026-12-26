@@ -81,7 +81,7 @@ async function createOptionScope(t: TestContext, label: string): Promise<OptionS
 /** Writes the user's config file with the saved options of each named plugin. */
 async function seedSavedOptions(
   scope: OptionScope,
-  plugins: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+  plugins: Readonly<Record<string, unknown>>,
 ): Promise<void> {
   const pluginConfigs = Object.fromEntries(
     Object.entries(plugins).map(([plugin, options]) => [plugin, { options }]),
@@ -699,6 +699,47 @@ test("D-PG10-11 / D-PO1-06: the apply after a command keeps the old value when a
   // assert
   assert.strictEqual(scope.env[ownedName("user", "catalog", "alpha", "team")], "blue");
 });
+
+for (const { label, saved } of [
+  { label: "its value is gone", saved: { "alpha@catalog": { note: "new" } } },
+  { label: "the plugin's saved values cannot be read", saved: { "alpha@catalog": null } },
+]) {
+  test(`D-PO1-06: the apply after a command keeps the value of a saved key that the plugin does not declare and its server names, when ${label}`, async (t) => {
+    // arrange
+    const scope = await createOptionScope(t, "undeclared");
+    const source = path.join(scope.cwd, "catalog");
+    const pluginRoot = path.join(source, "alpha");
+    await mkdir(pluginRoot, { recursive: true });
+    await seedState(
+      scope.userRoot,
+      stateFor("user", source, {
+        alpha: {
+          ...optionsRecord(pluginRoot, true, { note: option({}) }),
+          mcpServerConfigs: [
+            { name: "tagged", config: { command: "srv", args: ["${user_config.extra}"] } },
+          ],
+        },
+      }),
+    );
+    await seedSavedOptions(scope, { "alpha@catalog": { note: "old", extra: "one", other: "two" } });
+    const optionVariables = createPluginOptionVariables(scope.deps);
+    await optionVariables.applyUserScope();
+    await seedSavedOptions(scope, saved);
+    const names = ["extra", "other"].map((key) => ownedName("user", "catalog", "alpha", key));
+
+    // act
+    await optionVariables.applyAgain();
+    const afterCommand = names.map((name) => scope.env[name]);
+    await optionVariables.applyUserScope();
+
+    // assert
+    assert.deepStrictEqual(afterCommand, ["one", undefined]);
+    assert.deepStrictEqual(
+      names.map((name) => scope.env[name]),
+      [undefined, undefined],
+    );
+  });
+}
 
 test("UF-1 / D-PO1-06: the apply after a command sets every value of a record whose plugin root is outside its marketplace", async (t) => {
   // arrange

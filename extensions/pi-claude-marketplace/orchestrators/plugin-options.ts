@@ -101,11 +101,13 @@ interface StateVariables {
 }
 
 /**
- * D-PG10-11: the option keys whose value in `values` pi-mcp-adapter would
- * expand to a path under the user's home, in a server that the record of
- * `source` declares.
+ * D-PO1-06: the option keys of the servers that the record of `source`
+ * declares, whose variable must keep what it holds while the entries are in
+ * use: a named key that has no value in `values`, an undeclared one included,
+ * and a key whose value pi-mcp-adapter would expand to a path under the user's
+ * home (D-PG10-11).
  */
-async function homePathKeys(
+async function keptServerKeys(
   source: RecordedServersSource,
   values: ReadonlyMap<string, string>,
 ): Promise<ReadonlySet<string>> {
@@ -113,18 +115,22 @@ async function homePathKeys(
   const servers = recorded.kind === "recorded" ? recorded.servers : [];
   return new Set(
     servers.flatMap(({ config }) => {
+      const named = serverOptionKeys(config);
       // A block has one reason, and the home path is the last. With a value for
       // each key that the server names, no other reason is left.
-      const named = serverOptionKeys(config).map((key) => [key, ""] as const);
-      return mcpOptionBlock(config, { mcpValues: new Map([...named, ...values]) })?.keys ?? [];
+      const mcpValues = new Map([...named.map((key) => [key, ""] as const), ...values]);
+      return [
+        ...named.filter((key) => !values.has(key)),
+        ...(mcpOptionBlock(config, { mcpValues })?.keys ?? []),
+      ];
     }),
   );
 }
 
 // One pair per option of the MCP value map of each enabled record, and one
 // name per option that is refused or required with no value (D-PO1-06), both
-// in marketplace then plugin order. While the entries are in use, an option
-// with a home path gives a name and no pair.
+// in marketplace then plugin order. While the entries are in use, a key that
+// `keptServerKeys` finds gives a name and no pair.
 async function stateVariables(
   locations: ScopedLocations,
   state: ExtensionState,
@@ -146,7 +152,7 @@ async function stateVariables(
       const values = options.mcpValues;
       const left =
         entries === "in use"
-          ? await homePathKeys(recordedServersSourceFor(locations, mp, plugin), values)
+          ? await keptServerKeys(recordedServersSourceFor(locations, mp, plugin), values)
           : new Set<string>();
       const usable = new Map([...values].filter(([key]) => !left.has(key)));
       return {
