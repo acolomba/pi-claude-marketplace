@@ -1,0 +1,253 @@
+{
+  "area": "hook-input",
+  "files": [
+    "parity/hook-input.json"
+  ],
+  "rows": {
+    "hook.input.*.agent_id": {
+      "research": [
+        "CI-11"
+      ],
+      "thin": "Compared for the tool events. The rows of SubagentStart and SubagentStop show it there. No cited scenario runs StopFailure in a subagent."
+    },
+    "hook.input.*.agent_type": {
+      "research": [
+        "CI-12"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The documentation also gives the field to a session that `--agent` started, which Pi does not have. The row SessionStart.agent_type waits for the same reason.",
+      "thin": "Compared for the tool events. The rows of SubagentStart and SubagentStop show it there. No cited scenario runs StopFailure in a subagent."
+    },
+    "hook.input.*.context_window": {
+      "research": [
+        "CI-10"
+      ]
+    },
+    "hook.input.*.cwd": {
+      "research": [
+        "CI-03"
+      ],
+      "thin": "Compared for SessionStart, PreCompact, PostCompact, UserPromptSubmit, PreToolUse, and PostToolUse. The cited scenarios work in one folder only."
+    },
+    "hook.input.*.effort": {
+      "research": [
+        "CI-08"
+      ],
+      "thin": "Compared for PreToolUse, PostToolUse, Stop, and StopFailure, at the levels low, medium, and high. PostToolUseFailure, SubagentStop, xhigh, and max are not shown."
+    },
+    "hook.input.*.hook_event_name": {
+      "research": [
+        "CI-04"
+      ],
+      "thin": "Compared for SessionStart, PreCompact, PostCompact, UserPromptSubmit, PreToolUse, and PostToolUse. Each event also has a row of its own."
+    },
+    "hook.input.*.model": {
+      "research": [
+        "CI-09"
+      ]
+    },
+    "hook.input.*.permission_mode": {
+      "research": [
+        "CI-07"
+      ]
+    },
+    "hook.input.*.prompt_id": {
+      "research": [
+        "CI-05"
+      ]
+    },
+    "hook.input.*.scratchpad_dir": {
+      "research": [
+        "CI-06"
+      ]
+    },
+    "hook.input.*.session_id": {
+      "research": [
+        "CI-01"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-PG6-02",
+      "reason": "D-PG6-02 reads one hop, so a subagent of a background subagent does not name the main session (NESTEDCHILDROOT-01).",
+      "thin": "The limit of a subagent inside a background subagent was read in D-PG6-02 and in the code. No cited scenario runs one."
+    },
+    "hook.input.*.transcript_path": {
+      "research": [
+        "CI-02"
+      ],
+      "seed": "shipped-with-limit PHIO-11",
+      "now": "shipped-with-limit D-PG6-02 PHIO-11",
+      "reason": "D-PG6-02 reads one hop, so a subagent of a background subagent does not name the main session (NESTEDCHILDROOT-01).",
+      "thin": "Compared as the path of the session's file, for SessionStart and the tool events of a subagent. No scenario opens the file, so its form was read in 02-GAP-REVIEW-HOOKS.md. The limit of a subagent inside a background subagent was read and not run."
+    },
+    "hook.input.PostToolUse.duration_ms": {
+      "research": [
+        "IE-28"
+      ],
+      "thin": "The scenarios check that a whole number stands there, and not how large it is."
+    },
+    "hook.input.PostToolUse.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PostToolUse.mcp_server": {
+      "research": [
+        "IE-22"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-PG6-07 PHIO-02",
+      "reason": "D-PG6-07 leaves the field out for more tools than the seed says, and the scenarios of mcp-tool-names.feature show a run with no field. The user's own server has a row for PreToolUse only, so it is a limit here.",
+      "thin": "That two servers can share a name was read in D-PG6-07 and not run."
+    },
+    "hook.input.PostToolUse.tool_input": {
+      "research": [
+        "IE-20"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "Pi's bash schema has `command` and `timeout` only, and D-RG4-03 leaves out the `description` of an Agent call, which Claude Code always sends."
+    },
+    "hook.input.PostToolUse.tool_name": {
+      "research": [
+        "IE-19"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-MB-08 PLDG-07",
+      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user.",
+      "thin": "Compared for Bash, Grep, and an MCP tool. The change of `-` to `_` is shown for PreToolUse only, and the names of a server of the user were read."
+    },
+    "hook.input.PostToolUse.tool_response": {
+      "research": [
+        "IE-24"
+      ],
+      "thin": "Compared for Read, Write, Grep, Bash, and an MCP tool. Edit and Glob have scenarios that the row does not cite."
+    },
+    "hook.input.PostToolUse.tool_response.Agent": {
+      "research": [
+        "IE-26"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-02",
+      "reason": "tool-result-agent.ts gives a background launch no `resolvedModel`, and the documentation lists it."
+    },
+    "hook.input.PostToolUse.tool_response.Agent.agentId": {
+      "research": [
+        "IE-27a"
+      ]
+    },
+    "hook.input.PostToolUse.tool_response.Agent.outputFile": {
+      "research": [
+        "IE-27b"
+      ]
+    },
+    "hook.input.PostToolUse.tool_response.Agent.usage": {
+      "research": [
+        "IE-27"
+      ]
+    },
+    "hook.input.PostToolUse.tool_response.bashEditDiff": {
+      "research": [
+        "IE-25"
+      ]
+    },
+    "hook.input.PostToolUse.tool_use_id": {
+      "research": [
+        "IE-21"
+      ]
+    },
+    "hook.input.PostToolUseFailure.duration_ms": {
+      "research": [
+        "IE-28"
+      ],
+      "thin": "The scenarios check that a whole number stands there, and not how large it is."
+    },
+    "hook.input.PostToolUseFailure.error": {
+      "research": [
+        "IE-29"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The documentation tells hooks to key on a first line `Exit code N`. The scenario with `exit 3` shows another text."
+    },
+    "hook.input.PostToolUseFailure.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PostToolUseFailure.is_interrupt": {
+      "research": [
+        "IE-30"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-BG-401",
+      "reason": "D-BG-401 makes the value a constant, and Claude Code also has `true`."
+    },
+    "hook.input.PostToolUseFailure.mcp_server": {
+      "research": [
+        "IE-22"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-PG6-07 PHIO-02",
+      "reason": "D-PG6-07 leaves the field out for more tools than the seed says, and the scenarios of mcp-tool-names.feature show a run with no field. The user's own server has a row for PreToolUse only, so it is a limit here."
+    },
+    "hook.input.PostToolUseFailure.tool_input": {
+      "research": [
+        "IE-20"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "Pi's bash schema has `command` and `timeout` only, and D-RG4-03 leaves out the `description` of an Agent call, which Claude Code always sends."
+    },
+    "hook.input.PostToolUseFailure.tool_name": {
+      "research": [
+        "IE-19"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-MB-08 D-PG1-08 PLDG-07",
+      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user.",
+      "thin": "Compared for Read and an MCP tool. The change of `-` to `_` is shown for PreToolUse only, and the names of a server of the user were read."
+    },
+    "hook.input.PostToolUseFailure.tool_use_id": {
+      "research": [
+        "IE-21"
+      ],
+      "thin": "Shown for a failed Read."
+    },
+    "hook.input.PreToolUse.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PreToolUse.mcp_server": {
+      "research": [
+        "IE-22"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-PG6-07",
+      "reason": "D-PG6-07 leaves the field out for more tools than the seed says, and the scenarios of mcp-tool-names.feature show a run with no field."
+    },
+    "hook.input.PreToolUse.mcp_server.user-server": {
+      "research": [
+        "IE-23"
+      ]
+    },
+    "hook.input.PreToolUse.tool_input": {
+      "research": [
+        "IE-20"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "Pi's bash schema has `command` and `timeout` only, and D-RG4-03 leaves out the `description` of an Agent call, which Claude Code always sends."
+    },
+    "hook.input.PreToolUse.tool_name": {
+      "research": [
+        "IE-19"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-MB-08 D-PG1-08 PLDG-07",
+      "reason": "The seed left out how MCP tool names differ: the scenarios of mcp-tool-names.feature state the cases of D-PG1-08 and D-MB-08, and docs/hooks-compatibility.md names the adapter's own names for a server of the user.",
+      "thin": "Compared for Bash, Glob, and MCP tools, and by other rows for Read, Write, Edit, and Grep. That a server of the user keeps the adapter's names was read in docs/hooks-compatibility.md."
+    },
+    "hook.input.PreToolUse.tool_use_id": {
+      "research": [
+        "IE-21"
+      ]
+    }
+  },
+  "noRow": {}
+}
