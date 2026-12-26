@@ -4,13 +4,18 @@
 
 - New `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` command sets the options of an installed plugin.
 
-  - Hooks and MCP servers use the saved values after `/reload`.
+  - Hooks, MCP servers, skills, commands, and agents use the saved values after `/reload`.
   - The values are in the user scope's `claude-plugins.json`, also for a plugin that you installed in a project.
-  - A value that does not fit its option stops the hooks and MCP servers that name it. `list` and `info` say why.
+  - A value that does not fit its option stops the hooks, MCP servers, skills, and commands that name it. `list` and `info` say why.
+  - A value is plain text in skills, commands, and agents, so no command inside the value runs there.
+  - A command that a skill's author wrote gets your value as shell text, as in Claude Code.
+  - A frontmatter field, such as `description` or `disallowed-tools`, keeps an option reference as written and gets no value.
+  - The file of a project plugin's agent holds your value as text. Keep that file out of a shared repository if the value is private.
+  - Skills that a waiting subagent reads now have their variables and option values filled in.
   - An MCP server that waits for an option stays disabled. It runs after you set the option and reload.
   - Security fix: values that stand side by side in a field of an MCP server no longer make the server get another environment variable.
   - Security fix: a plugin's MCP server fields and HTTP hook headers no longer read the options of another plugin.
-  - Installed MCP servers need a reinstall for both security fixes, as does a server that 0.24.0 left out because of an option. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` without a new version is not enough.
+  - Plugins installed by 0.24.0 need one reinstall for the security fixes, left-out MCP servers, and saved values in skills, commands, and agents. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` without a new version is not enough.
 
 - With pi-mcp-adapter, a hook now runs once for a call to an MCP server whose name has more than 59 characters. A skill's `disallowed-tools` rules now also cover the proxy tool of such a server.
 
@@ -33,7 +38,7 @@
   - Tool hooks, `SubagentStart` context, and `SubagentStop` blocks now also work in a subagent that Pi waits for, a skill or command that forks included.
   - A skill's own `hooks` now run after the skill starts.
   - `effort` and `disallowed-tools` now apply while a skill or command runs. `model` applies when you type it.
-  - A plugin does not install when one of its option values would change the fields or the tool limits of a skill or command.
+  - A plugin does not install when its folder path or a name in it would change the fields or tool limits of a skill or command.
   - A skill or command with `context: fork` now runs in a pi-subagents child.
   - An agent with `memory: user` or `memory: project` now keeps its notes from run to run.
   - In an agent's `disallowedTools`, `mcp__*` now removes every tool whose name starts with `mcp__`, and `*` cancels the list, as in Claude Code.

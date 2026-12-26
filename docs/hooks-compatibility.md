@@ -1616,6 +1616,7 @@ A plugin skill can declare a `hooks` map in the frontmatter of `SKILL.md`. Its h
 
 - Type a skill or its alias. Its hooks start after `UserPromptSubmit` and `UserPromptExpansion` for that line, in time for the first tool call (D-RG10-01, `features/skill/hooks.feature:7`, `features/skill/hooks.feature:28`).
 - When the model reads the staged `SKILL.md`, the hooks start for the next tool call in a later model message. Even a read for another purpose counts. A skill the model may not invoke starts none (D-RG10-01, `features/skill/hooks.feature:114`, `features/skill/hooks.feature:159`).
+- A skill that names a plugin option with no usable value does not start, so its hooks do not start either (D-PO2-07, `features/skill/model-reads.feature:264`). See [When an option has no usable value](skills-commands-compatibility.md#when-an-option-has-no-usable-value).
 - A command starts no hooks, whether typed or called through `run_plugin_command`. Neither a skill with `context: fork` nor a start in a pi-subagents child registers hooks (D-RG10-01, `features/skill/hooks.feature:136`, `features/skill/hooks.feature:179`).
 
 A skill's hooks run only for the events of the session that started the skill: a pi-subagents child, waiting or in the background, never runs them for its own events (D-RG10-01).
