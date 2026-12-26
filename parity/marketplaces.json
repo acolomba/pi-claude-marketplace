@@ -168,7 +168,7 @@
     },
     {
       "id": "marketplace.behavior.submodules-of-a-plugin",
-      "capability": "Fetches the git submodules of a plugin that has a repository of its own, so that a component inside a submodule works.",
+      "capability": "Fetches the git submodules of a plugin that has a repository of its own, so that a component inside one works. A plugin pinned with `sha` gets none.",
       "state": "shipped",
       "scenarios": [
         "features/plugin/submodules.feature :: Installing a plugin from a url source whose repository has submodules offers the skills inside them",
