@@ -91,7 +91,7 @@ Phase 6 do not depend on the result.
 - **Release.** The version bump offer belongs to the pull request step, not to
   a phase.
 
-- [ ] **Phase 1: Saved Values in Hooks and MCP Servers** - A user sets a non-secret option with `configure`, and the plugin's hooks and MCP servers use it
+- [x] **Phase 1: Saved Values in Hooks and MCP Servers** - A user sets a non-secret option with `configure`, and the plugin's hooks and MCP servers use it (completed 2026-12-26)
 - [ ] **Phase 2: Saved Values in Skills, Commands, and Agents** - The plugin's content shows a saved value as plain text, and every component follows a changed value after `/reload`
 - [ ] **Phase 3: Install Values and Unset Options** - `install --config` sets options, and a plugin with unset options installs and says what is missing
 - [ ] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and both stores last as long as the plugin
@@ -113,7 +113,7 @@ Phase 6 do not depend on the result.
   4. When the store cannot be read or holds a value that the schema refuses, each hook and MCP server that names the option is refused with a reason. The other parts of the plugin work, and the file stays as it was (OPTST-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: 12/12 plans executed
+**Plans**: 12/12 plans complete
 
 Plans:
 **Wave 1**
@@ -397,7 +397,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Saved Values in Hooks and MCP Servers | 12/12 | In Progress | - |
+| 1. Saved Values in Hooks and MCP Servers | 12/12 | Complete    | 2026-12-26 |
 | 2. Saved Values in Skills, Commands, and Agents | 0/5 | Not started | - |
 | 3. Install Values and Unset Options | 0/TBD | Not started | - |
 | 4. Secrets File and Lifecycle | 0/TBD | Not started | - |

@@ -13,18 +13,18 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 
 ### Storage
 
-- [ ] **OPTST-01**: A value that a user sets for a non-sensitive option is saved in the user scope's `claude-plugins.json`, under the plugin's `<plugin>@<marketplace>` id, and it survives `/reload` and a restart of Pi.
+- [x] **OPTST-01**: A value that a user sets for a non-sensitive option is saved in the user scope's `claude-plugins.json`, under the plugin's `<plugin>@<marketplace>` id, and it survives `/reload` and a restart of Pi.
 - [ ] **OPTST-02**: A value of a sensitive option is saved in a separate user-scope file that only the user can read (mode 0600). It is never written to `claude-plugins.json`, `state.json`, `mcp-adapter.json`, or staged content.
-- [ ] **OPTST-03**: Option values in a project's files are ignored. A plugin installed in project scope uses the values of the user scope.
+- [x] **OPTST-03**: Option values in a project's files are ignored. A plugin installed in project scope uses the values of the user scope.
 - [ ] **OPTST-04**: No command output, notification, error, or debug line shows the value of a sensitive option.
-- [ ] **OPTST-05**: When a store cannot be read or holds a value that the plugin's schema refuses, the parts of the plugin that name the option are refused with a reason, and the file is left as it was.
+- [x] **OPTST-05**: When a store cannot be read or holds a value that the plugin's schema refuses, the parts of the plugin that name the option are refused with a reason, and the file is left as it was.
 
 ### Use of the values
 
-- [ ] **OPTUSE-01**: A plugin's hooks read a saved value in `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`, and a saved value wins over the declared default.
+- [x] **OPTUSE-01**: A plugin's hooks read a saved value in `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`, and a saved value wins over the declared default.
 - [ ] **OPTUSE-02**: Skills, commands, and agents get a saved non-sensitive value for `${user_config.KEY}`. A sensitive option stays the placeholder text of Claude Code.
 - [ ] **OPTUSE-03**: `$ARGUMENTS`, `$1`, a variable reference, or an embedded shell command inside a saved value reaches the model as plain text and never expands or runs.
-- [ ] **OPTUSE-04**: A plugin's MCP servers get saved non-sensitive values under pi-mcp-adapter and under Pi's built-in MCP.
+- [x] **OPTUSE-04**: A plugin's MCP servers get saved non-sensitive values under pi-mcp-adapter and under Pi's built-in MCP.
 - [ ] **OPTUSE-05**: After a user changes a value and runs `/reload`, every component uses the new value, with no reinstall and no restart of Pi.
 
 ### Secrets in MCP servers
@@ -38,7 +38,7 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 
 - [ ] **OPTCMD-01**: A user can set options at install with `--config KEY=VALUE`, once for each option.
 - [ ] **OPTCMD-02**: A `--config` key that the plugin does not declare, or a value that its schema refuses, is not saved. The plugin still installs, and the result says which value was not applied and why.
-- [ ] **OPTCMD-03**: A user can set options of an installed plugin with `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE`. A refused key or value saves nothing and reports the reason, and options left out keep their values.
+- [x] **OPTCMD-03**: A user can set options of an installed plugin with `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE`. A refused key or value saves nothing and reports the reason, and options left out keep their values.
 - [ ] **OPTCMD-04**: Where no dialog can open, `configure` with no value lists each option as required or optional, sensitive or not, and set or not set.
 - [ ] **OPTCMD-05**: `info` shows which options of a plugin are set, and tab completion offers `configure`, the installed plugins that declare options, and their option keys.
 - [ ] **OPTCMD-06**: `--config` and `configure` accept a sensitive option. Phase research first checks whether Pi writes a typed line to disk. If it does, the maintainer decides before this is built. A line that stays in memory only is accepted.
@@ -95,15 +95,15 @@ gate passes on the final tree.
 
 | Requirement | Phase   | Status  |
 | ----------- | ------- | ------- |
-| OPTST-01    | Phase 1 | Pending |
+| OPTST-01    | Phase 1 | Complete |
 | OPTST-02    | Phase 4 | Pending |
-| OPTST-03    | Phase 1 | Pending |
+| OPTST-03    | Phase 1 | Complete |
 | OPTST-04    | Phase 4 | Pending |
-| OPTST-05    | Phase 1 | Pending |
-| OPTUSE-01   | Phase 1 | Pending |
+| OPTST-05    | Phase 1 | Complete |
+| OPTUSE-01   | Phase 1 | Complete |
 | OPTUSE-02   | Phase 2 | Pending |
 | OPTUSE-03   | Phase 2 | Pending |
-| OPTUSE-04   | Phase 1 | Pending |
+| OPTUSE-04   | Phase 1 | Complete |
 | OPTUSE-05   | Phase 2 | Pending |
 | OPTSEC-01   | Phase 5 | Pending |
 | OPTSEC-02   | Phase 5 | Pending |
@@ -111,7 +111,7 @@ gate passes on the final tree.
 | OPTSEC-04   | Phase 5 | Pending |
 | OPTCMD-01   | Phase 3 | Pending |
 | OPTCMD-02   | Phase 3 | Pending |
-| OPTCMD-03   | Phase 1 | Pending |
+| OPTCMD-03   | Phase 1 | Complete |
 | OPTCMD-04   | Phase 3 | Pending |
 | OPTCMD-05   | Phase 3 | Pending |
 | OPTCMD-06   | Phase 4 | Pending |

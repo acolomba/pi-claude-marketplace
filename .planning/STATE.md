@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: plugin-options
 milestone_name: Plugin Options
-current_phase: 1
-current_phase_name: Saved Values in Hooks and MCP Servers
+current_phase: 2
+current_phase_name: Saved Values in Skills, Commands, and Agents
 status: executing
-stopped_at: Phase 1 is planned; its 12 plans run in 6 waves
-last_updated: "2026-12-26T06:52:47.510Z"
+stopped_at: Phase 1 complete, ready to execute Phase 02
+last_updated: "2026-12-26T20:12:32.810Z"
 last_activity: 2026-12-26
-last_activity_desc: Phase 1 execution started
-state_head: 98271301555e790020fdb97773eed0bd76ab20e3
+last_activity_desc: Phase 2 execution started
+state_head: d1e02c0c7251a39e4686da733c2f701ae02e160b
 progress:
   total_phases: 6
-  completed_phases: 0
-  total_plans: 12
-  completed_plans: 0
-  percent: 0
+  completed_phases: 1
+  total_plans: 17
+  completed_plans: 12
+  percent: 17
 ---
 
 # Project State
@@ -27,16 +27,16 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 at the start of milestone plugin
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 1 — Saved Values in Hooks and MCP Servers
+**Current focus:** Phase 2 — Saved Values in Skills, Commands, and Agents
 
 ## Current Position
 
-Phase: 1 (Saved Values in Hooks and MCP Servers) — EXECUTING
-Plan: 1 of 12
-Status: Executing Phase 1
-Last activity: 2026-12-26 — Phase 1 execution started
+Phase: 2 (Saved Values in Skills, Commands, and Agents) — EXECUTING
+Plan: 1 of 5
+Status: Executing Phase 2
+Last activity: 2026-12-26 — Phase 2 execution started
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 17%
 
 ## Known Snags for the Next Close
 
@@ -155,5 +155,5 @@ rows of plugin-options are in `.planning/PROJECT.md` under Key Decisions:
 ## Session Continuity
 
 Last session: 2026-12-26T03:03:15.000Z
-Stopped at: Roadmap of plugin-options written; Phase 1 is ready for discussion
+Stopped at: Phase 1 complete, ready to execute Phase 02
 Resume file: None

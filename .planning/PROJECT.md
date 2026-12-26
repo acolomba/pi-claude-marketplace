@@ -1551,7 +1551,9 @@ window ledger is fully disposed at `.planning/WINDOWS.md`. PR #181 merged on 202
 ### Active
 
 Milestone plugin-options is active. Its requirements are in
-[REQUIREMENTS.md](REQUIREMENTS.md).
+[REQUIREMENTS.md](REQUIREMENTS.md). Phase 1 validated six
+of them on 2026-12-26: OPTST-01, OPTST-03, OPTST-05, OPTUSE-01, OPTUSE-04, and
+OPTCMD-03.
 
 The ten FCH requirements of foreground-child-hooks are validated and archived in
 [milestones/foreground-child-hooks-REQUIREMENTS.md](milestones/foreground-child-hooks-REQUIREMENTS.md).
@@ -3700,5 +3702,7 @@ _Last updated: 2026-12-24 after D-PFL-02 raised the Pi floor to 1.11.0 and D-CPR
 _Last updated: 2026-12-26 after D-BND-01, D-BND-02, D-ALM-01, and D-CMR-01 recorded the decisions of PRs #392 to #394, which were made outside GSD, and after the merges of PRs #380 and #391 were noted._
 
 _Last updated: 2026-12-26 at the start of milestone plugin-options, with D-PO-01 to D-PO-03 (user decisions)._
+
+_Last updated: 2026-12-26 after plugin-options Phase 1, which validated six requirements; `configure` refuses loose quotes (D-PO1-07)._
 
 _Last updated: 2026-12-26 with D-PO1-01 to D-PO1-09 of milestone plugin-options, settled in the autonomous run; they amend D-PG10-04, D-PG10-11, D-PG10-21, D-PG10-23, D-PG10-25, and APL-D1, and the maintainer's review is open._
