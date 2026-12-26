@@ -349,17 +349,9 @@
     {
       "id": "workflow.behavior.unknown-agent-type",
       "capability": "Makes the call of `agent()` fail with an error when its `agentType` names no agent, so that the author sees the wrong name.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/workflow/agent-types.feature :: A workflow step that names an agent type the plugin does not install still runs, where Claude Code fails the step",
-        "features/workflow/agent-types.feature :: Installing a plugin whose workflow names agent types the plugin does not install notes each one and still installs"
-      ],
-      "limits": [
-        {
-          "text": "The workflow engine runs the agent all the same, with its default tools. The install notes each such name of the plugin's own.",
-          "requirement": "PWFL-05"
-        }
-      ],
+      "state": "open",
+      "requirement": "PWFL-05",
+      "note": "The workflow engine runs the agent all the same, with its default tools. The install notes each such name of the plugin's own.",
       "claudeCode": "2.1.358",
       "source": "binary:agent({agentType}): agent type"
     },

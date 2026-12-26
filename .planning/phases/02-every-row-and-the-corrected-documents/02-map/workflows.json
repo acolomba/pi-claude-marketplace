@@ -198,7 +198,9 @@
       "research": [
         "W-21"
       ],
-      "thin": "The scenario shows the opposite of the sentence: the call does not fail. The state is that of the seed."
+      "seed": "shipped-with-limit PWFL-05",
+      "now": "open PWFL-05",
+      "reason": "A scenario shows the opposite of the sentence: the step still runs."
     },
     "workflow.behavior.wait-at-a-usage-limit": {
       "research": [
