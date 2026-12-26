@@ -7,8 +7,10 @@
 // every `${NAME}` and `${NAME:-default}` in the result in one scan. This module
 // returns that scan as segments: literal text, and references kept for
 // pi-mcp-adapter to expand when it connects. A reference carries only a
-// variable's name and, for `${NAME:-default}`, the plugin's default text, so no
-// environment value leaves this module. The caller supplies the environment.
+// variable's name and, for `${NAME:-default}`, the plugin's default text. An
+// environment value leaves this module only inside the value of a plugin option,
+// whose variable names are filled here (D-PO1-05). The caller supplies the
+// environment.
 //
 // D-CF1-13: pi-mcp-adapter expands `${NAME:-default}` as Claude does for
 // an unset, empty, or set variable, so a reference with a default stays a
@@ -212,34 +214,77 @@ function segmentFor(inner: string, state: ScanState): Segment {
   return ref;
 }
 
+// D-PO1-05: the names that an option's value never fills, in upper case. They
+// are Claude Code's own variables and this extension's, among which is the
+// process variable of each option of every plugin.
+const NEVER_FILLED_PREFIXES = ["CLAUDE_", "PI_CLAUDE_MARKETPLACE_"] as const;
+
+/**
+ * D-PO1-05 / AVAR-05: fills each `${NAME}` and `${NAME:-default}` in the value
+ * of one plugin option, in one scan by Claude Code's grammar. A set variable
+ * gives its value, and an unset one its default, or else the text stays as
+ * written. A set variable that the deny-list of one of `fieldClasses`
+ * withholds gives the empty string. A variable of Claude Code or of this
+ * extension stays as written. Nothing that is filled in is read again, and
+ * nothing is reported: a name inside a value belongs to the value (D-PO1-09).
+ */
+export function fillOptionValue(
+  text: string,
+  env: ClaudeEnv,
+  fieldClasses: readonly FieldClass[],
+): string {
+  return text.replace(CLAUDE_VARIABLE, (matched, inner: string) => {
+    const [name = "", ...rest] = inner.split(DEFAULT_SEPARATOR);
+    const upper = name.toUpperCase();
+    if (NEVER_FILLED_PREFIXES.some((prefix) => upper.startsWith(prefix))) {
+      return matched;
+    }
+
+    const value = valueOf(env, name);
+    if (value === undefined) {
+      return rest.length === 0 ? matched : rest.join(DEFAULT_SEPARATOR);
+    }
+
+    return fieldClasses.some((fieldClass) => isDenied(fieldClass, upper, value)) ? "" : value;
+  });
+}
+
 /**
  * D-PG10-11: the option pass of one field. `reference` writes each option as
  * a reference to the process variable `names` gives for its key, for
  * pi-mcp-adapter to expand when it connects. `text` writes each option's MCP
- * value. A key the form lacks keeps its `${user_config.KEY}` text.
+ * value, filled for the field (D-PO1-05). A key the form lacks keeps its
+ * `${user_config.KEY}` text.
  */
 export type McpOptionPass =
   | { readonly form: "reference"; readonly names: ReadonlyMap<string, string> }
   | { readonly form: "text"; readonly mcpValues: ReadonlyMap<string, string> };
 
-function optionSegment(key: string, pass: McpOptionPass): Segment | undefined {
+function optionSegment(key: string, pass: McpOptionPass, state: ScanState): Segment | undefined {
   if (pass.form === "reference") {
     const name = pass.names.get(key);
     return name === undefined ? undefined : { kind: "ref", name };
   }
 
   const text = pass.mcpValues.get(key);
-  return text === undefined ? undefined : { kind: "text", text };
+  return text === undefined
+    ? undefined
+    : { kind: "text", text: fillOptionValue(text, state.env, [state.fieldClass]) };
 }
 
 // D-PG10-11: Claude Code fills options after the path variables and
 // before its environment scan, and that scan reads the filled value. Here the
-// option becomes its own segment and only the text around it is scanned: under
-// pi-mcp-adapter the value is not in the entry, so it cannot be scanned, and
-// the text form follows so that both implementations behave alike. A segment
-// never goes through `segmentFor`, so an option is never reported missing or
-// tested against the deny-list.
-function optionPieces(text: string, pass: McpOptionPass | undefined): Array<string | Segment> {
+// option becomes its own segment, and the scan reads only the text around it:
+// under pi-mcp-adapter the value is not in the entry. `fillOptionValue` fills
+// the variable names inside a value instead (D-PO1-05), here for the text form
+// and before the process variable is set for the reference form. A segment
+// never goes through `segmentFor`, so no variable that a value names is
+// reported missing or withheld (D-PO1-09).
+function optionPieces(
+  text: string,
+  pass: McpOptionPass | undefined,
+  state: ScanState,
+): Array<string | Segment> {
   if (pass === undefined) {
     return [text];
   }
@@ -247,7 +292,7 @@ function optionPieces(text: string, pass: McpOptionPass | undefined): Array<stri
   const pieces: Array<string | Segment> = [];
   let start = 0;
   replaceUserConfigReferences(text, (key, matched) => {
-    const segment = optionSegment(key, pass);
+    const segment = optionSegment(key, pass, state);
     if (segment !== undefined) {
       const at = text.indexOf(matched, start);
       pieces.push(text.slice(start, at), segment);
@@ -302,7 +347,7 @@ export function expandClaudeValue(
   options: McpOptionPass | undefined,
 ): ExpandedValue {
   const state: ScanState = { fieldClass, env, builtins, missing: [], withheld: [] };
-  const segments = optionPieces(replaceBuiltins(raw, builtins), options).flatMap((piece) =>
+  const segments = optionPieces(replaceBuiltins(raw, builtins), options, state).flatMap((piece) =>
     typeof piece === "string" ? scannedSegments(piece, state) : [piece],
   );
   return { segments, missing: state.missing, withheld: state.withheld };
@@ -448,7 +493,9 @@ export interface McpOptionBlock {
  * `userConfig`, block nothing: Claude runs no option pass for it. A server
  * with no unset option is left out as `home-path` when `command` or an `args`
  * element starts with an option whose value pi-mcp-adapter expands to a home
- * path (D-PG10-11), its keys in the same order.
+ * path (D-PG10-11), its keys in the same order. The home path is judged on the
+ * values as given, so the stage fills the variable names inside them first
+ * (D-PO1-05).
  */
 export function mcpOptionBlock(
   server: unknown,

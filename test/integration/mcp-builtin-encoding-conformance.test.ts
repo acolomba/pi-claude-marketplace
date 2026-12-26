@@ -36,6 +36,7 @@ import {
   builtinRowInput,
   EXPANSION_BUILTINS,
   EXPANSION_CASES,
+  OPTION_ENVIRONMENT,
   OPTION_FIELD_CASES,
   type ExpansionField,
 } from "../bridges/mcp/expansion-cases.ts";
@@ -267,7 +268,7 @@ function optionContext(value: string): McpSubstitutionContext {
   const options = resolveOptions({
     opt: { type: "string", title: "Option", description: "The option.", default: value },
   });
-  return { ...EXPANSION_BUILTINS, env: {}, options };
+  return { ...EXPANSION_BUILTINS, env: OPTION_ENVIRONMENT, options };
 }
 
 function optionWritten(
@@ -282,7 +283,7 @@ function optionWritten(
 for (const row of OPTION_FIELD_CASES.filter(isPiResolved)) {
   test(`D-PG10-12: ${row.title} comes out of Pi's resolver as Claude Code's value`, () => {
     // arrange
-    const environment = { HOME: "/leaked" };
+    const environment = { ...OPTION_ENVIRONMENT };
 
     // act
     const written = optionWritten(row);

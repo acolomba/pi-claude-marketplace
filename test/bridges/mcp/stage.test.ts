@@ -3549,6 +3549,90 @@ describe("prepareStageMcpServers", () => {
     );
   });
 
+  test("D-PO1-05: a command whose option holds a variable set to a home path is left out, and nothing names the variable", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-filled-home-");
+
+    // act
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: { PI_CM_TOOLS: "~/tools" },
+      options: resolveOptions({
+        tool: {
+          type: "string",
+          title: "Tool",
+          description: "The tool.",
+          default: "${PI_CM_TOOLS}",
+        },
+      }),
+      servers: { local: { command: "${user_config.tool}" } },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      { kind: prepared.kind, notices: prepared.result.notices },
+      {
+        kind: "noop",
+        notices: [
+          {
+            kind: "option-blocked",
+            scope: "project",
+            file: "mcp-adapter.json",
+            plugin: "acme",
+            server: "local",
+            names: ["tool"],
+            reason: "home-path",
+          },
+        ],
+      },
+    );
+  });
+
+  test("D-PO1-05: a restage keeps the user's caFile for a url whose host is a variable inside an option", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-filled-ca-file-");
+    await writeSource(
+      locations.mcpAdapterJsonPath,
+      JSON.stringify({
+        mcpServers: {
+          plugin_acme_remote_: {
+            url: "https://acme.example/v1/mcp",
+            caFile: "/etc/pki/user/ca-bundle.pem",
+            _piClaudeMarketplace: { plugin: "acme", marketplace: "catalog" },
+          },
+        },
+      }),
+    );
+
+    // act
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: { PI_CM_HOST: "acme.example" },
+      options: resolveOptions({
+        host: { type: "string", title: "Host", description: "The host.", default: "${PI_CM_HOST}" },
+      }),
+      servers: { remote: { type: "http", url: "https://${user_config.host}/v2/mcp" } },
+    });
+
+    // assert
+    assert.ok(prepared.kind === "staged");
+    const servers = prepared._nextDoc.mcpServers as Record<string, Record<string, unknown>>;
+    assert.deepStrictEqual(
+      { caFile: servers.plugin_acme_remote_?.caFile, notices: prepared.result.notices },
+      { caFile: "/etc/pki/user/ca-bundle.pem", notices: [] },
+    );
+  });
+
   test("D-PG10-23: a header that names an option keeps the entry's auth", async (t) => {
     // arrange
     const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-auth-");

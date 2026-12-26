@@ -29,6 +29,7 @@ import path from "node:path";
 import { test } from "node:test";
 
 import {
+  adapterOptionValues,
   ownedOptionVariables,
   serializeLiteral,
   serializeSegments,
@@ -46,6 +47,7 @@ import { applyMcpAdapterEnv } from "../../extensions/pi-claude-marketplace/share
 import {
   EXPANSION_BUILTINS,
   EXPANSION_CASES,
+  OPTION_ENVIRONMENT,
   OPTION_FIELD_CASES,
 } from "../bridges/mcp/expansion-cases.ts";
 
@@ -841,8 +843,8 @@ test("AVAR-03: pi-mcp-adapter home-expands a leading ~/ after interpolation, so 
   assert.strictEqual(output, path.join(os.homedir(), "x"));
 });
 
-// D-PG10-23: an option default is exported into Pi's process under its owned
-// name as `serializeLiteral(value, false)`, and the entry holds a reference to
+// D-PG10-23: an option value is exported into Pi's process, after its variable
+// names are filled (D-PO1-05), under its owned name as `serializeLiteral(value, false)`, and the entry holds a reference to
 // that name. The adapter's second and third passes read the inserted value, so
 // each default must come out raw, and none may pull in another variable.
 const OPTION_DEFAULTS: readonly string[] = [
@@ -858,6 +860,8 @@ const OPTION_DEFAULTS: readonly string[] = [
   "$",
   "{",
   "$e",
+  "$HOME",
+  "$1",
   "{en",
 ];
 
@@ -983,11 +987,11 @@ function writtenOptionField(
 }
 
 /**
- * The stage's chain for one option field: the option's owned name and
- * exported value from `ownedOptionVariables`, the entry written through the
- * adapter's encoder for the plugin, and the adapter's connect-time chain for
- * the field with that value in its environment and `HOME` set to a value no
- * case may receive.
+ * The stage's chain for one option field: the option's value filled from
+ * `OPTION_ENVIRONMENT`, its owned name and exported value from
+ * `ownedOptionVariables`, the entry written through the adapter's encoder for
+ * the plugin, and the adapter's connect-time chain for the field with that
+ * value beside the same environment.
  */
 function optionFieldRun(
   adapter: Adapter,
@@ -998,10 +1002,14 @@ function optionFieldRun(
   });
   const variables = ownedOptionVariables(
     { scope: "user", marketplace: "mp", plugin: "plug" },
-    options.mcpValues,
+    adapterOptionValues(options.mcpValues, OPTION_ENVIRONMENT),
   );
   const names = new Map([...variables].map(([key, { name }]) => [key, name]));
-  const context: McpSubstitutionContext = { ...EXPANSION_BUILTINS, env: {}, options };
+  const context: McpSubstitutionContext = {
+    ...EXPANSION_BUILTINS,
+    env: OPTION_ENVIRONMENT,
+    options,
+  };
   const { entry } = substituteAndInject(
     optionEntry(row.field, row.raw),
     context,
@@ -1013,7 +1021,7 @@ function optionFieldRun(
   );
   return {
     written,
-    output: adapterOutput(adapter, row.field, written, { ...runtime, HOME: "/leaked" }),
+    output: adapterOutput(adapter, row.field, written, { ...OPTION_ENVIRONMENT, ...runtime }),
   };
 }
 

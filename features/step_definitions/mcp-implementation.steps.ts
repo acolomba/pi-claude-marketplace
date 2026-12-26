@@ -61,9 +61,11 @@ Given(
 
 // A profile Pi's environment is fixed when it starts, so a command that reads
 // a variable, such as an install that withholds a credential (AVAR-05), runs
-// in a Pi started with it. The variable is never set in this worker. The
-// launch file lies in the sandbox home, which the next scenario's `Before()`
-// empties, so no release removes it.
+// in a Pi started with it. The extension that sets the variable loads first,
+// so the variable is there when the real extension loads, as one from the
+// user's shell is. The variable is never set in this worker. The launch file
+// lies in the sandbox home, which the next scenario's `Before()` empties, so no
+// release removes it.
 Given(
   "pi runs with the scripted model, the mcp implementation, and the environment variable {string} set to {string}",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
@@ -73,7 +75,7 @@ Given(
     await writeLaunchEnvironment(this.tokens.home, variables);
     await this.usePiWithProfile({
       ...launch,
-      extraExtensions: [...launch.extraExtensions, PI_LAUNCH_ENVIRONMENT_EXTENSION],
+      leadingExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
     });
     assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
   },

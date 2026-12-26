@@ -19,10 +19,11 @@
 // default ends up beside the text around the reference, so both get the
 // guards a plain reference gets.
 
+import { fillOptionValue } from "../../domain/claude-mcp-variables.ts";
 import { ownedOptionVariableName } from "../../domain/user-config.ts";
 import { ADAPTER_EMPTY_ENV } from "../../shared/session-env.ts";
 
-import type { Segment } from "../../domain/claude-mcp-variables.ts";
+import type { ClaudeEnv, FieldClass, Segment } from "../../domain/claude-mcp-variables.ts";
 import type { OwnedOptionAddress } from "../../domain/user-config.ts";
 
 const SPLIT_TOKEN = `{env:${ADAPTER_EMPTY_ENV}}`;
@@ -131,19 +132,39 @@ export interface OwnedOptionVariable {
   readonly value: string;
 }
 
+// One process variable serves every field of a plugin, so a name that either
+// deny-list withholds is withheld.
+const EVERY_FIELD_CLASS: readonly FieldClass[] = ["plain", "remote"];
+
+/**
+ * D-PO1-05 / AVAR-05: one plugin's MCP value map with the variable names
+ * inside each value filled from `env`, as pi-mcp-adapter's servers get them.
+ * The stage judges these values and `ownedOptionVariables` writes them, so both
+ * see the text that the adapter will use.
+ */
+export function adapterOptionValues(
+  mcpValues: ReadonlyMap<string, string>,
+  env: ClaudeEnv,
+): ReadonlyMap<string, string> {
+  return new Map(
+    [...mcpValues].map(([key, value]) => [key, fillOptionValue(value, env, EVERY_FIELD_CLASS)]),
+  );
+}
+
 /**
  * D-PG10-23 / AVAR-05: the owned process variable of each option of one
- * plugin's MCP value map, by option key, in the map's order. The value is
- * written as a literal run, so the adapter's later `$env:` and `{env:` passes
- * cannot expand a marker in it. The entry that references an option and the
+ * plugin, by option key, in the map's order. `values` come from
+ * `adapterOptionValues`, so their variable names are filled once and what is
+ * left is text. Each value is written as a literal run, so the adapter's later
+ * `$env:` and `{env:` passes cannot expand a marker in it. The entry that references an option and the
  * variable that holds its value both take their name from here.
  */
 export function ownedOptionVariables(
   plugin: Omit<OwnedOptionAddress, "key">,
-  mcpValues: ReadonlyMap<string, string>,
+  values: ReadonlyMap<string, string>,
 ): ReadonlyMap<string, OwnedOptionVariable> {
   return new Map(
-    [...mcpValues].map(([key, value]) => [
+    [...values].map(([key, value]) => [
       key,
       { name: ownedOptionVariableName({ ...plugin, key }), value: serializeLiteral(value, false) },
     ]),

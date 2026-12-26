@@ -60,7 +60,7 @@ import {
   type McpConfigDoc,
 } from "./adapter-doc.ts";
 import { inactiveOverrideFields, stampServers } from "./adapter-entry.ts";
-import { ownedOptionVariables } from "./adapter-escape.ts";
+import { adapterOptionValues, ownedOptionVariables } from "./adapter-escape.ts";
 import { walkMcpSources, type McpSourceWalk } from "./collision-slots.ts";
 import { isOwnedBy, isPlainObject, pluginSetFieldsOf } from "./marker.ts";
 import { safeSet } from "./safe-set.ts";
@@ -229,6 +229,21 @@ function caFileRemovedNotices(
 
 /** A server the stage leaves out for its options, by its declared name (D-PG10-21). */
 type OptionBlockedServer = Pick<McpOptionBlockedNotice, "server" | "names" | "reason">;
+
+/**
+ * D-PO1-05: the input with the variable names inside its option values filled,
+ * so the checks, the entries, and the process variables of one stage all read
+ * the text that pi-mcp-adapter will use.
+ */
+function withFilledOptions(input: StageMcpInput): StageMcpInput {
+  const { options, env } = input;
+  return options === undefined
+    ? input
+    : {
+        ...input,
+        options: { ...options, mcpValues: adapterOptionValues(options.mcpValues, env) },
+      };
+}
 
 /**
  * D-PG10-21: the servers the stage writes, and those it leaves out because
@@ -519,7 +534,8 @@ function adapterSubstitution(input: StageMcpInput): {
  * servers to stage (AFILE-02), and `McpServerCollisionError` when another
  * source defines a new key in full.
  */
-export async function prepareStageMcpServers(input: StageMcpInput): Promise<PreparedMcpStaging> {
+export async function prepareStageMcpServers(given: StageMcpInput): Promise<PreparedMcpStaging> {
+  const input = withFilledOptions(given);
   const { locations, cwd, marketplaceName, pluginName } = input;
   const { servers, blocked } = partitionOptionBlocked(input);
   const blockedNotices = optionBlockedNotices(blocked, locations.scope, pluginName);

@@ -35,7 +35,8 @@ import type { ResolvedOptions } from "../../domain/user-config.ts";
  * D-PG10-11: how an encoding fills `${user_config.KEY}`. `reference` writes a
  * reference to the option's process variable, which `names` gives by key for
  * one plugin, so no option value is written. `text` writes the option's MCP
- * value (D-PG10-12).
+ * value (D-PG10-12), its variable names filled by the rule of the field
+ * (D-PO1-05).
  */
 export type McpOptionForm =
   | { readonly kind: "reference"; readonly names: ReadonlyMap<string, string> }
@@ -79,7 +80,8 @@ export function adapterFieldEncoder(names: ReadonlyMap<string, string>): McpFiel
  * keeps the reference for pi-mcp-adapter to expand from Pi's process. The
  * field is required (not optional) so every construction site states the
  * decision explicitly. `env` is the environment Claude's rule reads to decide
- * whether a variable is set (AVAR-02); no value from it is ever written.
+ * whether a variable is set (AVAR-02); a value from it is written only by an
+ * encoder that resolves references itself or takes options as text.
  * `options` are the plugin's resolved options, or `undefined` for a plugin
  * that declares no `userConfig`, whose option references stay as written
  * (D-PG10-21).

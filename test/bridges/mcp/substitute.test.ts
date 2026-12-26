@@ -636,6 +636,46 @@ test("D-PG10-21: a plugin that declares no options keeps an option reference as 
   assert.deepStrictEqual(substituted.entry.args, ["${user_config.token}"]);
 });
 
+test("D-PO1-05 / AVAR-05: a text-form encoder gets a variable name inside a value filled by the rule of each field", () => {
+  // arrange
+  const context: McpSubstitutionContext = {
+    ...PROJECT_CONTEXT,
+    env: { AWS_SECRET_ACCESS_KEY: "dummy-credential" },
+    options: resolveOptions({
+      token: {
+        type: "string",
+        title: "Token",
+        description: "The token.",
+        default: "${AWS_SECRET_ACCESS_KEY}",
+      },
+    }),
+  };
+  const encoder = segmentsEncoder({ kind: "text" });
+
+  // act
+  const local = substituteAndInject(
+    { command: "node", args: ["${user_config.token}"] },
+    context,
+    encoder,
+  );
+  const remote = substituteAndInject(
+    { url: "u", headers: { H: "${user_config.token}" } },
+    context,
+    encoder,
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    [local.entry.args, local.report, remote.entry.headers, remote.report],
+    [
+      [JSON.stringify([{ kind: "text", text: "dummy-credential" }])],
+      { missing: [], blanked: [] },
+      { H: JSON.stringify([{ kind: "text", text: "" }]) },
+      { missing: [], blanked: [] },
+    ],
+  );
+});
+
 test("D-PG10-11: a text-form encoder gets each option's MCP value as a text segment", () => {
   // arrange
   const context: McpSubstitutionContext = { ...PROJECT_CONTEXT, options: TOKEN_OPTIONS };

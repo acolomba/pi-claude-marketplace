@@ -18,12 +18,13 @@
  * a removed variable would turn a reference into the empty string.
  *
  * D-PO1-05: a variable holds the value that the user saved, else the option's
- * default. The saved values come from the user scope's file for both scopes
+ * default, with each `${NAME}` inside it filled from Pi's environment once. The
+ * saved values come from the user scope's file for both scopes
  * (D-PO1-01), are read once per apply, and are kept nowhere (D-PO1-03).
  */
 import { homedir } from "node:os";
 
-import { ownedOptionVariables } from "../bridges/mcp/adapter-escape.ts";
+import { adapterOptionValues, ownedOptionVariables } from "../bridges/mcp/adapter-escape.ts";
 import { OWNED_VARIABLE_PREFIX } from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { isRecordedButDisabled, recordedOptionsOf } from "../persistence/state-io.ts";
@@ -71,6 +72,7 @@ function stateVariables(
   scope: Scope,
   state: ExtensionState,
   saved: SavedOptions,
+  env: NodeJS.ProcessEnv,
 ): (readonly [string, string])[] {
   const variables: (readonly [string, string])[] = [];
   for (const [marketplace, mp] of Object.entries(state.marketplaces)) {
@@ -81,7 +83,10 @@ function stateVariables(
 
       const owned = ownedOptionVariables(
         { scope, marketplace, plugin },
-        recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`)).mcpValues,
+        adapterOptionValues(
+          recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`)).mcpValues,
+          env,
+        ),
       );
       variables.push(...[...owned.values()].map(({ name, value }) => [name, value] as const));
     }
@@ -105,7 +110,7 @@ export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptio
   ): Promise<OptionScopeOutcome> {
     try {
       const state = await deps.loadState(locationsFor(scope, cwd).extensionRoot);
-      return { kind: "fresh", variables: stateVariables(scope, state, saved) };
+      return { kind: "fresh", variables: stateVariables(scope, state, saved, deps.env) };
     } catch (err) {
       hookDebugLog(
         `plugin options: kept the ${scope} scope's variables: ${errorMessage(err)}`,

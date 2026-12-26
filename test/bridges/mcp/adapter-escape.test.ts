@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { describe, test } from "node:test";
 
 import {
+  adapterOptionValues,
   ownedOptionVariables,
   serializeLiteral,
   serializeSegments,
@@ -313,6 +314,38 @@ describe("serializeLiteral", () => {
       assert.strictEqual(writtenValue, expectedWritten);
     });
   }
+});
+
+describe("adapterOptionValues", () => {
+  test("D-PO1-05 / AVAR-05: fills each value once, in map order, and withholds a name that a plain or a remote field withholds", () => {
+    // arrange
+    const mcpValues = new Map([
+      ["url", "https://${HOST}/api"],
+      ["remote", "[${AWS_SECRET_ACCESS_KEY}]"],
+      ["plain", "[${MCP_CLIENT_SECRET}]"],
+      ["note", "as written"],
+    ]);
+    const env = {
+      HOST: "${OTHER}",
+      OTHER: "not read",
+      AWS_SECRET_ACCESS_KEY: "dummy-remote-credential",
+      MCP_CLIENT_SECRET: "dummy-plain-credential",
+    };
+
+    // act
+    const values = adapterOptionValues(mcpValues, env);
+
+    // assert
+    assert.deepStrictEqual(
+      [...values],
+      [
+        ["url", "https://${OTHER}/api"],
+        ["remote", "[]"],
+        ["plain", "[]"],
+        ["note", "as written"],
+      ],
+    );
+  });
 });
 
 describe("ownedOptionVariables", () => {

@@ -418,6 +418,36 @@ test("D-PO1-05: the user-scope apply sets a variable to the saved value, and to 
   assert.deepStrictEqual(scope.savedReads, [scope.agentDir]);
 });
 
+test("D-PO1-05 / AVAR-05: a variable name inside a saved value or a default is filled from Pi's environment, and a credential name gives no text", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "filled");
+  await seedState(
+    scope.userRoot,
+    stateFor("user", "/marketplaces/catalog", {
+      alpha: optionsRecord("/plugins/alpha", true, {
+        mode: option({ default: "${PI_CM_HOST}" }),
+        note: option({}),
+        team: option({}),
+      }),
+    }),
+  );
+  await seedSavedOptions(scope, {
+    "alpha@catalog": { note: "[${AWS_SECRET_ACCESS_KEY}]", team: "${PI_CM_HOST}/{env:PI_CM_HOST}" },
+  });
+  scope.env.PI_CM_HOST = "example.org";
+  scope.env.AWS_SECRET_ACCESS_KEY = "dummy-credential";
+  const optionVariables = createPluginOptionVariables(scope.deps);
+
+  // act
+  await optionVariables.applyUserScope();
+
+  // assert
+  assert.deepStrictEqual(
+    ["mode", "note", "team"].map((key) => scope.env[ownedName("user", "catalog", "alpha", key)]),
+    ["example.org", "[]", "example.org/{env:{env:PI_CLAUDE_MARKETPLACE_EMPTY}PI_CM_HOST}"],
+  );
+});
+
 test("D-PO1-01: a load gives the variables of both scopes the values of the user's file, from one read", async (t) => {
   // arrange
   const scope = await createOptionScope(t, "saved-both");

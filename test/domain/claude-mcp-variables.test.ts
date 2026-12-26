@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   expandClaudeValue,
+  fillOptionValue,
   mcpOptionBlock,
   scanClaudeServerVariables,
 } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
@@ -643,6 +644,7 @@ const VALUES: McpOptionPass = {
     ["empty", ""],
     ["home", "${HOME}"],
     ["marker", "{env:HOME}"],
+    ["cloud", "${AWS_SECRET_ACCESS_KEY}"],
   ]),
 };
 
@@ -698,12 +700,38 @@ const OPTION_PASS_ROWS: readonly OptionPassRow[] = [
     segments: [{ kind: "text", text: "" }],
   },
   {
-    title: "D-PG10-11: an option's value is not scanned again for a variable",
+    title: "D-PO1-05: the text form fills a variable name inside an option's value",
     raw: "${user_config.home}",
     fieldClass: "plain",
     env: { HOME: "/home/user" },
     options: VALUES,
+    segments: [{ kind: "text", text: "/home/user" }],
+  },
+  {
+    title: "D-PO1-09: an unset variable name inside an option's value is not reported missing",
+    raw: "${user_config.home}",
+    fieldClass: "plain",
+    env: {},
+    options: VALUES,
     segments: [{ kind: "text", text: "${HOME}" }],
+  },
+  {
+    title:
+      "D-PO1-05 / AVAR-05: a credential name inside a value in a remote field gives the empty string and is not reported withheld",
+    raw: "${user_config.cloud}",
+    fieldClass: "remote",
+    env: { AWS_SECRET_ACCESS_KEY: "dummy-credential" },
+    options: VALUES,
+    segments: [{ kind: "text", text: "" }],
+  },
+  {
+    title:
+      "D-PO1-05 / AVAR-05: a remote credential name inside a value is filled in a plain field, as in the plugin's own text",
+    raw: "${user_config.cloud}",
+    fieldClass: "plain",
+    env: { AWS_SECRET_ACCESS_KEY: "dummy-credential" },
+    options: VALUES,
+    segments: [{ kind: "text", text: "dummy-credential" }],
   },
   {
     title: "D-PG10-11: an option's value that holds an adapter marker stays text",
@@ -901,6 +929,156 @@ const SCAN_ROWS: readonly ScanRow[] = [
     scan: { unset: [], withheld: [] },
   },
 ];
+
+interface FillRow {
+  readonly title: string;
+  readonly text: string;
+  readonly env: ClaudeEnv;
+  readonly fieldClasses: readonly FieldClass[];
+  readonly filled: string;
+}
+
+const FILL_ENV: ClaudeEnv = {
+  HOST: "example.org",
+  EMPTY: "",
+  OUTER: "${HOST}",
+  MONEY: "$&$1",
+  AWS_SECRET_ACCESS_KEY: "dummy-remote-credential",
+  MCP_CLIENT_SECRET: "dummy-plain-credential",
+  CLAUDE_PLUGIN_ROOT: "/of/another/plugin",
+  PI_CLAUDE_MARKETPLACE_OPTION_8fd4b1ce5a5f54e0: "of-another-plugin",
+  pi_claude_marketplace_option_8fd4b1ce5a5f54e0: "of-another-plugin",
+};
+
+const FILL_ROWS: readonly FillRow[] = [
+  {
+    title: "D-PO1-05: a set variable is filled and the text around it stays",
+    text: "https://${HOST}/api",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "https://example.org/api",
+  },
+  {
+    title: "D-PO1-05: each variable of a value is filled",
+    text: "${HOST}${EMPTY}-${HOST:-fallback}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "example.org-example.org",
+  },
+  {
+    title: "D-PO1-05: an unset variable with a default gives the default",
+    text: "${NOPE:-fallback}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "fallback",
+  },
+  {
+    title: "D-PO1-05: a default keeps a second separator",
+    text: "${NOPE:-a:-b}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "a:-b",
+  },
+  {
+    title: "D-PO1-05: an unset variable with no default stays as written",
+    text: "${NOPE}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "${NOPE}",
+  },
+  {
+    title: "D-PO1-05: a filled text is not read again",
+    text: "${OUTER}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "${HOST}",
+  },
+  {
+    title: "D-PO1-05: a filled text with replacement patterns goes in as written",
+    text: "${MONEY}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "$&$1",
+  },
+  {
+    title: "D-PO1-05: a variable of Claude Code stays as written, set or not",
+    text: "${CLAUDE_PLUGIN_ROOT}${CLAUDE_PROJECT_DIR:-x}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "${CLAUDE_PLUGIN_ROOT}${CLAUDE_PROJECT_DIR:-x}",
+  },
+  {
+    title: "D-PO1-05: an option reference stays as written",
+    text: "${user_config.team}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "${user_config.team}",
+  },
+  {
+    title: "D-PO1-05: the process variable of another option stays as written",
+    text: "${PI_CLAUDE_MARKETPLACE_OPTION_8fd4b1ce5a5f54e0}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "${PI_CLAUDE_MARKETPLACE_OPTION_8fd4b1ce5a5f54e0}",
+  },
+  {
+    title: "D-PO1-05: a lower-case spelling of such a variable stays as written too",
+    text: "${pi_claude_marketplace_option_8fd4b1ce5a5f54e0}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "${pi_claude_marketplace_option_8fd4b1ce5a5f54e0}",
+  },
+  {
+    title: "D-PO1-05 / AVAR-05: a set credential that one of the field classes withholds is empty",
+    text: "[${AWS_SECRET_ACCESS_KEY:-fallback}]",
+    env: FILL_ENV,
+    fieldClasses: ["plain", "remote"],
+    filled: "[]",
+  },
+  {
+    title: "D-PO1-05 / AVAR-05: a set credential that a plain field withholds is empty",
+    text: "[${MCP_CLIENT_SECRET}]",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "[]",
+  },
+  {
+    title: "D-PO1-05 / AVAR-05: an unset credential gives its default",
+    text: "${AWS_SECRET_ACCESS_KEY:-fallback}",
+    env: {},
+    fieldClasses: ["plain", "remote"],
+    filled: "fallback",
+  },
+  {
+    title: "D-PO1-05: markers of other tools stay as written",
+    text: "!run $env:HOST {env:HOST} $HOST $1",
+    env: FILL_ENV,
+    fieldClasses: ["plain", "remote"],
+    filled: "!run $env:HOST {env:HOST} $HOST $1",
+  },
+  {
+    title: "D-PO1-05: a name that every object inherits reads as unset",
+    text: "${constructor}",
+    env: FILL_ENV,
+    fieldClasses: ["plain"],
+    filled: "${constructor}",
+  },
+];
+
+describe("fillOptionValue", () => {
+  for (const { title, text, env, fieldClasses, filled } of FILL_ROWS) {
+    test(title, () => {
+      // arrange
+      const expectedText = filled;
+
+      // act
+      const filledText = fillOptionValue(text, env, fieldClasses);
+
+      // assert
+      assert.strictEqual(filledText, expectedText);
+    });
+  }
+});
 
 describe("scanClaudeServerVariables", () => {
   for (const { title, server, env, scan } of SCAN_ROWS) {
