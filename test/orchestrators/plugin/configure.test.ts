@@ -12,9 +12,11 @@ import lockfile from "proper-lockfile";
 
 import {
   configurePlugin,
+  type SyncPluginServers,
   type TypedOption,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import {
   createMachineNotificationBoundary,
   createNotificationBoundary,
@@ -82,6 +84,7 @@ async function configure(
     ctx,
     run: runWithNothingLoaded(),
     cwd: tree.cwd,
+    projectTrusted: true,
     plugin,
     marketplace: "catalog",
     pairs,
@@ -491,6 +494,7 @@ test("D-PO1-07: gives JSON output one cause entry for each reason and no other m
     ctx,
     run,
     cwd: tree.cwd,
+    projectTrusted: true,
     plugin: "demo",
     marketplace: "catalog",
     pairs: [
@@ -751,4 +755,189 @@ test("D-PO1-09: writes no typed or saved value into the debug log", async (t) =>
     debugLines.filter((line) => line.includes(MARKED)),
     [],
   );
+});
+
+/** Saves `mode=slow` with `sync` in place of the production step, and gives every notification. */
+async function configureWith(
+  tree: Tree,
+  sync: SyncPluginServers,
+  {
+    emissions = 1,
+    projectTrusted = true,
+    text = "slow",
+  }: {
+    readonly emissions?: number;
+    readonly projectTrusted?: boolean;
+    readonly text?: string;
+  } = {},
+): Promise<readonly Notification[]> {
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(emissions);
+  await configurePlugin(
+    {
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd: tree.cwd,
+      projectTrusted,
+      plugin: "demo",
+      marketplace: "catalog",
+      pairs: [{ key: "mode", text }],
+    },
+    sync,
+  );
+  verifyBoundary();
+  return notifications;
+}
+
+/** `demo` enabled in both scopes, the user's in version 2.0.0. */
+async function seedBothScopes(tree: Tree): Promise<void> {
+  await seedDemo(tree.user, OPTIONS, { version: "2.0.0" });
+  await seedDemo(tree.project, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+}
+
+test("D-PO1-06: syncs the servers of the user scope and then of the project scope, after the save and with its lock released", async (t) => {
+  // arrange
+  const tree = await createTree(t, "sync-order");
+  await seedBothScopes(tree);
+  const synced: unknown[] = [];
+
+  // act
+  await configureWith(tree, async (input) => {
+    const config: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+    const lockHeld = await lockfile.check(tree.user.extensionRoot, {
+      lockfilePath: tree.user.stateLockFile,
+      realpath: false,
+    });
+    synced.push({ input, config, lockHeld });
+    return [];
+  });
+
+  // assert
+  const target = { cwd: tree.cwd, plugin: "demo", marketplace: "catalog" };
+  const config = { ...DECLARED, pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } } };
+  assert.deepStrictEqual(synced, [
+    { input: { ...target, scope: "user" }, config, lockHeld: false },
+    { input: { ...target, scope: "project" }, config, lockHeld: false },
+  ]);
+});
+
+for (const { failing, project, user } of [
+  { failing: "user", project: "", user: " {lock held}" },
+  { failing: "project", project: " {lock held}", user: "" },
+] as const) {
+  test(`D-PO1-07: keeps the row of the ${failing} scope as configured with a warning when its sync throws, and leaves the other row alone`, async (t) => {
+    // arrange
+    const tree = await createTree(t, `sync-throws-${failing}`);
+    await seedBothScopes(tree);
+    const cause =
+      `\n    cause: The option values are saved, but the ${failing}-scope mcp-adapter.json could not be ` +
+      "brought up to date. Run /reload to try again. -> Another pi-claude-marketplace " +
+      `operation is in progress for ${failing} scope (.state-lock). Retry after it completes.`;
+
+    // act
+    const notifications = await configureWith(tree, ({ scope }) =>
+      scope === failing
+        ? Promise.reject(new StateLockHeldError(scope, tree[scope].stateLockFile))
+        : Promise.resolve([]),
+    );
+    const written: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "A plugin operation needs attention.\n\n" +
+          `● catalog [project]\n  ● demo v1.0.0 (configured)${project}${project && cause}\n\n` +
+          `● catalog [user]\n  ● demo v2.0.0 (configured)${user}${user && cause}\n\n` +
+          "/reload to pick up changes",
+        severity: "warning",
+      },
+    ]);
+    assert.deepStrictEqual(written, {
+      ...DECLARED,
+      pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } },
+    });
+  });
+}
+
+test("D-PO1-07: sends the notices of the synced scopes after the rows", async (t) => {
+  // arrange
+  const tree = await createTree(t, "sync-notices");
+  await seedBothScopes(tree);
+
+  // act
+  const notifications = await configureWith(
+    tree,
+    ({ scope }) =>
+      Promise.resolve([
+        {
+          kind: "option-blocked",
+          scope,
+          file: "mcp-adapter.json",
+          plugin: "demo",
+          server: "srv",
+          names: ["count"],
+          reason: "unset",
+        },
+      ]),
+    { emissions: 2 },
+  );
+
+  // assert
+  const line = (scope: string): string =>
+    `Server "srv" from demo is held back in the ${scope}-scope mcp-adapter.json, because it names ` +
+    "plugin options that have no value: count. Set the options with /claude:plugin configure, and " +
+    "then run /reload.";
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "● catalog [project]\n  ● demo v1.0.0 (configured)\n\n" +
+        "● catalog [user]\n  ● demo v2.0.0 (configured)\n\n/reload to pick up changes",
+    },
+    {
+      message: `MCP server left out.\n\n${line("user")}\n${line("project")}`,
+      severity: "warning",
+    },
+  ]);
+});
+
+test("D-PG10-23: syncs only the user scope while Pi does not trust the project", async (t) => {
+  // arrange
+  const tree = await createTree(t, "sync-untrusted");
+  await seedBothScopes(tree);
+  const scopes: string[] = [];
+
+  // act
+  await configureWith(
+    tree,
+    ({ scope }) => {
+      scopes.push(scope);
+      return Promise.resolve([]);
+    },
+    { projectTrusted: false },
+  );
+
+  // assert
+  assert.deepStrictEqual(scopes, ["user"]);
+});
+
+test("D-PO1-07: syncs no scope whose plugin is disabled, and none after a refusal", async (t) => {
+  // arrange
+  const tree = await createTree(t, "sync-none");
+  await seedDemo(tree.user, OPTIONS, { enabled: false });
+  await seedDemo(tree.project, { mode: { ...OPTIONS.mode, options: ["slow"], default: "slow" } });
+  await writeUserConfig(tree, DECLARED);
+  const scopes: string[] = [];
+  const sync: SyncPluginServers = ({ scope }) => {
+    scopes.push(scope);
+    return Promise.resolve([]);
+  };
+
+  // act
+  await configureWith(tree, sync, { text: MARKED });
+  const afterRefusal = [...scopes];
+  await configureWith(tree, sync);
+
+  // assert
+  assert.deepStrictEqual([afterRefusal, scopes], [[], ["project"]]);
 });

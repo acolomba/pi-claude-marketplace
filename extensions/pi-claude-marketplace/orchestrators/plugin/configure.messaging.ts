@@ -46,6 +46,28 @@ export function configuredRow(
   };
 }
 
+/**
+ * The row of a save whose servers could not follow it (D-PO1-07). The values
+ * stand, so the status stays, and the first cause says so.
+ */
+export function unsyncedRow(
+  row: PluginConfiguredMessage,
+  scope: Scope,
+  reason: NonNullable<PluginConfiguredMessage["reasons"]>[number],
+  failure: Error,
+): PluginConfiguredMessage {
+  return {
+    ...row,
+    severity: "warning",
+    reasons: [reason],
+    cause: new Error(
+      `The option values are saved, but the ${scope}-scope mcp-adapter.json could not be ` +
+        "brought up to date. Run /reload to try again.",
+      { cause: failure },
+    ),
+  };
+}
+
 /** The row of a call that saved nothing. */
 export function configureFailedRow(
   plugin: string,

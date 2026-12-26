@@ -47,6 +47,7 @@ import {
 } from "./orchestrators/mcp/builtin-registration-step.ts";
 import { recordedMcpServerNames } from "./orchestrators/mcp/recorded-servers.ts";
 import { createMcpSessionMaterializer } from "./orchestrators/mcp/session-materialize.ts";
+import { createOptionSync } from "./orchestrators/option-sync.ts";
 import { createUpdateOperations } from "./orchestrators/plugin/operations.ts";
 import { composePackageInstallAbortScope } from "./orchestrators/plugin/package-install.ts";
 import { createPluginOptionVariables } from "./orchestrators/plugin-options.ts";
@@ -58,7 +59,6 @@ import {
   reportApplyPasses,
 } from "./orchestrators/reconcile/apply.ts";
 import { createLoadReconcile } from "./orchestrators/reconcile/load.ts";
-import { withholdUserOptionServersAtStartup } from "./orchestrators/reconcile/option-withhold.ts";
 import { createResetScopes } from "./orchestrators/reset/reset.ts";
 import { sweepScope } from "./orchestrators/reset/sweep.ts";
 import { readChildLimits } from "./orchestrators/run-settings/child-limits.ts";
@@ -313,17 +313,16 @@ export default async function claudeMarketplaceExtension(
   // own `session_start`, so the values must exist before this extension's
   // handlers run.
   applyMcpAdapterEnvFrom(() => process.cwd());
-  // D-PG10-23: the user scope's option variables are set here, awaited, for
-  // the same reason. The project scope waits for the load's trust answer.
+  // D-PG10-23 / D-PO1-06: the user scope's option variables are set here,
+  // awaited, for the same reason, and its held-back servers follow the option
+  // values. The project scope waits for the trust answer of `session_start`.
   const optionVariables = createPluginOptionVariables({
     loadState,
     readSavedOptions,
     env: process.env,
   });
-  await applyOptionVariablesWith(optionVariables.applyUserScope);
-  // D-PG10-25: and for the same reason, a user-scope server that names an
-  // option of a record whose options do not parse is held back here.
-  await withholdUserOptionServersAtStartup(process.cwd(), process.env);
+  const optionSync = createOptionSync({ variables: optionVariables, env: process.env });
+  await optionSync.atExtensionStart(process.cwd());
   // D-RG5-07: a pi-subagents background child reads the tool limits of the
   // run that started it once, here, and only a child reads them, so a `pi`
   // that a Bash command starts ignores the variable. D-RG6-04: a fork's child
@@ -577,8 +576,7 @@ export default async function claudeMarketplaceExtension(
     }
 
     // D-PG10-23: the project scope's option variables follow the load's trust
-    // answer and its scope-roots relation (ISO-04); the constant above is the
-    // only trust read.
+    // answer and its scope-roots relation (ISO-04), read above.
     await applyOptionVariablesWith(() => optionVariables.applyForLoad(event.cwd, projectLoads));
 
     // HOOKLATESS-D1: the plugins that this load's autoapply activated run their
@@ -641,6 +639,15 @@ export default async function claudeMarketplaceExtension(
     },
   );
 
+  // D-PO1-06 / NFR-2: reading the context can throw, and the step cannot.
+  async function syncOptionsAt(ctx: ExtensionContext): Promise<void> {
+    try {
+      await optionSync.atSessionPoint(ctx.cwd, ctx.isProjectTrusted());
+    } catch (err) {
+      hookDebugLog(`plugin options sync skipped: ${errorMessage(err)}`, "mcp");
+    }
+  }
+
   // AVAR-01: refresh pi-mcp-adapter's variables from the session's cwd first,
   // outside the session id's try, so a session id failure cannot skip them.
   //
@@ -653,6 +660,9 @@ export default async function claudeMarketplaceExtension(
   // `ctx.sessionManager.getSessionId()` is evaluated first and could throw (or
   // `ctx.sessionManager` be undefined); wrap so a throw never propagates past
   // session_start, matching the NFR-2 boundary discipline of the handlers above.
+  //
+  // D-PO1-06: then the option values of both scopes are made ready, before
+  // pi-mcp-adapter reads them in its own `session_start`.
   //
   // D-MB-10 / MSEL-01: then the MCP session steps run, the built-in
   // registration first and the agent grants second. Pi emits `session_start`
@@ -667,6 +677,8 @@ export default async function claudeMarketplaceExtension(
     } catch (err) {
       hookDebugLog(`session env apply skipped: ${errorMessage(err)}`, "env");
     }
+
+    await syncOptionsAt(ctx);
 
     try {
       requireNotificationMode(ctx.mode);
@@ -697,6 +709,15 @@ export default async function claudeMarketplaceExtension(
   });
   pi.on("input", backgroundUpdate.onInput);
   pi.on("session_shutdown", backgroundUpdate.onShutdown);
+  // D-PO1-06: while pi-mcp-adapter loads first, only the end of a session is
+  // early enough for a value that the user edited by hand. `quit` ends the
+  // process and its variables. It comes after the background update, which gives
+  // up a scope's lock when it ends.
+  pi.on("session_shutdown", async (event, ctx) => {
+    if (event.reason !== "quit") {
+      await syncOptionsAt(ctx);
+    }
+  });
 
   registerClaudePluginCommand(
     pi,
