@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 99 requirements)*
+- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 100 requirements)*
 
 ### Completed milestones
 
@@ -40,7 +40,7 @@ plugin, whether this extension does it, and close every gap that Pi's feature
 set lets us close (D-CPL-01).
 
 Inputs: `.planning/PROJECT.md` (Current Milestone, D-CPL-01 to D-CPL-05),
-`.planning/REQUIREMENTS.md` (99 requirements with their rows), and
+`.planning/REQUIREMENTS.md` (100 requirements with their rows), and
 `.planning/research/` (2026-12-26). The research read code and documents. It
 ran nothing. `EV-12` and similar ids are rows of the FEATURES files.
 
@@ -113,12 +113,13 @@ Shared parts come before the phases that use them:
 | 21 | PMCP-01..06 | 17 | - | PMCP-06 |
 | 22 | PWFL-01..04 | 8 | - | PWFL-03 |
 | 23 | PKND-03, PKND-04 | 6 | - | - |
-| 24 | PLDG-05, PLDG-07, PLDG-08 | - | - | - |
+| 24 | PLDG-05, PLDG-07, PLDG-08, PLDG-09 | - | - | PLDG-09 |
 
 #### Pull requests
 
 A slice of phases can ship in a pull request of its own. The maintainer
-decides whether to cut and where. These cuts are possible:
+approved the roadmap with a first pull request after Phase 4 (2026-12-26) and
+decides about each later cut. These cuts are possible:
 
 - **After Phase 4:** the ledger, the release check, and the current models.
   GitHub runs a scheduled workflow only from the default branch, so the
@@ -197,7 +198,7 @@ Only the last slice closes the milestone.
 **Goal**: A maintainer reads the state of a Claude Code capability in one ledger, and `npm run check` refuses a row that is not true. The hook events are the first area, because the code, the Agent SDK types, and the documentation name the same 35 events.
 **Depends on**: Nothing
 **Requirements**: PLDG-01, PLDG-02
-**Decision first**: Ask whether `not-applicable` is a valid closing state. The research marks 88 rows with it, and D-CPL-01 does not name it. Ask too how the ledger marks a row that D-CPL-03 defers, because the schema of the research has `declined` and no deferred state.
+**Decision first**: Settled in `01-CONTEXT.md` without the maintainer, who asked for an autonomous run. `not-applicable` is a state that needs a decision that the maintainer approved, and its rows stay open until then (D-CPL1-02, PLDG-09). `deferred` is a state too, as D-CPL-03 says.
 **Trial first**: No.
 **Notes**: ARCHITECTURE.md sections 1 and 2 hold the design: one JSON file for each area in `parity/`, rendered pages in `docs/parity/`, `check:parity` inside `check:static`, and Claude Code's own name as the row id. The lists of build inputs in `ci.yml` and `.pre-commit-config.yaml` both gain the new paths. During the milestone a row can also be `open`, with the ID of a requirement in the active REQUIREMENTS.md. Give the scope decision in PROJECT.md its ID SC-1, because the gate looks up decision IDs.
 **Success Criteria** (what must be TRUE):
@@ -552,8 +553,8 @@ Only the last slice closes the milestone.
 
 **Goal**: The ledger is the one place that states what the extension does, every row has a closing state, and the next parity milestone starts from it.
 **Depends on**: Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15, Phase 16, Phase 17, Phase 18, Phase 19, Phase 20, Phase 21, Phase 22, Phase 23
-**Requirements**: PLDG-05, PLDG-07, PLDG-08
-**Decision first**: Ask about each limit that can be closed and that no phase closed: close it now or give it a row of its own.
+**Requirements**: PLDG-05, PLDG-07, PLDG-08, PLDG-09
+**Decision first**: Ask about each limit that can be closed and that no phase closed: close it now or give it a row of its own. Ask about the rows that wait for PLDG-09, unless the maintainer approved them before the first pull request.
 **Trial first**: No.
 **Notes**: The research marks 76 rows as shipped with a limit. The ledger owns the state, and a page owns the explanation (ARCHITECTURE.md section 1). The audit form of the gate refuses `open` rows even while REQUIREMENTS.md still exists. Run the release check once more, because Claude Code releases during the milestone.
 **Success Criteria** (what must be TRUE):
@@ -561,6 +562,7 @@ Only the last slice closes the milestone.
   2. Each shipped row with a limit says whether the limit can be closed, and each limit that can be closed is closed or has a row of its own (PLDG-07).
   3. The audit form of the gate finds no open row: each one is shipped, declined or deferred by the maintainer, or a named gap.
   4. `AGENTS.md` says that a parity milestone is audited against the ledger, and the milestone skill and the compatibility research skill use it (PLDG-08).
+  5. Each row that is not applicable has a reason and a decision that the maintainer approved (PLDG-09).
 **Plans**: TBD
 
 <details>

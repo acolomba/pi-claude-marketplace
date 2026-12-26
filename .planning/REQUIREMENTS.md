@@ -34,6 +34,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PLDG-06**: Each claim in the project's documents that the research found wrong is corrected or removed, and a Pi or companion gap that a document names is one that the ledger holds.
 - [ ] **PLDG-07**: Each shipped row that has a limit says whether the limit can be closed. A limit that can be closed is closed or gets a row of its own.
 - [ ] **PLDG-08**: The project instructions say that a milestone that claims parity is audited against the ledger, and the milestone skill and the compatibility research skill use it.
+- [ ] **PLDG-09**: A capability that has no meaning for a plugin on Pi is marked "not applicable", with a reason in one sentence and a decision that the maintainer approved. Until then its row is open and names this requirement (D-CPL1-02).
 
 ### Models (PMDL)
 
@@ -197,6 +198,7 @@ The roadmap fills this table.
 | PLDG-06 | Phase 2 | Pending |
 | PLDG-07 | Phase 24 | Pending |
 | PLDG-08 | Phase 24 | Pending |
+| PLDG-09 | Phase 24 | Pending |
 | PMDL-01 | Phase 4 | Pending |
 | PMDL-02 | Phase 4 | Pending |
 | PMDL-03 | Phase 4 | Pending |

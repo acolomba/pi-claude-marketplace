@@ -28,8 +28,8 @@ component as a working Pi artifact.
 
 Phase: 1 of 24 (The Ledger and Its Gate)
 Plan: Not started
-Status: Roadmap written, waits for the maintainer's approval
-Last activity: 2026-12-26 — Roadmap of milestone parity-ledger written
+Status: Roadmap approved by the maintainer (2026-12-26). Phases 1 to 4 run autonomously, then the first pull request
+Last activity: 2026-12-26 — Roadmap of milestone parity-ledger approved
 
 
 ## Known Snags for the Next Close
@@ -103,10 +103,10 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
   still say "pending the maintainer's review" or "the maintainer has not
   confirmed it". The merge of PR #391 did not change their status.
 - Check the published package at the next release (BACKLOG PKGWIN-01).
-- Approve the roadmap of parity-ledger, or ask for a change. Decide whether a
-  slice of phases ships in a pull request of its own (ROADMAP.md, "Pull
-  requests").
-- Then run /gsd-discuss-phase 1.
+- Before the first pull request of parity-ledger, review the questionable
+  decisions of Phases 1 to 4. They are in the untracked file
+  `tmp/parity-ledger-questionable-decisions.md` of the session that ran them,
+  and each one also stands in the CONTEXT.md of its phase.
 
 ## Performance Metrics
 
@@ -123,7 +123,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ### Roadmap Evolution
 
-- 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 99 of 99
+- 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 100 of 100
   requirements. Phases 1 to 3 build the ledger, Phase 4 fixes the model
   names, Phases 5 to 23 close the gaps, and Phase 24 closes the milestone.
 
