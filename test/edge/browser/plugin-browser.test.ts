@@ -9897,6 +9897,26 @@ describe("checked plugins", () => {
     assert.deepStrictEqual(view.calls, []);
   });
 
+  for (const plugins of [["app"], ["app", "lint"]]) {
+    test(
+      "PBL-05: the form of " + String(plugins.length) + " starts its choices below the warning",
+      async () => {
+        // arrange
+        const view = installer([names(...plugins)]);
+
+        // act
+        await view.press(...plugins.flatMap(() => [" ", down]), "i");
+
+        // assert
+        const lines = frameOf(view);
+        const warning = lines.findIndex((line) =>
+          line.includes("Install only plugins that you trust."),
+        );
+        assert.match(lines[warning + 1] ?? "", /Scope: /u);
+      },
+    );
+  }
+
   test("TUI-S25: a name that looks like a box is no box", () => {
     // arrange
     const view = setup([market([plugin({ name: "app" }), plugin({ name: "[x] app" })])]);

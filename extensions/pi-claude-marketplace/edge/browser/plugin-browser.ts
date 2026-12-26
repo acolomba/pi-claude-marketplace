@@ -2760,7 +2760,8 @@ export class PluginBrowser {
     const trust = [
       "    " + this.options.theme.bold("⚠ Plugins can run code on your computer."),
       "      Install only plugins that you trust.",
-      "",
+      // The form of checked plugins needs this row for its own choices.
+      ...(form.kind === "batch" ? [] : [""]),
     ];
     if (!hasOffer(form)) {
       return [...trust, ...rows];
