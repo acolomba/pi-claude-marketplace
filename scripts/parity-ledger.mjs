@@ -22,7 +22,10 @@ const LINE = String.raw`\S(?:[^\r\n]*\S)?`;
 // A table takes a backslash before a pipe as the mark of the pipe, so a code span cannot show the two.
 const NO_MARKED_PIPE = String.raw`(?!.*\\\|)`;
 
-const text = Type.String({ pattern: `^${NO_MARKED_PIPE}${LINE}$` });
+// The ledger is public. A home folder names a person, and an address can hold a password.
+const NOTHING_PRIVATE = String.raw`(?!.*(?:/home/|/Users/|://[^/\s]*@))`;
+
+const text = Type.String({ pattern: `^${NO_MARKED_PIPE}${NOTHING_PRIVATE}${LINE}$` });
 const version = Type.String({ pattern: String.raw`^\d+\.\d+\.\d+$` });
 const decision = Type.String({ pattern: String.raw`^[A-Z][A-Za-z0-9.]*(?:-[A-Za-z0-9.]+)+$` });
 const requirement = Type.String({ pattern: String.raw`^[A-Z][A-Z0-9]*-\d+$` });
@@ -32,7 +35,7 @@ const scenario = Type.String({
 
 // A page shows the target of a link, or a text in a code span. \x60 is the backtick.
 const SOURCE = String.raw`(?:https://[^\s()]+|sdk\.d\.ts#[^\s\x60]+|binary:[^\r\n\x60]+)`;
-const source = Type.String({ pattern: `^${NO_MARKED_PIPE}${SOURCE}$` });
+const source = Type.String({ pattern: `^${NO_MARKED_PIPE}${NOTHING_PRIVATE}${SOURCE}$` });
 
 const closed = { additionalProperties: false };
 
@@ -137,7 +140,7 @@ const WORDS = {
 
     return (
       PATTERN_WORDS[field] ??
-      String.raw`is not one line of text, or holds "\|", which a table cannot show`
+      String.raw`is not one line of text, or holds "\|", which a table cannot show, a home folder, or an address with a user name`
     );
   },
 };

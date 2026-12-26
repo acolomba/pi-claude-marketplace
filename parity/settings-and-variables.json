@@ -442,6 +442,7 @@
       "capability": "Lets only the hooks of an organization run. Hooks of the user, of the project, and of other plugins stop.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#allowmanagedhooksonly"
     },
@@ -450,6 +451,7 @@
       "capability": "Makes the list of allowed MCP servers from an administrator the only one that counts.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#allowmanagedmcpserversonly"
     },
@@ -458,6 +460,7 @@
       "capability": "Refuses every mod that does not come from the organization.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/mods/admin#stop-user-installed-mods-from-loading"
     },
@@ -466,6 +469,7 @@
       "capability": "Lists the channel plugins that may send messages into the sessions of an organization.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#allowedchannelplugins"
     },
@@ -493,7 +497,7 @@
       "capability": "Lists the MCP servers that may run. All others are blocked, those of plugins too.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that.",
+      "note": "The setting has no effect here today. Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#allowedmcpservers"
     },
@@ -502,6 +506,7 @@
       "capability": "Lists the plugins of an organization whose mods run after those that a user installs.",
       "state": "declined",
       "decision": "D-CPL-02",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#appendplugins"
     },
@@ -532,6 +537,7 @@
       "capability": "Lists the marketplace sources that nobody in an organization may use.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#blockedmarketplaces"
     },
@@ -540,6 +546,7 @@
       "capability": "Turns channels on for an organization, so that plugins can send messages into its sessions.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#channelsenabled"
     },
@@ -548,7 +555,7 @@
       "capability": "Lists the MCP servers that may not run, wherever they come from.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that.",
+      "note": "The setting has no effect here today. Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#deniedmcpservers"
     },
@@ -593,6 +600,7 @@
       "capability": "Blocks plugins whose source is a command that the marketplace makes the user's computer run.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#disablecommandpluginsources"
     },
@@ -601,6 +609,7 @@
       "capability": "Turns the skills that come from MCP servers on or off for an organization.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#disabledirectmcpskills"
     },
@@ -609,6 +618,7 @@
       "capability": "Refuses the options that load a plugin, an agent, or an MCP server for one run, such as `--plugin-dir`.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#disablesideloadflags"
     },
@@ -755,7 +765,7 @@
       "capability": "Gives every user of an organization the MCP servers that its administrator lists.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. These servers come from an administrator and not from a plugin, and Pi has no settings of an administrator.",
+      "note": "The setting has no effect here today. Proposed: not applicable. These servers come from an administrator and not from a plugin, and Pi has no settings of an administrator.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#managedmcpservers"
     },
@@ -780,6 +790,7 @@
       "capability": "Moves users from a plugin to a copy that the organization has checked, in a marketplace of its own.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/changelog#2-1-352"
     },
@@ -788,6 +799,7 @@
       "capability": "Names the marketplaces whose plugins Claude Code may suggest to the user.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#pluginsuggestionmarketplaces"
     },
@@ -796,6 +808,7 @@
       "capability": "Adds a text of the organization to the warning that a user sees before a plugin is installed.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#plugintrustmessage"
     },
@@ -804,6 +817,7 @@
       "capability": "Lists the plugins of an organization whose mods run before those that a user installs.",
       "state": "declined",
       "decision": "D-CPL-02",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#prependplugins"
     },
@@ -845,6 +859,7 @@
       "capability": "Lists the only marketplace sources that people in an organization may add and install from.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#strictknownmarketplaces"
     },
@@ -853,6 +868,7 @@
       "capability": "Takes skills, agents, hooks, and MCP servers only from plugins or from an administrator, and no longer from the folders of the user or the project.",
       "state": "declined",
       "decision": "D-CPL-05",
+      "note": "The setting has no effect here today.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#strictpluginonlycustomization"
     },
