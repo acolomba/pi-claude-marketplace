@@ -1252,3 +1252,81 @@ Feature: Skill fork
       | call | role | text                                                                                                                                                                       |
       | 1    | user | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options\n\nNote: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran` |
     Then the project has no file "option-ran"
+
+  Scenario: A fork that the model's read starts gives its child a saved value letter for letter (D-PO2-02)
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      context: fork
+      background: false
+      ---
+
+      Note: ${user_config.note}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply             | tool | arguments                                                                                 |
+      |                   | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"} |
+      | The note is long. |      |                                                                                           |
+      | Noted.            |      |                                                                                           |
+    When the user prompts "Report the option."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                       |
+      | 1    | user        | Report the option.                                                                                                                                                         |
+      | 2    | user        | task Base directory for this skill: {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options\n\nNote: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran` |
+      | 3    | user        | Report the option.                                                                                                                                                         |
+      | 3    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}                                                                   |
+      | 3    | tool result | read returned: Skill "demo:options" completed (forked execution).\n\nResult:\nThe note is long.                                                                            |
+    Then the project has no file "option-ran"
+
+  @mcp
+  Scenario: A typed skill that forks in the background gives its child a saved value letter for letter, also with the text {previous} (D-PO2-02)
+    Given the plugin of the real children has the option "note" with this saved value:
+      """
+      $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran` {previous}
+      """
+    When the user types "/skill:demo-options" in a real main pi session whose plugin, with a stub mcp server, holds the skill "options" that forks to a child calling bash with "pwd":
+      """
+      ---
+      name: options
+      description: Reports an option.
+      context: fork
+      ---
+
+      Note: ${user_config.note}
+      Keep {previous} and {task} as they are.
+      """
+    Then the task of the real fork's child holds these lines:
+      """
+      Note: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran` {previous}
+      Keep {previous} and {task} as they are.
+      """
+    Then the project of the real fork holds these files:
+      | name |

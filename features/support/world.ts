@@ -104,6 +104,7 @@ import type { PiSessionLaunch, RpcProfileEnvironment } from "../lib/pi-rpc.ts";
 import type { PiTuiOptions } from "../lib/pi-tui.ts";
 import type { PluginCompletion } from "../lib/plugin-completions.ts";
 import type { PublicationSites, PublishedMarketplace } from "../lib/published-marketplace.ts";
+import type { RealChildSavedOption } from "../lib/real-subagent-child.ts";
 import type { RunTokens } from "../lib/run-tokens.ts";
 import type { KeylessProvider, ScriptedExtraModel } from "../lib/scripted-model/extension.ts";
 import type { ScriptStep } from "../lib/scripted-model/script.ts";
@@ -537,6 +538,8 @@ export class ScenarioWorld extends World {
   backgroundRequestWindow: RequestWindow | undefined = undefined;
   // The hooks table, header first, that a run of real pi-subagents children adds to its plugin's own.
   realChildExtraHooks: readonly (readonly string[])[] = [];
+  // The option, with the user's saved value, that a run of a real fork gives its plugin.
+  realChildSavedOption: RealChildSavedOption | undefined = undefined;
   // The scope bytes the config steps remembered, by scope.
   readonly rememberedScopeBytes = new Map<string, ScopeBytes>();
   // The installation record bytes the config steps remembered, by scope.

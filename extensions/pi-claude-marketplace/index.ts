@@ -13,7 +13,7 @@ import {
   startUnrefIdleTimer,
 } from "./bridges/hooks/index.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
-import { registerCommandTool } from "./edge/command-tool.ts";
+import { commandToolPorts, registerCommandTool } from "./edge/command-tool.ts";
 import { registerForkOutput } from "./edge/fork-output.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
@@ -799,8 +799,9 @@ export default async function claudeMarketplaceExtension(
     defaultSkillReadPorts(contentStart, skillHookStarter),
   );
   // D-CF3-01: the model runs a plugin command through a tool. D-RG6-01: a
-  // call for a command that forks waits for its child.
-  registerCommandTool(pi, runRecord, forks);
+  // call for a command that forks waits for its child. D-PO2-01: its text shows
+  // the option values.
+  registerCommandTool(pi, runRecord, forks, commandToolPorts(contentStart));
   // FMRUN-01 / D-RG5-01: the run record opens at the user message of a typed
   // start and closes at the end of the run. Its `agent_settled` handler comes
   // after the hooks bridge's, so a StopFailure hook still reads the run's level.

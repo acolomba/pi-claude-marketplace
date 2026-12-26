@@ -210,3 +210,97 @@ Feature: Slash command model runs
       | 2    | user        | Run the locked command.                                                                                                                                                                                                                                                                                                |
       | 2    | assistant   | tool call run_plugin_command {"command":"demo:locked"}                                                                                                                                                                                                                                                                 |
       | 2    | tool result | run_plugin_command failed: Command demo:locked cannot be used with run_plugin_command due to disable-model-invocation. Ask the user to run /demo:locked themselves; it cannot be invoked via run_plugin_command. Do not replicate this command's workflow by other means; it is reserved for explicit user invocation. |
+
+  Scenario: The model gets a saved value letter for letter from a command that it runs (D-PO2-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "options" with this command file:
+      """
+      ---
+      description: Reports an option.
+      ---
+
+      Note: ${user_config.note}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool               | arguments                  |
+      |        | run_plugin_command | {"command":"demo:options"} |
+      | Noted. |                    |                            |
+    When the user prompts "Report the option."
+    Then the model receives these calls:
+      | call | role        | text                                                                                       |
+      | 1    | user        | Report the option.                                                                         |
+      | 2    | user        | Report the option.                                                                         |
+      | 2    | assistant   | tool call run_plugin_command {"command":"demo:options"}                                    |
+      | 2    | tool result | run_plugin_command returned: Note: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran` |
+    Then the project has no file "option-ran"
+
+  Scenario: The model reads the reason why a command does not start (D-PO2-07)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "options" with this command file:
+      """
+      ---
+      description: Reports the count.
+      disallowed-tools: Write
+      ---
+
+      Count: ${user_config.count}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "count": 9 } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the scripted model plays these steps:
+      | reply  | tool               | arguments                                |
+      |        | run_plugin_command | {"command":"demo:options"}               |
+      |        | write              | {"path":"notes.txt","content":"changed"} |
+      | Noted. |                    |                                          |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope   | cause chain                                                                                                                                | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | invalid options | project | count: It takes a number between 1 and 5., Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. | false           |       |                  |
+    When the user prompts "Report the count."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                                                            |
+      | 1    | user        | Report the count.                                                                                                                                                                                               |
+      | 2    | user        | Report the count.                                                                                                                                                                                               |
+      | 2    | assistant   | tool call run_plugin_command {"command":"demo:options"}                                                                                                                                                         |
+      | 2    | tool result | run_plugin_command failed: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | 3    | user        | Report the count.                                                                                                                                                                                               |
+      | 3    | assistant   | tool call run_plugin_command {"command":"demo:options"}                                                                                                                                                         |
+      | 3    | tool result | run_plugin_command failed: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | 3    | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                        |
+      | 3    | tool result | write returned: Successfully wrote to notes.txt                                                                                                                                                                 |

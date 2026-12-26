@@ -13,7 +13,9 @@
 // the model.
 //
 // D-PO2-02: an option's value goes into the text after the `!` commands ran
-// (`content-fill.ts`), so nothing that a value holds is read or run.
+// (`content-fill.ts`), so nothing that a value holds is read or run. A command
+// that the model runs gets the values last too (D-PO2-01). The listing shows a
+// reference as the file holds it.
 // D-PO2-03 / D-PO2-07: an option with no usable value, and a value that a
 // command cannot take, refuse the invocation too.
 //
@@ -51,7 +53,12 @@ import { bashMissingMessage, selectPromptShell } from "../platform/prompt-shell.
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
-import { isStartRefusal, renderTypedContent, STAGED_FILES } from "./content-fill.ts";
+import {
+  isStartRefusal,
+  modelContentFill,
+  renderTypedContent,
+  STAGED_FILES,
+} from "./content-fill.ts";
 
 import type { ShellRun } from "../domain/context-injection.ts";
 import type { ForkInvocation } from "../domain/fork-plan.ts";
@@ -59,7 +66,12 @@ import type { RunSettings } from "../domain/run-settings.ts";
 import type { ExtensionAPI } from "../platform/pi-api.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
 import type { Scope } from "../shared/types.ts";
-import type { ContentStartDependencies, StagedFileReads } from "./content-fill.ts";
+import type {
+  ContentStartDependencies,
+  ModelContentDependencies,
+  StagedFileReads,
+} from "./content-fill.ts";
+import type { ContentItem } from "./content-options.ts";
 
 /**
  * D-CF3-01: the name of the tool the model runs a plugin command with, close
@@ -214,6 +226,11 @@ function contextShell(
     dependencies.runShell({ command: line, shell: choice.shell, cwd: request.cwd, env: host.env });
 }
 
+/** D-PO2-01: the command as the item whose plugin gives the option values. */
+function contentItemOf({ name, cwd }: CommandInvocationRequest, scope: Scope): ContentItem {
+  return { kind: "prompts", name, scope, cwd };
+}
+
 /**
  * D-CF1-01 / D-CF1-02: fills the body with the typed arguments and the
  * invocation variables, then replaces each `!` command with its output.
@@ -244,8 +261,7 @@ async function renderCommand(
     return refusal(bashMissingMessage(request.typed));
   }
 
-  const { cwd, name } = request;
-  const item = { kind: "prompts", name, scope, cwd } as const;
+  const item = contentItemOf(request, scope);
   return sendOutcome(
     file.frontmatter,
     await renderTypedContent({ authored, substituted, item, run }, dependencies),
@@ -348,21 +364,22 @@ export async function invokeStagedCommand(
  * Closes the D-CF3-01 gap: the text the model's command tool returns for a
  * staged command. The body is filled with the arguments and variables as a
  * typed invocation fills it, but its `!` commands do not run; each stays
- * literal. The same refusals as a typed invocation apply, and a command whose
+ * literal. The option values go in last, letter for letter (D-PO2-02). The
+ * same refusals as a typed invocation apply, and a command whose
  * frontmatter sets `disable-model-invocation: true` refuses with Claude Code's
  * Skill tool message, named for `toolName`.
  */
 export async function expandStagedCommand(
   request: CommandInvocationRequest,
   toolName: string,
-  dependencies: StagedFileReads = STAGED_FILES,
+  dependencies: ModelContentDependencies,
 ): Promise<CommandInvocationOutcome> {
   const prepared = await prepareCommand(request, dependencies);
   if (prepared.kind !== "ready") {
     return prepared;
   }
 
-  const { file } = prepared;
+  const { file, scope } = prepared;
   if (file.frontmatter["disable-model-invocation"] === true) {
     return refusal(
       `Command ${request.name} cannot be used with ${toolName} due to disable-model-invocation. Ask the user to run ${request.typed} themselves; it cannot be invoked via ${toolName}. Do not replicate this command's workflow by other means; it is reserved for explicit user invocation.`,
@@ -370,15 +387,14 @@ export async function expandStagedCommand(
   }
 
   try {
-    return sendOutcome(
-      file.frontmatter,
-      substituteArguments({
-        body: file.body,
-        args: request.args,
-        argumentNames: parseArgumentNames(file.frontmatter.arguments),
-        variables: commandVariables(request, file.frontmatter),
-      }),
-    );
+    const body = substituteArguments({
+      body: file.body,
+      args: request.args,
+      argumentNames: parseArgumentNames(file.frontmatter.arguments),
+      variables: commandVariables(request, file.frontmatter),
+    });
+    const fill = await modelContentFill(body, contentItemOf(request, scope), dependencies);
+    return sendOutcome(file.frontmatter, fill(body));
   } catch (error) {
     return refusalFor(error);
   }

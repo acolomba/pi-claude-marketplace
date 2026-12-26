@@ -7,8 +7,8 @@
  * pi-subagents' registration listener does, with a registration whose
  * `dispose` does nothing. It answers each `spawn` request after the emit
  * returns, as pi-subagents' async handler does, with a launch of the run
- * `stand-in-run-1`, and records the launch's agent, extension bindings, and
- * the model that the agent's registered definition names (D-RG7-06) in its
+ * `stand-in-run-1`, and records the launch's agent, extension bindings, task,
+ * and the model that the agent's registered definition names (D-RG7-06) in its
  * log. It never reports the run's end, so the run stays open. It answers
  * each structured delegation request with `started` during the emit, as
  * pi-subagents' bridge does before its first `await`, and after the emit
@@ -26,7 +26,7 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 /** The absolute path of the extension that stands in for pi-subagents' launches. */
 export const SUBAGENT_LAUNCH_STAND_IN_EXTENSION = fileURLToPath(import.meta.url);
 
-/** The log of the stand-in: one line per background launch, with its agent, bindings, and model. */
+/** The log of the stand-in: one line per background launch, with its agent, bindings, task, and model. */
 export const SUBAGENT_LAUNCH_STAND_IN_LOG = "subagent-launch-stand-in.jsonl";
 
 // The text of every delegation the stand-in answers.
@@ -53,6 +53,7 @@ function recordLaunch(params: Readonly<Record<string, unknown>>, model: unknown)
   const record = {
     agent: params.agent,
     extensionBindings: params.extensionBindings,
+    task: params.task,
     ...(typeof model === "string" ? { model } : {}),
   };
   appendFileSync(file, `${JSON.stringify(record)}\n`);
