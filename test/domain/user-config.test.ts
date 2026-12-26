@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 
 import {
   declaredOptions,
+  HOOK_VARIABLE_PREFIX,
   hookOptionVariableName,
   OWNED_VARIABLE_PREFIX,
   ownedOptionVariableName,
@@ -753,6 +754,19 @@ describe("replaceUserConfigReferences", () => {
     // assert
     assert.strictEqual(replaced, "${user_config.}");
     assert.deepStrictEqual(calls, []);
+  });
+});
+
+describe("HOOK_VARIABLE_PREFIX", () => {
+  test("is the start of Claude Code's option variables", () => {
+    // arrange
+    const expectedPrefix = "CLAUDE_PLUGIN_OPTION_";
+
+    // act
+    const prefix = HOOK_VARIABLE_PREFIX;
+
+    // assert
+    assert.strictEqual(prefix, expectedPrefix);
   });
 });
 

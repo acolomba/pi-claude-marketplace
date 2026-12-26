@@ -340,9 +340,11 @@ export class UnsetPluginOptionError extends Error {
 }
 
 /**
- * D-PG10-25: an exec-form hook names `${user_config.KEY}`, and the install
- * record's stored `userConfig` does not parse, so no option has a value and
- * the run fails before the spawn. `plugin` is `<plugin>@<marketplace>`.
+ * D-PG10-25: a hook names an option, and the install record's stored
+ * `userConfig` does not parse, so no option has a value and the run fails
+ * before the spawn. `plugin` is `<plugin>@<marketplace>`. For a hook that
+ * names the option's variable, `key` is the rest of the variable's name,
+ * because the record does not tell which key gives it (D-PO1-04).
  * Claude Code has no install record, so the text is this extension's. It
  * stays short because the hook notice cuts it, and the load's `{unreadable}`
  * row gives the full commands.
@@ -358,6 +360,24 @@ export class UnreadablePluginOptionsError extends Error {
     this.name = "UnreadablePluginOptionsError";
     this.plugin = plugin;
     this.key = key;
+  }
+}
+
+/**
+ * D-PO1-04: a hook names an option that has no usable value, because the
+ * saved value does not fit the option or the saved values cannot be read. The
+ * run fails before the spawn. `reason` is the resolver's sentence word for
+ * word, and it never holds the saved value (D-PO1-09). The text is this
+ * extension's: Claude Code runs the hook with a value that does not fit.
+ */
+export class RefusedPluginOptionError extends Error {
+  readonly key: string;
+  readonly reason: string;
+  constructor(key: string, reason: string) {
+    super(`Plugin option "${key}" has no usable value. ${reason}`);
+    this.name = "RefusedPluginOptionError";
+    this.key = key;
+    this.reason = reason;
   }
 }
 

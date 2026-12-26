@@ -145,7 +145,8 @@ const LONE_SURROGATE = /[\uD800-\uDFFF]/u;
 
 const OPTION_VALUE_LIMIT = 64;
 
-const HOOK_VARIABLE_PREFIX = "CLAUDE_PLUGIN_OPTION_";
+/** The start of every variable name that gives a hook an option, as Claude Code names it. */
+export const HOOK_VARIABLE_PREFIX = "CLAUDE_PLUGIN_OPTION_";
 
 /** The start of every process variable name this extension owns for an option (D-PG10-23). */
 export const OWNED_VARIABLE_PREFIX = "PI_CLAUDE_MARKETPLACE_OPTION_";

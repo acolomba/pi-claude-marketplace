@@ -62,6 +62,11 @@ import {
 } from "../lib/mcp-implementation.ts";
 import { npmConfigText, NpmRegistry } from "../lib/npm-registry.ts";
 import { readSession } from "../lib/pi-commands.ts";
+import {
+  PI_LAUNCH_ENVIRONMENT_EXTENSION,
+  readAppliedLaunchEnvironments,
+  writeLaunchEnvironment,
+} from "../lib/pi-launch-environment.ts";
 import { PiProcess } from "../lib/pi-process.ts";
 import { REGISTRY_PROBE_EXTENSION } from "../lib/pi-registry-probe/snapshot.ts";
 import { listedCommands } from "../lib/pi-rpc.ts";
@@ -1355,6 +1360,22 @@ export class ScenarioWorld extends World {
     const folder = sessionsFolder(this.tokens);
     this.onRelease(() => rm(folder, { recursive: true, force: true }));
     await this.startProfilePi({ ...launch, session: { kind: session } });
+  }
+
+  /**
+   * Starts this scenario's profile Pi as `usePiWithProfile()` does, with no
+   * companion and with `variables` in its environment, and asserts that Pi took
+   * them. A variable is never set in this worker's own environment. The launch
+   * file lies in the sandbox home, which the next scenario's `Before()`
+   * empties, so no release removes it.
+   */
+  async usePiWithLaunchVariables(variables: Readonly<Record<string, string>>): Promise<void> {
+    await writeLaunchEnvironment(this.tokens.home, variables);
+    await this.usePiWithProfile({
+      companions: [],
+      extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+    });
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
   }
 
   /**

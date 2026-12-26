@@ -9,6 +9,7 @@ import {
   McpConfigFileError,
   McpServerCollisionError,
   McpServerKeyCollisionError,
+  RefusedPluginOptionError,
   ShellFormOptionReferenceError,
   SkillFrontmatterNodeError,
   StagedFrontmatterChangedError,
@@ -829,6 +830,29 @@ describe("UnreadablePluginOptionsError", () => {
           `demo@fixtures do not parse. Disable and enable the plugin to restore them.`,
         plugin: "demo@fixtures",
         key: "token",
+      },
+    );
+  });
+});
+
+describe("RefusedPluginOptionError", () => {
+  test("D-PO1-04: names the key, then gives the reason word for word, and keeps both", () => {
+    // arrange
+    const reason = "count: It takes a number between 1 and 5.";
+
+    // act
+    const error = new RefusedPluginOptionError("count", reason);
+
+    // assert
+    assert.ok(error instanceof Error);
+    assert.deepStrictEqual(
+      { name: error.name, message: error.message, key: error.key, reason: error.reason },
+      {
+        name: "RefusedPluginOptionError",
+        message:
+          'Plugin option "count" has no usable value. count: It takes a number between 1 and 5.',
+        key: "count",
+        reason,
       },
     );
   });

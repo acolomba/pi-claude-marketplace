@@ -498,6 +498,70 @@ test("D-PG10-10: gives two keys that differ only in letter case the later key's 
   assert.deepStrictEqual(optionVariables(environment), { CLAUDE_PLUGIN_OPTION_MODE: "slow" });
 });
 
+test("D-PO1-04: gives no variable of a refused option over an inherited and a lane value", async (t) => {
+  // arrange
+  inheritEnvironment(t, {
+    CLAUDE_PLUGIN_OPTION_MODE: "from-shell",
+    CLAUDE_PLUGIN_OPTION_OTHER: "kept",
+  });
+  const entry = optionEntry(
+    resolveOptions(
+      {
+        mode: { type: "number", title: "Mode", description: "The mode.", default: 1 },
+        level: { type: "string", title: "Level", description: "The level.", default: "high" },
+      },
+      { kind: "values", values: new Map([["mode", "not-a-number"]]) },
+    ),
+  );
+  const locations = locationsFor("project", "/scope/project-options");
+
+  // act
+  const environment = await prepareHookEnv(entry, OPTION_CONTEXT, locations, {
+    CLAUDE_PLUGIN_OPTION_MODE: "from-lane",
+  });
+
+  // assert
+  assert.deepStrictEqual(optionVariables(environment), {
+    CLAUDE_PLUGIN_OPTION_OTHER: "kept",
+    CLAUDE_PLUGIN_OPTION_LEVEL: "high",
+  });
+});
+
+test("D-PO1-04: gives no variable when one of two keys that share its name is refused", async () => {
+  // arrange
+  const entry = optionEntry(
+    resolveOptions(
+      {
+        ab: { type: "string", title: "Lower", description: "The lower.", default: "low" },
+        AB: { type: "number", title: "Upper", description: "The upper.", default: 1 },
+      },
+      { kind: "values", values: new Map([["AB", "not-a-number"]]) },
+    ),
+  );
+  const locations = locationsFor("project", "/scope/project-options");
+
+  // act
+  const environment = await prepareHookEnv(entry, OPTION_CONTEXT, locations);
+
+  // assert
+  assert.deepStrictEqual(optionVariables(environment), {});
+});
+
+test("D-PO1-04: gives no option variable at all when the record's options do not parse", async (t) => {
+  // arrange
+  inheritEnvironment(t, { CLAUDE_PLUGIN_OPTION_MODE: "from-shell" });
+  const entry = optionEntry({ ...resolveOptions({}), unreadable: true });
+  const locations = locationsFor("project", "/scope/project-options");
+
+  // act
+  const environment = await prepareHookEnv(entry, OPTION_CONTEXT, locations, {
+    CLAUDE_PLUGIN_OPTION_LEVEL: "from-lane",
+  });
+
+  // assert
+  assert.deepStrictEqual(optionVariables(environment), {});
+});
+
 test("D-PG10-10: sets option variables over the process and under the lane and session", async (t) => {
   // arrange
   const mutatedKeys = ["CLAUDE_PLUGIN_OPTION_MODE", "CLAUDE_PLUGIN_OPTION_LEVEL"] as const;

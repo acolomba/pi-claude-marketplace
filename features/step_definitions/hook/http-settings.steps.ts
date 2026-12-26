@@ -112,13 +112,7 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld) {
     assert.ok(this.httpHookServer);
-    const variables = { HTTP_PROXY: this.httpHookServer.origin };
-    await writeLaunchEnvironment(this.tokens.home, variables);
-    await this.usePiWithProfile({
-      companions: [],
-      extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
-    });
-    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+    await this.usePiWithLaunchVariables({ HTTP_PROXY: this.httpHookServer.origin });
   },
 );
 
