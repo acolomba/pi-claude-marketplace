@@ -125,6 +125,66 @@ Feature: Plugin TUI retry
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: A failed download installs nothing
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the git host answers 404 for the plugin "ghp"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal, 160 columns wide
+    When the user presses "Enter Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ◌ remote
+      Marketplace:  gits
+      Version:      unknown
+      ❯ Install
+      Fetch
+      Info
+      ⊘ Install failed for ghp: source missing. See Messages.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Install failed for ghp: source missing.
+      404 on https://{git host}/acme/ghp.git
+      git clone --depth failed: repository-not-found, exit code 128
+      git printed: Cloning into 'mirror-66356916cc08'...; fatal: repository 'https://{git host}/acme/ghp.git/' not found
+      fetched https://{git host}/acme/ghp.git
+      Scope: [project]
+      /claude:plugin install ghp@gits --scope project
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    When the git host serves the plugin "ghp" again
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Installed ghp.  [project]
+      /claude:plugin install ghp@gits --scope project
+      ⊘ Install failed for ghp: source missing.  [project]
+      /claude:plugin install ghp@gits --scope project
+      ✓ Installed ghp.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | ghp@gits | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | ghp-skill |
+
   Scenario: Retry installs in the scope and configuration of the first attempt
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -421,6 +481,36 @@ Feature: Plugin TUI retry
     When the user presses "Down Enter" in the plugin browser
     Then the terminal has exposed no source credentials
     When the user presses "Escape Escape Right Right Right Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    Then the terminal has exposed no source credentials
+    When the user presses "Enter Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ◌ remote
+      Marketplace:  gits
+      Version:      unknown
+      ❯ Install
+      Fetch
+      Info
+      ⊘ Install failed for ghp: source missing. See Messages.
+      """
+    Then the terminal has exposed no source credentials
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ⊘ Install failed for ghp: source missing.  [project]
+      /claude:plugin install ghp@gits --scope project
+      ❯ ⊘ Fetch failed for ghp: source missing.  [project]
+      /claude:plugin fetch ghp@gits --scope project
+      1\u20132 of 2
+      """
+    When the user presses "Up Enter" in the plugin browser
     Then the message offers these actions:
       """
       ❯ Open plugin

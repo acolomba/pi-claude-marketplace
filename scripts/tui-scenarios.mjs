@@ -92,6 +92,44 @@ function writtenServer(server, entry) {
   };
 }
 
+function leaveOut(plugin, component, reason) {
+  plugin.partial = true;
+  plugin.components ??= [{ kind: "Skills", state: "supported" }];
+  plugin.components.push({ state: "unsupported", ...component });
+  // Pi names its reasons in a fixed order: MCP before hooks.
+  plugin.reasons = [...new Set([...(plugin.reasons ?? []), reason])].sort().reverse();
+}
+
+/** What a fetch finds in the plugins of the git repositories, by repository. */
+function readRepositories(steps) {
+  const found = new Map();
+  for (const { text, argument } of steps) {
+    const [, name, part] =
+      /^the git repository "([^"]+)" adds this (\.mcp\.json|file "[^"]+") to the plugin "\1":$/u.exec(
+        text,
+      ) ?? [];
+    if (!part) {
+      continue;
+    }
+
+    const support = { components: [{ kind: "Skills", state: "supported" }] };
+    const servers = Object.entries(JSON.parse(argument.docString.content).mcpServers);
+    assert.equal(servers.length, 1);
+    const [[server, { type }]] = servers;
+    if (part === ".mcp.json") {
+      assert.equal(type, "ws");
+      leaveOut(support, { kind: "MCP server: " + server, reason: type }, "unsupported mcp");
+    } else {
+      assert.equal(part + " " + type, 'file ".claude-plugin/plugin.json" bogus');
+      Object.assign(support, { blocked: true, reasons: ["malformed mcp"] });
+    }
+
+    found.set(name, support);
+  }
+
+  return found;
+}
+
 /** Marks what a published plugin holds that Pi leaves out or does not set. */
 function readLeftOut(offers, step) {
   const [, name, market, part] =
@@ -103,18 +141,10 @@ function readLeftOut(offers, step) {
   }
 
   const plugin = offers.get(market).find((p) => p.name === name);
-  const leave = (component, reason) => {
-    plugin.partial = true;
-    plugin.components ??= [{ kind: "Skills", state: "supported" }];
-    plugin.components.push({ state: "unsupported", ...component });
-    // Pi names its reasons in a fixed order: MCP before hooks.
-    plugin.reasons = [...new Set([...(plugin.reasons ?? []), reason])].sort().reverse();
-  };
-
   if (part === "these hooks") {
     for (const { event, matcher } of table(step)) {
       assert.equal(matcher, "");
-      leave({ kind: "Hook: " + event }, "unsupported hooks");
+      leaveOut(plugin, { kind: "Hook: " + event }, "unsupported hooks");
     }
 
     return;
@@ -125,7 +155,7 @@ function readLeftOut(offers, step) {
     const [[server, entry], ...others] = Object.entries(file.mcpServers);
     assert.deepEqual(others, []);
     if (entry.type === "ws") {
-      leave({ kind: "MCP server: " + server, reason: entry.type }, "unsupported mcp");
+      leaveOut(plugin, { kind: "MCP server: " + server, reason: entry.type }, "unsupported mcp");
     } else {
       Object.assign(plugin, writtenServer(server, entry));
     }
@@ -372,6 +402,11 @@ function fixtureFor(steps, title) {
   }
 
   fixture.markets.sort((a, b) => a.scope.localeCompare(b.scope));
+  for (const [name, support] of readRepositories(steps)) {
+    const plugin = [...offers.values()].flat().find((p) => p.remote && p.name === name);
+    Object.assign(plugin.fetchedSupport, support);
+  }
+
   populatePlugins(fixture, offers, entryPerRecord.has(title));
   for (const record of [...fixture.installations]) {
     const offer = fixture.plugins.find((p) => p.name === record.name && p.market === record.market);
@@ -1484,7 +1519,7 @@ function effectCheck(app, fixture, steps) {
 /** The pin installs without a word about a companion, about omissions or what else Pi reports. */
 function seedNotes(app, fixture) {
   const [target] = fixture.plugins;
-  if (target?.agents || target?.partial) {
+  if (target?.agents || target?.partial || target?.fetchedSupport?.partial) {
     seedResult(app, fixture);
   }
 
@@ -1516,6 +1551,9 @@ function leaveAfterFailure(app) {
 
 /** What makes the first operation of the scenario fail, with the reason and the causes in Pi. */
 function readFailure(setup, steps) {
+  // The first failure that the scenario expects names the operation.
+  const rows = steps.map(({ argument }) => argument?.docString?.content ?? "").join("\n");
+  const [, operation] = /⊘ (\w+) failed for /u.exec(rows) ?? [];
   const lost = setup.flatMap(
     ({ text }) => /^the git host answers 404 for the plugin "(.+)"$/u.exec(text)?.[1] ?? [],
   );
@@ -1530,12 +1568,12 @@ function readFailure(setup, steps) {
         "/' not found",
       "fetched " + url,
     ];
-    return { operation: "Fetch", reason: "source missing", causes };
+    return { operation, reason: "source missing", causes };
   }
 
   if (lost.length > 1) {
     const causes = lost.map((name) => name + "@gits: source missing.");
-    return { operation: "Fetch", reason: "source missing", causes };
+    return { operation, reason: "source missing", causes };
   }
 
   const lock = setup
@@ -1545,9 +1583,6 @@ function readFailure(setup, steps) {
     return undefined;
   }
 
-  // The first failure that the scenario expects names the operation.
-  const rows = steps.map(({ argument }) => argument?.docString?.content ?? "").join("\n");
-  const [, operation] = /⊘ (\w+) failed for /u.exec(rows) ?? [];
   assert.ok(operation, "no step expects the failure of the operation that needs the lock");
   const causes = [
     `Another pi-claude-marketplace operation is in progress for ${lock} scope (.state-lock). Retry after it completes.`,
@@ -1663,6 +1698,7 @@ const onlyInPi = new Set([
   "Browse separates addable plugins from installed and unavailable records",
   "Browse with an argument is rejected",
   "Browsing outside the terminal UI is refused with a pointer to list",
+  "Cancel stops an install while it downloads",
   "Canceling a fetch says what was fetched and what was not",
   "Cancelling on the first screen leaves both scopes unchanged",
   "Catalog text cannot forge an action",
@@ -1675,6 +1711,7 @@ const onlyInPi = new Set([
   "JSON mode directs both browser commands to list",
   "New omissions after the offer stop an install without Partial",
   "Noninteractive browse rejects arguments before opening the browser",
+  "Partial checked before the download does not cover what it finds",
   "Partial leaves an option without a value unset",
   "Print mode leaves both browser commands silent",
   "Reloading Pi after browser exit leaves one usable browser",
@@ -1683,6 +1720,7 @@ const onlyInPi = new Set([
   "Retry repeats a fetch that failed before it named a plugin",
   "Space changes a plugin without leaving the list",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",
+  "The result names omissions that came after the consent",
   "The result of a finished action disappears after ten seconds",
   "The terminal rejects browse arguments before opening the browser",
   "Users can move, search and read Info while an installation runs",

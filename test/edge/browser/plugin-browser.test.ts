@@ -7953,7 +7953,11 @@ describe("the installation of a remote plugin", () => {
     let now = unknown;
     let isDownloaded = false;
     const status = found.info?.status === "failed" ? "available" : found.info?.status;
-    const fresh = [market([plugin({ fetchable: true, ...(status && { status }) })])];
+    const fetched = { version: "1", ...(status && { status }) };
+    const fresh = markets.map((entry) => ({
+      ...entry,
+      plugins: entry.plugins.map((offer) => ({ ...offer, ...fetched })),
+    }));
     const view = setup(markets, {
       refresh: () => Promise.resolve(now === unknown ? markets : fresh),
       perform({ action, scope, partial }, offer, control) {
@@ -8309,6 +8313,22 @@ describe("the installation of a remote plugin", () => {
       ]);
     });
   }
+
+  test("PBL-03: a download that finds omissions keeps the scope", async () => {
+    // arrange
+    const inUser = market([{ ...remote, scope: "user" }], { scope: "user" });
+    const markets = [market([remote]), inUser];
+    const { view, download, readOffer } = remoteBrowser(inPart("partially-available"), markets);
+    await view.press(enter, enter, home, left, end, enter);
+    await download();
+
+    // act
+    const form = await readOffer();
+
+    // assert
+    assert.match(form, /\nScope: \(x\) Project \(this repository\) {2}\( \) User/u);
+    assert.match(form, /❯ Install\n⊘ fmt needs Partial\.\n/u);
+  });
 
   test("PBL-03: the consent to what the download found installs without another one", async () => {
     // arrange

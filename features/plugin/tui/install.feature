@@ -447,3 +447,92 @@ Feature: Plugin TUI install
     Then the installation record of the project scope holds these plugins:
       | id       | version | enabled |
       | ghp@gits | 1.0.0   | true    |
+
+  @mcp
+  Scenario: A download that finds a broken plugin installs nothing
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git repository "ghp" adds this file ".claude-plugin/plugin.json" to the plugin "ghp":
+      """
+      {"name": "ghp", "version": "1.0.0", "mcpServers": {"broken": {"type": "bogus"}}}
+      """
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ⊘ ghp@gits [project]
+      Version: 1.0.0
+      Status: unavailable
+      No description provided.
+      Skills · supported
+      ⊘ malformed mcp
+      Partial cannot override this unavailable result.
+      ⊘ This plugin is unavailable and cannot be installed.
+      """
+    Then the "claude-plugins.json" file of the project scope declares no plugins
+    Then the installation record of the project scope holds no plugins
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ⊘ unavailable
+      Marketplace:  gits
+      Version:      1.0.0
+      malformed mcp
+      Components: Skills
+      ❯ Fetch
+      Info
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Cancel stops an install while it downloads
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the git host holds the response body for the plugin "ghp"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Fetching ghp…   Cancel ^X"
+    Then the git host is holding a request for "ghp"
+    When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
+    Then the git host sees the request for "ghp" end early
+    Then the plugin browser waits until it says "⊘ Install canceled for ghp. See Messages."
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ◌ remote
+      Marketplace:  gits
+      Version:      unknown
+      ❯ Install
+      Fetch
+      Info
+      ⊘ Install canceled for ghp. See Messages.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Install canceled for ghp.
+      Scope: [project]
+      /claude:plugin install ghp@gits --scope project
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

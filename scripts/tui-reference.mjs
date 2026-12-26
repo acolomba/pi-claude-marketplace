@@ -266,8 +266,8 @@ export function seedResult(app, { plugins, installations, missingSource }) {
   }
 
   const [target, second] = plugins;
-  if (target?.partial) {
-    nameOmissions(app, target);
+  if (target?.partial || target?.fetchedSupport?.partial) {
+    nameOmissions(app, { ...target, ...target.fetchedSupport });
   }
 
   const agent = target?.agents;
@@ -571,6 +571,13 @@ async function publishComponents(folder, plugin) {
     await writeFile(file, JSON.stringify(manifest));
   }
 
+  if (plugin.reasons?.includes("malformed mcp")) {
+    const file = path.join(root, ".claude-plugin", "plugin.json");
+    const manifest = JSON.parse(await readFile(file, "utf8"));
+    manifest.mcpServers = { broken: { type: "bogus" } };
+    await writeFile(file, JSON.stringify(manifest));
+  }
+
   if (plugin.reasons?.includes("source missing")) {
     await rm(root, { recursive: true });
   }
@@ -626,13 +633,15 @@ async function setup({ tui, sandbox }, fixture) {
     const plugins = fixture.plugins.filter(
       (plugin) => plugin.market === market.name && (!plugin.scope || plugin.scope === market.scope),
     );
+    // A repository publishes what a fetch finds in it.
+    const published = plugins.map((plugin) => ({ ...plugin, ...plugin.fetchedSupport }));
     await writeMarketplace(
       folder,
       market.name,
-      plugins.map((plugin) => ({ ...plugin, ...plugin.fetchedSupport })),
+      published,
       path.join(folder, ".claude-plugin", "marketplace.json"),
     );
-    for (const plugin of plugins) {
+    for (const plugin of published) {
       await publishComponents(folder, plugin);
       if (plugin.components?.some((component) => component.kind === "MCP servers")) {
         const { stubMcpFileText } = await import("../features/lib/mcp-server-files.ts");

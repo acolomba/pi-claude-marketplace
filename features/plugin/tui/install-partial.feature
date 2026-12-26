@@ -419,3 +419,203 @@ Feature: Plugin TUI install partial
     Then the installation record of the project scope holds no plugins
     When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  @mcp
+  Scenario: A download that finds omissions asks for Partial
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git repository "ghp" adds this .mcp.json to the plugin "ghp":
+      """
+      {"mcpServers": {"live": {"type": "ws", "url": "ws://127.0.0.1:9/"}}}
+      """
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · ghp
+      ⊖ ghp@gits
+      Status: partially available · Version: 1.0.0
+      ⊖ MCP server: live · unsupported \u2014 ws
+      Skills · supported
+      ⊘ unsupported mcp
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      ❯ Install
+      ⊘ ghp needs Partial.
+      """
+    Then the "claude-plugins.json" file of the project scope declares no plugins
+    Then the installation record of the project scope holds no plugins
+    When the user presses "Up Up Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ◉ partially installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills · unsupported: MCP server: live
+      Disable plugin
+      Uninstall
+      Fetch
+      ❯ Info
+      ✓ Installed ghp. Omitted: unsupported mcp.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed ghp. Omitted: unsupported mcp.
+      Scope: [project]
+      /claude:plugin install ghp@gits --scope project --partial
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | ghp@gits | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | ghp-skill |
+
+  @mcp
+  Scenario: Partial checked before the download does not cover what it finds
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git repository "ghp" adds this .mcp.json to the plugin "ghp":
+      """
+      {"mcpServers": {"live": {"type": "ws", "url": "ws://127.0.0.1:9/"}}}
+      """
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Up Up Space End Enter" in the plugin browser
+    Then both scopes' declarations and staged files are unchanged
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · ghp
+      ⊖ ghp@gits
+      Status: partially available · Version: 1.0.0
+      ⊖ MCP server: live · unsupported \u2014 ws
+      Skills · supported
+      ⊘ unsupported mcp
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [x] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      ❯ Install
+      ⊘ Check what Partial omits, then install again.
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ◉ partially installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills · unsupported: MCP server: live
+      Disable plugin
+      Uninstall
+      Fetch
+      ❯ Info
+      ✓ Installed ghp. Omitted: unsupported mcp.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | ghp@gits | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | ghp-skill |
+
+  @mcp
+  Scenario: The result names omissions that came after the consent
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git repository "ghp" adds this .mcp.json to the plugin "ghp":
+      """
+      {"mcpServers": {"live": {"type": "ws", "url": "ws://127.0.0.1:9/"}}}
+      """
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin fetch ghp@gits --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Down Space End" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · ghp
+      ⊖ ghp@gits
+      Status: partially available · Version: 1.0.0
+      ⊖ MCP server: live · unsupported \u2014 ws
+      Skills · supported
+      ⊘ unsupported mcp
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [x] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      ❯ Install
+      """
+    When the git repository "ghp" adds this file "hooks/hooks.json" to the plugin "ghp":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ◉ partially installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills · unsupported: MCP server: live
+      Disable plugin
+      Uninstall
+      Fetch
+      ❯ Info
+      ✓ Installed ghp. Omitted: unsupported hooks, unsupported mcp.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | ghp@gits | 1.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | ghp-skill |
+    Then the project scope stages no hooks and writes no mcp servers
