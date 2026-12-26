@@ -25,6 +25,86 @@
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
     {
+      "id": "hook.handler.agent.if",
+      "capability": "Starts the subagent only for the tool calls that fit a permission rule, such as `Bash(git *)`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/agent-hooks.feature :: An unmatched check sends no delegation",
+        "features/hook/agent-limits.feature :: A timed-out check cannot deny the next action"
+      ],
+      "note": "The rows of the matchers say which forms of a rule work.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.agent.model",
+      "capability": "Chooses the model of the subagent. Without it, a small and fast model does the check.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/agent-usage.feature :: The check uses the requested model without switching the session"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#prompt-and-agent-hook-fields"
+    },
+    {
+      "id": "hook.handler.agent.once",
+      "capability": "Removes an agent hook of a skill after the first check that allowed the action, so that later events start no subagent.",
+      "state": "shipped-with-limit",
+      "scenarios": ["features/hook/agent-install.feature :: A skill's check runs once on success"],
+      "limits": [
+        {
+          "text": "A success removes the hook whatever its matcher is. In runs of Claude Code 2.1.357, a success on `PreToolUse` or `PostToolUse` removed it only when the matcher was exactly the name of the tool.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.agent.prompt",
+      "capability": "Gives the task for the subagent. `$ARGUMENTS` in it stands for the event as JSON, and a backslash before a `$` keeps the `$` as it is.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/agent-hooks.feature :: An installed agent check blocks Bash and the next request gets its reason"
+      ],
+      "limits": [
+        {
+          "text": "Only `\\$ARGUMENTS` is read as an escape. In another text, such as `\\$1.00`, the backslash stays and the model reads it.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#prompt-and-agent-hook-fields"
+    },
+    {
+      "id": "hook.handler.agent.statusMessage",
+      "capability": "Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for.",
+      "state": "open",
+      "requirement": "PHIO-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.agent.timeout",
+      "capability": "Sets after how many seconds the check is cancelled and a late answer dropped.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/agent-limits.feature :: A timed-out check cannot deny the next action"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.agent.type",
+      "capability": "Makes the hook a check by a subagent, with the value `agent`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/agent-hooks.feature :: An installed agent check blocks Bash and the next request gets its reason"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
       "id": "hook.handler.command.args",
       "capability": "Gives the program its arguments one by one and starts it with no shell, so spaces and quotes in a value need no care.",
       "state": "shipped",
@@ -250,7 +330,7 @@
       ],
       "limits": [
         {
-          "text": "A success removes the hook whatever its matcher is. In runs of Claude Code 2.1.357, a success on `PreToolUse` or `PostToolUse` removed it only when the matcher was exactly the name of the tool.",
+          "text": "A success removes the hook whatever its matcher is. In runs of Claude Code 2.1.357 with other types of hooks, a success on `PreToolUse` or `PostToolUse` removed it only when the matcher was exactly the name of the tool.",
           "requirement": "PLDG-07"
         }
       ],
@@ -291,6 +371,214 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#http-hook-fields"
+    },
+    {
+      "id": "hook.handler.mcp_tool.if",
+      "capability": "Calls the tool only for the tool calls that fit a permission rule, such as `Bash(git *)`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-hooks.feature :: An MCP tool hook with an if condition calls its server only for the calls that the rule selects"
+      ],
+      "note": "The rows of the matchers say which forms of a rule work. The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.mcp_tool.input",
+      "capability": "Gives the tool its arguments. A text can take a value of the event, as `${tool_input.command}` does.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-hooks.feature :: A plugin's MCP server denies a Bash call before it runs",
+        "features/hook/mcp-tool-hooks.feature :: An MCP tool hook's own call starts no hook"
+      ],
+      "note": "The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#mcp-tool-hook-fields"
+    },
+    {
+      "id": "hook.handler.mcp_tool.onFailure",
+      "capability": "Decides what a failed call does: `block` stops the action as exit code 2 does, and `continue` lets it go on.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-failures.feature :: A strict guard refuses the Bash call when its own call fails",
+        "features/hook/mcp-tool-hooks.feature :: A guard whose server reports an error lets the calls run and says once that it checked nothing"
+      ],
+      "note": "A misspelled value acts as `block` here, and Claude Code refuses such a hook (D-RG17-13). The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#mcp-tool-hook-fields"
+    },
+    {
+      "id": "hook.handler.mcp_tool.once",
+      "capability": "Removes an MCP tool hook of a skill after its first call that worked, so that the next event calls nothing.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/mcp-tool-hooks.feature :: A skill's once hook stays until its MCP tool call succeeds"
+      ],
+      "limits": [
+        {
+          "text": "A success removes the hook whatever its matcher is. In runs of Claude Code 2.1.357 with other types of hooks, a success on `PreToolUse` or `PostToolUse` removed it only when the matcher was exactly the name of the tool.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.mcp_tool.server",
+      "capability": "Names the MCP server that has the tool. A server that comes with a plugin is named `plugin:<plugin>:<server>`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-hooks.feature :: A plugin's MCP server denies a Bash call before it runs",
+        "features/hook/mcp-tool-hooks.feature :: A hook calls a server that the user configured"
+      ],
+      "note": "The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#mcp-tool-hook-fields"
+    },
+    {
+      "id": "hook.handler.mcp_tool.statusMessage",
+      "capability": "Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for.",
+      "state": "open",
+      "requirement": "PHIO-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.mcp_tool.timeout",
+      "capability": "Sets after how many seconds the hook stops waiting for the tool and drops its answer.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-failures.feature :: A strict guard whose server answers too late refuses the Bash call"
+      ],
+      "note": "The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.mcp_tool.tool",
+      "capability": "Names the tool that the hook calls on that server.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-hooks.feature :: A plugin's MCP server denies a Bash call before it runs",
+        "features/hook/mcp-tool-failures.feature :: A strict guard refuses the Bash call when its own call fails"
+      ],
+      "note": "The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#mcp-tool-hook-fields"
+    },
+    {
+      "id": "hook.handler.mcp_tool.type",
+      "capability": "Makes the hook call a tool of an MCP server, with the value `mcp_tool`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-hooks.feature :: A plugin's MCP server denies a Bash call before it runs"
+      ],
+      "note": "The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.prompt.continueOnBlock",
+      "capability": "Lets Claude go on after the model said no, with the reason as feedback. Without it, the turn ends.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/prompt-hooks.feature :: A denied call with continueOnBlock gives the next request the tool error",
+        "features/hook/prompt-hooks.feature :: A PreToolUse prompt hook denies Bash and ends the turn"
+      ],
+      "limits": [
+        {
+          "text": "On `PostToolUse` the turn goes on in both cases, so the field changes nothing there.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#prompt-hook-configuration"
+    },
+    {
+      "id": "hook.handler.prompt.if",
+      "capability": "Asks the model only about the tool calls that fit a permission rule, such as `Bash(git *)`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-hooks.feature :: A nonmatching prompt condition sends nothing",
+        "features/hook/prompt-hooks.feature :: An allowed prompt hook passes the original Bash input"
+      ],
+      "note": "The rows of the matchers say which forms of a rule work.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.prompt.model",
+      "capability": "Chooses the model that answers. Without it, a small and fast model answers.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-hooks.feature :: A declared model chooses the evaluator",
+        "features/hook/prompt-hooks.feature :: A declared family chooses the evaluator",
+        "features/hook/prompt-hooks.feature :: A prompt hook prefers keyed Haiku without switching the session"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#prompt-and-agent-hook-fields"
+    },
+    {
+      "id": "hook.handler.prompt.once",
+      "capability": "Removes a prompt hook of a skill after the first check that allowed the action, so that later events cost no model call.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/hooks.feature :: A skill's once prompt hook that allows a call checks the first tool call only"
+      ],
+      "limits": [
+        {
+          "text": "A success removes the hook whatever its matcher is. In runs of Claude Code 2.1.357, a success on `PreToolUse` or `PostToolUse` removed it only when the matcher was exactly the name of the tool.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "Claude Code 2.1.357 also removed a prompt hook of a skill on `Stop` that has no `once`. Here such a hook stays.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.prompt.prompt",
+      "capability": "Gives the text for the model. `$ARGUMENTS` in it stands for the event as JSON, and a backslash before a `$` keeps the `$` as it is.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/prompt-hooks.feature :: The evaluator receives the event at every argument marker or after the rule"
+      ],
+      "limits": [
+        {
+          "text": "Only `\\$ARGUMENTS` is read as an escape. In another text, such as `\\$1.00`, the backslash stays and the model reads it.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#prompt-and-agent-hook-fields"
+    },
+    {
+      "id": "hook.handler.prompt.statusMessage",
+      "capability": "Shows a text of the plugin beside the spinner while the hook runs, so the user knows what the session waits for.",
+      "state": "open",
+      "requirement": "PHIO-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.prompt.timeout",
+      "capability": "Sets after how many seconds the question is cancelled and a late answer dropped.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-failures.feature :: A timed-out evaluator cannot deny the next turn"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.handler.prompt.type",
+      "capability": "Makes the hook a question to a model, with the value `prompt`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-hooks.feature :: A PreToolUse prompt hook denies Bash and ends the turn"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
     },
     {
       "id": "hook.type.agent",

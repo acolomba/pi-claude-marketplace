@@ -14,6 +14,45 @@
         "MA-01"
       ]
     },
+    "hook.handler.agent.if": {
+      "research": [
+        "HF-02"
+      ]
+    },
+    "hook.handler.agent.model": {
+      "research": [
+        "HF-53"
+      ]
+    },
+    "hook.handler.agent.once": {
+      "research": [
+        "HF-05"
+      ]
+    },
+    "hook.handler.agent.prompt": {
+      "research": [
+        "HF-50"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The same reader as for a prompt hook: a backslash before another `$` than that of `$ARGUMENTS` stays.",
+      "thin": "The scenario has one `$ARGUMENTS`. A task with none, and an escape, are shown for prompt hooks or in unit tests only."
+    },
+    "hook.handler.agent.statusMessage": {
+      "research": [
+        "HF-04"
+      ]
+    },
+    "hook.handler.agent.timeout": {
+      "research": [
+        "HF-03"
+      ]
+    },
+    "hook.handler.agent.type": {
+      "research": [
+        "HF-01"
+      ]
+    },
     "hook.handler.command.args": {
       "research": [
         "HF-11"
@@ -114,7 +153,8 @@
     "hook.handler.http.once": {
       "research": [
         "HF-05"
-      ]
+      ],
+      "thin": "The rule for a success was measured in Claude Code for command, prompt, and agent hooks, not for HTTP hooks."
     },
     "hook.handler.http.statusMessage": {
       "research": [
@@ -135,6 +175,100 @@
     "hook.handler.http.url": {
       "research": [
         "HF-30"
+      ]
+    },
+    "hook.handler.mcp_tool.if": {
+      "research": [
+        "HF-02"
+      ]
+    },
+    "hook.handler.mcp_tool.input": {
+      "research": [
+        "HF-42"
+      ]
+    },
+    "hook.handler.mcp_tool.onFailure": {
+      "research": [
+        "HF-43"
+      ]
+    },
+    "hook.handler.mcp_tool.once": {
+      "research": [
+        "HF-05"
+      ],
+      "thin": "The matcher of the scenario is the exact name of the tool. The rule for a success was measured in Claude Code for command, prompt, and agent hooks, not for MCP tool hooks."
+    },
+    "hook.handler.mcp_tool.server": {
+      "research": [
+        "HF-40"
+      ]
+    },
+    "hook.handler.mcp_tool.statusMessage": {
+      "research": [
+        "HF-04"
+      ]
+    },
+    "hook.handler.mcp_tool.timeout": {
+      "research": [
+        "HF-03"
+      ]
+    },
+    "hook.handler.mcp_tool.tool": {
+      "research": [
+        "HF-41"
+      ]
+    },
+    "hook.handler.mcp_tool.type": {
+      "research": [
+        "HF-01"
+      ]
+    },
+    "hook.handler.prompt.continueOnBlock": {
+      "research": [
+        "HF-52"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "On `PostToolUse` Claude Code ends the turn unless the field is set. `docs/hooks-compatibility.md` says that the turn goes on here in both cases. PHIO-05 names only `continue: false`, so it does not cover this field.",
+      "thin": "Shown for PreToolUse only. The scenarios cited show both values there. The limit rests on the documentation of the extension."
+    },
+    "hook.handler.prompt.if": {
+      "research": [
+        "HF-02"
+      ]
+    },
+    "hook.handler.prompt.model": {
+      "research": [
+        "HF-51"
+      ]
+    },
+    "hook.handler.prompt.once": {
+      "research": [
+        "HF-05"
+      ]
+    },
+    "hook.handler.prompt.prompt": {
+      "research": [
+        "HF-50"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The documentation says that `\\$1.00` reads as `$1.00`. `promptInput` in `bridges/hooks/prompt-request.ts` removes the backslash only before `$ARGUMENTS`.",
+      "thin": "The escape `\\$ARGUMENTS` is shown by a unit test only, and the limit is read in the code."
+    },
+    "hook.handler.prompt.statusMessage": {
+      "research": [
+        "HF-04"
+      ]
+    },
+    "hook.handler.prompt.timeout": {
+      "research": [
+        "HF-03"
+      ]
+    },
+    "hook.handler.prompt.type": {
+      "research": [
+        "HF-01"
       ]
     },
     "hook.type.agent": {
