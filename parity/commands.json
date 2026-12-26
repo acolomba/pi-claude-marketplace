@@ -1,0 +1,374 @@
+{
+  "title": "Commands",
+  "about": "Each row is a command, an option, or a view that Claude Code has for plugins and marketplaces. The command of this project is /claude:plugin.",
+  "rows": [
+    {
+      "id": "cli.behavior.panel",
+      "capability": "Opens a panel in the terminal where the user browses the plugins of the marketplaces, installs one, and turns off, turns on, or uninstalls an installed one.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/browse.feature :: A bare plugin command opens the terminal picker on both scopes' marketplaces with the plugins each offers and has installed (D-BG-1201)",
+        "features/plugin/browse.feature :: Choosing User (global) in the terminal picker installs the plugin in the user scope (D-BG-1203)",
+        "features/plugin/browse.feature :: Choosing Disable in the terminal picker turns an installed plugin off, and choosing Enable turns it on again",
+        "features/plugin/browse.feature :: Choosing Uninstall in the terminal picker uninstalls the plugin"
+      ],
+      "limits": [
+        {
+          "text": "The panel has no view of the installed plugins alone, of load errors, or of the use of each skill.",
+          "requirement": "PCMD-03"
+        },
+        {
+          "text": "The panel starts with the marketplaces and has no search over the plugins of all of them. It cannot update a plugin, and it cannot add, update, or remove a marketplace.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The panel cannot set the options of a plugin.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "note": "The command here is `/claude:plugin browse`, or `/claude:plugin` with no more words.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+    },
+    {
+      "id": "cli.behavior.reload-plugins",
+      "capability": "Loads the plugin changes made since the session started into the running session, with no restart.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/reload.feature :: Reloading over rpc makes the skill of a plugin that the session installed run",
+        "features/plugin/reload.feature :: Reloading in pi's terminal runs pi's own reload"
+      ],
+      "limits": [
+        {
+          "text": "A run that ends after one prompt refuses the command, and so does a session that is working. The command prints no count of the loaded parts.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "The command here is `/claude:plugin reload`. In the terminal, Pi's own `/reload` does the same.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#reload-plugins"
+    },
+    {
+      "id": "cli.behavior.short-names",
+      "capability": "Takes a short name for a command, such as `i` for `install`, `ls` for `list`, `rm` for `remove`, `market` for `marketplace`, and `config` for `configure`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/list.feature :: The ls alias lists an installed plugin",
+        "features/marketplace/remove.feature :: The rm alias removes a marketplace without a reload",
+        "features/marketplace/market-alias.feature :: The market alias adds a marketplace to the chosen scope"
+      ],
+      "limits": [
+        {
+          "text": "These short names are missing: `i` for `install`, `rm` and `remove` for `uninstall`, and `autoremove` for `prune`.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The short name `config` is missing, because `configure` is missing.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+    },
+    {
+      "id": "cli.command.workflows",
+      "capability": "Shows the workflow runs of the session and how far each one is, with `/workflows`.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: `/workflows` lists a run that a plugin's workflow started, with its state. The command belongs to pi-dynamic-workflows, which runs the workflows of a plugin.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/workflows#watch-the-run"
+    },
+    {
+      "id": "cli.plugin.details",
+      "capability": "Shows what one plugin holds: its version, its description, and its skills, commands, agents, hooks, and MCP servers.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/info.feature :: Info on an installed plugin lists its skills, commands, agents, hooks, and workflows",
+        "features/plugin/info.feature :: Info on an installed plugin shows its installed version, scope, marketplace, and skills",
+        "features/mcp-server/info-names.feature :: Plugin info names an MCP server by its pi-mcp-adapter key beside its Claude Code name (D-MSN-01)"
+      ],
+      "limits": [
+        {
+          "text": "The view shows no estimate of the tokens that the plugin adds to a session.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The view does not list the tools that the plugin's skills and commands approve in advance, nor the shell commands that the plugin runs.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "A plugin must be named `name@marketplace`. The command refuses a bare plugin name.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "The command here is `/claude:plugin info`. It also shows a plugin that is not installed.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-details"
+    },
+    {
+      "id": "cli.plugin.disable",
+      "capability": "Turns a plugin off and keeps it installed. The command refuses while another enabled plugin depends on the plugin.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/disable.feature :: Disabling an enabled plugin offers none of its skills and keeps it installed",
+        "features/plugin/disable.feature :: Disabling a plugin that an enabled plugin depends on fails as dependents remain"
+      ],
+      "limits": [
+        {
+          "text": "A plugin must be named `name@marketplace`. The command refuses a bare plugin name.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-disable"
+    },
+    {
+      "id": "cli.plugin.enable",
+      "capability": "Turns a disabled plugin on again, and turns on the installed dependencies that it needs.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/enable.feature :: Enabling a disabled plugin offers its skills again and keeps one installation record",
+        "features/plugin/enable.feature :: Enabling a plugin enables its disabled dependency too"
+      ],
+      "limits": [
+        {
+          "text": "A plugin must be named `name@marketplace`. The command refuses a bare plugin name.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-enable"
+    },
+    {
+      "id": "cli.plugin.help",
+      "capability": "Prints the list of the plugin commands and their options in the session.",
+      "state": "shipped",
+      "scenarios": ["features/plugin/help.feature :: Help shows the plugin usage"],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session"
+    },
+    {
+      "id": "cli.plugin.install",
+      "capability": "Installs one plugin of an added marketplace, named `name@marketplace`, so that its components load in the next session or after a reload.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install.feature :: Installing a plugin reports it installed in the chosen scope",
+        "features/plugin/install.feature :: A reload offers the skills of the installed plugin"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install"
+    },
+    {
+      "id": "cli.plugin.install.scope",
+      "capability": "Installs the plugin for the user, in every project, with `--scope user`, or for one project with `--scope project`. Without the option, the plugin is installed for the user.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install.feature :: Installing a plugin reports it installed in the chosen scope",
+        "features/plugin/install.feature :: Installing with no --scope records the plugin in the user scope only",
+        "features/plugin/install.feature :: A session in another project offers the skills of a plugin installed into the user scope and none of a project-scope plugin"
+      ],
+      "note": "The value `local` has the row `cli.behavior.local-scope`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-install"
+    },
+    {
+      "id": "cli.plugin.list",
+      "capability": "Lists the installed plugins, each with its version, its scope, and its status.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/list.feature :: The list shows each kind of plugin with its status and scope",
+        "features/plugin/list-filters.feature :: The installed filter keeps every installed plugin"
+      ],
+      "note": "Without an option, the list here also shows the plugins that the marketplaces offer and that are not installed. `--installed` leaves them out.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-list"
+    },
+    {
+      "id": "cli.plugin.list.available",
+      "capability": "Lists the plugins that the added marketplaces offer and that are not installed.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/list-filters.feature :: The available filter keeps only the available plugins"
+      ],
+      "limits": [
+        {
+          "text": "Here the option is a filter: it hides the installed plugins, and it leaves out a plugin that is not downloaded yet, that would install only in part, or that cannot be installed. Claude Code adds every plugin that is not installed to the installed ones.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "A `list` with no option shows both kinds together. In Claude Code, the option works only with `--json`, which has the row `cli.plugin.list.json`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-list"
+    },
+    {
+      "id": "cli.plugin.marketplace.add",
+      "capability": "Adds a marketplace, so that its plugins can be installed. The source is a GitHub repository with an optional branch or tag, a git address over SSH or HTTPS, the web address of a `marketplace.json` file, or a local path.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/marketplace/add.feature :: Adding a marketplace records it in the chosen scope",
+        "features/marketplace/github-source.feature :: Adding a github marketplace at a ref clones that ref",
+        "features/marketplace/ssh-source.feature :: Adding a marketplace from a git@host:path address clones it over ssh",
+        "features/marketplace/hosted-source.feature :: Adding a hosted marketplace downloads its catalog once"
+      ],
+      "limits": [
+        {
+          "text": "The web address of a catalog file must start with `https://` and end in `.json`. Another web address is cloned as a git repository, and an `http://` address of a `.json` file is refused. Claude Code downloads the file from both.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-add"
+    },
+    {
+      "id": "cli.plugin.marketplace.add.scope",
+      "capability": "Chooses the settings that declare the marketplace: the user's with `--scope user`, or the project's with `--scope project`. Without the option, the user's settings declare it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/add.feature :: Adding a marketplace records it in the chosen scope",
+        "features/marketplace/add.feature :: Adding a marketplace without a scope records it in the user scope"
+      ],
+      "note": "Here the config files of this extension declare it. The value `local` has the row `cli.behavior.local-scope`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-add"
+    },
+    {
+      "id": "cli.plugin.marketplace.list",
+      "capability": "Lists every added marketplace with its name and its source.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/marketplace/list.feature :: The list groups project before user and keeps insertion order"
+      ],
+      "limits": [
+        {
+          "text": "The list shows no source. `/claude:plugin marketplace info` shows it for one marketplace.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-list"
+    },
+    {
+      "id": "cli.plugin.marketplace.remove",
+      "capability": "Removes a marketplace, its cached files, and the plugins that were installed from it, with their data folders.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/marketplace/remove.feature :: Removing a url marketplace that only the base layer declares deletes its record, its checkout, and the data of its plugins (LAYER-03)",
+        "features/marketplace/remove.feature :: Removing a marketplace uninstalls every plugin in installation order"
+      ],
+      "limits": [
+        {
+          "text": "Without `--scope`, the command removes the marketplace from one scope, the project first. Claude Code removes it from every scope.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-remove"
+    },
+    {
+      "id": "cli.plugin.marketplace.update",
+      "capability": "Refreshes one marketplace, or every added one when no name is given, from its source, so that new plugins and versions can be installed.",
+      "state": "shipped",
+      "scenarios": [
+        "features/marketplace/update.feature :: Autoupdate off preserves installed versions",
+        "features/marketplace/update.feature :: A bare update continues after a marketplace fails"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-update"
+    },
+    {
+      "id": "cli.plugin.prune",
+      "capability": "Uninstalls the dependencies that were installed for other plugins and that no installed plugin needs any more. It never removes a plugin that the user installed by name.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/prune.feature :: Pruning a scope uninstalls a dependency that no installed plugin needs and releases the state lock",
+        "features/plugin/prune.feature :: Pruning keeps a plugin the user installed by name",
+        "features/plugin/prune.feature :: Pruning keeps a dependency that an installed plugin still needs"
+      ],
+      "limits": [
+        {
+          "text": "The command removes the plugins at once. Claude Code first lists them and asks the user to confirm.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-prune"
+    },
+    {
+      "id": "cli.plugin.prune.dry-run",
+      "capability": "Lists the dependencies that `prune` would remove, and removes nothing.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/prune.feature :: Previewing a prune of the user scope lists only its dependency and removes nothing"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-prune"
+    },
+    {
+      "id": "cli.plugin.uninstall",
+      "capability": "Uninstalls a plugin from one scope and deletes the data folder of the plugin, so that no part of the plugin loads any more.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/uninstall.feature :: Uninstalling an installed plugin reports it uninstalled from the chosen scope",
+        "features/plugin/uninstall.feature :: Uninstalling a plugin removes its data directory and the file in it"
+      ],
+      "limits": [
+        {
+          "text": "A plugin must be named `name@marketplace`. The command refuses a bare plugin name.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "Without `--scope`, the command uninstalls the project's copy when there is one, and else the user's copy. Claude Code takes the user's copy.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall"
+    },
+    {
+      "id": "cli.plugin.uninstall.keep-data",
+      "capability": "Keeps the plugin's data folder when the plugin is uninstalled, so that a later install finds the saved files again.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/uninstall.feature :: Uninstalling with --keep-data keeps the plugin's data directory and the file in it"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall"
+    },
+    {
+      "id": "cli.plugin.uninstall.prune",
+      "capability": "Uninstalls also the dependencies that were installed with the plugin and that no other installed plugin needs.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/uninstall.feature :: Uninstalling with --prune also uninstalls the dependency that nothing else needs",
+        "features/plugin/uninstall.feature :: Uninstalling with --prune keeps the dependency that another installed plugin still needs"
+      ],
+      "limits": [
+        {
+          "text": "The command removes the dependencies at once. Claude Code first asks the user to confirm.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall"
+    },
+    {
+      "id": "cli.plugin.update",
+      "capability": "Updates one installed plugin to the newest version that its marketplace offers, and says so when the plugin has that version already.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/update.feature :: Updating a plugin reports the move from the installed version to the offered one",
+        "features/plugin/update.feature :: Updating a plugin that is up to date skips it as up to date"
+      ],
+      "limits": [
+        {
+          "text": "A plugin must be named `name@marketplace`. The command refuses a bare plugin name.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "Here the command also updates every plugin of a marketplace, named `@marketplace`, and every installed plugin when it gets no name.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update"
+    }
+  ]
+}

@@ -455,3 +455,57 @@ Feature: Plugin info
       | severity                       | error                          |
       | summary                        | A plugin operation has failed. |
     Then the git host receives no request
+
+  Scenario: Info on an installed plugin lists its skills, commands, agents, hooks, and workflows
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-subagents         |
+      | pi-dynamic-workflows |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "commands/hello.md" with this text:
+      """
+      ---
+      description: Says hello.
+      ---
+
+      Say hello.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "agents/reviewer.md" with this text:
+      """
+      ---
+      name: reviewer
+      description: Reviews a change.
+      ---
+
+      Review the change.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name | event      | matcher |
+      | pre  | PreToolUse | Bash    |
+    Given the published plugin "demo" of the marketplace "fixtures" has the workflow "nightly" described as "Runs every night." that returns "Done."
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs "/claude:plugin info demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                                         |
+      | marketplace details autoupdate | false                                                                                               |
+      | marketplace name               | fixtures                                                                                            |
+      | marketplace scope              | project                                                                                             |
+      | needs reload                   | false                                                                                               |
+      | plugin components agents       | pi-claude-marketplace-demo-reviewer                                                                 |
+      | plugin components commands     | demo:hello                                                                                          |
+      | plugin components hooks        | [{"event":"PreToolUse","matcher":"Bash"}]                                                           |
+      | plugin components resolved     | true                                                                                                |
+      | plugin components skills       | demo-skill                                                                                          |
+      | plugin components workflows    | demo:nightly                                                                                        |
+      | plugin id                      | demo@fixtures                                                                                       |
+      | plugin name                    | demo                                                                                                |
+      | plugin reasons                 |                                                                                                     |
+      | plugin requires                | [{"companion":"pi-dynamic-workflows","missing":false},{"companion":"pi-subagents","missing":false}] |
+      | plugin scope                   | project                                                                                             |
+      | plugin status                  | installed                                                                                           |
+      | plugin version                 | 1.0.0                                                                                               |
+      | severity                       | info                                                                                                |
