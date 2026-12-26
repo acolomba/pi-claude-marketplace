@@ -21,9 +21,9 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 | [install-results.feature](../../../features/plugin/tui/install-results.feature) | J9-broken, U14-omits |
 | [install-partial.feature](../../../features/plugin/tui/install-partial.feature) | H1-partial, H1-refused, H3-model, H4-long, H8-options, J2-omits, J6-consent, J7-moved, J8-named |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | H5-scope, H6-second, H7-offer |
-| [retry.feature](../../../features/plugin/tui/retry.feature) | J4-fail, V1-again, V2-rest, V3-other, V6-more, V7-hidden, V8-user, V8-project, V9-user, V9-project, V10-parts, V11-option, V12-off, V13-version, V14-open, V15-others, V16-declared, V4-declared |
+| [retry.feature](../../../features/plugin/tui/retry.feature) | J4-fail, V1-again, V2-rest, V3-other, V6-more, V7-hidden, V8-user, V8-project, V9-user, V9-project, V10-parts, V11-option, V12-off, V13-version, V17-needs, V18-newer, V14-open, V15-others, V16-declared, V4-declared |
 | [selection.feature](../../../features/plugin/tui/selection.feature) | Q1-box, Q2-click, Q3-keep, Q4-none, Q5-market, Q6-ends, Q7-removed, Q8-scope |
-| [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one, U3-scope, U4-fail, U5-list, U6-follow, U7-mixed, U8-partial, U9-none, U10-names, U11-known, U12-dependency, U13-message, U15-progress, U16-cancel, U17-closed, U18-one, U19-brought, U20-quick, U21-joined, U22-lacks, U23-scoped, U24-nofit, U25-late, U26-held |
+| [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one, U3-scope, U4-fail, U5-list, U6-follow, U7-mixed, U8-partial, U9-none, U10-names, U11-known, U12-dependency, U13-message, U15-progress, U16-cancel, U17-closed, U18-one, U19-brought, U20-quick, U21-joined, U22-lacks, U23-scoped, U24-nofit, U25-late, U26-held, U26-part |
 | [reload-now.feature](../../../features/plugin/tui/reload-now.feature) | V5-journey |
 
 ## Rules of the comparison
@@ -179,10 +179,11 @@ One checked plugin keeps the pages of a single install. After a failure its list
 | U12-dependency | `app` depends on `lib`, and both are checked. `✓ Installed 2 plugins.` The record of `lib` says `explicit`. After `uninstall app@tools` and `prune`, `lib` is still installed | `pruned dependency`, on disk |
 | U19-brought (Pi only) | `app@tools` depends on `lib@extras`, and all of them are in User. `app`, `lib` and `kit@extras` are checked and go to Project. The first install takes both marketplaces along, and all three are installed. The record of `lib` says `explicit`. Before, `lib` and `kit` failed with `The marketplace changed.` | `kept dependency`, on disk |
 | U14-omits | `app` depends on `lib`, which has a hook that Pi leaves out. Without Partial: `⊘ Install failed for app: dependency failed.`, and the message has the cause of `lib`. With Partial: `✓ Installed app. lib@tools: Omitted: unsupported hooks.` | `lost omission` |
-| U25-late (Pi only) | `app` has Partial and depends on `fan`, which is remote and needs Partial after its download. `app` runs first and brings `fan` in. `⊘ Installed app. Installed as a dependency: fan. See Messages.` The message also says that `fan` needs Partial. `Retry` makes `fan` explicit without a question, because no file changes: `✓ Installed fan. It stays at version 1.0.0.` | `wrong reason` |
+| U25-late (Pi only) | `app` has Partial and depends on `fan`, which is remote and needs Partial after its download. `app` runs first and brings `fan` in. `⊘ Installed app. Installed as a dependency: fan. See Messages.` The message also says that `fan` needs Partial. `Retry` makes `fan` explicit without a question, because no file changes: `✓ Installed fan. It stays partially installed at version 1.0.0.` | `wrong reason` |
 | U26-held (Pi only) | `fan` is the same, and `kit` depends on it and runs after it. `fan` needs Partial, so `kit` gets no `--partial` and fails: `⊘ Nothing installed. Failed: kit. Needs Partial: fan. See Messages.` The scope has no plugin. A second `Install` in the form installs both, because the user now sees what Pi leaves out. Before, `kit` brought `fan` in without a consent | `lost names` |
+| U26-part (Pi only) | The same, but `kit` has a hook of its own that Pi leaves out. `kit` runs no command: `⊘ Needs Partial: fan, kit. See Selected plugins.` The scope has no plugin. Before, Info named no dependency of such a plugin, so `kit` kept `--partial` and brought `fan` in | `lost names` |
 
-The form cannot know what a dependency loses, because an offer names only the parts of its own plugin. So the result names the dependency with its omissions.
+The form cannot know what a dependency loses, because an offer names only the parts of its own plugin. This limit is accepted (T-04-21): Partial also covers the plugins that a plugin needs. An install can bring in or update such a plugin without parts that no form named. This holds for a plugin that is not checked. It also holds for a checked remote one that comes in before its own turn, or whose own install failed before anybody could read it. Retry has the same limit. The result names each loss.
 
 The check before an install lets a plugin pass whose record in the target scope says `dependency`. The typed install then makes it explicit, or refuses it because it lacks parts. The browser then reads the record again. While the record still says `dependency`, the refusal is a missing Partial. If another Pi made it explicit since the check, it is `already installed`. Any other installed plugin counts as already installed.
 
@@ -217,6 +218,8 @@ When a plugin failed, did not start or needs Partial, the browser reads the list
 | V11-option (Pi only) | `app` has a hook that Pi leaves out, and `kit` an option without a value. Both failed. Then `kit` gets a second such option. `Retry` runs no command and says `⊘ Needs Partial: app, kit. See Selected plugins.` Before, it installed both with `--partial` | `false success` |
 | V12-off (Pi only) | `lib` came in as a dependency, and the user disabled `app` and then `lib`. `lib` gets another skill. Its install would copy files, so `Retry` opens its form. The form names only the scope that the user chose and says `⊘ The offer changed. Check it again.` | `wrong scope` |
 | V13-version (Pi only) | `app` has a hook that Pi leaves out, and `kit` is whole. Both failed. Then `kit` gets version 2.0.0. `Retry` says `✓ Installed kit. Needs Partial: app.` Before, `app` kept `--partial`, and so did `kit`, whose new version nobody had seen | `lost names` |
+| V17-needs (Pi only) | `app` and `kit` each have a part that Pi leaves out, and both failed. Then `kit` gets the dependency `new`, which has such a part too, with the same version. `Retry` runs no command and says `⊘ Needs Partial: app, kit. See Selected plugins.` Before, it asked nothing and brought `new` in with `--partial` | `false success` |
+| V18-newer (Pi only) | `kit` has a hook that Pi leaves out. `app` brings `lib` in, and Cancel stops the batch before `kit`. Then `lib` gets version 2.0.0, which leaves a part out. `Retry` makes `lib` explicit and says `✓ Installed lib. Needs Partial: kit.` Before, `kit` kept `--partial`, which can also update `lib` | `lost names` |
 | V14-open (Pi only) | `app` has a hook that Pi leaves out, and it failed because the files of `util` were missing. `zed` turned out to need Partial. The files come back. `Retry` opens the form of `app` with Partial off and says `⊘ app needs Partial.` Before, it installed `app` with `--partial` | `wrong check` |
 | V15-others (Pi only) | The same with `kit`, which is whole and depends on `util` and `zed`. `Retry` says `⊘ Nothing installed. Failed: kit. Needs Partial: app. See Messages.` The message names `zed` with its reason. All three stay checked, and the form of the batch installs them after a new consent. Before, `kit` brought `zed` in with `--partial` | `lost names` |
 | V16-declared (Pi only) | `claude-plugins.json` declares `lib` without an install. `app` brings it in, and Cancel stops the batch. The result calls it `Installed as a dependency`, its message says why, and `Retry` makes it explicit. Before, the result said `Already installed` and gave no reason | `lost retry` |
@@ -231,9 +234,9 @@ The message keeps for each plugin its command, the scope of its marketplace, a h
 | The marketplace has another source | Runs no command, and says `The marketplace changed. Check the offer again.` |
 | Anything that Info says of the last plugin, or Info cannot be read now or could not be read before | Opens its form in the chosen scope. An option without a value counts too |
 | What Partial leaves out of one of several plugins, or nobody can compare it | Runs all of them without `--partial`. A plugin that needs it then says so and stays checked (T-04-26) |
-| Something else of one of several plugins | Goes on, with the same consent |
+| Something else of one of several plugins, also of an enabled dependency | Runs all of them without `--partial`, as in the row above |
 | Info now says for a remote plugin that it leaves nothing out | Goes on. The user agreed to a download that leaves nothing out |
-| It came in as a dependency | Installs it, which makes it explicit. That alone is no change of the offer |
+| It came in as a dependency | Installs it, which makes it explicit. That alone is no change of the offer. An enabled dependency is an exception to the row about another source (T-04-25), because only its record and its declaration change |
 | It came in as a dependency, and its consent is gone | One: the form in the scope that has it. Several, of which none can run: the form of the first dependency |
 | Its catalog cannot be read | Waits, and names the catalog |
 
@@ -447,9 +450,9 @@ The edge probe could not classify these two.
 | V6-more | The pin does not read a plugin again for `Retry` |
 | V7-hidden | The pin has one text for each source, and no part of it is hidden |
 | U25-late | The pin has no download that finds a part to leave out after another plugin |
-| U26-held | The pin has no download that finds a part to leave out before the next plugin |
-| V8-user, V8-project, V9-user, V9-project, V10-parts, V12-off, V16-declared | The pin installs a batch at once, so no Cancel leaves its dependencies open |
-| V11-option, V13-version | The pin does not read a plugin again for `Retry` |
+| U26-held, U26-part | The pin has no download that finds a part to leave out before the next plugin |
+| V8-user, V8-project, V9-user, V9-project, V10-parts, V12-off, V16-declared, V18-newer | The pin installs a batch at once, so no Cancel leaves its dependencies open |
+| V11-option, V13-version, V17-needs | The pin does not read a plugin again for `Retry` |
 | V14-open, V15-others | The pin has no download that finds a part to leave out |
 
 ## Where the two sides are not compared
@@ -486,8 +489,8 @@ The edge probe could not classify these two.
 | U21-joined | The form of both plugins, before the run |
 | U22-lacks | The form with both plugins in User |
 | U23-scoped | `Selected plugins` and the page behind its row in both scopes, with one offer for both |
-| V6-more, V7-hidden, V11-option, V13-version | The failure and its message, before the change |
-| U25-late, U26-held, V8-user, V8-project, V9-user, V9-project, V10-parts, V12-off, V14-open, V15-others, V16-declared | The form with its choices, before the run |
+| V6-more, V7-hidden, V11-option, V13-version, V17-needs | The failure and its message, before the change |
+| U25-late, U26-held, U26-part, V8-user, V8-project, V9-user, V9-project, V10-parts, V12-off, V14-open, V15-others, V16-declared, V18-newer | The form with its choices, before the run |
 | V5-journey | The whole journey up to the result. The reload, the skills and the next browser are only in Pi, because the pin has no other Pi to reload |
 | D9-variables | Info. In the form the pin names the MCP implementation (PBC-04), so only the shared scenario compares its lines |
 
@@ -617,9 +620,15 @@ The new totals are 284 cases with 4,554 folders, 202 shared scenarios, 296 scena
 
 The new totals are 291 cases with 4,666 folders, 202 shared scenarios, 303 scenarios under pi-mcp-adapter, and 322 rows in the ledger. The evidence below is older than these fixes too.
 
+[04-REVIEW-FIX-4.md](04-REVIEW-FIX-4.md) has the two findings of the fourth review and the gaps A, B, C, N4 and N5 of the security audit. New are U26-part, V17-needs and V18-newer. All run only in Pi. In U25-late the text of the result changed. `info.feature` has a new scenario for the typed `info`. No fault, no step file and no rule of the comparison changed.
+
+The new totals are 294 cases with 4,714 folders, 202 shared scenarios, 306 scenarios under pi-mcp-adapter, and 325 rows in the ledger. The evidence below is older than these fixes too.
+
 ## Final evidence
 
-All runs used revision `5423138e7995fa25e493ae2f0e3f92759f93dd5b` with Node v26.15.1 on Linux, on 2026-12-26. No file of the repository changed between the first run and the last one. The commits after it change only planning files.
+All runs used revision `5423138e7995fa25e493ae2f0e3f92759f93dd5b` with Node v26.15.1 on Linux, on 2026-12-26. No file of the repository changed between the first run and the last one.
+
+**This evidence is older than the fixes of all four reviews.** Those fixes changed code, tests, scenarios and the ledger. So the whole evidence must run again on the final revision. Until then, the only proofs of the fixes are the focused checks in the four fix reports.
 
 | Check | Result |
 | --- | --- |

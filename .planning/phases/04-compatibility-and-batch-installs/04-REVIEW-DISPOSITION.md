@@ -1,6 +1,6 @@
 ---
 phase: 04
-review: 04-REVIEW-3.md
+review: 04-REVIEW-4.md
 titles: json
 findings:
   - id: CR-01
@@ -79,9 +79,21 @@ findings:
     severity: info
     disposition: fixed
     title: "\"The offer changed\" can stand over an offer that did not change"
+  - id: WR-10
+    severity: warning
+    disposition: fixed
+    title: "A plugin that needs Partial itself still brings in another one without a consent"
+  - id: IN-06
+    severity: info
+    disposition: fixed
+    title: "Cancel during the reads loses the consent to Partial"
+  - id: IN-07
+    severity: info
+    disposition: skipped
+    title: "A stopped batch still blocks every operation when the lists do not answer either"
 open: 0
-total: 19
-recorded: 2026-12-26T14:10:42Z
+total: 22
+recorded: 2026-12-26T15:39:31Z
 ---
 
 # Phase 04: Code Review Disposition
@@ -107,8 +119,11 @@ recorded: 2026-12-26T14:10:42Z
 | WR-09 | warning | fixed | 04-REVIEW-FIX-3.md (a48252829) |
 | IN-04 | info | fixed | 04-REVIEW-FIX-3.md (fa5134bc3) |
 | IN-05 | info | fixed | 04-REVIEW-FIX-3.md (a48252829). Fixed for an enabled dependency. Accepted for any other plugin |
+| WR-10 | warning | fixed | 04-REVIEW-FIX-4.md (a5512cff4, 334c87904) |
+| IN-06 | info | fixed | 04-REVIEW-FIX-4.md (c3e44e5d5) |
+| IN-07 | info | skipped | 04-REVIEW-FIX-4.md. Accepted: it needs a marketplace folder that never answers. The fix of IN-04 covers only the reads of Info |
 
-Points of the security audit, fixed or accepted in the same round:
+Points of the security audit, fixed or accepted in the third and the fourth round:
 
 | Point | Severity | Disposition | Source |
 |-------|----------|-------------|--------|
@@ -116,6 +131,14 @@ Points of the security audit, fixed or accepted in the same round:
 | N1 | low | fixed | 04-REVIEW-FIX-3.md (053b1c608) |
 | N2 | low | fixed | 04-REVIEW-FIX-3.md (a48252829) |
 | N3 | low | accepted | A change between the last read of the lists and the press is not noticed. `Retry` compares with the Info of the first attempt |
+| Gap A | not rated | fixed | 04-REVIEW-FIX-4.md (a5512cff4, 334c87904), with WR-10 |
+| Gap B | not rated | fixed | 04-REVIEW-FIX-4.md (a5512cff4), with WR-10 |
+| Gap C | not rated | fixed | 04-REVIEW-FIX-4.md (7eaf75eb9) |
+| N4 | low | fixed | 04-REVIEW-FIX-4.md (7eaf75eb9) |
+| N5 | low | fixed | 04-REVIEW-FIX-4.md (7eaf75eb9) |
+| N6 | low | accepted | Another Pi can remove a dependency between the last check and the lock. Other commands have the same short gap |
+| T-04-21 | medium | accepted | An install can bring in or update a plugin without parts that no form named. `04-CASES.md` has the full text |
+| T-04-25 | high | exception | An enabled dependency also becomes explicit when its marketplace has another source, because only its record and declaration change |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
