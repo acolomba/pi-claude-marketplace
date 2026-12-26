@@ -1,6 +1,6 @@
 ---
 phase: 04-compatibility-and-batch-installs
-fixed_at: 2026-12-26T13:20:00Z
+fixed_at: 2026-12-26T12:59:56Z
 review_path: .planning/phases/04-compatibility-and-batch-installs/04-REVIEW-2.md
 iteration: 2
 findings_in_scope: 5
@@ -11,7 +11,7 @@ status: all_fixed
 
 # Phase 4: Second Code Review Fix Report
 
-**Fixed at:** 2026-12-26T13:20:00Z
+**Fixed at:** 2026-12-26T12:59:56Z
 **Source review:** [04-REVIEW-2.md](04-REVIEW-2.md)
 **Iteration:** 2
 
@@ -41,7 +41,7 @@ This took out seven functions of `batch.ts` and `info-rows.ts`, and the type `Se
 
 **Applied fix:** A dependency that did not change installs without a question. When it changed, its form has only the scope that has it. The page of a dependency still offers an install into the other scope, and a new test covers this for both scopes.
 
-**Test that failed before:** The scenario "Retry asks nothing about a dependency that did not change" (V8-user, V8-project), with the marketplace in User and no version. For User the form had `Scope: Project (this repository)`, and for Project it had `Scope: User (all projects)`. Six unit tests failed too. V9-scope has a dependency with new content. The old code installed it without a question.
+**Test that failed before:** The scenario "Retry asks nothing about a dependency that did not change" (V8-user, V8-project), with the marketplace in User and no version. For User the form had `Scope: Project (this repository)`, and for Project it had `Scope: User (all projects)`. Six unit tests failed too, three for each scope. V9-scope has a dependency with new content. The old code installed it without a question.
 
 **A remote plugin:** The finding also holds for one. In U21-joined `lib` is remote, and `Retry` now makes it explicit without a question. The scenario expected the question before, so two of its steps went away.
 
@@ -104,7 +104,20 @@ A known limit stays (T-04-21). A dependency that is not checked can lose parts t
 
 All checks ran in the main working tree of branch `features/tui`. No separate worktree was used.
 
-VERIFY
+| Check | Result |
+| --- | --- |
+| Direct coverage of `batch.ts`, `browser-session.ts`, `info-rows.ts`, `plugin-browser.ts` and `retry.ts` | exit 0, 100% |
+| `npm run test:modules` | exit 0. Its reporter prints no count when all pass |
+| `tui-scenarios.mjs` | exit 0, 202 of 202 |
+| `tui-compare.mjs --self-test` | exit 0, 41 of 41 |
+| `npm run test:tui` | exit 0, 2 of 2 |
+| Cucumber adapter, `install`, `install-many`, `install-partial`, `install-scope`, `install-results`, `selection`, `retry`, `messages` and `reload-now` | exit 0, 115 of 115 scenarios, 2,571 steps |
+| The same features under the built-in MCP | exit 0, 15 of 15 scenarios, 326 steps |
+| `tui-compare.mjs --case`, the 115 cases of these features at the default size and 60 by 20 | exit 0, 230 of 230 cells, 3,589 steps |
+| The same for the six new cases at the other sizes and themes | exit 0, 84 of 84 cells, 1,066 steps |
+| `tui-browser-cases.mjs --test-audit` and `--audit-cases` | exit 0 and exit 0 |
+| The new scenarios against the code of 2c6728c4f | each one fails, for the reason above |
+| `plugin-browser.test.ts` against the code of 2c6728c4f | 27 tests fail |
 
 The terminal checks ran at c7ff4add9. The later commit 767838d39 changes only `browse.test.ts`. At c7ff4add9 eight tests of that file failed, because their Info stub refused the read that a batch now makes. They now name the reads. The hook of that commit does not run this file, and `npm run test:modules` found it.
 
@@ -123,6 +136,6 @@ New totals: 202 shared scenarios on the prototype, 296 scenarios of the adapter 
 
 ---
 
-_Fixed: 2026-12-26T13:20:00Z_
+_Fixed: 2026-12-26T12:59:56Z_
 _Fixer: Claude (gsd-code-fixer)_
 _Iteration: 2_
