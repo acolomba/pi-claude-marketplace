@@ -4,7 +4,7 @@ Feature: Skill run model
   that the skill's frontmatter names, and the next prompt uses the session's model and level again.
   A local marketplace and a scripted model stand in for published and real ones.
 
-  Scenario: A typed skill with a model runs each model call of its run on that model
+  Scenario Outline: A typed skill with a model runs each model call of its run on that model
     Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -15,7 +15,7 @@ Feature: Skill run model
       ---
       name: review
       description: Reviews the change.
-      model: haiku
+      model: <model value>
       ---
 
       Review the change.
@@ -30,8 +30,14 @@ Feature: Skill run model
     When the user prompts "/skill:demo-review"
     Then the model calls run on these models:
       | call | model                 |
-      | 1    | faux/claude-haiku-5-5 |
-      | 2    | faux/claude-haiku-5-5 |
+      | 1    | <model>               |
+      | 2    | <model>               |
+
+    Examples:
+      | model value      | model                 |
+      | haiku            | faux/claude-haiku-5-5 |
+      | claude-haiku-5-5 | faux/claude-haiku-5-5 |
+      | inherit          | faux/faux-1           |
 
   Scenario: The prompt after a typed skill with a model runs on the session's model
     Given pi runs with the scripted model and the extra model "claude-haiku-5-5"

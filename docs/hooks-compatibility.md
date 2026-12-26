@@ -479,14 +479,14 @@ A skill or command with `context: fork` runs in a pi-subagents child that this e
 
 The scenarios in [`features/skill/fork.feature`](../features/skill/fork.feature) prove these rows:
 
-- `features/skill/fork.feature:358`: a waiting fork runs `SubagentStart` and `SubagentStop`, with Claude Code's agent name and the child's session id.
-- `features/skill/fork.feature:395`: a failed waiting fork runs `StopFailure`.
-- `features/skill/fork.feature:565`: a background fork's child runs its hooks with Claude Code's agent name.
-- `features/skill/fork.feature:638`: a real background fork's child runs `SubagentStart`, `PreToolUse`, and `SubagentStop`.
-- `features/skill/fork.feature:915`: a waiting fork's child runs its tool hooks with Claude Code's agent name.
-- `features/skill/fork.feature:952`: a waiting fork refuses a call that a hook rewrote into one that `disallowed-tools` names.
-- `features/skill/fork.feature:1028`: a waiting fork still refuses a limited tool when a hook fails.
-- `features/skill/fork.feature:1069`: a waiting fork that the user detaches keeps its limits, goes on with its work, and runs one `SubagentStop` when it ends.
+- `features/skill/fork.feature:360`: a waiting fork runs `SubagentStart` and `SubagentStop`, with Claude Code's agent name and the child's session id.
+- `features/skill/fork.feature:397`: a failed waiting fork runs `StopFailure`.
+- `features/skill/fork.feature:567`: a background fork's child runs its hooks with Claude Code's agent name.
+- `features/skill/fork.feature:640`: a real background fork's child runs `SubagentStart`, `PreToolUse`, and `SubagentStop`.
+- `features/skill/fork.feature:917`: a waiting fork's child runs its tool hooks with Claude Code's agent name.
+- `features/skill/fork.feature:954`: a waiting fork refuses a call that a hook rewrote into one that `disallowed-tools` names.
+- `features/skill/fork.feature:1030`: a waiting fork still refuses a limited tool when a hook fails.
+- `features/skill/fork.feature:1071`: a waiting fork that the user detaches keeps its limits, goes on with its work, and runs one `SubagentStop` when it ends.
 
 #### Input and matcher
 

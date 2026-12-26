@@ -270,8 +270,8 @@ Feature: Slash command invocation
       """
       Build:
       ```!
-      echo one
-      echo two
+      word=one
+      echo "$word"
       ```
       Done.
       """
@@ -284,7 +284,7 @@ Feature: Slash command invocation
     When the user prompts "/demo:fenced"
     Then the model receives these calls:
       | call | role | text                    |
-      | 1    | user | Build:\none\ntwo\nDone. |
+      | 1    | user | Build:\none\nDone. |
 
   Scenario: A failing context command in a command reports what it wrote to stderr
     Given pi runs with the scripted model

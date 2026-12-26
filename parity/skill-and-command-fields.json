@@ -88,6 +88,7 @@
       "scenarios": [
         "features/slash-command/fork.feature :: A typed command that forks to the plugin agent of its own name runs its body in a child of that agent (D-RG6-03)"
       ],
+      "note": "No scenario shows a command with `agent` and without `context: fork`. The code that reads the field is the same as for a skill, and there a scenario shows that the field alone does nothing.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -344,7 +345,10 @@
       "scenarios": [
         "features/skill/fork.feature :: A typed skill that forks to Explore runs in a child that has only the read-only tools",
         "features/skill/fork.feature :: A typed skill that forks to a plugin agent runs in a child with that agent's tools",
-        "features/skill/fork.feature :: A typed skill that forks to an agent that does not exist runs in a general-purpose child"
+        "features/skill/fork.feature :: A typed skill that forks to an agent that does not exist runs in a general-purpose child",
+        "features/skill/fork.feature :: A typed skill that forks to Plan runs in a child that has only the read-only tools",
+        "features/skill/fork.feature :: A typed skill that forks to general-purpose runs in a child that has every tool that an agent can name",
+        "features/skill/fork.feature :: A typed skill with an agent and no context runs in the conversation and starts no child"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
@@ -745,7 +749,8 @@
       "state": "shipped",
       "scenarios": [
         "features/skill/invocation.feature :: A skill's path variables are filled in when it runs",
-        "features/slash-command/invocation.feature :: A command's path variables keep the values install gave them"
+        "features/slash-command/invocation.feature :: A command's path variables keep the values install gave them",
+        "features/plugin/install.feature :: Updating a plugin keeps the files in its CLAUDE_PLUGIN_DATA directory"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"
