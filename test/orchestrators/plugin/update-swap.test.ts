@@ -1206,6 +1206,33 @@ test("D-PG10-15: a swap gives the plugin's routing entries the options the new v
   assert.deepStrictEqual(options, [resolveOptions(declared)]);
 });
 
+test("D-PO1-03: a swap gives the plugin's routing entries the saved values, and refuses one that does not fit the new version", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-options-saved-");
+  await writeFile(
+    locationsFor("user", cwd).baseConfigJsonPath,
+    '{"pluginConfigs":{"hello@mp":{"options":{"mode":"slow","count":"many"}}}}',
+  );
+  const declared = {
+    mode: { ...MODE_OPTION, default: "fast" },
+    count: { type: "number", title: "Count", description: "The count.", default: 3 },
+  } as const;
+
+  // act
+  const options = await swapOptionHooks(cwd, declared);
+
+  // assert
+  assert.deepStrictEqual(options, [
+    resolveOptions(declared, {
+      kind: "values",
+      values: new Map([
+        ["mode", "slow"],
+        ["count", "many"],
+      ]),
+    }),
+  ]);
+});
+
 test("D-PG10-15: a swap to a version that declares no options gives its routing entries none", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-options-drop-");

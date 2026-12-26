@@ -25,6 +25,7 @@ import {
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
 import { assertSafeName } from "../../domain/name.ts";
 import { parsePluginSource } from "../../domain/source.ts";
+import { resolveOptions } from "../../domain/user-config.ts";
 import {
   computeHashVersion,
   declaredVersionWithPin,
@@ -40,6 +41,7 @@ import {
   writePluginConfigEntry,
 } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { isRecordedButDisabled, loadState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
@@ -71,6 +73,7 @@ import { garbageCollectWorkflowsStaging } from "./workflows-staging-gc.ts";
 import type { PluginEntry } from "../../domain/components/plugin.ts";
 import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
 import type { MaterializablePlugin, ResolveContext } from "../../domain/resolver-types.ts";
+import type { ResolvedOptions, UserConfigSchema } from "../../domain/user-config.ts";
 import type {
   ConfigLoadResult,
   PluginConfigEntry,
@@ -294,6 +297,19 @@ export async function stagedHooksPath(locations: ScopedLocations, plugin: string
   const target = path.join(locations.hooksDir, plugin, "hooks.json");
   await assertPathInside(locations.hooksDir, target, "hooks staged copy");
   return target;
+}
+
+/**
+ * D-PO1-03: reads the saved option values once, for the router fills after an
+ * install, enable, or update, and returns the options of the hooks of the
+ * plugin `<plugin>@<marketplace>` that declares `userConfig`. It never throws:
+ * a store that cannot be read refuses the declared options.
+ */
+export async function savedHookOptions(
+  cwd: string,
+): Promise<(pluginId: string, userConfig: UserConfigSchema | undefined) => ResolvedOptions> {
+  const saved = await readSavedOptions(locationsFor("user", cwd));
+  return (pluginId, userConfig) => resolveOptions(userConfig, saved.of(pluginId));
 }
 
 /**

@@ -145,6 +145,7 @@ import {
   logHookTypeMismatches,
   removePluginRecord,
   retiresWorkflowCommand,
+  savedHookOptions,
   stagedHooksPath,
 } from "./shared.ts";
 
@@ -1095,6 +1096,7 @@ async function refreshHooksCacheAfterUpdate(
     args.hooksRouting.removePluginConfigFromCache(args.scope, marketplace, plugin);
     args.hooksRouting.rebuildRoutingTables();
     if (installable.hooksValue !== undefined) {
+      const optionsOf = await savedHookOptions(args.cwd);
       await args.hooksRouting.readAndCachePluginHooks({
         scope: args.scope,
         marketplace,
@@ -1103,7 +1105,7 @@ async function refreshHooksCacheAfterUpdate(
         hooksJsonPath: await stagedHooksPath(args.locations, plugin),
         cwd: args.cwd,
         logPrefix: "update",
-        options: resolveOptions(installable.declaredUserConfig),
+        options: optionsOf(`${plugin}@${marketplace}`, installable.declaredUserConfig),
       });
       args.hooksRouting.rebuildRoutingTables();
     }

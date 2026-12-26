@@ -61,7 +61,6 @@ import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-nee
 import { resolveDependencyClosure } from "../../domain/dependency-closure.ts";
 import { findDependents } from "../../domain/dependency-orphans.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
-import { resolveOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { isRecordedButDisabled, toDisabledRecord } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -120,6 +119,7 @@ import {
   pluginLayerVerdict,
   resolveCrossScopePluginTarget,
   retiresWorkflowCommand,
+  savedHookOptions,
   stagedHooksPath,
   undeclarableMarketplaceRefusal,
   type CrossScopePluginResolution,
@@ -137,7 +137,7 @@ import type {
   ClosureMember,
   DependencyClosureResult,
 } from "../../domain/dependency-closure.ts";
-import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { UserConfigSchema } from "../../domain/user-config.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { DisabledPluginRecord, ExtensionState } from "../../persistence/state-io.ts";
 import type { NotificationContext, SoftDepStatus } from "../../platform/pi-api.ts";
@@ -356,8 +356,8 @@ export type EnableDisableHooksRouting = Pick<
  */
 interface EnableRouteEffect {
   readonly resolvedSource: ReturnType<typeof asAbsolutePluginRoot>;
-  /** D-PG10-10: the options of the resolution the enable materialized. */
-  readonly options: ResolvedOptions;
+  /** D-PG10-10: the `userConfig` that the resolution the enable materialized declares. */
+  readonly userConfig: UserConfigSchema | undefined;
 }
 
 /** Outcome sentinel populated by the withStateGuard closure. */
@@ -536,7 +536,7 @@ async function materializeEnableRoot(
     ...(resolved.hooksValue !== undefined && {
       addRoutesAfterSave: {
         resolvedSource: asAbsolutePluginRoot(resolved.pluginRoot),
-        options: resolveOptions(resolved.declaredUserConfig),
+        userConfig: resolved.declaredUserConfig,
       },
     }),
     version: recordedVersion,
@@ -990,8 +990,8 @@ interface EnableCascadeHydratableMember {
   readonly pluginRoot: string;
   /** HSRC-05: whether the member's hooks phase staged a copy of its hooks. */
   readonly hasStagedHooks: boolean;
-  /** D-PG10-10: the options of the resolution the member re-enabled from. */
-  readonly options: ResolvedOptions;
+  /** D-PG10-10: the `userConfig` that the resolution the member re-enabled from declares. */
+  readonly userConfig: UserConfigSchema | undefined;
 }
 
 /**
@@ -1147,7 +1147,7 @@ function buildEnableCascadeMemberPhase(
         marketplace: member.marketplace,
         pluginRoot: summary.resolved.pluginRoot,
         hasStagedHooks: summary.resolved.hooksValue !== undefined,
-        options: resolveOptions(summary.resolved.declaredUserConfig),
+        userConfig: summary.resolved.declaredUserConfig,
       });
       run.rows.push({
         status: "installed",
@@ -2062,6 +2062,7 @@ async function addCachedHooks(
   effect: EnableRouteEffect,
 ): Promise<void> {
   try {
+    const optionsOf = await savedHookOptions(opts.cwd);
     await hooksRouting.readAndCachePluginHooks({
       cwd: opts.cwd,
       hooksJsonPath: await stagedHooksPath(locationsFor(scope, opts.cwd), opts.plugin),
@@ -2070,7 +2071,7 @@ async function addCachedHooks(
       plugin: opts.plugin,
       resolvedSource: effect.resolvedSource,
       scope,
-      options: effect.options,
+      options: optionsOf(`${opts.plugin}@${opts.marketplace}`, effect.userConfig),
     });
     hooksRouting.rebuildRoutingTables();
   } catch (cacheErr) {
@@ -2116,6 +2117,7 @@ async function hydrateReEnabledMemberHooks(
   }
 
   const locations = locationsFor(scope, opts.cwd);
+  const optionsOf = await savedHookOptions(opts.cwd);
   for (const member of withHooks) {
     try {
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
@@ -2129,7 +2131,7 @@ async function hydrateReEnabledMemberHooks(
         plugin: member.name,
         resolvedSource: asAbsolutePluginRoot(member.pluginRoot),
         scope,
-        options: member.options,
+        options: optionsOf(member.key, member.userConfig),
       });
     } catch (cacheErr) {
       hookDebugLog(

@@ -5,7 +5,6 @@ import path from "node:path";
 import test from "node:test";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { cascadeUnstagePlugin } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import { probeDependencyTags } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/dependency-tag-probe.ts";
 import {
@@ -479,7 +478,7 @@ test("a materialized member's outcome carries what its own ledger summary report
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "bar-root"),
       hasStagedHooks: true,
-      options: resolveOptions(undefined),
+      userConfig: undefined,
       discoveryWarnings: [
         {
           kind: "discovery",
@@ -500,7 +499,7 @@ test("a materialized member's outcome carries what its own ledger summary report
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "unmaterialized"),
       hasStagedHooks: false,
-      options: resolveOptions(undefined),
+      userConfig: undefined,
       fellBackToCurrentCopy: false,
       reEnabledFromRecord: false,
     },
@@ -603,7 +602,7 @@ for (const { label, needs, needsNot, declared = { declaresAgents: true } } of ME
       declaresWorkflows: false,
       pluginRoot: path.join(environment.cwd, "unmaterialized"),
       hasStagedHooks: false,
-      options: resolveOptions(undefined),
+      userConfig: undefined,
       fellBackToCurrentCopy: false,
       reEnabledFromRecord: false,
     };
@@ -626,7 +625,7 @@ for (const { label, needs, needsNot, declared = { declaresAgents: true } } of ME
   });
 }
 
-test("D-PG10-10 each materialized member carries the options of its own resolution", async (t) => {
+test("D-PG10-10 each materialized member carries the userConfig that its own resolution declares", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-cascade-options-");
   const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
@@ -665,10 +664,10 @@ test("D-PG10-10 each materialized member carries the options of its own resoluti
   // assert
   assert.strictEqual(cascade.kind, "installed");
   assert.deepStrictEqual(
-    cascade.members.map(({ key, options }) => ({ key, options })),
+    cascade.members.map(({ key, userConfig }) => ({ key, userConfig })),
     [
-      { key: `bar@${MARKETPLACE}`, options: resolveOptions(declaredUserConfig) },
-      { key: `foo@${MARKETPLACE}`, options: resolveOptions(undefined) },
+      { key: `bar@${MARKETPLACE}`, userConfig: declaredUserConfig },
+      { key: `foo@${MARKETPLACE}`, userConfig: undefined },
     ],
   );
 });

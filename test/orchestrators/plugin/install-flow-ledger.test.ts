@@ -70,6 +70,7 @@ import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-se
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
@@ -87,6 +88,7 @@ import { seedMarketplaceRecord } from "./marketplace-seed.ts";
 import { retryTree } from "./scope-tree-inventory.ts";
 
 import type { ParsedSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import type { ResolvedOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import type { GitAuthBundle } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type { InstallCloneCacheSeam } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-clone-probe.ts";
 import type { InstallHooksRouting } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-disable-cascade.ts";
@@ -3103,45 +3105,87 @@ test("T-102-01: the same hooks fixture installed ENABLED does get its routing en
   });
 });
 
-test("D-PG10-10 an install gives its plugin's routing entries the options of the resolution it installed", async () => {
-  await withHermeticHome(async ({ hooksRuntime, installPlugin }) => {
-    const cwd = await mkdtemp(path.join(tmpdir(), "install-hook-options-"));
-    hooksRuntime.recordProjectTrust(cwd, true);
-    try {
-      // arrange
-      const locations = locationsFor("project", cwd);
-      await mkdir(locations.extensionRoot, { recursive: true });
-      const { pluginRoot } = await seedPathMarketplaceWithPlugin({
-        cwd,
-        marketplaceRoot: path.join(cwd, "mp-src"),
-        marketplaceName: "mp",
-        pluginName: "hooky",
-        hooksJson: {
-          PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo hello" }] }],
-        },
-      });
-      const userConfig = {
-        mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
-      } as const;
-      await writeFile(
-        path.join(pluginRoot, ".claude-plugin", "plugin.json"),
-        JSON.stringify({ name: "hooky", version: "0.0.1", userConfig }),
-      );
-      const { ctx, run } = makeCtx();
+/** D-PO1-03: what a user saved for one plugin, and the options that its hooks then get. */
+const SAVED_OPTION_CASES = [
+  {
+    label: "the defaults when nothing is saved",
+    savedOptions: {},
+    expected: {
+      values: [
+        ["mode", "fast"],
+        ["count", "3"],
+      ],
+      refused: [],
+    },
+  },
+  {
+    label: "the saved values, and refuses one that does not fit",
+    savedOptions: { mode: "slow", count: "many" },
+    expected: { values: [["mode", "slow"]], refused: ["count"] },
+  },
+] as const;
 
-      // act
-      await installPlugin({ ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "hooky" });
+const SAVED_OPTION_SCHEMA = {
+  mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+  count: { type: "number", title: "Count", description: "The count.", default: 3 },
+} as const;
 
-      // assert
-      assert.deepStrictEqual(
-        hooksRuntime.getRoutingBucket("PreToolUse").map((entry) => entry.options),
-        [resolveOptions(userConfig)],
-      );
-    } finally {
-      await rm(cwd, { recursive: true, force: true });
-    }
+function givenOptions({ values, refused }: ResolvedOptions): {
+  readonly values: readonly unknown[];
+  readonly refused: readonly string[];
+} {
+  return { values: [...values], refused: [...(refused ?? new Map<string, never>()).keys()] };
+}
+
+for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
+  test(`D-PG10-10 / D-PO1-03: an install gives its plugin's routing entries ${label}`, async () => {
+    await withHermeticHome(async ({ hooksRuntime, installPlugin }) => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "install-hook-options-"));
+      hooksRuntime.recordProjectTrust(cwd, true);
+      try {
+        // arrange
+        const locations = locationsFor("project", cwd);
+        await mkdir(locations.extensionRoot, { recursive: true });
+        const { pluginRoot } = await seedPathMarketplaceWithPlugin({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          pluginName: "hooky",
+          hooksJson: {
+            PreToolUse: [{ matcher: "", hooks: [{ type: "command", command: "echo hello" }] }],
+          },
+        });
+        await writeFile(
+          path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+          JSON.stringify({ name: "hooky", version: "0.0.1", userConfig: SAVED_OPTION_SCHEMA }),
+        );
+        await writeFile(
+          locationsFor("user", cwd).baseConfigJsonPath,
+          JSON.stringify({ pluginConfigs: { "hooky@mp": { options: savedOptions } } }),
+        );
+        const { ctx, run } = makeCtx();
+
+        // act
+        await installPlugin({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "hooky",
+        });
+
+        // assert
+        assert.deepStrictEqual(
+          hooksRuntime.getRoutingBucket("PreToolUse").map((entry) => givenOptions(entry.options)),
+          [expected],
+        );
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
   });
-});
+}
 
 // ───────────────────────────────────────────────────────────────────────────
 // D-102-02 / NFR-3 -- the one failure window this composition creates: the
@@ -19949,7 +19993,6 @@ test("HSRC-05: an install fills the router from the staged copy of each member t
   const cwd = await mkdtemp(path.join(tmpdir(), "install-hydrate-staged-"));
   t.after(() => rm(cwd, { recursive: true, force: true }));
   const { routing, reads, rebuilds } = recordingHooksRouting();
-  const options = resolveOptions(undefined);
 
   // act
   await hydrateInstalledHooks({
@@ -19963,7 +20006,7 @@ test("HSRC-05: an install fills the router from the staged copy of each member t
         marketplace: "mp",
         pluginRoot: "/market/plugins/app",
         hasStagedHooks: true,
-        options,
+        userConfig: undefined,
       },
       {
         key: "dep@mp",
@@ -19971,7 +20014,7 @@ test("HSRC-05: an install fills the router from the staged copy of each member t
         marketplace: "mp",
         pluginRoot: "/market/plugins/dep",
         hasStagedHooks: false,
-        options,
+        userConfig: undefined,
       },
     ],
   });
@@ -19986,7 +20029,7 @@ test("HSRC-05: an install fills the router from the staged copy of each member t
       hooksJsonPath: path.join(locationsFor("project", cwd).hooksDir, "app", "hooks.json"),
       cwd,
       logPrefix: "install",
-      options,
+      options: resolveOptions(undefined),
     },
   ]);
   assert.strictEqual(rebuilds.count, 1);
@@ -20010,7 +20053,7 @@ test("HSRC-05: an install whose members staged no hooks leaves the router alone"
         marketplace: "mp",
         pluginRoot: "/market/plugins/dep",
         hasStagedHooks: false,
-        options: resolveOptions(undefined),
+        userConfig: undefined,
       },
     ],
   });
@@ -20029,7 +20072,6 @@ test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a
   await symlink(path.join(cwd, "outside"), path.join(hooksDir, "evil"));
   const { routing, reads, rebuilds } = recordingHooksRouting();
   const logged = captureDebugLog(t);
-  const options = resolveOptions(undefined);
 
   // act
   await hydrateInstalledHooks({
@@ -20043,7 +20085,7 @@ test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a
         marketplace: "mp",
         pluginRoot: "/market/plugins/evil",
         hasStagedHooks: true,
-        options,
+        userConfig: undefined,
       },
       {
         key: "app@mp",
@@ -20051,7 +20093,7 @@ test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a
         marketplace: "mp",
         pluginRoot: "/market/plugins/app",
         hasStagedHooks: true,
-        options,
+        userConfig: undefined,
       },
     ],
   });
@@ -20066,4 +20108,34 @@ test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a
     "[hooks] install: post-save cache/routing mutation failed for evil@mp: " +
       "hooks staged copy contains symlink evil -> outside (parent: hooks, target: hooks.json).",
   ]);
+});
+
+test("D-PO1-03: an install whose store of saved values cannot be read refuses the declared options of each member", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "install-hydrate-unreadable-");
+  await writeFile(locationsFor("user", cwd).baseConfigJsonPath, '{"pluginConfigs":[]}');
+  const { routing, reads, rebuilds } = recordingHooksRouting();
+  const member = { marketplace: "mp", hasStagedHooks: true, userConfig: SAVED_OPTION_SCHEMA };
+
+  // act
+  await hydrateInstalledHooks({
+    hooksRouting: routing,
+    scope: "project",
+    cwd,
+    members: [
+      { ...member, key: "app@mp", name: "app", pluginRoot: "/market/plugins/app" },
+      { ...member, key: "dep@mp", name: "dep", pluginRoot: "/market/plugins/dep" },
+    ],
+  });
+
+  // assert
+  const given = { values: [], refused: ["mode", "count"] };
+  assert.deepStrictEqual(
+    reads.map(({ plugin, options }) => ({ plugin, ...givenOptions(options) })),
+    [
+      { plugin: "app", ...given },
+      { plugin: "dep", ...given },
+    ],
+  );
+  assert.strictEqual(rebuilds.count, 1);
 });
