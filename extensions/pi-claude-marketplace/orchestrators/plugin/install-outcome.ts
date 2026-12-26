@@ -527,7 +527,7 @@ interface InstallLedgerContext {
   // materialize (a duplicate generated name, an unreadable subdirectory, a
   // source path that produces no valid name), or -- WGATE-01 -- one it DID
   // materialize with a caveat, such as a workflow script the host engine will
-  // refuse to load. The second half is why the rendered header claims no
+  // refuse to run. The second half is why the rendered header claims no
   // disposal. D-19-01 as amended surfaces these in standalone mode.
   discoveryWarnings: DiscoveryWarning[];
   // Bridge-side per-record AG-5 foreign-content rows -- surfaced as a `postCommitWarnings` entry in orchestrated mode.
@@ -1706,7 +1706,7 @@ async function runInstallLedgerBody(
       // D-141-03 / WGATE-01: the workflows bridge tags every warning
       // discovery (D-PL1-02). Each one describes the plugin's DECLARED
       // scripts -- which ones were not installed, which were installed but the
-      // engine will refuse to load -- a fact a standalone user needs.
+      // engine will refuse to run -- a fact a standalone user needs.
       //
       // Collected at the prepare, as `agentsPhase` does: both bridges' warnings
       // come off the prepare rather than off the commit's return. (`mcpPhase`

@@ -12379,9 +12379,8 @@ const WORKFLOW_RUNS_FOO_A1 =
   'return await agent("Scan the files.", { agentType: "foo:a1" });\n';
 const FOO_A1_RESTRICTION_NOTE =
   '    note: workflow script "scan.js" in "workflows" runs agent type "foo:a1", which ' +
-  "restricts its tools; unless the workflow engine's providerMiddlewareExtensions setting lists " +
-  "builtin:codemode, the engine does not keep that restriction, so the agent may use bash, edit, " +
-  "and write";
+  "restricts its tools; the workflow engine may not keep that restriction, so the agent may use " +
+  "bash, edit, and write";
 
 async function seedPluginFile(
   mpRoot: string,
@@ -13532,7 +13531,7 @@ const WORKFLOW_REFUSED_SEED =
  */
 const EXPECTED_GATE_NOTE_CHECK_9 =
   'workflow script "greet.js" in "workflows" would be installed but the engine will refuse to ' +
-  "load it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, " +
+  "run it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, " +
   "and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string " +
   "`title`) must match those shapes wherever they are declared";
 
@@ -13553,7 +13552,7 @@ test("WGATE-01: info names the engine check that will refuse an admitted script,
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- `greet.js` declares a readable name and no description, so it
     // is admitted, it is listed on the `workflows:` line beside a well-formed
-    // sibling, and the engine will refuse to load it.
+    // sibling, and the engine will refuse to run it.
     const mpRoot = await seedFooInstalled(home, cwd, {}, { workflows: ["foo:greet", "foo:zeta"] });
     await seedWorkflowScripts(mpRoot, "foo", {
       "greet.js": WORKFLOW_GATE_NO_DESCRIPTION,

@@ -1,9 +1,9 @@
 Feature: Workflow agent types
 
   A workflow step that names an agent type of its plugin runs that agent. An install, an update, or
-  an info notes a type the plugin does not install, because the workflow engine runs a default
-  agent in its place where Claude Code fails the step (PG-WF-02, a Pi capability gap). A scripted
-  model and a local marketplace stand in for real ones.
+  an info notes a type the plugin does not install. Claude Code fails such a step, and here the
+  workflow engine runs a default agent in its place (PG-WF-02). A scripted model and a local
+  marketplace stand in for real ones.
 
   Background:
     Given pi runs with the scripted model and these companions:

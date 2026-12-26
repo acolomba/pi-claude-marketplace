@@ -3242,14 +3242,14 @@ A marketplace operation has failed.
 
 ### Failure -- unsupported source (ATTR-07)
 
-Triggered when the parsed source kind is `unknown` (e.g. an SSH `git@...` URL) or a valid-but-unimplemented kind (`url` / `git-subdir` / `npm`) -- `UnsupportedSourceError`. Pre-clone, pre-name failure: the subject is the user-typed source string. Severity `error`; no reload-hint.
+Triggered when `marketplace add` cannot read the typed source, or does not take its form -- `UnsupportedSourceError`. Examples are an `ssh://` or a `git://` address, an `http://` address of a `.json` catalog, and a commit id with capital letters after `#`. An SSH address of the form `git@host:path` and the `https` address of a git repository are accepted. Pre-clone, pre-name failure: the subject is the user-typed source string. Severity `error`; no reload-hint.
 
 <!-- catalog-state: add-unsupported-source -->
 
 ```text
 A marketplace operation has failed.
 
-⊘ git@github.com:foo/bar.git [user] (failed) {unsupported source}
+⊘ ssh://github.com/foo/bar.git [user] (failed) {unsupported source}
 ```
 
 ### Failure -- source missing (ATTR-07)
@@ -3538,7 +3538,7 @@ MCP server status (ASTAT-01, ASTAT-02, closed-catalog amendment): on an `(instal
 
 `cached, connects on first use` and `not connected` are the resting states of a lazy or lazy-keep-alive server that has not connected yet. They are not failures. `failed` shows only while the adapter holds the server in its failure backoff. Claude Code's status text says `not connected` for a failed server. Here `failed` takes the word from Claude Code's `/mcp` panel, because the adapter keeps a failure apart from a server it never discovered (D-06-01). The cached state uses a comma, because a second pair of parentheses inside the server's parentheses would read badly (D-06-02). `pending approval` covers all three project-trust block reasons: the project is not trusted, approval is required, or approval was denied. The adapter's own panel shows which one (D-06-04). `status unknown` means that no MCP implementation is active, or that pi-mcp-adapter has not published in this session, last sent its empty session-start or shutdown snapshot, or sent a malformed snapshot or one of a newer version. pi-mcp-adapter 5.2.0 sends an empty snapshot at every session start. In a session where every server is lazy or lazy-keep-alive, no server comes from a project file and every tool list is cached, it sends nothing more until the first MCP use (a tool call, `/mcp` or `/mcp-adapter`). So `status unknown` is the normal reading in such a session until the first MCP use (D-06-06, D-06-06a). `not loaded` shows for a plugin installed in this session that the adapter has not read yet (a `/reload` loads it). `(disabled)` rows (ENBL-08), not-installed rows, left-out servers, servers that the installation record does not list, and `components: not resolved` rows show no state (D-06-08). The state never changes the severity, and info adds no remedy, tool count, failure age or block reason (D-06-04, D-06-05, D-06-10). The info command stamps the state on each server; the renderer only formats it.
 
-Under Pi's built-in MCP, info reads the state from the servers and tools that Pi lists when info runs, because Pi gives an extension no connection state (P2-DC-10). The server's name in Pi is its registered name, `plugin_<plugin>_<server>`. Info connects no server. The checks run in the order of the table, and the first one that matches gives the state:
+Under Pi's built-in MCP, info reads the state from the servers and tools that Pi lists when info runs (P2-DC-10). The server's name in Pi is its registered name, `plugin_<plugin>_<server>`. Info connects no server. The checks run in the order of the table, and the first one that matches gives the state:
 
 | Pi's built-in MCP state                                                                          | Shown text                    |
 | ------------------------------------------------------------------------------------------------ | ----------------------------- |
@@ -3551,7 +3551,7 @@ Under Pi's built-in MCP, info reads the state from the servers and tools that Pi
 | a registered server with no tool yet                                                             | `not connected`               |
 | a server that Pi does not list as registered                                                     | `not loaded`                  |
 
-`project not trusted` shows because this extension registers no project server while Pi does not trust the project (D-MB-09). The `mcp.json` files are the user's file and, while Pi trusts the project, the project's `.pi/mcp.json`. Pi runs the `mcp.json` server in place of the plugin server. `disabled` means that the user turned the server off for this session in Pi's `/mcp` manager. `not connected` covers a server that is still connecting, failed, waits for a sign-in, or offers no tool, because Pi does not tell these apart. `status unknown` shows when Pi's MCP registry or tool list cannot be read when info runs, for example because a tool that another extension registered cannot be read. Info still shows the plugin, and the reason goes to the debug log (BLT-05). `not loaded` shows when Pi refused the registration, when the plugin was installed, enabled, or updated after the session started (a `/reload` loads it), or when another installation record of this extension holds the same registered name. It also shows when this extension does not register the server because a variable in its `command` or `args` resolves to a value that starts with `~` (BLT-02). No example block below shows a built-in state, because the render is the same: only the state text differs, and the server's name, which has no `_` at the end (D-MSN-01).
+`project not trusted` shows because this extension registers no project server while Pi does not trust the project (D-MB-09). The `mcp.json` files are the user's file and, while Pi trusts the project, the project's `.pi/mcp.json`. Pi runs the `mcp.json` server in place of the plugin server. `disabled` means that the user turned the server off for this session in Pi's `/mcp` manager. `not connected` covers a server that is still connecting, failed, waits for a sign-in, or offers no tool. Info does not tell these apart. Not built yet (`mcp.behavior.failed-server-is-named`). `status unknown` shows when Pi's MCP registry or tool list cannot be read when info runs, for example because a tool that another extension registered cannot be read. Info still shows the plugin, and the reason goes to the debug log (BLT-05). `not loaded` shows when Pi refused the registration, when the plugin was installed, enabled, or updated after the session started (a `/reload` loads it), or when another installation record of this extension holds the same registered name. It also shows when this extension does not register the server because a variable in its `command` or `args` resolves to a value that starts with `~` (BLT-02). No example block below shows a built-in state, because the render is the same: only the state text differs, and the server's name, which has no `_` at the end (D-MSN-01).
 
 ### Success -- installed single scope
 
@@ -3619,9 +3619,9 @@ The plugin ships a workflow script that the command will not admit. The row show
     note: workflow script "roll.js" in "workflows" will be refused: roll.js calls `Math.random`, which the workflow engine refuses as nondeterministic
 ```
 
-### Success -- a workflow script the engine will refuse to load (WGATE-01)
+### Success -- a workflow script the engine will refuse to run (WGATE-01)
 
-The plugin ships a workflow script that the command installs and that the host workflow engine will then refuse to load. The script is admitted, so its command name shows on the `workflows:` line like any other; the `note:` line for it names the script, the directory that holds it, and the engine check that will refuse it, so the author can fix the script before they install it. The wording is in the FUTURE tense, because this surface writes nothing: it states what WOULD happen. The directory shows as its name alone and never as a full path, so the row does not disclose where the user's home directory is (NFR-9) and its bytes do not change from one machine to another. A `note:` line does not change the severity of the row: it is a statement about one file, and not a failure of the read. Severity `info`; no reload-hint (read-only surface).
+The plugin ships a workflow script that the command installs and that the host workflow engine will then refuse to run. The script is admitted, so its command name shows on the `workflows:` line like any other; the `note:` line for it names the script, the directory that holds it, and the engine check that will refuse it, so the author can fix the script before they install it. The wording is in the FUTURE tense, because this surface writes nothing: it states what WOULD happen. The directory shows as its name alone and never as a full path, so the row does not disclose where the user's home directory is (NFR-9) and its bytes do not change from one machine to another. A `note:` line does not change the severity of the row: it is a statement about one file, and not a failure of the read. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: installed-with-workflow-gate-note -->
 
@@ -3632,7 +3632,7 @@ The plugin ships a workflow script that the command installs and that the host w
     skills: commit-summary
     workflows: commit-commands:changelog, commit-commands:greet
     requires: pi-dynamic-workflows
-    note: workflow script "greet.js" in "workflows" would be installed but the engine will refuse to load it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string `title`) must match those shapes wherever they are declared
+    note: workflow script "greet.js" in "workflows" would be installed but the engine will refuse to run it: the engine refuses at its check 9 -- `meta.description` must be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array of objects each carrying a string `title`) must match those shapes wherever they are declared
 ```
 
 ### Success -- a workflow script that runs an agent type the plugin does not install (PG-WF-02)

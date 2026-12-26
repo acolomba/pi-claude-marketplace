@@ -91,7 +91,7 @@ function restrictionNote(
   agentType: string,
   unkept: string,
 ): string {
-  return `workflow script "${fileName}" in "${folder}" runs agent type "${agentType}", which restricts its tools; unless the workflow engine's providerMiddlewareExtensions setting lists builtin:codemode, the engine does not keep that restriction, so the agent may use ${unkept}`;
+  return `workflow script "${fileName}" in "${folder}" runs agent type "${agentType}", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use ${unkept}`;
 }
 
 function missingAgentNote(fileName: string, folder: string, agentType: string): string {
@@ -340,7 +340,7 @@ test("PG-SEC-01: notes a workflow script that runs a tool-restricted agent of th
     skillsByFolderName: new Map(),
     workflows: ["acme:scan"],
     workflowAgentNotes: [
-      `workflow script "scan.js" in "workflows" runs agent type "acme:reader", which restricts its tools; unless the workflow engine's providerMiddlewareExtensions setting lists builtin:codemode, the engine does not keep that restriction, so the agent may use bash, edit, and write`,
+      `workflow script "scan.js" in "workflows" runs agent type "acme:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
     ],
   });
 });
