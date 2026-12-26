@@ -550,3 +550,29 @@ With their faults, the seven cases fail at their named steps, and U4-fail does u
 `node scripts/tui-scenarios.mjs` passes 200 of 200 on the pin. The self-test of the comparison passes 41 of 41. No rule was added to the comparison, and `leaveFailure` got narrower: it no longer leaves the form of a batch.
 
 All 269 cases match at their first size and at 60x20, in `pi-tui-compare-{uiFMBW,e77RZL,A6KrUx,ek4cgw,qNhlRZ,963jYk,I2jTZv,Vj3Nw5}` under `/var/tmp/pbt`: 538 cells, and the second run of K10-refuse at both sizes. V1-again matches in 16 folders, `pi-tui-compare-{MWXJAR,R12nOV,Qg0I9G,lPkSTn}`.
+
+## Final evidence
+
+All runs used revision `5423138e7995fa25e493ae2f0e3f92759f93dd5b` with Node v26.15.1 on Linux, on 2026-12-26. No file of the repository changed between the first run and the last one. The commits after it change only planning files.
+
+| Check | Result |
+| --- | --- |
+| `tui-reference.mjs --probe` | 3 of 3, 32 seconds |
+| `tui-scenarios.mjs` | 201 of 201 shared scenarios on the pin, 6 seconds |
+| `tui-compare.mjs --self-test` | 41 of 41, 62 seconds |
+| `npm run test:tui` | 2 of 2, dark and light, 17 seconds |
+| `tui-compare.mjs`, every folder of `--all` in six parts | 4,330 of 4,330 folders, 52,353 of 52,353 steps, none missing, none twice, none failed. 2,024 seconds |
+| Cucumber with faults | adapter 282 of 282 and builtin 19 of 19 fail with an assertion at their named step |
+| Cucumber without faults | adapter 282 of 282 scenarios and 6,908 steps, builtin 19 of 19 and 421 steps |
+| `tui-browser-cases.mjs --audit-cases`, with and without the reports | adapter 282, builtin 19 |
+| `tui-browser-cases.mjs --test-audit` | 6 of 6 |
+| Ledger | 301 rows. The replay of the reports is equal to it, so no row changed |
+| `npm run test:modules` | Exit code 0, on the same revision |
+
+Four Cucumber streams: `/var/tmp/pbt/browser-cases.iWtMGu`
+
+Parts of the comparison: `/var/tmp/pbt/pi-tui-compare-HNOAKw`, `-USqSdd`, `-h1btwO`, `-Pj6p6q`, `-nxmDmL` and `-GkMX07`. The logs of the other checks are in `/var/tmp/pbt/0408-final`.
+
+The comparison has 270 cases. 266 of them run in 16 folders: the first size, and 60×20, 61×21, 79×24, 80×24 and 100×32 in dark, light and monochrome. K4-59x19, K4-59x20-Exit, K4-60x19-Interrupt and L6 bring their own small terminal and run in 15. No terminal was slow, and no case had to run again.
+
+I searched the reports for `password`, `token=`, a URL with a password, the shapes of provider tokens and the real home folder. `token=` stands there masked or with invented values of the fixtures, and the only URL with a password is `alice:demo@example.test` from a fixture. No path of the home folder outside this checkout was found. Paths of this checkout stand in the reports, as in Phase 3. The user accepted that on 2026-12-25 for local reports, and this file relies on that decision. The reports are not committed.
