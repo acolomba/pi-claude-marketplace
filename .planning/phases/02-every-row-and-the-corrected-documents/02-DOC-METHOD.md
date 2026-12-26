@@ -53,7 +53,7 @@ It says what Claude Code does and what happens here, and it gives one reason. Th
 | --- | --- |
 | A row or a limit with a decision | `Reason: a project decision (D-...).` |
 | A row or a limit that a requirement will build | "Not built yet", with the id of the row in backticks |
-| A row or a limit with PLDG-09 | "Not decided yet", with the id of the row in backticks |
+| A row or a limit with PLDG-09, or with PHEV-16, which asks the maintainer to decide each event | "Not decided yet", with the id of the row in backticks |
 | A shipped row without a limit, or a row with PLDG-10 | It works, so the page names no difference |
 
 An example. Before: "Reason: a Pi capability gap. pi-mcp-adapter ignores the `_meta` of a tool, and this extension writes the entry before the tool list is known." After: "Not built yet (`mcp.meta.alwaysLoad`). pi-mcp-adapter ignores the `_meta` of a tool, and this extension writes the entry before the tool list is known."

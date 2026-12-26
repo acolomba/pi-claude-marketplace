@@ -252,7 +252,7 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "The hook does not run for the tool calls of a subagent that pi-subagents starts in another Pi with the option `machine`.",
+          "text": "In a subagent that pi-subagents starts in another Pi with the option `machine`, only the hooks of the plugins that are installed for that Pi run, and they get no `agent_id`.",
           "requirement": "PLDG-09"
         }
       ],
@@ -285,7 +285,7 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "The hook does not run for the tool calls of a subagent that pi-subagents starts in another Pi with the option `machine`.",
+          "text": "In a subagent that pi-subagents starts in another Pi with the option `machine`, only the hooks of the plugins that are installed for that Pi run, and they get no `agent_id`.",
           "requirement": "PLDG-09"
         },
         {
@@ -365,7 +365,7 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "The hook does not run for the tool calls of a subagent that pi-subagents starts in another Pi with the option `machine`, so it blocks none of them.",
+          "text": "In a subagent that pi-subagents starts in another Pi with the option `machine`, only the hooks of the plugins that are installed for that Pi run, and they get no `agent_id`. Without this extension there, nothing blocks its calls.",
           "requirement": "PLDG-09"
         }
       ],

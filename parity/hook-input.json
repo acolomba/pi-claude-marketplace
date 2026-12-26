@@ -443,7 +443,7 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end.",
+          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end. A shorter name that another tool already has after the change to `_` gets the hash too.",
           "requirement": "PLDG-07"
         }
       ],
@@ -675,7 +675,7 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end.",
+          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end. A shorter name that another tool already has after the change to `_` gets the hash too.",
           "requirement": "PLDG-07"
         }
       ],
@@ -810,7 +810,7 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end.",
+          "text": "With Pi's built-in MCP, an MCP tool whose full name has more than 64 characters shows the name that Pi cut, with 8 characters of a hash at its end. A shorter name that another tool already has after the change to `_` gets the hash too.",
           "requirement": "PLDG-07"
         }
       ],
