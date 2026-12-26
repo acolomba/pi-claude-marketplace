@@ -5,7 +5,7 @@ import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer, type RequestListener, type Server } from "node:http";
 import { createServer as createHttpsServer } from "node:https";
 import { getDefaultAutoSelectFamily, setDefaultAutoSelectFamily, Socket } from "node:net";
-import { tmpdir } from "node:os";
+import { networkInterfaces, tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { TLSSocket } from "node:tls";
@@ -42,6 +42,14 @@ function listen(t: TestContext, respond: RequestListener, host?: string): Promis
 }
 
 const LOOPBACK = { address: "127.0.0.1", family: 4 };
+
+// A kernel that starts with IPv6 off cannot open an IPv6 socket, and it lists no ::1 address.
+const IPV6_SKIP = Object.values(networkInterfaces()).some((addresses) =>
+  addresses?.some(({ address }) => address === "::1"),
+)
+  ? false
+  : "this machine has no IPv6 loopback address";
+
 function request(url: URL): HttpHookRequest {
   return {
     url,
@@ -357,7 +365,9 @@ for (const [host, bind] of [
   ["[::1]", "::1"],
   ["[::ffff:127.0.0.1]", "127.0.0.1"],
 ] as const) {
-  test(`contacts ${host} directly even with a proxy`, async (t) => {
+  const skip = host.startsWith("[") && IPV6_SKIP;
+
+  test(`contacts ${host} directly even with a proxy`, { skip }, async (t) => {
     // arrange
     const url = await listen(
       t,
