@@ -13,11 +13,11 @@ provides:
 affects: [the correction of the documents, the milestone audit]
 
 actuals:
-  tokens: 32065
+  tokens: 32080
   tasks: 2
-  commits: 2
+  commits: 4
   plan_head_before: 1ebc1480ea4f55a11ba27c6121f0cf5406b1293c
-  plan_head_after: e9d568188a7fd663a94dbd4807dd6e4636c409dc
+  plan_head_after: 39f1de75c86098408dab7a2967056a1d2a66f16b
 
 tech-stack:
   added: []
@@ -60,7 +60,7 @@ coverage:
         status: pass
     human_judgment: false
 
-duration: 34min
+duration: 37min
 completed: 2026-12-26
 status: complete
 ---
@@ -75,6 +75,8 @@ status: complete
 | --- | --- | --- |
 | `abc1499` | 1 | The 50 rows of the source forms and the three outlines |
 | `e9d5681` | 2 | The 44 rows of the catalog, its entries, and what it does |
+| `7b7a45e` | -- | The first form of this SUMMARY |
+| `39f1de7` | 2 | A correction of my own row: a plugin pinned with `sha` gets no submodules |
 
 PLDG-03 is shared with the other areas, so it is not marked complete.
 
@@ -156,7 +158,7 @@ Trials ran in a scratch feature file that was deleted: a marketplace name and a 
 | 2 | This SUMMARY has the output of `check`, the PLDG-10 rows, and the thin rows | Yes. No row is PLDG-10 |
 | 2 | `git status --porcelain -- parity docs/parity features` prints nothing | Yes |
 
-`CI=1 npm run --silent check:static` exits 0 on the second commit, and a second `parity:render` changes nothing. `parity/marketplaces.json` has 57,787 bytes, just under the 58 KB at which `check` asks for a split.
+`CI=1 npm run --silent check:static` exits 0 on the commit `e9d5681`, and the hook ran it again for `39f1de7`. A second `parity:render` changes nothing. `parity/marketplaces.json` has 57,817 bytes, just under the 58 KB at which `check` asks for a split.
 
 ## Decisions Made
 
@@ -175,6 +177,13 @@ Trials ran in a scratch feature file that was deleted: a marketplace name and a 
 - **Issue:** the ESLint cache of a new worktree is empty, and a full run beside the other work was killed twice.
 - **Fix:** ESLint ran over parts of the tree, one after the other, into the same cache. The hook then passed whole. No hook was skipped in a commit, and no file changed.
 - **Commit:** `abc1499`
+
+**2. [Rule 1 - Bug] The row `marketplace.behavior.submodules-of-a-plugin` said too much**
+
+- **Found during:** a last reading of the cited scenarios, after the commit of Task 2
+- **Issue:** the sentence covered each plugin with its own repository. The cited scenario shows that a plugin with a `sha` gets no submodules, as in Claude Code.
+- **Fix:** one more sentence in the row.
+- **Commit:** `39f1de7`
 
 `package-lock.json` differed from the base when the worktree started. It was restored for that one file, and no commit changes it.
 
@@ -206,7 +215,7 @@ None -- no security-relevant surface outside the plan's `<threat_model>` was int
 ## Self-Check
 
 - Files: the ledger, its page, the map, and this SUMMARY exist.
-- Commits `abc1499` and `e9d5681` are in the branch.
+- Commits `abc1499`, `e9d5681`, and `39f1de7` are in the branch.
 - `npm run check`, `check:merge`, and the whole behavioral suite were not run, as the brief says.
 
 ## Self-Check: PASSED
