@@ -386,7 +386,7 @@ Not tested: the workflow file itself, `zizmor` on it, and the npm registry from 
 
 | Place | Rule |
 | --- | --- |
-| **AGENTS.md, "GSD records"** (every agent reads it) | "A milestone that claims parity with Claude Code, for all or for one area, is audited against the ledger and not only against its requirements (D-CPL-01). Its audit report gives the number of rows in each state for the claimed areas, runs `npm run check:parity -- --closed`, and names each row that is not `shipped`." |
+| **AGENTS.md, "GSD records"** (every agent reads it) | "A milestone that claims parity with Claude Code, for all or for one area, is audited against the ledger and not only against its requirements (D-CPL-01). Its audit report gives the number of rows in each state for the claimed areas, runs `npm run check:parity:closed`, and names each row that is not `shipped`." |
 | **AGENTS.md, "Behavioral tests"** | "The change updates the row of the ledger in the same commit." |
 | **`claude-code-compat-research`** | Read the ledger row first. Write the result back to the row: version, source, state. Add the SDK types to the list of evidence, above the docs for hooks. Correct the old links. |
 | **`new-gsd-milestone`, "Before invoking"** | When the milestone is about parity, take the scope from the ledger: list the rows of the area that are not `shipped`, and put the list before the maintainer. Do not take the scope from a plugin sample or from another project. |

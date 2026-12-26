@@ -18,7 +18,7 @@ import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
  * The gate of the parity ledger (PLDG-02): each row has a valid state, its evidence exists, the
  * tables of the code agree with it, and the pages are current. It only reads files of the
  * repository and uses no network. `--closed` also refuses each open row and each limit that waits
- * for a requirement, for the audit of a milestone (D-CPL1-04).
+ * for a requirement, for the audit of a milestone (D-CPL1-04). `npm run check:parity:closed` sets it.
  *
  * What a pass does not prove:
  * - The name check compares the last part of an id with the scenarios (D-CPL1-05). A match does not
@@ -305,6 +305,10 @@ function main() {
       `${findings.join("\n")}\nParity gate failed with ${findings.length} finding(s).\n`,
     );
     process.exitCode = 1;
+  } else if (values.closed) {
+    process.stdout.write(
+      "Parity gate passed in its closed form: no row waits for a requirement.\n",
+    );
   } else if (process.env.CI) {
     process.stdout.write("Parity gate passed.\n");
   }
