@@ -3,12 +3,14 @@ status: complete
 phase: 04-compatibility-and-batch-installs
 source: [04-VERIFICATION.md]
 started: 2026-12-26T16:00:00.000Z
-updated: 2026-12-26T16:00:54.000Z
+updated: 2026-12-26T18:39:35.000Z
 ---
 
 ## Independent review
 
-The verifier left each point to a person, with what happens now and the alternative, in [04-VERIFICATION.md](04-VERIFICATION.md). The orchestrator put all 14 to the maintainer in short form and in another order, and recommended to accept them. The maintainer accepted all of them together on 2026-12-26. The evidence run and the full check were still pending then, so the closing of the phase waits for both.
+The verifier left each point to a person, with what happens now and the alternative, in [04-VERIFICATION.md](04-VERIFICATION.md). The orchestrator put all 14 to the maintainer in short form and in another order, and recommended to accept them. The maintainer accepted all of them together on 2026-12-26. The evidence run and the full check were still pending then, so the closing of the phase waited for both. Both passed.
+
+The verifier then found three rules that none of the 14 points asked. The orchestrator put them to the maintainer as a second question, with two details that the short form had left out of points 3 and 4. The maintainer answered yes to all five together on 2026-12-26.
 
 ## Current Test
 
@@ -86,10 +88,35 @@ expected: No manual step is planned. Progress, Cancel and closing have no protot
 result: pass
 note: Point 14 of the short form.
 
+### 15. May the browser never say or suggest that a plugin is compatible while its content is unknown?
+expected: Yes. A plugin that is not downloaded says `Compatibility unknown until the source is fetched.`
+result: pass
+note: Rule 1 of the second question.
+
+### 16. Must the browser have no install path of its own beside the typed command?
+expected: Yes. It always installs through the typed command.
+result: pass
+note: Rule 2 of the second question.
+
+### 17. Does Retry never repeat an installed plugin, and never widen the scope, the configuration or the consent to Partial?
+expected: Yes, apart from what tests 1 and 2 accept.
+result: pass
+note: Rule 3 of the second question. It named the exceptions as points 1 and 4 of the short form, which are tests 1 and 2 here.
+
+### 18. If another Pi window removes a needed plugin just before Retry handles it, may Retry install the version that is offered then?
+expected: Yes (N6).
+result: pass
+note: The detail that was missing from the short form of test 3.
+
+### 19. May Retry treat a plugin as unchanged, and keep Partial for it, when Pi cannot read its folder?
+expected: Yes. The install should then fail on the same folder. Nobody has run this.
+result: pass
+note: The detail that was missing from the short form of test 4.
+
 ## Summary
 
-total: 14
-passed: 14
+total: 19
+passed: 19
 issues: 0
 pending: 0
 skipped: 0

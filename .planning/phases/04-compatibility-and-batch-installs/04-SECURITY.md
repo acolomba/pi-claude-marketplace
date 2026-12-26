@@ -73,7 +73,7 @@ The eight plans share the dependency check. The table counts it once. [04-CASES.
 
 ## Accepted Risks Log
 
-No threat has the disposition `accept`. The user accepted these limits on 2026-12-26. [04-UAT.md](04-UAT.md) records it. The short form shown to the user did not name two of them: N6 and the plugin folder that cannot be read. The orchestrator named both to the user after the answer, and the user has not answered on them.
+No threat has the disposition `accept`. The user accepted these limits on 2026-12-26. [04-UAT.md](04-UAT.md) records it. The short form shown to the user did not name two of them: N6 and the plugin folder that cannot be read. The orchestrator asked for both in a second question, and the user accepted them on 2026-12-26 too.
 
 | Limit | Rationale |
 | --- | --- |
