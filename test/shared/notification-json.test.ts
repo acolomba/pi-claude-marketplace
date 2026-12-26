@@ -641,6 +641,32 @@ const STATUS_CASES: { readonly [S in PluginStatus]: StatusCase<S> } = {
       hint: "enable",
     },
   },
+  configured: {
+    row: {
+      status: "configured",
+      name: "alpha",
+      severity: "warning",
+      needsReload: true,
+      reasons: ["unreadable"],
+      version: "1.0.0",
+      failure: {
+        cause: { causeChain: ["EACCES: permission denied"], truncated: false },
+        leaks: [],
+        rollbackPartial: [],
+      },
+    },
+    expected: {
+      status: "configured",
+      name: "alpha",
+      id: "alpha@mp",
+      reasons: ["unreadable"],
+      version: "1.0.0",
+      scope: "user",
+      cause: { causeChain: ["EACCES: permission denied"], truncated: false },
+      leaks: [],
+      rollbackPartial: [],
+    },
+  },
   "partially-installed": {
     row: {
       status: "partially-installed",

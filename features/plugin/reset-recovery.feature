@@ -171,7 +171,7 @@ Feature: Plugin reset recovery
       | tally warnings | 0                            |
     Then the results list these marketplaces and plugins:
       | marketplace name    | marketplace scope | marketplace status | marketplace reasons | id                                      | name                | status | reasons          | scope   | cause chain                                     | cause truncated | leaks | rollback partial |
-      | claude-plugins.json | project           | failed             | invalid manifest    | claude-plugins.json@claude-plugins.json | claude-plugins.json | failed | invalid manifest | project | JSON parse failed: Unexpected end of JSON input | false           |       |                  |
+      | claude-plugins.json | project           | failed             | invalid manifest    | claude-plugins.json@claude-plugins.json | claude-plugins.json | failed | invalid manifest | project | JSON parse failed: the file ends too early | false           |       |                  |
     Then the files of the project scope are unchanged
 
   Scenario: Reset refuses a scope whose installation record it cannot read while the base config is missing, writes no config, and changes nothing

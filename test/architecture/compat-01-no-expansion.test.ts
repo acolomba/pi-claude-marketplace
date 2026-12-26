@@ -333,6 +333,9 @@ const EXPECTED_REASONS = [
   "workflow name taken",
   // D-SI-02 / WISO-04: a removal kept a workflow file that the other scope also claims.
   "workflow kept",
+  // D-PO1-08: a saved option value, or in the result of configure a key or a value, that does not
+  // fit the options of the plugin.
+  "invalid options",
 ] as const;
 
 const EXPECTED_STATUS_TOKENS = [
@@ -363,6 +366,7 @@ const EXPECTED_STATUS_TOKENS = [
   "partially-upgradable",
   "partially-available",
   "remote",
+  "configured",
 ] as const;
 
 const EXPECTED_PLUGIN_STATUSES = [
@@ -386,6 +390,7 @@ const EXPECTED_PLUGIN_STATUSES = [
   "partially-upgradable",
   "partially-available",
   "remote",
+  "configured",
 ] as const;
 
 const EXPECTED_MARKETPLACE_STATUSES = [

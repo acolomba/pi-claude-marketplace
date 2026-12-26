@@ -46,7 +46,7 @@ interface LoadCase {
   readonly expectedOutcome: (locations: ScopedLocations) => ScopeLoadOutcome;
 }
 
-const invalidJsonError = "JSON parse failed: Unexpected end of JSON input";
+const invalidJsonError = "JSON parse failed: the file ends too early";
 
 const mergeCases = [
   {

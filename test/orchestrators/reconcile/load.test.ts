@@ -448,7 +448,7 @@ test("CFG-03 / D-06: an unparseable config is reported once, by pending's block 
         "\n" +
         "⊘ claude-plugins.json [project] (failed) {invalid manifest}\n" +
         "  ⊘ claude-plugins.json (failed) {invalid manifest}\n" +
-        "    cause: JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)\n" +
+        "    cause: JSON parse failed at line 1, column 2\n" +
         "\n" +
         "Reconcile pending: 2 failures",
       severity: "error",

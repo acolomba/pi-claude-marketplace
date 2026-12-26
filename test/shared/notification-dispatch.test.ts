@@ -56,6 +56,7 @@ import type {
   CascadeNotificationMessage,
   NotificationMessage,
   PluginInfoRow,
+  PluginNotificationMessage,
   PluginSearchMessage,
   UsageErrorMessage,
 } from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
@@ -5651,6 +5652,139 @@ test("UAT-03 / RLD-05: a (disabled) inventory row stamping needsReload:false sta
   assert.equal(args.length, 1);
   assert.equal(args[0], `● claude-plugins-official [user]\n  ◍ foo-plugin v1.2.3 (disabled)`);
 });
+
+for (const { title, row, rendered } of [
+  {
+    title: "shows the version, no bracket for the block's own scope, and the /reload line",
+    row: {
+      status: "configured",
+      name: "demo",
+      version: "1.0.0",
+      scope: "user",
+      severity: "info",
+      needsReload: true,
+    },
+    rendered: ["● fixtures [user]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes"],
+  },
+  {
+    title: "shows no /reload line when it asks for none, and the bracket of another scope",
+    row: {
+      status: "configured",
+      name: "demo",
+      version: "1.0.0",
+      scope: "project",
+      severity: "info",
+      needsReload: false,
+    },
+    rendered: ["● fixtures [user]\n  ● demo [project] v1.0.0 (configured)"],
+  },
+  {
+    title: "shows its cause below it and keeps its status and its severity",
+    row: {
+      status: "configured",
+      name: "demo",
+      version: "1.0.0",
+      severity: "warning",
+      needsReload: true,
+      reasons: ["unreadable"],
+      cause: new Error("mcp-adapter.json cannot be read"),
+    },
+    rendered: [
+      "A plugin operation needs attention.\n\n" +
+        "● fixtures [user]\n  ● demo v1.0.0 (configured) {unreadable}\n" +
+        "    cause: mcp-adapter.json cannot be read\n\n/reload to pick up changes",
+      "warning",
+    ],
+  },
+] as const satisfies readonly {
+  title: string;
+  row: PluginNotificationMessage;
+  rendered: readonly string[];
+}[]) {
+  test(`D-PO1-07: a configured row ${title}`, (t) => {
+    // arrange
+    const ctx = createContext(t);
+    const run = runWithAllLoaded();
+
+    // act
+    notify(ctx, run, { marketplaces: [{ name: "fixtures", scope: "user", plugins: [row] }] });
+
+    // assert
+    assert.deepStrictEqual(
+      ctx.ui.notify.mock.calls.map((call) => call.arguments),
+      [rendered],
+    );
+  });
+}
+
+for (const { title, fault, faultFields } of [
+  { title: "without a cause", fault: {}, faultFields: {} },
+  {
+    title: "with a cause",
+    fault: { cause: new Error("mcp-adapter.json cannot be read") },
+    faultFields: {
+      cause: { causeChain: ["mcp-adapter.json cannot be read"], truncated: false },
+      leaks: [],
+      rollbackPartial: [],
+    },
+  },
+]) {
+  test(`D-PO1-07: writes a configured row ${title} as JSON`, () => {
+    // arrange
+    const capture = createJsonCapture();
+    const run = { ...runWithNothingLoaded(), entrySink: capture.entrySink };
+    const ctx = {
+      mode: "json",
+      hasUI: false,
+      get ui() {
+        return capture.ui;
+      },
+    };
+    const row = {
+      status: "configured",
+      name: "demo",
+      version: "1.0.0",
+      severity: "info",
+      needsReload: true,
+      ...fault,
+    } satisfies PluginNotificationMessage;
+
+    // act
+    notify(ctx, run, { marketplaces: [{ name: "fixtures", scope: "user", plugins: [row] }] });
+
+    // assert
+    assert.deepStrictEqual(capture.entries, [
+      {
+        customType: "claude-plugin",
+        payload: {
+          schemaVersion: 1,
+          origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+          kind: "cascade",
+          severity: "info",
+          needsReload: true,
+          marketplaces: [
+            {
+              name: "fixtures",
+              scope: "user",
+              plugins: [
+                {
+                  status: "configured",
+                  name: "demo",
+                  id: "demo@fixtures",
+                  reasons: [],
+                  version: "1.0.0",
+                  scope: "user",
+                  ...faultFields,
+                },
+              ],
+            },
+          ],
+        },
+      },
+    ]);
+    capture.assertValid();
+  });
+}
 
 test("D-54-01 / ENBL idempotency: (skipped) {already enabled} row routes to info severity (benign reason)", (t) => {
   // arrange

@@ -94,7 +94,8 @@
                         "partially-installed",
                         "partially-upgradable",
                         "partially-available",
-                        "remote"
+                        "remote",
+                        "configured"
                       ]
                     },
                     "name": { "type": "string" },
@@ -189,7 +190,8 @@
                           "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
-                          "workflow kept"
+                          "workflow kept",
+                          "invalid options"
                         ]
                       }
                     },
@@ -369,7 +371,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "invalid options"
                   ]
                 }
               },
@@ -493,7 +496,8 @@
                         "partially-installed",
                         "partially-upgradable",
                         "partially-available",
-                        "remote"
+                        "remote",
+                        "configured"
                       ]
                     },
                     "name": { "type": "string" },
@@ -588,7 +592,8 @@
                           "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
-                          "workflow kept"
+                          "workflow kept",
+                          "invalid options"
                         ]
                       }
                     },
@@ -768,7 +773,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "invalid options"
                   ]
                 }
               },
@@ -1051,7 +1057,8 @@
                       "hook matcher mismatch",
                       "workflow folder shared",
                       "workflow name taken",
-                      "workflow kept"
+                      "workflow kept",
+                      "invalid options"
                     ]
                   }
                 },
@@ -1271,7 +1278,8 @@
                       "hook matcher mismatch",
                       "workflow folder shared",
                       "workflow name taken",
-                      "workflow kept"
+                      "workflow kept",
+                      "invalid options"
                     ]
                   }
                 },
@@ -1565,7 +1573,8 @@
                             "hook matcher mismatch",
                             "workflow folder shared",
                             "workflow name taken",
-                            "workflow kept"
+                            "workflow kept",
+                            "invalid options"
                           ]
                         }
                       },
@@ -1793,7 +1802,8 @@
                             "hook matcher mismatch",
                             "workflow folder shared",
                             "workflow name taken",
-                            "workflow kept"
+                            "workflow kept",
+                            "invalid options"
                           ]
                         }
                       },
@@ -1956,7 +1966,8 @@
               "hook matcher mismatch",
               "workflow folder shared",
               "workflow name taken",
-              "workflow kept"
+              "workflow kept",
+              "invalid options"
             ]
           }
         }
@@ -2191,7 +2202,8 @@
                   "partially-installed",
                   "partially-upgradable",
                   "partially-available",
-                  "remote"
+                  "remote",
+                  "configured"
                 ]
               },
               "name": { "type": "string" },
@@ -2286,7 +2298,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "invalid options"
                   ]
                 }
               },
@@ -2388,7 +2401,8 @@
                         "partially-installed",
                         "partially-upgradable",
                         "partially-available",
-                        "remote"
+                        "remote",
+                        "configured"
                       ]
                     },
                     "name": { "type": "string" },
@@ -2483,7 +2497,8 @@
                           "hook matcher mismatch",
                           "workflow folder shared",
                           "workflow name taken",
-                          "workflow kept"
+                          "workflow kept",
+                          "invalid options"
                         ]
                       }
                     },
@@ -2663,7 +2678,8 @@
                     "hook matcher mismatch",
                     "workflow folder shared",
                     "workflow name taken",
-                    "workflow kept"
+                    "workflow kept",
+                    "invalid options"
                   ]
                 }
               },

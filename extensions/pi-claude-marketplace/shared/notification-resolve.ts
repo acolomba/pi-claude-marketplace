@@ -353,6 +353,7 @@ export const CENTRAL_ROW_POLICY = {
   "partially-installed": { markers: true, contentReasons: true },
   uninstalled: { markers: false, contentReasons: true },
   disabled: { markers: false, contentReasons: true },
+  configured: { markers: false, contentReasons: true },
   available: { markers: false, contentReasons: false },
   remote: { markers: false, contentReasons: false },
   unavailable: { markers: false, contentReasons: true },
@@ -550,7 +551,7 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
     };
   }
 
-  if (row.status === "uninstalled") {
+  if (row.status === "uninstalled" || row.status === "configured") {
     const { reasons, cause, ...rest } = row;
     return { ...rest, reasons: compose(reasons, undefined), ...remedyFailure(cause) };
   }
@@ -583,11 +584,11 @@ function resolveRow(row: PluginNotificationMessage, compose: ReasonComposer): Re
 }
 
 /**
- * LOAD-01 / LOAD-03 / UPDT-02 / D-10-13: the `failure` member of a realized
- * `disabled`, `uninstalled`, `updated`, `reinstalled`, or `partially-installed`
- * row, or of an update `skipped` row, whose producer set a remedy or disclosure
- * `cause`, or no member. The cause names plugin identifiers, which only the
- * cause line may interpolate. A row without one keeps its byte-frozen form.
+ * LOAD-01 / LOAD-03 / UPDT-02 / D-10-13 / D-PO1-07: the `failure` member of a
+ * realized `disabled`, `uninstalled`, `configured`, `updated`, `reinstalled`, or
+ * `partially-installed` row, or of an update `skipped` row, whose producer set a remedy or disclosure
+ * `cause`, or no member. Such a cause can name a plugin or a file, which only
+ * the cause line may interpolate. A row without one keeps its byte-frozen form.
  */
 function remedyFailure(cause: Error | undefined): Pick<ResolvedRowFacts, "failure"> {
   return cause === undefined ? {} : { failure: resolveFailure(cause, []) };

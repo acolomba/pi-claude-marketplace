@@ -53,6 +53,7 @@ const PLUGIN_STATUSES = {
   "partially-upgradable": true,
   "partially-available": true,
   remote: true,
+  configured: true,
 } as const satisfies Record<PluginStatus, true>;
 
 /** The statuses a plugin-info row can hold. */
@@ -167,6 +168,7 @@ const REASONS = {
   "workflow folder shared": true,
   "workflow name taken": true,
   "workflow kept": true,
+  "invalid options": true,
 } as const satisfies Record<Reason, true>;
 
 const SEVERITIES = {

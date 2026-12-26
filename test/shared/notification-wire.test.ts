@@ -1235,6 +1235,35 @@ test("D-PG10-06: accepts the options not set reason on a partially-available row
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
 
+test("D-PO1-07: accepts a configured row", () => {
+  // arrange
+  const payload = cascadePayloadWith({ ...failedRow(), status: "configured" });
+  const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+  // act
+  const valid = validator.Check(payload);
+
+  // assert
+  assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
+});
+
+test("D-PO1-08: accepts the invalid options reason on an installed and on a failed row", () => {
+  // arrange
+  const installed = cascadePayloadWith({
+    ...failedRow(),
+    status: "installed",
+    reasons: ["invalid options"],
+  });
+  const failed = cascadePayloadWith({ ...failedRow(), reasons: ["invalid options"] });
+  const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+  // act
+  const valid = [installed, failed].map((payload) => validator.Check(payload));
+
+  // assert
+  assert.deepStrictEqual(valid, [true, true]);
+});
+
 test("D-RG1-02: accepts the hook type mismatch reason on an installed row", () => {
   // arrange
   const payload = cascadePayloadWith({
