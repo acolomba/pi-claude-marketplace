@@ -1,5 +1,7 @@
 # Claude Code skill fields without an effect
 
+This report is from 2026-12-23. The parity ledger under `docs/parity/` holds the current state.
+
 Claude Code's skills page lists 20 frontmatter fields for a `SKILL.md`. This page is about four of them. In a plugin, `paths` has no effect, neither on a skill nor on a command. `metadata`, `license` and `compatibility` changed nothing in the runs below, but one point about `compatibility` is open. The guide for users is [Skills and slash commands](../skills-commands-compatibility.md).
 
 ## Evidence and method

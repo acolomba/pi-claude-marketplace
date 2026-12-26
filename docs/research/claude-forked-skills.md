@@ -1,5 +1,7 @@
 # Claude Code forked skills -- evidence
 
+This report is from 2026-12-16, with an update of 2026-12-24. The parity ledger under `docs/parity/` holds the current state.
+
 This file records what Claude Code does with a skill or command whose frontmatter says `context: fork`: what forks, what the child gets, how a fork runs in the background or waits, what the user and the model see, which hooks run, and how deep a chain of forks goes. It also records what Pi 1.9.1 and pi-subagents 0.89.2 give an extension for the same work. The extension follows it in `extensions/pi-claude-marketplace/orchestrators/fork/`, `extensions/pi-claude-marketplace/fork-child.ts`, and the fork code of `extensions/pi-claude-marketplace/edge/` (FMRUN-04, HTYP-08, D-RG6-01 to D-RG6-07). The compatibility rules are in [`docs/skills-commands-compatibility.md`](../skills-commands-compatibility.md#forked-skills-and-commands).
 
 ## Source

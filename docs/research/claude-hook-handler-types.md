@@ -1,5 +1,7 @@
 # Claude Code hook handler types -- evidence
 
+This report is from 2026-12-14, with an update of 2026-12-23. The parity ledger under `docs/parity/` holds the current state.
+
 This file records what Claude Code does with each type of hook handler. The code in `extensions/pi-claude-marketplace/domain/components/hooks/handler-types.ts` and in `extensions/pi-claude-marketplace/domain/components/hooks/schema.ts` follows it (HTYP-01, HTYP-02, D-RG1-02).
 
 ## Source

@@ -1,5 +1,7 @@
 # Claude Code HTTP hooks
 
+This report is from 2026-12-16, with an update of 2026-12-23. The parity ledger under `docs/parity/` holds the current state.
+
 Claude Code 2.1.348 sent the event input once as JSON. It never followed a redirect. An absent URL list allowed any URL past that filter. An empty list blocked every request. The address checks for a literal IP and a host name differed.
 
 ## Evidence and method

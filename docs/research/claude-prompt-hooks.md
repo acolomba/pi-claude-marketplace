@@ -1,5 +1,7 @@
 # Claude Code prompt hooks
 
+This report is from 2026-12-16, with an update of 2026-12-21. The parity ledger under `docs/parity/` holds the current state.
+
 A prompt hook asks a model to judge an action. Claude Code 2.1.348 sent the event input without tools. A negative answer could stop the action. A malformed answer left it unchecked. Stop requests also sent conversation history.
 
 ## Sources and method
