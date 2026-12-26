@@ -87,7 +87,8 @@
     "env.var.CLAUDE_CODE_PLUGIN_GIT_TIMEOUT_MS": {
       "research": [
         "N-01"
-      ]
+      ],
+      "thin": "No scenario shows the default of two minutes."
     },
     "env.var.CLAUDE_CODE_PLUGIN_KEEP_MARKETPLACE_ON_FAILURE": {
       "research": [
@@ -210,7 +211,10 @@
     "env.var.MCP_OAUTH_CALLBACK_PORT": {
       "research": [
         "N-26"
-      ]
+      ],
+      "seed": "open PLDG-09",
+      "now": "open PLDG-10",
+      "reason": "pi-mcp-adapter reads the variable. Read in the code and not run."
     },
     "env.var.MCP_PROTOCOL_NEGOTIATION": {
       "research": [
@@ -296,12 +300,18 @@
     "setting.key.allowedMcpServers": {
       "research": [
         "G-18"
-      ]
+      ],
+      "seed": "declined D-CPL-05",
+      "now": "open PLDG-09",
+      "reason": "D-CPL-05 leaves out the settings that users make for themselves, and the page gives this one the scope of any file."
     },
     "setting.key.appendPlugins": {
       "research": [
         "G-15"
-      ]
+      ],
+      "seed": "declined D-CPL-05",
+      "now": "declined D-CPL-02",
+      "reason": "The setting orders mods only, and D-CPL-02 declines mods."
     },
     "setting.key.autoUpdate": {
       "research": [
@@ -325,7 +335,10 @@
     "setting.key.deniedMcpServers": {
       "research": [
         "G-18"
-      ]
+      ],
+      "seed": "declined D-CPL-05",
+      "now": "open PLDG-09",
+      "reason": "D-CPL-05 leaves out the settings that users make for themselves, and the page gives this one the scope of any file."
     },
     "setting.key.desktopMcpServersListScope": {
       "research": [
@@ -425,7 +438,7 @@
         "G-02"
       ],
       "seed": "shipped-with-limit PLDG-07",
-      "now": "shipped-with-limit PLDG-07 PSRK-04",
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PSRK-04",
       "reason": "Two of the forms that import leaves out belong to PSRK-04, which builds them.",
       "settled": "Read settings-reference#extraknownmarketplaces with its table of source types and aliases, orchestrators/import/settings.ts, and orchestrators/import/marketplaces.ts. The kinds file and settings give a warning and no marketplace. The fields are ignored without a word."
     },
@@ -471,7 +484,10 @@
     "setting.key.prependPlugins": {
       "research": [
         "G-14"
-      ]
+      ],
+      "seed": "declined D-CPL-05",
+      "now": "declined D-CPL-02",
+      "reason": "The setting orders mods only, and D-CPL-02 declines mods."
     },
     "setting.key.skillListingBudgetFraction": {
       "research": [

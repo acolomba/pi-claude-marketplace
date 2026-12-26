@@ -79,6 +79,7 @@
       "capability": "Turns on MCP events, with which a server can tell the session that something happened.",
       "state": "deferred",
       "decision": "D-CPL-03",
+      "note": "Claude subscribes with a tool of its own, and tools like that wait for a later milestone.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -103,7 +104,7 @@
       "capability": "Sets how many milliseconds the first turn of a run without a terminal waits for MCP servers that are still starting.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: declined. A server whose tool list is saved starts at its first use, so few servers start at once.",
+      "note": "Proposed: declined. With pi-mcp-adapter, a server whose tool list is saved starts at its first use, so few servers start at once. Pi's built-in MCP starts all servers in the background, and the first message waits at most 10 seconds, only for servers with `alwaysLoad`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -212,7 +213,7 @@
       "capability": "Sets how many agents of one workflow run at once, from 1 to 256. Without it, up to 16 do.",
       "state": "open",
       "requirement": "PWFL-01",
-      "note": "The workflow engine never runs more than 16 agents at once, so a higher number would have no effect.",
+      "note": "The workflow engine never runs more than 16 agents at once, so a higher number would have no effect. The requirement lists this variable by its research row only.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -321,7 +322,7 @@
       "capability": "Makes a run without a terminal wait at its start for the MCP servers when it is set to `0`.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: declined. A server whose tool list is saved starts at its first use, so few servers start at once.",
+      "note": "Proposed: declined. With pi-mcp-adapter, a server whose tool list is saved starts at its first use, so few servers start at once. Pi's built-in MCP starts all servers in the background, and the first message waits at most 10 seconds, only for servers with `alwaysLoad`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -330,7 +331,7 @@
       "capability": "Sets how many milliseconds a run without a terminal waits at its start for the MCP servers, when it waits for them.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: declined. A server whose tool list is saved starts at its first use, so few servers start at once.",
+      "note": "Proposed: declined. With pi-mcp-adapter, a server whose tool list is saved starts at its first use, so few servers start at once. Pi's built-in MCP starts all servers in the background, and the first message waits at most 10 seconds, only for servers with `alwaysLoad`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -347,8 +348,8 @@
       "id": "env.var.MCP_OAUTH_CALLBACK_PORT",
       "capability": "Sets the port to which the browser returns after the sign-in to an MCP server that a user adds.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is for a server that a user adds by hand, and not for one of a plugin.",
+      "requirement": "PLDG-10",
+      "note": "This works with pi-mcp-adapter, and no scenario proves it: a sign-in to a plugin server that sets `clientId` and no `callbackPort` returns to the port of the variable. It also has a limit: Pi's built-in MCP does not read the variable.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -366,7 +367,7 @@
       "capability": "Sets how many remote MCP servers connect at once at the start. Without it, 20 do.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: declined. A server whose tool list is saved starts at its first use, so few servers start at once.",
+      "note": "Proposed: declined. With pi-mcp-adapter, a server whose tool list is saved starts at its first use, so few servers start at once. Pi's built-in MCP starts all servers in the background, and the first message waits at most 10 seconds, only for servers with `alwaysLoad`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -384,7 +385,7 @@
       "capability": "Sets how many local MCP servers start at once. Without it, 3 do.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: declined. A server whose tool list is saved starts at its first use, so few servers start at once.",
+      "note": "Proposed: declined. With pi-mcp-adapter, a server whose tool list is saved starts at its first use, so few servers start at once. Pi's built-in MCP starts all servers in the background, and the first message waits at most 10 seconds, only for servers with `alwaysLoad`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -469,7 +470,8 @@
       "scenarios": [
         "features/hook/http-settings.feature :: An HTTP URL must match the whole allowed pattern",
         "features/hook/http-settings.feature :: An empty HTTP allowlist refuses every hook",
-        "features/hook/http-settings.feature :: A trusted project can add an HTTP destination"
+        "features/hook/http-settings.feature :: A trusted project can add an HTTP destination",
+        "features/hook/http-settings.feature :: A loopback hook bypasses the configured proxy"
       ],
       "limits": [
         {
@@ -483,8 +485,9 @@
     {
       "id": "setting.key.allowedMcpServers",
       "capability": "Lists the MCP servers that may run. All others are blocked, those of plugins too.",
-      "state": "declined",
-      "decision": "D-CPL-05",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that. No requirement names this yet.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#allowedmcpservers"
     },
@@ -492,13 +495,13 @@
       "id": "setting.key.appendPlugins",
       "capability": "Lists the plugins of an organization whose mods run after those that a user installs.",
       "state": "declined",
-      "decision": "D-CPL-05",
+      "decision": "D-CPL-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#appendplugins"
     },
     {
       "id": "setting.key.autoUpdate",
-      "capability": "Updates a marketplace and the plugins installed from it in the background. Unless it is set, only official marketplaces update by themselves.",
+      "capability": "Updates a marketplace and the plugins installed from it in the background. Unless it is set, most official marketplaces update by themselves, and most others do not.",
       "state": "shipped-with-limit",
       "scenarios": [
         "features/marketplace/background-update.feature :: The auto update setting of a marketplace updates its plugins in the background and leaves those of a marketplace without it",
@@ -514,6 +517,7 @@
           "requirement": "PLDG-09"
         }
       ],
+      "note": "The setting here is `autoupdate` of a marketplace in `claude-plugins.json`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#extraknownmarketplaces"
     },
@@ -536,8 +540,9 @@
     {
       "id": "setting.key.deniedMcpServers",
       "capability": "Lists the MCP servers that may not run, wherever they come from.",
-      "state": "declined",
-      "decision": "D-CPL-05",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that. No requirement names this yet.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#deniedmcpservers"
     },
@@ -624,7 +629,7 @@
       "capability": "Keeps the MCP servers that the user turned off in `/mcp` off in one project, while their plugin stays on.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "No requirement names this yet. Today a user of pi-mcp-adapter can write `\"disabled\": true` into the entry of a server, and an update of the plugin keeps it. In Pi's built-in MCP, `/mcp` turns a server off for the current session only.",
+      "note": "No requirement names this yet. Today `/mcp-adapter disable` of pi-mcp-adapter turns a server off in one project, while its plugin stays on. In Pi's built-in MCP, `/mcp` turns a server off for the current session only.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#disable-a-server-without-removing-it"
     },
@@ -671,11 +676,16 @@
       "scenarios": [
         "features/plugin/import.feature :: Importing the user's claude code settings adds their marketplace and installs their enabled plugin",
         "features/plugin/import.feature :: Importing leaves out a plugin the claude code settings disable",
-        "features/plugin/apply.feature :: Apply disables a plugin set to disabled in a config by hand"
+        "features/plugin/apply.feature :: Apply disables a plugin set to disabled in a config by hand",
+        "features/plugin/import.feature :: Importing the project's claude code settings adds their marketplace and installs their enabled plugin in the project scope"
       ],
       "limits": [
         {
           "text": "A project cannot turn off a plugin of the user. Each of the two scopes has its own list, and `false` in a project counts only for a plugin that the project itself has.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "A change that the user writes into the config file has no effect at a reload, unless `autoapply` is on. The reload says what would change, and `/claude:plugin apply` does it.",
           "requirement": "PLDG-09"
         }
       ],
@@ -704,6 +714,10 @@
         {
           "text": "Claude Code also takes the name `additionalMarketplaces` for this setting. `/claude:plugin import` does not read it.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "A reload adds no marketplace of the config file, unless `autoapply` is on. The reload says what is missing, and `/claude:plugin apply` adds it.",
+          "requirement": "PLDG-09"
         }
       ],
       "note": "The list here is `marketplaces` in `claude-plugins.json`. `/claude:plugin import` copies the list of Claude Code once, and a later change there needs a new import.",
@@ -779,7 +793,7 @@
       "id": "setting.key.prependPlugins",
       "capability": "Lists the plugins of an organization whose mods run before those that a user installs.",
       "state": "declined",
-      "decision": "D-CPL-05",
+      "decision": "D-CPL-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#prependplugins"
     },
@@ -855,7 +869,7 @@
       "capability": "Sets whether the word `ultracode` in a message starts a workflow.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about workflows that Claude writes, and not about the workflows of a plugin.",
+      "note": "Proposed: not applicable. It is about workflows that Claude writes, and not about the workflows of a plugin. The workflow engine has a switch for its own word `workflow`: `/workflows-trigger off`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#workflowkeywordtriggerenabled"
     },
