@@ -33,6 +33,18 @@ The maintainer asked for an autonomous run with no questions. Each choice that t
 - **D-CPL2-10 (documents):** Only wrong claims change. The state columns stay until Phase 24.
 - **D-CPL2-11 (new requirements):** A buildable row with no requirement gets one in the area where it fits, and the maintainer gets the list.
 
+### Amended after research
+
+- **D-CPL2-16 (points on which the seed and the decisions above differed):** The seed `02-ROWS.json` wins on these points.
+  - A row that a requirement already names keeps that requirement: the nine advice rows under PHEV-16 do not move to PLDG-09, and TN-33 and TN-34 stay under PHEV-16.
+  - A row that works today with a limit is `shipped-with-limit`, also when a reader advises against more work. The limit names PLDG-09.
+  - The 21 more id families of the seed are allowed, such as `hook.env`, `mcp.field`, and `setting.key`.
+  - The names `sdk.agent.*` get no row, because they belong to programs that use the Agent SDK. Phase 3 leaves the family out and says why.
+  - IF-02 is `open` with PLDG-10, unless a scenario settles it.
+- **D-CPL2-17 (what the gate gains, and when):** The comparisons of states land with the frame. The list of areas and "every name of the code has a row" land last, because every commit would fail until all areas exist. `UNHONORED_FIELDS` is not compared.
+- **D-CPL2-18 (documents):** Compatibility pages that call something a gap of Pi or of a companion are corrected everywhere, not only at the listed places, because the ledger holds no gap row. A dated report under `docs/research/` or `docs/prd/` keeps its text and gets one line at the top that points to the ledger. Decision rows stay as they are, and the maintainer gets their list. The two claims that are faults of the code (HTTP 529 and the model aliases) stay with their requirements.
+- **D-CPL2-19 (evidence):** An executor reads each scenario that it cites, in full, before the row says `shipped`. It never takes a candidate of the seed on trust.
+
 ### Order of work
 
 1. The frame: the rules of the gate (D-CPL2-13), id rule, name check for behavior rows, label of `open`, PLDG-10, the map, and one small area as the tracer.
