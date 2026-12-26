@@ -529,7 +529,7 @@
       "capability": "Gives this tool, which runs a workflow, to the main conversation and never to an agent, also when `tools` names it.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. An agent on Pi does not get the tool either.",
+      "note": "Proposed: not applicable. An agent whose `tools` names it does not get it here either. An agent without a `tools` list that runs in the background is offered the workflow engine's own tools.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#available-tools"
     },

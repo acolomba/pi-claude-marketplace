@@ -103,7 +103,7 @@
           "requirement": "PMCP-11"
         },
         {
-          "text": "With pi-mcp-adapter, a server that failed or needs a sign-in when its tools were first read is not started in the next session. It starts again when the model uses it or its definition changes.",
+          "text": "With pi-mcp-adapter, a server that failed or needs a sign-in when its tools were first read is not started in later sessions, unless the cause was a temporary HTTP outage. It starts again when the model uses it or its definition changes.",
           "requirement": "PMCP-11"
         },
         {
@@ -423,7 +423,7 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "With pi-mcp-adapter, text of the form `$env:NAME` or `{env:NAME}` in the value of a variable is filled a second time, and a default that holds such text is chosen when the plugin is installed.",
+          "text": "With pi-mcp-adapter, text of the form `$env:NAME` or `{env:NAME}` in the value of a variable is filled a second time, and a default that holds such text, or that belongs to a withheld credential or to the base URL of a provider, is chosen when the plugin is installed.",
           "requirement": "PLDG-07"
         }
       ],
@@ -500,7 +500,7 @@
           "requirement": "PMCP-11"
         },
         {
-          "text": "With pi-mcp-adapter, a server with a header that is empty or that names a variable without a value gets no sign-in with OAuth.",
+          "text": "With pi-mcp-adapter, a server gets no sign-in with OAuth when a header is empty, names a variable without a value, or has text such as `_eu` directly after a variable, as in `${TEAM}_eu`.",
           "requirement": "PLDG-07"
         }
       ],

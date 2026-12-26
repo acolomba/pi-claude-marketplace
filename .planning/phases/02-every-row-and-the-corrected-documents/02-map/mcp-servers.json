@@ -357,7 +357,8 @@
       "seed": "shipped",
       "now": "shipped-with-limit D-MB-16",
       "reason": "docs/mcp-compatibility.md names the folder in which the server starts, and D-MB-16 decides that no cwd is written.",
-      "settled": "Read runtime.js of Pi, which resolves the folder of the session, and server-manager.ts of pi-mcp-adapter 7.0.1, which takes defaultCwd, also the folder of the session. So the limit holds with both programs."
+      "settled": "Read runtime.js of Pi, which resolves the folder of the session, and server-manager.ts of pi-mcp-adapter 7.0.1, which takes defaultCwd, also the folder of the session. So the limit holds with both programs.",
+      "thin": "That Claude Code starts the server in the root of the project rests on D-MB-26, a name read in its program."
     },
     "mcp.field.type.ws": {
       "research": [
