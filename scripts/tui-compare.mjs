@@ -1507,6 +1507,7 @@ const lengths = {
   "V3-other": 13,
   "V4-declared": 12,
   "V6-more": 16,
+  "V7-hidden": 11,
   "V5-journey": 13,
   "J1-remote": 9,
   "J2-omits": 16,

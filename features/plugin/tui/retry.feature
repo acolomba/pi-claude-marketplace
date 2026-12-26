@@ -886,6 +886,38 @@ Feature: Plugin TUI retry
       | app@tools | 1.0.0   | true    |
       | kit@tools | 1.0.0   | true    |
 
+  Scenario: Retry asks again when only a hidden part of the source changed
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "tools" has the stored url source "https://example.test/m?token=demo" in the project scope
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Install failed for app: lock held. See Messages."
+    When the marketplace "tools" has the stored url source "https://example.test/m?token=replacement" in the project scope
+    When the other process releases the state lock of the project scope
+    When the user presses "Escape Right Right Right Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      ❯ Install
+      ⊘ The offer changed. Check it again.
+      """
+    Then the terminal has exposed no source credentials
+
   Scenario: A plugin that is declared but not installed can be tried again
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

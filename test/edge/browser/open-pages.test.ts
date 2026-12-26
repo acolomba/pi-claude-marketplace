@@ -38,6 +38,7 @@ function market(plugins: PluginEntry[], scope: Scope = "project"): MarketplaceEn
     name: "tools",
     scope,
     source: "/tools",
+    sourceKey: "/tools",
     layer: "",
     pluginCount: plugins.length,
     installedCount: 0,

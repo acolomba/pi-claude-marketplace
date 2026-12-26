@@ -1330,6 +1330,12 @@ cases.push(
     "Only Pi reads a plugin again for Retry. The comparison ends before it.",
   ),
   route(
+    "V7-hidden",
+    { ...catalog([tools(project)], [app]), failure: lockHeld("Install", project) },
+    ["X Enter Enter", fails, "Back Right Right Right Enter Back Exit"],
+    "The pin holds one text for each source. The comparison ends before the change.",
+  ),
+  route(
     "V4-declared",
     { ...catalog([tools(project)], [app]), failure: lockHeld("Install", project) },
     [form, fails, "Back Right Right Right Enter Down Enter Exit"],
@@ -3157,6 +3163,11 @@ const branches = [
     "retry",
     "Retry asks again when Partial would leave out more",
     [["V6-more", [], 15, "lost omission"]],
+  ],
+  [
+    "retry",
+    "Retry asks again when only a hidden part of the source changed",
+    [["V7-hidden", [], 12, "wrong reason"]],
   ],
   [
     "retry",

@@ -61,6 +61,7 @@ function market(
     name,
     scope,
     source: "/" + name,
+    sourceKey: "/" + name,
     layer: "",
     pluginCount: plugins.length,
     installedCount: 0,
@@ -234,7 +235,7 @@ describe("batchPlace", () => {
 const chosen = { scope: "project", local: false, partial: false, mapModel: false } as const;
 const offer = (changes: Partial<SeenOffer> = {}): SeenOffer => ({
   scope: "project",
-  source: "/tools",
+  sourceKey: "/tools",
   status: "available",
   version: "1.0.0",
   ...changes,
@@ -337,7 +338,7 @@ describe("isSameOffer", () => {
     ["the same offer", offer(), offer(), "project", true],
     ["another version", offer(), offer({ version: "2.0.0" }), "project", false],
     ["another status", offer(), offer({ status: "remote" }), "project", false],
-    ["another source", offer(), offer({ source: "/other" }), "project", false],
+    ["another source", offer(), offer({ sourceKey: "/other" }), "project", false],
     [
       "User's marketplace, declared in the target",
       offer({ scope: "user" }),
@@ -475,7 +476,7 @@ describe("repeatBatch", () => {
       false,
     ],
     ["User's as before", offer({ scope: "user" }), market("user", [app]), false],
-    ["another source", offer(), market("project", [app], { source: "/other" }), true],
+    ["another source", offer(), market("project", [app], { sourceKey: "/other" }), true],
     ["User's instead of that of Project", offer(), market("user", [app]), true],
   ] as const) {
     test("PBO-05: knows whether the marketplace moved: " + title, () => {

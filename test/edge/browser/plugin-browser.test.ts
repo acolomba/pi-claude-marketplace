@@ -74,6 +74,7 @@ function market(
     name: "tools",
     scope: "project",
     source: "/tools",
+    sourceKey: "/tools",
     pluginCount: plugins.length,
     installedCount: plugins.filter((p) => p.installed).length,
     plugins,
@@ -5582,7 +5583,7 @@ describe("the messages of a session", () => {
         assert.deepStrictEqual(others, []);
         const { confirmed, ...rest } = message;
         assert.deepStrictEqual(
-          [confirmed?.info.name, confirmed?.scope, confirmed?.source],
+          [confirmed?.info.name, confirmed?.scope, confirmed?.sourceKey],
           ["fmt", "project", "/tools"],
         );
         assert.deepStrictEqual(rest, {
@@ -9174,7 +9175,7 @@ describe("Retry of a change", () => {
   } as const;
   const userMarket = (changes: Partial<MarketplaceEntry> = {}) =>
     market([plugin({ scope: "user" })], { scope: "user", ...changes });
-  const confirmed = { info: offerOf(), scope: "user", source: "/tools" } as const;
+  const confirmed = { info: offerOf(), scope: "user", sourceKey: "/tools" } as const;
   const change = (action: "enable" | "disable" | "uninstall") =>
     ({ action, plugin: "fmt", marketplace: "tools", scope: "project", local: false }) as const;
   /** The commands that ran, without the reads before them. */
@@ -9247,19 +9248,19 @@ describe("Retry of a change", () => {
     });
   }
 
-  for (const { title, info, source } of [
+  for (const { title, info, sourceKey } of [
     { title: "version", info: offerOf({ version: "2" }) },
     {
       title: "component",
       info: offerOf({ components: { skills: ["format"], agents: ["helper"] } }),
     },
-    { title: "marketplace source", info: offerOf(), source: "/other" },
+    { title: "marketplace source", info: offerOf(), sourceKey: "/other" },
   ]) {
     test(
       "PBO-05: another " + title + " opens the form with the choices of the first attempt",
       async () => {
         // arrange
-        const markets = [userMarket(source === undefined ? {} : { source })];
+        const markets = [userMarket(sourceKey === undefined ? {} : { sourceKey })];
         const message = failedTo(install, { confirmed });
         const { view } = failedView(message, markets, () => Promise.resolve(outcome({ info })));
         await view.press(...toFirstMessage);
@@ -9450,7 +9451,12 @@ describe("Retry of several plugins", () => {
     mapModel: true,
     ...changes,
   });
-  const seen = { scope: "project", source: "/tools", status: "available", version: "1" } as const;
+  const seen = {
+    scope: "project",
+    sourceKey: "/tools",
+    status: "available",
+    version: "1",
+  } as const;
   /** The message of an install of these plugins, of which `left` did not get in. */
   const batchOf = (
     all: readonly string[],
@@ -9576,7 +9582,7 @@ describe("Retry of several plugins", () => {
     },
     {
       title: "source",
-      lists: [market([plugin({ name: "kit" })], { source: "/other" })],
+      lists: [market([plugin({ name: "kit" })], { sourceKey: "/other" })],
     },
   ] as const) {
     test("PBO-05: another " + title + " of the last plugin opens its form", async () => {
@@ -9845,7 +9851,7 @@ describe("Retry of several plugins", () => {
   test("PBO-05: installs nothing from a marketplace with another source", async () => {
     // arrange
     const { view } = failedView(batchOf(["app", "kit"], ["app", "kit"]), [
-      market([plugin({ name: "app" }), plugin({ name: "kit" })], { source: "/other" }),
+      market([plugin({ name: "app" }), plugin({ name: "kit" })], { sourceKey: "/other" }),
     ]);
     await view.press(...toFirstMessage);
 

@@ -54,6 +54,7 @@ function market(
     scope,
     layer: "",
     source: "/tools",
+    sourceKey: "/tools",
     pluginCount: plugins.length,
     installedCount: 0,
     plugins: plugins.map((p) => ({ ...p, scope })),
@@ -309,7 +310,7 @@ describe("retrySelection", () => {
 describe("an install of several plugins", () => {
   const member = (name: string, marketplace = "tools"): MemberInstall => ({
     command: { ...change("install"), action: "install", plugin: name, marketplace, partial: true },
-    seen: { scope: "project", source: "/tools", status: "available", version: "1.0.0" },
+    seen: { scope: "project", sourceKey: "/tools", status: "available", version: "1.0.0" },
   });
   const batch = (...installs: MemberInstall[]) =>
     ({ action: "install", scope: "project", installs }) as const;

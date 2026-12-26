@@ -103,10 +103,10 @@ export function batchPlace(
 
 /** What the user can read of an offer in the lists. */
 export function seenOffer(
-  { scope, source }: MarketplaceEntry,
+  { scope, sourceKey }: MarketplaceEntry,
   plugin: Pick<PluginEntry, "status" | "version"> | undefined,
 ): SeenOffer {
-  return { scope, source, status: plugin?.status, version: plugin?.version };
+  return { scope, sourceKey, status: plugin?.status, version: plugin?.version };
 }
 
 function hasSameContent(seen: SeenOffer, now: SeenOffer): boolean {
@@ -118,7 +118,7 @@ function hasSameContent(seen: SeenOffer, now: SeenOffer): boolean {
  * can have declared it in the target scope, or taken that of User along (D-MF-04).
  */
 function hasSameSource(seen: SeenOffer, now: SeenOffer, target: Scope): boolean {
-  return now.source === seen.source && (now.scope === seen.scope || now.scope === target);
+  return now.sourceKey === seen.sourceKey && (now.scope === seen.scope || now.scope === target);
 }
 
 /** Whether an offer is still the one that the user confirmed for a scope (PBO-05). */

@@ -2456,6 +2456,52 @@ test("PBO-05: a new attempt gives the command the sources that are left", async 
   await browser.close();
 });
 
+test("PBO-05: Retry asks again when only a hidden part of the source changed", async (t) => {
+  // arrange
+  const cwd = await seedOffer(t);
+  const { extensionRoot } = locationsFor("project", cwd);
+  const record = marketplaceRecordIn(cwd, "official", twoEntryCatalog("official"));
+  const setToken = async (token: string) => {
+    const source = { kind: "url", raw: "https://example.test/m?token=" + token };
+    await mergeMarketplaceIntoState(extensionRoot, "official", { ...record, source });
+  };
+
+  await setToken("first");
+  let installs = 0;
+  const install: SubcommandHandler = (_args, ctx, run) => {
+    installs++;
+    const row = {
+      name: "alpha",
+      status: "failed",
+      reasons: ["lock held"],
+      severity: "error",
+      needsReload: false,
+    } as const;
+    notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: [row] }] });
+    return Promise.resolve();
+  };
+
+  const session = createBrowserSession();
+  const actions = { pluginInfo: inspect, install };
+  const browser = await mount(cwd, actions, undefined, undefined, session);
+  await browser.choose();
+  await browser.choose();
+  await browser.choose();
+  await setToken("second");
+  browser.press(escape, right, right, right);
+  await browser.choose();
+  browser.press(down);
+
+  // act
+  const form = await browser.choose();
+
+  // assert
+  assert.equal(form.at(-1), "⊘ The offer changed. Check it again.");
+  assert.equal(installs, 1);
+  assert.doesNotMatch(JSON.stringify(session.messages), /first|second/u);
+  await browser.close();
+});
+
 test("a removal whose preview is out of date says to review it again", async (t) => {
   // arrange
   const cwd = await seedOffer(t);

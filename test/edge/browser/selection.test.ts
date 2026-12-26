@@ -44,6 +44,7 @@ function market(
     name,
     scope,
     source: "/" + name,
+    sourceKey: "/" + name,
     layer: "",
     pluginCount: plugins.length,
     installedCount: 0,

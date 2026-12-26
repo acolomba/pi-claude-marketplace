@@ -260,6 +260,7 @@ const rowFaults = {
       ["  ⊘ malformed mcp", "  ⊘ source missing"],
       ["Unavailable: ", "Failed: "],
       ["Installed as a dependency: ", "Not started: "],
+      ["⊘ The offer changed. Check it again.", "✓ Installed app."],
     ];
     const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
     assert.ok(reason, "no failure");

@@ -3,6 +3,7 @@
 // The command owns outstanding work even after Pi dismisses the view.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
 import { effectiveMarketplaceAutoupdate } from "../../../domain/official-marketplaces.ts";
@@ -97,13 +98,17 @@ function isMovable(source: unknown): boolean {
   );
 }
 
+/** A hash, because a source can hold a credential and the browser keeps this for Retry. */
+function sourceKey(source: ParsedSource): string {
+  return createHash("sha256").update(sourceLogical(source)).digest("hex");
+}
+
 async function readScope(
   ctx: ExtensionCommandContext,
   cwd: string,
   scope: Scope,
   run: NotificationRun,
   completionCache: CompletionCache | undefined,
-  identities: WeakMap<MarketplaceEntry, string>,
 ): Promise<MarketplaceEntry[]> {
   const offers = new Map<string, Pick<PluginEntry, "displayName" | "fetchable">>();
   const [visible, blocks, layers] = await Promise.all([
@@ -138,7 +143,6 @@ async function readScope(
       const pluginCount = await offeredPluginCount(name, source, recordedManifestPath(record));
       const scoped = blocks.filter((b) => b.name === name && b.scope === scope);
       const rows = scoped.flatMap((b) => b.plugins);
-      const identity = sourceLogical(source);
       const entry: MarketplaceEntry = {
         name,
         scope,
@@ -149,6 +153,7 @@ async function readScope(
             ?.autoupdate,
         ),
         source: marketplaceSource(source),
+        sourceKey: sourceKey(source),
         installedCount: Object.keys(record.plugins).length,
         layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),
         plugins: rows.map((row) => {
@@ -167,7 +172,6 @@ async function readScope(
           };
         }),
       };
-      identities.set(entry, identity);
       return entry;
     }),
   );
@@ -650,7 +654,6 @@ async function checkTarget(
   cwd: string,
   selection: PluginSelection,
   check: OfferCheck,
-  sourceIdentities: WeakMap<MarketplaceEntry, string>,
 ): Promise<TargetCheck> {
   const { marketplace, plugin } = selection;
   const { source, target, isAdded } = check;
@@ -684,7 +687,7 @@ async function checkTarget(
   if (
     !resolved ||
     !isExpected ||
-    sourceLogical(resolved.record.source as ParsedSource) !== sourceIdentities.get(source)
+    sourceKey(resolved.record.source as ParsedSource) !== source.sourceKey
   ) {
     const text = "The marketplace changed. Check the offer again.";
     return { problem: { kind: "changed", text } };
@@ -746,12 +749,10 @@ export function makeBrowseHandler(
     }
 
     const cwd = ctx.cwd;
-    // Two reads can overlap, so the entries of each keep their own source here.
-    const sourceIdentities = new WeakMap<MarketplaceEntry, string>();
     async function refresh() {
       const [project, user] = await Promise.all([
-        readScope(ctx, cwd, "project", run, completionCache, sourceIdentities),
-        readScope(ctx, cwd, "user", run, completionCache, sourceIdentities),
+        readScope(ctx, cwd, "project", run, completionCache),
+        readScope(ctx, cwd, "user", run, completionCache),
       ]);
       return [...project, ...user];
     }
@@ -793,7 +794,7 @@ export function makeBrowseHandler(
         return { result: read };
       }
 
-      const { problem, isDependency } = await checkTarget(cwd, selection, check, sourceIdentities);
+      const { problem, isDependency } = await checkTarget(cwd, selection, check);
       if (problem) {
         const { kind, text } = problem;
         const ended = { success: false, reload: false, ...read, info: undefined };
@@ -824,9 +825,9 @@ export function makeBrowseHandler(
         return result;
       }
 
-      const { isDependency } = await checkTarget(cwd, selection, check, sourceIdentities).catch(
-        () => ({ isDependency: false }),
-      );
+      const { isDependency } = await checkTarget(cwd, selection, check).catch(() => ({
+        isDependency: false,
+      }));
       return isDependency === true
         ? { ...result, outcome: { kind: "needs-partial" }, failure: { reason: "", causes: [] } }
         : result;

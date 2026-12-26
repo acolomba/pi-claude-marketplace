@@ -168,7 +168,7 @@ export interface BulkInstall {
  */
 export interface SeenOffer {
   readonly scope: Scope;
-  readonly source: string;
+  readonly sourceKey: string;
   /** Without one, the marketplace did not have the plugin. */
   readonly status: PluginEntry["status"] | undefined;
   readonly version: string | undefined;
@@ -209,7 +209,10 @@ export interface MarketplaceEntry {
   readonly name: string;
   readonly scope: Scope;
   readonly layer: string;
+  /** For the screen. It hides a credential, so two sources can have one text. */
   readonly source: string;
+  /** Tells one source from another. Nothing shows it. */
+  readonly sourceKey: string;
   readonly pluginCount: number | undefined;
   readonly installedCount: number;
   readonly autoupdate?: boolean;
@@ -500,8 +503,11 @@ function endOf(command: Command, target: string, outcome: Outcome): FetchEnd {
   };
 }
 
-function confirmedOffer(info: PluginInfoRow, { scope, source }: MarketplaceEntry): ConfirmedOffer {
-  return { info, scope, source };
+function confirmedOffer(
+  info: PluginInfoRow,
+  { scope, sourceKey }: MarketplaceEntry,
+): ConfirmedOffer {
+  return { info, scope, sourceKey };
 }
 
 function countOf({ length }: readonly unknown[]): string {

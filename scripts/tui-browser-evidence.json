@@ -229,6 +229,7 @@
   ["V2-rest","adapter","a7689b2fcea3b450a769f4b3a928cdb6127afaf5f1cfe2ec8a53540db3c34138",19,"the \"claude-plugins.local.json\" file of the project scope declares these plugins:","wrong layer","config.steps.ts:159",21],
   ["V3-other","adapter","12655221318851e18caa049a16639a52dcdfbf4d11700d26a02eac81debf7a79",14,"the installation record of the project scope holds these plugins:","changed sibling","plugin/installation.steps.ts:561",14],
   ["V6-more","adapter","76de68c312d87f0a9e7dd8c84167f9c3a70e719b518b7a8476772166d028f14c",15,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",18],
+  ["V7-hidden","adapter","0c786cce99aa640e8c929c76943a9bfad2c17c35ba54ee3190b2c216ae36438a",12,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",13],
   ["V4-declared","adapter","2d3d35afdbe7e9a4f1e421dd478d72ca7c8bc50a832e358408c87fd8c5348cb3",9,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",13],
   ["S1","adapter","11e60ff702073949336a94edc2a27684a292f2bccf771453ae1a7304313ea83f",9,"the plugin browser shows these rows:","ignored query","plugin/picker.steps.ts:352",20],
   ["S2","adapter","5dce1db1e54dce36d8af3a6e843f16c01ffbde816ced8366ada29b3ebe2b0261",18,"the plugin browser shows these rows:","ignored query","plugin/picker.steps.ts:352",23],
