@@ -116,18 +116,29 @@ Phase 6 do not depend on the result.
 **Plans**: 12 plans
 
 Plans:
+**Wave 1**
 - [ ] 01-01-PLAN.md — A value that a user saves by hand reaches the plugin's command hooks
 - [ ] 01-02-PLAN.md — The row of a broken config file quotes nothing from it, and the closed sets get `configured` and `invalid options`
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 01-03-PLAN.md — A hook that names a refused option does not start, and a skill's own hooks get no option
 - [ ] 01-04-PLAN.md — `/claude:plugin configure` checks option values and saves them
+- [ ] 01-12-PLAN.md — A hook whose program comes from an option and cannot start shows the option's name and not its value
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-05-PLAN.md — `configure` for a plugin in both scopes and for a disabled plugin, its refusals, and tab completion
 - [ ] 01-06-PLAN.md — MCP servers get saved values under pi-mcp-adapter and under Pi's built-in MCP
 - [ ] 01-07-PLAN.md — The load, `apply`, `list`, and `info` show each refused option
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 01-08-PLAN.md — A server that waits for an option is held back in `mcp-adapter.json` and not left out
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 01-09-PLAN.md — A changed value is ready before pi-mcp-adapter starts, and `configure` syncs held-back servers
 - [ ] 01-10-PLAN.md — A remote server's OAuth setting follows the option values, and the user's own changes of an entry stay
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 01-11-PLAN.md — Documents, decision rows, the evidence file, and the changelog
-- [ ] 01-12-PLAN.md — A hook whose program comes from an option and cannot start shows the option's name and not its value
 
 #### Phase 2: Saved Values in Skills, Commands, and Agents
 
