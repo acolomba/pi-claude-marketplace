@@ -1,0 +1,325 @@
+{
+  "title": "The plugin manifest",
+  "about": "Each row is a field of a plugin's plugin.json or settings.json, or a variable that its texts can use. The fields of an option under userConfig stand in the area of the components.",
+  "rows": [
+    {
+      "id": "manifest.command.argumentHint",
+      "capability": "Shows after a command's name which arguments it takes, such as `[file]`, for a command that `commands` declares as a map entry.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/manifest-forms.feature :: A command map entry's argument hint is shown in pi's terminal menu"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#commands"
+    },
+    {
+      "id": "manifest.command.content",
+      "capability": "Holds the text of a command in `plugin.json` itself, so the command needs no Markdown file.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/manifest-forms.feature :: A command map entry's inline content is listed with the manifest's description",
+        "features/slash-command/manifest-forms.feature :: Invoking an inline command sends the model its content with the arguments"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#commands"
+    },
+    {
+      "id": "manifest.command.description",
+      "capability": "Says in the menu what a command does, for a command that `commands` declares as a map entry.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/manifest-forms.feature :: A command map entry's inline content is listed with the manifest's description"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#commands"
+    },
+    {
+      "id": "manifest.command.model",
+      "capability": "Names the model that runs a command which `commands` declares as a map entry.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/manifest-forms.feature :: A command map entry's model runs the command on that model"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#commands"
+    },
+    {
+      "id": "manifest.command.source",
+      "capability": "Names the Markdown file of a command that `commands` declares as a map entry, so the command's name can differ from the name of its file.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/manifest-forms.feature :: A plugin manifest's object map of commands lists each command under its key",
+        "features/slash-command/manifest-forms.feature :: A command map entry whose source is a directory is read as a directory"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#commands"
+    },
+    {
+      "id": "manifest.plugin.agents",
+      "capability": "Names the agent files of a plugin, one path or a list, in place of its `agents/` folder.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/component-directories.feature :: A declared agents path replaces the agents folder",
+        "features/plugin/component-directories.feature :: A declared list of two agent files lists both agents",
+        "features/agent/listing.feature :: A declared agent file is listed under its own name"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields"
+    },
+    {
+      "id": "manifest.plugin.commands",
+      "capability": "Names the command files or folders of a plugin, or holds a map of its commands, in place of its `commands/` folder.",
+      "state": "shipped",
+      "scenarios": [
+        "features/slash-command/manifest-forms.feature :: A command file the plugin manifest declares by its path is listed under its file name",
+        "features/slash-command/manifest-forms.feature :: A commands path the plugin manifest declares replaces the commands folder",
+        "features/slash-command/manifest-forms.feature :: Command files and directories a manifest declares in one array are all listed",
+        "features/slash-command/manifest-forms.feature :: A plugin manifest's object map of commands lists each command under its key"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#commands"
+    },
+    {
+      "id": "manifest.plugin.defaultEnabled",
+      "capability": "Says whether a plugin is on right after its install; the same field in the marketplace entry wins, and a plugin that another one depends on starts enabled anyway.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install.feature :: Installing a plugin whose plugin.json sets defaultEnabled to false reports it disabled",
+        "features/plugin/install.feature :: Installing a plugin whose marketplace entry sets defaultEnabled to true enables it although its plugin.json sets it to false",
+        "features/plugin/install-dependencies.feature :: Installing a plugin starts its dependency enabled although the dependency sets defaultEnabled to false"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#defaultenabled"
+    },
+    {
+      "id": "manifest.plugin.dependencies",
+      "capability": "Lists the plugins that a plugin needs, so that they are installed with it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install-dependencies.feature :: Installing a cold git-source plugin reads dependencies from its own manifest",
+        "features/plugin/install-dependencies.feature :: Installing a plugin installs every plugin of its dependency chain"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#dependencies"
+    },
+    {
+      "id": "manifest.plugin.dependencies.name",
+      "capability": "Names the plugin that is needed; a bare name means a plugin of the same marketplace.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install-dependencies.feature :: Installing a cold git-source plugin reads dependencies from its own manifest",
+        "features/plugin/install-dependencies.feature :: Installing a plugin installs every plugin of its dependency chain"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#dependencies"
+    },
+    {
+      "id": "manifest.plugin.dependencies.version",
+      "capability": "Limits a dependency to a range of versions, and the newest release that fits is installed.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install-dependencies.feature :: Installing a plugin with the dependency <dependency> takes the release <release>, because only a range that names a pre-release admits one"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/dependencies"
+    },
+    {
+      "id": "manifest.plugin.description",
+      "capability": "Says in one or two sentences what a plugin provides, for the lists and the details that a user sees.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/mcp-server/builtin-values.feature :: A server's description is the plugin's description (BLT-02, ANAME-06)"
+      ],
+      "limits": [
+        {
+          "text": "`list` and `info` show only the description of the marketplace entry, so a description that stands only in `plugin.json` is not shown there.",
+          "requirement": "PMNF-01"
+        }
+      ],
+      "note": "The scenario runs with Pi's built-in MCP only: there the description tells the model what the servers of the plugin are for.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
+    },
+    {
+      "id": "manifest.plugin.hooks",
+      "capability": "Declares the hooks of a plugin beside its `hooks/hooks.json`, as a file, as an object, or as a list of both; all of them run.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/sources.feature :: Info on a plugin lists the hooks of hooks/hooks.json, then those of a named file, then the inline ones",
+        "features/hook/sources.feature :: Installing a plugin runs the hooks of every source in the same session"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#hooks"
+    },
+    {
+      "id": "manifest.plugin.hooks.inline",
+      "capability": "Holds the hooks in `plugin.json` itself, as an object with the events as its keys.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/sources.feature :: A plugin whose plugin.json declares hooks inline installs without --partial and its hooks run"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#hooks"
+    },
+    {
+      "id": "manifest.plugin.hooks.list",
+      "capability": "Takes a list of hook files and objects, and the hooks of each element run.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/sources.feature :: A plugin whose plugin.json hooks field is a list of two files and an inline object runs the hooks of each element",
+        "features/hook/sources.feature :: A plugin whose plugin.json lists a hooks file and an inline object runs the hooks of both"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#hooks"
+    },
+    {
+      "id": "manifest.plugin.hooks.path",
+      "capability": "Names a JSON file of the plugin that holds more hooks.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/sources.feature :: A plugin whose plugin.json names a hooks file installs without --partial and its hooks run"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#hooks"
+    },
+    {
+      "id": "manifest.plugin.mcpServers",
+      "capability": "Declares the MCP servers of a plugin beside its `.mcp.json`, as a map, a JSON file, a bundle, or a list of them; the later declaration of a name wins.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/mcp-server/sources.feature :: A plugin's MCP servers are the union of its .mcp.json and its plugin.json, the later declaration winning a shared name",
+        "features/mcp-server/sources.feature :: An array of MCP sources is read in order, a later one replacing an earlier server",
+        "features/mcp-server/sources.feature :: Under Pi's built-in MCP a later MCP source of an array replaces an earlier server (BLT-02, D-CF6-01)",
+        "features/mcp-server/sources.feature :: An .mcpb bundle source makes the plugin partially available"
+      ],
+      "limits": [
+        {
+          "text": "A bundle, a `.mcpb` or `.dxt` file in the plugin or at an address, is not read. A plugin that names one installs only with `--partial`.",
+          "requirement": "PMCP-02"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#mcpservers"
+    },
+    {
+      "id": "manifest.plugin.skills",
+      "capability": "Names more folders of skills, which are read beside the plugin's `skills/` folder.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/component-directories.feature :: A declared skills path adds to the skills folder"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields"
+    },
+    {
+      "id": "manifest.plugin.skills.root",
+      "capability": "Takes `.` or `./` for the plugin's own folder, so a `SKILL.md` at its root is a skill of the plugin.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/component-directories.feature :: A declared skills value of <skills value> offers the plugin root as a skill"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#path-rules"
+    },
+    {
+      "id": "manifest.plugin.userConfig",
+      "capability": "Declares the options that a plugin asks its user for when it is enabled, such as an address or a token.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so a component reads only the defaults that the plugin declares.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.plugin.version",
+      "capability": "Says which version of a plugin this is, and users keep the copy that they have until the version changes; it wins over the version of the marketplace entry.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/info.feature :: Info on a path-source plugin shows the version its plugin.json declares over its entry's",
+        "features/plugin/list.feature :: The list shows the version a path-source plugin's plugin.json declares over its entry's",
+        "features/plugin/update.feature :: Updating a plugin reports the move from the installed version to the offered one",
+        "features/plugin/git-source-update.feature :: Updating a git-source plugin to a new commit with the same declared version updates it"
+      ],
+      "limits": [
+        {
+          "text": "The version does not hold a plugin from git: `update` also installs a new commit with the same version, and Claude Code waits for a new version.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "Claude Code does not look at the version of a plugin in a marketplace from a local folder, and takes each edit at the next reload. Here an edit reaches the user only with a new version.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#version"
+    },
+    {
+      "id": "manifest.plugin.workflows",
+      "capability": "Names the workflow files or folders of a plugin, one path or a list, in place of its `workflows/` folder.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/component-directories.feature :: A declared workflows path replaces the workflows folder",
+        "features/plugin/component-directories.feature :: A declared list of a workflow file and a workflows folder saves the workflows of both"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields"
+    },
+    {
+      "id": "manifest.variable.CLAUDE_PLUGIN_DATA",
+      "capability": "Stands for a folder where a plugin keeps its own data, such as a cache, and which stays when the plugin is updated.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install.feature :: Updating a plugin keeps the files in its CLAUDE_PLUGIN_DATA directory",
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in",
+        "features/skill/invocation.feature :: A skill's path variables are filled in when it runs",
+        "features/slash-command/invocation.feature :: A command's path variables keep the values install gave them",
+        "features/mcp-server/configuration.feature :: A stdio server's environment holds the plugin's root and data directories as Claude Code sets them",
+        "features/mcp-server/configuration.feature :: A stdio server's environment holds the plugin's root and data directories as Claude Code sets them (MENV-01, MENV-02)"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables"
+    },
+    {
+      "id": "manifest.variable.CLAUDE_PLUGIN_ROOT",
+      "capability": "Stands for the folder of the installed plugin, so that hooks, MCP servers, and texts can name its files.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in",
+        "features/skill/invocation.feature :: A skill's path variables are filled in when it runs",
+        "features/slash-command/invocation.feature :: A command's path variables keep the values install gave them",
+        "features/mcp-server/configuration.feature :: The plugin root variable in args reaches the server as the plugin's directory",
+        "features/mcp-server/configuration.feature :: The plugin root variable in args reaches the server as the plugin's directory (BLT-02)"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables"
+    },
+    {
+      "id": "manifest.variable.CLAUDE_PROJECT_DIR",
+      "capability": "Stands for the folder of the user's project in hooks, in MCP servers, and in the text of skills, commands, and agents.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in",
+        "features/skill/invocation.feature :: A skill's path variables are filled in when it runs",
+        "features/slash-command/invocation.feature :: A command's path variables keep the values install gave them",
+        "features/mcp-server/configuration.feature :: A project directory whose name ends in the start of a pi-mcp-adapter marker reaches the server as CLAUDE_PROJECT_DIR (AVAR-01, AVAR-03)",
+        "features/agent/frontmatter.feature :: A user-scope agent's staged body keeps the project directory variable as written (PG-CORE-05)"
+      ],
+      "limits": [
+        {
+          "text": "In the text of an agent of the user scope, the variable stays as it is written, because pi-subagents reads the agent's file itself.",
+          "decision": "D-PG10-16"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#environment-variables"
+    }
+  ]
+}
