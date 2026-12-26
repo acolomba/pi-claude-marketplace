@@ -123,7 +123,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ### Roadmap Evolution
 
-- 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 100 of 100
+- 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 103 of 103
   requirements. Phases 1 to 3 build the ledger, Phase 4 fixes the model
   names, Phases 5 to 23 close the gaps, and Phase 24 closes the milestone.
 

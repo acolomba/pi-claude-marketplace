@@ -55,9 +55,12 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHEV-08**: `MessageDisplay` hooks run on the text of the model's messages and can change what the user sees. **[trial]** Rows: EV-13, IE-73 to IE-77, OH-46, EX-31, AS-13.
 - [ ] **PHEV-09**: `Interrupt` hooks run when the user stops a run. Rows: EV-21, IE-98, IE-99, EX-32, MA-23, AS-05.
 - [ ] **PHEV-10**: `Setup` hooks run in the cases that Claude Code runs them and that Pi has. Rows: EV-02, IE-60, EX-29, MA-19.
-- [ ] **PHEV-11**: `WorktreeCreate` hooks run for a subagent call that asks for a worktree, and can name the worktree's path. Rows: EV-29, IE-109, OH-45, EX-20.
+- [ ] **PHEV-11**: `WorktreeCreate` hooks run for a subagent call that asks for a worktree and for the agent of a workflow that asks for one, and can name the worktree's path. Rows: EV-29, EV-30, IE-109, OH-45, EX-20.
 - [ ] **PHEV-12**: `Notification` hooks run for a permission prompt, and for each other notification type that the ledger marks as buildable. Rows: NT-02.
 - [ ] **PHEV-13**: Each event that this milestone adds also works in the hooks of a skill. Rows: FM-06.
+- [ ] **PHEV-14**: `Elicitation` and `ElicitationResult` hooks run for the servers of a plugin, under pi-mcp-adapter and under Pi's built-in MCP, and the notifications about an elicitation run too. **[trial]** Rows: EV-37 to EV-39, IE-120 to IE-130, OH-47, OH-48, EX-25, EX-26, MA-29, NT-03 to NT-06.
+- [ ] **PHEV-15**: `PermissionDenied` hooks run when a model denies a tool call of a subagent. **[trial]** Rows: EV-09, IE-86 to IE-90, OH-42, EX-28, MA-27, IF-05.
+- [ ] **PHEV-16**: Each hook event that reports a Claude Code feature that Pi lacks has a decision of the maintainer: the extension builds the feature and runs the event, or the row is deferred or declined. The events are `TeammateIdle`, `CwdChanged`, `DirectoryAdded`, `WorktreeRemove`, `PermissionDenied` in the main session, and the load reasons `nested_traversal`, `path_glob_match` and `include` of `InstructionsLoaded` (D-CPL1-09). **[decision]** Rows: EV-22, EV-24, EV-26, EV-27, EV-31, IE-64 to IE-66, IE-96, IE-97, IE-103 to IE-106, IE-110, OH-43, EX-21, EX-22, EX-33, EX-34, MA-28, EN-18, TN-33, TN-34.
 
 ### Hook input and output (PHIO)
 
@@ -216,6 +219,9 @@ The roadmap fills this table.
 | PHEV-11 | Phase 13 | Pending |
 | PHEV-12 | Phase 9 | Pending |
 | PHEV-13 | Phase 13 | Pending |
+| PHEV-14 | Phase 21 | Pending |
+| PHEV-15 | Phase 9 | Pending |
+| PHEV-16 | Phase 13 | Pending |
 | PHIO-01 | Phase 8 | Pending |
 | PHIO-02 | Phase 8 | Pending |
 | PHIO-03 | Phase 8 | Pending |

@@ -27,6 +27,7 @@ The maintainer asked for an autonomous run with no questions. Each choice that t
 - **D-CPL1-06:** Files, ids, and the rendered pages.
 - **D-CPL1-07:** Where the gate runs.
 - **D-CPL1-08:** Each gap row of this phase is read a second time before it enters the ledger.
+- **D-CPL1-09:** A row is a gap only when no public API lets the extension carry or build the capability.
 
 ### The states (D-CPL1-01)
 
@@ -96,6 +97,16 @@ One closed shape for each state, and a row with a field that its state does not 
 ### The gap rows (D-CPL1-08)
 
 - The research marks seven events as gaps: `PermissionDenied`, `TeammateIdle`, `CwdChanged`, `DirectoryAdded`, `WorktreeRemove`, `Elicitation`, and `ElicitationResult`. It also marks a part of `InstructionsLoaded` and a part of `WorktreeCreate`. Wrong gap claims are the reason for this milestone. So a second reader looks for a route in Pi and the companions for each one, before the row is written. A row with a route becomes `open`, and gets a requirement. The result stands in `01-GAP-REVIEW.md`.
+
+### What counts as a gap (D-CPL1-09)
+
+- The second reader found a public route for every case. So this phase writes no gap row, and `01-CONTEXT.md` wins over the split of rows in `01-RESEARCH.md`.
+- "Pi has no such event" and "Pi lacks the feature, but the extension can build it" are not gaps. The first reader used that rule for `Setup` and not for the others. One rule now holds for all rows.
+- The split of the 35 events is: 14 `shipped`; `Notification` `shipped-with-limit` (PHEV-12); 2 `deferred` (`TaskCreated`, `TaskCompleted`, D-CPL-03); 18 `open`.
+- The 18 open events: `PostToolBatch` PHEV-01, `PermissionRequest` PHEV-02, `InstructionsLoaded` PHEV-03, `FileChanged` PHEV-04, `ConfigChange` PHEV-05, `PreModelSwitch` PHEV-06, `PreSkillShellCommand` PHEV-07, `MessageDisplay` PHEV-08, `Interrupt` PHEV-09, `Setup` PHEV-10, `WorktreeCreate` PHEV-11, `Elicitation` and `ElicitationResult` PHEV-14, `PermissionDenied` PHEV-15, and `TeammateIdle`, `CwdChanged`, `DirectoryAdded` and `WorktreeRemove` PHEV-16.
+- The `note` of `InstructionsLoaded` and of `PermissionDenied` says which part waits for PHEV-16.
+- PHEV-16 waits for the maintainer: build the feature, defer it, or decline it.
+- The trials of the gate still cover each rule for a `gap` row.
 
 ### Claude's Discretion
 

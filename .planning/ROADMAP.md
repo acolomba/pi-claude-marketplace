@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 100 requirements)*
+- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 103 requirements)*
 
 ### Completed milestones
 
@@ -40,7 +40,7 @@ plugin, whether this extension does it, and close every gap that Pi's feature
 set lets us close (D-CPL-01).
 
 Inputs: `.planning/PROJECT.md` (Current Milestone, D-CPL-01 to D-CPL-05),
-`.planning/REQUIREMENTS.md` (100 requirements with their rows), and
+`.planning/REQUIREMENTS.md` (103 requirements with their rows), and
 `.planning/research/` (2026-12-26). The research read code and documents. It
 ran nothing. `EV-12` and similar ids are rows of the FEATURES files.
 
@@ -98,11 +98,11 @@ Shared parts come before the phases that use them:
 | 6 | PHRN-01..04, PHRN-10 | 25 | - | - |
 | 7 | PHIO-07, PHIO-09, PHRN-07, PHRN-08, PENF-03 | 19 | - | - |
 | 8 | PHIO-01..04, PHIO-06, PHIO-10 | 24 | PHIO-04, PHIO-06, PHIO-10 | - |
-| 9 | PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12 | 27 | PHIO-05 | - |
+| 9 | PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12, PHEV-15 | 37 | PHIO-05, PHEV-15 | - |
 | 10 | PENF-01, PENF-02, PHEV-03..05, PHEV-10 | 26 | PENF-01 | - |
 | 11 | PSKL-01, PSKL-06, PSKL-09, PHRN-05 | 13 | - | PSKL-09 |
 | 12 | PHEV-07, PSKL-03..05, PSKL-08 | 27 | - | - |
-| 13 | PHEV-06, PHEV-08, PHEV-11, PHEV-13 | 28 | PHEV-08 | - |
+| 13 | PHEV-06, PHEV-08, PHEV-11, PHEV-13, PHEV-16 | 53 | PHEV-08 | PHEV-16 |
 | 14 | PAGT-01..05 | 20 | PAGT-01, PAGT-03 | - |
 | 15 | PAGT-06, PAGT-08, PHRN-09, PSKL-02, PSKL-10 | 15 | - | PAGT-08 |
 | 16 | PKND-01, PKND-02, PAGT-07, PSKL-07 | 11 | - | - |
@@ -110,7 +110,7 @@ Shared parts come before the phases that use them:
 | 18 | PSRK-04, PSRK-05 | 11 | - | PSRK-05 |
 | 19 | POPT-01, POPT-02 | 7 | - | POPT-02 |
 | 20 | PCMD-01..06 | 19 | - | PCMD-04, PCMD-05 |
-| 21 | PMCP-01..06 | 17 | - | PMCP-06 |
+| 21 | PMCP-01..06, PHEV-14 | 40 | PHEV-14 | PMCP-06 |
 | 22 | PWFL-01..04 | 8 | - | PWFL-03 |
 | 23 | PKND-03, PKND-04 | 6 | - | - |
 | 24 | PLDG-05, PLDG-07, PLDG-08, PLDG-09 | - | - | PLDG-09 |
@@ -215,7 +215,7 @@ Only the last slice closes the milestone.
 **Requirements**: PLDG-03, PLDG-06
 **Decision first**: Bring the maintainer each decision that a `declined` row cites and that still waits for review.
 **Trial first**: No.
-**Notes**: The FEATURES files hold 1,120 rows, and STACK.md holds 46 more verdicts. The requirements name rows by the ids of the FEATURES files, and the ledger names them by Claude Code's names, so this phase records which ledger row stands for which research row. STACK.md and FEATURES disagree at least on `PreModelSwitch` (F-35, EV-34), three notification types (F-33 and F-41, NT-03, NT-07, NT-08), the workflow option `effort` (F-40, W-14), and `PreCompact` output as instructions (F-14, OH-49). F-14 and F-45 (the model knows the installed workflows) have no requirement yet. If the new check finds either one buildable, it needs a requirement or a decision before Phase 4. Each shipped row with a limit also says whether the limit can be closed, for Phase 24.
+**Notes**: The FEATURES files hold 1,120 rows, and STACK.md holds 46 more verdicts. The requirements name rows by the ids of the FEATURES files, and the ledger names them by Claude Code's names, so this phase records which ledger row stands for which research row. STACK.md and FEATURES disagree at least on `PreModelSwitch` (F-35, EV-34), three notification types (F-33 and F-41, NT-03, NT-07, NT-08), the workflow option `effort` (F-40, W-14), and `PreCompact` output as instructions (F-14, OH-49). F-14 and F-45 (the model knows the installed workflows) have no requirement yet. If the new check finds either one buildable, it needs a requirement or a decision before Phase 4. Each shipped row with a limit also says whether the limit can be closed, for Phase 24. A second reader found a route for each hook event that the research called a gap, so every other gap row of the research is read again under the rule of D-CPL1-09 before it enters the ledger.
 **Success Criteria** (what must be TRUE):
   1. Every row of the three FEATURES files and every verdict of STACK.md stands in the ledger with exactly one state, and a maintainer can find the ledger row of any research id (PLDG-03).
   2. Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03).
@@ -322,7 +322,7 @@ Only the last slice closes the milestone.
 
 **Goal**: A hook can end the turn after a tool, act on a whole batch of tool calls, and answer a permission dialog for the user.
 **Depends on**: Phase 6, Phase 8
-**Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12
+**Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12, PHEV-15
 **Decision first**: None.
 **Trial first**: PHIO-05. `ctx.abort()` marks the run as aborted, so the trial shows what the user sees and which hooks still run. `PostToolBatch`, `PermissionRequest`, and `Interrupt` rest on the result.
 **Notes**: The stop of a run comes first in the phase. An `Interrupt` hook must not run when our own stop ended the run. pi-mcp-adapter's approval event serves PHEV-02 and PHIO-08. Phase 2 settles which other notification types PHEV-12 covers.
@@ -332,6 +332,7 @@ Only the last slice closes the milestone.
   3. A `PermissionRequest` hook runs at our `ask` dialog and at the approval of pi-mcp-adapter, and its decision settles the dialog without the user. A `PreToolUse` hook that allows an MCP call keeps that approval from opening (PHEV-02, PHIO-08).
   4. A `Notification` hook for `permission_prompt` runs when a permission dialog waits for the user (PHEV-12).
   5. An `Interrupt` hook runs when the user stops a run, and not when a hook ended it (PHEV-09).
+  6. A `PermissionDenied` hook runs when a permission rule of pi-subagents lets a model deny a call of a subagent, or the trial names the gap (PHEV-15).
 **Plans**: TBD
 
 #### Phase 10: Shell Environment and Watch Hooks
@@ -385,15 +386,16 @@ Only the last slice closes the milestone.
 
 **Goal**: The last hook events that Pi can carry run, and each event of this milestone also works in the hooks of a skill.
 **Depends on**: Phase 4, Phase 12
-**Requirements**: PHEV-06, PHEV-08, PHEV-11, PHEV-13
-**Decision first**: None.
+**Requirements**: PHEV-06, PHEV-08, PHEV-11, PHEV-13, PHEV-16
+**Decision first**: PHEV-16. Six events report a feature that Pi lacks, and the extension could build each feature (`01-GAP-REVIEW.md`).
 **Trial first**: PHEV-08 (does the hook hold up the text, and does the first text show before the change). The research also asks for a trial of the way back in PHEV-06 (does it change the saved default model, EV-34) and of the changed call in PHEV-11 (EV-29).
-**Notes**: `PreModelSwitch` runs after Pi changed the model and puts it back, so the new model is active while the hook runs. The ledger row names that limit. PHEV-13 closes here because this is the last phase that adds an event. Phase 15 uses the worktree event.
+**Notes**: `PreModelSwitch` runs after Pi changed the model and puts it back, so the new model is active while the hook runs. The ledger row names that limit. PHEV-13 closes here because this is the last phase that adds an event. Phase 15 uses the worktree event. `01-GAP-REVIEW.md` section 6 holds the routes for the agents of a workflow.
 **Success Criteria** (what must be TRUE):
   1. When a `PreModelSwitch` hook refuses a switch, the session has its former model again, the saved default did not change, and the user reads the reason (PHEV-06).
   2. A `MessageDisplay` hook gets the model's text as it arrives and changes what the user sees, not what the model later reads. If the trial fails, the ledger names the gap (PHEV-08).
   3. A subagent call that asks for a worktree runs in the folder that a `WorktreeCreate` hook names, and a hook that fails stops the call (PHEV-11).
   4. A skill whose frontmatter has a hook on any event that Phases 9, 10, 12, or 13 added runs that hook while the skill is active (PHEV-13).
+  5. Each event of PHEV-16 runs, or its row names the maintainer's decision (PHEV-16).
 **Plans**: TBD
 
 #### Phase 14: Agent Fields and Context
@@ -507,9 +509,9 @@ Only the last slice closes the milestone.
 
 **Goal**: Each server form that starts in Claude Code starts here, and its resources, limits, and permissions work as there.
 **Depends on**: Phase 17, Phase 19
-**Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06
+**Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14
 **Decision first**: PMCP-06. The permission fields amend ANAME-07, and the phase first finds out whether Claude Code obeys them for a plugin's server. Ask too about the network row for a bundle at an address (P-29, NFR-5).
-**Trial first**: No. The research did not run the relay for `ws` servers (P-04) or the way to keep a leading `~` (P-08), so try both early.
+**Trial first**: PHEV-14. A proxy or transport of ours stands between the MCP client and the server (`01-GAP-REVIEW.md` sections 7 to 9). The research did not run the relay for `ws` servers (P-04) or the way to keep a leading `~` (P-08), so try both early.
 **Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. The protocol event of pi-mcp-adapter serves the skills of a server, and Phase 23 uses the same client.
 **Success Criteria** (what must be TRUE):
   1. A server with `headersHelper` connects under pi-mcp-adapter and under Pi's built-in MCP, and `docs/mcp-compatibility.md` names the difference (PMCP-01).
@@ -517,6 +519,7 @@ Only the last slice closes the milestone.
   3. A server that the user and a plugin both declare connects once (PMCP-03).
   4. The user names a resource with `@<server>:<uri>` in a prompt, and the skills that a server offers are skills of the plugin (PMCP-04).
   5. The MCP time limits and the environment rule hold, and the tool permission fields work or have a decision ID (PMCP-05, PMCP-06).
+  6. An `Elicitation` hook answers a request of a plugin's server, and an `ElicitationResult` hook sees the user's answer, under both MCP implementations (PHEV-14).
 **Plans**: TBD
 
 #### Phase 22: Workflows
