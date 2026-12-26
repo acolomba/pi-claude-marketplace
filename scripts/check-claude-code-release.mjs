@@ -7,7 +7,7 @@ import Type from "typebox";
 import { Compile } from "typebox/compile";
 
 import { compareVersions, CouldNotRead, createReader } from "./claude-code-download.mjs";
-import { attempt, compareFamilies, PAGES } from "./claude-code-families.mjs";
+import { attempt, changedTexts, compareFamilies, PAGES } from "./claude-code-families.mjs";
 import { readPage } from "./claude-code-pages.mjs";
 import { changelogSection, findingSections, logText, summaryText } from "./claude-code-report.mjs";
 import { readTypes } from "./claude-code-types.mjs";
@@ -24,10 +24,20 @@ import { readLedger, rowProblems } from "./parity-ledger.mjs";
  * reads them from there in place of the network.
  *
  * What a pass does not prove:
- * - The check compares the hook events only, `hook.event.*`. It judges no other row.
- * - It reads names, and no behavior.
+ * - The check reads names and types, and no behavior. No source lists the behaviors, the fields of an
+ *   MCP server, or the functions of a workflow completely, so nothing compares such rows. The report
+ *   counts them.
+ * - It does not compare `AgentDefinition` of the SDK, which is the API of the SDK. The frontmatter of
+ *   an agent has its own table in the documentation (D-CPL3-04).
  * - A row whose id continues a known name is a part of that name, so an invented part passes. The
  *   report counts such rows.
+ * - The page of the tools leaves out old and limited ones. So a tool that Claude Code removed is not
+ *   seen. The report counts the row of such a tool with the rows that nothing compares.
+ * - A row under `rowsWithNoName` of the baseline has no name in a source either, so its end is not
+ *   seen. The report counts it in the same list.
+ * - A new variable on a page is not named, because most variables mean nothing to a plugin.
+ * - A page has no version. A changed sentence in it shows in the changelog at most, and a name that
+ *   one table loses while another source holds it shows only below the floor of the table.
  */
 
 const DEFAULT_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -107,18 +117,23 @@ function withNames(sdk) {
   return { ...sdk, namesOf: (family) => names[family]() };
 }
 
-// Reads each source at once.
-async function readSources(reader) {
-  const [claudeCode, now, changelog, ...pages] = await Promise.all(
+// Reads each source at once. It needs the types of the baseline only when a newer release is out.
+async function readSources(reader, baseline) {
+  const newest = reader.newestSdk();
+  const sdk = newest.then(reader.sdk).then(withNames);
+  const [claudeCode, now, before, changelog, ...pages] = await Promise.all(
     [
       reader.newestClaudeCode(),
-      reader.newestSdk().then(reader.sdk).then(withNames),
+      sdk,
+      newest.then((found) =>
+        found === baseline.sdk ? sdk : reader.sdk(baseline.sdk).then(withNames),
+      ),
       reader.changelog(),
       ...PAGES.map((name) => reader.page(name).then((text) => readPage(name, text))),
     ].map(outcome),
   );
 
-  return { claudeCode, now, changelog, page: (name) => pages[PAGES.indexOf(name)]() };
+  return { claudeCode, now, before, changelog, page: (name) => pages[PAGES.indexOf(name)]() };
 }
 
 // The Agent SDK follows a release of Claude Code within hours, so nothing else is judged.
@@ -137,11 +152,38 @@ const unreadTexts = (unread, lost) =>
     unread.has(message) ? `${message}. Not compared: ${unread.get(message).join(", ")}` : message,
   );
 
-function compareWithLedger(baseline, states, sources, lost) {
-  const release = { namesOf: (family) => sources.now().namesOf(family), page: sources.page };
-  const { compared, unread, ...found } = compareFamilies(release, new Set(states.keys()), baseline);
+const wrongBaseline = ({ claudeCode, sdk }, before) =>
+  before === undefined || before.claudeCode === claudeCode
+    ? []
+    : [
+        {
+          id: "claudeCode",
+          why: `is ${claudeCode}, and the Agent SDK ${sdk} describes ${before.claudeCode}`,
+        },
+      ];
 
-  return { compared, findings: findingSections({ ...found, unread: unreadTexts(unread, lost) }) };
+function compareWithLedger(baseline, states, sources, { now, before, lost }) {
+  const ids = new Set(states.keys());
+  const release = {
+    namesOf: (family) => sources.now().namesOf(family),
+    page: sources.page,
+    isShipped: (id) => states.get(id)?.startsWith("shipped") ?? false,
+  };
+  const { compared, uncompared, unread, stale, ...found } = compareFamilies(release, ids, baseline);
+  const changed =
+    now === undefined || before === undefined
+      ? []
+      : changedTexts(before, now, ids, lost).filter(({ id }) => !found.noName.includes(id));
+
+  return {
+    counts: [comparedSection(compared), uncomparedSection(uncompared, ids.size)],
+    findings: findingSections({
+      ...found,
+      changed,
+      unread: unreadTexts(unread, lost),
+      stale: [...stale, ...wrongBaseline(baseline, before)],
+    }),
+  };
 }
 
 // The changelog informs a person only, so a lost one is no finding (D-CPL3-03).
@@ -155,15 +197,20 @@ function readChangelog(sources, baseline, now) {
   );
 }
 
-function noteSections(sources, baseline, now) {
+// What a person can do or read when no finding asks for anything.
+function noteSections(sources, baseline, now, count) {
   const isNewer = now !== undefined && compareVersions(now.claudeCode, baseline.claudeCode) > 0;
+  const raise = `The baseline can be raised to Claude Code ${now?.claudeCode} and the Agent SDK ${now?.version}`;
 
   return [
     {
       title: "Notes",
-      items: [...sources.moved].map(([address, target]) => ({
-        text: `${address} moved to ${target}`,
-      })),
+      items: [
+        ...[...sources.moved].map(([address, target]) => ({
+          text: `${address} moved to ${target}`,
+        })),
+        ...(isNewer && count === 0 ? [{ text: raise }] : []),
+      ],
     },
     ...(isNewer ? [readChangelog(sources, baseline, now)] : []),
   ];
@@ -178,6 +225,15 @@ const comparedSection = (compared) => ({
     text: `${names} and ${rows}${partsText(parts)}`,
   })),
 });
+
+function uncomparedSection(uncompared, all) {
+  const count = [...uncompared.values()].flat().length;
+
+  return {
+    title: `Rows that nothing compares, because no source lists their names (${count} of ${all})`,
+    items: [...uncompared].map(([family, ids]) => ({ name: family, text: `${ids.length}` })),
+  };
+}
 
 function print(heading, sections) {
   const filled = sections.filter(({ items }) => items.length > 0);
@@ -204,17 +260,18 @@ async function main() {
   const baseline = readBaseline(root);
   const states = readStates(root);
   const reader = createReader({ sources: values.sources, saveTo: values.save });
-  const sources = { ...(await readSources(reader)), moved: reader.moved };
+  const sources = { ...(await readSources(reader, baseline)), moved: reader.moved };
   const lost = new Set();
   const now = attempt(lost, sources.now);
+  const before = attempt(lost, sources.before);
   const claudeCode = attempt(lost, sources.claudeCode);
   const isLate =
     now !== undefined &&
     claudeCode !== undefined &&
     compareVersions(now.claudeCode, claudeCode) < 0;
-  const { compared, findings } = isLate
-    ? { compared: [], findings: [lateSection(now, claudeCode)] }
-    : compareWithLedger(baseline, states, sources, lost);
+  const { counts, findings } = isLate
+    ? { counts: [], findings: [lateSection(now, claudeCode)] }
+    : compareWithLedger(baseline, states, sources, { now, before, lost });
   const count = findings.reduce((sum, { items }) => sum + items.length, 0);
   const release =
     now === undefined
@@ -223,7 +280,7 @@ async function main() {
 
   print(
     `${release}: ${count} finding(s). The baseline is Claude Code ${baseline.claudeCode}, read on ${baseline.read}.`,
-    [...findings, ...noteSections(sources, baseline, now), comparedSection(compared)],
+    [...findings, ...noteSections(sources, baseline, now, count), ...counts],
   );
 
   if (count > 0) {
