@@ -8,6 +8,7 @@ import {
   batchScopes,
   batchText,
   checkOmissions,
+  firstProgress,
   hasOmissions,
   installedBy,
   isLocalOnly,
@@ -354,6 +355,25 @@ describe("isSameOffer", () => {
 
       // assert
       assert.equal(isSame, expected);
+    });
+  }
+});
+
+describe("firstProgress", () => {
+  const some = plugin("some", { status: "partially-available" });
+  for (const [title, members, expected] of [
+    ["the first plugin that runs", [some, app, kit], { current: "app@tools", done: 0, total: 2 }],
+    ["nothing when no plugin runs", [some], undefined],
+  ] as const) {
+    test("PBL-05: before the first command a batch shows " + title, () => {
+      // arrange
+      const steps = planBatch([market("project", [some, app, kit])], members, chosen);
+
+      // act
+      const progress = firstProgress(steps);
+
+      // assert
+      assert.deepStrictEqual(progress, expected);
     });
   }
 });

@@ -9753,7 +9753,7 @@ describe("Retry of several plugins", () => {
       [market(["app", "kit"].map((name) => plugin({ name, status: "partially-available" })))],
       { perform: () => go.promise },
     );
-    await view.press(" ", down, " ", "i", down, " ", end, enter);
+    const reading = await view.press(" ", down, " ", "i", down, " ", end, enter);
 
     // act
     await view.press("\x03");
@@ -9761,6 +9761,7 @@ describe("Retry of several plugins", () => {
     await view.browser.settle();
 
     // assert
+    assert.match(reading, /\nInstalling app@tools: 0 of 2 done {3}Cancel \^X\n/u);
     assert.deepStrictEqual(commandsOf(view), []);
     assert.deepStrictEqual(view.session.messages[0]?.lines, [
       "Canceled. Not started: app, kit.",

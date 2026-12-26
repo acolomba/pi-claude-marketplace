@@ -302,6 +302,16 @@ export interface BatchRun {
   readonly onStart: (progress: Progress) => void;
 }
 
+function progressAt({ plugin, marketplace }: PluginChange, done: number, total: number): Progress {
+  return { current: clean(plugin + "@" + marketplace), done, total };
+}
+
+/** What a batch shows while it reads its plugins, before the first command. */
+export function firstProgress(steps: readonly BatchStep[]): Progress | undefined {
+  const pending = steps.filter(runs);
+  return pending[0] && progressAt(pending[0].command, 0, pending.length);
+}
+
 /**
  * Runs the installs one after the other, because two would compete for the lock
  * of one state file. One that fails stops no other and undoes none.
@@ -330,7 +340,7 @@ export async function runBatch(
       continue;
     }
 
-    onStart({ current: clean(plugin.name + "@" + plugin.marketplace), done, total });
+    onStart(progressAt(command, done, total));
     const unexpected = { text: "Command failed unexpectedly.", info: undefined };
     // eslint-disable-next-line no-await-in-loop -- The installs share the state lock of a scope.
     const result: BrowserResult = await perform(

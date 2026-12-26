@@ -13,6 +13,7 @@ import {
   batchScopes,
   batchText,
   checkOmissions,
+  firstProgress,
   hasOmissions,
   hasSameOmissions,
   installedBy,
@@ -1592,8 +1593,10 @@ export class PluginBrowser {
       const control = new AbortController();
       work.isRunning = true;
       let steps = planned;
-      if (planned.some(hasOmissions)) {
+      const progress = planned.some(hasOmissions) ? firstProgress(planned) : undefined;
+      if (progress) {
         work.cancel = control;
+        work.progress = progress;
         steps = await this.settleOmissions(planned, settle);
       }
 
