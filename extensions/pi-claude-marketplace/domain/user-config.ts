@@ -27,7 +27,12 @@ import { createHash } from "node:crypto";
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
-import { savedOptionText, type RefusedOption, type SavedPluginOptions } from "./option-values.ts";
+import {
+  savedOptionText,
+  type OptionRule,
+  type RefusedOption,
+  type SavedPluginOptions,
+} from "./option-values.ts";
 
 import type { Scope } from "../shared/types.ts";
 
@@ -78,16 +83,18 @@ export interface ResolvedOptions {
   /**
    * What hooks and content read: each saved value that fits, and the
    * declared default of an option with no saved value, as text. The defaults
-   * come first, then the saved keys in the order of the file. Claude Code
-   * gives hooks and content saved values only. Treating a declared
-   * default as a saved value here is this project's rule under D-PG10-19.
+   * come first, then the saved keys in the order of the file, undeclared
+   * keys included (D-PO1-02). Claude Code gives hooks and content saved
+   * values only. Treating a declared default as a saved value here is this
+   * project's rule under D-PG10-19.
    */
   readonly values: ReadonlyMap<string, string>;
   /**
    * What MCP fields read, as Claude Code builds it: each saved value that
    * fits, each declared default of an option with no saved value, and the
    * empty string for an option that is not required and has neither
-   * (D-PG10-21).
+   * (D-PG10-21). A saved key that the plugin does not declare is here only
+   * when the plugin declares a `userConfig` (D-PO1-02).
    */
   readonly mcpValues: ReadonlyMap<string, string>;
   /**
@@ -287,8 +294,12 @@ const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
 
 const NO_VALUES: ReadonlyMap<string, unknown> = new Map();
 
-/** The maps of a result that `resolveOptions` builds. */
+/** The rule of a saved key that the plugin does not declare: any text, or a list of texts. */
+const UNDECLARED_OPTION: OptionRule = { type: "string", multiple: true };
+
+/** The parts of a result that `resolveOptions` builds. */
 interface OptionDraft {
+  readonly declared: boolean;
   readonly values: Map<string, string>;
   readonly mcpValues: Map<string, string>;
   readonly unsetRequired: string[];
@@ -323,6 +334,24 @@ function takeSaved(
   }
 }
 
+/**
+ * Takes a saved key that the plugin does not declare, as Claude Code does:
+ * hooks read it always, and MCP fields only when the plugin declares a
+ * `userConfig` (D-PO1-02). A name that no option can have and a value with no
+ * usable text are left out.
+ */
+function takeUndeclared(draft: OptionDraft, key: string, value: unknown): void {
+  const saved = savedOptionText(key, UNDECLARED_OPTION, value);
+  if (!OPTION_KEY.test(key) || !saved.ok) {
+    return;
+  }
+
+  draft.values.set(key, saved.text);
+  if (draft.declared) {
+    draft.mcpValues.set(key, saved.text);
+  }
+}
+
 function resolveInto(
   draft: OptionDraft,
   options: ReadonlyMap<string, UserConfigOption>,
@@ -346,7 +375,9 @@ function resolveInto(
 
   for (const [key, value] of savedValues) {
     const option = options.get(key);
-    if (option !== undefined) {
+    if (option === undefined) {
+      takeUndeclared(draft, key, value);
+    } else {
       takeSaved(draft, key, option, value);
     }
   }
@@ -363,6 +394,7 @@ export function resolveOptions(
 ): ResolvedOptions {
   const options = new Map(Object.entries(schema ?? {}));
   const draft: OptionDraft = {
+    declared: schema !== undefined,
     values: new Map(),
     mcpValues: new Map(),
     unsetRequired: [],
@@ -374,7 +406,6 @@ export function resolveOptions(
   );
   const { refused, ...resolved } = draft;
   return {
-    declared: schema !== undefined,
     ...resolved,
     sensitive,
     ...(refused.size === 0 ? {} : { refused }),

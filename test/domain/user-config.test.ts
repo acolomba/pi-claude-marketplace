@@ -457,7 +457,7 @@ describe("resolveOptions", () => {
       unsetRequired: [],
       sensitive: new Set(["token"]),
       refused: new Map([
-        ["mode", { cause: "value", reason: "mode cannot take the saved value." }],
+        ["mode", { cause: "value", reason: "mode must be a text, a number, or a boolean." }],
         [
           "token",
           {
@@ -515,6 +515,118 @@ describe("resolveOptions", () => {
       [
         ["mode", "fast"],
         ["__proto__", "saved"],
+      ],
+    );
+  });
+
+  test("gives the text of each saved value that fits and refuses the one that does not (D-PO1-02)", () => {
+    // arrange
+    const schema = {
+      count: { type: "number", title: "Count", description: "D.", default: 1, min: 1, max: 5 },
+      flag: { type: "boolean", title: "Flag", description: "D.", default: false },
+      list: { type: "string", title: "List", description: "D.", multiple: true },
+    } satisfies UserConfigSchema;
+    const saved = savedValues([
+      ["flag", "yes"],
+      ["list", ["a", "b"]],
+      ["count", 9],
+    ]);
+
+    // act
+    const resolved = resolveOptions(schema, saved);
+
+    // assert
+    const expectedValues = new Map([
+      ["flag", "yes"],
+      ["list", "a,b"],
+    ]);
+    assert.deepStrictEqual(resolved, {
+      declared: true,
+      values: expectedValues,
+      mcpValues: expectedValues,
+      unsetRequired: [],
+      sensitive: new Set(),
+      refused: new Map([
+        ["count", { cause: "value", reason: "count: It takes a number between 1 and 5." }],
+      ]),
+    } satisfies ResolvedOptions);
+  });
+
+  test("gives an undeclared saved key its text and leaves out a bad name and a value that has no text (D-PO1-02)", () => {
+    // arrange
+    const schema = { mode: modeOption() } satisfies UserConfigSchema;
+    const saved = savedValues([
+      ["extra", "x"],
+      ["mode", "slow"],
+      ["Mode", 3.5],
+      ["list", ["a", 1]],
+      ["bad-name", "x"],
+      ["empty", null],
+      ["nested", { a: 1 }],
+      ["lines", "a\nb"],
+      ["zero", "a\0b"],
+      ["long", "x".repeat(65_537)],
+    ]);
+
+    // act
+    const resolved = resolveOptions(schema, saved);
+
+    // assert
+    const expectedValues = [
+      ["extra", "x"],
+      ["mode", "slow"],
+      ["Mode", "3.5"],
+      ["list", "a,1"],
+    ];
+    assert.deepStrictEqual(
+      { ...resolved, values: [...resolved.values], mcpValues: [...resolved.mcpValues] },
+      {
+        declared: true,
+        values: expectedValues,
+        mcpValues: expectedValues,
+        unsetRequired: [],
+        sensitive: new Set(),
+      },
+    );
+  });
+
+  test("gives the saved keys of a plugin that declares no userConfig to its hooks only (D-PO1-02)", () => {
+    // arrange
+    const saved = savedValues([["mode", "slow"]]);
+
+    // act
+    const resolved = resolveOptions(undefined, saved);
+
+    // assert
+    assert.deepStrictEqual(resolved, {
+      declared: false,
+      values: new Map([["mode", "slow"]]),
+      mcpValues: new Map(),
+      unsetRequired: [],
+      sensitive: new Set(),
+    } satisfies ResolvedOptions);
+  });
+
+  test("keeps two keys that differ in letter case apart, in the order of the file (D-PO1-02)", () => {
+    // arrange
+    const schema = {
+      AB: { type: "number", title: "Upper", description: "D." },
+      ab: { type: "number", title: "Lower", description: "D." },
+    } satisfies UserConfigSchema;
+    const saved = savedValues([
+      ["ab", 1],
+      ["AB", 2],
+    ]);
+
+    // act
+    const resolved = resolveOptions(schema, saved);
+
+    // assert
+    assert.deepStrictEqual(
+      [...resolved.values],
+      [
+        ["ab", "1"],
+        ["AB", "2"],
       ],
     );
   });
