@@ -464,3 +464,101 @@ Feature: Agent options
 
       Follow this note: core, and my own rule.
       """
+
+  Scenario: An agent shows a saved value letter for letter in a skill that it preloads, and a new value after one reload (D-PO2-02, D-PO2-05)
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "skills/helper/SKILL.md" with this text:
+      """
+      ---
+      name: helper
+      description: Explains the house rules.
+      ---
+      Note: ${user_config.note}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description    | skills | body              |
+      | worker.md | worker | Does the task. | helper | Follow the skill. |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply           | tool     | arguments                                                   |
+      |                 | subagent | {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | Done.           |          |                                                             |
+      | It is finished. |          |                                                             |
+      |                 | subagent | {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | Done.           |          |                                                             |
+      | It is finished. |          |                                                             |
+    When the user prompts "Ask the worker."
+    Then the agent's model call 2 runs on the body of the agent file "pi-claude-marketplace-demo-worker.md" of the user scope, which reads:
+      """
+      Follow the skill.
+
+      Base directory for this skill: {agent dir}/pi-claude-marketplace/resources/skills/demo-helper
+
+      Note: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`
+      """
+    Then the model receives these calls:
+      | call | role        | text                                                                           |
+      | 1    | user        | Ask the worker.                                                                |
+      | 2    | user        | task Do the task.                                                              |
+      | 3    | user        | Ask the worker.                                                                |
+      | 3    | assistant   | tool call subagent {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | 3    | tool result | subagent returned: Done.                                                       |
+    When the user runs "/claude:plugin configure demo@fixtures note=blue"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "Ask the worker again."
+    Then the agent's model call 5 runs on the body of the agent file "pi-claude-marketplace-demo-worker.md" of the user scope, which reads:
+      """
+      Follow the skill.
+
+      Base directory for this skill: {agent dir}/pi-claude-marketplace/resources/skills/demo-helper
+
+      Note: blue
+      """
+    Then the model receives these calls:
+      | call | role        | text                                                                           |
+      | 4    | user        | Ask the worker.                                                                |
+      | 4    | assistant   | tool call subagent {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | 4    | tool result | subagent returned: Done.                                                       |
+      | 4    | assistant   | It is finished.                                                                |
+      | 4    | user        | Ask the worker again.                                                          |
+      | 5    | user        | task Do the task.                                                              |
+      | 6    | user        | Ask the worker.                                                                |
+      | 6    | assistant   | tool call subagent {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | 6    | tool result | subagent returned: Done.                                                       |
+      | 6    | assistant   | It is finished.                                                                |
+      | 6    | user        | Ask the worker again.                                                          |
+      | 6    | assistant   | tool call subagent {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | 6    | tool result | subagent returned: Done.                                                       |
+    Then the project has no file "option-ran"

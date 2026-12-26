@@ -105,8 +105,8 @@ export async function prepareStagePluginAgents(
   const discoverWarnings: readonly string[] = discoverResult.warnings;
 
   // D-CF4-04: read the source of every skill an agent preloads, once, with
-  // the same project folder, options, and reference names the agent bodies
-  // get.
+  // the same project folder and reference names the agent bodies get. The
+  // conversion fills the options in both texts at once (D-PO2-05).
   const skillPreloads = await readSkillPreloads({
     discovered,
     knownSkills: knownSkills ?? [],
@@ -115,7 +115,6 @@ export async function prepareStagePluginAgents(
     pluginRoot,
     pluginDataDir,
     projectDir,
-    options,
     referenceNames: input.referenceNames ?? {
       skills: knownSkills ?? [],
       skillsByFolderName: new Map<string, string>(),

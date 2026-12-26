@@ -1403,7 +1403,7 @@ for (const { label, option, expected } of [
   });
 }
 
-test("D-PG10-21: a swap to a version that declares no options keeps its agent's references", async (t) => {
+test("D-PG10-21: a swap to a version that declares no options keeps its agent's references, and its row stores no option body", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-agent-no-options-");
 
@@ -1412,6 +1412,11 @@ test("D-PG10-21: a swap to a version that declares no options keeps its agent's 
 
   // assert
   assert.strictEqual(agent, "\nMode ${user_config.mode}.\n");
+  const { agents } = await loadAgentsIndex(locationsFor("project", cwd));
+  assert.deepStrictEqual(
+    agents.map((row) => [row.sourceAgent, Object.hasOwn(row, "optionBody")]),
+    [["opts", false]],
+  );
 });
 
 /**

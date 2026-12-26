@@ -2206,6 +2206,51 @@ for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
   });
 }
 
+test("D-PO2-01: an enable writes the value that is saved at that moment into its plugin's agent", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot } = await seedRealDisabledMarketplace(home, {
+      marketplaceName: "mp",
+      pluginName: "foo",
+      version: "1.2.3",
+      withAgent: true,
+    });
+    const pluginRoot = path.join(mpRoot, "plugins", "foo");
+    await writeFile(
+      path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name: "foo", version: "1.2.3", userConfig: SAVED_OPTION_SCHEMA }),
+    );
+    await writeFile(
+      path.join(pluginRoot, "agents", "helper.md"),
+      "---\nname: helper\ndescription: Helps\n---\nMode ${user_config.mode}.\n",
+    );
+    const locations = locationsFor("user", cwd);
+    await writeFile(
+      locations.baseConfigJsonPath,
+      JSON.stringify({ pluginConfigs: { "foo@mp": { options: { mode: "slow" } } } }),
+    );
+    const { ctx } = makeCtx(cwd);
+
+    // act
+    await createEnableOperation(createHooksRouting(createHooksRuntime(), { readHooksJson }))({
+      ctx,
+      cwd,
+      enable: true,
+      marketplace: "mp",
+      run: runWithNothingLoaded(),
+      plugin: "foo",
+      scope: "user",
+    });
+
+    // assert
+    const text = await readFile(
+      path.join(locations.agentsDir, "pi-claude-marketplace-foo-helper.md"),
+      "utf8",
+    );
+    assert.strictEqual(text.split("---\n").at(-1), "\nMode slow.\n");
+  });
+});
+
 for (const { failure, label } of [
   { failure: new Error("route publication denied"), label: "Error" },
   { failure: "route publication denied", label: "non-Error" },

@@ -747,7 +747,7 @@ Work in /work/app; see /skill:acme-rules.
     assert.strictEqual(await abortPreparedAgents(createRemovalOps(), prepared), undefined);
   });
 
-  test("D-PG10-13: writes the options of its input into the body and a preloaded skill", async (t) => {
+  test("D-PG10-13 / D-PO2-05: writes the options of its input into the body and a preloaded skill, and stores both texts without them", async (t) => {
     // arrange
     const tree = await createStageTree(t, "agents-stage-options-");
     await writeFile(
@@ -788,9 +788,17 @@ Work in /work/app; see /skill:acme-rules.
       path.join(prepared.stagingDir, "pi-claude-marketplace-acme-bot.md"),
       "utf8",
     );
-    await abortPreparedAgents(createRemovalOps(), prepared);
+    await commitPreparedAgents(createRemovalOps(), prepared);
 
     // assert
+    const { agents } = await loadAgentsIndex(tree.locations);
+    assert.deepStrictEqual(
+      agents.map((row) => row.optionBody?.template),
+      [
+        `\nBot \${user_config.mode}.\n\nBase directory for this skill: ${skillTarget}\n\n` +
+          "Token ${user_config.token}.\n",
+      ],
+    );
     assert.strictEqual(
       staged.split("---\n").at(-1),
       `\nBot fast.\n\nBase directory for this skill: ${skillTarget}\n\n` +
