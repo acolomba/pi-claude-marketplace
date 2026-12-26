@@ -113,7 +113,7 @@ Phase 6 do not depend on the result.
   4. When the store cannot be read or holds a value that the schema refuses, each hook and MCP server that names the option is refused with a reason. The other parts of the plugin work, and the file stays as it was (OPTST-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: 10/12 plans executed
+**Plans**: 11/12 plans executed
 
 Plans:
 **Wave 1**
@@ -134,7 +134,7 @@ Plans:
 - [x] 01-08-PLAN.md — A server that waits for an option is held back in `mcp-adapter.json` and not left out
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 01-09-PLAN.md — A changed value is ready before pi-mcp-adapter starts, and `configure` syncs held-back servers
+- [x] 01-09-PLAN.md — A changed value is ready before pi-mcp-adapter starts, and `configure` syncs held-back servers
 - [x] 01-10-PLAN.md — A remote server's OAuth setting follows the option values, and the user's own changes of an entry stay
 
 **Wave 6** *(blocked on Wave 5 completion)*
@@ -383,7 +383,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. Saved Values in Hooks and MCP Servers | 10/12 | In Progress | - |
+| 1. Saved Values in Hooks and MCP Servers | 11/12 | In Progress | - |
 | 2. Saved Values in Skills, Commands, and Agents | 0/TBD | Not started | - |
 | 3. Install Values and Unset Options | 0/TBD | Not started | - |
 | 4. Secrets File and Lifecycle | 0/TBD | Not started | - |
