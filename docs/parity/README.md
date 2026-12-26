@@ -20,7 +20,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 
 | Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Commands](commands.md) | 1 | 14 | 0 | 0 | 0 | 0 | 8 |
+| [Commands](commands.md) | 44 | 14 | 0 | 0 | 1 | 0 | 8 |
 | [Hook events](hook-events.md) | 18 | 1 | 0 | 2 | 0 | 0 | 14 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 3 | 0 | 0 | 0 | 0 | 24 |
 | [Hook input](hook-input.md) | 15 | 26 | 0 | 0 | 1 | 0 | 23 |
