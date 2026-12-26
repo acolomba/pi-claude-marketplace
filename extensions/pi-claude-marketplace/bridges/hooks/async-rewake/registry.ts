@@ -704,8 +704,9 @@ async function removeCapturedChildRow(
 /**
  * D-BG-205: a plain async hook that ended, whatever its code, gives the model
  * its answer's texts with the user's next prompt, never waking it; the user sees
- * nothing. Claude Code can also give them while a turn runs. Each text passes the 10,000-character cap alone, and the texts keep
- * their order, `systemMessage` first (D-PG5-14, D-PG5-16). In production a
+ * nothing. Claude Code can also give them while a turn runs. Each text passes
+ * the 10,000-character cap alone, and the texts keep their order,
+ * `systemMessage` first (D-PG5-14, D-PG5-16). In production a
  * reload during a save makes the old `pi` stale, so its `sendMessage` throws
  * and the answer is dropped; the generation check after the save covers a
  * runtime that is registered twice. A file the save wrote stays until the

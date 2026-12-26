@@ -3,8 +3,8 @@
 // Claude Code's hook event names, as its hooks documentation lists them. The
 // rows `hook.event.*` of the parity ledger name the Claude Code version that
 // they hold for. A name outside the table is one that Claude Code does not
-// know, so a skill's hooks drop its entry (D-RG10-04). The extension admits only some of these events; the others
-// stay known but do not route.
+// know, so a skill's hooks drop its entry (D-RG10-04). The extension admits only
+// some of these events; the others stay known but do not route.
 
 const CLAUDE_HOOK_EVENTS: ReadonlySet<string> = new Set([
   "SessionStart",
