@@ -10,15 +10,13 @@ import {
   registerSkillReadFill,
 } from "../../extensions/pi-claude-marketplace/edge/skill-read.ts";
 import { NO_SKILL_HOOK_STARTER } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
-import {
-  fillSkillRead,
-  stagedSkillFork,
-  stagedSkillStart,
-} from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
+import { stagedSkillStart } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
+import { RefusedPluginOptionError } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
 
 import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
+import type { ModelContentDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
 import type {
   ForkEnd,
   ForkRunner,
@@ -31,6 +29,7 @@ import type {
   SkillHookStarter,
 } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
 import type {
+  SkillReadFill,
   SkillReadFork,
   SkillReadRequest,
   SkillReadStart,
@@ -47,7 +46,7 @@ type ToolResultListener = (
   event: ToolResultEvent,
   ctx: ExtensionContext,
 ) => ToolResultEventResult | undefined | Promise<ToolResultEventResult | undefined>;
-type ReadFill = (request: SkillReadRequest) => Promise<string | undefined>;
+type ReadFill = (request: SkillReadRequest) => Promise<SkillReadFill | undefined>;
 type StartOf = (request: SkillReadRequest) => Promise<SkillReadStart | undefined>;
 type ForkOf = (request: SkillReadRequest) => Promise<SkillReadFork | undefined>;
 type StartRecord = Pick<RunRecord, "start">;
@@ -60,6 +59,11 @@ const GREET_SKILL: PiCommand = {
   source: "skill",
   sourceInfo: { path: SKILL, source: "extension", scope: "temporary", origin: "top-level" },
 };
+
+/** What the fill gives a read whose text becomes `text`. */
+function filled(text: string): SkillReadFill {
+  return { kind: "text", text };
+}
 
 /** A record that no read may start. */
 function idleRecord(): StartRecord {
@@ -115,21 +119,47 @@ function register(
   };
 }
 
-test("D-RG10-01: the production ports read the staged skill and start its hooks through the given starter", () => {
+test("D-PO2-01 / D-RG10-01: the production ports fill and fork a read through the given reads, and start its hooks through the given starter", async () => {
   // arrange
+  const content = "---\ncontext: fork\nbackground: false\n---\n\nWord ${user_config.word}.";
+  const dependencies: ModelContentDependencies = {
+    getAgentDir: () => "/agent",
+    readFile: (file) =>
+      file === SKILL
+        ? Promise.resolve(content)
+        : Promise.reject(new Error(`unexpected read of ${file}`)),
+    optionsOf: () => Promise.reject(new RefusedPluginOptionError("word", "a reason.")),
+    token: () => "0f0f",
+  };
   const startHooks: SkillHookStarter = { start: () => Promise.resolve() };
+  const plain: ModelContentDependencies = {
+    ...dependencies,
+    readFile: () => Promise.resolve(content.replace("${user_config.word}", "core")),
+  };
 
   // act
-  const ports = defaultSkillReadPorts(startHooks);
+  const refusing = defaultSkillReadPorts(dependencies, startHooks);
+  const ports = defaultSkillReadPorts(plain, startHooks);
 
   // assert
-  assert.deepStrictEqual(ports, {
-    fill: fillSkillRead,
-    home: homedir,
-    startOf: stagedSkillStart,
-    forkOf: stagedSkillFork,
-    startHooks,
+  assert.deepStrictEqual(await refusing.fill(fillRequest({ text: content })), {
+    kind: "refused",
+    message: 'Plugin option "word" has no usable value. a reason.',
   });
+  assert.deepStrictEqual(await ports.forkOf(fillRequest({ text: await plain.readFile(SKILL) })), {
+    name: "demo-greet",
+    fork: {
+      frontmatter: { agent: undefined, waits: true },
+      task:
+        "Base directory for this skill: " +
+        "/workspace/.pi/pi-claude-marketplace/resources/skills/demo-greet\n\nWord core.",
+    },
+    settings: undefined,
+  } satisfies SkillReadFork);
+  assert.deepStrictEqual(
+    { home: ports.home, startOf: ports.startOf, startHooks: ports.startHooks },
+    { home: homedir, startOf: stagedSkillStart, startHooks },
+  );
 });
 
 /** A read result whose input is `input` and whose one content block is `text`. */
@@ -210,7 +240,7 @@ for (const { requested, file } of [
     // arrange
     const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
     when(() => fill(fillRequest({ file })))
-      .thenResolve("Greet .")
+      .thenResolve(filled("Greet ."))
       .times(1);
     const ctx = fillContext();
     const { pi, listener } = register(fill);
@@ -237,7 +267,7 @@ for (const { relation, agentDir, projectTrusted } of [
     process.env.PI_CODING_AGENT_DIR = agentDir;
     const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
     when(() => fill(fillRequest({ projectTrusted })))
-      .thenResolve("Greet .")
+      .thenResolve(filled("Greet ."))
       .times(1);
     const ctx = fillContext();
     const { pi, listener } = register(fill);
@@ -262,7 +292,7 @@ for (const { input, offset, limit } of [
     // arrange
     const fill = mock<ReadFill>({ exactParams: true, name: "read fill" });
     when(() => fill(fillRequest({ offset, limit })))
-      .thenResolve("Greet .")
+      .thenResolve(filled("Greet ."))
       .times(1);
     const ctx = fillContext();
     const { pi, listener } = register(fill);
@@ -285,15 +315,15 @@ for (const { input, offset, limit } of [
 for (const { title, fill } of [
   {
     title: "the fill keeps the text",
-    fill: (): Promise<string | undefined> => Promise.resolve(undefined),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.resolve(undefined),
   },
   {
     title: "the fill returns the same text",
-    fill: (): Promise<string | undefined> => Promise.resolve("Greet $ARGUMENTS."),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.resolve(filled("Greet $ARGUMENTS.")),
   },
   {
     title: "the fill fails",
-    fill: (): Promise<string | undefined> => Promise.reject(new Error("EACCES")),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.reject(new Error("EACCES")),
   },
 ]) {
   test(`D-CF1-03: leaves the read result unchanged when ${title}`, async () => {
@@ -380,6 +410,36 @@ test("logs the message of a fill that fails", async (t) => {
   assert.deepStrictEqual(diagnostics, ["[skills] a skill read fill failed: EACCES"]);
 });
 
+test("D-PO2-07: a refused read gives the model the reason as a failed result and starts no setting, no hook, and no fork", async () => {
+  // arrange
+  const forks = mock<ForkRunner>({ exactParams: true, name: "fork runner" });
+  const record = idleRecord();
+  const startOf = mock<StartOf>({ exactParams: true, name: "start of" });
+  const startHooks = mock<SkillHookStarter>({ exactParams: true, name: "hook starter" });
+  const ctx = fillContext();
+  const { pi, listener } = register(
+    () => Promise.resolve({ kind: "refused", message: "The option has no value." }),
+    record,
+    startOf,
+    { forks, startHooks },
+  );
+  armFill(pi);
+
+  // act
+  const replaced = await listener(readResult({ path: SKILL }, "Greet $ARGUMENTS."), ctx);
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [{ type: "text", text: "The option has no value." }],
+    isError: true,
+  });
+  verify(forks);
+  verify(record);
+  verify(startOf);
+  verify(startHooks);
+  verify(ctx);
+});
+
 const HIGH: RunSettings = { effort: "high", limits: ["Write"] };
 
 const MODEL = { id: "model-1" } as PiModel;
@@ -387,17 +447,17 @@ const MODEL = { id: "model-1" } as PiModel;
 for (const { title, fill, expectedResult } of [
   {
     title: "a read whose text the fill changes",
-    fill: (): Promise<string | undefined> => Promise.resolve("Greet ."),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.resolve(filled("Greet .")),
     expectedResult: { content: [{ type: "text", text: "Greet ." }] },
   },
   {
     title: "a read whose text the fill keeps",
-    fill: (): Promise<string | undefined> => Promise.resolve(undefined),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.resolve(undefined),
     expectedResult: undefined,
   },
   {
     title: "a read whose fill fails",
-    fill: (): Promise<string | undefined> => Promise.reject(new Error("EACCES")),
+    fill: (): Promise<SkillReadFill | undefined> => Promise.reject(new Error("EACCES")),
     expectedResult: undefined,
   },
 ]) {
@@ -453,7 +513,7 @@ test("D-RG5-05 / D-RG10-01: a read of a file that gives no start starts no setti
   const starts: [SkillHooksStart | undefined, unknown][] = [];
   const ctx = fillContext();
   const { pi, listener } = register(
-    () => Promise.resolve("Greet ."),
+    () => Promise.resolve(filled("Greet .")),
     idleRecord(),
     () => Promise.resolve(undefined),
     { startHooks: recordingStarter(starts) },
@@ -499,7 +559,7 @@ for (const { title, settings, model, expectedSteps } of [
     });
     const ctx = fillContext(model);
     const { pi, listener } = register(
-      () => Promise.resolve("Greet ."),
+      () => Promise.resolve(filled("Greet .")),
       record,
       () => Promise.resolve({ settings, hooks: GUARD_START }),
       { startHooks },
@@ -580,7 +640,7 @@ for (const { title, record, startOf, outcome, model, expectedStarts, expectedLog
     const diagnostics = captureDebugLog(t);
     const starts: [SkillHooksStart | undefined, unknown][] = [];
     const ctx = fillContext(model);
-    const { pi, listener } = register(() => Promise.resolve("Greet ."), record(), startOf, {
+    const { pi, listener } = register(() => Promise.resolve(filled("Greet .")), record(), startOf, {
       startHooks: recordingStarter(starts, outcome),
     });
     armFill(pi);
@@ -899,7 +959,7 @@ test("D-RG6-05: a read whose fork pi-subagents does not take gets the fill and o
     .thenReturn()
     .times(1);
   const { pi, listener } = register(
-    () => Promise.resolve("Greet ."),
+    () => Promise.resolve(filled("Greet .")),
     record,
     () => Promise.resolve({ settings: HIGH, hooks: undefined }),
     { forks, names: namesOf("demo:greet"), forkOf: () => Promise.resolve(READ_FORK) },
@@ -928,7 +988,7 @@ test("NFR-2 / D-RG5-05: a read whose fork check throws gets the fill and one sta
     .thenReturn()
     .times(1);
   const { pi, listener } = register(
-    () => Promise.resolve("Greet ."),
+    () => Promise.resolve(filled("Greet .")),
     record,
     () => Promise.resolve({ settings: HIGH, hooks: undefined }),
     { forkOf: () => Promise.reject(new Error("EACCES")) },
@@ -1163,7 +1223,7 @@ test("D-RG7-06: a read whose fork with a model ends in the session starts its se
     .thenReturn()
     .times(1);
   const { pi, listener } = register(
-    () => Promise.resolve("Greet ."),
+    () => Promise.resolve(filled("Greet .")),
     record,
     () => Promise.resolve({ settings, hooks: undefined }),
     { forks, names: namesOf("demo:greet"), forkOf: () => Promise.resolve(read) },
@@ -1251,7 +1311,7 @@ test("D-RG7-03: a read of a skill that does not fork with a model pi does not ha
     .thenReturn()
     .times(1);
   const { pi, listener } = register(
-    () => Promise.resolve("Greet ."),
+    () => Promise.resolve(filled("Greet .")),
     record,
     () => Promise.resolve({ settings, hooks: undefined }),
   );

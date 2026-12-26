@@ -790,7 +790,14 @@ export default async function claudeMarketplaceExtension(
   // starts the skill's run settings, and D-RG10-01 its hooks. D-RG6-01: a
   // whole read of a skill that forks waits for its child, and PostToolUse
   // hooks still see the file.
-  registerSkillReadFill(pi, runRecord, forks, pluginNames, defaultSkillReadPorts(skillHookStarter));
+  // D-PO2-01: the read shows the option values.
+  registerSkillReadFill(
+    pi,
+    runRecord,
+    forks,
+    pluginNames,
+    defaultSkillReadPorts(contentStart, skillHookStarter),
+  );
   // D-CF3-01: the model runs a plugin command through a tool. D-RG6-01: a
   // call for a command that forks waits for its child.
   registerCommandTool(pi, runRecord, forks);

@@ -2,7 +2,6 @@ import { homedir } from "node:os";
 
 import { FORK_INTERRUPTED, forkToolText } from "../domain/fork-plan.ts";
 import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
-import { NO_SKILL_HOOK_STARTER } from "../orchestrators/skill-hooks.ts";
 import {
   fillSkillRead,
   skillReadPath,
@@ -15,11 +14,13 @@ import { errorMessage } from "../shared/errors.ts";
 import { notifyForkInline } from "./fork-output.ts";
 import { resolveRunModel } from "./run-model.ts";
 
+import type { ModelContentDependencies } from "../orchestrators/content-fill.ts";
 import type { ForkRunner } from "../orchestrators/fork/run-fork.ts";
 import type { RunRecord } from "../orchestrators/run-settings/run-record.ts";
 import type { PluginNamesCache } from "../orchestrators/skill-alias-state.ts";
 import type { SkillHookStarter } from "../orchestrators/skill-hooks.ts";
 import type {
+  SkillReadFill,
   SkillReadFork,
   SkillReadRequest,
   SkillReadStart,
@@ -37,20 +38,29 @@ import type { ForkSubject } from "./fork-output.ts";
  * `~` path names, and the starter of a skill's hooks.
  */
 export interface SkillReadPorts {
-  readonly fill: (request: SkillReadRequest) => Promise<string | undefined>;
+  readonly fill: (request: SkillReadRequest) => Promise<SkillReadFill | undefined>;
   readonly home: () => string;
   readonly startOf: (request: SkillReadRequest) => Promise<SkillReadStart | undefined>;
   readonly forkOf: (request: SkillReadRequest) => Promise<SkillReadFork | undefined>;
   readonly startHooks: SkillHookStarter;
 }
 
+/** The production fill of a read, with `dependencies` as its reads of files and options. */
+function skillReadFillPorts(
+  dependencies: ModelContentDependencies,
+): Pick<SkillReadPorts, "fill" | "home"> {
+  return { fill: (request) => fillSkillRead(request, dependencies), home: homedir };
+}
+
 /** The production reads of a staged skill, with `startHooks` as the starter of its hooks. */
-export function defaultSkillReadPorts(startHooks: SkillHookStarter): SkillReadPorts {
+export function defaultSkillReadPorts(
+  dependencies: ModelContentDependencies,
+  startHooks: SkillHookStarter,
+): SkillReadPorts {
   return {
-    fill: fillSkillRead,
-    home: homedir,
+    ...skillReadFillPorts(dependencies),
     startOf: stagedSkillStart,
-    forkOf: stagedSkillFork,
+    forkOf: (request) => stagedSkillFork(request, dependencies),
     startHooks,
   };
 }
@@ -68,6 +78,20 @@ function readText(event: ToolResultEvent): string | undefined {
     : undefined;
 }
 
+/** What the model gets for `read`, or `undefined` when the result keeps its text. */
+function filledResult(
+  read: SkillReadFill | undefined,
+  text: string,
+): ToolResultEventResult | undefined {
+  if (read?.kind === "refused") {
+    return { content: [{ type: "text", text: read.message }], isError: true };
+  }
+
+  return read === undefined || read.text === text
+    ? undefined
+    : { content: [{ type: "text", text: read.text }] };
+}
+
 /**
  * D-CF1-03: when the model's read tool returns a staged
  * plugin `SKILL.md`, the text it gets has the skill's `${CLAUDE_*}` values
@@ -76,6 +100,11 @@ function readText(event: ToolResultEvent): string | undefined {
  * failed fill keeps it too. So does a read whose text a PostToolUse hook
  * replaced: the fill runs only on the text Pi's read tool returns for the
  * staged file (D-CF1-03).
+ *
+ * D-PO2-01: the option values are filled with the other variables. D-PO2-07: a
+ * skill that names an option with no usable value gives the model the reason
+ * as a failed result, for every read that would start the skill, and none of
+ * its settings, hooks, or forks starts.
  *
  * D-RG5-05: the same read starts the skill's run settings in `record`, apart
  * from the fill and whether or not the fill changed the text. D-RG10-01: it
@@ -105,9 +134,7 @@ export function registerSkillReadFill(
   record: Pick<RunRecord, "start">,
   forks: ForkRunner,
   names: PluginNamesCache,
-  { fill, home, startOf, forkOf, startHooks }: SkillReadPorts = defaultSkillReadPorts(
-    NO_SKILL_HOOK_STARTER,
-  ),
+  { fill, home, startOf, forkOf, startHooks }: SkillReadPorts,
 ): void {
   const started = async (request: SkillReadRequest, ctx: ExtensionContext): Promise<void> => {
     try {
@@ -123,23 +150,23 @@ export function registerSkillReadFill(
     }
   };
 
-  // The read fill and the start of the skill's settings and hooks.
+  // The read fill and the start of the skill's settings and hooks. A refused
+  // skill starts neither (D-PO2-07).
   const inlineRead = async (
     request: SkillReadRequest,
     ctx: ExtensionContext,
   ): Promise<ToolResultEventResult | undefined> => {
     let result: ToolResultEventResult | undefined;
     try {
-      const replaced = await fill(request);
-      result =
-        replaced === undefined || replaced === request.text
-          ? undefined
-          : { content: [{ type: "text", text: replaced }] };
+      result = filledResult(await fill(request), request.text);
     } catch (err) {
       hookDebugLog(`a skill read fill failed: ${errorMessage(err)}`, "skills");
     }
 
-    await started(request, ctx);
+    if (result?.isError !== true) {
+      await started(request, ctx);
+    }
+
     return result;
   };
 
