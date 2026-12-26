@@ -380,7 +380,10 @@
     "hook.output.SessionStart.additionalContext": {
       "research": [
         "OH-01"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The hooks page names this difference, and no limit held it. The extension can write the text into the session file."
     },
     "hook.output.SessionStart.hookEventName": {
       "research": [],

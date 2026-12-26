@@ -194,14 +194,23 @@
     {
       "id": "hook.event.PostModelSwitch",
       "capability": "Runs a hook after the session's model changes, and adds the hook's output to the next request.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/model-switch.feature :: A model switch runs the PostModelSwitch hook with the switch in its input",
         "features/hook/model-switch.feature :: Switching the model in the terminal runs the PostModelSwitch hook with source command and cycling runs it with source picker",
         "features/hook/model-switch.feature :: The PostModelSwitch hook context reaches the next request once",
         "features/hook/model-switch.feature :: Plain output of a PostModelSwitch hook reaches the next request"
       ],
-      "note": "A resumed session runs no hook when Pi's settings name no default model that works and no set of models.",
+      "limits": [
+        {
+          "text": "When a session is resumed and Pi's settings name no default model that works and no set of models, the hook does not run.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "When the user resumes a session with `--model` and names the model that the session had, the hook still runs. In Claude Code it does not run.",
+          "requirement": "PLDG-09"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#postmodelswitch"
     },
@@ -237,6 +246,14 @@
         {
           "text": "With pi-mcp-adapter, the hook does not run for a call that the adapter makes inside its `mcp` tool, as when only the server can check the arguments.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "The hook does not run for the tool calls of a subagent that a background subagent starts in its own process.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The hook does not run for the tool calls of a subagent that pi-subagents starts in another Pi with the option `machine`.",
+          "requirement": "PLDG-09"
         }
       ],
       "claudeCode": "2.1.358",
@@ -261,6 +278,18 @@
         },
         {
           "text": "With pi-mcp-adapter, the hook does not run for a call that the adapter makes inside its `mcp` tool, as when only the server can check the arguments.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The hook does not run for the tool calls of a subagent that a background subagent starts in its own process.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The hook does not run for the tool calls of a subagent that pi-subagents starts in another Pi with the option `machine`.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "When a skill limits the tool `Agent(<type>)`, the hook does not run after a call that the limit refuses.",
           "requirement": "PLDG-07"
         }
       ],
@@ -330,6 +359,14 @@
         {
           "text": "With pi-mcp-adapter, the hook does not run for a call that the adapter makes inside its `mcp` tool, as when only the server can check the arguments, so it blocks none of them.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "The hook does not run for the tool calls of a subagent that a background subagent starts in its own process, so it blocks none of them.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "The hook does not run for the tool calls of a subagent that pi-subagents starts in another Pi with the option `machine`, so it blocks none of them.",
+          "requirement": "PLDG-09"
         }
       ],
       "claudeCode": "2.1.358",
@@ -386,9 +423,15 @@
     {
       "id": "hook.event.Stop",
       "capability": "Runs a hook when the model has finished its answer in the main conversation, and the hook can make it continue with a reason.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message"
+      ],
+      "limits": [
+        {
+          "text": "After a shell line that the user types with `!`, the hook does not run, because Pi starts no answer of the model. Claude Code answers the line by itself.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#stop"

@@ -47,7 +47,11 @@
     "hook.notification.idle_prompt": {
       "research": [
         "NT-01"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "The hooks page names both differences, and no limit held them. docs/extension-api.md of pi-subagents 0.91.0 says how to find the runs of a session in the status files.",
+      "settled": "Read: onTerminalInput of Pi 1.11.0. Pi stops a key at the first listener that takes it."
     },
     "hook.notification.permission_prompt": {
       "research": [
@@ -78,6 +82,10 @@
       "research": [
         "TN-01"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The hooks page names these starts as SAGAP-03 and SAGAP-07, and no limit held them.",
+      "settled": "Read: docs/workflows.md of pi-subagents 0.91.0. Children do not register subagent_launch, and a session without the tool asks for no approval.",
       "thin": "The part of the note about a call that starts several agents comes from docs/hooks-compatibility.md and D-RG4-02."
     },
     "hook.tool.Artifact": {

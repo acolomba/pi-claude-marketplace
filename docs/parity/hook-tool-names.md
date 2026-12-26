@@ -59,6 +59,15 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.tool.Workflow` | Selects the calls of the tool that runs a workflow script with many subagents. The package pi-dynamic-workflows has the tool `workflow`. | PHRN-02 | [2.1.358](https://code.claude.com/docs/en/tools-reference) |
 | `hook.tool.propose_skills` | Selects the calls of the tool that shows the user a card with new skills to save to the claude.ai account. Proposed: not applicable. Pi has no claude.ai account. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/tools-reference) |
 
+## Works, with a limit (2)
+
+It works, but not in every case. Each limit has a reason: a gap, a decision, or a requirement that will close it.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `hook.notification.idle_prompt` | Runs the hook when Claude finished its answer about 60 seconds ago and the user has typed nothing since. | After a reload or a restart of Pi, the hook does not wait for a background subagent that was started before. Reason: PLDG-07<br>A key that another extension takes for itself does not count as typing, so the hook can run although the user is typing. Reason: PLDG-09<br>[A Notification hook whose matcher names another notification type does not run beside one for idle\_prompt](../../features/hook/idle-notification.feature)<br>[A Notification hook for idle\_prompt runs once after a run ends and the terminal stays idle](../../features/hook/idle-notification.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
+| `hook.tool.Agent` | Selects the calls of the tool that starts a subagent. In Pi this is the tool `subagent` of pi-subagents. One of its calls can start several agents. `PreToolUse` then runs once for each agent, and no `PostToolUse` hook on `Agent` runs. | A hook sees no start of an agent by a workflow that a background subagent runs, or by a workflow in a session whose list of tools leaves out `subagent_launch`, so it blocks none of them. Reason: PLDG-09<br>[A single Agent call under a tool allowlist without subagent\_launch reaches the tool hooks as Agent](../../features/hook/agent-tool.feature)<br>[A failed Agent call reaches PostToolUseFailure as Agent](../../features/hook/agent-tool.feature)<br>[An if of Agent or Task runs on an Agent call and not on a call of another tool](../../features/hook/agent-tool.feature) | [2.1.358](https://code.claude.com/docs/en/tools-reference#agent-tool-behavior) |
+
 ## Deferred (28)
 
 The maintainer put this off. It does not count as closed.
@@ -103,14 +112,12 @@ The maintainer decided against this.
 | `hook.notification.plugin_notification` | Runs the hook when a hooks module of a plugin shows a notification. Hooks modules are not supported, so nothing can send this type. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
 | `hook.tool.LSP` | Selects the calls of the tool that asks a language server about the code. Language servers of a plugin are not supported. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/tools-reference#lsp-tool-behavior) |
 
-## Works (11)
+## Works (9)
 
 It works, and the behavioral scenarios of the row run it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
-| `hook.notification.idle_prompt` | Runs the hook when Claude finished its answer about 60 seconds ago and the user has typed nothing since. | [A Notification hook whose matcher names another notification type does not run beside one for idle\_prompt](../../features/hook/idle-notification.feature)<br>[A Notification hook for idle\_prompt runs once after a run ends and the terminal stays idle](../../features/hook/idle-notification.feature) | [2.1.358](https://code.claude.com/docs/en/hooks#notification) |
-| `hook.tool.Agent` | Selects the calls of the tool that starts a subagent. In Pi this is the tool `subagent` of pi-subagents. One of its calls can start several agents. `PreToolUse` then runs once for each agent, and no `PostToolUse` hook on `Agent` runs. | [A single Agent call under a tool allowlist without subagent\_launch reaches the tool hooks as Agent](../../features/hook/agent-tool.feature)<br>[A failed Agent call reaches PostToolUseFailure as Agent](../../features/hook/agent-tool.feature)<br>[An if of Agent or Task runs on an Agent call and not on a call of another tool](../../features/hook/agent-tool.feature) | [2.1.358](https://code.claude.com/docs/en/tools-reference#agent-tool-behavior) |
 | `hook.tool.Bash` | Selects the calls of the tool that runs a shell command. | [A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input](../../features/hook/tool-use.feature)<br>[A spaced comma or pipe matcher selects its exact tools](../../features/hook/matchers.feature) | [2.1.358](https://code.claude.com/docs/en/tools-reference#bash-tool-behavior) |
 | `hook.tool.Edit` | Selects the calls of the tool that replaces a text in a file. Pi's `edit` can change several places in one call. The hook then runs once for each place. | [A spaced comma or pipe matcher selects its exact tools](../../features/hook/matchers.feature)<br>[A hook sees each edit pair before the batch runs](../../features/hook/tool-use.feature) | [2.1.358](https://code.claude.com/docs/en/tools-reference#edit-tool-behavior) |
 | `hook.tool.Glob` | Selects the calls of the tool that finds files by a pattern of their names. In Pi this is the tool `find`. | [A Glob hook rewrites the search pattern](../../features/hook/tool-use.feature) | [2.1.358](https://code.claude.com/docs/en/tools-reference#glob-tool-behavior) |

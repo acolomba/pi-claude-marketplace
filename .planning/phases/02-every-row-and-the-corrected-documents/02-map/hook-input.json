@@ -9,6 +9,9 @@
       "research": [
         "CI-11"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The hooks page names this difference, and no limit held it. The call of subagent_resume names the earlier run, so the extension can map the new id to the old one. Not tried.",
       "thin": "Compared for the tool events, SubagentStart, SubagentStop, and StopFailure, by the scenarios of this row and of the rows of these events."
     },
     "hook.input.*.agent_type": {
@@ -236,8 +239,8 @@
         "IE-26"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PHIO-02 PLDG-09",
-      "reason": "The result of a background launch names no model (PHIO-02), and it has no `description`, because the tool of pi-subagents takes none (PLDG-09)."
+      "now": "shipped-with-limit PHIO-02 PLDG-07 PLDG-09",
+      "reason": "The result of a background launch names no model (PHIO-02), and it has no `description`, because the tool of pi-subagents takes none (PLDG-09). The hooks page names the missing field, and no limit held it. The extension sees each call in the updates of pi-subagents."
     },
     "hook.input.PostToolUse.tool_response.Agent.agentId": {
       "research": [
