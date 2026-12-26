@@ -18,14 +18,20 @@ import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
  * The gate of the parity ledger (PLDG-02): each row has a valid state, its evidence exists, the
  * tables of the code agree with it, and the pages are current. It only reads files of the
  * repository and uses no network. `--closed` also refuses each open row and each limit that waits
- * for a requirement, for the audit of a milestone (D-CPL1-04).
+ * for a requirement, for the audit of a milestone (D-CPL1-04). `npm run check:parity:closed` sets it.
  *
  * What a pass does not prove:
- * - The name check catches a citation of an unrelated scenario. It does not prove that the cited
- *   scenario tests the capability (D-CPL1-05).
- * - The gate reads the status of a decision and the note after its ID, and not the text of the
- *   decision (D-CPL1-03). So it accepts a decision that a later one replaced when these two do not
- *   say so. It takes a plain `✓ Good` or `-- Locked` as approved when neither names an author.
+ * - The name check compares the last part of an id with the scenarios (D-CPL1-05). A match does not
+ *   prove that a scenario tests the capability. For a short ordinary name, such as `name` or
+ *   `install`, the check judges nothing, because nearly every scenario holds the word.
+ * - Of the code, the gate reads only the two tables of hook events. It compares no other area with
+ *   the code.
+ * - The gate reads the status of a decision and the note after its ID, or the title when there is no
+ *   note, and not the text of the decision (D-CPL1-03). So it accepts a decision that a later one
+ *   replaced when these do not say so. It takes a plain `✓ Good` or `-- Locked` as approved when
+ *   they name no author.
+ * - A gap can name a version that was never released, because the gate uses no network. A version that
+ *   is too high also stays above each raised floor.
  *
  * A decision with evidence in place of a status, as D-SG-01 to D-SG-40 have, cannot be cited until
  * the maintainer gives it a status (D-CPL1-03).
@@ -36,6 +42,10 @@ const DEFAULT_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)))
 const CODE = "extensions/pi-claude-marketplace";
 
 const EVENT_PREFIX = "hook.event.";
+// The row of an event, and the rows of its parts: `hook.event.<Event>.<part>` and the fields of its
+// input and output. The fields under `*` and `async` belong to no single event.
+const EVENT_ID =
+  /^hook\.(?:event|(?:input|output)(?!\.(?:\*|async)\.))\.(?<event>[^.]+)(?<part>\..+)?$/;
 const KNOWN_EVENTS = [
   `${CODE}/domain/components/hooks/claude-hook-events.ts`,
   "CLAUDE_HOOK_EVENTS",
@@ -63,24 +73,40 @@ function holdsName(text, name) {
   return new RegExp(String.raw`(?<!\w)(?:${forms.join("|")})(?!\w)`).test(text);
 }
 
+function citationProblem(citation, found) {
+  if (found.length !== 1) {
+    return found.length === 0
+      ? `cites a scenario that does not exist: ${citation}`
+      : `cites a title that ${found.length} scenarios of the file have: ${citation}`;
+  }
+
+  return found[0].runs
+    ? undefined
+    : `cites a scenario that never runs, because it has no steps, no example row, or tags that no profile of cucumber.json takes: ${citation}`;
+}
+
+// The last part of the id. A field says nothing without its event, so its scenario names both.
+function namesToHold(id) {
+  const { event, part } = EVENT_ID.exec(id)?.groups ?? {};
+  const name = id.split(".").at(-1);
+
+  return part === undefined ? [name] : [event, name];
+}
+
 function scenarioProblems({ id, scenarios = [] }, evidence) {
   const cited = scenarios.map((citation) => [citation, evidence.scenarios.get(citation) ?? []]);
   const problems = cited
-    .filter(([, texts]) => texts.length !== 1)
-    .map(([citation, texts]) =>
-      texts.length === 0
-        ? `cites a scenario that does not exist: ${citation}`
-        : `cites a title that ${texts.length} scenarios of the file have: ${citation}`,
-    );
+    .map(([citation, found]) => citationProblem(citation, found))
+    .filter((problem) => problem !== undefined);
 
   if (problems.length > 0 || cited.length === 0) {
     return problems;
   }
 
-  const name = id.split(".").at(-1);
-  const isNamed = cited.some(([, [text]]) => holdsName(text, name));
+  const names = namesToHold(id);
+  const isNamed = cited.some(([, [{ text }]]) => names.every((name) => holdsName(text, name)));
 
-  return isNamed ? [] : [`cites no scenario that names ${name}`];
+  return isNamed ? [] : [`cites no scenario that names ${names.join(" and ")}`];
 }
 
 function decisionProblems(id, evidence) {
@@ -110,13 +136,15 @@ function requirementProblems(id, evidence) {
     return [`is not closed: it waits for ${id}`];
   }
 
-  const isDone = evidence.requirements.get(id);
+  const marks = evidence.requirements.get(id) ?? [];
 
-  if (isDone === undefined) {
-    return [`names the requirement ${id}, which ${REQUIREMENTS_FILE} does not hold`];
+  if (marks.length !== 1) {
+    return marks.length === 0
+      ? [`names the requirement ${id}, which ${REQUIREMENTS_FILE} does not hold`]
+      : [`names the requirement ${id}, which ${marks.length} lines of ${REQUIREMENTS_FILE} hold`];
   }
 
-  return isDone ? [`waits for ${id}, which is checked off in ${REQUIREMENTS_FILE}`] : [];
+  return marks[0] ? [`waits for ${id}, which is checked off in ${REQUIREMENTS_FILE}`] : [];
 }
 
 function isBelow(version, floor) {
@@ -191,35 +219,35 @@ function areaProblems({ file, rows }, evidence) {
 function eventProblems(projectRoot, rows) {
   const known = readCodeTable(projectRoot, ...KNOWN_EVENTS);
   const admitted = readCodeTable(projectRoot, ...ADMITTED_EVENTS);
-  const states = new Map(
-    rows
-      .filter((row) => rowId(row)?.startsWith(EVENT_PREFIX))
-      .map((row) => [row.id.slice(EVENT_PREFIX.length), row]),
-  );
+  const ids = new Set(rows.map(rowId));
 
   return [
     // The code can admit an event that its list of known events lacks, and that event needs a row too.
     ...[...known.union(admitted)]
-      .filter((name) => !states.has(name))
-      .map((name) => `${EVENT_PREFIX}${name}: has no row`),
-    ...[...states].flatMap(([name, row]) => {
-      if (rowProblems(row).length > 0) {
+      .map((event) => `${EVENT_PREFIX}${event}`)
+      .filter((id) => !ids.has(id))
+      .map((id) => `${id}: has no row`),
+    ...rows.flatMap((row) => {
+      const { event, part } = EVENT_ID.exec(rowId(row) ?? "")?.groups ?? {};
+
+      if (event === undefined || rowProblems(row).length > 0) {
         return [];
       }
 
-      if (!known.has(name)) {
-        return [`${row.id}: is no event of ${KNOWN_EVENTS[1]} in the code`];
+      if (!known.has(event)) {
+        return [`${row.id}: names no event of ${KNOWN_EVENTS[1]} in the code`];
       }
 
-      if (isShipped(row) === admitted.has(name)) {
-        return [];
+      if (isShipped(row) && !admitted.has(event)) {
+        return [
+          `${row.id}: is "${row.state}", but ${ADMITTED_EVENTS[1]} in the code does not admit it`,
+        ];
       }
 
-      return [
-        admitted.has(name)
-          ? `${row.id}: is "${row.state}", but ${ADMITTED_EVENTS[1]} in the code admits it`
-          : `${row.id}: is "${row.state}", but ${ADMITTED_EVENTS[1]} in the code does not admit it`,
-      ];
+      // A part of an admitted event can have another state than the event.
+      return !isShipped(row) && admitted.has(event) && part === undefined
+        ? [`${row.id}: is "${row.state}", but ${ADMITTED_EVENTS[1]} in the code admits it`]
+        : [];
     }),
   ];
 }
@@ -277,6 +305,10 @@ function main() {
       `${findings.join("\n")}\nParity gate failed with ${findings.length} finding(s).\n`,
     );
     process.exitCode = 1;
+  } else if (values.closed) {
+    process.stdout.write(
+      "Parity gate passed in its closed form: no row waits for a requirement.\n",
+    );
   } else if (process.env.CI) {
     process.stdout.write("Parity gate passed.\n");
   }

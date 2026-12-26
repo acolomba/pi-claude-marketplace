@@ -31,13 +31,31 @@ const GENERATED =
 const HOW_TO_CHANGE =
   "This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.";
 
-// Scenario titles hold placeholders such as `<event>`, which a page must not read as HTML.
-const literal = (value) => value.replace(/[\\`*_[\]<|]/g, String.raw`\$&`);
+// Texts hold placeholders such as `<event>`, which a page must not read as HTML.
+const literal = (value) => value.replaceAll(/[\\`*_[\]<~]|&(?=#?\w+;)/g, String.raw`\$&`);
 
-const cell = (value) => value.replaceAll("|", String.raw`\|`);
+// A code span of one backtick, or a URL. Everything else of a text is no Markdown, so a page shows it
+// as it stands in the row.
+const MARKED = /((?<!`)`[^`]+`(?!`)|https?:\/\/[^\s<>`]*[\w/])/;
 
+const prose = (value) =>
+  value
+    .split(MARKED)
+    .map((part, index) => {
+      if (index % 2 === 0) {
+        return literal(part);
+      }
+
+      return part.startsWith("`") ? part : `<${part}>`;
+    })
+    .join("");
+
+// A pipe ends a cell, in a code span too.
 const table = (head, rows) =>
-  [head, head.map(() => "---"), ...rows].map((cells) => `| ${cells.join(" | ")} |`).join("\n");
+  [head, head.map(() => "---"), ...rows]
+    .map((cells) => cells.map((cell) => cell.replaceAll("|", String.raw`\|`)))
+    .map((cells) => `| ${cells.join(" | ")} |`)
+    .join("\n");
 
 function scenarioLink(citation) {
   const [file, title] = citation.split(/ :: (.*)/s);
@@ -46,35 +64,36 @@ function scenarioLink(citation) {
 }
 
 const gapText = ({ package: name, version, missing, read }) =>
-  `${name} ${version} lacks this: ${missing} (read: ${read})`;
+  `${name} ${version} lacks this: ${prose(missing)} (read: ${prose(read)})`;
 
 function limitText({ text, gap, decision, requirement }) {
   const reason = gap === undefined ? (decision ?? requirement) : gapText(gap);
 
-  return `${text} Reason: ${reason}`;
+  return `${prose(text)} Reason: ${reason}`;
 }
 
 function evidence(row) {
   const parts = [
     ...(row.limits ?? []).map(limitText),
-    row.why,
+    row.why === undefined ? undefined : prose(row.why),
     ...(row.gaps ?? []).map(gapText),
     row.requirement,
     row.decision,
   ].filter((part) => part !== undefined);
 
-  return [...parts.map(cell), ...(row.scenarios ?? []).map(scenarioLink)].join("<br>");
+  return [...parts, ...(row.scenarios ?? []).map(scenarioLink)].join("<br>");
 }
 
 // The version at which the behavior was read, and where.
 const versionText = ({ claudeCode, source }) =>
-  source.startsWith("https://")
-    ? `[${claudeCode}](${cell(source)})`
-    : `${claudeCode} (\`${cell(source)}\`)`;
+  source.startsWith("https://") ? `[${claudeCode}](${source})` : `${claudeCode} (\`${source}\`)`;
 
 const ledgerRow = (row) => [
   `\`${row.id}\``,
-  cell([row.capability, row.note].filter((part) => part !== undefined).join(" ")),
+  [row.capability, row.note]
+    .filter((part) => part !== undefined)
+    .map(prose)
+    .join(" "),
   evidence(row),
   versionText(row),
 ];
@@ -92,13 +111,15 @@ function areaPage({ title, about, rows }) {
         ];
   });
 
-  return [GENERATED, `# ${title}`, about, HOW_TO_CHANGE, ...sections].join("\n\n") + "\n";
+  return (
+    [GENERATED, `# ${prose(title)}`, prose(about), HOW_TO_CHANGE, ...sections].join("\n\n") + "\n"
+  );
 }
 
 function indexPage(areas) {
   const states = Object.keys(STATE_WORDS);
   const counts = areas.map(({ name, title, rows }) => [
-    `[${cell(title)}](${name}.md)`,
+    `[${prose(title)}](${name}.md)`,
     ...states.map((state) => String(rows.filter((row) => row.state === state).length)),
   ]);
 

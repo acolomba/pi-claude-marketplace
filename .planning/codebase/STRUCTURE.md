@@ -146,7 +146,8 @@ pi-claude-marketplace/
 - Add a `.fallowrc.json` zone entry (`bridges-<kind>`) and a `rule-packs/architecture.json` exemption if it must own a chokepoint dependency; BLOCK C in `eslint.config.js` treats `bridges/` as one zone
 
 **New row or new area of the parity ledger:**
-- Edit `parity/<area>.json`, or add a file for a new area directly in `parity/`. Its name has only lower-case letters, digits, and dashes, and it holds `title`, `about`, and `rows`. `scripts/parity-ledger.mjs` defines the states and the evidence that each state needs (D-CPL1-01)
+- Edit `parity/<area>.json`, or add a file for a new area directly in `parity/`. Its name has only lower-case letters, digits, and dashes, and it holds `title`, `about`, and `rows`. `scripts/parity-ledger.mjs` defines the states and the evidence that each state needs (D-CPL1-01). `parity/` holds no other file
+- In the text of a row, only a code span of one backtick and a URL are Markdown. The page shows all other text as it stands in the row
 - Keep the rows sorted by `id`. An `id` stands only once in the whole ledger
 - Run `npm run parity:render`, then `npm run check:parity`, and commit the ledger and the pages together
 

@@ -12,20 +12,27 @@ import { Compile } from "typebox/compile";
 
 const LEDGER_ROOT = "parity";
 
-// The file gives its page the name. A file in a subfolder would get no page, and a file with the
-// name README would take the page of the index.
-const AREA_NAME = /^[a-z0-9-]+\.json$/;
+// The file gives its page the name. The name readme is the page of the index on a disk that ignores
+// case.
+const AREA_NAME = /^(?!readme\.)[a-z0-9-]+\.json$/;
 
 // One line. A carriage return ends a line of Markdown too, so it would break a table row.
 const LINE = String.raw`\S(?:[^\r\n]*\S)?`;
 
-const text = Type.String({ pattern: `^${LINE}$` });
+// A table takes a backslash before a pipe as the mark of the pipe, so a code span cannot show the two.
+const NO_MARKED_PIPE = String.raw`(?!.*\\\|)`;
+
+const text = Type.String({ pattern: `^${NO_MARKED_PIPE}${LINE}$` });
 const version = Type.String({ pattern: String.raw`^\d+\.\d+\.\d+$` });
 const decision = Type.String({ pattern: String.raw`^[A-Z][A-Za-z0-9.]*(?:-[A-Za-z0-9.]+)+$` });
 const requirement = Type.String({ pattern: String.raw`^[A-Z][A-Z0-9]*-\d+$` });
 const scenario = Type.String({
   pattern: String.raw`^features/[a-z-]+/[a-z0-9-]+\.feature :: ` + `${LINE}$`,
 });
+
+// A page shows the target of a link, or a text in a code span. \x60 is the backtick.
+const SOURCE = String.raw`(?:https://[^\s()]+|sdk\.d\.ts#[^\s\x60]+|binary:[^\r\n\x60]+)`;
+const source = Type.String({ pattern: `^${NO_MARKED_PIPE}${SOURCE}$` });
 
 const closed = { additionalProperties: false };
 
@@ -61,13 +68,15 @@ function rowShape(state, evidence) {
   return Compile(
     Type.Object(
       {
-        id: Type.String({ pattern: String.raw`^[a-z]+\.[a-z]+(?:\.[A-Za-z0-9_*$-]+)+$` }),
+        id: Type.String({
+          pattern: String.raw`^[a-z]+\.[a-z][A-Za-z0-9-]*(?:\.[A-Za-z0-9_*$-]+)*$`,
+        }),
         capability: text,
         state: Type.Literal(state),
         ...evidence,
         note: Type.Optional(text),
         claudeCode: version,
-        source: Type.String({ pattern: String.raw`^(?:https://\S+|sdk\.d\.ts#\S+|binary:.+)$` }),
+        source,
       },
       closed,
     ),
@@ -104,7 +113,8 @@ const PATTERN_WORDS = {
   requirement: "is not a requirement ID, such as PLDG-01",
   scenarios: 'does not have the form "features/<function>/<capability>.feature :: <title>"',
   id: "is not an id, such as hook.event.PreToolUse",
-  source: 'is not a docs URL, "sdk.d.ts#<type>", or "binary:<text>"',
+  source:
+    'is not a docs URL, "sdk.d.ts#<type>", or "binary:<text>", or holds a character that a page cannot show there',
 };
 
 const reasonNeeded = () => "needs its text and one reason: a gap, a decision, or a requirement";
@@ -125,7 +135,10 @@ const WORDS = {
       .filter((part) => part !== "" && !/^\d+$/.test(part))
       .at(-1);
 
-    return PATTERN_WORDS[field] ?? "is not one line of text";
+    return (
+      PATTERN_WORDS[field] ??
+      String.raw`is not one line of text, or holds "\|", which a table cannot show`
+    );
   },
 };
 
@@ -174,11 +187,23 @@ function parseJson(file, content) {
   }
 }
 
+// JSON.parse keeps the last of two equal keys, so a file that holds more than its data has lost some.
+function parseWhole(file, content) {
+  const data = parseJson(file, content);
+  const written = content.replaceAll(/("(?:[^"\\]|\\.)*")|\s+/g, "$1");
+
+  if (written !== JSON.stringify(data)) {
+    throw new Error(
+      `${file}: holds a key twice in one object, or a text with an escape that JSON does not need`,
+    );
+  }
+
+  return data;
+}
+
 /** The areas of the ledger, one for each file, with the rows as they stand in the file. */
 export function readLedger(projectRoot) {
-  const files = readdirSync(path.join(projectRoot, LEDGER_ROOT), { recursive: true }).filter(
-    (name) => name.endsWith(".json"),
-  );
+  const files = readdirSync(path.join(projectRoot, LEDGER_ROOT));
   const misplaced = files.find((name) => !AREA_NAME.test(name));
 
   if (files.length === 0) {
@@ -187,13 +212,13 @@ export function readLedger(projectRoot) {
 
   if (misplaced !== undefined) {
     throw new Error(
-      `${LEDGER_ROOT}/${misplaced}: is not a file such as ${LEDGER_ROOT}/hook-events.json`,
+      `${LEDGER_ROOT}/${misplaced}: is no file of an area, such as ${LEDGER_ROOT}/hook-events.json`,
     );
   }
 
   return files.sort().map((name) => {
     const file = `${LEDGER_ROOT}/${name}`;
-    const area = parseJson(file, readFileSync(path.join(projectRoot, file), "utf8"));
+    const area = parseWhole(file, readFileSync(path.join(projectRoot, file), "utf8"));
     const problems = shapeProblems(AREA_FILE, area);
 
     if (problems.length > 0) {
