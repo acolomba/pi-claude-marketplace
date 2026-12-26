@@ -1410,8 +1410,9 @@ Feature: Plugin import
 
   Scenario: Importing the user scope reads the claude code settings from the folder that CLAUDE_CONFIG_DIR names
     Given pi runs with a scripted model that reasons and inherits these variables:
-      | name              | value     |
-      | CLAUDE_CONFIG_DIR | /dev/null |
+      | name              | value                 |
+      | CLAUDE_CONFIG_DIR | {project dir}/.claude |
+    Given the marketplace "tools" is published as a dir source
     Given the claude code settings file of the user scope holds this text:
       """
       {
@@ -1422,8 +1423,28 @@ Feature: Plugin import
         }
       }
       """
+    Given the claude code settings file of the project scope holds this text:
+      """
+      {
+        "extraKnownMarketplaces": {
+          "tools": {
+            "source": { "source": "directory", "path": "{home}/marketplaces/tools" }
+          }
+        }
+      }
+      """
     When the user runs "/claude:plugin import --scope user"
-    Then the command reports these results:
-      | kind       | severity | needs reload | header                         | lines                                                                                                                                                                                                         |
-      | cascade    | info     | false        |                                |                                                                                                                                                                                                               |
-      | diagnostic | warning  | false        | 2 import diagnostics surfaced. | Unable to read Claude base settings file: ENOTDIR: not a directory, open '/dev/null/settings.json', Unable to read Claude local settings file: ENOTDIR: not a directory, open '/dev/null/settings.local.json' |
+    Then the result has these fields:
+      | kind                | cascade |
+      | severity            | info    |
+      | needs reload        | false   |
+      | tally label         | Import  |
+      | tally failures      | 0       |
+      | tally warnings      | 0       |
+      | tally success count | 1       |
+    Then the result lists these marketplaces:
+      | name  | scope | status |
+      | tools | user  | added  |
+    Then the "claude-plugins.json" file of the user scope declares these marketplaces:
+      | name  | source                    |
+      | tools | {home}/marketplaces/tools |

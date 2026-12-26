@@ -173,6 +173,25 @@ Feature: Plugin update
       | marketplace name | marketplace scope | id            | name | status  | reasons    | scope   |
       | fixtures         | project           | demo@fixtures | demo | skipped | up-to-date | project |
 
+  Scenario: Updating a plugin whose files changed under the same version skips it and keeps the installed files
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "skills/demo-skill/SKILL.md" with this text:
+      """
+      ---
+      name: demo-skill
+      description: An edited skill of demo 1.0.0.
+      ---
+
+      Edited.
+      """
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons    | scope   |
+      | fixtures         | project           | demo@fixtures | demo | skipped | up-to-date | project |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+
   Scenario: Updating a plugin that is not installed fails as not installed and changes nothing
     Given the marketplace "fixtures" offers these plugins:
       | name | version |

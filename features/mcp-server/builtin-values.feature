@@ -57,6 +57,31 @@ Feature: MCP server builtin values
       | name               | config                                                                                                                                                                                                                                                                                    |
       | plugin_demo_remote | {"type":"http","url":"http://127.0.0.1:9/mcp","headers":{"X-Api-Key":"key"},"oauth":{"clientId":"client","callbackUrl":"http://localhost:8765/callback","authServerMetadataUrl":"https://127.0.0.1:9/.well-known/oauth-authorization-server","scope":"read write"},"timeout":300,"exposure":"deferred"} |
 
+  Scenario: A remote server reaches Pi with nothing in place of a credential variable of Claude Code in its url and headers, a default beside it left out too (AVAR-05, BLT-02)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with this text:
+      """
+      {
+        "mcpServers": {
+          "remote": {
+            "type": "http",
+            "url": "http://127.0.0.1:9/mcp?key=${ANTHROPIC_API_KEY:-unused}",
+            "headers": {"Authorization": "Bearer ${ANTHROPIC_API_KEY}", "X-Fallback": "${ANTHROPIC_API_KEY:-unused}"}
+          }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and a probe of the mcp servers registered with pi's built-in mcp
+    When the user asks pi for the configs of the mcp servers registered with it
+    Then pi holds these mcp server configs, apart from each stdio server's command and arguments:
+      | name               | config                                                                                                                                                       |
+      | plugin_demo_remote | {"type":"http","url":"http://127.0.0.1:9/mcp?key=","headers":{"Authorization":"Bearer ","X-Fallback":""},"timeout":300,"exposure":"deferred"} |
+
   Scenario: Pi-only fields a plugin sets never reach Pi (BLT-02, CC-1)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

@@ -82,6 +82,45 @@ Feature: Plugin component directories
       | plugin version                 | 1.0.0             |
       | severity                       | info              |
 
+  Scenario: A skills path of the marketplace entry adds to the skills folder
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0", "skills": ["./extra-skills"] }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "extra-skills/extra/SKILL.md" with this text:
+      """
+      ---
+      name: extra
+      description: An extra skill.
+      ---
+
+      Extra.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info       |
+      | marketplace details autoupdate | false             |
+      | marketplace name               | fixtures          |
+      | marketplace scope              | project           |
+      | needs reload                   | false             |
+      | plugin components resolved     | true              |
+      | plugin components skills       | demo-skill, extra |
+      | plugin id                      | demo@fixtures     |
+      | plugin name                    | demo              |
+      | plugin reasons                 |                   |
+      | plugin status                  | available         |
+      | plugin version                 | 1.0.0             |
+      | severity                       | info              |
+
   Scenario: A declared agents path replaces the agents folder
     Given pi runs with the scripted model and these companions:
       | companion    |

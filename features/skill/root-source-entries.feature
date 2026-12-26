@@ -126,6 +126,26 @@ Feature: Skill root-source entries
       | skill  |
       | root-a |
 
+  Scenario: An update keeps a skill that the entry stopped listing under the same version
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["./skills/a","./skills/b"]}]}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install root@fixtures --scope project"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["./skills/a"]}]}
+      """
+    When the user runs "/claude:plugin update root@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons    | scope   |
+      | fixtures         | project           | root@fixtures | root | skipped | up-to-date | project |
+    Then the installation record of the project scope holds these skills of "root@fixtures":
+      | skill  |
+      | root-a |
+      | root-b |
+
   Scenario: A reload after the update offers only the skill that stays
     Given the marketplace "fixtures" publishes this manifest:
       """

@@ -333,6 +333,18 @@ Feature: Plugin uninstall
       | file      | text              |
       | notes.txt | Kept by the user. |
 
+  Scenario: Installing a plugin again after an uninstall with --keep-data finds the file it saved before
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the data directory of "demo@fixtures" in the project scope holds the file "notes.txt" with the text "Kept by the user."
+    Given the user has run "/claude:plugin uninstall demo@fixtures --scope project --keep-data"
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the data directory of "demo@fixtures" in the project scope holds these files:
+      | file      | text              |
+      | notes.txt | Kept by the user. |
+
   Scenario: Uninstalling a plugin removes its data directory and the file in it
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the data directory of "demo@fixtures" in the project scope holds the file "notes.txt" with the text "Lost on uninstall."
