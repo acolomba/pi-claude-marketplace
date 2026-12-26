@@ -98,8 +98,9 @@
         "CM-11"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-07",
-      "reason": "The judge of the limits was called for these paths, and it let the calls pass.",
+      "now": "shipped-with-limit PHRN-09 PLDG-07",
+      "reason": "The judge of the limits was called for these paths, and it let the calls pass. docs/skills-commands-compatibility.md names the difference, and no row held it for the tool limits.",
+      "settled": "The start of the settings waits for the result of the call (edge/skill-read.ts and edge/command-tool.ts), and Pi 1.11.0 judges all calls of a message before it runs them. FM-02 of 02-GAP-REVIEW.md gives the route, and PHRN-09 names it. No run shows what Claude Code does with a call beside its `Skill` call.",
       "thin": "Shown for the name of one tool and for `*`. A rule and an MCP tool are shown for a skill."
     },
     "frontmatter.command.effort": {
@@ -159,7 +160,11 @@
     "frontmatter.command.user-invocable": {
       "research": [
         "CM-08"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "docs/skills-commands-compatibility.md names the difference, and no row held it. D-RG8-01 describes the message and waits for a review, so it cannot be the reason.",
+      "settled": "Print mode of Pi 1.11.0 writes only the text of the last assistant message (dist/modes/print-mode.js), and the refusal is a message of the extension. The same limit stands in skill.behavior.fork-without-a-terminal."
     },
     "frontmatter.command.when_to_use": {
       "research": [
@@ -220,8 +225,9 @@
         "SK-11"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-07",
-      "reason": "The judge of the limits was called for these paths, and it let the calls pass.",
+      "now": "shipped-with-limit PHRN-09 PLDG-07",
+      "reason": "The judge of the limits was called for these paths, and it let the calls pass. docs/skills-commands-compatibility.md names the difference, and no row held it for the tool limits.",
+      "settled": "The start of the settings waits for the result of the call (edge/skill-read.ts and edge/command-tool.ts), and Pi 1.11.0 judges all calls of a message before it runs them. FM-02 of 02-GAP-REVIEW.md gives the route, and PHRN-09 names it. No run shows what Claude Code does with a call beside its `Skill` call.",
       "thin": "The calls that the notes except are not shown in the cited scenarios."
     },
     "frontmatter.skill.effort": {
@@ -280,7 +286,11 @@
     "frontmatter.skill.user-invocable": {
       "research": [
         "SK-08"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "docs/skills-commands-compatibility.md names the difference, and no row held it. D-RG8-01 describes the message and waits for a review, so it cannot be the reason.",
+      "settled": "Print mode of Pi 1.11.0 writes only the text of the last assistant message (dist/modes/print-mode.js), and the refusal is a message of the extension. The same limit stands in skill.behavior.fork-without-a-terminal."
     },
     "frontmatter.skill.when_to_use": {
       "research": [

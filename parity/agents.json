@@ -683,12 +683,20 @@
       ],
       "limits": [
         {
-          "text": "The notes stand in folders of Pi, `.pi/agent-memory/` in the project and `agent-memory/` in Pi's agent folder, so an agent does not see the notes that it wrote in Claude Code.",
+          "text": "The notes stand in folders of Pi, `.pi/agent-memory/` in the project and `agent-memory/` in Pi's agent folder, so an agent does not see the notes that it wrote in Claude Code. pi-subagents asks for one file `MEMORY.md` with dated entries. Claude Code asks for a file for each topic, with an index in `MEMORY.md`.",
           "requirement": "PLDG-07"
         },
         {
-          "text": "The agent starts with at most 16 KB of its file `MEMORY.md`, where Claude Code gives it 25 KB, and the instructions about the notes are those of pi-subagents.",
+          "text": "The agent starts with at most 16 KB of its file `MEMORY.md`, where Claude Code gives it 25 KB.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "With `project`, the agent has no notes when Pi runs in a folder that neither has `.pi`, `.agents`, or `.git` nor stands below a folder with one of them.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "Nothing turns the notes off. The variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY` has no effect.",
+          "requirement": "PLDG-09"
         }
       ],
       "claudeCode": "2.1.358",

@@ -296,11 +296,12 @@ export function claudeEffort(thinkingLevel: string | undefined): ClaudeEffort {
 
 /**
  * The `effort` level a hook receives for Pi's session thinking level
- * (D-PG6-10): `low`, `medium`, `high`, `xhigh`, and `max` map to themselves,
- * and `off`, `minimal`, an unset level, and an unknown level give none, so
- * the hook gets no `effort`. Unlike `claudeEffort`, which reads `off` and
- * `minimal` as `low` and an unknown level as `high` (D-CF1-01), this rule
- * sends a level only when Pi's level is one of Claude's.
+ * (D-PG6-10): `low`, `medium`, `high`, `xhigh`, and `max` map to themselves.
+ * Every other level gives none, so the hook gets no `effort`. Claude Code
+ * names the effort at which the model runs. That can be `low` at Pi's
+ * `minimal`, and the model's own default at `off`. Unlike `claudeEffort`,
+ * which reads `off` and `minimal` as `low` and an unknown level as `high`
+ * (D-CF1-01), this rule sends a level only when Pi's level is one of Claude's.
  */
 export function hookEffortLevel(thinkingLevel: string | undefined): ClaudeEffort | undefined {
   return CLAUDE_EFFORTS.find((effort) => effort === thinkingLevel);

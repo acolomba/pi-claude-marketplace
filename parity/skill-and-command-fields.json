@@ -192,6 +192,10 @@
         {
           "text": "A path rule that matches a folder, such as `Edit(src)` or `Read(./secrets/*)`, does not refuse the files below that folder.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "When the model starts the command, a tool call in the same message as the start is not refused.",
+          "requirement": "PHRN-09"
         }
       ],
       "note": "Two more kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard.",
@@ -296,10 +300,16 @@
     {
       "id": "frontmatter.command.user-invocable",
       "capability": "Keeps the user from starting the command by its name when the value is `false`. Only the model starts it then.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/slash-command/typed-refusal.feature :: Typing <typed line> for a command that the user may not type is refused under the name <typed name>",
         "features/slash-command/model-runs.feature :: A command that the user may not type is refused when typed and runs through run_plugin_command"
+      ],
+      "limits": [
+        {
+          "text": "In print mode, Pi prints nothing when it refuses a typed start. Claude Code prints the text of the refusal.",
+          "requirement": "PLDG-09"
+        }
       ],
       "note": "Pi still shows the command in its menu: the row `command.behavior.user-invocable-hides-the-menu-item`.",
       "claudeCode": "2.1.358",
@@ -434,6 +444,10 @@
         {
           "text": "A path rule that matches a folder, such as `Edit(src)` or `Read(./secrets/*)`, does not refuse the files below that folder.",
           "requirement": "PLDG-07"
+        },
+        {
+          "text": "When the model starts the skill by reading its file, a tool call in the same message as the read is not refused.",
+          "requirement": "PHRN-09"
         }
       ],
       "note": "Two more kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard.",
@@ -544,12 +558,18 @@
     {
       "id": "frontmatter.skill.user-invocable",
       "capability": "Keeps the user from starting the skill by its name when the value is `false`. Only the model starts it then. The other words for true and false count too, such as `no` and `0`.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/skill/typed-refusal.feature :: Typing <typed line> for a skill that the user may not type is refused under the name <typed name>",
         "features/skill/typed-refusal.feature :: A skill whose user-invocable value is <what> is refused when the user types it",
         "features/skill/typed-refusal.feature :: A skill whose user-invocable value is <what> still runs when the user types it",
         "features/skill/model-reads.feature :: A skill that the user may not type is refused when typed and still filled when the model reads it"
+      ],
+      "limits": [
+        {
+          "text": "In print mode, Pi prints nothing when it refuses a typed start. Claude Code prints the text of the refusal.",
+          "requirement": "PLDG-09"
+        }
       ],
       "note": "Pi still shows its own item of the skill in the menu: the row `skill.behavior.user-invocable-hides-the-menu-item`.",
       "claudeCode": "2.1.358",

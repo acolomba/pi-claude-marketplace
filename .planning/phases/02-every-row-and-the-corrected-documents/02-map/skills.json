@@ -14,7 +14,10 @@
       "research": [
         "IN-11"
       ],
-      "settled": "New scenario for the two Task forms. The refusal repeats the rule as the skill writes it, so a Task rule reads 'Task(demo:runner)' there. The research recorded Claude Code's text for an Agent rule only."
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "docs/skills-commands-compatibility.md names both differences, and no row held them. No requirement names them.",
+      "settled": "New scenario for the two Task forms. The refusal repeats the rule as the skill writes it, so a Task rule reads 'Task(demo:runner)' there. The research recorded Claude Code's text for an Agent rule only. pi-subagents 0.91.0 finds an agent by its full name, then by its `name`, then by an alias (src/agents/agents.js), and the extension can read the same files. Pi 1.11.0 sends `tool_execution_end` for a refused call and no `tool_result` (docs/extensions.md). Claude Code ran the hook after such a refusal (docs/research/claude-skill-run-settings.md, probe r1)."
     },
     "skill.behavior.argument-by-name": {
       "research": [
@@ -340,6 +343,10 @@
       "research": [
         "IN-01"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "docs/skills-commands-compatibility.md names the difference, and no row held it. D-RG7-04 lists it and waits for a review, so the gate refuses it as the reason.",
+      "settled": "Claude Code ran a second typed skill as its own turn (docs/research/claude-skill-model.md, probe m7). Pi 1.11.0 puts a line typed during a run into that run, as a steer or a follow-up.",
       "thin": "Shown with Pi's name of a skill, /skill:demo-greet, and with Claude Code's name of a command. The row names-that-start-a-skill shows Claude Code's names of a skill."
     },
     "skill.behavior.ultrathink": {

@@ -1081,7 +1081,7 @@ Review files.
     assert.throws(
       convertUnknownTools,
       new Error(
-        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: WebFetch; disallowedTools: (none).',
+        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: WebFetch; disallowedTools: (none).',
       ),
     );
   });
@@ -1111,7 +1111,7 @@ Review files.
     assert.throws(
       convertDisallowEmptiedTools,
       new Error(
-        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: Edit; disallowedTools: Edit.',
+        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: Edit; disallowedTools: Edit.',
       ),
     );
   });
@@ -1167,7 +1167,7 @@ Review files.
     assert.throws(
       convertSkillOnlyAgent,
       new Error(
-        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: Skill; disallowedTools: (none). Note: the Skill tool maps to inheritSkills, not to a Pi tool, so it does not count toward the tool list.',
+        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: Skill; disallowedTools: (none). Note: the Skill tool maps to inheritSkills, not to a Pi tool, so it does not count toward the tool list.',
       ),
     );
   });
@@ -1249,7 +1249,7 @@ Review files.
     assert.throws(
       convertSkillPatternOnlyAgent,
       new Error(
-        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: Skill(helper); disallowedTools: (none). Note: the Skill tool maps to inheritSkills, not to a Pi tool, so it does not count toward the tool list.',
+        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: Skill(helper); disallowedTools: (none). Note: the Skill tool maps to inheritSkills, not to a Pi tool, so it does not count toward the tool list.',
       ),
     );
   });
@@ -1292,7 +1292,7 @@ Review files.
     assert.throws(
       convertMalformedAgent,
       new Error(
-        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: (omitted); disallowedTools: (none).',
+        'Cannot convert agent "reviewer" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: (omitted); disallowedTools: (none).',
       ),
     );
   });
@@ -2785,8 +2785,8 @@ Body content.
     // assert
     assert.throws(convert, {
       message:
-        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty ' +
-        '(pi-subagents has no safe representation of "no tools"). ' +
+        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, ' +
+        "and this extension does not install an agent with no tools. " +
         "Source tools: WebFetch NotebookEdit; disallowedTools: (none).",
     });
   });
@@ -2929,8 +2929,8 @@ describe("D-PG7-08 Agent and Task grants", () => {
     // assert
     assert.throws(convert, {
       message:
-        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty ' +
-        '(pi-subagents has no safe representation of "no tools"). ' +
+        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, ' +
+        "and this extension does not install an agent with no tools. " +
         "Source tools: Agent; disallowedTools: Task.",
     });
   });
@@ -3287,8 +3287,8 @@ describe("D-RG17-08 a deny list that holds mcp__*", () => {
     // assert
     assert.throws(convert, {
       message:
-        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty ' +
-        '(pi-subagents has no safe representation of "no tools"). ' +
+        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, ' +
+        "and this extension does not install an agent with no tools. " +
         "Source tools: mcp__plugin_acme_db; disallowedTools: mcp__*.",
     });
   });
@@ -3722,7 +3722,7 @@ describe("D-RG15-01 agent memory", () => {
     assert.throws(
       () => convertMcpAgent(raw, undefined),
       new Error(
-        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: WebFetch; disallowedTools: Write, Edit, Read.',
+        'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: WebFetch; disallowedTools: Write, Edit, Read.',
       ),
     );
   });

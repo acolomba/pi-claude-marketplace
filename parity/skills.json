@@ -14,11 +14,21 @@
     {
       "id": "skill.behavior.agent-rules-in-disallowed-tools",
       "capability": "Reads the rules `Agent`, `Agent(<type>)`, and `Task(<type>)` in the `disallowed-tools` of a skill, and refuses the start of each subagent that a rule names.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/skill/run-tool-limits.feature :: An Agent type limit refuses a subagent call for that agent after its PreToolUse hooks",
         "features/skill/run-tool-limits.feature :: The rule <rule> in a skill's disallowed-tools refuses the start that it names",
         "features/skill/run-tool-limits.feature :: An Agent limit refuses a resume of a child, and a tasks run when pi has no subagent_launch to ask before each child"
+      ],
+      "limits": [
+        {
+          "text": "A rule does not know two other names under which pi-subagents starts an agent of the user: the `aliases` of its file, and its `name` alone when the file sets `package`. A call with such a name is not refused.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "No hook runs after a rule that names a type, such as `Agent(Explore)`, refused a start. Claude Code runs the `PostToolUseFailure` hooks then.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/permissions#agent-subagents"
@@ -624,10 +634,16 @@
     {
       "id": "skill.behavior.typed-start",
       "capability": "Starts a skill or command when the user types its name at the start of a message, and gives its text to the model with the words that follow the name as arguments.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/skill/invocation.feature :: Invoking a skill sends the model its body in a skill block",
         "features/slash-command/invocation.feature :: Invoking a command sends the model its body with the typed arguments"
+      ],
+      "limits": [
+        {
+          "text": "A skill or command that the user types while a run still works joins that run, so its model, its effort, and its tool limits count for the rest of the run. Claude Code gives it a turn of its own.",
+          "requirement": "PLDG-09"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#where-you-write-the-skills-name"

@@ -358,7 +358,10 @@
       "research": [
         "AF-20"
       ],
-      "settled": "Read agentMemory in convert.ts, D-RG15-01 and D-RG15-02, and src/agents/agent-memory.js of pi-subagents: the folders are those of Pi, the prompt text is that of pi-subagents, and at most 200 lines or 16 KiB of MEMORY.md go into the prompt. D-RG15-01 waits for the maintainer, so it cannot be the reason. A child extension of ours could do both, and PAGT-03 is about `local` and forks only, so both limits are PLDG-07.",
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "docs/agents-compatibility.md names the difference about CLAUDE_CODE_DISABLE_AUTO_MEMORY, and no row held it. D-RG15-01 leaves the variable out and waits for a review, so the gate refuses it as the reason.",
+      "settled": "Read agentMemory in convert.ts, D-RG15-01 and D-RG15-02, and src/agents/agent-memory.js of pi-subagents: the folders are those of Pi, the prompt text is that of pi-subagents, and at most 200 lines or 16 KiB of MEMORY.md go into the prompt. D-RG15-01 waits for the maintainer, so it cannot be the reason. A child extension of ours could do both, and PAGT-03 is about `local` and forks only, so both limits are PLDG-07. docs/agents-compatibility.md names two more differences, and no limit held them. buildAgentMemoryInjection of pi-subagents 0.91.0 gives no text when it finds no project folder. The variable is not read (D-RG15-01), and Claude Code gave an agent no memory with it (docs/research/claude-agent-memory.md). That decision waits for the maintainer, so somebody has to decide, and the limit is PLDG-09.",
       "thin": "The size of 16 KB is read in the code of pi-subagents and shown by no scenario."
     },
     "frontmatter.agent.memory.local": {
