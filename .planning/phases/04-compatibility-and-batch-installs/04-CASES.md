@@ -183,7 +183,7 @@ One checked plugin keeps the pages of a single install. After a failure its list
 | U26-held (Pi only) | `fan` is the same, and `kit` depends on it and runs after it. `fan` needs Partial, so `kit` gets no `--partial` and fails: `⊘ Nothing installed. Failed: kit. Needs Partial: fan. See Messages.` The scope has no plugin. A second `Install` in the form installs both, because the user now sees what Pi leaves out. Before, `kit` brought `fan` in without a consent | `lost names` |
 | U26-part (Pi only) | The same, but `kit` has a hook of its own that Pi leaves out. `kit` runs no command: `⊘ Needs Partial: fan, kit. See Selected plugins.` The scope has no plugin. Before, Info named no dependency of such a plugin, so `kit` kept `--partial` and brought `fan` in | `lost names` |
 
-The form cannot know what a dependency loses, because an offer names only the parts of its own plugin. This limit is accepted (T-04-21): Partial also covers the plugins that a plugin needs. An install can bring in or update such a plugin without parts that no form named. This holds for a plugin that is not checked. It also holds for a checked remote one that comes in before its own turn, or whose own install failed before anybody could read it. Retry has the same limit. The result names each loss.
+The form cannot know what a dependency loses, because an offer names only the parts of its own plugin. This limit is accepted (T-04-21): Partial also covers the plugins that a plugin needs. An install can bring in or update such a plugin without parts that no form named. This holds for a plugin that is not checked or is already installed. It also holds for a checked remote one that comes in before its own turn, or whose own install failed before anybody could read it. Retry has the same limit. The result names each loss.
 
 The check before an install lets a plugin pass whose record in the target scope says `dependency`. The typed install then makes it explicit, or refuses it because it lacks parts. The browser then reads the record again. While the record still says `dependency`, the refusal is a missing Partial. If another Pi made it explicit since the check, it is `already installed`. Any other installed plugin counts as already installed.
 
@@ -624,11 +624,13 @@ The new totals are 291 cases with 4,666 folders, 202 shared scenarios, 303 scena
 
 The new totals are 294 cases with 4,714 folders, 202 shared scenarios, 306 scenarios under pi-mcp-adapter, and 325 rows in the ledger. The evidence below is older than these fixes too.
 
+[04-REVIEW-FIX-5.md](04-REVIEW-FIX-5.md) has the two findings of the fifth review. A unit test proves the fix. No case, scenario or fault changed, so the totals stay.
+
 ## Final evidence
 
 All runs used revision `5423138e7995fa25e493ae2f0e3f92759f93dd5b` with Node v26.15.1 on Linux, on 2026-12-26. No file of the repository changed between the first run and the last one.
 
-**This evidence is older than the fixes of all four reviews.** Those fixes changed code, tests, scenarios and the ledger. So the whole evidence must run again on the final revision. Until then, the only proofs of the fixes are the focused checks in the four fix reports.
+**This evidence is older than the fixes of all five reviews.** Those fixes changed code, tests, scenarios and the ledger. So the whole evidence must run again on the final revision. Until then, the only proofs of the fixes are the focused checks in the five fix reports.
 
 | Check | Result |
 | --- | --- |

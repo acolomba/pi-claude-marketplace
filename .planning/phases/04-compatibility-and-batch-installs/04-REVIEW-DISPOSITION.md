@@ -122,6 +122,8 @@ recorded: 2026-12-26T15:39:31Z
 | WR-10 | warning | fixed | 04-REVIEW-FIX-4.md (a5512cff4, 334c87904) |
 | IN-06 | info | fixed | 04-REVIEW-FIX-4.md (c3e44e5d5) |
 | IN-07 | info | skipped | 04-REVIEW-FIX-4.md. Accepted: it needs a marketplace folder that never answers. The fix of IN-04 covers only the reads of Info |
+| WR-11 | warning | fixed | 04-REVIEW-FIX-5.md (ce95269a8) |
+| IN-08 | info | deferred | 04-REVIEW-FIX-5.md. The gap is older than this phase, and the browser does not have it. The output catalog now describes it (ce95269a8) |
 
 Points of the security audit, fixed or accepted in the third and the fourth round:
 
@@ -130,7 +132,7 @@ Points of the security audit, fixed or accepted in the third and the fourth roun
 | T-04-26 | high | fixed | 04-REVIEW-FIX-3.md (a48252829) |
 | N1 | low | fixed | 04-REVIEW-FIX-3.md (053b1c608) |
 | N2 | low | fixed | 04-REVIEW-FIX-3.md (a48252829) |
-| N3 | low | accepted | A change between the last read of the lists and the press is not noticed. `Retry` compares with the Info of the first attempt |
+| N3 | low | accepted | Nothing compares the offer of a plugin of a batch again after the press. `Retry` compares once, before its first command. A later change is not noticed before the install. The result names what was left out |
 | Gap A | not rated | fixed | 04-REVIEW-FIX-4.md (a5512cff4, 334c87904), with WR-10 |
 | Gap B | not rated | fixed | 04-REVIEW-FIX-4.md (a5512cff4), with WR-10 |
 | Gap C | not rated | fixed | 04-REVIEW-FIX-4.md (7eaf75eb9) |
