@@ -1656,8 +1656,8 @@ async function runInstallLedgerBody(
         sourcePath: `${installCtx.resolved.pluginRoot}#mcpServers`,
         description: installCtx.resolved.description,
         env: opts.env,
-        // D-PG10-21: a server that names an option with no value is left out.
-        // D-PO1-05: the value that the user saved counts here.
+        // D-PG10-21 / D-PO1-05: a server that names an option with no value is
+        // held back. The value that the user saved counts here.
         options: declaredOptions(
           resolveOptions(
             installCtx.resolved.declaredUserConfig,

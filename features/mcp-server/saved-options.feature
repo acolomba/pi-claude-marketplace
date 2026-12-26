@@ -1,8 +1,9 @@
 Feature: MCP server saved options
 
   A plugin's MCP server gets the option values that stand in the user's claude-plugins.json, from
-  the next reload on. Stub servers and a scripted model stand in for a plugin's real servers and a
-  real model, and the servers' answers show the values.
+  the next reload on. A server whose option has no usable value is held back until the option gets
+  one. Stub servers and a scripted model stand in for a plugin's real servers and a real model, and
+  the servers' answers show the values.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -406,3 +407,346 @@ Feature: MCP server saved options
       | 2    | user        | call the stub                                                                 |
       | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
       | 2    | tool result | mcp returned: count-5:echo:ping                                               |
+
+  @adapter-only
+  Scenario: A held-back server runs after its option gets a value and pi reloads (D-PO1-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                           |
+      |       | mcp  | {"tool": "mcp__plugin_demo_tagged__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                     |
+    Then the mcp-adapter.json entry "plugin_demo_tagged_" of the user scope is this, apart from the stub's command and path:
+      """
+      {
+        "args": [
+          "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}/demo",
+          "tagged"
+        ],
+        "env": {
+          "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+          "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo",
+          "STUB_TAG": "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}"
+        },
+        "directTools": "search",
+        "toolPrefix": "mcp",
+        "requestTimeoutMs": 1800000,
+        "lifecycle": "lazy-keep-alive",
+        "openUi": false,
+        "disabled": true,
+        "_piClaudeMarketplace": {
+          "plugin": "demo",
+          "marketplace": "fixtures",
+          "defaultFields": {
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false
+          },
+          "withheld": {}
+        }
+      }
+      """
+    When the user runs "/claude:plugin configure demo@fixtures team=blue"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    When the user reloads pi
+    When pi-mcp-adapter lists the tools of the stub mcp server "tagged" of the plugin "blue/demo"
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                          |
+      | 1    | user        | call the stub                                                                 |
+      | 2    | user        | call the stub                                                                 |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: blue:echo:ping                                                  |
+    Then the stub mcp server "tagged" starts with these plugin arguments, one after the other:
+      | plugin argument |
+      | blue/demo       |
+    Then the mcp-adapter.json entry "plugin_demo_tagged_" of the user scope is this, apart from the stub's command and path:
+      """
+      {
+        "args": [
+          "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}/demo",
+          "tagged"
+        ],
+        "env": {
+          "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+          "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo",
+          "STUB_TAG": "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}"
+        },
+        "directTools": "search",
+        "toolPrefix": "mcp",
+        "requestTimeoutMs": 1800000,
+        "lifecycle": "lazy-keep-alive",
+        "openUi": false,
+        "_piClaudeMarketplace": {
+          "plugin": "demo",
+          "marketplace": "fixtures",
+          "defaultFields": {
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false
+          }
+        }
+      }
+      """
+
+  @adapter-only
+  Scenario: A reload holds back a server whose saved option value no longer fits, and the plugin's other server runs (D-PO1-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "default": 3 }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.count}/demo", "env": {"STUB_TAG": "${user_config.count}"}}}, "plain": {"stub": {}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given pi-mcp-adapter has listed the tools of the stub mcp server "tagged" of the plugin "3/demo"
+    Given pi-mcp-adapter has listed the tools of the stub mcp server "plain" of the plugin "demo"
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold these saved options of the plugin "demo@fixtures":
+      """
+      { "count": "many" }
+      """
+    Given the config bytes of the user scope are remembered
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                           |
+      |       | mcp  | {"tool": "mcp__plugin_demo_tagged__echo", "args": {"text": "ping"}} |
+      |       | mcp  | {"tool": "mcp__plugin_demo_plain__echo", "args": {"text": "ping"}}  |
+      | Done. |      |                                                                     |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                  | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | count: It takes a number., Run /claude:plugin configure demo@fixtures KEY=VALUE to save another value, and then run /reload. | false           |       |                  |
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                          |
+      | 1    | user        | call the stub                                                                 |
+      | 2    | user        | call the stub                                                                 |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: no tool mcp__plugin_demo_tagged__echo                           |
+      | 3    | user        | call the stub                                                                 |
+      | 3    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 3    | tool result | mcp returned: no tool mcp__plugin_demo_tagged__echo                           |
+      | 3    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_plain__echo","args":{"text":"ping"}}  |
+      | 3    | tool result | mcp returned: echo:ping                                                       |
+    Then the stub mcp server "tagged" starts with these plugin arguments, one after the other:
+      | plugin argument |
+      | 3/demo          |
+    Then the mcp-adapter.json entry "plugin_demo_tagged_" of the user scope is this, apart from the stub's command and path:
+      """
+      {
+        "args": [
+          "${PI_CLAUDE_MARKETPLACE_OPTION_c2095dd3b50dcda7}/demo",
+          "tagged"
+        ],
+        "env": {
+          "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+          "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo",
+          "STUB_TAG": "${PI_CLAUDE_MARKETPLACE_OPTION_c2095dd3b50dcda7}"
+        },
+        "directTools": "search",
+        "toolPrefix": "mcp",
+        "requestTimeoutMs": 1800000,
+        "lifecycle": "lazy-keep-alive",
+        "openUi": false,
+        "disabled": true,
+        "_piClaudeMarketplace": {
+          "plugin": "demo",
+          "marketplace": "fixtures",
+          "defaultFields": {
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false
+          },
+          "withheld": {}
+        }
+      }
+      """
+    Then the config bytes of the user scope are unchanged
+
+  @adapter-only
+  Scenario: A reload holds back each server that names an option while the saved options cannot be read (D-PO1-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}, "plain": {"stub": {}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given pi-mcp-adapter has listed the tools of the stub mcp server "tagged" of the plugin "core/demo"
+    Given pi-mcp-adapter has listed the tools of the stub mcp server "plain" of the plugin "demo"
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      ["demo@fixtures"]
+      """
+    Given the config bytes of the user scope are remembered
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                           |
+      |       | mcp  | {"tool": "mcp__plugin_demo_tagged__echo", "args": {"text": "ping"}} |
+      |       | mcp  | {"tool": "mcp__plugin_demo_plain__echo", "args": {"text": "ping"}}  |
+      | Done. |      |                                                                     |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                                                                              | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | The saved values of team cannot be read, because "pluginConfigs" in claude-plugins.json is not an object., Correct the user's claude-plugins.json, and then run /reload. | false           |       |                  |
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                          |
+      | 1    | user        | call the stub                                                                 |
+      | 2    | user        | call the stub                                                                 |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: no tool mcp__plugin_demo_tagged__echo                           |
+      | 3    | user        | call the stub                                                                 |
+      | 3    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 3    | tool result | mcp returned: no tool mcp__plugin_demo_tagged__echo                           |
+      | 3    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_plain__echo","args":{"text":"ping"}}  |
+      | 3    | tool result | mcp returned: echo:ping                                                       |
+    Then the stub mcp server "tagged" starts with these plugin arguments, one after the other:
+      | plugin argument |
+      | core/demo       |
+    Then the mcp-adapter.json entry "plugin_demo_tagged_" of the user scope is this, apart from the stub's command and path:
+      """
+      {
+        "args": [
+          "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}/demo",
+          "tagged"
+        ],
+        "env": {
+          "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+          "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo",
+          "STUB_TAG": "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}"
+        },
+        "directTools": "search",
+        "toolPrefix": "mcp",
+        "requestTimeoutMs": 1800000,
+        "lifecycle": "lazy-keep-alive",
+        "openUi": false,
+        "disabled": true,
+        "_piClaudeMarketplace": {
+          "plugin": "demo",
+          "marketplace": "fixtures",
+          "defaultFields": {
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false
+          },
+          "withheld": {}
+        }
+      }
+      """
+    Then the config bytes of the user scope are unchanged
+
+  @adapter-only
+  Scenario: A reload holds back a server whose option got a home path after the install (D-PG10-11, D-PO1-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given pi-mcp-adapter has listed the tools of the stub mcp server "tagged" of the plugin "core/demo"
+    Given the user has run "/claude:plugin configure demo@fixtures team=~/tools", which did not fail
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                           |
+      |       | mcp  | {"tool": "mcp__plugin_demo_tagged__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                     |
+    When the user reloads pi
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                          |
+      | 1    | user        | call the stub                                                                 |
+      | 2    | user        | call the stub                                                                 |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: no tool mcp__plugin_demo_tagged__echo                           |
+    Then the stub mcp server "tagged" starts with these plugin arguments, one after the other:
+      | plugin argument |
+      | core/demo       |
+    Then the mcp-adapter.json entry "plugin_demo_tagged_" of the user scope is this, apart from the stub's command and path:
+      """
+      {
+        "args": [
+          "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}/demo",
+          "tagged"
+        ],
+        "env": {
+          "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+          "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo",
+          "STUB_TAG": "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}"
+        },
+        "directTools": "search",
+        "toolPrefix": "mcp",
+        "requestTimeoutMs": 1800000,
+        "lifecycle": "lazy-keep-alive",
+        "openUi": false,
+        "disabled": true,
+        "_piClaudeMarketplace": {
+          "plugin": "demo",
+          "marketplace": "fixtures",
+          "defaultFields": {
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false
+          },
+          "withheld": {}
+        }
+      }
+      """

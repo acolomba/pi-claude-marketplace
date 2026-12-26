@@ -6,6 +6,7 @@ import {
   fillOptionValue,
   mcpOptionBlock,
   scanClaudeServerVariables,
+  serverOptionKeys,
 } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
 import { resolveOptions } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
@@ -1309,6 +1310,46 @@ describe("mcpOptionBlock", () => {
 
       // assert
       assert.deepStrictEqual(optionBlock, expectedBlock);
+    });
+  }
+});
+
+describe("serverOptionKeys", () => {
+  for (const { title, server, keys } of [
+    {
+      title: "names each option of a stdio server once, in first-seen field order",
+      server: {
+        command: "${user_config.tool}",
+        args: ["--token=${user_config.token}", "${user_config.tool}"],
+        env: { MODE: "${user_config.mode}", CLAUDE_PLUGIN_DATA: "${user_config.data}" },
+      },
+      keys: ["tool", "token", "mode"],
+    },
+    {
+      title: "names the options in the url and the headers of a remote server",
+      server: {
+        type: "http",
+        url: "https://${user_config.host}/mcp",
+        headers: { Authorization: "Bearer ${user_config.token}" },
+      },
+      keys: ["host", "token"],
+    },
+    {
+      title: "names nothing for a server without an option",
+      server: { command: "node" },
+      keys: [],
+    },
+    { title: "names nothing for a server that is not an object", server: "node", keys: [] },
+  ]) {
+    test(`D-PO1-05: ${title}`, () => {
+      // arrange
+      const expectedKeys = keys;
+
+      // act
+      const optionKeys = serverOptionKeys(server);
+
+      // assert
+      assert.deepStrictEqual(optionKeys, expectedKeys);
     });
   }
 });

@@ -245,7 +245,7 @@ describe("composeMcpConfigNoticesText", () => {
     // assert
     assert.strictEqual(
       text,
-      'MCP server left out.\n\nServer "s\\u001br" from he\\u202ello was left out of the user-scope mcp-adapter.json, because it names plugin options that have no value: token, a\\u2028b.',
+      'MCP server left out.\n\nServer "s\\u001br" from he\\u202ello is held back in the user-scope mcp-adapter.json, because it names plugin options that have no value: token, a\\u2028b. Set the options with /claude:plugin configure, and then run /reload.',
     );
   });
 
@@ -266,7 +266,7 @@ describe("composeMcpConfigNoticesText", () => {
     // assert
     assert.strictEqual(
       text,
-      'MCP server left out.\n\nServer "s\\u001br" from he\\u202ello was left out of the project-scope mcp-adapter.json, because plugin options at the start of its command or arguments hold a home path: tool, a\\u2028b.',
+      'MCP server left out.\n\nServer "s\\u001br" from he\\u202ello is held back in the project-scope mcp-adapter.json, because plugin options at the start of its command or arguments hold a home path: tool, a\\u2028b. Set the options with /claude:plugin configure, and then run /reload.',
     );
   });
 

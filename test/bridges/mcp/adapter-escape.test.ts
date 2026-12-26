@@ -7,7 +7,9 @@ import {
   ownedOptionVariables,
   serializeLiteral,
   serializeSegments,
+  withAdapterOptionValues,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/adapter-escape.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
 import type { Segment } from "../../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
 
@@ -345,6 +347,22 @@ describe("adapterOptionValues", () => {
         ["note", "as written"],
       ],
     );
+  });
+});
+
+describe("withAdapterOptionValues", () => {
+  test("D-PO1-05: fills the MCP values of the options and keeps the rest", () => {
+    // arrange
+    const options = resolveOptions({
+      tool: { type: "string", title: "Tool", description: "The tool.", default: "${TOOLS}/run" },
+      key: { type: "string", title: "Key", description: "The key.", required: true },
+    });
+
+    // act
+    const filled = withAdapterOptionValues(options, { TOOLS: "/opt" });
+
+    // assert
+    assert.deepStrictEqual(filled, { ...options, mcpValues: new Map([["tool", "/opt/run"]]) });
   });
 });
 

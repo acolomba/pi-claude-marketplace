@@ -1568,7 +1568,8 @@ export interface McpCaFileRemovedNotice {
 }
 
 /**
- * D-PG10-21: why a stage left a plugin server out of `mcp-adapter.json`.
+ * D-PG10-21 / D-PO1-05: why a stage held back the entry of a plugin server in
+ * `mcp-adapter.json`.
  * `unset`: a field names a plugin option that has no value. `home-path`
  * (D-PG10-11): `command` or an `args` element starts with a plugin option
  * whose value would be expanded to a path under the user's home.
@@ -1576,10 +1577,10 @@ export interface McpCaFileRemovedNotice {
 export type McpOptionBlockedReason = "unset" | "home-path";
 
 /**
- * D-PG10-08 / D-PG10-21: a stage left a plugin server out of the file, because
- * its fields name plugin options. `server` is the declared name, since the
- * file holds no entry for it. `names` lists the option keys once each, in
- * first-seen order. It names keys, never values.
+ * D-PG10-08 / D-PG10-21 / D-PO1-05: a stage held back the entry of a plugin
+ * server, because plugin options that its fields name keep it from running.
+ * `server` is the declared name, not the entry's key. `names` lists the option
+ * keys once each, in first-seen order. It names keys, never values.
  */
 export interface McpOptionBlockedNotice {
   readonly kind: "option-blocked";

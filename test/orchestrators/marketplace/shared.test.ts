@@ -922,7 +922,7 @@ test("AVAR-04 / ANAME-07 / D-PG9-14: foldUnstageNotices drops the variable, tool
   ]);
 });
 
-test("D-PG10-21: foldUnstageNotices drops every option-blocked notice of the unstaged plugin and scope", () => {
+test("D-PG10-21: foldUnstageNotices drops the option-blocked notice of each server that the unstage removed", () => {
   // arrange
   const blocked = (scope: "user" | "project", plugin: string, server: string): McpConfigNotice => ({
     kind: "option-blocked",
@@ -944,12 +944,13 @@ test("D-PG10-21: foldUnstageNotices drops every option-blocked notice of the uns
   foldUnstageNotices(notices, {
     scope: "project",
     plugin: "hello",
-    droppedServers: [],
+    droppedServers: ["keyed"],
     notices: [],
   });
 
   // assert
   assert.deepStrictEqual(notices, [
+    blocked("project", "hello", "other"),
     blocked("user", "hello", "keyed"),
     blocked("project", "world", "keyed"),
   ]);

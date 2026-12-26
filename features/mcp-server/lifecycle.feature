@@ -28,7 +28,7 @@ Feature: MCP server lifecycle
   idle time (D-PG9-15). A caFile is kept only while the server stays an https
   server at the same origin, because pi-mcp-adapter refuses one anywhere else,
   and the choices kept across an uninstall hold none (D-PG9-14). A reinstall
-  leaves out a plugin server that names an option with no value, and says so,
+  holds back a plugin server that names an option with no value, and says so,
   as an install does (D-PG10-21). A stdio stub server stands in for a real
   one, a scripted model for a real model, and a local marketplace for a
   published one.
@@ -744,7 +744,7 @@ Feature: MCP server lifecycle
       """
 
   @mcp
-  Scenario: A reinstall leaves out a plugin server that names an option the manifest does not declare, and says so (D-PG10-21)
+  Scenario: A reinstall holds back a plugin server that names an option the manifest does not declare, and says so (D-PG10-21, D-PO1-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -791,6 +791,33 @@ Feature: MCP server lifecycle
                 "lifecycle": "lazy-keep-alive",
                 "openUi": false
               }
+            }
+          },
+          "plugin_demo_keyed_": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [
+              "--region",
+              "${PI_CLAUDE_MARKETPLACE_OPTION_e1f47d52a515b0b8}"
+            ],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false,
+            "disabled": true,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 1800000,
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
+              },
+              "withheld": {}
             }
           }
         }

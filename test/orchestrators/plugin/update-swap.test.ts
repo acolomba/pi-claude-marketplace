@@ -1313,10 +1313,25 @@ test("D-PO1-03 / D-PO1-05: a swap gives its skill the default of an option and j
   const { skill } = await swapOptionContent(cwd, { mode: { ...MODE_OPTION, default: "slow" } });
 
   // assert
-  const state = await loadState(locationsFor("project", cwd).extensionRoot);
+  const locations = locationsFor("project", cwd);
+  const state = await loadState(locations.extensionRoot);
+  const { mcpServers } = JSON.parse(await readFile(locations.mcpAdapterJsonPath, "utf8")) as {
+    mcpServers: Record<string, { disabled?: boolean }>;
+  };
   assert.deepStrictEqual(
-    { skill, servers: state.marketplaces.mp?.plugins.hello?.resources.mcpServers },
-    { skill: "Mode slow.\n", servers: ["plain"] },
+    {
+      skill,
+      servers: state.marketplaces.mp?.plugins.hello?.resources.mcpServers,
+      disabled: Object.entries(mcpServers).map(([key, { disabled }]) => [key, disabled]),
+    },
+    {
+      skill: "Mode slow.\n",
+      servers: ["homed", "plain"],
+      disabled: [
+        ["plugin_hello_homed_", true],
+        ["plugin_hello_plain_", undefined],
+      ],
+    },
   );
 });
 
@@ -1415,7 +1430,7 @@ async function swapOptionServers(
   };
 }
 
-test("D-PG10-21: a swap leaves out a server that names an option the new version does not set, and reports it", async (t) => {
+test("D-PG10-21: a swap holds back a server that names an option the new version does not set, and reports it", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-options-");
 
@@ -1424,7 +1439,7 @@ test("D-PG10-21: a swap leaves out a server that names an option the new version
 
   // assert
   assert.deepStrictEqual(swapped, {
-    staged: ["plain"],
+    staged: ["keyed", "plain"],
     notices: [
       {
         kind: "option-blocked",
@@ -1436,7 +1451,7 @@ test("D-PG10-21: a swap leaves out a server that names an option the new version
         reason: "unset",
       },
     ],
-    entries: ["plugin_hello_plain_"],
+    entries: ["plugin_hello_keyed_", "plugin_hello_plain_"],
   });
 });
 

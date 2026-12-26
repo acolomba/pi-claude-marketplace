@@ -20,7 +20,7 @@
 //     `mcp-adapter.json` or the `state.json` the step read, and the scope's
 //     pass goes on (NFR-2).
 //   - Per scope, `openScopePass` runs the read pass, then the MCP load step,
-//     the D-PG10-25 hold-back of option-naming entries; the load moves nothing
+//     the D-PO1-05 hold-back of option-naming entries; the load moves nothing
 //     out of `mcp.json` (RMV-03). `closeScopePass` reports the unreadable
 //     declarer, the plugins of a marketplace Claude Code refuses, the delisted
 //     plugins, and the plugins whose recorded options do not parse or whose
@@ -56,7 +56,7 @@ import {
 } from "./delisted-plugins.ts";
 import { buildScopeSatisfactionVerdict, verdictAfterToggles } from "./dependency-verdict.ts";
 import { buildReconcileAppliedCascade } from "./notify.ts";
-import { withholdUnreadableOptionServers } from "./option-withhold.ts";
+import { syncOptionServers } from "./option-withhold.ts";
 import { planReconcile, plansRemovalWithoutBaseConfig } from "./plan.ts";
 import {
   composeLayerMarketplaceCause,
@@ -440,8 +440,8 @@ function readPassFailureOutcome(
 }
 
 /**
- * D-PG10-25 / D-MB-12 / NFR-2: runs one scope's MCP load step: the injected
- * step, or the hold-back of the entries whose record's options do not parse
+ * D-PO1-05 / D-MB-12 / NFR-2: runs one scope's MCP load step: the injected
+ * step, or the hold-back of the entries whose options have no usable value
  * when none is injected. A pi-subagents child injects one that does nothing,
  * so its load writes no MCP file. A throw out of the step becomes one failed
  * row in `outcomes`, so it stops neither the scope's pass nor the other
@@ -452,7 +452,7 @@ async function runMcpLoadStep(
   outcomes: PerEntryOutcome[],
 ): Promise<void> {
   const { mcpLoadStep, ...stepInput } = input;
-  const step = mcpLoadStep ?? withholdUnreadableOptionServers;
+  const step = mcpLoadStep ?? syncOptionServers;
   try {
     await step(stepInput);
   } catch (err) {
@@ -553,7 +553,7 @@ export interface ScopePassInput extends ScopePassAccumulators {
   /** D-P3-03: the run's active MCP implementation, which the read pass plans under. */
   readonly mcpImplementation: ActiveMcpImplementation;
   /**
-   * D-PG10-25: the injected MCP load step; the option hold-back when absent,
+   * D-PO1-05: the injected MCP load step; the option hold-back when absent,
    * and a no-op in a pi-subagents child (D-MB-12). A throw out of it becomes
    * a failed row in `outcomes` naming the file that failed (NFR-2).
    */
@@ -567,7 +567,7 @@ export interface ScopePassInput extends ScopePassAccumulators {
 }
 
 /**
- * WR-01 / D-PG10-25 / CFG-03: opens one scope's pass. Runs the read pass, then
+ * WR-01 / D-PO1-05 / CFG-03: opens one scope's pass. Runs the read pass, then
  * the MCP load step -- also when the config is invalid, never after a read
  * pass that threw. A throw out of the MCP load step becomes a failed row in
  * `outcomes` naming the file that failed, never among the config rows, and

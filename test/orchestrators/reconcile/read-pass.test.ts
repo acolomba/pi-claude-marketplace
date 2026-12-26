@@ -15,7 +15,7 @@ import lockfile from "proper-lockfile";
 import { mock, verify, when } from "strong-mock";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import { withholdUnreadableOptionServers } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
+import { syncOptionServers } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
 import {
   closeScopePass,
   notifyScopeOutcomes,
@@ -1020,7 +1020,7 @@ describe("openScopePass", () => {
       mcpImplementation: "adapter",
       mcpLoadStep: async (input) => {
         await holdScopeLock(t, scope.project);
-        await withholdUnreadableOptionServers(input);
+        await syncOptionServers(input);
       },
     });
 
@@ -1046,7 +1046,7 @@ describe("openScopePass", () => {
       mcpImplementation: "adapter",
       mcpLoadStep: async (input) => {
         await writeFile(scope.project.stateJsonPath, "{");
-        await withholdUnreadableOptionServers(input);
+        await syncOptionServers(input);
       },
     });
 

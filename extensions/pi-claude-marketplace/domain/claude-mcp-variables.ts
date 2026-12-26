@@ -468,22 +468,24 @@ export function scanClaudeServerVariables(server: unknown, env: ClaudeEnv): Serv
 }
 
 /**
- * D-PG10-21: why a plugin MCP server is left out. `unset`: a field names an
+ * D-PG10-21 / D-PO1-05: why a plugin MCP server does not run. `unset`: a field names an
  * option that has no value. `home-path` (D-PG10-11): `command` or an `args`
  * element starts with an option whose value pi-mcp-adapter expands to a path
  * under the user's home.
  */
 export type McpOptionBlockReason = "unset" | "home-path";
 
-/** D-PG10-21: why a server is left out, and the option keys that cause it. */
+/** D-PG10-21: why a server does not run, and the option keys that cause it. */
 export interface McpOptionBlock {
   readonly reason: McpOptionBlockReason;
   readonly keys: readonly string[];
 }
 
 /**
- * D-PG10-08 / D-PG10-21: whether a raw plugin MCP server config is left out
- * for the options its fields name, and why. Claude Code fills
+ * D-PG10-08 / D-PG10-21: whether the options that a raw plugin MCP server
+ * config names keep it from running, and why. The entry of such a server in
+ * `mcp-adapter.json` is held back (D-PO1-05), and Pi's built-in MCP does not
+ * get the server. Claude Code fills
  * `${user_config.KEY}` in the five fields from its MCP value map, which holds
  * each declared default and the empty string for an option that is not
  * required, and throws for a key the map lacks: a required option with no
@@ -491,10 +493,10 @@ export interface McpOptionBlock {
  * server, so that one server does not load. The keys come once each, in
  * first-seen field order. `undefined` options, for a plugin that declares no
  * `userConfig`, block nothing: Claude runs no option pass for it. A server
- * with no unset option is left out as `home-path` when `command` or an `args`
+ * with no unset option gives `home-path` when `command` or an `args`
  * element starts with an option whose value pi-mcp-adapter expands to a home
  * path (D-PG10-11), its keys in the same order. The home path is judged on the
- * values as given, so the stage fills the variable names inside them first
+ * values as given, so the caller fills the variable names inside them first
  * (D-PO1-05).
  */
 export function mcpOptionBlock(
@@ -513,6 +515,15 @@ export function mcpOptionBlock(
 
   const home = homePathOptionKeys(fields.homeExpanded, options.mcpValues);
   return home.length === 0 ? undefined : { reason: "home-path", keys: home };
+}
+
+/**
+ * D-PO1-05: the option keys that the five expanded fields of a raw plugin MCP
+ * server config name, once each, in first-seen field order, with a value or
+ * without one. A server that names none does not depend on an option.
+ */
+export function serverOptionKeys(server: unknown): readonly string[] {
+  return unsetOptionKeys(scannedFields(server)?.values ?? [], new Map());
 }
 
 function unsetOptionKeys(

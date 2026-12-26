@@ -1,30 +1,43 @@
 // bridges/mcp/option-withhold.ts
 //
-// D-PG10-25: holds back the pi-mcp-adapter entries of a plugin whose install
-// record's stored `userConfig` does not parse. Such a record sets no option
-// variable, and pi-mcp-adapter expands an unset `${NAME}` to the empty
-// string in a stdio server's `command`, `args`, and `env`, so the server would
-// start with blank option values. The load disables each of the plugin's
-// entries that names an option variable, with pi-mcp-adapter's own
-// `disabled: true`, and its marker keeps the entry's own `disabled` field from
-// before (`withheld`). A later load that reads the record's options again puts
-// that field back and drops the marker member. A restage writes a fresh entry
-// and reads the user's `disabled` from the marker, so update and reinstall
-// repair it too (`adapter-entry.ts`), and an unstage removes the entry as any
-// other.
+// D-PO1-05: the held-back state of a pi-mcp-adapter entry. An entry names an
+// option only through its process variable, and pi-mcp-adapter expands an unset
+// `${NAME}` to the empty string in a stdio server's `command`, `args`, and
+// `env`. So a server whose option has no usable value would start with a blank
+// text. Its entry carries pi-mcp-adapter's own `disabled: true` instead, and
+// its marker keeps the entry's own `disabled` field from before (`withheld`).
 //
-// An entry that names no option, or that its owner already disables itself,
-// is left as it is. An entry whose owner has no record in this scope keeps
-// what it holds: with no record no variable is set, so a withheld entry stays
-// withheld. A file that cannot be read or does not parse, and an entry whose
-// marker holds a member of another shape than this extension writes, are left
-// unchanged, as the commands refuse them (AFILE-02). Nothing is written when no entry
-// changes, so the step is idempotent (NFR-3).
+// `withHeldBackState` is the one function that gives an entry this state or
+// takes it away. The stage calls it for a server that it cannot let run, and
+// the sync below for every entry of a file, at the start of the extension and
+// at a load. So a value that arrives later brings the entry to the bytes that
+// an install with the value writes, and a value that is lost, or that would
+// become a path under the user's home (D-PG10-11), holds the entry back. A
+// restage writes a fresh entry and reads the user's `disabled` from the
+// marker (`adapter-entry.ts`), and an unstage removes the entry as any other.
+//
+// The sync judges the servers of the owner's install record with the rule of
+// the stage. When the record's servers cannot be read (UF-1, NFR-10), or the
+// record does not name the entry's server, the text of the entry decides: an
+// entry that names an option is held back while an option of the plugin has no
+// usable value, or while the entry names an option that has none.
+//
+// An entry that its owner disables itself keeps its form, so an entry with no
+// `withheld` member always shows the user's own choice. An entry whose owner
+// has no record in this scope keeps what it holds: with no record no variable
+// is set, so a held-back entry stays held back. A file that cannot be read or
+// does not parse, and an entry whose marker holds a member of another shape
+// than this extension writes, are left unchanged, as the commands refuse them
+// (AFILE-02). The sync adds no entry, and it writes nothing when no entry
+// changes, so it is idempotent (NFR-3).
 
-import { OWNED_VARIABLE_PREFIX } from "../../domain/user-config.ts";
+import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
+import { generatedMcpServerKey } from "../../domain/name.ts";
+import { declaredOptions, OWNED_VARIABLE_PREFIX } from "../../domain/user-config.ts";
 import { atomicWriteJson } from "../../shared/atomic-json.ts";
 
 import { ADAPTER_SERVER_KEYS, readMcpConfigDoc, type McpConfigDoc } from "./adapter-doc.ts";
+import { ownedOptionVariables, withAdapterOptionValues } from "./adapter-escape.ts";
 import {
   CLAUDE_MARKETPLACE_MARKER_KEY,
   isPlainObject,
@@ -36,17 +49,27 @@ import {
 } from "./marker.ts";
 import { safeSet } from "./safe-set.ts";
 
+import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
+import type { RecordedMcpServers } from "../../domain/mcp-implementation.ts";
+import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 
-/** How the record of an entry's owner reads its options in the entry's scope. */
-export type RecordedOptionsReading = "readable" | "unreadable" | "absent";
+/** What an entry's owner declares, from its install record and the saved option values. */
+export interface OwnerServerFacts {
+  readonly servers: RecordedMcpServers;
+  /** The options as resolved; the sync fills the variable names inside their values. */
+  readonly options: ResolvedOptions;
+}
 
-/** One scope's `mcp-adapter.json` and how its owners' records read their options. */
+/** One scope's `mcp-adapter.json`, and the facts that decide the state of its entries. */
 export interface OptionWithholdInput {
   readonly scope: Scope;
   readonly filePath: string;
-  readonly optionsOf: (owner: McpMarkerOwner) => RecordedOptionsReading;
+  /** The environment that fills the variable names inside an option value. */
+  readonly env: ClaudeEnv;
+  /** The facts of an entry's owner, or `undefined` for an owner with no record. */
+  readonly factsOf: (owner: McpMarkerOwner) => OwnerServerFacts | undefined;
   /**
    * Leaves a file that holds comments as it is, for a caller that has no
    * notice to report the dropped comments with (AFILE-04).
@@ -54,14 +77,16 @@ export interface OptionWithholdInput {
   readonly keepCommentedFile?: boolean;
 }
 
-const OPTION_REFERENCE = `\${${OWNED_VARIABLE_PREFIX}`;
-
 // An option reference is always written as `${PI_CLAUDE_MARKETPLACE_OPTION_<hex>}`
 // or with a `:-` default, and literal text never holds `${` unbroken
-// (`adapter-escape.ts`), so the text test finds exactly the option references.
-function namesOption(entry: Readonly<Record<string, unknown>>): boolean {
+// (`adapter-escape.ts`), so the text search finds exactly the option references.
+const OPTION_REFERENCE = new RegExp(String.raw`\$\{(${OWNED_VARIABLE_PREFIX}\w+)`, "g");
+
+/** The option variables that the fields of `entry` name. */
+function namedOptionVariables(entry: Readonly<Record<string, unknown>>): string[] {
   const fields = Object.entries(entry).filter(([field]) => field !== CLAUDE_MARKETPLACE_MARKER_KEY);
-  return JSON.stringify(Object.fromEntries(fields)).includes(OPTION_REFERENCE);
+  const text = JSON.stringify(Object.fromEntries(fields));
+  return [...text.matchAll(OPTION_REFERENCE)].map(([, name = ""]) => name);
 }
 
 /**
@@ -88,13 +113,35 @@ function rebuilt(
   return next;
 }
 
+/**
+ * D-PO1-05: `entry` in its held-back state when `heldBack` is true, else in
+ * the state its owner chose. It is `entry` itself when that is its state
+ * already, when its owner disabled it, and when its marker is not one that
+ * this extension writes.
+ */
+export function withHeldBackState(entry: unknown, heldBack: boolean): unknown {
+  const marker = markerObjectOf(entry);
+  if (!isPlainObject(entry) || marker === undefined || malformedMarkerMember(entry) !== undefined) {
+    return entry;
+  }
+
+  const withheld = withheldOf(entry);
+  if (heldBack) {
+    return withheld === undefined && entry.disabled === true
+      ? entry
+      : withheldEntry(entry, marker, withheld);
+  }
+
+  return withheld === undefined ? entry : restoredEntry(entry, marker, withheld);
+}
+
 function withheldEntry(
   entry: Readonly<Record<string, unknown>>,
   marker: MarkerObject,
+  earlier: Readonly<Record<string, unknown>> | undefined,
 ): Record<string, unknown> {
   const own = Object.hasOwn(entry, "disabled") ? { disabled: entry.disabled } : {};
-  const withheld = withheldOf(entry) ?? own;
-  return rebuilt(entry, { value: true }, { ...marker, withheld });
+  return rebuilt(entry, { value: true }, { ...marker, withheld: earlier ?? own });
 }
 
 function restoredEntry(
@@ -109,22 +156,56 @@ function restoredEntry(
   return rebuilt(entry, disabled, kept);
 }
 
-/** The entry the load leaves in place of `entry`; `entry` itself when nothing changes. */
-function nextEntry(entry: unknown, input: OptionWithholdInput): unknown {
+/** Whether the text of an entry shows that it cannot run with `options`. */
+function namesUnusableOption(
+  entry: Readonly<Record<string, unknown>>,
+  options: ResolvedOptions,
+  owner: McpMarkerOwner,
+  scope: Scope,
+): boolean {
+  const named = namedOptionVariables(entry);
+  const usable = new Set(
+    [...ownedOptionVariables({ scope, ...owner }, options.mcpValues).values()].map(
+      ({ name }) => name,
+    ),
+  );
+  const lacksValue =
+    options.unreadable === true ||
+    options.refused !== undefined ||
+    options.unsetRequired.length > 0;
+  return named.length > 0 && (lacksValue || named.some((name) => !usable.has(name)));
+}
+
+/** Whether the entry `key` of the plugin `owner` is held back, by the facts of its record. */
+function isHeldBack(
+  key: string,
+  entry: Readonly<Record<string, unknown>>,
+  owner: McpMarkerOwner,
+  facts: OwnerServerFacts,
+  input: OptionWithholdInput,
+): boolean {
+  const options = withAdapterOptionValues(facts.options, input.env);
+  const declared =
+    facts.servers.kind === "recorded"
+      ? facts.servers.servers.find(({ name }) => generatedMcpServerKey(owner.plugin, name) === key)
+      : undefined;
+  return declared === undefined
+    ? namesUnusableOption(entry, options, owner, input.scope)
+    : mcpOptionBlock(declared.config, declaredOptions(options)) !== undefined;
+}
+
+/** The entry the sync leaves in place of `entry`; `entry` itself when nothing changes. */
+function nextEntry(key: string, entry: unknown, input: OptionWithholdInput): unknown {
   const marker = markerObjectOf(entry);
-  if (!isPlainObject(entry) || marker === undefined || malformedMarkerMember(entry) !== undefined) {
+  if (!isPlainObject(entry) || marker === undefined) {
     return entry;
   }
 
-  const reading = input.optionsOf({ plugin: marker.plugin, marketplace: marker.marketplace });
-  const withheld = withheldOf(entry);
-  if (reading === "unreadable" && namesOption(entry)) {
-    return withheld === undefined && entry.disabled === true ? entry : withheldEntry(entry, marker);
-  }
-
-  return reading === "readable" && withheld !== undefined
-    ? restoredEntry(entry, marker, withheld)
-    : entry;
+  const owner = { plugin: marker.plugin, marketplace: marker.marketplace };
+  const facts = input.factsOf(owner);
+  return facts === undefined
+    ? entry
+    : withHeldBackState(entry, isHeldBack(key, entry, owner, facts, input));
 }
 
 function nextServers(
@@ -133,14 +214,14 @@ function nextServers(
 ): Record<string, unknown> {
   const next: Record<string, unknown> = {};
   for (const [name, entry] of Object.entries(servers)) {
-    safeSet(next, name, nextEntry(entry, input));
+    safeSet(next, name, nextEntry(name, entry, input));
   }
 
   return next;
 }
 
 /**
- * D-PG10-25: withholds and restores the entries of `input.filePath` as the
+ * D-PO1-05: holds back and releases the entries of `input.filePath` as the
  * module header describes, and writes the file only when an entry changed.
  * Returns a `comments-dropped` notice when the rewritten bytes held comments
  * (AFILE-04), or leaves a commented file unwritten under `keepCommentedFile`.

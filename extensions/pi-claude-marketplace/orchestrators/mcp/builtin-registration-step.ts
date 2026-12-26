@@ -181,7 +181,7 @@ function enabledRecords(state: ExtensionState): RecordSource[] {
 }
 
 // D-PG10-21: the command that staged the plugin already reported a server
-// its options leave out, so the skip is logged and gets no notice.
+// that its options block, so the skip is logged and gets no notice.
 function skipCause(config: unknown, ctx: McpSubstitutionContext): string {
   const block = mcpOptionBlock(config, ctx.options);
   return block === undefined

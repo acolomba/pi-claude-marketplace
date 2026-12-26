@@ -7,7 +7,7 @@ import { mock, verify, when } from "strong-mock";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
-  withholdUnreadableOptionServers,
+  syncOptionServers,
   withholdUserOptionServersAtStartup,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -24,13 +24,27 @@ import type {
   PluginInstallRecord,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { McpConfigNotice } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
-const OPTION = "${PI_CLAUDE_MARKETPLACE_OPTION_0123456789abcdef}";
+// The process variable of the option `token` of `demo@mp` in each scope.
+const OPTION = {
+  project: "${PI_CLAUDE_MARKETPLACE_OPTION_309f5b55ff443b98}",
+  user: "${PI_CLAUDE_MARKETPLACE_OPTION_ba42b922c8bbcda5}",
+} as const;
 
-function pluginRecord(userConfig: PluginInstallRecord["userConfig"]): PluginInstallRecord {
+const TOKEN: PluginInstallRecord["userConfig"] = {
+  token: { type: "string", title: "Token", description: "The token.", required: true },
+};
+
+/** The record of a plugin under `<cwd>/mp/<source>` whose server names `token` in an argument. */
+function pluginRecord(
+  cwd: string,
+  userConfig: PluginInstallRecord["userConfig"],
+  source = path.join(cwd, "mp", "demo"),
+): PluginInstallRecord {
   return {
     version: "1.0.0",
-    resolvedSource: "/plugins/x",
+    resolvedSource: source,
     compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
     resources: {
       skills: [],
@@ -45,7 +59,9 @@ function pluginRecord(userConfig: PluginInstallRecord["userConfig"]): PluginInst
     installedAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-01T00:00:00.000Z",
     hookEntries: [],
-    mcpServerConfigs: [],
+    mcpServerConfigs: [
+      { name: "keyed", config: { command: "srv", args: ["${user_config.token}"] } },
+    ],
     mcpBundle: false,
     dependencyDisabled: false,
     userConfig,
@@ -53,13 +69,17 @@ function pluginRecord(userConfig: PluginInstallRecord["userConfig"]): PluginInst
   };
 }
 
-function stateWith(cwd: string, plugins: Record<string, PluginInstallRecord>): ExtensionState {
+function stateWith(
+  cwd: string,
+  scope: Scope,
+  plugins: Record<string, PluginInstallRecord>,
+): ExtensionState {
   return {
     schemaVersion: STATE_SCHEMA_VERSION,
     marketplaces: {
       mp: {
         name: "mp",
-        scope: "project",
+        scope,
         source: pathSource("./mp"),
         addedFromCwd: cwd,
         manifestPath: path.join(cwd, "mp", ".claude-plugin", "marketplace.json"),
@@ -71,16 +91,15 @@ function stateWith(cwd: string, plugins: Record<string, PluginInstallRecord>): E
   };
 }
 
-function entry(plugin: string, withheld?: Record<string, unknown>): Record<string, unknown> {
+function entry(
+  scope: Scope,
+  { plugin = "demo", held = false }: { readonly plugin?: string; readonly held?: boolean } = {},
+): Record<string, unknown> {
   return {
     command: "srv",
-    args: [OPTION],
-    ...(withheld !== undefined && { disabled: true }),
-    _piClaudeMarketplace: {
-      plugin,
-      marketplace: "mp",
-      ...(withheld !== undefined && { withheld }),
-    },
+    args: [OPTION[scope]],
+    ...(held && { disabled: true }),
+    _piClaudeMarketplace: { plugin, marketplace: "mp", ...(held && { withheld: {} }) },
   };
 }
 
@@ -92,52 +111,167 @@ async function projectScope(t: TestContext): Promise<{
   readonly cwd: string;
   readonly adapterPath: string;
   readonly extensionRoot: string;
+  /** The base config of the user scope, which holds the saved option values. */
+  readonly userConfigPath: string;
 }> {
   const { cwd } = await createHermeticEnvironment(t, "option-withhold-step-");
   const locations = locationsFor("project", cwd);
+  const userConfigPath = locationsFor("user", cwd).baseConfigJsonPath;
   await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
-  return { cwd, adapterPath: locations.mcpAdapterJsonPath, extensionRoot: locations.extensionRoot };
+  await mkdir(path.dirname(userConfigPath), { recursive: true });
+  await mkdir(path.join(cwd, "mp", "demo"), { recursive: true });
+  return {
+    cwd,
+    adapterPath: locations.mcpAdapterJsonPath,
+    extensionRoot: locations.extensionRoot,
+    userConfigPath,
+  };
 }
 
-describe("withholdUnreadableOptionServers", () => {
-  test("D-PG10-25: withholds the unreadable record's entry, restores the readable one's, and keeps the absent owner's", async (t) => {
+function savedOptions(options: unknown): string {
+  return JSON.stringify({ pluginConfigs: { "demo@mp": { options } } });
+}
+
+describe("syncOptionServers", () => {
+  for (const { title, userConfig, config, env, held } of [
+    {
+      title: "releases a server whose required option has a saved value",
+      userConfig: TOKEN,
+      config: savedOptions({ token: "abc" }),
+      env: {},
+      held: false,
+    },
+    {
+      title: "holds back a server whose required option has no value",
+      userConfig: TOKEN,
+      config: "{}",
+      env: {},
+      held: true,
+    },
+    {
+      title: "holds back a server whose saved value does not fit",
+      userConfig: TOKEN,
+      config: savedOptions({ token: { a: 1 } }),
+      env: {},
+      held: true,
+    },
+    {
+      title: "holds back a server while the saved options cannot be read",
+      userConfig: { token: { type: "string", title: "T", description: "T.", default: "x" } },
+      config: '{"pluginConfigs":[]}',
+      env: {},
+      held: true,
+    },
+    {
+      title: "holds back a server whose saved value is a path under the user's home",
+      userConfig: TOKEN,
+      config: savedOptions({ token: "~/tool" }),
+      env: {},
+      held: true,
+    },
+    {
+      title: "holds back a server whose saved value names a variable set to such a path",
+      userConfig: TOKEN,
+      config: savedOptions({ token: "${PI_CM_TOOLS}/tool" }),
+      env: { PI_CM_TOOLS: "~" },
+      held: true,
+    },
+    {
+      title: "releases a server whose saved value names a variable set to another path",
+      userConfig: TOKEN,
+      config: savedOptions({ token: "${PI_CM_TOOLS}/tool" }),
+      env: { PI_CM_TOOLS: "/opt" },
+      held: false,
+    },
+    {
+      title: "holds back a server of a record whose options do not parse",
+      userConfig: "token=secret",
+      config: "{}",
+      env: {},
+      held: true,
+    },
+  ] satisfies readonly {
+    readonly title: string;
+    readonly userConfig: PluginInstallRecord["userConfig"];
+    readonly config: string;
+    readonly env: Readonly<Record<string, string>>;
+    readonly held: boolean;
+  }[]) {
+    test(`D-PO1-05: ${title}`, async (t) => {
+      // arrange
+      const { cwd, adapterPath, extensionRoot, userConfigPath } = await projectScope(t);
+      await saveState(
+        extensionRoot,
+        stateWith(cwd, "project", { demo: pluginRecord(cwd, userConfig) }),
+      );
+      const stateBytes = await readFile(path.join(extensionRoot, "state.json"), "utf8");
+      await writeFile(userConfigPath, config);
+      await writeFile(
+        adapterPath,
+        configText({ plugin_demo_keyed_: entry("project", { held: !held }) }),
+      );
+      const notices: McpConfigNotice[] = [];
+
+      // act
+      await syncOptionServers({ scope: "project", cwd, notices }, { env });
+
+      // assert
+      assert.deepStrictEqual(notices, []);
+      assert.strictEqual(
+        await readFile(adapterPath, "utf8"),
+        configText({ plugin_demo_keyed_: entry("project", { held }) }),
+      );
+      assert.strictEqual(
+        await readFile(path.join(extensionRoot, "state.json"), "utf8"),
+        stateBytes,
+      );
+    });
+  }
+
+  test("UF-1 / D-PO1-05: judges the entry's text for a record whose plugin root is outside its marketplace", async (t) => {
     // arrange
     const { cwd, adapterPath, extensionRoot } = await projectScope(t);
     await saveState(
       extensionRoot,
-      stateWith(cwd, {
-        bad: pluginRecord("token=secret"),
-        good: pluginRecord({ t: { type: "string", title: "T", description: "T.", default: "x" } }),
+      stateWith(cwd, "project", {
+        demo: pluginRecord(cwd, TOKEN, path.join(cwd, "elsewhere")),
       }),
     );
-    const stateBytes = await readFile(path.join(extensionRoot, "state.json"), "utf8");
-    await writeFile(
-      adapterPath,
-      configText({ bad: entry("bad"), good: entry("good", {}), gone: entry("gone", {}) }),
-    );
-    const notices: McpConfigNotice[] = [];
+    await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry("project") }));
 
     // act
-    await withholdUnreadableOptionServers({ scope: "project", cwd, notices });
+    await syncOptionServers({ scope: "project", cwd, notices: [] }, { env: {} });
 
     // assert
-    assert.deepStrictEqual(notices, []);
     assert.strictEqual(
       await readFile(adapterPath, "utf8"),
-      configText({ bad: entry("bad", {}), good: entry("good"), gone: entry("gone", {}) }),
+      configText({ plugin_demo_keyed_: entry("project", { held: true }) }),
     );
-    assert.strictEqual(await readFile(path.join(extensionRoot, "state.json"), "utf8"), stateBytes);
+  });
+
+  test("D-PO1-05: keeps the held-back entry of a plugin with no record", async (t) => {
+    // arrange
+    const { cwd, adapterPath, extensionRoot } = await projectScope(t);
+    await saveState(extensionRoot, stateWith(cwd, "project", {}));
+    const text = configText({ gone: entry("project", { plugin: "gone", held: true }) });
+    await writeFile(adapterPath, text);
+
+    // act
+    await syncOptionServers({ scope: "project", cwd, notices: [] });
+
+    // assert
+    assert.strictEqual(await readFile(adapterPath, "utf8"), text);
   });
 
   test("D-PG10-25: takes no lock and writes nothing in a scope with no state", async (t) => {
     // arrange
     const { cwd, adapterPath } = await projectScope(t);
-    const text = configText({ bad: entry("bad") });
+    const text = configText({ plugin_demo_keyed_: entry("project") });
     await writeFile(adapterPath, text);
     const notices: McpConfigNotice[] = [];
 
     // act
-    await withholdUnreadableOptionServers({ scope: "project", cwd, notices });
+    await syncOptionServers({ scope: "project", cwd, notices });
 
     // assert
     assert.deepStrictEqual(notices, []);
@@ -148,11 +282,11 @@ describe("withholdUnreadableOptionServers", () => {
   test("D-PG10-25: writes no file in a scope with state and no mcp-adapter.json", async (t) => {
     // arrange
     const { cwd, adapterPath, extensionRoot } = await projectScope(t);
-    await saveState(extensionRoot, stateWith(cwd, { bad: pluginRecord("token=secret") }));
+    await saveState(extensionRoot, stateWith(cwd, "project", { demo: pluginRecord(cwd, TOKEN) }));
     const notices: McpConfigNotice[] = [];
 
     // act
-    await withholdUnreadableOptionServers({ scope: "project", cwd, notices });
+    await syncOptionServers({ scope: "project", cwd, notices });
 
     // assert
     assert.deepStrictEqual(notices, []);
@@ -162,12 +296,15 @@ describe("withholdUnreadableOptionServers", () => {
   test("D-PG10-25: passes on the comments notice of the file it rewrote", async (t) => {
     // arrange
     const { cwd, adapterPath, extensionRoot } = await projectScope(t);
-    await saveState(extensionRoot, stateWith(cwd, { bad: pluginRecord("token=secret") }));
-    await writeFile(adapterPath, `// mine\n${configText({ bad: entry("bad") })}`);
+    await saveState(extensionRoot, stateWith(cwd, "project", { demo: pluginRecord(cwd, TOKEN) }));
+    await writeFile(
+      adapterPath,
+      `// mine\n${configText({ plugin_demo_keyed_: entry("project") })}`,
+    );
     const notices: McpConfigNotice[] = [];
 
     // act
-    await withholdUnreadableOptionServers({ scope: "project", cwd, notices });
+    await syncOptionServers({ scope: "project", cwd, notices });
 
     // assert
     assert.deepStrictEqual(notices, [
@@ -182,7 +319,11 @@ async function userScope(t: TestContext): Promise<{
 }> {
   const { cwd } = await createHermeticEnvironment(t, "option-withhold-startup-");
   const locations = locationsFor("user", cwd);
-  await saveState(locations.extensionRoot, stateWith(cwd, { bad: pluginRecord("token=secret") }));
+  await mkdir(path.join(cwd, "mp", "demo"), { recursive: true });
+  await saveState(
+    locations.extensionRoot,
+    stateWith(cwd, "user", { demo: pluginRecord(cwd, "token=secret") }),
+  );
   return { cwd, adapterPath: locations.mcpAdapterJsonPath };
 }
 
@@ -190,19 +331,22 @@ describe("withholdUserOptionServersAtStartup", () => {
   test("D-PG10-25: withholds the user scope's entry before any session event", async (t) => {
     // arrange
     const { cwd, adapterPath } = await userScope(t);
-    await writeFile(adapterPath, configText({ bad: entry("bad") }));
+    await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry("user") }));
 
     // act
     await withholdUserOptionServersAtStartup(cwd, {});
 
     // assert
-    assert.strictEqual(await readFile(adapterPath, "utf8"), configText({ bad: entry("bad", {}) }));
+    assert.strictEqual(
+      await readFile(adapterPath, "utf8"),
+      configText({ plugin_demo_keyed_: entry("user", { held: true }) }),
+    );
   });
 
   test("D-PG10-25: leaves a commented user file to the load", async (t) => {
     // arrange
     const { cwd, adapterPath } = await userScope(t);
-    const text = `// mine\n${configText({ bad: entry("bad") })}`;
+    const text = `// mine\n${configText({ plugin_demo_keyed_: entry("user") })}`;
     await writeFile(adapterPath, text);
 
     // act
@@ -215,7 +359,7 @@ describe("withholdUserOptionServersAtStartup", () => {
   test("GEN-02: skips a user scope of another generation before taking its lock", async (t) => {
     // arrange
     const { cwd, adapterPath } = await userScope(t);
-    const text = configText({ bad: entry("bad") });
+    const text = configText({ plugin_demo_keyed_: entry("user") });
     await writeFile(adapterPath, text);
     const { extensionRoot } = locationsFor("user", cwd);
     await writeFile(
@@ -241,7 +385,7 @@ describe("withholdUserOptionServersAtStartup", () => {
     test(`ISO-04: writes nothing while the scope roots are ${relation.kind}`, async (t) => {
       // arrange
       const { cwd, adapterPath } = await userScope(t);
-      const text = configText({ bad: entry("bad") });
+      const text = configText({ plugin_demo_keyed_: entry("user") });
       await writeFile(adapterPath, text);
       const debugLines = captureDebugLog(t);
       const relate = mock<(cwd: string) => Promise<ScopeRootsRelation>>({
@@ -268,7 +412,7 @@ describe("withholdUserOptionServersAtStartup", () => {
   test("ISO-04: holds back as before while the scope roots are distinct", async (t) => {
     // arrange
     const { cwd, adapterPath } = await userScope(t);
-    await writeFile(adapterPath, configText({ bad: entry("bad") }));
+    await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry("user") }));
     const relate = mock<(cwd: string) => Promise<ScopeRootsRelation>>({
       exactParams: true,
       name: "relate",
@@ -279,14 +423,17 @@ describe("withholdUserOptionServersAtStartup", () => {
     await withholdUserOptionServersAtStartup(cwd, {}, relate);
 
     // assert
-    assert.strictEqual(await readFile(adapterPath, "utf8"), configText({ bad: entry("bad", {}) }));
+    assert.strictEqual(
+      await readFile(adapterPath, "utf8"),
+      configText({ plugin_demo_keyed_: entry("user", { held: true }) }),
+    );
     verify(relate);
   });
 
   test("D-MB-12: writes nothing in a pi-subagents child", async (t) => {
     // arrange
     const { cwd, adapterPath } = await userScope(t);
-    const text = configText({ bad: entry("bad") });
+    const text = configText({ plugin_demo_keyed_: entry("user") });
     await writeFile(adapterPath, text);
 
     // act
@@ -299,7 +446,7 @@ describe("withholdUserOptionServersAtStartup", () => {
   test("NFR-2: logs a failure and resolves", async (t) => {
     // arrange
     const { cwd, adapterPath } = await userScope(t);
-    const text = configText({ bad: entry("bad") });
+    const text = configText({ plugin_demo_keyed_: entry("user") });
     await writeFile(adapterPath, text);
     await writeFile(path.join(locationsFor("user", cwd).extensionRoot, "state.json"), "{ not json");
     const debugLines = captureDebugLog(t);

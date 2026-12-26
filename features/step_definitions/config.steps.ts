@@ -8,7 +8,8 @@
  * marketplaces step expands the run tokens in each source. The third writes
  * the whole text, which can leave the file broken. A fourth delays that edit
  * until an npm response, so an install sees a config edit between dependency
- * transactions. One more deletes both configs of a scope, as a user can under
+ * transactions. A fifth changes one top-level member and keeps the rest of the
+ * file as the commands wrote it. One more deletes both configs of a scope, as a user can under
  * a current release, so the next load finds no base config (D-NBC-06).
  * Every other step only reads, so this module writes nothing else and deletes
  * nothing else. `holds this text` compares the raw text of a
@@ -233,6 +234,23 @@ Given(
     const file = layerConfigPath(this, scope, layer);
     await writeLayerText(file, text);
     assert.strictEqual(await readFile(file, "utf8"), text, `${file} does not hold the text`);
+  },
+);
+
+Given(
+  "the user has edited the {string} file of the {word} scope by hand to hold this {string} member:",
+  async function (
+    this: ScenarioWorld,
+    fileName: string,
+    scope: string,
+    member: string,
+    text: string,
+  ) {
+    const file = configFilePath(this, fileName, scope);
+    const { config } = await readConfigObject(file);
+    const edited = `${JSON.stringify({ ...config, [member]: JSON.parse(text) as unknown }, null, 2)}\n`;
+    await writeLayerText(file, edited);
+    assert.strictEqual(await readFile(file, "utf8"), edited);
   },
 );
 

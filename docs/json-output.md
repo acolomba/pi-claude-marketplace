@@ -908,10 +908,10 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 | `scope`    | Scope    | required    | Scope of the config file.                                                                                                                                                               |
 | `file`     | string   | required    | `mcp-adapter.json`, or `mcp.json` for a `comments-dropped` notice from `reset`.                                                                                                         |
 | `plugin`   | string   | conditional | Required for every kind except `comments-dropped` and `left-unchanged`. Plugin that provides `server`.                                                                                  |
-| `server`   | string   | conditional | Required where `plugin` is. Server key in `file`, or for `option-blocked` the server's declared name, since `file` holds no entry for it.                                               |
+| `server`   | string   | conditional | Required where `plugin` is. Server key in `file`, or for `option-blocked` the server's declared name, whose entry in `file` is held back.                                               |
 | `fields`   | string[] | conditional | Required for `override-kept` and `tool-rules-unenforced`. Field names, in their file order.                                                                                             |
 | `names`    | string[] | conditional | Required for `variables-missing` and `credentials-blanked`: variable names. Required for `option-blocked`: option keys. Each in first-seen order.                                       |
-| `reason`   | string   | conditional | Required for `ca-file-removed`: McpCaFileRemovedReason, why the entry no longer holds the `caFile`. Required for `option-blocked`: McpOptionBlockedReason, why the server was left out. |
+| `reason`   | string   | conditional | Required for `ca-file-removed`: McpCaFileRemovedReason, why the entry no longer holds the `caFile`. Required for `option-blocked`: McpOptionBlockedReason, why the server is held back. |
 
 <!-- /fields -->
 

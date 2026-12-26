@@ -24,7 +24,7 @@ import { ownedOptionVariableName } from "../../domain/user-config.ts";
 import { ADAPTER_EMPTY_ENV } from "../../shared/session-env.ts";
 
 import type { ClaudeEnv, FieldClass, Segment } from "../../domain/claude-mcp-variables.ts";
-import type { OwnedOptionAddress } from "../../domain/user-config.ts";
+import type { OwnedOptionAddress, ResolvedOptions } from "../../domain/user-config.ts";
 
 const SPLIT_TOKEN = `{env:${ADAPTER_EMPTY_ENV}}`;
 
@@ -139,8 +139,7 @@ const EVERY_FIELD_CLASS: readonly FieldClass[] = ["plain", "remote"];
 /**
  * D-PO1-05 / AVAR-05: one plugin's MCP value map with the variable names
  * inside each value filled from `env`, as pi-mcp-adapter's servers get them.
- * The stage judges these values and `ownedOptionVariables` writes them, so both
- * see the text that the adapter will use.
+ * `ownedOptionVariables` writes these values to Pi's process.
  */
 export function adapterOptionValues(
   mcpValues: ReadonlyMap<string, string>,
@@ -152,12 +151,22 @@ export function adapterOptionValues(
 }
 
 /**
+ * D-PO1-05: `options` with its MCP values as `adapterOptionValues` fills them.
+ * The stage and the sync of the held-back entries judge a server on this
+ * result, so both decide on the text that the adapter will use.
+ */
+export function withAdapterOptionValues(options: ResolvedOptions, env: ClaudeEnv): ResolvedOptions {
+  return { ...options, mcpValues: adapterOptionValues(options.mcpValues, env) };
+}
+
+/**
  * D-PG10-23 / AVAR-05: the owned process variable of each option of one
  * plugin, by option key, in the map's order. `values` come from
  * `adapterOptionValues`, so their variable names are filled once and what is
  * left is text. Each value is written as a literal run, so the adapter's later
- * `$env:` and `{env:` passes cannot expand a marker in it. The entry that references an option and the
- * variable that holds its value both take their name from here.
+ * `$env:` and `{env:` passes cannot expand a marker in it. An option with no
+ * value has no variable, and an entry can still name it (D-PO1-05): both take
+ * the name from `ownedOptionVariableName`.
  */
 export function ownedOptionVariables(
   plugin: Omit<OwnedOptionAddress, "key">,

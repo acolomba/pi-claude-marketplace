@@ -3358,7 +3358,7 @@ async function stagedOptionServers(
   };
 }
 
-test("D-PG10-21: the mcp phase leaves out a server that names a required option with no default", async (t) => {
+test("D-PG10-21: the mcp phase holds back and records a server that names a required option with no default", async (t) => {
   // act
   const staged = await stagedOptionServers(t, {
     userConfig: {
@@ -3368,7 +3368,7 @@ test("D-PG10-21: the mcp phase leaves out a server that names a required option 
 
   // assert
   assert.deepStrictEqual(staged, {
-    names: ["plain"],
+    names: ["keyed", "plain"],
     notices: [
       {
         kind: "option-blocked",
