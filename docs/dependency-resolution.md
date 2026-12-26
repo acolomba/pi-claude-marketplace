@@ -416,4 +416,4 @@ Nothing is left half-installed. After you fix the cause, run the same command ag
 
 - [`docs/plugin-enablement.md`](plugin-enablement.md) -- what decides whether an installed plugin is enabled, including how a plugin required by another one is turned on through its own record.
 - [`README.md` -- Plugin configuration files](../README.md#plugin-configuration-files) -- the user-facing introduction to the base config (`claude-plugins.json`) and the local config (`claude-plugins.local.json`), which name the plugins you asked for.
-- [Claude Code plugins reference](https://code.claude.com/docs/en/plugins-reference) -- the upstream field reference for `dependencies`.
+- [Claude Code plugins reference](https://code.claude.com/docs/en/plugins/manifest-reference) -- the upstream field reference for `dependencies`.

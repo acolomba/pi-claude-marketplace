@@ -293,7 +293,15 @@ Plans:
   2. When a release has a capability that the ledger does not hold, or lacks one that the ledger holds, the run is red and its summary names it. A trial run with one known event taken out of the ledger shows this (PLDG-04).
   3. When an extraction returns nothing or loses its place in the source, the run is red and says so in other words than for a missing row (PLDG-04).
   4. Each capability that the first run finds and the ledger lacked has a row with a state before Phase 4 starts.
-**Plans**: TBD
+**Plans**: 0/3 plans executed
+
+Plans:
+**Wave 1**
+- [ ] 03-01-PLAN.md — Build the release check from end to end for one family of the ledger, the hook events: the download, the comparison in both directions, the findings, the sources that it could not read, and the weekly workflow.
+- [ ] 03-02-PLAN.md — Give each capability that the release check finds, and the ledger lacks, a row with a state: 12 capabilities that the documentation lists in full, and those of 22 environment variables that change what a plugin does.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-03-PLAN.md — Compare every family that a source lists completely, see a changed type of a name that the ledger holds, and tell a person what to do when the run is red.
 
 #### Phase 4: Current Models
 

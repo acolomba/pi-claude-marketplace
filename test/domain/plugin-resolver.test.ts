@@ -2979,7 +2979,7 @@ describe("resolveStrict", () => {
   // array of path strings, describing both arms as "Path to a workflows
   // directory or .js file, relative to the plugin root", in a body written
   // identically to the `themes` and `outputStyles` definitions; the published
-  // plugins reference at code.claude.com/docs/en/plugins-reference agrees.
+  // plugins reference at code.claude.com/docs/en/plugins/manifest-reference agrees.
   // `docs/workflows-compatibility.md` carries the same citation and the two
   // upstream divergences it exposes.
   test("WINV-01 strict: a non-string workflows declaration resolves unavailable", async () => {
