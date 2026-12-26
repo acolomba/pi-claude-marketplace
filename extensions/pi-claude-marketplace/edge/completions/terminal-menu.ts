@@ -27,9 +27,8 @@ export function createTabKey(): TabKey {
   let pressed = false;
   return {
     observe: (data) => {
-      // A terminal that reports key releases sends one right after the press,
-      // and a fullscreen Pi takes the mouse reports, which are not keys.
-      if (!isKeyRelease(data) && !data.startsWith("\u001b[<")) {
+      // A terminal that reports key releases sends one right after the press.
+      if (!isKeyRelease(data)) {
         pressed = getKeybindings().matches(data, "tui.input.tab");
       }
     },

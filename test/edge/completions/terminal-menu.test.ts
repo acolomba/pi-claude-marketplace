@@ -184,7 +184,6 @@ for (const { keys, pressed } of [
   { keys: ["\t"], pressed: true },
   { keys: ["\t", "a"], pressed: false },
   { keys: ["\u001b[9u", "\u001b[9;1:3u"], pressed: true },
-  { keys: ["\t", "\u001b[<0;4;9M"], pressed: true },
   { keys: [], pressed: false },
 ]) {
   test(`after the input ${JSON.stringify(keys)} the last key ${pressed ? "is" : "is not"} Tab`, () => {
