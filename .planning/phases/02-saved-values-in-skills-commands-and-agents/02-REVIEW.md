@@ -42,11 +42,11 @@ files_reviewed_list:
   - extensions/pi-claude-marketplace/shared/vars.ts
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 2: Code Review Report
@@ -54,7 +54,7 @@ status: issues_found
 **Reviewed:** 2026-12-26T22:40:35Z
 **Depth:** standard
 **Files Reviewed:** 36
-**Status:** issues_found
+**Status:** clean. WR-01 is resolved by `5fe24ef`, IN-01 by `6f25667`.
 
 ## Summary
 
@@ -88,6 +88,8 @@ Limits of this review:
 ## Warnings
 
 ### WR-01: An interrupted agent rewrite followed by a new value leaves the file stale for good
+
+**Status:** Resolved by 5fe24ef. See [Second review](#second-review).
 
 **File:** `extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts:418-429`,
 `extensions/pi-claude-marketplace/bridges/agents/option-body.ts:54-72`
@@ -128,6 +130,59 @@ return ours ? { body: filled, stored: { template: stored.template, writtenHash: 
 
 Add a case that loses the lock between the rename and the save, then changes the value and runs the
 pass again.
+
+## Second review
+
+**Reviewed:** 2026-12-26T23:03:22Z
+**Scope:** 5fe24ef (merged at d50013b) with its tests, and the documents, scenario, and comment of
+5a3fe64 and ef2cbaa
+**Result:** WR-01 is resolved. No new fault was found in the code. One statement in the documents is
+wrong (IN-01).
+
+### WR-01 is resolved
+
+A throwaway script called `rewriteAgents` and `needsAgentRewrite` in temporary folders with dummy
+values. A thrown error at a chosen lock check stood in for a lost lock or a failed rename.
+
+| Case | Result |
+| --- | --- |
+| The original sequence: last save lost, then two new values | The file follows each value |
+| The last save lost twice, then a new value | The file follows the value |
+| First save lost | No file changes, and the next start writes both |
+| Lock lost before the first or the second rename, then the old value again | The rows settle |
+| One rename of three fails | The other two files change, and the next start writes the third |
+| A user edit between the judgment and the rename | The edit stays, in this start and the next |
+| A grant swap with a value change, with a lost save or a failed rename | A later start gives the new block and value |
+| A grant swap alone | One save |
+| A user edit of a row that holds `nextHash` | The edit stays, and no start writes |
+| A row without `optionBody` | No write |
+
+In each case that settled, `needsAgentRewrite` then returned `false`, and one more pass did not
+rewrite the index. No case showed `needsAgentRewrite` and the locked pass judging differently. The
+known and accepted items were left out.
+
+## Info
+
+### IN-01: A command with an unset option does not always stop
+
+**File:** `docs/skills-commands-compatibility.md:111`
+
+**Issue:** The line that 5a3fe64 added says: "An option with no value stays as written. Bash refuses
+such a text, so the skill or command does not start." This holds for a reference that is unquoted or
+in double quotes, which the new scenario pins. It does not hold in these cases:
+
+- Inside single quotes, Bash does not expand the text. `printf %s '${user_config.word}'` prints
+  `${user_config.word}` and exits 0, so the command runs and the skill starts.
+- In a branch that Bash does not reach, such as `false && echo ${user_config.word}`, or in a
+  comment, Bash reports nothing.
+- With `shell: powershell` where PowerShell runs, `${user_config.word}` is the syntax of a variable
+  with a braced name, so an unset one gives an empty text with no error. This case was not run,
+  because PowerShell is not installed here.
+
+**Fix:** Limit the statement, for example: "An option with no value stays as written. When Bash
+expands such a text, it reports `bad substitution`, and the skill or command does not start. In
+single quotes, the command runs and gets the reference as text. PowerShell reads the text as a
+variable with no value."
 
 ---
 
