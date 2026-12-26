@@ -5414,7 +5414,7 @@ naming defect.
 
 ## HOOKRESULT-01: investigate and implement execution wrappers for full Claude-shaped hook results
 
-**Note 2026-12-26** (parity-ledger). Claude Code joins stdout and stderr too: it puts both into `stdout`, and `stderr` stays empty. So the joined text of Pi is no loss, and the bridge can send it as `stdout`. The row is `hook.input.PostToolUse.tool_response`, and its requirement is PHIO-02.
+**Note 2026-12-26** (parity-ledger). Claude Code joins stdout and stderr too: it puts both into `stdout`, and `stderr` holds at most a note of Claude Code itself. So the joined text of Pi is no loss, and the bridge can send it as `stdout`. The row is `hook.input.PostToolUse.tool_response`, and its requirement is PHIO-02.
 
 Update 2026-11-15 (parity-gaps, Phase 6, D-PG6-06): execution timing is no longer missing from the result hooks' stdin (`duration_ms`). The item's other facts stay open.
 

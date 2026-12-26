@@ -8,12 +8,13 @@
 //
 // D-61-03: the closed set has five entries (Bash | PowerShell | Read | Edit |
 // Write). `Read` also covers Pi's other readers, and `Edit` also covers
-// `write`, as Claude Code's permission rules do ("Read rules apply to all
-// built-in tools that read files like Grep and Glob" --
-// `code.claude.com/docs/en/permissions`). Claude Code's `if` field is
+// `write`, as Claude Code's permission rules do: it tries to apply `Read`
+// deny rules to its other built-in readers too
+// (`code.claude.com/docs/en/permissions`). Claude Code's `if` field is
 // narrower: a rule there selects only calls of the tool that it names, and
-// `Grep` and `Glob` have rules of their own. A prefix outside the set does
-// not parse here, and the hook then runs on each call that its matcher
+// `Grep` and `Glob` have rules of their own. `Agent` and `Task` are read in
+// `bridges/hooks/if-field/index.ts` (D-RG4-01). Any other prefix outside the
+// set does not parse, and the hook then runs on each call that its matcher
 // selects (D-61-02). The `mcp__` family (literal / server-prefix) is handled separately at the
 // `IfPredicate` discriminated-union layer because the matching semantic
 // (`event.toolName`-based) differs from the path-and-command shape covered
@@ -74,8 +75,8 @@ interface IfPrefixTarget {
  *   - `PowerShell` fires on Pi `powershell` (HKPS-01; upstream documents
  *                  `PowerShell(...)` rules as sharing the `Bash(...)` shape
  *                  over PowerShell command text).
- *   - `Read`       fires on Pi `read`, `grep`, `find`, `ls` (upstream "Read
- *                  rules apply to all built-in tools that read files").
+ *   - `Read`       fires on Pi `read`, `grep`, `find`, `ls` (upstream also
+ *                  tries to apply `Read` deny rules to its other readers).
  *   - `Edit`       fires on Pi `edit`, `write` (upstream "Edit rules apply
  *                  to all built-in tools that edit files").
  *   - `Write`      fires on Pi `write` only (upstream Write is narrower

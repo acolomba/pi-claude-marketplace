@@ -253,11 +253,11 @@ export type ClosedSetEvent = {
  * compile error.
  *
  * These are Claude Code's error types (its payload schema and its
- * matcher list), with the newer types at the end (D-BG-301). Pi's error text
- * never names `oauth_org_not_allowed` or the last three types, so
- * `classifyStopFailure` never returns them and a hook that names only them
- * never runs, while its plugin still installs available, as Claude Code
- * admits the matcher (D-88-02).
+ * matcher list), with the newer types at the end (D-BG-301).
+ * `classifyStopFailure` does not look for `oauth_org_not_allowed` or the last
+ * three types in Pi's error text, so it never returns them. A hook that names
+ * only them never runs, while its plugin still installs available, as Claude
+ * Code admits the matcher (D-88-02).
  */
 const STOP_FAILURE_ERROR_TYPES = [
   "rate_limit",
