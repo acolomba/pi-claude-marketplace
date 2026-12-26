@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import { visibleWidth } from "@earendil-works/pi-tui";
 
 import {
+  emptyHints,
   installHint,
   pluginHints,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/footer-hints.ts";
@@ -22,6 +23,35 @@ describe("installHint", () => {
 
       // assert
       assert.equal(hint, expected);
+    });
+  }
+});
+
+describe("emptyHints", () => {
+  for (const { way, install, expected } of [
+    { way: "search", install: undefined, expected: "type to search" },
+    { way: "filters", install: undefined, expected: "Ctrl+F filters" },
+    { way: undefined, install: undefined, expected: "" },
+    { way: "search", install: "", expected: "type to search" },
+    {
+      way: "search",
+      install: installHint(1, 1),
+      expected: "i install 1 (1 hidden) · type to search",
+    },
+    {
+      way: "filters",
+      install: installHint(12, 12),
+      expected: "i install 12 (12 hidden) · Ctrl+F filters",
+    },
+    { way: undefined, install: installHint(1, 1), expected: "i install 1 (1 hidden)" },
+  ] as const) {
+    test(`TUI-S87: a list without rows says "${expected}" and fits 60 columns`, () => {
+      // act
+      const hints = emptyHints(way, install);
+
+      // assert
+      assert.equal(hints, expected);
+      assert.ok(visibleWidth(hints) <= 57);
     });
   }
 });

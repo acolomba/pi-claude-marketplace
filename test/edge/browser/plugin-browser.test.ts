@@ -10024,6 +10024,180 @@ describe("checked plugins", () => {
     assert.match(catalog, /· i install 1 · Enter details/u);
   });
 
+  for (const { title, keys, hint } of [
+    { title: "a search", keys: ["z", enter], hint: "type to search" },
+    { title: "the filters", keys: [filtersKey, down, " ", escape], hint: "Ctrl+F filters" },
+    {
+      title: "a search and the filters",
+      keys: [filtersKey, down, " ", escape, "z", enter],
+      hint: "Ctrl+F filters",
+    },
+  ]) {
+    test("TUI-S87: i installs also while " + title + " leaves no row", async () => {
+      // arrange
+      const view = setup([names("app", "kit")], { perform: answer });
+      await view.press(" ", ...keys);
+      const hints = hintOf(view);
+
+      // act
+      const form = await view.press("i");
+
+      // assert
+      assert.deepStrictEqual(boxes(view), []);
+      assert.equal(hints, "i install 1 (1 hidden) · " + hint);
+      assert.match(form, /‹ Install · 1 plugin\n○ app@tools\n/u);
+    });
+  }
+
+  test("TUI-S87: i installs from the page of a marketplace without a match", async () => {
+    // arrange
+    const view = setup([names("app", "kit")], { perform: answer });
+    await view.press(" ", right, right, enter, enter, "z", enter);
+    const hints = hintOf(view);
+
+    // act
+    const form = await view.press("i");
+
+    // assert
+    assert.equal(hints, "i install 1 (1 hidden) · type to search");
+    assert.match(form, /‹ Install · 1 plugin\n/u);
+  });
+
+  test("TUI-S87: i is text while the field over an empty list is open", async () => {
+    // arrange
+    const view = setup([names("app", "kit")]);
+    await view.press(" ", "z");
+
+    // act
+    const screen = await view.press("i");
+
+    // assert
+    assert.equal(fieldRow(screen), "❯ ⌕ zi");
+    assert.doesNotMatch(screen, /i install/u);
+  });
+
+  describe("a read that finds a checked plugin unavailable", () => {
+    const refusing: PluginBrowserOptions["perform"] = (selection) =>
+      selection.plugin === "app"
+        ? Promise.resolve(outcome({ info: { name: "app", status: "unavailable", ...unavailable } }))
+        : answer(selection);
+
+    test("TUI-S84: its Info ends the check before any refresh", async () => {
+      // arrange
+      const view = setup([names("app", "kit")], { perform: refusing });
+
+      // act
+      await view.press(" ", down, " ", up, enter, escape);
+
+      // assert
+      assert.deepStrictEqual(boxes(view), [
+        "❯ [ ] ○ app (available)  @tools  [project]",
+        "  [x] ○ kit (available)  @tools  [project]",
+      ]);
+      assert.match(hintOf(view), /i install 1 /u);
+    });
+
+    test("TUI-S84: the offer in the form ends the check, and its Info shows over the list", async () => {
+      // arrange
+      const view = setup([names("app", "kit")], { perform: refusing });
+
+      // act
+      const page = await view.press(" ", "i");
+      await view.press(escape);
+
+      // assert
+      assert.match(page, /‹ Info\n[\s\S]*Status: unavailable\n/u);
+      assert.deepStrictEqual(boxes(view), [
+        "❯ [ ] ○ app (available)  @tools  [project]",
+        "  [ ] ○ kit (available)  @tools  [project]",
+      ]);
+      assert.doesNotMatch(hintOf(view), /i install/u);
+    });
+
+    test("TUI-S84: a page that was open during an operation ends the check too", async () => {
+      // arrange
+      let isGone = false;
+      const view = setup([names("app", "kit")], {
+        perform: (selection, ...rest) =>
+          isGone ? refusing(selection, ...rest) : answer(selection),
+      });
+      await view.press(" ", down, " ", "i", up, enter, enter);
+      isGone = true;
+      const go = delayedCommand();
+      const upper = setup([names("zed")], {
+        session: view.session,
+        perform: (selection) => (selection.action === "install" ? go.promise : answer(selection)),
+      });
+      await upper.press(enter, enter, enter, "\x03");
+
+      // act
+      go.resolve(outcome());
+      await setImmediate();
+      const list = await view.press(escape);
+
+      // assert
+      assert.deepStrictEqual(list.match(/○ \S+@tools/gu), ["○ kit@tools"]);
+    });
+  });
+
+  for (const { title, route, keys, place } of [
+    {
+      title: "the page of a marketplace in the other scope",
+      route: [right, right, down, enter, enter],
+      keys: [home, left],
+      place: " in Project scope",
+    },
+    {
+      title: "the page of a marketplace in the same scope",
+      route: [right, right, down, enter, enter],
+      keys: [],
+      place: "",
+    },
+    {
+      title: "Browse filtered to User",
+      route: [scopeKey, scopeKey],
+      keys: [home, left],
+      place: " in Project scope",
+    },
+    {
+      title: "Browse filtered to User, into User",
+      route: [scopeKey, scopeKey],
+      keys: [],
+      place: "",
+    },
+    { title: "Browse of all scopes", route: [], keys: [home, left], place: "" },
+  ]) {
+    test("TUI-S78: an install from " + title + " says" + (place || " no scope"), async () => {
+      // arrange
+      const user = market([plugin({ name: "app", scope: "user" })], { scope: "user" });
+      const other = market([], { name: "extras", scope: "user" });
+      const view = installer([user, other], [user, other]);
+
+      // act
+      await view.press(...route, enter, enter, ...keys);
+      const page = await view.press(end, enter);
+
+      // assert
+      assert.ok(page.includes("✓ Installed app" + place + "."), page);
+    });
+  }
+
+  test("TUI-S78: an uninstall names no scope on a page of the other scope", async () => {
+    // arrange
+    const user = market([plugin({ name: "app", scope: "user" })], { scope: "user" });
+    const after = [user, market([installed({ name: "app" })])];
+    const view = installer([user], after);
+    await view.press(right, right, enter, enter, enter, enter, home, left);
+    const into = await view.press(end, enter);
+
+    // act
+    const page = await view.press(up, up, enter, enter, right, enter);
+
+    // assert
+    assert.match(into, /Scope: +project[\s\S]*✓ Installed app in Project scope\.\n/u);
+    assert.match(page, /✓ Uninstalled app\.\n/u);
+  });
+
   test("PBL-04: a plugin that is only scrolled away is not hidden", async () => {
     // arrange
     const view = longList();

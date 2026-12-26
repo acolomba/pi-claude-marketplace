@@ -174,6 +174,7 @@ describe("afterInstall", () => {
 
 describe("afterRefresh", () => {
   const unread = { pluginCount: undefined };
+  const held = plugin("app", { status: "installed", installed: true });
   for (const { title, markets, isKept } of [
     { title: "is still there", markets: [market([app])], isKept: true },
     {
@@ -216,7 +217,71 @@ describe("afterRefresh", () => {
       "TUI-S45: a plugin that " + title + (isKept ? " stays" : " is no longer") + " checked",
       () => {
         // act
-        const checked = afterRefresh(checkedOf(app), markets);
+        const checked = afterRefresh(checkedOf(app), markets, markets);
+
+        // assert
+        assert.equal(isChecked(checked, app), isKept);
+      },
+    );
+  }
+
+  const offered = market([app, lint], { scope: "user" });
+  for (const { title, before, after, isKept } of [
+    { title: "a fetch left as it was", before: [offered], after: [offered], isKept: true },
+    {
+      title: "a fetch found partial",
+      before: [market([plugin("app", { status: "remote" })])],
+      after: [market([plugin("app", { status: "partially-available" })])],
+      isKept: true,
+    },
+    {
+      title: "a fetch found unavailable",
+      before: [market([plugin("app", { status: "remote" })])],
+      after: [market([plugin("app", { status: "unavailable" })])],
+      isKept: false,
+    },
+    {
+      title: "came into the scope of its row",
+      before: [market([app]), offered],
+      after: [market([held]), offered],
+      isKept: false,
+    },
+    {
+      title: "came into the other scope with its marketplace",
+      before: [offered],
+      after: [market([held]), offered],
+      isKept: false,
+    },
+    {
+      title: "was installed in the other scope before",
+      before: [market([held]), offered],
+      after: [market([held]), offered],
+      isKept: true,
+    },
+    {
+      title: "shows again as installed with its catalog",
+      before: [market([], unread), offered],
+      after: [market([held]), offered],
+      isKept: true,
+    },
+    {
+      title: "has the name of one that came in from another marketplace",
+      before: [offered],
+      after: [offered, market([held], { name: "extras" })],
+      isKept: true,
+    },
+    {
+      title: "stays on offer while another one came in",
+      before: [market([app, kit])],
+      after: [market([app, plugin("kit", { status: "installed", installed: true })])],
+      isKept: true,
+    },
+  ]) {
+    test(
+      "TUI-S45: a plugin that " + title + (isKept ? " stays" : " is no longer") + " checked",
+      () => {
+        // act
+        const checked = afterRefresh(checkedOf(app), before, after);
 
         // assert
         assert.equal(isChecked(checked, app), isKept);

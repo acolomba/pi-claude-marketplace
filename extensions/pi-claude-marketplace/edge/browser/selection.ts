@@ -63,10 +63,34 @@ export function afterInstall(checked: Checked, plugins: readonly PluginName[]): 
 }
 
 /**
- * Ends the checks of plugins that nobody can install any more. While a catalog
+ * The plugins with an installation that the lists did not have before, in any
+ * scope. One that shows again because its catalog can be read again is not new.
+ */
+function arrivals(
+  before: readonly MarketplaceEntry[],
+  markets: readonly MarketplaceEntry[],
+): readonly PluginEntry[] {
+  return markets.flatMap(({ name, scope, plugins }) => {
+    const old = before.find((market) => market.name === name && market.scope === scope);
+    if (old && old.pluginCount === undefined) {
+      return [];
+    }
+
+    const known = old?.plugins.filter((plugin) => plugin.installed) ?? [];
+    return plugins.filter((p) => p.installed && !known.some((plugin) => same(plugin, p)));
+  });
+}
+
+/**
+ * Ends the checks of plugins that nobody can install any more, and of those that
+ * came in since `before`: as a dependency, or through another Pi. While a catalog
  * cannot be read, nobody knows that of its plugins, so they stay checked.
  */
-export function afterRefresh(checked: Checked, markets: readonly MarketplaceEntry[]): Checked {
+export function afterRefresh(
+  checked: Checked,
+  before: readonly MarketplaceEntry[],
+  markets: readonly MarketplaceEntry[],
+): Checked {
   const kept = new Set(
     markets.flatMap(({ plugins }) => plugins.filter(isAddable).map((plugin) => keyOf(plugin))),
   );
@@ -74,7 +98,7 @@ export function afterRefresh(checked: Checked, markets: readonly MarketplaceEntr
     markets.filter(({ pluginCount }) => pluginCount === undefined).map(({ name }) => name),
   );
   return new Set(
-    [...checked].filter((key) => {
+    [...afterInstall(checked, arrivals(before, markets))].filter((key) => {
       const [marketplace] = JSON.parse(key) as [string, string];
       return kept.has(key) || unread.has(marketplace);
     }),

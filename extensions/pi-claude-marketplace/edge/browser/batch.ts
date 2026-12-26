@@ -155,6 +155,8 @@ export async function runBatch(
   perform: (command: PluginChange, check: OfferCheck) => Promise<BrowserResult>,
 ): Promise<readonly BatchEnd[]> {
   const ends: BatchEnd[] = [];
+  // The first install into Project takes the marketplace of User along (D-MF-04).
+  const added = new Set<string>();
   for (const { command, check, lacksPartial } of steps) {
     const plugin = { name: command.plugin, marketplace: command.marketplace };
     if (lacksPartial) {
@@ -164,12 +166,19 @@ export async function runBatch(
 
     const unexpected = { text: "Command failed unexpectedly.", info: undefined };
     // eslint-disable-next-line no-await-in-loop -- The installs share the state lock of a scope.
-    const result = await perform(command, check).catch(() => ({
+    const result = await perform(
+      command,
+      added.has(plugin.marketplace) ? { ...check, isAdded: true } : check,
+    ).catch(() => ({
       ...unexpected,
       success: false,
       reload: false,
     }));
-    ends.push(endOf(plugin, result));
+    const end = endOf(plugin, result);
+    ends.push(end);
+    if (end.kind === "installed" && check.source.scope !== check.target) {
+      added.add(plugin.marketplace);
+    }
   }
 
   return ends;

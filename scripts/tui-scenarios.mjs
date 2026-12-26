@@ -1700,6 +1700,7 @@ const onlyInPi = new Set([
   "Noninteractive browse rejects arguments before opening the browser",
   "Partial checked before the download does not cover what it finds",
   "Partial leaves an option without a value unset",
+  "Plugins of a removed marketplace are no longer checked",
   "Print mode leaves both browser commands silent",
   "Reloading Pi after browser exit leaves one usable browser",
   "Retry after a cancellation fetches only the rest",

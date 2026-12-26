@@ -311,6 +311,41 @@ describe("runBatch", () => {
     assert.deepStrictEqual(events, ["start app", "end app", "start kit", "end kit"]);
   });
 
+  for (const { title, target, first, isAdded } of [
+    { title: "an install into Project", target: "project", first: result(), isAdded: true },
+    { title: "an install into User", target: "user", first: result(), isAdded: undefined },
+    {
+      title: "a failed install into Project",
+      target: "project",
+      first: result({ success: false, outcome: { kind: "failed" } }),
+      isAdded: undefined,
+    },
+  ] as const) {
+    test("PBL-05: the next install knows of the marketplace after " + title, async () => {
+      // arrange
+      const markets = [
+        market("user", [app, kit]),
+        market("user", [plugin("lint")], { name: "extras" }),
+      ];
+      const lint = plugin("lint", { marketplace: "extras" });
+      const steps = planBatch(markets, [app, kit, lint], { ...chosen, scope: target });
+      const seen: unknown[] = [];
+
+      // act
+      await runBatch(steps, ({ plugin: name }, check) => {
+        seen.push([name, check.isAdded]);
+        return Promise.resolve(name === "app" ? first : result());
+      });
+
+      // assert
+      assert.deepStrictEqual(seen, [
+        ["app", undefined],
+        ["kit", isAdded],
+        ["lint", undefined],
+      ]);
+    });
+  }
+
   test("PBL-05: runs nothing for a member that lacks Partial, and runs the next one", async () => {
     // arrange
     const calls: string[] = [];

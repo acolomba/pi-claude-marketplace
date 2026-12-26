@@ -25,7 +25,7 @@ import {
   nearestAction,
 } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
-import { installHint, pluginHints } from "./footer-hints.ts";
+import { emptyHints, installHint, pluginHints } from "./footer-hints.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
 import {
   afterDownload,
@@ -201,6 +201,8 @@ export interface OfferCheck {
   readonly target: Scope;
   readonly source: MarketplaceEntry;
   readonly confirmed?: PluginInfoRow;
+  /** Whether an install of the same batch just added this source to the target scope. */
+  readonly isAdded?: boolean;
 }
 
 export interface PluginBrowserOptions {
@@ -848,7 +850,7 @@ export class PluginBrowser {
         } else {
           // A result can have renewed the lists during the read.
           open({ kind: "detail", plugin: this.find(plugin, plugin.scope) ?? plugin, info });
-          this.followChecks();
+          this.uncheckBarred(plugin, info);
           if (this.markets !== markets) {
             void this.inspectOpen();
           }
@@ -890,6 +892,7 @@ export class PluginBrowser {
     if (info?.name === plugin.name && info.status !== "failed" && this.markets === markets) {
       const shown = this.page;
       renewInspection(this.positions(), { plugin, info });
+      this.uncheckBarred(plugin, info);
       // A page that stays the same keeps its frame, so no key is lost before the next one.
       if (this.page !== shown) {
         this.redraw();
@@ -1419,6 +1422,12 @@ export class PluginBrowser {
       this.below.readMissing();
     }
   }
+  /** TUI-S84: ends the check of a plugin that a read just found unavailable. */
+  private uncheckBarred(plugin: PluginName, { status }: PluginInfoRow): void {
+    if (status === "unavailable") {
+      this.uncheck([plugin]);
+    }
+  }
   /** Leaves the pages of a batch that has no plugin any more, wherever they are open. */
   private followChecks(): void {
     const { position, work } = this;
@@ -1857,7 +1866,7 @@ export class PluginBrowser {
   private async installRemote(
     { partial: _, ...command }: PluginChange,
     work: Work,
-    { target, source, confirmed: seen }: Required<OfferCheck>,
+    { target, source, confirmed: seen }: OfferCheck & { readonly confirmed: PluginInfoRow },
   ): Promise<Outcome> {
     const ended = {
       text: "Command failed unexpectedly.",
@@ -2006,9 +2015,18 @@ export class PluginBrowser {
       return local ? " in Local" : " in Base";
     }
 
-    const other = this.find(plugin, scope === "project" ? "user" : "project");
+    const other = scope === "project" ? "user" : "project";
+    const isApart =
+      this.find(plugin, other)?.installed === true ||
+      (action === "install" && this.listScope() === other);
     const preposition = action === "uninstall" ? " from " : " in ";
-    return other?.installed ? preposition + caption(scope) + " scope" : "";
+    return isApart ? preposition + caption(scope) + " scope" : "";
+  }
+  /** The scope of the list that led here. A Browse tab without a filter has none (TUI-S78). */
+  private listScope(): ScopeChoice | undefined {
+    const catalog = this.positions().find(({ page }) => page.kind === "catalog");
+    const shown = this.tab === "Browse" ? this.scope : undefined;
+    return catalog ? marketOf(catalog.page)?.scope : shown;
   }
   /**
    * Runs an operation and shows its result. The session has the message before
@@ -2177,9 +2195,9 @@ export class PluginBrowser {
     const marks = positions.map(({ page, cursor }) => idOf(this.actions(page)[cursor]));
     const { id } = this.position;
     this.dropFrame();
+    this.checked = afterRefresh(this.checked, this.markets, markets);
     this.markets = markets;
     this.lists = createBrowserList(markets);
-    this.checked = afterRefresh(this.checked, markets);
     // A field that is open keeps its text, also over a list that is empty now.
     for (const tab of tabs.filter((name) => !this.editing || name !== this.tab)) {
       if (!this.hasRecords(tab)) {
@@ -3392,13 +3410,14 @@ export class PluginBrowser {
     return hints.join(" · ");
   }
   /** Names the key that can bring rows back to an empty list. */
-  private emptyHint(): string {
+  private emptyHint(install?: string): string {
     if (!this.hasField()) {
-      return "";
+      return emptyHints(undefined, install);
     }
 
     const filters = this.page.kind === "root" && this.tab === "Browse";
-    return filters && (!this.query || this.isFiltered()) ? "Ctrl+F filters" : "type to search";
+    const isFiltered = filters && (!this.query || this.isFiltered());
+    return emptyHints(isFiltered ? "filters" : "search", install);
   }
   private recordHint(record: ListRecord, wide: boolean): string {
     if (this.page.kind === "members") {
@@ -3420,7 +3439,7 @@ export class PluginBrowser {
     const rows = this.position.shown.map((entry) => entry.record).filter(isPlugin);
     const install = installHint(members.length, hiddenCount(members, rows));
     if (!record) {
-      return [install, this.emptyHint()].filter(Boolean).join(" · ");
+      return this.emptyHint(install);
     }
 
     const checked = isAddable(record) ? isChecked(this.checked, record) : undefined;

@@ -154,3 +154,293 @@ Feature: Plugin TUI selection
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A search without matches still offers the checked plugins
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space" in the plugin browser
+    When the user types "zzzi" in the plugin browser
+    Then the search field shows "zzzi|"
+    Then the plugin browser shows these hints:
+      """
+      Type to search · ← → caret
+      Esc clear
+      """
+    When the user types "\u0008" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins match \u201czzz\u201d. Esc clears the search.
+      """
+    Then the plugin browser shows these hints:
+      """
+      i install 1 (1 hidden) · type to search
+      ← → tabs · Esc clear search
+      """
+    When the user presses "i" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 1 plugin
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Selected plugins (1)
+      ❯ Install 1 plugin
+      """
+    When the user presses "Escape Escape Ctrl+F Down Space Escape" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      i install 1 (1 hidden) · Ctrl+F filters
+      ← → tabs · Esc close
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: The page of a marketplace installs only its own plugins
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | kit  | 1.0.0   |
+    Given the marketplace "extras" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 2 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Right Right Down Enter Enter" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [x] ○ app (available)  [project]
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
+      Esc back
+      """
+    When the user presses "i" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · 1 plugin
+      ○ app@tools
+      Status: available · Version: 1.0.0
+      Skills · supported
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Selected plugins (1)
+      ❯ Install 1 plugin
+      """
+    When the user presses "Escape Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  @mcp
+  Scenario: A plugin that turns out unavailable is no longer checked
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the git repository "ghp" adds this file ".claude-plugin/plugin.json" to the plugin "ghp":
+      """
+      {"name": "ghp", "version": "1.0.0", "mcpServers": {"broken": {"type": "bogus"}}}
+      """
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | true   |
+    Given the marketplace "gits" is added to the project scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 2 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ ghp
+      Status:       ⊘ unavailable
+      Marketplace:  gits
+      Version:      1.0.0
+      malformed mcp
+      Components: Skills
+      ❯ Info
+      ✓ Fetched ghp.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 1 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Ctrl+F Down Down Space Escape" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [x] ○ app (available)  @tools  [project]
+            ⊘ ghp (unavailable)  @gits  [project]
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Plugins of a removed marketplace are no longer checked
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | fmt  | 1.0.0   |
+    Given the marketplace "extras" is added to the project scope
+    Given the git host answers 404 for the plugin "ghp"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space Down Enter Down Enter" in the plugin browser
+    Then the plugin browser marks the row "Fetch"
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+        [x] ○ app (available)  @gits  [project]
+        [x] ○ fmt (available)  @extras  [project]
+      ❯ [ ] ◌ ghp (remote)  @gits  [project]
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space select · i install 2 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user runs "/claude:plugin marketplace remove extras --scope project"
+    Then the result lists these marketplaces:
+      | name   | scope   | status  |
+      | extras | project | removed |
+    When the git host serves the plugin "ghp" again
+    When the user presses "Enter Down Enter Escape" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+        [x] ○ app (available)  @gits  [project]
+      ❯ [ ] ○ ghp (available)  @gits  [project]
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space select · i install 1 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user runs "/claude:plugin marketplace add {home}/marketplaces/extras --scope project"
+    Then the result lists these marketplaces:
+      | name   | scope   | status |
+      | extras | project | added  |
+    When the user presses "Enter Down Enter Escape" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+        [x] ○ app (available)  @gits  [project]
+        [ ] ○ fmt (available)  @extras  [project]
+      ❯ [ ] ○ ghp (available)  @gits  [project]
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A plugin installed into the other scope is no longer checked
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | fmt  | 1.0.0   |
+      | kit  | 1.0.0   |
+    Given the marketplace "extras" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space Down Space" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 3 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "Right Right Down Enter Enter Enter Enter" in the plugin browser
+    When the user presses "Home Left End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      Uninstall
+      Install in User scope
+      ❯ Info
+      ✓ Installed app in Project scope.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape Escape Left Left" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [x] ○ fmt (available)  @extras  [user]
+        [x] ○ kit (available)  @extras  [user]
+      """
+    Then the plugin browser shows these hints:
+      """
+      ↑ ↓ navigate · Space deselect · i install 2 · Enter details · type to search
+      ← → tabs · Esc close
+      """
+    When the user presses "i Home Left End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
+      ✓ Installed 2 plugins in Project scope.
+      Changes applied. Reload now ^R
+      """
+    Then the plugin browser shows these hints:
+      """
+      Ctrl+F filters
+      ← → tabs · Esc close
+      """
+    When the user presses "Right Right Down Enter Enter" in the plugin browser
+    Then the plugin browser shows these boxes:
+      """
+      ❯ [ ] ○ fmt (available)  [user]
+        [ ] ○ kit (available)  [user]
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 1.0.0   | true    |
+      | fmt@extras | 1.0.0   | true    |
+      | kit@extras | 1.0.0   | true    |

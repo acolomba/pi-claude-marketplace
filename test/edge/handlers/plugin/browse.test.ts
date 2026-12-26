@@ -2741,6 +2741,67 @@ for (const { title, isReached } of [
   });
 }
 
+for (const { title, keys = [], source, layer = {}, message } of [
+  { title: "the source of User", message: "✓ Installed 2 plugins in Project scope." },
+  {
+    title: "another source",
+    source: "/elsewhere",
+    message: "⊘ Installed alpha in Project scope. Failed: beta.",
+  },
+  {
+    title: "a declaration in Local alone",
+    layer: { marketplaces: { official: { source: "/tools" } } },
+    message: "⊘ Installed alpha in Project scope. Failed: beta.",
+  },
+  {
+    title: "the declaration in Local that the user chose",
+    keys: [down, right],
+    layer: { marketplaces: { official: { source: "/tools" } } },
+    message: "✓ Installed 2 plugins in Project scope.",
+  },
+]) {
+  test("PBL-05: the first install brings the marketplace to Project with " + title, async (t) => {
+    // arrange
+    const cwd = await seedOffer(t);
+    await mkdir(path.join(cwd, "marketplaces", "official", "plugins", "beta"));
+    await writeCatalog(cwd, twoEntryCatalog("official"));
+    const user = locationsFor("user", cwd);
+    const project = locationsFor("project", cwd);
+    const record = marketplaceRecordIn(cwd, "official", twoEntryCatalog("official"));
+    await mkdir(user.extensionRoot, { recursive: true });
+    await mergeMarketplaceIntoState(user.extensionRoot, "official", { ...record, scope: "user" });
+    await rm(path.join(project.extensionRoot, "state.json"));
+    const browser = await mount(cwd, {
+      async install(args, ctx, run) {
+        await mergeMarketplaceIntoState(project.extensionRoot, "official", {
+          ...record,
+          source: { kind: "path", raw: source ?? record.marketplaceRoot },
+        });
+        await writeFile(project.localConfigJsonPath, JSON.stringify(layer));
+        const name = args.slice(0, args.indexOf("@"));
+        const row = { name, status: "installed", version: "1.0.0", dependencies: [] } as const;
+        notify(ctx, run, {
+          marketplaces: [
+            {
+              name: "official",
+              scope: "project",
+              plugins: [{ ...row, severity: "info", needsReload: true }],
+            },
+          ],
+        });
+      },
+    });
+    browser.press(" ", down, " ", "i", "\x1b[H", "\x1b[D", ...keys, "\x1b[F");
+
+    // act
+    const screen = await browser.choose();
+
+    // assert
+    assert.ok(screen.includes(message), screen.join("\n"));
+    await browser.close();
+  });
+}
+
 for (const [fault, commands, message] of [
   [undefined, 2, "✓ Installed 2 plugins."],
   ["installed", 1, "✓ Installed beta. Already installed: alpha."],

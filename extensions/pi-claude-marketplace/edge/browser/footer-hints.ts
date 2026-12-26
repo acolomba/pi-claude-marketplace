@@ -4,6 +4,15 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 
 const search = "type to search";
 
+/**
+ * The hints of a list without rows (TUI-S87). `i` works there too. `way` is what
+ * brings rows back: another filter or another search, or nothing without a field.
+ */
+export function emptyHints(way: "filters" | "search" | undefined, install = ""): string {
+  const hint = way === "filters" ? "Ctrl+F filters" : way && search;
+  return [install, hint].filter(Boolean).join(" · ");
+}
+
 /** What `i` installs. A plugin without a box in the list has to be counted (TUI-S87). */
 export function installHint(count: number, hidden: number): string {
   if (count === 0) {

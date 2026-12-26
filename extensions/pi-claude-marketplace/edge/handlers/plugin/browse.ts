@@ -615,7 +615,7 @@ async function checkTarget(
   sourceIdentities: WeakMap<MarketplaceEntry, string>,
 ): Promise<TargetProblem | undefined> {
   const { marketplace, plugin } = selection;
-  const { source, target } = check;
+  const { source, target, isAdded } = check;
   const [records, layers] = await Promise.all([
     loadVisibleMarketplaces({ cwd }),
     loadTargetLayers({ cwd, scope: target, local: false }),
@@ -632,10 +632,17 @@ async function checkTarget(
   }
 
   const current = layer(layers.current.marketplaces, layers.other.marketplaces, marketplace);
+  const before = own ? source.layer : "";
+  // A marketplace that the batch added has the source that the user saw. Base cannot
+  // use it while only Local declares it.
+  const isExpected =
+    own && isAdded
+      ? selection.local === true || current !== " (Local)"
+      : resolved?.scope === source.scope && current === before;
   if (
-    resolved?.scope !== source.scope ||
-    sourceLogical(resolved.record.source as ParsedSource) !== sourceIdentities.get(source) ||
-    current !== (own ? source.layer : "")
+    !resolved ||
+    !isExpected ||
+    sourceLogical(resolved.record.source as ParsedSource) !== sourceIdentities.get(source)
   ) {
     return { kind: "changed", text: "The marketplace changed. Check the offer again." };
   }
