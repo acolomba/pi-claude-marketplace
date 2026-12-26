@@ -562,3 +562,181 @@ test("D-PO2-05: a state.json that does not load keeps the text, blocks no swap, 
   verify(pi);
   verify(ctx);
 });
+
+test("MGRT-02 / D-PO2-05: in a pi-subagents background child, reads nothing from the context and writes no value", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  await seedOptionAgent(user, "adapter", cwd);
+  await saveNote(user, "blue");
+  const before = await filesOf(user);
+  const pi = inventory();
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, { PI_SUBAGENT_CHILD: "1" });
+
+  // assert
+  assert.deepStrictEqual(await filesOf(user), before);
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-LOC-01 / D-PO2-05: in a project Pi does not trust, writes a changed value only in the user scope", async (t) => {
+  // arrange
+  const { cwd, user, project } = await scopes(t);
+  const userRow = await seedOptionAgent(user, "adapter", cwd);
+  await seedOptionAgent(project, "adapter", cwd);
+  await saveNote(user, "blue");
+  const before = await filesOf(project);
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+
+  // assert
+  assert.deepStrictEqual(await readIndexRows(user), [withOptionBody(userRow, "blue")]);
+  assert.deepStrictEqual(await filesOf(project), before);
+  verify(pi);
+  verify(ctx);
+});
+
+for (const relation of [
+  { kind: "shared" },
+  { kind: "uncertain", reason: "project scope root: ELOOP" },
+] satisfies ScopeRootsRelation[]) {
+  test(`ISO-04 / D-PO2-05: while the scope roots are ${relation.kind}, writes no value in either scope`, async (t) => {
+    // arrange
+    const { cwd, user, project } = await scopes(t);
+    await seedOptionAgent(user, "adapter", cwd);
+    await seedOptionAgent(project, "adapter", cwd);
+    await saveNote(user, "blue");
+    const before = [await filesOf(user), await filesOf(project)];
+    const pi = inventory();
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+    when(() => ctx.cwd).thenReturn(cwd);
+
+    // act
+    await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD, () =>
+      Promise.resolve(relation),
+    );
+
+    // assert
+    assert.deepStrictEqual([await filesOf(user), await filesOf(project)], before);
+    verify(pi);
+    verify(ctx);
+  });
+}
+
+test("GEN-02 / D-PO2-05: a scope of another generation keeps the texts of its agents", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  await seedOptionAgent(user, "adapter", cwd);
+  await writeFile(user.stateJsonPath, '{"schemaVersion":99,"marketplaces":{}}\n', "utf8");
+  await saveNote(user, "blue");
+  const before = await filesOf(user);
+  const debugLines = captureDebugLog(t);
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+
+  // assert
+  assert.deepStrictEqual(await filesOf(user), before);
+  assert.deepStrictEqual(debugLines, [
+    "[mcp] agent options of the user scope left: its state.json can't be read: StateGenerationError",
+  ]);
+  verify(pi);
+  verify(ctx);
+});
+
+test("NFR-2 / D-PO2-05: a held lock keeps the text until the next start", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  await seedOptionAgent(user, "adapter", cwd);
+  await saveNote(user, "blue");
+  const before = await filesOf(user);
+  const debugLines = captureDebugLog(t);
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await withLockedStateTransaction(user, () =>
+    agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD),
+  );
+
+  // assert
+  assert.deepStrictEqual(await filesOf(user), before);
+  assert.deepStrictEqual(debugLines, [
+    "[mcp] agent grants of the user scope skipped: its state lock is held",
+  ]);
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-PO2-07 / D-PO1-09: a saved value that no longer fits gives the reference back and reaches no debug line", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  const row = await seedOptionAgent(user, "adapter", cwd);
+  await saveNote(user, ["unfit-value"]);
+  const debugLines = captureDebugLog(t);
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+
+  // assert
+  const reference = "${user_config.note}";
+  assert.strictEqual(
+    await readFile(agentPath(user), "utf8"),
+    adapterBlock() + optionText(reference),
+  );
+  assert.deepStrictEqual(await readIndexRows(user), [withOptionBody(row, reference)]);
+  assert.deepStrictEqual(debugLines, []);
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-PO2-07: a file of saved values that cannot be read gives the reference back", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  await seedOptionAgent(user, "adapter", cwd);
+  await writeFile(user.baseConfigJsonPath, "{ not json", "utf8");
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+
+  // assert
+  assert.strictEqual(
+    await readFile(agentPath(user), "utf8"),
+    adapterBlock() + optionText("${user_config.note}"),
+  );
+  verify(pi);
+  verify(ctx);
+});
+
+test("D-PO2-07: a record whose options do not parse gives the reference back", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  await seedOptionAgent(user, "adapter", cwd, {
+    demo: { ...noteRecord(), userConfig: { note: { type: "color" } } },
+  });
+  await saveNote(user, "blue");
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("adapter") }, NOT_A_CHILD);
+
+  // assert
+  assert.strictEqual(
+    await readFile(agentPath(user), "utf8"),
+    adapterBlock() + optionText("${user_config.note}"),
+  );
+  verify(pi);
+  verify(ctx);
+});

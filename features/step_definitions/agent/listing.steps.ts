@@ -138,6 +138,18 @@ Given(
   },
 );
 
+// D-PO2-05: the file of an installed agent after the user edited it by hand,
+// with its index row kept. The doc string holds the text without the line feed
+// that ends the file.
+Given(
+  "the user has edited the file {string} in the agents folder of the {word} scope to hold this text:",
+  async function (this: ScenarioWorld, fileName: string, scope: string, text: string) {
+    const edited = `${expandTokens(text, this.tokens)}\n`;
+    await replaceStagedAgentFile(this.tokens, scope, fileName, edited);
+    assert.strictEqual(await readStagedAgentFile(this.tokens, scope, fileName), edited);
+  },
+);
+
 // D-RG6-03: the file of an installed agent after damage, with its index row
 // kept. The doc string holds the text without the line feed that ends the file.
 Given(
