@@ -4,7 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { isInstallable } from "./install-form.ts";
 
-import type { PluginInfoRow } from "../../shared/notification-types.ts";
+import type { PluginInfoRow, Reason } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ConfirmedOffer, Message, Selection } from "./browser-session.ts";
 import type { BulkInstall, MarketplaceEntry, PluginEntry } from "./plugin-browser.ts";
@@ -93,8 +93,10 @@ export function hasSameSource(
 }
 
 /** What Info says of the plugin itself, without what it says of the scope that was read. */
-function contentOf({ scope: _, reasons = [], ...content }: PluginInfoRow) {
-  return { ...content, reasons: reasons.filter((reason) => reason !== "installs disabled") };
+function contentOf({ scope: _, reasons = [], ...content }: PluginInfoRow, isMoved: boolean) {
+  // Each scope has a configuration, which can overrule that a plugin installs disabled.
+  const isOwn = (reason: Reason) => !isMoved || reason !== "installs disabled";
+  return { ...content, reasons: reasons.filter(isOwn) };
 }
 
 /**
@@ -115,7 +117,8 @@ export function isSameOffer(seen: ConfirmedOffer, now: ConfirmedOffer, target: S
     return before.version === undefined || before.version === info.version;
   }
 
-  return isDeepStrictEqual(contentOf(before), contentOf(info));
+  const isMoved = seen.scope !== now.scope;
+  return isDeepStrictEqual(contentOf(before, isMoved), contentOf(info, isMoved));
 }
 
 /** Whether the chosen configuration of the scope declares the plugin of an entry. */

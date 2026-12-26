@@ -108,6 +108,7 @@ describe("isSameOffer", () => {
   } as const;
   const { version: _, ...unversioned } = inPart;
   const far = { name: "app", status: "remote", componentsResolved: false } as const;
+  const disabledFirst = { ...whole, reasons: ["installs disabled"] } as const;
   const withTwo = ['required options "token", "url" have no default, so they are not set'];
 
   for (const [title, before, now, expected] of [
@@ -121,12 +122,8 @@ describe("isSameOffer", () => {
     ["no answer now", whole, undefined, false],
     ["no answer before", undefined, whole, false],
     ["what User's catalog says", whole, { ...whole, scope: "user" }, true],
-    [
-      "a scope that installs it disabled",
-      whole,
-      { ...whole, reasons: ["installs disabled"] },
-      true,
-    ],
+    ["an install that leaves it disabled", whole, disabledFirst, false],
+    ["an install that leaves it enabled", disabledFirst, whole, false],
     ["a plugin that is still remote", far, far, true],
     ["a download that leaves nothing out", far, whole, true],
     ["a download of the version it had", { ...far, version: "1.0.0" }, whole, true],
@@ -148,6 +145,21 @@ describe("isSameOffer", () => {
       assert.equal(isSame, expected);
     });
   }
+
+  test("PBO-05: compares no configuration of another scope with an offer of User", () => {
+    // arrange
+    const place = { sourceKey: "/tools" };
+
+    // act
+    const isSame = isSameOffer(
+      confirmedOffer(whole, { ...place, scope: "user" }),
+      confirmedOffer(disabledFirst, { ...place, scope: "project" }),
+      "project",
+    );
+
+    // assert
+    assert.equal(isSame, true);
+  });
 
   for (const [title, before, now, expected] of [
     ["another source", {}, { sourceKey: "/other" }, false],
