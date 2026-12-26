@@ -6,9 +6,9 @@ Each row is one hook event of Claude Code. Its state says whether a plugin's hoo
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Not built yet (18)
+## Open (18)
 
-The extension does not do this yet. The row names the requirement that will close it.
+This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |

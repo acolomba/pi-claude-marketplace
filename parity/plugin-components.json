@@ -1,0 +1,72 @@
+{
+  "title": "Components and options of a plugin",
+  "about": "Each row is a component that a plugin can hold, a rule for its dependencies, or a field of an option that the plugin asks the user for. The fields of plugin.json itself stand in the manifest area.",
+  "rows": [
+    {
+      "id": "manifest.userConfig.default",
+      "capability": "Gives an option the value that hooks, skills, and MCP servers read while the user has set none.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: A hook receives each plugin option that has a default as CLAUDE_PLUGIN_OPTION_KEY (PG-CORE-03)",
+        "features/skill/options.feature :: A typed skill shows a plugin option by what the manifest declares for it (PG-CORE-03)",
+        "features/mcp-server/options.feature :: A plugin option reaches an argument of a stdio server (PG-CORE-03)"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.required",
+      "capability": "Says that the plugin needs a value for the option, so the user cannot leave it empty.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A plugin with a required option that has no default is refused without --partial (PG-CORE-03)",
+        "features/plugin/options.feature :: A plugin with an unset required option installs with --partial as partially installed (D-PG10-06)"
+      ],
+      "limits": [
+        {
+          "text": "No dialog asks for the value yet, so a plugin with a required option that has no default installs only with `--partial`, and the option stays unset.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.sensitive",
+      "capability": "Marks an option as secret: its input is masked, and its value goes to the credential store and not to `settings.json`.",
+      "state": "open",
+      "requirement": "POPT-02",
+      "note": "A part works today: the text of a skill, command, or agent shows a placeholder in place of the value.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "plugin.behavior.mods",
+      "capability": "Runs a plugin's own JavaScript or TypeScript handlers inside Claude Code, where they can change its interface and its behavior.",
+      "state": "declined",
+      "decision": "D-CPL-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/mods/overview"
+    },
+    {
+      "id": "plugin.behavior.plugin-in-a-skills-folder",
+      "capability": "Loads a plugin that lies in a skills folder, such as `~/.claude/skills/<plugin>/`, from where it is and with no install.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: declined. The extension installs plugins from marketplaces and keeps its own records, so it loads nothing in place from the folders of Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/loading#find-where-a-plugin-came-from"
+    },
+    {
+      "id": "plugin.behavior.ranges-that-do-not-meet",
+      "capability": "Refuses an install when two plugins ask for versions of one dependency that no single version can satisfy, and names the ranges.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install-dependencies.feature :: Installing a plugin whose dependencies ask for versions that do not overlap fails as a version conflict and installs nothing",
+        "features/plugin/install-dependencies.feature :: Installing a plugin whose installed dependency another plugin holds outside its version constraint fails as a version conflict and changes nothing"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/dependencies#combine-constraints-from-several-plugins"
+    }
+  ]
+}

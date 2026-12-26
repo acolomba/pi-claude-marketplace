@@ -2,11 +2,12 @@
 
 export const PAGE_ROOT = "docs/parity";
 
-// The order of the sections: what a reader looks for first is what does not work.
+// The order of the sections: what a reader looks for first is what does not work. An open row can also
+// work with no scenario that proves it, so its words do not say that nothing works (D-CPL2-03).
 const STATE_WORDS = {
   open: [
-    "Not built yet",
-    "The extension does not do this yet. The row names the requirement that will close it.",
+    "Open",
+    "This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.",
   ],
   "shipped-with-limit": [
     "Works, with a limit",

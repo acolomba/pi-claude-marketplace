@@ -85,8 +85,15 @@ function citationProblem(citation, found) {
     : `cites a scenario that never runs, because it has no steps, no example row, or tags that no profile of cucumber.json takes: ${citation}`;
 }
 
-// The last part of the id. A field says nothing without its event, so its scenario names both.
+// The last part of the id. A field says nothing without its event, so its scenario names both. The
+// words of `<area>.behavior.<words>` are ours, because Claude Code has no name for the behavior. So
+// no scenario can be asked for them, and such a row needs only a scenario that exists and runs
+// (D-CPL2-02).
 function namesToHold(id) {
+  if (id.split(".")[1] === "behavior") {
+    return [];
+  }
+
   const { event, part } = EVENT_ID.exec(id)?.groups ?? {};
   const name = id.split(".").at(-1);
 

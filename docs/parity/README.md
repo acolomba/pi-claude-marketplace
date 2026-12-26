@@ -8,7 +8,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 
 | State | Meaning |
 | --- | --- |
-| Not built yet | The extension does not do this yet. The row names the requirement that will close it. |
+| Open | This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it. |
 | Works, with a limit | It works, but not in every case. Each limit has a reason: a gap, a decision, or a requirement that will close it. |
 | Not possible today | No public API of Pi or of a companion extension lets the extension carry this or build it. |
 | Deferred | The maintainer put this off. It does not count as closed. |
@@ -18,6 +18,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 
 ## Rows in each state
 
-| Area | Not built yet | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
+| Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Hook events](hook-events.md) | 18 | 1 | 0 | 2 | 0 | 0 | 14 |
+| [Components and options of a plugin](plugin-components.md) | 2 | 1 | 0 | 0 | 1 | 0 | 2 |

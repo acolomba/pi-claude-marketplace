@@ -1,0 +1,39 @@
+{
+  "area": "plugin-components",
+  "files": [
+    "parity/plugin-components.json"
+  ],
+  "rows": {
+    "manifest.userConfig.default": {
+      "research": [
+        "U-07"
+      ]
+    },
+    "manifest.userConfig.required": {
+      "research": [
+        "U-08"
+      ]
+    },
+    "manifest.userConfig.sensitive": {
+      "research": [
+        "U-11"
+      ]
+    },
+    "plugin.behavior.mods": {
+      "research": [
+        "C-19"
+      ]
+    },
+    "plugin.behavior.plugin-in-a-skills-folder": {
+      "research": [
+        "G-32"
+      ]
+    },
+    "plugin.behavior.ranges-that-do-not-meet": {
+      "research": [
+        "Y-06"
+      ]
+    }
+  },
+  "noRow": {}
+}
