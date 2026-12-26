@@ -631,7 +631,7 @@ No scenario proves these behaviors. Unit tests cover some of them:
 
 - The name that a frontmatter `name` gives a command in a subfolder.
 
-- Option values, which only unit tests prove, except the third item, which no test proves:
+- Option values, which only unit tests prove:
 
   - A reference in your arguments whose value names a file attaches nothing.
   - A read result that also holds an image keeps the reference.
