@@ -4,6 +4,7 @@ import {
   configuredRow,
   configureFailedRow,
   undeclaredKeysSentence,
+  unsyncedRow,
   type ConfigureMsg,
 } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
 import {
@@ -43,7 +44,7 @@ function block(scope: Scope, row: ConfigureMsg) {
 
 function rowFixture(
   blocks: readonly ReturnType<typeof block>[],
-  expectedSeverity?: "error",
+  expectedSeverity?: "error" | "warning",
 ): CatalogFixture {
   return {
     pi: piWithBothLoaded(),
@@ -68,6 +69,26 @@ export const PLUGIN_CONFIGURE_FIXTURES: FixtureMap = {
     "configure-saved-disabled": rowFixture([
       block("user", { ...configuredRow("demo", "user", "1.0.0"), needsReload: false }),
     ]),
+    // D-PO1-07: the values stand, so only the scope whose file failed gets a warning.
+    "configure-saved-unsynced": rowFixture(
+      [
+        block(
+          "project",
+          unsyncedRow(
+            configuredRow("demo", "project", "1.0.0"),
+            "project",
+            "permission denied",
+            new Error(
+              redactAbsolutePaths(
+                "EACCES: permission denied, open '/work/.pi/mcp-adapter.json.1234567890'",
+              ),
+            ),
+          ),
+        ),
+        block("user", configuredRow("demo", "user", "1.1.0")),
+      ],
+      "warning",
+    ),
     "configure-refused-value": rowFixture(
       [
         block(
