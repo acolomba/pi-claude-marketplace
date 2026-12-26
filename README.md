@@ -465,7 +465,7 @@ If you can choose the **Scope** or **Configuration**, move to that row and use L
 
 If Pi does not support a part of a plugin, or a required option has no value, the form names it first. Check **Partial** with Space to install the rest. Check **Map model** to use the models that the agents of the plugin name, as `--map-model` does.
 
-To install several plugins, check them on **Browse** with Space and press `i`. The footer counts them, also those that a search or a filter hides. **Selected plugins** in the form lists them. The browser installs one after the other. Ctrl+X lets the current one finish and starts no other. A plugin that was not installed stays checked while it can still be installed. **Messages** names each one with the reason, and **Retry** repeats those that failed or never started.
+To install several plugins, check them on **Browse** with Space and press `i`. The footer counts them, also those that a search or a filter hides. **Selected plugins** in the form lists them. The browser installs one after the other. Ctrl+X lets the current one finish and starts no other. A plugin that was not installed stays checked while it can still be installed. **Messages** names each one with the reason, and **Retry** repeats those that failed or never started. If another plugin brought one of them in, **Retry** counts it as installed by you and keeps its version.
 
 Under **Installed**, check the scope before pressing Space to enable or disable a plugin. Open its details to view **Info** or choose **Uninstall**. The browser leaves unused dependencies installed. To remove them too, use the [uninstall command](#plugin-uninstall) with `--prune`.
 
