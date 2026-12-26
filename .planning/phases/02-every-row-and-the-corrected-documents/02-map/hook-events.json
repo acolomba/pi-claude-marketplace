@@ -119,8 +119,8 @@
         "EV-10"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
-      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run.",
+      "now": "shipped-with-limit PHRN-13 PHRN-14 PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run. PHRN-13 and PHRN-14 are new for these two, because a hook that guards tool calls misses them.",
       "settled": "Read for the option `machine`: docs/tool-reference.md, docs/agents.md, and CHANGELOG.md of pi-subagents 0.91.0. A child on another machine skips the required child extensions of the session."
     },
     "hook.event.PostToolUseFailure": {
@@ -128,8 +128,8 @@
         "EV-11"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
-      "reason": "SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run. Pi sends tool_execution_end for a refused call, so the hook can run.",
+      "now": "shipped-with-limit PHRN-13 PHRN-14 PLDG-07 PLDG-09 PWFL-02",
+      "reason": "SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run. Pi sends tool_execution_end for a refused call, so the hook can run. PHRN-13 and PHRN-14 are new for these two, because a hook that guards tool calls misses them.",
       "settled": "Read for the option `machine`: docs/tool-reference.md, docs/agents.md, and CHANGELOG.md of pi-subagents 0.91.0. A child on another machine skips the required child extensions of the session."
     },
     "hook.event.PreCompact": {
@@ -157,8 +157,8 @@
         "EV-07"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
-      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run.",
+      "now": "shipped-with-limit PHRN-13 PHRN-14 PLDG-09 PWFL-02",
+      "reason": "The row of the field has the same limit. SubagentStart has a limit for the same case. workflow.behavior.plugin-hooks-in-agents is open. pi-mcp-adapter 7.0.1 keeps some calls in its proxy tool (createProxyHandOff in index.ts, executeCall in proxy-modes.ts), and the bridge runs no hook on the outer call. A background child offers its hooks to no child (index.ts, createChildHooksOffering). The hooks page names both kinds of subagents, and no limit held them. Both were read in the code and not run. PHRN-13 and PHRN-14 are new for these two, because a hook that guards tool calls misses them.",
       "settled": "Read for the option `machine`: docs/tool-reference.md, docs/agents.md, and CHANGELOG.md of pi-subagents 0.91.0. A child on another machine skips the required child extensions of the session."
     },
     "hook.event.SessionEnd": {

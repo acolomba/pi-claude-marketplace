@@ -195,8 +195,8 @@
       "id": "env.var.CLAUDE_CODE_SYNC_PLUGIN_INSTALL",
       "capability": "Makes a run with `-p` wait until its plugins are installed before it sends the first message. Without it, they install in the background.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "No requirement names this yet. Nothing reads the variable today. With the setting `autoapply` on, Pi installs the plugins of the config files before the first message, in every mode.",
+      "requirement": "PCMD-06",
+      "note": "Nothing reads the variable today. With the setting `autoapply` on, Pi installs the plugins of the config files before the first message, in every mode.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -487,7 +487,7 @@
       "capability": "Lists the MCP servers that may run. All others are blocked, those of plugins too.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that. No requirement names this yet.",
+      "note": "Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#allowedmcpservers"
     },
@@ -542,7 +542,7 @@
       "capability": "Lists the MCP servers that may not run, wherever they come from.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that. No requirement names this yet.",
+      "note": "Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#deniedmcpservers"
     },
@@ -619,8 +619,8 @@
       "id": "setting.key.disableWorkflows",
       "capability": "Turns off all workflows, those of plugins and those that Claude Code brings.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "No requirement names this yet. Nothing here reads the setting today. To turn all workflows off, a user can remove the workflow engine from Pi.",
+      "requirement": "PWFL-01",
+      "note": "Nothing here reads the setting today. To turn all workflows off, a user can remove the workflow engine from Pi.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#disableworkflows"
     },
@@ -628,8 +628,8 @@
       "id": "setting.key.disabledMcpServers",
       "capability": "Keeps the MCP servers that the user turned off in `/mcp` off in one project, while their plugin stays on.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "No requirement names this yet. Today `/mcp-adapter disable` of pi-mcp-adapter turns a server off in one project, while its plugin stays on. In Pi's built-in MCP, `/mcp` turns a server off for the current session only.",
+      "requirement": "PMCP-13",
+      "note": "Today `/mcp-adapter disable` of pi-mcp-adapter turns a server off in one project, while its plugin stays on. In Pi's built-in MCP, `/mcp` turns a server off for the current session only.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#disable-a-server-without-removing-it"
     },
@@ -655,8 +655,8 @@
       "id": "setting.key.enableWorkflows",
       "capability": "Turns workflows on or off for the user. It is the choice that Claude Code saves when the user changes it in `/config`.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "No requirement names this yet. Nothing here reads the setting today. To turn all workflows off, a user can remove the workflow engine from Pi.",
+      "requirement": "PWFL-01",
+      "note": "Nothing here reads the setting today. To turn all workflows off, a user can remove the workflow engine from Pi.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#enableworkflows"
     },
@@ -704,7 +704,11 @@
       ],
       "limits": [
         {
-          "text": "`/claude:plugin import` leaves out a source of the kind `file`. It also does not copy `autoUpdate`.",
+          "text": "`/claude:plugin import` leaves out a source of the kind `file`, which is one catalog file on this computer.",
+          "requirement": "PSRK-04"
+        },
+        {
+          "text": "`/claude:plugin import` does not copy `autoUpdate`.",
           "requirement": "PLDG-07"
         },
         {

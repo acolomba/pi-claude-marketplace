@@ -26,9 +26,11 @@ import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
  *   judges nothing, because nearly every scenario holds the word. For a command it asks for the whole
  *   command, such as `/claude:plugin prune`, and many scenarios run a common one only to prepare. An
  *   id that holds our own words, `<area>.behavior.<words>`, is not judged by name at all (D-CPL2-02).
- * - The gate compares the states of hook events, handler types, component kinds, and agent fields
- *   with the tables of the code (D-CPL2-13, D-CPL2-17). It compares no other area with the code, and
- *   it asks for a row only for each hook event.
+ * - The gate compares the rows of hook events, handler types, component kinds, and agent fields with
+ *   the tables of the code, and it asks for a row of each event, type, and unsupported kind in them
+ *   (D-CPL2-13, D-CPL2-17). It compares no other row with the code.
+ * - The gate finds a missing area file and a missing row of those three kinds. It does not see that
+ *   another row is missing, such as the row of an agent field.
  * - The gate reads the status of a decision and the note after its ID, or the title when there is no
  *   note, and not the text of the decision (D-CPL1-03). So it accepts a decision that a later one
  *   replaced when these do not say so.
@@ -42,6 +44,29 @@ import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
 
 const DEFAULT_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 
+// Each file under `parity/`, so that a lost area does not go unseen (D-CPL2-13).
+const AREAS = [
+  "agents",
+  "commands",
+  "hook-events",
+  "hook-handlers",
+  "hook-input",
+  "hook-input-other-events",
+  "hook-input-prompts",
+  "hook-matchers",
+  "hook-output",
+  "hook-running",
+  "hook-tool-names",
+  "manifest",
+  "marketplaces",
+  "mcp-servers",
+  "plugin-components",
+  "settings-and-variables",
+  "skill-and-command-fields",
+  "skills",
+  "workflows",
+];
+
 const CODE = "extensions/pi-claude-marketplace";
 
 // The row of an event, and the rows of its parts: `hook.event.<Event>.<part>` and the fields of its
@@ -51,7 +76,7 @@ const EVENT_ID =
 const HANDLER_TYPES = `${CODE}/domain/components/hooks/handler-types.ts`;
 
 // Each entry pairs the table of every name that Claude Code has with the table of the names that the
-// extension runs. `rowPrefix` asks for a row of each name.
+// extension runs. Each name needs the row `<rowPrefix><name>`.
 const TABLE_PAIRS = [
   {
     what: "event",
@@ -65,6 +90,7 @@ const TABLE_PAIRS = [
     id: /^hook\.type\.(?<name>[^.]+)(?<part>\..+)?$/,
     known: [HANDLER_TYPES, "CLAUDE_HANDLER_TYPES"],
     run: [HANDLER_TYPES, "RUNNABLE_HANDLER_TYPES"],
+    rowPrefix: "hook.type.",
   },
 ];
 
@@ -258,14 +284,16 @@ function tablePairProblems(projectRoot, rows, { what, id: pattern, known, run, r
   const knownNames = readCodeTable(projectRoot, ...known);
   const runNames = readCodeTable(projectRoot, ...run);
   const ids = new Set(rows.map(rowId));
-  // The code can run a name that its list of known names lacks, and that name needs a row too.
-  const needed = rowPrefix === undefined ? [] : [...knownNames.union(runNames)];
 
   return [
-    ...needed
-      .map((name) => `${rowPrefix}${name}`)
-      .filter((id) => !ids.has(id))
-      .map((id) => `${id}: has no row`),
+    // The code can run a name that its list of known names lacks, and that name needs a row too.
+    ...[...knownNames.union(runNames)]
+      .filter((name) => !ids.has(`${rowPrefix}${name}`))
+      .map((name) => {
+        const [, table] = knownNames.has(name) ? known : run;
+
+        return `${rowPrefix}${name}: has no row, but ${table} in the code names it`;
+      }),
     ...rows.flatMap((row) => {
       const { name, part } = pattern.exec(rowId(row) ?? "")?.groups ?? {};
 
@@ -291,18 +319,24 @@ function tablePairProblems(projectRoot, rows, { what, id: pattern, known, run, r
 
 // The rows that can stand for a kind. A hooks module has no field of `plugin.json`, so its row has
 // words of our own.
-const kindIds = (kind) => [
-  `manifest.plugin.${kind}`,
-  `manifest.plugin.experimental.${kind}`,
-  ...(kind === "mod" ? ["plugin.behavior.mods"] : []),
-];
+const kindIds = (kind) =>
+  kind === "mod"
+    ? ["plugin.behavior.mods"]
+    : [`manifest.plugin.${kind}`, `manifest.plugin.experimental.${kind}`];
 
 function componentKindProblems(projectRoot, rows) {
-  const refused = new Set([...readCodeTable(projectRoot, ...REFUSED_KINDS)].flatMap(kindIds));
+  const refused = [...readCodeTable(projectRoot, ...REFUSED_KINDS)].map(kindIds);
+  const refusedIds = new Set(refused.flat());
+  const ids = new Set(rows.map(rowId));
 
-  return rows
-    .filter((row) => refused.has(rowId(row)) && isShipped(row))
-    .map((row) => `${row.id}: is "${row.state}", but ${REFUSED_KINDS[1]} in the code holds it`);
+  return [
+    ...refused
+      .filter((possible) => !possible.some((id) => ids.has(id)))
+      .map(([id]) => `${id}: has no row, but ${REFUSED_KINDS[1]} in the code names it`),
+    ...rows
+      .filter((row) => refusedIds.has(rowId(row)) && isShipped(row))
+      .map((row) => `${row.id}: is "${row.state}", but ${REFUSED_KINDS[1]} in the code holds it`),
+  ];
 }
 
 // One direction only: the table also holds fields that Claude Code lacks, and a field in the table can
@@ -338,6 +372,19 @@ function pageProblems(projectRoot, areas) {
   ];
 }
 
+function missingAreaProblems(areas) {
+  const found = areas.map(({ name }) => name);
+
+  return [
+    ...AREAS.filter((name) => !found.includes(name)).map(
+      (name) => `parity/${name}.json: is missing, and AREAS in this gate names it`,
+    ),
+    ...found
+      .filter((name) => !AREAS.includes(name))
+      .map((name) => `parity/${name}.json: stands in no line of AREAS in this gate`),
+  ];
+}
+
 function check(projectRoot, isClosed) {
   const areas = readLedger(projectRoot);
   const manifest = JSON.parse(readFileSync(path.join(projectRoot, "package.json"), "utf8"));
@@ -350,6 +397,7 @@ function check(projectRoot, isClosed) {
   };
   const rows = areas.flatMap((area) => area.rows);
   const findings = [
+    ...missingAreaProblems(areas),
     ...areas.flatMap((area) => areaProblems(area, evidence)),
     ...duplicateProblems(areas),
     ...TABLE_PAIRS.flatMap((pair) => tablePairProblems(projectRoot, rows, pair)),

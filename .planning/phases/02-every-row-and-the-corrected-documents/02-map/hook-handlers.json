@@ -80,6 +80,14 @@
         "HF-15"
       ]
     },
+    "hook.env.AI_AGENT": {
+      "research": [],
+      "seed": "no row",
+      "now": "shipped",
+      "reason": "No line of the research names the variable. The changelog of 2.1.120 says that Claude Code sets it for its subprocesses, so a hook, a command, or a server of a plugin can read it.",
+      "settled": "Read the changelog of 2.1.120, dist/cli/setup.js and docs/environment-variables.md of Pi 1.11.0, and bridges/hooks/hook-env.ts, which passes on the environment of Pi.",
+      "thin": "Shown for a hook command only. A Bash command and an MCP server inherit the variable from Pi too, and no scenario shows it. Nobody ran a hook of Claude Code to read its value there."
+    },
     "hook.env.CLAUDECODE": {
       "research": [
         "EN-09"
@@ -95,6 +103,13 @@
       "research": [
         "EN-06"
       ]
+    },
+    "hook.env.CLAUDE_CODE_ENTRYPOINT": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": "No line of the research names the variable. The program 2.1.358 holds the name, and a hook inherits the environment, so a plugin can read it.",
+      "settled": "Searched the documentation of 2026-12-26 for the name: no page has it. The text of the program and sdk.mjs of the Agent SDK compare it with names such as claude-desktop. shared/session-env.ts never sets it."
     },
     "hook.env.CLAUDE_CODE_MESSAGING_SOCKET": {
       "research": [
@@ -312,7 +327,10 @@
       "research": [
         "HF-12"
       ],
-      "settled": "`planSpawn` in `bridges/hooks/spawn-helpers.ts` passes the word to `spawn` as its `shell`, so Node starts a program of that name. PHRN-08 speaks only about a hook with no `shell` on Windows, so PLDG-07 stands. The limit about Windows is read in the code of the extension and not run.",
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "shipped-with-limit PHRN-08",
+      "reason": "The seed names PLDG-07. PHRN-08 now covers the shell that a hook names, so both limits name it.",
+      "settled": "`planSpawn` in `bridges/hooks/spawn-helpers.ts` passes the word to `spawn` as its `shell`, so Node starts a program of that name. The limit about Windows is read in the code of the extension and not run.",
       "thin": "The scenario ran on Linux. Nothing shows Windows."
     },
     "hook.handler.command.shell.powershell": {
@@ -320,9 +338,9 @@
         "HF-13"
       ],
       "seed": "shipped-with-limit PLDG-07",
-      "now": "open PLDG-09",
-      "reason": "It does not start on macOS and Linux, and no scenario runs on Windows, so nothing shows that it works anywhere.",
-      "settled": "`planSpawn` starts a program named `powershell`. PHRN-08 speaks only about a hook with no `shell`, so no requirement covers the word. `platform/prompt-shell.ts` already finds the program for `!` commands, so it can be built."
+      "now": "open PHRN-08",
+      "reason": "It does not start on macOS and Linux, and no scenario runs on Windows, so nothing shows that it works anywhere. PHRN-08 now covers the shell that a hook names.",
+      "settled": "`planSpawn` starts a program named `powershell`. `platform/prompt-shell.ts` already finds the program for `!` commands, so it can be built."
     },
     "hook.handler.command.statusMessage": {
       "research": [

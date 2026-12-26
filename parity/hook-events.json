@@ -245,11 +245,11 @@
         },
         {
           "text": "With pi-mcp-adapter, the hook does not run for a call that the adapter makes inside its `mcp` tool, as when only the server can check the arguments.",
-          "requirement": "PLDG-07"
+          "requirement": "PHRN-13"
         },
         {
           "text": "The hook does not run for the tool calls of a subagent that a background subagent starts in its own process.",
-          "requirement": "PLDG-07"
+          "requirement": "PHRN-14"
         },
         {
           "text": "In a subagent that pi-subagents starts in another Pi with the option `machine`, only the hooks of the plugins that are installed for that Pi run, and they get no `agent_id`.",
@@ -278,11 +278,11 @@
         },
         {
           "text": "With pi-mcp-adapter, the hook does not run for a call that the adapter makes inside its `mcp` tool, as when only the server can check the arguments.",
-          "requirement": "PLDG-07"
+          "requirement": "PHRN-13"
         },
         {
           "text": "The hook does not run for the tool calls of a subagent that a background subagent starts in its own process.",
-          "requirement": "PLDG-07"
+          "requirement": "PHRN-14"
         },
         {
           "text": "In a subagent that pi-subagents starts in another Pi with the option `machine`, only the hooks of the plugins that are installed for that Pi run, and they get no `agent_id`.",
@@ -358,11 +358,11 @@
         },
         {
           "text": "With pi-mcp-adapter, the hook does not run for a call that the adapter makes inside its `mcp` tool, as when only the server can check the arguments, so it blocks none of them.",
-          "requirement": "PLDG-07"
+          "requirement": "PHRN-13"
         },
         {
           "text": "The hook does not run for the tool calls of a subagent that a background subagent starts in its own process, so it blocks none of them.",
-          "requirement": "PLDG-07"
+          "requirement": "PHRN-14"
         },
         {
           "text": "In a subagent that pi-subagents starts in another Pi with the option `machine`, only the hooks of the plugins that are installed for that Pi run, and they get no `agent_id`. Without this extension there, nothing blocks its calls.",
