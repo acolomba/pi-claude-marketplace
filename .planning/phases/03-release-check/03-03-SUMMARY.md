@@ -378,7 +378,7 @@ None.
 
 ## For the maintainer
 
-- A green run compares names and types of 932 rows. It says nothing about the other 439, and each report counts them.
+- A green run compares the names of 882 rows, and also the types where the SDK holds them. 50 more rows are compared only as a part of a name, so an invented part passes. The run says nothing about the other 439. Each report counts both kinds.
 - `scripts/claude-code-release.json` holds 23 accepted differences. A wrong reason there would hide a capability, so a change of that file needs a careful review.
 - A tool that Claude Code removes is not seen, because the tools page also leaves out old and limited tools.
 - GitHub starts the weekly run only when the workflow stands on the default branch.
