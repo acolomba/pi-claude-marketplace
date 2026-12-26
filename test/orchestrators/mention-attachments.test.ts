@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, stat, symlink, writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test } from "node:test";
 
@@ -15,6 +15,9 @@ import type { MentionFileReader } from "../../extensions/pi-claude-marketplace/o
 const CWD = "/work";
 const HOME = "/home/ada";
 const LIMIT = 262_144;
+
+/** The fill of a text that names no option. */
+const AS_WRITTEN = (text: string): string => text;
 
 function bytesOf(text: string): Uint8Array {
   return new TextEncoder().encode(text);
@@ -36,7 +39,9 @@ function createMentionFiles(files: Readonly<Record<string, string>>): {
         asked.push(`stat ${file}`);
         const content = files[file];
         return content === undefined
-          ? Promise.reject(new Error(`no file ${file}`))
+          ? Promise.reject(
+              Object.assign(new Error(`ENOENT: no such file, stat '${file}'`), { code: "ENOENT" }),
+            )
           : Promise.resolve({ isFile: true, size: bytesOf(content).length });
       },
       read: (file, maxBytes) => {
@@ -59,14 +64,6 @@ function recordingNodeReader(reads: string[]): MentionFileReader {
   };
 }
 
-/** The message Node gives a `stat` of `file`. */
-async function statError(file: string): Promise<string> {
-  return stat(file).then(
-    () => "",
-    (error: unknown) => (error instanceof Error ? error.message : ""),
-  );
-}
-
 describe("appendMentionedFiles", () => {
   test("PG-SKILL-01 / D-PG11-05: appends the block of a mentioned file after one blank line", async () => {
     // arrange
@@ -74,7 +71,12 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "Review @/work/x.md", rendered: "Review @/work/x.md now", cwd: CWD },
+      {
+        authored: "Review @/work/x.md",
+        fill: AS_WRITTEN,
+        rendered: "Review @/work/x.md now",
+        cwd: CWD,
+      },
       files.reader,
     );
 
@@ -91,7 +93,7 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "Review $ARGUMENTS", rendered: "Review @/work/x.md", cwd: CWD },
+      { authored: "Review $ARGUMENTS", fill: AS_WRITTEN, rendered: "Review @/work/x.md", cwd: CWD },
       files.reader,
     );
 
@@ -106,7 +108,7 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "See @notes/a.md", rendered: "See @notes/a.md", cwd: CWD },
+      { authored: "See @notes/a.md", fill: AS_WRITTEN, rendered: "See @notes/a.md", cwd: CWD },
       files.reader,
     );
 
@@ -120,7 +122,7 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: 'See @~/notes.md and @"~"', rendered: "See them", cwd: CWD },
+      { authored: 'See @~/notes.md and @"~"', fill: AS_WRITTEN, rendered: "See them", cwd: CWD },
       files.reader,
     );
 
@@ -139,7 +141,7 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "See @~other/x", rendered: "See @~other/x", cwd: CWD },
+      { authored: "See @~other/x", fill: AS_WRITTEN, rendered: "See @~other/x", cwd: CWD },
       files.reader,
     );
 
@@ -154,7 +156,7 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "See @x.md#L2-3", rendered: "See it", cwd: CWD },
+      { authored: "See @x.md#L2-3", fill: AS_WRITTEN, rendered: "See it", cwd: CWD },
       files.reader,
     );
 
@@ -181,7 +183,7 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@a.md @b.md", rendered: "Both", cwd: CWD },
+      { authored: "@a.md @b.md", fill: AS_WRITTEN, rendered: "Both", cwd: CWD },
       reader,
     );
 
@@ -192,47 +194,72 @@ describe("appendMentionedFiles", () => {
     );
   });
 
-  test("D-PG11-06: skips a missing file with a debug line and keeps the other block", async (t) => {
+  test("D-PG11-06: skips a missing file with a debug line that holds no path (D-PO1-09), and keeps the other block", async (t) => {
     // arrange
     const logged = captureDebugLog(t);
     const files = createMentionFiles({ "/work/ok.md": "Ok." });
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@missing.md @ok.md", rendered: "Both", cwd: CWD },
+      { authored: "@missing.md @ok.md", fill: AS_WRITTEN, rendered: "Both", cwd: CWD },
       files.reader,
     );
 
     // assert
     assert.strictEqual(text, 'Both\n\n<file name="/work/ok.md">\nOk.\n</file>');
-    assert.deepStrictEqual(logged, [
-      "[mentions] a file mention skips missing.md: no file missing.md",
-    ]);
+    assert.deepStrictEqual(logged, ["[mentions] a file mention is skipped: ENOENT"]);
   });
 
-  test("D-PG11-06: skips a read that rejects with a debug line and keeps the other block", async (t) => {
+  for (const { title, failure, cause } of [
+    {
+      title: "an error with no code",
+      failure: new TypeError("/work/locked.md is broken"),
+      cause: "TypeError",
+    },
+    { title: "a value that is no error", failure: "/work/locked.md is broken", cause: "string" },
+  ]) {
+    test(`D-PG11-06 / D-PO1-09: skips a read that rejects with ${title}, logs only its kind, and keeps the other block`, async (t) => {
+      // arrange
+      const logged = captureDebugLog(t);
+      const files = createMentionFiles({ "/work/locked.md": "Secret.", "/work/ok.md": "Ok." });
+      const reader: MentionFileReader = {
+        ...files.reader,
+        read: (file, maxBytes) =>
+          file === "/work/locked.md"
+            ? // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors -- one row covers a rejection that is no error.
+              Promise.reject(failure)
+            : files.reader.read(file, maxBytes),
+      };
+
+      // act
+      const text = await appendMentionedFiles(
+        { authored: "@locked.md @ok.md", fill: AS_WRITTEN, rendered: "Both", cwd: CWD },
+        reader,
+      );
+
+      // assert
+      assert.strictEqual(text, 'Both\n\n<file name="/work/ok.md">\nOk.\n</file>');
+      assert.deepStrictEqual(logged, [`[mentions] a file mention is skipped: ${cause}`]);
+    });
+  }
+
+  test("D-PO2-04: attaches the file that a filled value names", async () => {
     // arrange
-    const logged = captureDebugLog(t);
-    const files = createMentionFiles({ "/work/locked.md": "Secret.", "/work/ok.md": "Ok." });
-    const reader: MentionFileReader = {
-      ...files.reader,
-      read: (file, maxBytes) =>
-        file === "/work/locked.md"
-          ? Promise.reject(new Error("EACCES: permission denied"))
-          : files.reader.read(file, maxBytes),
-    };
+    const files = createMentionFiles({ "/work/x.md": "Check." });
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@locked.md @ok.md", rendered: "Both", cwd: CWD },
-      reader,
+      {
+        authored: "Follow <m>",
+        fill: (part) => part.replace("<m>", "@x.md"),
+        rendered: "Follow @x.md",
+        cwd: CWD,
+      },
+      files.reader,
     );
 
     // assert
-    assert.strictEqual(text, 'Both\n\n<file name="/work/ok.md">\nOk.\n</file>');
-    assert.deepStrictEqual(logged, [
-      "[mentions] a file mention skips locked.md: EACCES: permission denied",
-    ]);
+    assert.strictEqual(text, 'Follow @x.md\n\n<file name="/work/x.md">\nCheck.\n</file>');
   });
 
   test("D-PG11-06: skips a file that grew past the limit after its stat, reading one byte over it", async (t) => {
@@ -249,7 +276,7 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@big.md", rendered: "Big", cwd: CWD },
+      { authored: "@big.md", fill: AS_WRITTEN, rendered: "Big", cwd: CWD },
       reader,
     );
 
@@ -257,7 +284,7 @@ describe("appendMentionedFiles", () => {
     assert.strictEqual(text, "Big");
     assert.deepStrictEqual(files.asked, ["stat /work/big.md", "read /work/big.md 262145"]);
     assert.deepStrictEqual(logged, [
-      "[mentions] a file mention skips big.md: it is larger than 262144 bytes or holds a NUL byte",
+      "[mentions] a file mention is skipped: it is larger than 262144 bytes or holds a NUL byte",
     ]);
   });
 
@@ -270,14 +297,14 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@dir @ok.md", rendered: "Both", cwd },
+      { authored: "@dir @ok.md", fill: AS_WRITTEN, rendered: "Both", cwd },
       NODE_MENTION_FILE_READER,
     );
 
     // assert
     assert.strictEqual(text, `Both\n\n<file name="${cwd}/ok.md">\nOk.\n</file>`);
     assert.deepStrictEqual(logged, [
-      "[mentions] a file mention skips dir: it is not a regular file",
+      "[mentions] a file mention is skipped: it is not a regular file",
     ]);
   });
 
@@ -291,7 +318,7 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@big.md @ok.md", rendered: "Both", cwd },
+      { authored: "@big.md @ok.md", fill: AS_WRITTEN, rendered: "Both", cwd },
       recordingNodeReader(reads),
     );
 
@@ -299,7 +326,7 @@ describe("appendMentionedFiles", () => {
     assert.strictEqual(text, `Both\n\n<file name="${cwd}/ok.md">\nOk.\n</file>`);
     assert.deepStrictEqual(reads, [`${cwd}/ok.md`]);
     assert.deepStrictEqual(logged, [
-      "[mentions] a file mention skips big.md: it is larger than 262144 bytes",
+      "[mentions] a file mention is skipped: it is larger than 262144 bytes",
     ]);
   });
 
@@ -312,14 +339,14 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@bin.dat @ok.md", rendered: "Both", cwd },
+      { authored: "@bin.dat @ok.md", fill: AS_WRITTEN, rendered: "Both", cwd },
       NODE_MENTION_FILE_READER,
     );
 
     // assert
     assert.strictEqual(text, `Both\n\n<file name="${cwd}/ok.md">\nOk.\n</file>`);
     assert.deepStrictEqual(logged, [
-      "[mentions] a file mention skips bin.dat: it is larger than 262144 bytes or holds a NUL byte",
+      "[mentions] a file mention is skipped: it is larger than 262144 bytes or holds a NUL byte",
     ]);
   });
 
@@ -331,7 +358,7 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@link.md", rendered: "Linked", cwd },
+      { authored: "@link.md", fill: AS_WRITTEN, rendered: "Linked", cwd },
       NODE_MENTION_FILE_READER,
     );
 
@@ -348,36 +375,32 @@ describe("appendMentionedFiles", () => {
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@link", rendered: "Linked", cwd },
+      { authored: "@link", fill: AS_WRITTEN, rendered: "Linked", cwd },
       NODE_MENTION_FILE_READER,
     );
 
     // assert
     assert.strictEqual(text, "Linked");
     assert.deepStrictEqual(logged, [
-      "[mentions] a file mention skips link: it is not a regular file",
+      "[mentions] a file mention is skipped: it is not a regular file",
     ]);
   });
 
   test("D-PG11-06: skips a dangling symbolic link with the error of its stat", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "mention-attachments-");
-    const link = path.join(cwd, "link.md");
-    await symlink(path.join(cwd, "gone.md"), link);
-    const cause = await statError(link);
+    await symlink(path.join(cwd, "gone.md"), path.join(cwd, "link.md"));
     const logged = captureDebugLog(t);
 
     // act
     const text = await appendMentionedFiles(
-      { authored: "@link.md", rendered: "Linked", cwd },
+      { authored: "@link.md", fill: AS_WRITTEN, rendered: "Linked", cwd },
       NODE_MENTION_FILE_READER,
     );
 
     // assert
     assert.strictEqual(text, "Linked");
-    assert.deepStrictEqual(logged, [
-      `[mentions] a file mention skips link.md: ${cause.replaceAll(link, "link.md")}`,
-    ]);
+    assert.deepStrictEqual(logged, ["[mentions] a file mention is skipped: ENOENT"]);
   });
 });
 

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  sensitiveOptionText,
   substituteClaudeContent,
   substituteClaudeVars,
   type ClaudeContentOptions,
@@ -280,4 +281,12 @@ describe("substituteClaudeContent", () => {
       assert.strictEqual(substitutedContent, expectedContent);
     });
   }
+});
+
+test("sensitiveOptionText names the option in Claude Code's words (D-PG10-09)", () => {
+  // act
+  const text = sensitiveOptionText("token");
+
+  // assert
+  assert.strictEqual(text, "[sensitive option 'token' not available in skill content]");
 });

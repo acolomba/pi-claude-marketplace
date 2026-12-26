@@ -167,7 +167,7 @@ type BackgroundInputListener = (
 ) => void;
 
 /** The bridged-command input listener, which answers with an input result. */
-type CommandInvocationListener = (
+type InputListener = (
   event: InputEvent,
   ctx: ExtensionContext,
 ) => InputEventResult | Promise<InputEventResult>;
@@ -219,7 +219,8 @@ interface LoadedExtension {
   /** The run settings' early and late `tool_call` listeners, in that order. */
   readonly runSettingsToolCalls: readonly [ToolCallListener, ToolCallListener];
   readonly command: CommandRegistration;
-  readonly commandInvocation: CommandInvocationListener;
+  readonly commandInvocation: InputListener;
+  readonly skillInvocation: InputListener;
   readonly skillRead: { readonly value: SkillReadListener | undefined };
   readonly tools: readonly (ToolRegistration | undefined)[];
   readonly ctx: ExtensionCommandContext;
@@ -795,8 +796,9 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  const skillInvocationListener = It.willCapture<InputListener>("skill alias input");
   when(() => {
-    pi.on("input", It.willCapture<EventListener<InputEvent>>("skill alias input"));
+    pi.on("input", skillInvocationListener);
   })
     .thenReturn()
     .times(1);
@@ -813,9 +815,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
-  const commandInvocationListener = It.willCapture<CommandInvocationListener>(
-    "command invocation input",
-  );
+  const commandInvocationListener = It.willCapture<InputListener>("command invocation input");
   when(() => {
     pi.on("input", commandInvocationListener);
   })
@@ -922,6 +922,7 @@ async function loadExtension(
     runSettingsToolCalls: [earlyLimits, lateLimits],
     command,
     commandInvocation,
+    skillInvocation: captured(skillInvocationListener),
     skillRead: skillReadListener,
     tools: [firstTool.value, secondTool.value],
     ctx: boundary.ctx,
@@ -3056,7 +3057,10 @@ test("AVAR-03: the factory sets the reserved empty variable and CLAUDE_PROJECT_D
 });
 
 /** Record one enabled user-scope plugin `plug@mp` with the option `mode` (D-PG10-23). */
-async function seedUserOptionPlugin(agentDir: string): Promise<void> {
+async function seedUserOptionPlugin(
+  agentDir: string,
+  resources: { readonly skills?: string[]; readonly prompts?: string[] } = {},
+): Promise<void> {
   const extensionRoot = path.join(agentDir, "pi-claude-marketplace");
   const marketplaceRoot = path.join(agentDir, "mp-src");
   await mkdir(extensionRoot, { recursive: true });
@@ -3077,7 +3081,15 @@ async function seedUserOptionPlugin(agentDir: string): Promise<void> {
             plug: {
               ...buildInstalledPluginRecord(
                 { version: "1.0.0", resolvedSource: path.join(marketplaceRoot, "plugins", "plug") },
-                { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
+                {
+                  skills: [],
+                  prompts: [],
+                  agents: [],
+                  mcpServers: [],
+                  hooks: [],
+                  workflows: [],
+                  ...resources,
+                },
               ),
               ...MODE_OPTION,
             },
@@ -3549,6 +3561,100 @@ test("D-CF1-01: the command invocation handler registered after the skill aliase
 
   // assert
   assert.deepStrictEqual(outcome, { action: "continue" });
+  verifyBoundary();
+});
+
+/** Writes the staged file of a user-scope item and gives what Pi reports of the item. */
+async function seedStagedItem(
+  agentDir: string,
+  kind: "skill" | "prompt",
+  name: string,
+  file: string,
+  text: string,
+): Promise<ReturnType<ExtensionAPI["getCommands"]>> {
+  const staged = path.join(agentDir, "pi-claude-marketplace", "resources", file);
+  await mkdir(path.dirname(staged), { recursive: true });
+  await writeFile(staged, text);
+  return [
+    {
+      name,
+      source: kind,
+      sourceInfo: { path: staged, source: "extension", scope: "temporary", origin: "top-level" },
+    },
+  ];
+}
+
+test("D-PO2-01: a typed skill reads the value that the user saved for an option of its plugin", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticScope(t, "options-typed-skill");
+  await seedUserOptionPlugin(agentDir, { skills: ["plug-greet"] });
+  await writeFile(
+    path.join(agentDir, "claude-plugins.json"),
+    JSON.stringify({ pluginConfigs: { "plug@mp": { options: { mode: "slow" } } } }),
+  );
+  const commands = await seedStagedItem(
+    agentDir,
+    "skill",
+    "skill:plug-greet",
+    "skills/plug-greet/SKILL.md",
+    "---\nname: plug-greet\ndescription: Greets.\n---\nMode: ${user_config.mode}.",
+  );
+  const { pi, skillInvocation, verifyBoundary } = await loadExtension(0, 0);
+  when(() => pi.getCommands())
+    .thenReturn(commands)
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+
+  // act
+  const outcome = await skillInvocation(
+    { type: "input", text: "/skill:plug-greet", source: "interactive" },
+    hookContext(cwd, "typed-skill"),
+  );
+
+  // assert
+  const baseDir = path.join(agentDir, "pi-claude-marketplace/resources/skills/plug-greet");
+  assert.deepStrictEqual(outcome, {
+    action: "transform",
+    text:
+      `<skill name="plug-greet" location="${baseDir}/SKILL.md">\n` +
+      `References are relative to ${baseDir}.\n\nMode: slow.\n</skill>`,
+  });
+  verifyBoundary();
+});
+
+test("D-PO2-01: a typed command reads the value that the user saved for an option of its plugin", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticScope(t, "options-typed-command");
+  await seedUserOptionPlugin(agentDir, { prompts: ["plug:greet"] });
+  await writeFile(
+    path.join(agentDir, "claude-plugins.json"),
+    JSON.stringify({ pluginConfigs: { "plug@mp": { options: { mode: "slow" } } } }),
+  );
+  const commands = await seedStagedItem(
+    agentDir,
+    "prompt",
+    "plug:greet",
+    "prompts/plug:greet.md",
+    "---\ndescription: Greets.\n---\nMode: ${user_config.mode}.",
+  );
+  const { pi, commandInvocation, verifyBoundary } = await loadExtension(0, 0);
+  when(() => pi.getCommands())
+    .thenReturn(commands)
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+
+  // act
+  const outcome = await commandInvocation(
+    { type: "input", text: "/plug:greet", source: "interactive" },
+    hookContext(cwd, "typed-command"),
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "transform", text: "Mode: slow." });
   verifyBoundary();
 });
 

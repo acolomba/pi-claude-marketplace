@@ -17,7 +17,7 @@
 // show too, so it is not cut. `redactAbsolutePaths` would drop the slash
 // before a name such as `run-${user_config.tool}.sh`.
 
-import { replaceUserConfigReferences } from "../../domain/user-config.ts";
+import { namesOption } from "../../domain/option-fill.ts";
 import { errorMessage, isErrnoException } from "../../shared/errors.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 
@@ -31,8 +31,4 @@ export function startErrorText(entry: RoutingEntry, error: unknown): string {
   }
 
   return isErrnoException(error) ? `spawn ${command} ${error.code}` : `spawn ${command}`;
-}
-
-function namesOption(command: string): boolean {
-  return replaceUserConfigReferences(command, () => "") !== command;
 }

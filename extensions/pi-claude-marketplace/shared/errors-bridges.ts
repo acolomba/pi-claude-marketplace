@@ -369,14 +369,55 @@ export class UnreadablePluginOptionsError extends Error {
  * run fails before the spawn. `reason` is the resolver's sentence word for
  * word, and it never holds the saved value (D-PO1-09). The text is this
  * extension's: Claude Code runs the hook with a value that does not fit.
+ *
+ * D-PO2-07: a skill or a command that names such an option does not start.
+ * `remedies` are the sentences that say what the user does about it; a hook
+ * gives none, because its notice cuts the text.
  */
 export class RefusedPluginOptionError extends Error {
   readonly key: string;
   readonly reason: string;
-  constructor(key: string, reason: string) {
-    super(`Plugin option "${key}" has no usable value. ${reason}`);
+  constructor(key: string, reason: string, remedies: readonly string[] = []) {
+    const ended = remedies.length === 0 || reason.endsWith(".") ? reason : `${reason}.`;
+    super([`Plugin option "${key}" has no usable value.`, ended, ...remedies].join(" "));
     this.name = "RefusedPluginOptionError";
     this.key = key;
+    this.reason = reason;
+  }
+}
+
+/**
+ * D-PO2-03: a shell command that the author wrote in a skill or a command
+ * names an option whose value would add a command substitution or a line to
+ * it, so the start stops. Claude Code stops there too, and its text shows the
+ * command with the value in it. This text names only the option (D-PO1-09).
+ */
+export class OptionInCommandError extends Error {
+  readonly key: string;
+  constructor(key: string) {
+    super(
+      `Plugin option "${key}" can't go into a shell command, because its value holds "$(", ` +
+        "a backtick, or a line break.",
+    );
+    this.name = "OptionInCommandError";
+    this.key = key;
+  }
+}
+
+/**
+ * D-PO2-07: a skill or a command names an option, and the record of its plugin
+ * cannot be read or found. Nobody knows then which value the option has, or
+ * whether it is sensitive, so the start stops. `item` is the generated name of
+ * the skill or the command. Claude Code has no install record, so the text is
+ * this extension's. `reason` is a whole sentence.
+ */
+export class ContentOptionsUnavailableError extends Error {
+  readonly item: string;
+  readonly reason: string;
+  constructor(item: string, reason: string) {
+    super(`Can't read the plugin options that "${item}" names: ${reason}`);
+    this.name = "ContentOptionsUnavailableError";
+    this.item = item;
     this.reason = reason;
   }
 }
