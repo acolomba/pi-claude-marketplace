@@ -168,7 +168,7 @@ Only the last slice closes the milestone.
 - **Release.** The version bump offer belongs to the pull request step, not to
   a phase.
 
-- [ ] **Phase 1: The Ledger and Its Gate** - One ledger with a rendered page for each area, and a check that refuses a row that is not true
+- [x] **Phase 1: The Ledger and Its Gate** - One ledger with a rendered page for each area, and a check that refuses a row that is not true (completed 2026-12-26)
 - [ ] **Phase 2: Every Row and the Corrected Documents** - Each researched capability has one state, and no document states a gap that does not exist
 - [ ] **Phase 3: Release Check** - A scheduled run names what a new Claude Code release has and the ledger lacks
 - [ ] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects
@@ -206,7 +206,7 @@ Only the last slice closes the milestone.
   2. `npm run check` fails and names the row and the reason for a row with no valid state, a shipped row whose scenario does not exist, a decision ID that PROJECT.md lacks or that waits for review, a gap without its API, package, and version, and a row that a table in the code contradicts (PLDG-02).
   3. The check also fails when a rendered page is out of date, or when an `open` row names a requirement that the active REQUIREMENTS.md does not hold (PLDG-02).
   4. A pull request that changes only the ledger runs the gate.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 
 Plans:
 **Wave 1**
@@ -729,7 +729,7 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
-| 1. The Ledger and Its Gate | 3/3 | In Progress | - |
+| 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
 | 2. Every Row and the Corrected Documents | 0/TBD | Not started | - |
 | 3. Release Check | 0/TBD | Not started | - |
 | 4. Current Models | 0/TBD | Not started | - |

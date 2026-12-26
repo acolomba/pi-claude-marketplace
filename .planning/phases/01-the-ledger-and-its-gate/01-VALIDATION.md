@@ -72,3 +72,5 @@ Existing infrastructure covers all phase requirements.
 **Approval:** validated 2026-12-26
 
 The trials of the third row are not committed, because the project forbids planted faults for a gate. They ran again on the tree with the review fixes: 71 and 64 trials, none unexpected.
+
+The full check ran in parts. The static checks, the unit and integration tests, and the direct coverage passed under gVisor, which gives this container an IPv6 loopback. Five of 3,525 scenarios failed there, because the suite took 73 minutes and ran into time limits. Outside gVisor, on the commit `667c06c`, both cucumber profiles passed: 3,525 and 272 scenarios.
