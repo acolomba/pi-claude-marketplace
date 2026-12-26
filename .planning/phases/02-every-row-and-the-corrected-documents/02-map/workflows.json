@@ -36,19 +36,19 @@
       "research": [
         "W-09"
       ],
-      "thin": "The scenario shows the label in the prompt of the agent. The progress view itself is read in the engine's code, and shown by no scenario."
+      "thin": "The scenario reads the progress entries that the engine writes into the session. The screen of the progress view is read in the engine's code."
     },
     "workflow.agent.model": {
       "research": [
         "W-13"
       ],
-      "settled": "The limits are about the default model and about the search for a name. Both are part of the model of an agent, which PWFL-05 names. The new scenario stands in the feature file of the listing, because the background of the other file starts Pi with one model."
+      "settled": "The limits are about the default model and about the search for a name. Both are part of the model of an agent, which PWFL-05 names."
     },
     "workflow.agent.phase": {
       "research": [
         "W-10"
       ],
-      "thin": "As the label: the scenario shows the phase in the prompt, not in the progress view."
+      "thin": "The scenario reads the progress entries that the engine writes into the session. The screen of the progress view is read in the engine's code."
     },
     "workflow.agent.schema": {
       "research": [
@@ -122,7 +122,10 @@
       "research": [
         "W-22"
       ],
-      "settled": "The page gives null for an agent that was stopped or got an error that cannot be repaired. It does not say what a wrong name of a model gives."
+      "seed": "shipped-with-limit PLDG-09",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "The engine has no way to stop one agent, and no requirement names it, as for the message of log(). The unknown model keeps its earlier limit.",
+      "settled": "The page gives null for an agent that was stopped or got an error that cannot be repaired. It does not say what a wrong name of a model gives. The page lets the user stop one agent with `x`. Read in release 3.15.0 of the engine: every stop of the user acts on a run (stop(runId) in workflow-manager.ts), and after it the script gets an error and no null."
     },
     "workflow.behavior.items-in-one-call": {
       "research": [
@@ -226,8 +229,7 @@
     "workflow.global.budget": {
       "research": [
         "W-31"
-      ],
-      "thin": "The scenario reads the three values with no target. That tokenBudget in the call of the tool sets one is read in the engine's code."
+      ]
     },
     "workflow.global.clearTimeout": {
       "research": [
@@ -259,7 +261,7 @@
       "research": [
         "W-25"
       ],
-      "thin": "As the label: the scenario shows the phase in the prompt, not in the progress view."
+      "thin": "The scenario reads the progress entries that the engine writes into the session. The screen of the progress view is read in the engine's code."
     },
     "workflow.global.pipeline": {
       "research": [

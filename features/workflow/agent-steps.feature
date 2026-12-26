@@ -5,19 +5,19 @@ Feature: Workflow agent steps
   isolation. A scripted model and a local marketplace stand in.
 
   Background:
-    Given pi runs with the scripted model and these companions:
-      | companion            |
-      | pi-subagents         |
-      | pi-dynamic-workflows |
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
 
   Scenario: A workflow step runs on a plugin agent whose source model is inherit
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion            |
+      | pi-subagents         |
+      | pi-dynamic-workflows |
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
-      | file      | name   | description       | model   | body             |
-      | helper.md | helper | Answers the task. | inherit | Answer the task. |
+      | file      | name   | description       | model   | body                       |
+      | helper.md | helper | Answers the task. | inherit | Answer as the helper does. |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/ask.js" with this text:
       """
       export const meta = {name:"ask",description:"Asks the helper."};
@@ -25,18 +25,25 @@ Feature: Workflow agent steps
       return await agent("Answer the task.", {agentType:"demo:helper"});
       """
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --map-model"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply       | tool | arguments |
       | The answer. |      |           |
     When the user runs the workflow command "/demo:ask", whose agent steps the model answers
     Then the workflow run ends with the status "completed" and the result "The answer."
-    Then the workflow engine shows these notices:
-      | notice            |
-      | started /demo:ask |
+    Then the model receives these calls:
+      | call | role | text                                                                  |
+      | 1    | user | Answer as the helper does.\n\nTask label: agent 1\n\nAnswer the task. |
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
 
   Scenario: A workflow step on a plugin agent whose quoted description holds a colon runs on the agent's body
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-subagents         |
+      | pi-dynamic-workflows |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "agents/reader.md" with this text:
       """
       ---
@@ -65,6 +72,10 @@ Feature: Workflow agent steps
       | 1    | user | Read the files you are given.\n\nTask label: agent 1\n\nScan the files. |
 
   Scenario: A workflow step on a plugin agent whose tools list holds a stray quote runs on the agent's body
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-subagents         |
+      | pi-dynamic-workflows |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "agents/reader.md" with this text:
       """
       ---
@@ -94,6 +105,10 @@ Feature: Workflow agent steps
       | 1    | user | Read the files you are given.\n\nTask label: agent 1\n\nScan the files. |
 
   Scenario: A workflow step that asks for worktree isolation runs in a git worktree of the project, which the engine keeps where Claude Code removes an unchanged one
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-subagents         |
+      | pi-dynamic-workflows |
     Given the project is a git repository with one commit
     Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/iso.js" with this text:
       """
@@ -126,6 +141,10 @@ Feature: Workflow agent steps
       | 4    | tool result | bash returned: worktrees 2 branches 2\n                                                                                                                    |
 
   Scenario: A workflow step with a schema returns the object its subagent reports
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-subagents         |
+      | pi-dynamic-workflows |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/judge.js" with this text:
       """
       export const meta = {name:"judge",description:"Judges the change."};
@@ -146,6 +165,10 @@ Feature: Workflow agent steps
       | started /demo:judge |
 
   Scenario: A workflow's agents run under the phase and the label that the script gives them
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-subagents         |
+      | pi-dynamic-workflows |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/review.js" with this text:
       """
       export const meta = {name:"review",description:"Reviews in phases.",phases:[{title:"Read",detail:"Reads the files."},{title:"Judge"},{title:"Report"}]};
@@ -170,8 +193,46 @@ Feature: Workflow agent steps
       | 1    | user | Workflow phase: Read\n\nTask label: Read agent 1\n\nRead the files.       |
       | 2    | user | Workflow phase: Judge\n\nTask label: judge one\n\nJudge the change.       |
       | 3    | user | Workflow phase: Report\n\nTask label: Report agent 3\n\nWrite the report. |
+    Then the progress of the workflow run lists these agents:
+      | phase  | label          |
+      | Read   | Read agent 1   |
+      | Judge  | judge one      |
+      | Report | Report agent 3 |
+
+  Scenario: A workflow's agent runs on the model of its phase, or on the model that its own call names
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion            |
+      | pi-dynamic-workflows |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/route.js" with this text:
+      """
+      export const meta = {name:"route",description:"Runs on two models.",phases:[{title:"Read"},{title:"Judge",model:"haiku"}]};
+
+      await agent("Read the files.");
+      await agent("Read them again.", {model:"haiku"});
+      phase("Judge");
+      return await agent("Judge the change.");
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply       | tool | arguments |
+      | Read.       |      |           |
+      | Read again. |      |           |
+      | Judged.     |      |           |
+    When the user runs the workflow command "/demo:route", whose agent steps the model answers
+    Then the workflow run ends with the status "completed" and the result "Judged."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-5-5 |
+      | 3    | faux/claude-haiku-5-5 |
 
   Scenario: A workflow's agent that fails gives its script null
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-subagents         |
+      | pi-dynamic-workflows |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/fragile.js" with this text:
       """
       export const meta = {name:"fragile",description:"Goes on after a failed agent."};
@@ -194,6 +255,10 @@ Feature: Workflow agent steps
       | started /demo:fragile |
 
   Scenario: The record of a workflow run keeps the lines that its script logs
+    Given pi runs with the scripted model and these companions:
+      | companion            |
+      | pi-subagents         |
+      | pi-dynamic-workflows |
     Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/notes.js" with this text:
       """
       export const meta = {name:"notes",description:"Logs its steps."};
