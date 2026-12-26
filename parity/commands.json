@@ -238,6 +238,24 @@
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
     },
     {
+      "id": "cli.plugin.disable.scope",
+      "capability": "Turns the plugin off for the user with `--scope user`, or for one project with `--scope project`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/disable.feature :: Disabling in the project scope leaves the user scope unchanged",
+        "features/plugin/disable.feature :: Disabling in the user scope leaves the project scope unchanged"
+      ],
+      "limits": [
+        {
+          "text": "With `--scope project`, the command does nothing for a plugin that is installed only for the user. Claude Code turns the plugin off in that project alone.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "The value `local` has the row `cli.behavior.local-scope`. Without the option, the project's copy comes before the user's, as in Claude Code, and no scenario shows that order.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-disable"
+    },
+    {
       "id": "cli.plugin.enable",
       "capability": "Turns a disabled plugin on again, and turns on the installed dependencies that it needs.",
       "state": "shipped-with-limit",
@@ -261,6 +279,24 @@
       "requirement": "PCMD-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+    },
+    {
+      "id": "cli.plugin.enable.scope",
+      "capability": "Turns the plugin on for the user with `--scope user`, or for one project with `--scope project`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/enable.feature :: Enabling in the project scope leaves the user scope unchanged",
+        "features/plugin/enable.feature :: Enabling in the user scope leaves the project scope unchanged"
+      ],
+      "limits": [
+        {
+          "text": "With `--scope project`, the command does nothing for a plugin that is installed only for the user. Claude Code turns the plugin on in that project alone.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "The value `local` has the row `cli.behavior.local-scope`. Without the option, the project's copy comes before the user's, as in Claude Code, and no scenario shows that order.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-enable"
     },
     {
       "id": "cli.plugin.errors",
@@ -536,6 +572,24 @@
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#json-result-for-marketplace-commands"
     },
     {
+      "id": "cli.plugin.marketplace.remove.scope",
+      "capability": "Removes the marketplace from the settings of the user with `--scope user`, or from those of one project with `--scope project`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/marketplace/remove.feature :: Removing a marketplace from the user scope keeps the marketplace updatable in the project scope",
+        "features/workflow/shared-folder-ownership.feature :: Removing a marketplace keeps a workflow the other scope also claims"
+      ],
+      "limits": [
+        {
+          "text": "The command also uninstalls the plugins that the named scope has from the marketplace. Claude Code uninstalls them only when no other scope declares the marketplace.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "The value `local` has the row `cli.behavior.local-scope`. The row `cli.plugin.marketplace.remove` says what the command does without the option.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-marketplace-remove"
+    },
+    {
       "id": "cli.plugin.marketplace.update",
       "capability": "Refreshes one marketplace, or every added one when no name is given, from its source, so that new plugins and versions can be installed.",
       "state": "shipped",
@@ -580,6 +634,18 @@
       "scenarios": [
         "features/plugin/prune.feature :: Previewing a prune of the user scope lists only its dependency and removes nothing"
       ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-prune"
+    },
+    {
+      "id": "cli.plugin.prune.scope",
+      "capability": "Removes the dependencies that nothing needs for the user with `--scope user`, or for one project with `--scope project`. Without the option, the command takes those of the user.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/prune.feature :: Pruning the project scope removes its dependency and changes no file of the user scope",
+        "features/plugin/prune.feature :: Pruning without a scope prunes the user scope alone"
+      ],
+      "note": "The value `local` has the row `cli.behavior.local-scope`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-prune"
     },
@@ -689,6 +755,27 @@
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall"
     },
     {
+      "id": "cli.plugin.uninstall.scope",
+      "capability": "Uninstalls the plugin for the user with `--scope user`, or for one project with `--scope project`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/scope-roots.feature :: In the home folder, uninstalling the project installation keeps the user installation of the same plugin (ISO-06)",
+        "features/workflow/shared-folder-ownership.feature :: A user uninstall keeps a workflow the project also claims"
+      ],
+      "note": "The value `local` has the row `cli.behavior.local-scope`. The row `cli.plugin.uninstall` says what the command does without the option.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall"
+    },
+    {
+      "id": "cli.plugin.uninstall.yes",
+      "capability": "Removes, with `--prune`, the dependencies that nothing needs any more with no question before.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. `uninstall --prune` here asks nothing, so there is no question to skip. The row `cli.plugin.prune.yes` waits for the same answer.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-uninstall"
+    },
+    {
       "id": "cli.plugin.update",
       "capability": "Updates one installed plugin to the newest version that its marketplace offers, and says so when the plugin has that version already.",
       "state": "shipped-with-limit",
@@ -707,12 +794,41 @@
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update"
     },
     {
+      "id": "cli.plugin.update.accept-command",
+      "capability": "Accepts the exact install command that a marketplace declares for a plugin, by its SHA-256 checksum, so that a script can update the plugin with no question.",
+      "state": "open",
+      "requirement": "PSRK-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update"
+    },
+    {
       "id": "cli.plugin.update.json",
       "capability": "Prints the result of a plugin update as one JSON object with the outcome and a message, so that a script can read it.",
       "state": "open",
       "requirement": "PCMD-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-json-result"
+    },
+    {
+      "id": "cli.plugin.update.scope",
+      "capability": "Updates the plugin of the user with `--scope user`, or that of one project with `--scope project`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/workflow/storage.feature :: Each scope keeps its own copy when the workflow folders are distinct",
+        "features/mcp-server/lifecycle.feature :: A project update writes the plugin's new server definition, keeps the project's disable stub of a plugin the user scope also installs, and leaves the user scope's files alone (AFILE-06)"
+      ],
+      "note": "The value `local` has the row `cli.behavior.local-scope`, and the value `managed` has the row `cli.behavior.managed-scope`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#which-scope-the-command-updates"
+    },
+    {
+      "id": "cli.plugin.update.yes",
+      "capability": "Accepts an install command that changed since the plugin was installed, with no question before it runs.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. An update here asks nothing. The option gets a meaning when an update asks the user something, for example before it runs a command for PSRK-03.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-update"
     },
     {
       "id": "cli.plugin.validate",

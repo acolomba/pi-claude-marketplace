@@ -54,7 +54,7 @@ const DEFAULT_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)))
 // one is lost unseen (D-CPL2-13). An area can hold more rows. Raise its number when rows are added.
 const AREAS = new Map([
   ["agents", 76],
-  ["commands", 67],
+  ["commands", 76],
   ["hook-events", 41],
   ["hook-handlers", 99],
   ["hook-input-other-events", 97],
@@ -64,10 +64,10 @@ const AREAS = new Map([
   ["hook-output", 95],
   ["hook-running", 76],
   ["hook-tool-names", 87],
-  ["manifest", 59],
+  ["manifest", 60],
   ["marketplaces", 94],
   ["mcp-servers", 60],
-  ["plugin-components", 47],
+  ["plugin-components", 49],
   ["settings-and-variables", 92],
   ["skill-and-command-fields", 66],
   ["skills", 62],

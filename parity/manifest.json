@@ -171,6 +171,15 @@
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#dependencies"
     },
     {
+      "id": "manifest.plugin.dependencies.marketplace",
+      "capability": "Names the marketplace of a dependency that stands in another marketplace than the plugin.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a dependency written as an object with `name` and `marketplace` is installed from that marketplace. The row `plugin.behavior.dependency-in-another-marketplace` says when such a dependency is allowed.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/dependencies#declare-a-dependency-with-a-version-constraint"
+    },
+    {
       "id": "manifest.plugin.dependencies.name",
       "capability": "Names the plugin that is needed; a bare name means a plugin of the same marketplace.",
       "state": "shipped",
