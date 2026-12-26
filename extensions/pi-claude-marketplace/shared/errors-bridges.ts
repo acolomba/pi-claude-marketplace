@@ -226,12 +226,13 @@ export class BridgeStagingError extends Error {
 /**
  * D-RG17-09: the filled frontmatter of a skill or command does not parse, or
  * it reads other keys, tool limits or another agent than the author wrote.
+ * Install writes path values and names there, and no option value (D-PO2-06).
  * The message names the component and no path. `cause` is the parse error.
  */
 export class StagedFrontmatterChangedError extends BridgeStagingError {
   constructor(label: string, options?: ErrorOptions) {
     super(
-      `${label} cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent`,
+      `${label} cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent`,
       options,
     );
     this.name = "StagedFrontmatterChangedError";

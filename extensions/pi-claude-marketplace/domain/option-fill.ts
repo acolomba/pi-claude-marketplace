@@ -27,7 +27,6 @@ import {
   UnreadablePluginOptionsError,
 } from "../shared/errors-bridges.ts";
 import { CORRECT_SAVED_OPTIONS, optionRemedies } from "../shared/option-remedies.ts";
-import { sensitiveOptionText } from "../shared/vars.ts";
 
 import { assertInvocationSize } from "./argument-substitution.ts";
 import { refusalsOf, replaceUserConfigReferences } from "./user-config.ts";
@@ -116,6 +115,14 @@ function remediesFor(
         sensitive: [],
         undeclared: content.options.refusedUndeclared?.has(key) === true ? [key] : [],
       });
+}
+
+/**
+ * What content shows for the sensitive option `key`, in Claude Code's words
+ * (D-PG10-09, D-PO2-01).
+ */
+function sensitiveOptionText(key: string): string {
+  return `[sensitive option '${key}' not available in skill content]`;
 }
 
 /** What stands for one option in content: a text, the reference as written, or no usable value. */

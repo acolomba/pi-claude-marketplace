@@ -81,19 +81,33 @@ function numberInput(input: unknown): number | undefined {
   return typeof input === "number" ? input : undefined;
 }
 
-/** A successful read of a text file: its path as the model wrote it, and its text and part. */
+/** The parts of a tool result. */
+type ResultContent = ToolResultEvent["content"];
+
+/** What the model gets in place of the text of a read. */
+type ReadReplacement = ToolResultEventResult & { readonly content: ResultContent };
+
+/**
+ * A successful read of a text file: its path as the model wrote it, its text
+ * and part, and the text parts that a PostToolUse hook's feedback added after
+ * the text (D-CF5-11).
+ */
 interface ReadResult extends Pick<SkillReadRequest, "text" | "offset" | "limit"> {
   readonly requested: string;
+  readonly feedback: ResultContent;
 }
 
-/** The read of `event`, or `undefined` for any other result. */
+/**
+ * The read of `event`, or `undefined` for any other result. Pi's read tool
+ * gives an image part only for an image file.
+ */
 function readResultOf(event: ToolResultEvent): ReadResult | undefined {
-  const [first, ...rest] = event.content;
+  const [first, ...feedback] = event.content;
   const requested = event.input.path;
   if (
     event.toolName !== "read" ||
     event.isError ||
-    rest.length > 0 ||
+    feedback.some((part) => part.type !== "text") ||
     first?.type !== "text" ||
     typeof requested !== "string"
   ) {
@@ -105,7 +119,18 @@ function readResultOf(event: ToolResultEvent): ReadResult | undefined {
     text: first.text,
     offset: numberInput(event.input.offset),
     limit: numberInput(event.input.limit),
+    feedback,
   };
+}
+
+/** `replacement` for the first part of `read`, with the feedback parts after it as they are. */
+function withFeedback(
+  replacement: ReadReplacement | undefined,
+  { feedback }: ReadResult,
+): ToolResultEventResult | undefined {
+  return replacement === undefined
+    ? undefined
+    : { ...replacement, content: [...replacement.content, ...feedback] };
 }
 
 /** The session whose skills and trust a read is judged by. */
@@ -120,7 +145,7 @@ export interface MainSession {
  * relative path starts at when it can differ from the main session's.
  */
 async function requestOf(
-  { requested, ...read }: ReadResult,
+  { requested, text, offset, limit }: ReadResult,
   { pi, ctx }: MainSession,
   home: string,
   { pi: readerPi, ...from }: { readonly pi: ExtensionAPI; readonly from?: string },
@@ -129,7 +154,9 @@ async function requestOf(
   const { cwd } = ctx;
   const piTrusts = ctx.isProjectTrusted();
   return {
-    ...read,
+    text,
+    offset,
+    limit,
     commands,
     file: skillReadPath({ commands, requested, cwd, home, ...from }),
     cwd,
@@ -147,10 +174,7 @@ function logFillFailed(err: unknown): void {
 }
 
 /** What the model gets for `read`, or `undefined` when the result keeps its text. */
-function filledResult(
-  read: SkillReadFill | undefined,
-  text: string,
-): ToolResultEventResult | undefined {
+function filledResult(read: SkillReadFill | undefined, text: string): ReadReplacement | undefined {
   if (read?.kind === "refused") {
     return { content: [{ type: "text", text: read.message }], isError: true };
   }
@@ -167,7 +191,9 @@ function filledResult(
  * has them. No `!` command runs. Any other result keeps its content, and a
  * failed fill keeps it too. So does a read whose text a PostToolUse hook
  * replaced: the fill runs only on the text Pi's read tool returns for the
- * staged file (D-CF1-03).
+ * staged file (D-CF1-03). A hook's feedback stands in parts after that text
+ * (D-CF5-11). What replaces the text stands before them, and they stay as they
+ * are, so such a read fills, refuses, starts, and forks as any other read.
  *
  * D-PO2-01: the option values are filled with the other variables. D-PO2-07: a
  * skill that names an option with no usable value gives the model the reason
@@ -223,8 +249,8 @@ export function registerSkillReadFill(
   const inlineRead = async (
     request: SkillReadRequest,
     ctx: ExtensionContext,
-  ): Promise<ToolResultEventResult | undefined> => {
-    let result: ToolResultEventResult | undefined;
+  ): Promise<ReadReplacement | undefined> => {
+    let result: ReadReplacement | undefined;
     try {
       result = filledResult(await fill(request), request.text);
     } catch (err) {
@@ -254,7 +280,7 @@ export function registerSkillReadFill(
     request: SkillReadRequest,
     read: SkillReadFork,
     ctx: ExtensionContext,
-  ): Promise<ToolResultEventResult | undefined> => {
+  ): Promise<ReadReplacement | undefined> => {
     const claudeName = await claudeNameOf(request, read.name);
     const subject: ForkSubject = { kind: "skill", shown: claudeName, commandId: "skill" };
     const model = resolveRunModel(pi, ctx, read.settings?.model, subject);
@@ -290,7 +316,7 @@ export function registerSkillReadFill(
   const handled = async (
     result: ReadResult,
     ctx: ExtensionContext,
-  ): Promise<ToolResultEventResult | undefined> => {
+  ): Promise<ReadReplacement | undefined> => {
     let request: SkillReadRequest;
     try {
       request = await requestOf(result, { pi, ctx }, home(), { pi });
@@ -325,7 +351,9 @@ export function registerSkillReadFill(
 
   pi.on("tool_result", (event, ctx) => {
     const result = readResultOf(event);
-    return result === undefined ? undefined : handled(result, ctx);
+    return result === undefined
+      ? undefined
+      : handled(result, ctx).then((replacement) => withFeedback(replacement, result));
   });
 }
 
@@ -363,7 +391,7 @@ export function attachWithReadFill(
       }
 
       const request = await requestOf(read, session, home(), { pi, from: ctx.cwd });
-      return filledResult(await fill(request), read.text);
+      return withFeedback(filledResult(await fill(request), read.text), read);
     } catch (err) {
       logFillFailed(err);
       return undefined;

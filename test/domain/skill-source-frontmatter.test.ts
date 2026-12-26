@@ -419,7 +419,7 @@ for (const { title, content, value } of [
     assert.throws(act, {
       name: "StagedFrontmatterChangedError",
       message:
-        'skill "acme-x" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+        'skill "acme-x" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent',
     });
   });
 }
@@ -543,7 +543,7 @@ for (const { title, staged } of [
       {
         name: "StagedFrontmatterChangedError",
         message:
-          'skill "acme-x" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+          'skill "acme-x" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent',
       },
     );
   });
@@ -574,7 +574,7 @@ for (const { title, content, value, message } of [
       assert.ok(error instanceof StagedFrontmatterChangedError);
       assert.strictEqual(
         error.message,
-        'skill "acme-x" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent',
+        'skill "acme-x" cannot be staged, because writing paths and names into its frontmatter would change its keys, its tool limits or its agent',
       );
       assert.ok(error.cause instanceof Error);
       assert.strictEqual(error.cause.name, "YAMLParseError");

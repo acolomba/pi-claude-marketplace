@@ -5,8 +5,10 @@ Feature: Plugin options
   partially available (PG-CORE-03). Options that an install record holds in a form that does not
   parse are reported as unreadable until the plugin is enabled or reinstalled again (D-PG10-25).
   A value that the user saved in claude-plugins.json and that does not fit its option is reported
-  with its reason, and so are saved values that cannot be read (D-PO1-08).
-  A local marketplace stands in for a published one.
+  with its reason, and so are saved values that cannot be read (D-PO1-08). After a change of a
+  saved value, one reload brings the new value to every part of a plugin (D-PO2-01, D-PO2-05).
+  A local marketplace stands in for a published one, and a scripted model and a stub server for
+  real ones.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -582,3 +584,159 @@ Feature: Plugin options
     Then the installation record of the project scope holds these options of "demo@fixtures":
       | option | type   | title | description | default |
       | mode   | string | Mode  | The mode.   | fast    |
+
+  @mcp
+  Scenario: After configure and one reload, every part of a plugin uses the new value (D-PO2-01, D-PO2-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      The skill works for ${user_config.team}.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "report" with this command file:
+      """
+      ---
+      description: Reports the team.
+      ---
+
+      The command works for ${user_config.team}.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "helper" described as "Helps the team." with this body:
+      """
+      The agent works for ${user_config.team}.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "core/demo"
+    Given the scripted model plays these steps, then calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', and replies "Done.":
+      | reply   | tool               | arguments                                                     |
+      |         | subagent           | {"agent":"demo:helper","task":"Help the team.","async":false} |
+      | Helped. |                    |                                                               |
+      |         | run_plugin_command | {"command":"demo:report"}                                     |
+    When the user runs "/claude:plugin configure demo@fixtures team=blue"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    When the user reloads pi
+    When the user prompts "/skill:demo-options"
+    Then the hooks record these runs:
+      | event            | session | prompt              | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_TEAM | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | /skill:demo-options | {project dir} |                 | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | blue                      | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the agent's model call 2 runs on the body of the agent file "pi-claude-marketplace-demo-helper.md" of the user scope, which reads:
+      """
+      The agent works for blue.
+      """
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                                                                                                                                                                                |
+      |         | user        | <skill name="demo-options" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-options.\n\nThe skill works for blue.\n</skill> |
+      |         | assistant   | tool call subagent {"agent":"demo:helper","task":"Help the team.","async":false}                                                                                                                                                                    |
+      |         | tool result | subagent returned: Helped.                                                                                                                                                                                                                          |
+      |         | assistant   | tool call run_plugin_command {"command":"demo:report"}                                                                                                                                                                                              |
+      |         | tool result | run_plugin_command returned: The command works for blue.                                                                                                                                                                                            |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                                                                                                                                       |
+      | adapter | tool result | mcp returned: blue:echo:ping                                                                                                                                                                                                                        |
+      | builtin | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                                                                                                                           |
+      | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given.                                                                                                         |
+      | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                                                                                                                             |
+      | builtin | tool result | mcp__plugin_demo_tagged__echo returned: blue:echo:ping                                                                                                                                                                                              |
+
+  @mcp
+  Scenario: After a hand edit and one reload, every part of a plugin uses the new value (D-PO2-01, D-PO2-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      The skill works for ${user_config.team}.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "report" with this command file:
+      """
+      ---
+      description: Reports the team.
+      ---
+
+      The command works for ${user_config.team}.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "helper" described as "Helps the team." with this body:
+      """
+      The agent works for ${user_config.team}.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "core/demo"
+    Given the scripted model plays these steps, then calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', and replies "Done.":
+      | reply   | tool               | arguments                                                     |
+      |         | subagent           | {"agent":"demo:helper","task":"Help the team.","async":false} |
+      | Helped. |                    |                                                               |
+      |         | run_plugin_command | {"command":"demo:report"}                                     |
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold these saved options of the plugin "demo@fixtures":
+      """
+      { "team": "blue" }
+      """
+    When the user reloads pi
+    When the user prompts "/skill:demo-options"
+    Then the hooks record these runs:
+      | event            | session | prompt              | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_TEAM | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | /skill:demo-options | {project dir} |                 | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | blue                      | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the agent's model call 2 runs on the body of the agent file "pi-claude-marketplace-demo-helper.md" of the user scope, which reads:
+      """
+      The agent works for blue.
+      """
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                                                                                                                                                                                |
+      |         | user        | <skill name="demo-options" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-options.\n\nThe skill works for blue.\n</skill> |
+      |         | assistant   | tool call subagent {"agent":"demo:helper","task":"Help the team.","async":false}                                                                                                                                                                    |
+      |         | tool result | subagent returned: Helped.                                                                                                                                                                                                                          |
+      |         | assistant   | tool call run_plugin_command {"command":"demo:report"}                                                                                                                                                                                              |
+      |         | tool result | run_plugin_command returned: The command works for blue.                                                                                                                                                                                            |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                                                                                                                                       |
+      | adapter | tool result | mcp returned: blue:echo:ping                                                                                                                                                                                                                        |
+      | builtin | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                                                                                                                           |
+      | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given.                                                                                                         |
+      | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                                                                                                                             |
+      | builtin | tool result | mcp__plugin_demo_tagged__echo returned: blue:echo:ping                                                                                                                                                                                              |
