@@ -362,9 +362,9 @@ export interface GeneratedProvenanceFields {
  * droppedTools, warnings -- each list field inline `[]` when empty or a
  * `    - item` block when non-empty).
  *
- * D-CF4-14: `advertise: true` is fixed, so every bridged agent enters
- * pi-subagents' catalog in the parent model's system prompt, as Claude Code
- * lists plugin agents to its model.
+ * D-CF4-14: `advertise: true` is fixed. It asks pi-subagents to list the agent
+ * to the parent model, as Claude Code lists plugin agents to its model.
+ * pi-subagents 0.91.0 does not read the field.
  */
 export function emitGeneratedAgentFile(input: {
   frontmatter: GeneratedFrontmatterFields;

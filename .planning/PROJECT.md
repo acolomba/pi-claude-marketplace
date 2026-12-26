@@ -525,6 +525,8 @@ foundation file, as `.agents/skills/cucumber/rules/layout.md` "Parallel work"
 defines. The parent session merges the branches and resolves the planning-file
 conflicts. Out of scope: hook events Pi cannot support, and the unsupported
 plugin features (LSP servers, `userConfig`, channels).
+(Corrected 2026-12-26: a second reading found a way for these events, see
+`docs/parity/hook-events.md`.)
 
 **Bug policy:** as in component-features. A scenario that exposes a product
 bug fixes it in the same phase, with Claude Code as the reference.
@@ -661,7 +663,8 @@ component behavior as the reference and no authenticated LLM.
   `session_compact`, and `clear`, `compact`, and `fork` matchers are
   admitted.
 - The `user-invocable: false` skill behavior is recorded as a divergence
-  licensed by a Pi capability gap and reported to Pi.
+  licensed by a Pi capability gap and reported to Pi. (Corrected 2026-12-26:
+  our own menu code can remove the row in the terminal, PSKL-09.)
 
 **Key context:** Spike 028 (`.planning/spikes/028-model-free-harness/`)
 proved every component kind is checkable this way. Phase 1 (the harness and
@@ -1259,7 +1262,7 @@ meets the TypeScript unit testing guidelines.
 
 **Out of scope for v1.13:**
 
-*Corrected 2026-12-26: a second reading found a way without a change to Pi or a companion for the events below that this list calls blocked, and for `InstructionsLoaded`, `ConfigChange`, and `Setup`. `docs/parity/hook-events.md` holds their state.*
+*Corrected 2026-12-26: a second reading found a way without a change to Pi or a companion for the events below that this list calls blocked, and for `InstructionsLoaded`, `ConfigChange`, and `Setup`. `TaskCreated` and `TaskCompleted` are deferred by D-CPL-03 and not impossible. `docs/parity/hook-events.md` holds their state.*
 
 Four distinct categories of unsupported Claude hook events. All cause plugin `(unavailable) {unsupported hooks}` when referenced by a plugin's `hooks.json`:
 

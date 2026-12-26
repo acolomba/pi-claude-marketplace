@@ -201,16 +201,16 @@
         "EV-15"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09 PWFL-02",
-      "reason": "The same limit as in hook.output.SubagentStart.additionalContext: the scenario about a ceiling that denies extensions shows that the main session runs the hook. workflow.behavior.plugin-hooks-in-agents is open."
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The same limit as in hook.output.SubagentStart.additionalContext: the scenario about a ceiling that denies extensions shows that the main session runs the hook. workflow.behavior.plugin-hooks-in-agents is open. SAGAP-04 of docs/hooks-compatibility.md gives the limit about another extension."
     },
     "hook.event.SubagentStop": {
       "research": [
         "EV-16"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09 PWFL-02",
-      "reason": "The same two limits as in hook.output.SubagentStop.additionalContext and hook.exit.SubagentStop. workflow.behavior.plugin-hooks-in-agents is open."
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The same two limits as in hook.output.SubagentStop.additionalContext and hook.exit.SubagentStop. workflow.behavior.plugin-hooks-in-agents is open. SAGAP-02, SAGAP-04, and SAGAP-06 of docs/hooks-compatibility.md give the limit about a missing end event."
     },
     "hook.event.TaskCompleted": {
       "research": [

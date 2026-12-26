@@ -2358,7 +2358,7 @@ with it, not worked around.
 
 ## ~~HKMS-01: the two new model-switch hook events (`PreModelSwitch`, `PostModelSwitch`)~~ -- CLOSED
 
-Closed 2026-12-15 by runtime-gaps Phase 3 (D-RG3-01 to D-RG3-05, HEVT-01 to HEVT-04). `PostModelSwitch` runs on Pi's `model_select` event and after the `SessionStart` hooks of a resumed session. Its matcher reads Claude Code 2.1.346's name of the new model, so the matcher question below is settled for parity (D-RG3-01), and a matcher that matches no name is reported at install (D-RG3-02). Its output reaches the next request, which corrects the claim below that the output is ignored: that was true of 2.1.251 only. `PreModelSwitch` does not run yet: Pi has no event before a model change that a handler can cancel, but the extension can put the model back after `model_select` (corrected 2026-12-26, PHEV-06, row `hook.event.PreModelSwitch`). Under D-RG-02 the project drafts no request to Pi, so the paragraph below about an upstream request is out of date. The sources that Pi never reports (`picker` for the model selector, and `auto`) are Pi gaps too. The evidence is `docs/research/claude-model-switch-hooks.md`, and the table refresh is HKMS-02. The original note follows.
+Closed 2026-12-15 by runtime-gaps Phase 3 (D-RG3-01 to D-RG3-05, HEVT-01 to HEVT-04). `PostModelSwitch` runs on Pi's `model_select` event and after the `SessionStart` hooks of a resumed session. Its matcher reads Claude Code 2.1.346's name of the new model, so the matcher question below is settled for parity (D-RG3-01), and a matcher that matches no name is reported at install (D-RG3-02). Its output reaches the next request, which corrects the claim below that the output is ignored: that was true of 2.1.251 only. `PreModelSwitch` does not run yet: Pi has no event before a model change that a handler can cancel, but the extension can put the model back after `model_select` (corrected 2026-12-26, PHEV-06, row `hook.event.PreModelSwitch`). Under D-RG-02 the project drafts no request to Pi, so the paragraph below about an upstream request is out of date. A choice in the list of `/model` arrives as `command` and not as `picker`, and so does the model that Pi itself chooses after the first sign-in, which is `auto` in Claude Code (corrected 2026-12-26: the row `hook.input.PostModelSwitch.source` holds both as open points). The evidence is `docs/research/claude-model-switch-hooks.md`, and the table refresh is HKMS-02. The original note follows.
 
 **Reviewed 2026-12-13** (backlog review). Partly covered. The docs half is done: `docs/hooks-compatibility.md` has a row for both events ("not bridged yet (HKMS-01)"). Open: the `PostModelSwitch` admission. `docs/research/claude-hooks-vs-pi-events.md` still says that `model_select` has no analog, while `pi-code` and `@anthara/pi-claude` both run `PostModelSwitch` on Pi's `model_select` event (their READMEs, 2026-12-13).
 
@@ -4754,6 +4754,8 @@ Drafted only; nothing sent (D-RG-02).
 
 **Final note 2026-12-23** (runtime-gaps, D-RG15-02). Only `memory: local` is open. It waits for the scope that the draft above asks of pi-subagents.
 
+**Corrected 2026-12-26:** it need not wait. A path of the scope `user` that holds a key for the project gives the same folder (row `frontmatter.agent.memory.local`, PAGT-03).
+
 ## AGTSKILL-01: the cross-plugin skill preload fallback
 
 Deferred by component-features Phase 4 (D-CF4-04 residual). Claude Code's third lookup for a preloaded skill is the first skill whose name ends in `:<entry>`, which can be a skill of another plugin. The bridge looks only in the agent's own plugin.
@@ -6159,6 +6161,8 @@ Noted 2026-12-22, when the parity-gaps records moved to `STATE-ARCHIVE.md`, whic
 
 Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-02). pi-mcp-adapter's event `pi-mcp-adapter:runtime-tool-call:v1` takes no cancel signal, and its handler passes `undefined` where `executeCall` takes one (7.0.1 `index.ts:1339`). So when a hook's `timeout` ends or the user stops the action, the extension stops waiting and the server goes on. Claude Code 2.1.348 sent the server `notifications/cancelled`.
 
+**Corrected 2026-12-26:** no change of the adapter is needed. The relay of PHEV-14 stands between the extension and the server and can cancel the call (row `hook.behavior.mcp-tool-stops-at-the-timeout`).
+
 Drafted request to pi-mcp-adapter (`.planning/upstream/pi-mcp-adapter-call-cancel.md`):
 
 > A caller of `pi-mcp-adapter:runtime-tool-call:v1` cannot cancel its call. Could the request take an optional `signal` that the handler passes to `executeCall`?
@@ -6170,6 +6174,8 @@ Drafted only; nothing sent (D-RG-02).
 ## MCPTOOLHOOK-02: a failed MCP tool hook cannot show the server's error text
 
 Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-03). When a tool answers with `isError`, pi-mcp-adapter gives the caller only `MCP tool call failed: tool_error` and drops the tool's content (7.0.1 `index.ts:1342-1343`). So the extension shows a fixed sentence where Claude Code 2.1.357 shows the server's text, as in `PostCompact [srv/act] failed: ERR`.
+
+**Corrected 2026-12-26:** no change of the adapter is needed. The relay of PHEV-14 gets the server's text itself (row `hook.behavior.mcp-tool-error-text`).
 
 Drafted request to pi-mcp-adapter (`.planning/upstream/pi-mcp-adapter-tool-error-text.md`):
 
@@ -6196,6 +6202,8 @@ Drafted only; nothing sent (D-RG-02).
 Noted 2026-12-23 (runtime-gaps, Phase 14, D-RG14-01). This is an open item of our own, and it has no request, because the project proposes no change to Pi (D-RG-02). Pi 1.9.1 gives an event handler no call that reaches an MCP tool. `executeTool` exists only in the context of a tool's own `execute`, `pi.getAllTools()` gives no function, and the built-in MCP has no event for a call (`docs/research/claude-mcp-tool-hooks.md`). So under the built-in MCP the extension reports an `mcp_tool` hook as unsupported, and a fresh install needs `--partial`. Under pi-mcp-adapter the same plugin supports the hook.
 
 **When to pick up:** when a Pi release gives an event handler a tool call with a result.
+
+**Corrected 2026-12-26:** it need not wait for Pi. The extension can send the call over a connection of its own (row `hook.type.mcp_tool.builtin-mcp`).
 
 ## MCPTOOLHOOK-05: the adapter key of a plugin server that cannot be read reaches the server
 

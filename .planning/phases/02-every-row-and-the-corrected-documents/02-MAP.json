@@ -4953,13 +4953,13 @@
     },
     "hook.event.SubagentStart": {
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09 PWFL-02",
-      "reason": "The same limit as in hook.output.SubagentStart.additionalContext: the scenario about a ceiling that denies extensions shows that the main session runs the hook. workflow.behavior.plugin-hooks-in-agents is open."
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The same limit as in hook.output.SubagentStart.additionalContext: the scenario about a ceiling that denies extensions shows that the main session runs the hook. workflow.behavior.plugin-hooks-in-agents is open. SAGAP-04 of docs/hooks-compatibility.md gives the limit about another extension."
     },
     "hook.event.SubagentStop": {
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09 PWFL-02",
-      "reason": "The same two limits as in hook.output.SubagentStop.additionalContext and hook.exit.SubagentStop. workflow.behavior.plugin-hooks-in-agents is open."
+      "now": "shipped-with-limit PLDG-07 PLDG-09 PWFL-02",
+      "reason": "The same two limits as in hook.output.SubagentStop.additionalContext and hook.exit.SubagentStop. workflow.behavior.plugin-hooks-in-agents is open. SAGAP-02, SAGAP-04, and SAGAP-06 of docs/hooks-compatibility.md give the limit about a missing end event."
     },
     "hook.event.UserPromptExpansion": {
       "seed": "shipped",
@@ -5049,7 +5049,7 @@
     "hook.type.mcp_tool": {
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07 PLDG-09",
-      "reason": "Three differences that come from pi-mcp-adapter and from the load order. The decision behind them, D-RG14-05, waits for a review, so it cannot be the reason."
+      "reason": "Five differences that come from pi-mcp-adapter and from the load order. The decision behind them, D-RG14-05, waits for a review, so it cannot be the reason."
     },
     "hook.variable.CLAUDE_PROJECT_DIR": {
       "seed": "shipped",
@@ -5971,7 +5971,7 @@
     "hook.handler.prompt.continueOnBlock": "Shown for PreToolUse only. The scenarios cited show both values there. The limit rests on the documentation of the extension.",
     "hook.handler.prompt.prompt": "The limit is read in the code.",
     "hook.type.agent": "The limit is shown for a background child by another scenario, `features/hook/agent-isolation.feature`: A background child skips an installed agent check.",
-    "hook.type.mcp_tool": "The three limits rest on the reading of `docs/hooks-compatibility.md` and `docs/research/claude-mcp-tool-hooks.md`. No cited scenario shows them.",
+    "hook.type.mcp_tool": "The five limits rest on the reading of `docs/hooks-compatibility.md` and `docs/research/claude-mcp-tool-hooks.md`. No cited scenario shows them.",
     "hook.variable.CLAUDE_PLUGIN_DATA": "Shown in `args`. `command` is shown for the folder of the plugin only.",
     "hook.variable.CLAUDE_PROJECT_DIR": "Shown in `args`. `command` is shown for the folder of the plugin only.",
     "hook.variable.user_config": "Shown in `args` only.",
@@ -6383,7 +6383,7 @@
     },
     "PLDG-07": {
       "rows": 0,
-      "limits": 143
+      "limits": 145
     },
     "PLDG-09": {
       "rows": 141,

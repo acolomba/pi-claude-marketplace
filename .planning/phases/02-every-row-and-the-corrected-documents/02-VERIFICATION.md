@@ -1,6 +1,6 @@
 ---
 phase: 02-every-row-and-the-corrected-documents
-verified: 2026-12-26T19:56:55Z
+verified: 2026-12-26T20:06:07Z
 status: gaps_found
 score: 3/4 must-haves verified
 behavior_unverified: 0
@@ -262,32 +262,58 @@ covered_files:
   - "test/orchestrators/plugin/install-outcome.test.ts"
   - "test/orchestrators/plugin/reinstall-flow.test.ts"
   - "test/orchestrators/plugin/update-swap.test.ts"
-covered_digest: "v4:sha256:e0001e813bb6964cffc18318c7e669e21674f8b42bdba4c3edcbbec10de6688c"
+covered_digest: "v4:sha256:a41ac5938b093adbda919ec17b87498d3ddaeefbc9d41e07eac5aa3d9ed009d7"
+re_verification:
+  previous_status: gaps_found
+  previous_score: 3/4
+  gaps_closed: []
+  gaps_remaining:
+    - "None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06)."
+  regressions: []
 gaps:
   - truth: "None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06)."
     status: partial
-    reason: "The compatibility pages, the reports, the code comments and the listed places are corrected. Some claims that the research lists as wrong still stand in .planning/BACKLOG.md and .planning/PROJECT.md, outside the places that the claim lists name."
+    reason: "Commit bc25b7a corrected the places that the first report named. A check of all claims of both lists finds more places, and three pi-subagents gaps in docs/hooks-compatibility.md that the ledger does not hold. The first report missed them."
     artifacts:
       - path: ".planning/BACKLOG.md"
-        issue: "Lines 2361 and 2401-2402 (HKMS-01): 'PreModelSwitch stays a named Pi gap' and 'PreModelSwitch is blocked on upstream Pi'. This is claim 7. The ledger holds hook.event.PreModelSwitch as open (PHEV-06). The item is closed, and line 2361 starts with 'Closed ', which gapWords() of 02-docs.mjs skips."
-      - path: ".planning/PROJECT.md"
-        issue: "Line 1692 (Validated list): '`PreModelSwitch` is a named Pi gap'. This is claim 7. 02-docs.mjs does not search PROJECT.md for gap words, and claim 7 names only docs/hooks-compatibility.md."
+        issue: "Claim 21, line 2361: 'The sources that Pi never reports (`picker` ... and `auto`) are Pi gaps too.' Pi reports picker for the model cycle keys, and Pi does choose a model itself. The ledger row hook.input.PostModelSwitch.source holds auto as PHEV-16 and the list choice as PLDG-09."
       - path: ".planning/BACKLOG.md"
-        issue: "Line 5367 (ASYNCMIDTURN-01): the bridge waits for the next prompt because 'Pi has no lane that does not continue the turn'. This is claim 33 ('Pi can add it to a running turn'). The item has no note about the ledger or about PHIO-11."
+        issue: "Claim 50, lines 4741-4757 (AGTMEM-01): `memory: local` needs 'a `local` scope that pi-subagents lacks' and 'waits for the scope'. Row frontmatter.agent.memory.local is open with PAGT-03 and names no companion gap."
+      - path: ".planning/BACKLOG.md"
+        issue: "Claim 37, lines 6194-6198 (MCPTOOLHOOK-04): the built-in MCP hook waits for 'a Pi release'. Row hook.type.mcp_tool.builtin-mcp is open with PHEV-14."
+      - path: ".planning/BACKLOG.md"
+        issue: "Claim 38, lines 6158-6182 (MCPTOOLHOOK-01, -02): the cancel and the server's error text wait for a request to pi-mcp-adapter. A relay gives both (PHEV-14). The two sentences about the adapter's event are true; the missing part is that no request is needed."
+      - path: "extensions/pi-claude-marketplace/bridges/agents/frontmatter.ts"
+        issue: "Claim 54, lines 365-367: the comment says `advertise: true` puts every bridged agent into the parent model's system prompt. Row agent.behavior.model-sees-the-agents is open with PAGT-06."
+      - path: "docs/prd/pi-claude-marketplace-prd.md"
+        issue: "Claim 54, line 476: the same sentence. The PRD is not a dated report."
+      - path: "extensions/pi-claude-marketplace/domain/mcp-server-features.ts"
+        issue: "Claim 58, lines 428-429: 'pi-mcp-adapter, which has no per-tool rule'."
+      - path: "docs/output-catalog.md"
+        issue: "Claim 58, line 6158: 'pi-mcp-adapter has no per-tool rule'."
+      - path: "extensions/pi-claude-marketplace/edge/skill-aliases.ts"
+        issue: "Claim 45, lines 147-148: 'Pi's own row of the item stays, because Pi cannot hide it.'"
+      - path: "features/skill/frontmatter.feature"
+        issue: "Claim 45, line 309: the scenario title says 'because pi cannot hide a skill's slash command'."
+      - path: ".planning/codebase/ARCHITECTURE.md"
+        issue: "Claim 36, line 191: 'no session can run an agent hook on SubagentStop'. The same sentence in handler-types.ts was corrected to 'no session runs'."
+      - path: "docs/hooks-compatibility.md"
+        issue: "Second clause, lines 527, 529, 531 and 545: SAGAP-02, SAGAP-04 and SAGAP-06 are named as pi-subagents gaps (a child that the main session observes can get no end event). No limit and no row of parity/*.json names any of the three. PROJECT.md:1687 points to the same gaps."
       - path: ".planning/PROJECT.md"
-        issue: "Lines 1280-1283 and 1288 (milestone v1.13 section): claims 1, 8, 9, 10 and 13 keep their old words. The maintainer list says so and calls them part of a closed milestone."
+        issue: "Records of closed milestones outside the decision tables: line 663 (claim 45, 'a Pi capability gap'), lines 1287-1291 (claim 85, the two task events still 'permanently unsupportable'), line 1296 (claim 86, 'no Pi analog'), and line 526 ('hook events Pi cannot support')."
     missing:
-      - "Correct the PreModelSwitch sentences in BACKLOG.md (HKMS-01) and PROJECT.md:1692, or add to each a dated line that names hook.event.PreModelSwitch and PHEV-06."
-      - "Correct ASYNCMIDTURN-01 in BACKLOG.md, or add the dated line that names hook.handler.command.async and PHIO-11."
-      - "Correct the five v1.13 lines of PROJECT.md or add one line above them that points to the ledger, or record an override that keeps them."
+      - "Correct each BACKLOG.md place, or add the dated parity-ledger line that other items got (lines 2361, 4741-4757, 6158-6198)."
+      - "Correct the two code comments, the scenario title, the PRD line, the output catalog line and ARCHITECTURE.md:191."
+      - "Add PLDG-07 limits for SAGAP-02, SAGAP-04 and SAGAP-06 to the SubagentStart, SubagentStop or StopFailure rows, as bc25b7a did for two pi-mcp-adapter behaviors, or remove the gap wording. Then update the counts in 02-MAINTAINER-LIST.md."
+      - "Extend the note above the v1.13 list to TaskCreated, TaskCompleted and the tool names, and correct line 663 or record an override for the closed-milestone records."
 ---
 
 # Phase 2: Every row and the corrected documents, Verification Report
 
 **Phase Goal:** The ledger holds every row of the research, and the documents no longer claim a gap that is none.
-**Verified:** 2026-12-26T19:56:55Z
+**Verified:** 2026-12-26T20:06:07Z
 **Status:** gaps_found
-**Re-verification:** No, initial verification
+**Re-verification:** Yes, after commit bc25b7a
 
 ## Goal Achievement
 
@@ -295,93 +321,100 @@ gaps:
 
 | # | Truth | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | Every row of the three FEATURES files and every verdict of STACK.md stands in the ledger with exactly one state, and a maintainer can find the ledger row of any research id (PLDG-03) | VERIFIED | An own extraction of the ids found 1,189 id rows (FEATURES-HOOKS 563, SKILLS-AGENTS 197, CONTAINER 383, STACK 46). All are unique and all stand in `02-MAP.json`, which also holds 34 backlog aliases. No mapping is empty or points at a missing row. The ledger has 1,337 unique ids. `02-area.mjs join` in a scratch copy exits 0 and writes the committed map again byte for byte. `npm run check:parity` exits 0. A sample of about 60 ids and all 46 STACK F-rows was read against the rows. |
-| 2 | Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03) | VERIFIED | 19 ledger rows had differing research states. 18 stand in `02-DISAGREEMENTS.md`, and the ledger states agree with the readings (F-28/P-33 and P-43 are open with PLDG-10 and not shipped-with-limit because no scenario proves them, D-CPL2-03). The nineteenth is in the warnings below. Spot-checked readings hold against Pi 1.11.0 types and the extension sources. |
-| 3 | Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none | VERIFIED | All 687 open rows name a defined requirement. Each limit has a requirement or a decision. 117 requirements are defined and 117 are traced, and the roadmap lists the new ones. All 141 PLDG-09 rows and the 60 rows with a PLDG-09 limit are in `02-MAINTAINER-LIST.md`. The list names the added requirements, and their rows stand in the `Rows:` fields of REQUIREMENTS.md. |
-| 4 | None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06) | FAILED | The listed places are corrected (`02-docs.mjs check` over docs, extensions, features, test, .planning, .agents and README.md: nothing left, 4 kept claims with reasons). "Not built yet" names 237 row ids in the pages, and each row is open or shipped-with-limit. But the claim lists were not complete: claims 7 and 33 also stand in BACKLOG.md and PROJECT.md, and five v1.13 lines of PROJECT.md were kept. |
+| 1 | Every row of the three FEATURES files and every verdict of STACK.md stands in the ledger with exactly one state, and a maintainer can find the ledger row of any research id (PLDG-03) | VERIFIED | Regression check. `02-area.mjs join` in a fresh scratch copy exits 0: 1,223 research ids (1,189 id rows and 34 backlog aliases) in 1,337 rows, and the map is the same byte for byte. `check:parity` exits 0. |
+| 2 | Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03) | VERIFIED | The missing disagreement (F-45, W-02) now has its row in `02-DISAGREEMENTS.md`. |
+| 3 | Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none | VERIFIED | Gate and join pass. The two new PLDG-07 limits are counted: the closed form refuses 1011 rows and limits, and `02-MAINTAINER-LIST.md` says 1011. |
+| 4 | None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06) | FAILED | The places of the first report are corrected, except one sentence at BACKLOG.md:2361. More places remain, see below. |
 
 **Score:** 3/4 truths verified (0 present, behavior-unverified)
 
-Plan-level must-haves are covered by these four. `verify.artifacts` and `verify.key-links` pass for all 22 plans.
+### What bc25b7a closed
 
-### The 12 capabilities of 03-RESEARCH.md
+- BACKLOG.md HKMS-01 (`PreModelSwitch` is no Pi gap, lines 2361 and 2401) and ASYNCMIDTURN-01.
+- PROJECT.md: the validated list (`PreModelSwitch`, notification types) and a dated note above the v1.13 list.
+- The first three warnings: two PLDG-07 limits on `hook.type.mcp_tool`, the F-45 row, and the capability text of `workflow.meta.whenToUse`.
 
-They do not touch truth 1. Truth 1 speaks of what the FEATURES files and STACK.md hold. The 12 (nine command options, two output style fields, one dependency field) come from a comparison with Claude Code's own sources, which is the work of Phase 3, and its criterion 4 adds them.
+### Remaining places of truth 4
 
-### An override for the v1.13 lines
+| Claim | Place | Kind |
+| --- | --- | --- |
+| 21 | `.planning/BACKLOG.md:2361`, last sentence about `picker` and `auto` | wrong claim |
+| 36 | `.planning/codebase/ARCHITECTURE.md:191` | wrong claim |
+| 37 | `.planning/BACKLOG.md:6194-6198` (MCPTOOLHOOK-04) | wrong claim |
+| 38 | `.planning/BACKLOG.md:6158-6182` (MCPTOOLHOOK-01, -02) | true about the adapter's event, silent about the way without a request |
+| 45 | `extensions/pi-claude-marketplace/edge/skill-aliases.ts:147-148`, `features/skill/frontmatter.feature:309` | wrong claim |
+| 50 | `.planning/BACKLOG.md:4741-4757` (AGTMEM-01) | wrong claim |
+| 54 | `extensions/pi-claude-marketplace/bridges/agents/frontmatter.ts:365-367`, `docs/prd/pi-claude-marketplace-prd.md:476` | wrong claim |
+| 58 | `extensions/pi-claude-marketplace/domain/mcp-server-features.ts:428-429`, `docs/output-catalog.md:6158` | wrong claim |
+| second clause | `docs/hooks-compatibility.md:527,529,531,545` (SAGAP-02, -04, -06) | gap that no row or limit names |
+| 45, 85, 86 | `.planning/PROJECT.md:663`, `:1287-1291`, `:1296` (also `:526`) | records of closed milestones |
 
-The five lines look like a deliberate choice. To accept them, add this to the frontmatter. It does not cover claims 7 and 33.
+Claims 26 (HTTP 529) and 48 (model aliases) are faults of the code and stay with their requirements (D-CPL2-18). Decision rows of PROJECT.md were not judged (D-CPL2-18).
+
+**How far the check went.** Every claim of `02-DOC-CLAIMS.md` and `02-DOC-CLAIMS-MORE.md` was searched by pattern in BACKLOG.md, PROJECT.md outside tables, `.planning/codebase`, the living pages under `docs/`, the README files, AGENTS.md, `.agents`, and the comments of `extensions`, `test` and `features`, and the hits were read. A wording that no pattern matches can be missed. The second clause was checked for the claims and the SAGAP list, not sentence by sentence.
+
+### An override for the closed-milestone records
+
+To keep the records, add this to the frontmatter. It covers only the last line of the table.
 
 ```yaml
 overrides:
   - must_have: "None of the claims that the research lists as wrong is left in the documents"
-    reason: "PROJECT.md lines 1280-1288 record a closed milestone (v1.13) as it was decided. The maintainer list names them."
+    reason: "The sections of PROJECT.md about closed milestones record what was decided then."
     accepted_by: "{name}"
     accepted_at: "{ISO timestamp}"
 ```
 
 ### Required Artifacts
 
-| Artifact | Expected | Status | Details |
-| --- | --- | --- | --- |
-| `parity/*.json`, `docs/parity/*.md` | One row with one state for each capability | VERIFIED | The gate passes, 1,337 rows |
-| `02-MAP.json` | Research id to ledger ids | VERIFIED | Complete, regenerates identically |
-| `02-DISAGREEMENTS.md` | A reading for each disagreement | VERIFIED with one omission | 18 of 19 |
-| `02-MAINTAINER-LIST.md` | The list for the maintainer | VERIFIED | Declines, rows without work, limits, new requirements, decisions |
-| `docs/`, code comments, reports | Corrected claims | PARTIAL | See truth 4 |
+| Artifact | Status | Details |
+| --- | --- | --- |
+| `parity/*.json`, `docs/parity/*.md` | VERIFIED | The gate passes, 1,337 rows |
+| `02-MAP.json` | VERIFIED | Regenerates identically |
+| `02-DISAGREEMENTS.md`, `02-MAINTAINER-LIST.md` | VERIFIED | Complete |
+| `docs/`, code comments, planning documents | PARTIAL | See truth 4 |
 
-### Key Link Verification
-
-| From | To | Via | Status |
-| --- | --- | --- | --- |
-| Research ids | Ledger rows | `02-MAP.json` | WIRED |
-| Open rows | Requirements | `requirement` field, checked by the gate | WIRED |
-| Ledger rows | Rendered pages and scenarios | `npm run check:parity` | WIRED |
-
-Data-flow trace: not applicable. The phase renders static pages from the ledger, and the gate compares them.
+Key links (research ids to rows, open rows to requirements, rows to pages and scenarios) stay wired. Data-flow trace and probes: not applicable.
 
 ### Behavioral Spot-Checks
 
 | Behavior | Command | Result | Status |
 | --- | --- | --- | --- |
-| The ledger gate passes | `npm run check:parity` | exit 0 | PASS |
+| The ledger gate passes | `CI=1 npm run check:parity` | "Parity gate passed." | PASS |
 | The map is complete | `02-area.mjs join` in a scratch copy | exit 0, map unchanged | PASS |
-| The document helper passes | `02-docs.mjs check docs` | "67 file(s): nothing is left" | PASS |
-| Cited scenarios test the capability | Read for a sample of shipped rows | 6 of 6 sampled scenarios exercise their rows | PASS |
+| The document helper passes | `02-docs.mjs check` over the documents, code, tests, BACKLOG.md and PROJECT.md | "1823 file(s): nothing is left" | PASS, but see warning 2 |
 
-The full check and the behavioral suite were not run again (green on 151847b and 78454bf, `02-VALIDATION.md`). Probe execution: no probes in this phase.
+The full check and the behavioral suite were not run again (green on 151847b and 78454bf).
 
 ### Requirements Coverage
 
-| Requirement | Description | Status | Evidence |
-| --- | --- | --- | --- |
-| PLDG-03 | The ledger holds every research row, and each disagreement has one checked state | SATISFIED | Truths 1 and 2 |
-| PLDG-06 | Wrong claims are corrected or removed, and a named gap is one that the ledger holds | BLOCKED (partial) | Truth 4 |
+| Requirement | Status | Evidence |
+| --- | --- | --- |
+| PLDG-03 | SATISFIED | Truths 1 and 2 |
+| PLDG-06 | BLOCKED (partial) | Truth 4 |
 
-No other requirement is mapped to Phase 2.
+### Advisory (New Scope, Unevidenced)
+
+None. All findings belong to truth 4.
 
 ### Anti-Patterns Found
 
-| File | Line | Pattern | Severity | Impact |
-| --- | --- | --- | --- | --- |
-| (changed code, pages and ledger) | | TBD, FIXME, XXX in added lines | None found | |
+None new.
 
 ### Warnings (not gaps)
 
-1. **Companion differences that the ledger does not hold.** `docs/hooks-compatibility.md`, "Differences from Claude Code" of MCP tool hooks, says that with no saved tool lists a call can fail after 30 seconds while another server hangs, and that pi-mcp-adapter refuses calls for 60 seconds after a failed connection. No row or limit of `parity/*.json` says either. The page calls neither a "gap". Under a strict reading of truth 4 these two need a limit. The maintainer or the planner can decide.
-2. **One disagreement is not recorded.** `workflow.meta.whenToUse` has two research states (W-02 GAP-COMPANION, F-45 OPEN-BUILDABLE). It is not in `02-DISAGREEMENTS.md` or in the disagreement list of the map. A second reading of W-02 stands in `02-GAP-REVIEW.md`, and the row is open with PWFL-04, which agrees with it.
-3. **F-45 has no row of its own.** Its capability, "The model knows the installed workflows", is folded into `workflow.meta.whenToUse`, whose capability sentence says "Says for what tasks the workflow is right". Only the note and PWFL-04 keep the F-45 meaning.
-4. **The document helper has two blind spots.** `gapWords()` skips BACKLOG lines that start with "Closed ", and it does not search PROJECT.md. This is how truth 4 passed the helper.
+1. Two wording fixes are not committed: `02-map/hook-handlers.json` and `02-MAP.json`. The join above ran with them.
+2. `02-docs.mjs` passes while the places above remain, because it looks at the listed places and at "gap" wording only. Its pass does not show truth 4.
 
 ### Human Verification Required
 
-None. The 218 points in `02-MAINTAINER-LIST.md` are left for the maintainer on purpose (D-CPL2-12), and truth 3 does not ask for answers.
+None. The points in `02-MAINTAINER-LIST.md` are left for the maintainer on purpose (D-CPL2-12).
 
 ### Gaps Summary
 
-The ledger part of the phase holds: every research id has a row, every open row has a requirement, and the gate passes. The one gap is small and is in two planning documents. The claim lists named the compatibility page for claim 7 and claim 33, so the same claims in the backlog and in PROJECT.md were not corrected, and the helper cannot see them. A planner who reads these lines would take `PreModelSwitch` for something that waits for Pi. The fix is a few lines and, for the v1.13 section, a choice between an edit and an override.
+The ledger part of the phase holds. Truth 4 does not: the claim lists named too few places for claims 21, 36, 37, 38, 45, 50, 54 and 58, and the corrections followed the listed places. Three pi-subagents gaps of the hooks page have no row or limit. All fixes are small text edits, and the SAGAP part needs ledger limits.
 
 ---
 
-_Verified: 2026-12-26T19:56:55Z_
+_Verified: 2026-12-26T20:06:07Z_
 _Verifier: Claude (gsd-verifier)_

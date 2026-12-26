@@ -531,8 +531,8 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07 PLDG-09",
-      "reason": "Three differences that come from pi-mcp-adapter and from the load order. The decision behind them, D-RG14-05, waits for a review, so it cannot be the reason.",
-      "thin": "The three limits rest on the reading of `docs/hooks-compatibility.md` and `docs/research/claude-mcp-tool-hooks.md`. No cited scenario shows them."
+      "reason": "Five differences that come from pi-mcp-adapter and from the load order. The decision behind them, D-RG14-05, waits for a review, so it cannot be the reason.",
+      "thin": "The five limits rest on the reading of `docs/hooks-compatibility.md` and `docs/research/claude-mcp-tool-hooks.md`. No cited scenario shows them."
     },
     "hook.type.mcp_tool.builtin-mcp": {
       "research": [

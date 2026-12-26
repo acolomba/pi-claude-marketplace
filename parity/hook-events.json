@@ -464,6 +464,10 @@
         {
           "text": "The hook does not run for the agents of a workflow of the plugin.",
           "requirement": "PWFL-02"
+        },
+        {
+          "text": "When another extension starts a subagent through pi-subagents and the subagent cannot load this extension's hooks, the hook does not run.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
@@ -489,6 +493,10 @@
         {
           "text": "The hook does not run for the agents of a workflow of the plugin.",
           "requirement": "PWFL-02"
+        },
+        {
+          "text": "A subagent that cannot load this extension's hooks gets no end event in three cases: another extension started it, it moved to the background, or pi-subagents did not report the end of a workflow's agent.",
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
