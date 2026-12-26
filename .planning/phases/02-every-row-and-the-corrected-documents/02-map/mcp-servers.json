@@ -17,6 +17,16 @@
       "settled": "Read activeMcpImplementation in platform/pi-api.ts, HOOKPROXYBOTH-01 in the backlog, the entry about both programs in docs/research/parity-gaps/mcp.md, and docs/extension-api.md of pi-mcp-adapter. An installed adapter takes the command /mcp, and Pi then leaves its own program out. Only an adapter that another program starts with its own configuration leaves both running. A change of the choice closes that, and no requirement names it, so the limit names PLDG-07.",
       "thin": "The last part of the scenario has both programs turned on and shows that the adapter serves and nothing is registered with Pi. The case of the limit, with both running, is in no scenario."
     },
+    "mcp.behavior.bundle-at-an-address": {
+      "research": [
+        "P-29"
+      ]
+    },
+    "mcp.behavior.bundle-in-the-plugin": {
+      "research": [
+        "P-28"
+      ]
+    },
     "mcp.behavior.changed-tool-list": {
       "research": [
         "P-37"
@@ -39,6 +49,11 @@
       "reason": "No scenario has a server that asks for input, and the stub servers cannot ask. The first message to the server shows only that the adapter announces the form.",
       "settled": "Read runtime.js of Pi, which announces only roots and has no handler for the request, and the adapter, which has one. PHEV-14 is about the hooks of this event and not about the dialog, so a limit would name PLDG-07. The row is open, so its note holds the limit."
     },
+    "mcp.behavior.events": {
+      "research": [
+        "P-42"
+      ]
+    },
     "mcp.behavior.failed-server-is-named": {
       "research": [
         "P-59"
@@ -53,6 +68,21 @@
       "now": "open PLDG-10",
       "reason": "Both programs pass the text on, but no stub server sends one, so no scenario can show it."
     },
+    "mcp.behavior.invalid-schema": {
+      "research": [
+        "P-52"
+      ]
+    },
+    "mcp.behavior.leading-tilde": {
+      "research": [
+        "P-08"
+      ]
+    },
+    "mcp.behavior.long-call-goes-to-the-background": {
+      "research": [
+        "P-35"
+      ]
+    },
     "mcp.behavior.long-result-goes-to-a-file": {
       "research": [
         "P-46"
@@ -66,17 +96,37 @@
         "P-53"
       ]
     },
+    "mcp.behavior.lost-call-is-sent-again": {
+      "research": [
+        "P-54"
+      ]
+    },
     "mcp.behavior.lost-connection-is-made-again": {
       "research": [
         "P-34"
       ],
       "thin": "Shown is a local server whose process is killed. The stand-in for a remote server cannot drop its connection during a session."
     },
+    "mcp.behavior.missing-scope": {
+      "research": [
+        "P-58"
+      ]
+    },
+    "mcp.behavior.path-without-a-dot": {
+      "research": [
+        "P-27"
+      ]
+    },
     "mcp.behavior.picture-in-a-result": {
       "research": [
         "P-50"
       ],
       "thin": "The scenario shows that a picture reaches the model. It does not compare the bytes."
+    },
+    "mcp.behavior.project-server-starts-without-a-question": {
+      "research": [
+        "P-32"
+      ]
     },
     "mcp.behavior.prompts-as-commands": {
       "research": [
@@ -85,6 +135,11 @@
       "seed": "shipped-with-limit PMCP-12",
       "now": "open PMCP-12",
       "reason": "The command that Claude Code documents does not work here, and no scenario runs the longer one of the adapter. So nothing can be cited, and PMCP-12 covers what is missing."
+    },
+    "mcp.behavior.resource-in-a-prompt": {
+      "research": [
+        "P-39"
+      ]
     },
     "mcp.behavior.resources-as-tools": {
       "research": [
@@ -99,6 +154,26 @@
       "now": "open PLDG-10",
       "reason": "Each program answers with the folder of the session, but no stub server asks for it. Only the announcement in the first message is shown. The limit in the note would name PLDG-09."
     },
+    "mcp.behavior.same-server-twice": {
+      "research": [
+        "P-30"
+      ]
+    },
+    "mcp.behavior.sampling": {
+      "research": [
+        "P-44"
+      ]
+    },
+    "mcp.behavior.schema-with-a-choice-at-the-top": {
+      "research": [
+        "P-51"
+      ]
+    },
+    "mcp.behavior.server-types-of-anthropic-hosts": {
+      "research": [
+        "P-05"
+      ]
+    },
     "mcp.behavior.sign-in-with-oauth": {
       "research": [
         "P-33"
@@ -107,6 +182,11 @@
       "now": "open PLDG-10",
       "reason": "Every scenario about OAuth shows values or a server that wants no sign-in. The stand-in for a remote server never refuses a call.",
       "settled": "Read info-mcp-status.ts, which prints needs authentication and no command, and the adapter and Pi, which each have a command for the sign-in. One more sentence of ours closes it, and no requirement names it, so a limit would name PLDG-07. The row is open, so its note holds the limit."
+    },
+    "mcp.behavior.skills-of-a-server": {
+      "research": [
+        "P-41"
+      ]
     },
     "mcp.behavior.tasks": {
       "research": [
@@ -149,6 +229,11 @@
         "P-07"
       ]
     },
+    "mcp.field.bareElicitationCapability": {
+      "research": [
+        "P-23"
+      ]
+    },
     "mcp.field.command": {
       "research": [
         "P-06"
@@ -162,6 +247,11 @@
     "mcp.field.headers": {
       "research": [
         "P-11"
+      ]
+    },
+    "mcp.field.headersHelper": {
+      "research": [
+        "P-12"
       ]
     },
     "mcp.field.oauth.authServerMetadataUrl": {
@@ -188,6 +278,11 @@
       ],
       "thin": "Shown is the value that each program gets from the extension. No scenario signs in with it."
     },
+    "mcp.field.oauth.xaa": {
+      "research": [
+        "P-17"
+      ]
+    },
     "mcp.field.request_timeout_ms": {
       "research": [
         "P-19"
@@ -199,6 +294,16 @@
         "P-18"
       ],
       "thin": "Shown is the value that each program gets. No scenario waits until a call ends."
+    },
+    "mcp.field.toolPermissions": {
+      "research": [
+        "P-21"
+      ]
+    },
+    "mcp.field.tools.permission_policy": {
+      "research": [
+        "P-22"
+      ]
     },
     "mcp.field.type.http": {
       "research": [
@@ -219,9 +324,29 @@
         "P-01"
       ]
     },
+    "mcp.field.type.ws": {
+      "research": [
+        "P-04"
+      ]
+    },
     "mcp.field.url": {
       "research": [
         "P-10"
+      ]
+    },
+    "mcp.meta.alwaysLoad": {
+      "research": [
+        "P-48"
+      ]
+    },
+    "mcp.meta.maxResultSizeChars": {
+      "research": [
+        "P-47"
+      ]
+    },
+    "mcp.meta.requiresUserInteraction": {
+      "research": [
+        "P-49"
       ]
     }
   },

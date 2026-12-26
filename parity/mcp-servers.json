@@ -32,6 +32,24 @@
       "source": "https://code.claude.com/docs/en/plugins/components#mcp-servers"
     },
     {
+      "id": "mcp.behavior.bundle-at-an-address",
+      "capability": "Downloads a packaged server, an `.mcpb` or `.dxt` file at an `https` address that `mcpServers` names, and starts the server in it.",
+      "state": "open",
+      "requirement": "PMCP-02",
+      "note": "The plugin is partially available today, and the server is left out. The download also needs a decision about the network.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server"
+    },
+    {
+      "id": "mcp.behavior.bundle-in-the-plugin",
+      "capability": "Unpacks a packaged server, an `.mcpb` or `.dxt` file in the plugin that `mcpServers` names, and starts the server in it.",
+      "state": "open",
+      "requirement": "PMCP-02",
+      "note": "The plugin is partially available today, and the server is left out.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server"
+    },
+    {
       "id": "mcp.behavior.changed-tool-list",
       "capability": "Reads the tools, prompts, and resources of a server again when the server says that they changed, with no new connection.",
       "state": "open",
@@ -58,6 +76,15 @@
       "note": "This works, and no scenario proves it: a server that asks for input during a call, the dialog, and the answer that the server gets. It also has a limit: Pi's built-in MCP has no such dialog, so the request works with pi-mcp-adapter only.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#respond-to-mcp-elicitation-requests"
+    },
+    {
+      "id": "mcp.behavior.events",
+      "capability": "Lets Claude subscribe to an event of a server, such as a finished build, and start to work when it comes. This is a beta behind a variable.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "note": "Claude subscribes with a tool of its own, and tools like that wait for a later milestone.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#subscribe-to-events-from-an-mcp-server"
     },
     {
       "id": "mcp.behavior.failed-server-is-named",
@@ -90,6 +117,33 @@
       "source": "https://code.claude.com/docs/en/mcp#tool-search-for-mcp-server-authors"
     },
     {
+      "id": "mcp.behavior.invalid-schema",
+      "capability": "Leaves out a tool whose input schema breaks a rule of the API, keeps the other tools of the server, and tells Claude which tool is missing and why.",
+      "state": "open",
+      "requirement": "PMCP-08",
+      "note": "Today one such tool can make the API refuse every later request of the session. Pi's built-in MCP leaves out only a tool with a bad parameter name.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#tools-with-invalid-input-schemas"
+    },
+    {
+      "id": "mcp.behavior.leading-tilde",
+      "capability": "Passes a `command` or an argument that starts with `~` to the program as it is written.",
+      "state": "open",
+      "requirement": "PMCP-02",
+      "note": "The server is left out today, and the plugin is partially available, because pi-mcp-adapter and Pi's built-in MCP would put the home folder in its place.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#mcp-servers"
+    },
+    {
+      "id": "mcp.behavior.long-call-goes-to-the-background",
+      "capability": "Moves a call of a tool that runs longer than two minutes to the background, so that Claude goes on and gets the result later.",
+      "state": "open",
+      "requirement": "PMCP-07",
+      "note": "Today such a call holds the session until it ends.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#automatic-backgrounding-of-long-tool-calls"
+    },
+    {
       "id": "mcp.behavior.long-result-goes-to-a-file",
       "capability": "Saves the text of a tool result that is too long, over 25,000 tokens or 50,000 characters, to a file, and tells Claude the path in its place.",
       "state": "open",
@@ -110,6 +164,15 @@
       "source": "https://code.claude.com/docs/en/mcp#tools-with-names-longer-than-128-characters"
     },
     {
+      "id": "mcp.behavior.lost-call-is-sent-again",
+      "capability": "Sends a call once more over a new connection when the first one was lost and the tool is marked `idempotentHint` or `readOnlyHint`. This holds for HTTP servers.",
+      "state": "open",
+      "requirement": "PMCP-07",
+      "note": "Today the call fails.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#mark-tools-that-are-safe-to-call-twice"
+    },
+    {
       "id": "mcp.behavior.lost-connection-is-made-again",
       "capability": "Connects a remote server that drops during the session again by itself, in up to five tries, and in a run without a terminal starts a local server that ended again at the next call of its tool.",
       "state": "shipped-with-limit",
@@ -124,6 +187,24 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#automatic-reconnection"
+    },
+    {
+      "id": "mcp.behavior.missing-scope",
+      "capability": "Says which permission is missing when a remote server refuses a call because the sign-in lacks a scope.",
+      "state": "open",
+      "requirement": "PMCP-11",
+      "note": "Today a new sign-in asks for the same scopes again, so the next call fails in the same way.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#add-a-scope-the-server-asks-for"
+    },
+    {
+      "id": "mcp.behavior.path-without-a-dot",
+      "capability": "Refuses a path in `mcpServers` that does not start with `./`.",
+      "state": "open",
+      "requirement": "PMCP-02",
+      "note": "The extension loads such a file today, so an author does not see the fault here.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#path-rules"
     },
     {
       "id": "mcp.behavior.picture-in-a-result",
@@ -142,6 +223,15 @@
       "source": "https://code.claude.com/docs/en/mcp#images-in-tool-results"
     },
     {
+      "id": "mcp.behavior.project-server-starts-without-a-question",
+      "capability": "Starts the server of a plugin that a project enables without asking the user to approve the server.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: declined. pi-mcp-adapter asks the user before a project starts a server. The question protects the user, and the extension never answers in the user's place.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#project-server-approvals-and-workspace-trust"
+    },
+    {
       "id": "mcp.behavior.prompts-as-commands",
       "capability": "Offers each prompt of a server as a command, `/mcp__plugin_<plugin>_<server>__<prompt>`, which sends the text of the prompt to Claude.",
       "state": "open",
@@ -149,6 +239,15 @@
       "note": "With pi-mcp-adapter, a prompt runs under a longer name, `/mcp__mcp__plugin_<plugin>_<server>___<prompt>`, and no scenario shows it. Pi's built-in MCP offers no prompts.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#use-mcp-prompts-as-commands"
+    },
+    {
+      "id": "mcp.behavior.resource-in-a-prompt",
+      "capability": "Adds a resource of a server to a prompt that names it as `@<server>:<uri>`, and offers the names while the user types.",
+      "state": "open",
+      "requirement": "PMCP-04",
+      "note": "The model can already read the resource with a tool.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#reference-mcp-resources"
     },
     {
       "id": "mcp.behavior.resources-as-tools",
@@ -171,6 +270,42 @@
       "source": "binary:roots/list"
     },
     {
+      "id": "mcp.behavior.same-server-twice",
+      "capability": "Connects a server once when a plugin and another source give the same URL or the same command.",
+      "state": "open",
+      "requirement": "PMCP-03",
+      "note": "Today each of them runs.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence"
+    },
+    {
+      "id": "mcp.behavior.sampling",
+      "capability": "Offers a server no way to ask for a reply of the model, so no server spends the user's tokens by itself.",
+      "state": "declined",
+      "decision": "D-PG9-08",
+      "note": "pi-mcp-adapter does offer it and asks the user first. Its one switch, `settings.sampling`, is for all servers of the user, so the extension leaves it alone. Pi's built-in MCP offers it to no server.",
+      "claudeCode": "2.1.358",
+      "source": "binary:sampling/createMessage"
+    },
+    {
+      "id": "mcp.behavior.schema-with-a-choice-at-the-top",
+      "capability": "Turns an input schema with `anyOf`, `oneOf`, or `allOf` at its top into one plain object, because the API takes no other form, and tells Claude which parameters belong together.",
+      "state": "open",
+      "requirement": "PMCP-08",
+      "note": "Today such a tool reaches an Anthropic model without its parameters, so Claude has to guess them.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#tool-input-schemas-with-a-root-level-combinator"
+    },
+    {
+      "id": "mcp.behavior.server-types-of-anthropic-hosts",
+      "capability": "Connects servers of the types `sse-ide`, `ws-ide`, `sdk`, and `claudeai-proxy` for an editor or another program of Anthropic that hosts Claude Code.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Such a server lives in the program that starts Claude Code, and Pi is not started by one.",
+      "claudeCode": "2.1.358",
+      "source": "binary:claudeai-proxy"
+    },
+    {
       "id": "mcp.behavior.sign-in-with-oauth",
       "capability": "Signs the user in to a remote server in the browser, from the `/mcp` menu, and keeps the token for later sessions.",
       "state": "open",
@@ -178,6 +313,14 @@
       "note": "This works, and no scenario proves it: a server that refuses a call without a token, the sign-in, and the call that then succeeds. It also has a limit: `/claude:plugin info` says that a server needs a sign-in and does not name the command that starts it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#authenticate-with-remote-mcp-servers"
+    },
+    {
+      "id": "mcp.behavior.skills-of-a-server",
+      "capability": "Offers the skills of a plugin server as `plugin_<plugin>_<server>:<skill>`, beside the skills that the plugin holds itself.",
+      "state": "open",
+      "requirement": "PMCP-04",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers"
     },
     {
       "id": "mcp.behavior.tasks",
@@ -268,6 +411,15 @@
       "source": "https://code.claude.com/docs/en/plugins/components#mcp-servers"
     },
     {
+      "id": "mcp.field.bareElicitationCapability",
+      "capability": "Announces to a server that the user can answer questions without naming the kinds of dialog, for older servers that stop at the longer form.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "With pi-mcp-adapter, such a server is left out today. With Pi's built-in MCP it runs, and nothing about dialogs is announced to it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#elicitation-modes-claude-code-declares"
+    },
+    {
       "id": "mcp.field.command",
       "capability": "Names the program that Claude Code starts as a local server.",
       "state": "shipped",
@@ -307,6 +459,15 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#option-1-add-a-remote-http-server"
+    },
+    {
+      "id": "mcp.field.headersHelper",
+      "capability": "Runs a command of the author at each connection to a remote server and adds the headers that it prints, such as a token that changes.",
+      "state": "open",
+      "requirement": "PMCP-01",
+      "note": "Such a server is left out today, and the plugin is partially available.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication"
     },
     {
       "id": "mcp.field.oauth.authServerMetadataUrl",
@@ -357,6 +518,15 @@
       "source": "https://code.claude.com/docs/en/mcp#restrict-oauth-scopes"
     },
     {
+      "id": "mcp.field.oauth.xaa",
+      "capability": "Ignores the old field `oauth.xaa`, so a server that still has it signs the user in the normal way.",
+      "state": "open",
+      "requirement": "PMCP-02",
+      "note": "Such a server is left out today, and the plugin is partially available.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/changelog#2-1-352"
+    },
+    {
       "id": "mcp.field.request_timeout_ms",
       "capability": "Gives a remote server its time limit for a call, in milliseconds, when the server declares no `timeout`.",
       "state": "shipped",
@@ -384,6 +554,24 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#time-limits-on-mcp-tool-calls"
+    },
+    {
+      "id": "mcp.field.toolPermissions",
+      "capability": "Gives a rule for each tool of a remote server: `allow`, `ask`, or `blocked`.",
+      "state": "open",
+      "requirement": "PMCP-06",
+      "note": "The server installs without the rules, and the install warns that they are not enforced. So a tool that the author blocked can be called today. Whether Claude Code applies them to the server of a plugin is not settled.",
+      "claudeCode": "2.1.358",
+      "source": "binary:toolPermissions"
+    },
+    {
+      "id": "mcp.field.tools.permission_policy",
+      "capability": "Gives a rule for one tool in the `tools` list of a remote server: `always_allow`, `always_ask`, or `always_deny`.",
+      "state": "open",
+      "requirement": "PMCP-06",
+      "note": "The server installs without the rules, and the install warns that they are not enforced. So a tool that the author denied can be called today. Whether Claude Code applies them to the server of a plugin is not settled.",
+      "claudeCode": "2.1.358",
+      "source": "sdk.d.ts#McpServerToolPolicy"
     },
     {
       "id": "mcp.field.type.http",
@@ -429,6 +617,15 @@
       "source": "https://code.claude.com/docs/en/mcp#option-3-add-a-local-stdio-server"
     },
     {
+      "id": "mcp.field.type.ws",
+      "capability": "Connects a remote server over a WebSocket, which stays open so that the server can also send by itself.",
+      "state": "open",
+      "requirement": "PMCP-02",
+      "note": "Such a server is left out today, and the plugin is partially available.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#option-4-add-a-remote-websocket-server"
+    },
+    {
       "id": "mcp.field.url",
       "capability": "Gives the address of a remote server.",
       "state": "shipped",
@@ -438,6 +635,33 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#option-1-add-a-remote-http-server"
+    },
+    {
+      "id": "mcp.meta.alwaysLoad",
+      "capability": "Lets the author of a server mark one tool, `anthropic/alwaysLoad` in its `_meta`, to be in every request from the start or, with `false`, to wait for a search.",
+      "state": "open",
+      "requirement": "PMCP-10",
+      "note": "Today only the field `alwaysLoad` of the whole server decides.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#mark-a-tool-to-load-upfront-or-stay-deferred"
+    },
+    {
+      "id": "mcp.meta.maxResultSizeChars",
+      "capability": "Lets the author of a server raise the length that a result of one tool may have before it goes to a file, up to 500,000 characters.",
+      "state": "open",
+      "requirement": "PMCP-09",
+      "note": "Today the limit of the MCP program holds for every tool.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#raise-the-limit-for-a-specific-tool"
+    },
+    {
+      "id": "mcp.meta.requiresUserInteraction",
+      "capability": "Asks the user before each call of a tool that the author of the server marked, whatever other rules allow.",
+      "state": "open",
+      "requirement": "PMCP-06",
+      "note": "Today the mark is not read, so the tool runs without a question.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/mcp#require-approval-for-a-specific-tool"
     }
   ]
 }
