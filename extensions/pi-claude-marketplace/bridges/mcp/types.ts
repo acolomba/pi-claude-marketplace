@@ -47,7 +47,7 @@ export interface StageMcpInput {
   /**
    * The plugin's resolved options, or `undefined` for a plugin that declares
    * no `userConfig`. The entry of a server whose fields name an option with
-   * no value is held back (D-PG10-21, D-PO1-05).
+   * no usable value is held back (D-PG10-21, D-PO1-05).
    */
   readonly options: ResolvedOptions | undefined;
 }

@@ -808,7 +808,12 @@ const MCP_CONFIG_NOTICE = Type.Union([
       kind: Type.Literal("option-blocked"),
       ...MCP_NOTICE_SUBJECT_FIELDS,
       names: STRINGS,
-      reason: Type.Union([Type.Literal("unset"), Type.Literal("home-path")]),
+      reason: Type.Union([
+        Type.Literal("unreadable"),
+        Type.Literal("refused"),
+        Type.Literal("unset"),
+        Type.Literal("home-path"),
+      ]),
     },
     { additionalProperties: false },
   ),

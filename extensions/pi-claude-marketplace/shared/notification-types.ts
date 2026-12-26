@@ -1570,11 +1570,13 @@ export interface McpCaFileRemovedNotice {
 /**
  * D-PG10-21 / D-PO1-05: why a stage held back the entry of a plugin server in
  * `mcp-adapter.json`.
- * `unset`: a field names a plugin option that has no value. `home-path`
- * (D-PG10-11): `command` or an `args` element starts with a plugin option
- * whose value would be expanded to a path under the user's home.
+ * `unreadable`: a field names a plugin option while the saved option values
+ * cannot be read. `refused`: a field names a plugin option whose saved value
+ * does not fit. `unset`: a field names a plugin option that has no value.
+ * `home-path` (D-PG10-11): `command` or an `args` element starts with a plugin
+ * option whose value would be expanded to a path under the user's home.
  */
-export type McpOptionBlockedReason = "unset" | "home-path";
+export type McpOptionBlockedReason = "unreadable" | "refused" | "unset" | "home-path";
 
 /**
  * D-PG10-08 / D-PG10-21 / D-PO1-05: a stage held back the entry of a plugin

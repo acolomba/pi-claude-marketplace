@@ -249,6 +249,38 @@ describe("composeMcpConfigNoticesText", () => {
     );
   });
 
+  for (const { reason, line } of [
+    {
+      reason: "unreadable",
+      line: "because the saved option values in claude-plugins.json cannot be read: count, mode. Correct the user's claude-plugins.json, and then run /reload.",
+    },
+    {
+      reason: "refused",
+      line: "because the saved values of these plugin options do not fit: count, mode. Set the options with /claude:plugin configure, and then run /reload.",
+    },
+  ] as const) {
+    test(`D-PO1-05: an option-blocked line with the reason ${reason} says what to correct`, () => {
+      // act
+      const text = composeMcpConfigNoticesText("option-blocked", [
+        {
+          kind: "option-blocked",
+          scope: "user",
+          file: "mcp-adapter.json",
+          plugin: "hello",
+          server: "srv",
+          names: ["count", "mode"],
+          reason,
+        },
+      ]);
+
+      // assert
+      assert.strictEqual(
+        text,
+        `MCP server left out.\n\nServer "srv" from hello is held back in the user-scope mcp-adapter.json, ${line}`,
+      );
+    });
+  }
+
   test("D-PG10-11: a home-path option-blocked line names the server, its plugin, the file, and each key, with control characters escaped", () => {
     // act
     const text = composeMcpConfigNoticesText("option-blocked", [

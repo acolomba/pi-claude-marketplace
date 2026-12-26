@@ -1083,7 +1083,7 @@ describe("builtinRegistrationStep", () => {
     // assert
     assert.deepStrictEqual(logged, [
       "[state] recorded userConfig ignored: userConfig is not an object",
-      "[mcp] MCP server plugin_demo_keyed not registered: it names plugin options (unset): token",
+      "[mcp] MCP server plugin_demo_keyed not registered: it names plugin options (unreadable): token",
     ]);
     verify(pi);
     verify(ctx);
@@ -1191,7 +1191,7 @@ describe("builtinRegistrationStep", () => {
 
     // assert
     assert.deepStrictEqual(logged, [
-      "[mcp] MCP server plugin_demo_keyed not registered: it names plugin options (unset): tool",
+      "[mcp] MCP server plugin_demo_keyed not registered: it names plugin options (refused): tool",
     ]);
     verify(pi);
     verify(ctx);

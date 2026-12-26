@@ -1064,7 +1064,7 @@ The `McpServerStatus` tokens depend on the MCP implementation that Pi runs. pi-m
 
 `McpCaFileRemovedReason`: `not-https`, `origin-changed`, `url-unresolved`, `entry-removed`.
 
-`McpOptionBlockedReason`: `unset`, `home-path`.
+`McpOptionBlockedReason`: `unreadable`, `refused`, `unset`, `home-path`.
 
 ## Limitations
 

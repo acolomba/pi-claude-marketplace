@@ -194,7 +194,7 @@ function skipCause(config: unknown, ctx: McpSubstitutionContext): string {
  * the record's server order. The install-time verdict does not filter: a
  * server only pi-mcp-adapter blocks registers here (P2-DC-06). A server whose
  * resolved config Pi would run differently, such as a variable that resolved
- * to a leading `~`, or that names a plugin option with no value, is skipped
+ * to a leading `~`, or that names a option with no usable value, is skipped
  * and logged.
  */
 function serverRegistrations(

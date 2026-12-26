@@ -3204,6 +3204,8 @@
                   "names": { "type": "array", "items": { "type": "string" } },
                   "reason": {
                     "anyOf": [
+                      { "type": "string", "const": "unreadable" },
+                      { "type": "string", "const": "refused" },
                       { "type": "string", "const": "unset" },
                       { "type": "string", "const": "home-path" }
                     ]

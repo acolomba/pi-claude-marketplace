@@ -1117,6 +1117,17 @@ const OPTIONS = resolveOptions({
   named: { type: "string", title: "Named", description: "The named.", default: "~user/bin" },
 });
 
+const REFUSABLE_SCHEMA = {
+  token: { type: "string", title: "Token", description: "The token.", required: true },
+  count: { type: "number", title: "Count", description: "The count.", default: 3 },
+  mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+} as const;
+
+const PARTLY_REFUSED = resolveOptions(REFUSABLE_SCHEMA, {
+  kind: "values",
+  values: new Map([["count", "many"]]),
+});
+
 const UNSET_TOKEN: McpOptionBlock = { reason: "unset", keys: ["token"] };
 
 const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
@@ -1295,6 +1306,45 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
     title: "D-PG10-11: args that is not an array blocks nothing",
     server: { command: "node", args: "${user_config.tool}" },
     options: OPTIONS,
+    block: undefined,
+  },
+  {
+    title: "D-PO1-05: an option whose saved value does not fit blocks the server as refused",
+    server: { command: "node", args: ["${user_config.count}"] },
+    options: PARTLY_REFUSED,
+    block: { reason: "refused", keys: ["count"] },
+  },
+  {
+    title: "D-PO1-05: a server that names a refused option and one with no value is refused",
+    server: { command: "${user_config.token}", args: ["${user_config.count}"] },
+    options: PARTLY_REFUSED,
+    block: { reason: "refused", keys: ["count"] },
+  },
+  {
+    title: "D-PO1-05: a server that names only a usable option runs beside a refused one",
+    server: { command: "node", args: ["${user_config.mode}"] },
+    options: PARTLY_REFUSED,
+    block: undefined,
+  },
+  {
+    title: "D-PO1-05: saved values that cannot be read block each server that names an option",
+    server: { command: "${user_config.missing}", args: ["${user_config.mode}"] },
+    options: resolveOptions(REFUSABLE_SCHEMA, {
+      kind: "unreadable",
+      reason: "it is not an object",
+    }),
+    block: { reason: "unreadable", keys: ["mode"] },
+  },
+  {
+    title: "D-PO1-05: stored options that cannot be read block a server with every key it names",
+    server: { command: "${user_config.token}", args: ["${user_config.mode}"] },
+    options: { ...resolveOptions({}), unreadable: true },
+    block: { reason: "unreadable", keys: ["token", "mode"] },
+  },
+  {
+    title: "D-PO1-05: a server that names no option runs while the options cannot be read",
+    server: { command: "node" },
+    options: { ...resolveOptions({}), unreadable: true },
     block: undefined,
   },
 ];
