@@ -19,7 +19,12 @@ import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./e
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
-import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.ts";
+import {
+  attachWithReadFill,
+  defaultSkillReadPorts,
+  registerSkillReadFill,
+  skillReadFillPorts,
+} from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
 import { invokeStagedCommand } from "./orchestrators/command-invocation.ts";
 import { createContentStartDependencies } from "./orchestrators/content-fill.ts";
@@ -98,6 +103,7 @@ import { openNotificationRun, requireNotificationMode } from "./shared/notificat
 import { createOwnModelSwitches } from "./shared/own-model-switch.ts";
 import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 
+import type { MainSession, SkillReadFillPorts } from "./edge/skill-read.ts";
 import type { ForkBinding } from "./orchestrators/fork/fork-launch.ts";
 import type { ForkRunner } from "./orchestrators/fork/run-fork.ts";
 import type { ScopeRootsRelation } from "./orchestrators/scope-roots.ts";
@@ -140,20 +146,23 @@ interface ChildHooksOffering {
  * D-FCH-01, D-FCH-02: puts this load's hooks bridge where a child in Pi's
  * process finds it, and names the entry that finds it to pi-subagents.
  * `hooked` gives the keys of the plugins whose hooks this load holds.
+ * D-PO2-01: the offer also carries `readFill`, so a skill that such a child
+ * reads shows its variables and option values.
  */
 function createChildHooksOffering(
   pi: ExtensionAPI,
   hooked: () => Iterable<string>,
+  readFill: SkillReadFillPorts,
 ): ChildHooksOffering {
   const entry = createRequiredChildExtension({
     id: "pi-claude-marketplace",
     path: fileURLToPath(new URL("./child-hooks.ts", import.meta.url)),
   });
-  let session: { readonly pi: ExtensionAPI; readonly ctx: ExtensionContext } | undefined;
+  let session: MainSession | undefined;
   let withdrawn = false;
 
   // A context throws once Pi replaced or disposed of its session.
-  function host(): typeof session {
+  function host(): MainSession | undefined {
     try {
       session?.ctx.sessionManager.getSessionId();
       return session;
@@ -174,7 +183,12 @@ function createChildHooksOffering(
     readLaunch: readForkLaunch,
     isFork: isForkChild,
   });
-  const own: ChildHooksOffer = { ...children, isOpen: stands };
+  // The slot tells the loads apart by `attach`, so it is one function per load.
+  const own: ChildHooksOffer = {
+    attach: attachWithReadFill(children.attach, host, readFill),
+    reports: children.reports,
+    isOpen: stands,
+  };
   const offered = offeredReports();
 
   // Pi loads the extension again for each session, so a late offer of an
@@ -354,7 +368,9 @@ export default async function claudeMarketplaceExtension(
   const runRecord = createRunRecord(pi, { env: process.env, child, ownSwitches: ownModelSwitches });
   // D-FCH-01, D-FCH-02: a background child offers nothing, because each child
   // has a Pi of its own there.
-  const childHooks = child ? undefined : createChildHooksOffering(pi, hookedPlugins);
+  const childHooks = child
+    ? undefined
+    : createChildHooksOffering(pi, hookedPlugins, skillReadFillPorts(contentStart));
   const acquireAgentGuard = childHooks?.offeredFirst(createAgentGuard(runRecord.limits));
   // D-RG6-03: a fork's child names its agent to its hooks by Claude Code's name.
   const hooksRuntime = buildRuntime({

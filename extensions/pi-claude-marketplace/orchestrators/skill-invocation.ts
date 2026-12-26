@@ -427,7 +427,8 @@ export function stagedSkillName(
  * Pi's read tool tries names, or else the path as written (`toolPaths`). The
  * read's fill, its start, and the `Skill` limit all resolve a read with it,
  * and a path limit judges the same spellings, so they agree on the file
- * (D-RG5-05).
+ * (D-RG5-05). A relative path starts at `from`, which is `cwd` unless the read
+ * tool runs in another folder, as that of a child can.
  */
 export function skillReadPath(
   {
@@ -435,13 +436,15 @@ export function skillReadPath(
     requested,
     cwd,
     home,
+    from = cwd,
   }: Pick<SkillReadRequest, "commands" | "cwd"> & {
     readonly requested: string;
     readonly home: string;
+    readonly from?: string;
   },
   dependencies: Pick<StagedFileReads, "getAgentDir"> = STAGED_FILES,
 ): string {
-  const files = toolPaths(requested, cwd, home);
+  const files = toolPaths(requested, from, home);
   const staged = files.find(
     (file) => stagedSkillName({ commands, file, cwd }, dependencies) !== undefined,
   );

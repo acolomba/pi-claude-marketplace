@@ -2178,6 +2178,27 @@ describe("skillReadPath", () => {
   }
 });
 
+test("D-PO2-01: a relative path starts at the reader's folder, and the project of the session holds the staged skill", () => {
+  // act
+  const resolve = (from: string): string =>
+    skillReadPath(
+      {
+        commands: readRequest().commands,
+        requested: "resources/skills/demo-greet/SKILL.md",
+        cwd: CWD,
+        home: "/home/ada",
+        from,
+      },
+      dependencies({}),
+    );
+
+  // assert
+  assert.deepStrictEqual(
+    [resolve("/work/.pi/pi-claude-marketplace"), resolve("/other")],
+    [PROJECT_SKILL, "/other/resources/skills/demo-greet/SKILL.md"],
+  );
+});
+
 test("D-RG5-05: finds the staged skill under another spelling that Pi's read tool tries", () => {
   // arrange
   const cwd = "/my work";

@@ -6,8 +6,10 @@ import { isDeepStrictEqual } from "node:util";
 import { It, mock, verify, when } from "strong-mock";
 
 import {
+  attachWithReadFill,
   defaultSkillReadPorts,
   registerSkillReadFill,
+  skillReadFillPorts,
 } from "../../extensions/pi-claude-marketplace/edge/skill-read.ts";
 import { NO_SKILL_HOOK_STARTER } from "../../extensions/pi-claude-marketplace/orchestrators/skill-hooks.ts";
 import { stagedSkillStart } from "../../extensions/pi-claude-marketplace/orchestrators/skill-invocation.ts";
@@ -16,6 +18,10 @@ import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { restoreEnvironmentAfter } from "../platform/process-environment.ts";
 
 import type { RunSettings } from "../../extensions/pi-claude-marketplace/domain/run-settings.ts";
+import type {
+  MainSession,
+  SkillReadFillPorts,
+} from "../../extensions/pi-claude-marketplace/edge/skill-read.ts";
 import type { ModelContentDependencies } from "../../extensions/pi-claude-marketplace/orchestrators/content-fill.ts";
 import type {
   ForkEnd,
@@ -41,6 +47,7 @@ import type {
   ToolResultEvent,
   ToolResultEventResult,
 } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { AttachChildHooks } from "../../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 
 type ToolResultListener = (
   event: ToolResultEvent,
@@ -178,7 +185,7 @@ function readResult(input: Record<string, unknown>, text: string): ToolResultEve
 /**
  * A context whose directory, trust, and session a fill reads once; a start reads its model once when `model` is given.
  */
-function fillContext(model?: PiModel): ExtensionContext {
+function fillContext(model?: PiModel, projectTrusted = true): ExtensionContext {
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
   if (model !== undefined) {
     when(() => ctx.model)
@@ -194,7 +201,7 @@ function fillContext(model?: PiModel): ExtensionContext {
     .thenReturn("/workspace")
     .times(1);
   when(() => ctx.isProjectTrusted())
-    .thenReturn(true)
+    .thenReturn(projectTrusted)
     .times(1);
   when(() => ctx.sessionManager)
     .thenReturn(sessionManager)
@@ -1327,3 +1334,274 @@ test("D-RG7-03: a read of a skill that does not fork with a model pi does not ha
   verify(pi);
   verify(ctx);
 });
+
+const CHILD_HOOKS: AttachChildHooks = () => Promise.resolve();
+
+/** A main session whose commands, folder, trust, and session id a read of a child takes once. */
+function readableHost(projectTrusted = true): MainSession {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "main API" });
+  when(() => pi.getCommands())
+    .thenReturn([GREET_SKILL])
+    .times(1);
+  return { pi, ctx: fillContext(undefined, projectTrusted) };
+}
+
+/**
+ * Attaches a child whose thinking level is `high` and whose folder is
+ * `/child`. `read` gives its answer to one tool result.
+ */
+async function readingChild(
+  host: () => MainSession | undefined,
+  ports: SkillReadFillPorts,
+): Promise<{ readonly read: (event: ToolResultEvent) => Promise<unknown> }> {
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "child API" });
+  const listener = It.willCapture<ToolResultListener>("child tool result");
+  when(() => {
+    pi.on("tool_result", listener);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("high")
+    .anyTimes();
+  await attachWithReadFill(CHILD_HOOKS, host, ports)(pi, "child");
+  return {
+    read: async (event) => {
+      assert.ok(listener.value !== undefined, "the child has a tool result listener");
+      const ctx = mock<ExtensionContext>({ exactParams: true, name: "child context" });
+      when(() => ctx.cwd)
+        .thenReturn("/child")
+        .anyTimes();
+      return listener.value(event, ctx);
+    },
+  };
+}
+
+/** Fill ports whose fill is `fill`, with the home folder `/home/ada`. */
+function fillPorts(fill: ReadFill): SkillReadFillPorts {
+  return { fill, home: () => "/home/ada" };
+}
+
+/** A fill that no read may ask. */
+function idleFill(): ReadFill {
+  return mock<ReadFill>({ exactParams: true, name: "read fill" });
+}
+
+for (const { title, failure } of [
+  { title: "attached", failure: undefined },
+  { title: "could not attach", failure: new Error("no hooks") },
+]) {
+  test(`D-PO2-01: a child gets the read fill after its hooks, which ${title}`, async () => {
+    // arrange
+    const pi = mock<ExtensionAPI>({ exactParams: true, name: "child API" });
+    const listener = It.willCapture<ToolResultListener>("child tool result");
+    when(() => {
+      pi.on("tool_result", listener);
+    })
+      .thenReturn()
+      .times(1);
+    const main: MainSession = {
+      pi: mock<ExtensionAPI>({ exactParams: true, name: "main API" }),
+      ctx: mock<ExtensionContext>({ exactParams: true, name: "main context" }),
+    };
+    const attached: unknown[] = [];
+    const attach: AttachChildHooks = (child, asker) => {
+      attached.push({ child, asker, listens: listener.value !== undefined });
+      return failure === undefined ? Promise.resolve() : Promise.reject(failure);
+    };
+
+    // act
+    const [outcome] = await Promise.allSettled([
+      attachWithReadFill(attach, () => main, fillPorts(idleFill()))(pi, "fork"),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(
+      outcome,
+      failure === undefined
+        ? { status: "fulfilled", value: undefined }
+        : { status: "rejected", reason: failure },
+    );
+    assert.strictEqual(attached.length, 1);
+    const [call] = attached as { child: ExtensionAPI; asker: string; listens: boolean }[];
+    assert.strictEqual(call?.child, pi);
+    assert.deepStrictEqual([call.asker, call.listens], ["fork", false]);
+    verify(pi);
+  });
+}
+
+test("D-PO2-01: a child that starts after the main session ended gets its hooks' factory alone", async () => {
+  // arrange
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "child API" });
+  const attached: { readonly child: ExtensionAPI; readonly asker: string }[] = [];
+  const attach: AttachChildHooks = (child, asker) => {
+    attached.push({ child, asker });
+    return Promise.resolve();
+  };
+
+  // act
+  await attachWithReadFill(attach, () => undefined, fillPorts(idleFill()))(pi, "child");
+
+  // assert
+  assert.deepStrictEqual(
+    attached.map(({ child, asker }) => [child === pi, asker]),
+    [[true, "child"]],
+  );
+  verify(pi);
+});
+
+for (const { requested, file } of [
+  { requested: SKILL, file: SKILL },
+  { requested: "notes/SKILL.md", file: "/child/notes/SKILL.md" },
+  { requested: "~/skills/SKILL.md", file: "/home/ada/skills/SKILL.md" },
+]) {
+  test(`D-PO2-01: a child's read of ${requested} is filled for the main session, with the child's own thinking level`, async () => {
+    // arrange
+    const fill = idleFill();
+    when(() => fill(fillRequest({ file, thinkingLevel: "high", offset: 6, limit: 2 })))
+      .thenResolve(filled("Greet ."))
+      .times(1);
+    const main = readableHost();
+    const child = await readingChild(() => main, fillPorts(fill));
+
+    // act
+    const replaced = await child.read(
+      readResult({ path: requested, offset: 6, limit: 2 }, "Greet $ARGUMENTS."),
+    );
+
+    // assert
+    assert.deepStrictEqual(replaced, { content: [{ type: "text", text: "Greet ." }] });
+    verify(fill);
+    verify(main.pi);
+    verify(main.ctx);
+  });
+}
+
+test("D-PO2-07: a child's read of a skill that does not start gives the reason as a failed result", async () => {
+  // arrange
+  const main = readableHost();
+  const child = await readingChild(
+    () => main,
+    fillPorts(() => Promise.resolve({ kind: "refused", message: "The option has no value." })),
+  );
+
+  // act
+  const replaced = await child.read(readResult({ path: SKILL }, "Greet $ARGUMENTS."));
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [{ type: "text", text: "The option has no value." }],
+    isError: true,
+  });
+});
+
+test("D-CF1-03: a child's read whose text the fill keeps stays as it is", async () => {
+  // arrange
+  const main = readableHost();
+  const child = await readingChild(
+    () => main,
+    fillPorts(() => Promise.resolve(undefined)),
+  );
+
+  // act
+  const replaced = await child.read(readResult({ path: SKILL }, "Hook text."));
+
+  // assert
+  assert.strictEqual(replaced, undefined);
+});
+
+for (const { title, event } of [
+  {
+    title: "a result of another tool",
+    event: { ...readResult({ path: SKILL }, "Greet."), toolName: "grep" } as ToolResultEvent,
+  },
+  {
+    title: "a failed read",
+    event: { ...readResult({ path: SKILL }, "ENOENT"), isError: true } as ToolResultEvent,
+  },
+  { title: "a read with no path", event: readResult({}, "Greet.") },
+]) {
+  test(`D-PO2-01: ${title} in a child asks the main session for nothing`, async () => {
+    // arrange
+    const main: MainSession = {
+      pi: mock<ExtensionAPI>({ exactParams: true, name: "main API" }),
+      ctx: mock<ExtensionContext>({ exactParams: true, name: "main context" }),
+    };
+    const child = await readingChild(() => main, fillPorts(idleFill()));
+
+    // act
+    const replaced = await child.read(event);
+
+    // assert
+    assert.strictEqual(replaced, undefined);
+  });
+}
+
+test("D-PO2-01: a read of a child that goes on after the main session ended stays as it is, with no debug line", async (t) => {
+  // arrange
+  let main: MainSession | undefined = readableHost();
+  const child = await readingChild(() => main, fillPorts(idleFill()));
+  const logged = captureDebugLog(t);
+  main = undefined;
+
+  // act
+  const replaced = await child.read(readResult({ path: SKILL }, "Greet $ARGUMENTS."));
+
+  // assert
+  assert.strictEqual(replaced, undefined);
+  assert.deepStrictEqual(logged, []);
+});
+
+test("NFR-2: a child's read whose main session throws keeps its text, with one debug line", async (t) => {
+  // arrange
+  const pi = mock<ExtensionAPI>({ exactParams: true, name: "main API" });
+  when(() => pi.getCommands())
+    .thenThrow(new Error("the session was replaced"))
+    .times(1);
+  const ctx = mock<ExtensionContext>({ exactParams: true, name: "main context" });
+  const child = await readingChild(() => ({ pi, ctx }), fillPorts(idleFill()));
+  const logged = captureDebugLog(t);
+
+  // act
+  const replaced = await child.read(readResult({ path: SKILL }, "Greet $ARGUMENTS."));
+
+  // assert
+  assert.strictEqual(replaced, undefined);
+  assert.deepStrictEqual(logged, ["[skills] a skill read fill failed: the session was replaced"]);
+});
+
+for (const { projectTrusted, asked, expected } of [
+  {
+    projectTrusted: true,
+    asked: ["project skills demo-greet"],
+    expected: {
+      content: [{ type: "text", text: 'Plugin option "word" has no usable value. a reason.' }],
+      isError: true,
+    },
+  },
+  { projectTrusted: false, asked: [], expected: undefined },
+]) {
+  test(`T-02-17: a child's read of a project skill ${projectTrusted ? "asks for" : "does not ask for"} the options when the main session ${projectTrusted ? "trusts" : "does not trust"} the project`, async () => {
+    // arrange
+    const content = "---\ndescription: Greets.\n---\n\nWord ${user_config.word}.";
+    const items: string[] = [];
+    const ports = skillReadFillPorts({
+      getAgentDir: () => "/agent",
+      readFile: () => Promise.resolve(content),
+      optionsOf: ({ scope, kind, name }) => {
+        items.push(`${scope} ${kind} ${name}`);
+        return Promise.reject(new RefusedPluginOptionError("word", "a reason."));
+      },
+      token: () => "0f0f",
+    });
+    const main = readableHost(projectTrusted);
+    const child = await readingChild(() => main, ports);
+
+    // act
+    const replaced = await child.read(readResult({ path: SKILL }, content));
+
+    // assert
+    assert.deepStrictEqual(replaced, expected);
+    assert.deepStrictEqual(items, asked);
+  });
+}

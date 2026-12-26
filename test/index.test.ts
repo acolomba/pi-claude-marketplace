@@ -4250,6 +4250,7 @@ async function runChild(
   { entry = childHooks, agent = "demo:runner", calls = [] as readonly object[] } = {},
 ): Promise<unknown[]> {
   const { pi, events } = makeMockPi([]);
+  Object.assign(pi, { getThinkingLevel: () => "off" });
   const ctx = Object.assign(makeCtx(cwd).ctx, {
     mode: "print",
     sessionManager: SessionManager.inMemory(cwd, { id: sessionId }),
@@ -4302,6 +4303,38 @@ test("D-FCH-01: a load offers its hooks to its children and names their entry to
   assert.deepStrictEqual(beforeLoad, { entries: undefined, answers: [] });
   assert.deepStrictEqual(requiredEntries(), { "main-session": CHILD_HOOKS_ENTRY });
   assert.deepStrictEqual(answers, [OWNED_BLOCK]);
+});
+
+test("D-PO2-01: the offer of a load keeps one factory, and its child reads a plugin skill with the main session's values", async (t) => {
+  // arrange
+  const cwd = await offeringProject(t);
+  const main = await offeringSession(t, cwd, "main-session");
+  const content = LIMITING_SKILL_TEXT.replace("Read only.", "Session ${CLAUDE_SESSION_ID}.");
+  await writeFile(limitingSkillFile(cwd), content);
+  const factory = (): unknown =>
+    (Reflect.get(globalThis, CHILD_HOOKS_SLOT) as ChildHooksOffer).attach;
+  const read = {
+    type: "tool_result",
+    toolCallId: "read-1",
+    toolName: "read",
+    input: { path: limitingSkillFile(cwd) },
+    content: [{ type: "text", text: content }],
+    isError: false,
+  };
+
+  // act
+  await main.start();
+  const first = factory();
+  await main.fire(SUBAGENT_TOOL_CALL);
+  const answers = await runChild(cwd, "child-1", { calls: [read] });
+
+  // assert
+  assert.strictEqual(factory(), first);
+  assert.deepStrictEqual(answers, [
+    {
+      content: [{ type: "text", text: content.replace("${CLAUDE_SESSION_ID}", "main-session") }],
+    },
+  ]);
 });
 
 /** The launches that the main session can see, each with its outcome and the entries it finds. */
