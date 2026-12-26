@@ -9826,6 +9826,33 @@ describe("Retry of several plugins", () => {
     ]);
   });
 
+  for (const [title, stop] of [
+    ["Cancel", "\x18"],
+    ["closing the browser", "\x03"],
+  ] as const) {
+    test(`PBL-05: ${title} ends a batch while a read of its plugins hangs`, async () => {
+      // arrange
+      const view = setup(
+        [market(["app", "kit"].map((name) => plugin({ name, status: "partially-available" })))],
+        { perform: () => delayedCommand().promise },
+      );
+      const reading = await view.press(" ", down, " ", "i", down, " ", end, enter);
+
+      // act
+      await view.press(stop);
+      await view.browser.settle();
+
+      // assert
+      assert.match(reading, /\nInstalling app@tools: 0 of 2 done {3}Cancel \^X\n/u);
+      assert.deepStrictEqual(commandsOf(view), []);
+      assert.deepStrictEqual(view.session.messages[0]?.lines, [
+        "Canceled. Not started: app, kit.",
+        "app@tools: not started.",
+        "kit@tools: not started.",
+      ]);
+    });
+  }
+
   test("PBO-05: downloads the last plugin with a Cancel before it installs", async () => {
     // arrange
     const far = plugin({ name: "kit", status: "remote", fetchable: true });

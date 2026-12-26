@@ -9792,6 +9792,74 @@ test("D-04-07: --partial is the consent that promotes a partially installed depe
   });
 });
 
+for (const [copy, flags, change] of [
+  ["whole", {}, "another version"],
+  ["whole", { partial: true }, "another version"],
+  ["partial", { partial: true }, "another version"],
+  ["whole", {}, "no catalog entry"],
+  ["whole", { partial: true }, "no catalog entry"],
+  ["partial", { partial: true }, "no catalog entry"],
+] as const) {
+  const title = `a ${copy} dependency ${"partial" in flags ? "with" : "without"} --partial`;
+  test(`D-04-07: promoting ${title} reads nothing of an offer that has ${change}`, async () => {
+    await withHermeticHome(async ({ installPlugin }) => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "install-d0407-offer-"));
+      try {
+        // arrange
+        const locations = locationsFor("project", cwd);
+        const { before, ctx, run } = await seedDependencyInstalled(cwd, installPlugin, {
+          partialDependency: copy === "partial",
+        });
+        const skill = path.join(locations.skillsTargetDir, "some-other-plugin-tool", "SKILL.md");
+        const skillBefore = await readFile(skill, "utf8");
+        const marketplaceRoot = path.join(cwd, "mp-src");
+        const pluginRoot = path.join(marketplaceRoot, "plugins", "some-other-plugin");
+        if (change === "another version") {
+          // It also needs a plugin that no marketplace has, and it cannot install whole.
+          await writeFile(
+            path.join(pluginRoot, ".claude-plugin", "plugin.json"),
+            JSON.stringify({
+              name: "some-other-plugin",
+              version: "2.0.0",
+              dependencies: ["nowhere"],
+              experimental: { themes: "./themes" },
+            }),
+          );
+          await writeFile(path.join(pluginRoot, "skills", "tool", "SKILL.md"), "New body.\n");
+        } else {
+          await rm(pluginRoot, { recursive: true });
+          await writeFile(
+            path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
+            JSON.stringify({ name: "mp", owner: { name: "o" }, plugins: [] }),
+          );
+        }
+
+        // act
+        const outcome = await installPlugin({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "some-other-plugin",
+          ...flags,
+        });
+
+        // assert
+        const expected = structuredClone(before);
+        const record = expected.marketplaces["mp"]?.plugins["some-other-plugin"];
+        assert.ok(record !== undefined);
+        record.provenance = "explicit";
+        assert.equal(outcome.status, "installed");
+        assert.deepStrictEqual(await loadState(locations.extensionRoot), expected);
+        assert.equal(await readFile(skill, "utf8"), skillBefore);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
 /**
  * D-04-07: disable the seeded dependency through the real disable verb, so its
  * record carries `enabled: false` with its inventory kept (ENBL-18) and its

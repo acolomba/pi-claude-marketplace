@@ -1,5 +1,6 @@
 /** @fileoverview Pi owns the viewport. Only the current page may accept a completed read. */
 import assert from "node:assert/strict";
+import { once } from "node:events";
 
 import { isKeyRelease, parseKey, visibleWidth } from "@earendil-works/pi-tui";
 
@@ -1581,7 +1582,9 @@ export class PluginBrowser {
       if (prepare && progress) {
         work.cancel = control;
         work.progress = progress;
-        steps = await prepare();
+        // A read can hang, and nothing has begun that a stop would have to wait for.
+        const stop = once(control.signal, "abort").then(() => planned);
+        steps = await Promise.race([prepare(), stop]);
       }
 
       const ran = await runBatch(steps, {
