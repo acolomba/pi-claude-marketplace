@@ -22,10 +22,10 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 ### Use of the values
 
 - [x] **OPTUSE-01**: A plugin's hooks read a saved value in `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`, and a saved value wins over the declared default.
-- [ ] **OPTUSE-02**: Skills, commands, and agents get a saved non-sensitive value for `${user_config.KEY}`. A sensitive option stays the placeholder text of Claude Code.
-- [ ] **OPTUSE-03**: `$ARGUMENTS`, `$1`, a variable reference, or an embedded shell command inside a saved value reaches the model as plain text and never expands or runs.
+- [x] **OPTUSE-02**: Skills, commands, and agents get a saved non-sensitive value for `${user_config.KEY}`. A sensitive option stays the placeholder text of Claude Code.
+- [x] **OPTUSE-03**: `$ARGUMENTS`, `$1`, a variable reference, or an embedded shell command inside a saved value reaches the model as plain text and never expands or runs.
 - [x] **OPTUSE-04**: A plugin's MCP servers get saved non-sensitive values under pi-mcp-adapter and under Pi's built-in MCP.
-- [ ] **OPTUSE-05**: After a user changes a value and runs `/reload`, every component uses the new value, with no reinstall and no restart of Pi.
+- [x] **OPTUSE-05**: After a user changes a value and runs `/reload`, every component uses the new value, with no reinstall and no restart of Pi.
 
 ### Secrets in MCP servers
 
@@ -101,10 +101,10 @@ gate passes on the final tree.
 | OPTST-04    | Phase 4 | Pending |
 | OPTST-05    | Phase 1 | Complete |
 | OPTUSE-01   | Phase 1 | Complete |
-| OPTUSE-02   | Phase 2 | Pending |
-| OPTUSE-03   | Phase 2 | Pending |
+| OPTUSE-02   | Phase 2 | Complete |
+| OPTUSE-03   | Phase 2 | Complete |
 | OPTUSE-04   | Phase 1 | Complete |
-| OPTUSE-05   | Phase 2 | Pending |
+| OPTUSE-05   | Phase 2 | Complete |
 | OPTSEC-01   | Phase 5 | Pending |
 | OPTSEC-02   | Phase 5 | Pending |
 | OPTSEC-03   | Phase 5 | Pending |

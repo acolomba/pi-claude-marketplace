@@ -1554,6 +1554,8 @@ Milestone plugin-options is active. Its requirements are in
 [REQUIREMENTS.md](REQUIREMENTS.md). Phase 1 validated six
 of them on 2026-12-26: OPTST-01, OPTST-03, OPTST-05, OPTUSE-01, OPTUSE-04, and
 OPTCMD-03.
+Phase 2 validated three more on 2026-12-26: OPTUSE-02, OPTUSE-03, and
+OPTUSE-05.
 
 The ten FCH requirements of foreground-child-hooks are validated and archived in
 [milestones/foreground-child-hooks-REQUIREMENTS.md](milestones/foreground-child-hooks-REQUIREMENTS.md).
@@ -3716,3 +3718,5 @@ _Last updated: 2026-12-26 after plugin-options Phase 1, which validated six requ
 _Last updated: 2026-12-26 with D-PO1-01 to D-PO1-09 of milestone plugin-options, settled in the autonomous run; they amend D-PG10-04, D-PG10-11, D-PG10-21, D-PG10-23, D-PG10-25, and APL-D1, and the maintainer's review is open._
 
 _Last updated: 2026-12-26 with D-PO2-01 to D-PO2-08 of milestone plugin-options, settled in the autonomous run; they amend APL-D1, D-MB-03, D-PG10-04, D-PG10-19, D-PG10-25, D-PG11-02, D-RG17-09, D-PO-01, and D-PO1-03, and the maintainer's review is open._
+
+_Last updated: 2026-12-26 after Phase 2 of milestone plugin-options: saved values in skills, commands, and agents (OPTUSE-02, OPTUSE-03, OPTUSE-05)._

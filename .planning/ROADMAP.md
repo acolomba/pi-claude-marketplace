@@ -92,7 +92,7 @@ Phase 6 do not depend on the result.
   a phase.
 
 - [x] **Phase 1: Saved Values in Hooks and MCP Servers** - A user sets a non-secret option with `configure`, and the plugin's hooks and MCP servers use it (completed 2026-12-26)
-- [ ] **Phase 2: Saved Values in Skills, Commands, and Agents** - The plugin's content shows a saved value as plain text, and every component follows a changed value after `/reload`
+- [x] **Phase 2: Saved Values in Skills, Commands, and Agents** - The plugin's content shows a saved value as plain text, and every component follows a changed value after `/reload` (completed 2026-12-26)
 - [ ] **Phase 3: Install Values and Unset Options** - `install --config` sets options, and a plugin with unset options installs and says what is missing
 - [ ] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and both stores last as long as the plugin
 - [ ] **Phase 5: Secrets in MCP Servers** - A server that needs a secret connects with it under both MCP implementations, and the secret stays out of Pi's environment
@@ -154,7 +154,7 @@ Plans:
   3. After a user changes a value with `configure`, or by hand in `claude-plugins.json`, and runs `/reload`, the plugin's hooks, MCP servers, skills, commands, and agents all use the new value. No reinstall and no restart of Pi is necessary (OPTUSE-05).
   4. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: 5/5 plans executed
+**Plans**: 5/5 plans complete
 
 Plans:
 **Wave 1**
@@ -398,7 +398,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. Saved Values in Hooks and MCP Servers | 12/12 | Complete    | 2026-12-26 |
-| 2. Saved Values in Skills, Commands, and Agents | 5/5 | In Progress | - |
+| 2. Saved Values in Skills, Commands, and Agents | 5/5 | Complete    | 2026-12-26 |
 | 3. Install Values and Unset Options | 0/TBD | Not started | - |
 | 4. Secrets File and Lifecycle | 0/TBD | Not started | - |
 | 5. Secrets in MCP Servers | 0/TBD | Not started | - |
