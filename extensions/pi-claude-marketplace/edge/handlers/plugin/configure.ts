@@ -79,6 +79,8 @@ export function makeConfigureHandler(): SubcommandHandler {
       return;
     }
 
-    await configurePlugin({ ctx, run, cwd: ctx.cwd, ...parsed.line });
+    // The runtime context is read only once the arguments are valid.
+    const projectTrusted = ctx.isProjectTrusted();
+    await configurePlugin({ ctx, run, cwd: ctx.cwd, projectTrusted, ...parsed.line });
   };
 }

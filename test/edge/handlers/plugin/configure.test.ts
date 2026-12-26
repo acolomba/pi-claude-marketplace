@@ -1,12 +1,14 @@
 // Owner for edge/handlers/plugin/configure.ts (D-PO1-07).
 //
 // The handler reads the line, refuses what it cannot read before it reads the
-// context's `cwd`, and hands the pairs to the save. The save itself is proved
+// context's `cwd` and Pi's trust answer, and hands the pairs to the save. The save itself is proved
 // in test/orchestrators/plugin/configure.test.ts.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+
+import { when } from "strong-mock";
 
 import { makeConfigureHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/configure.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -38,6 +40,9 @@ test("ends each key at its first = and keeps the quoted spaces of a value", asyn
     value: cwd,
     reads: 1,
   });
+  when(() => ctx.isProjectTrusted())
+    .thenReturn(true)
+    .times(1);
 
   // act
   await makeConfigureHandler()(

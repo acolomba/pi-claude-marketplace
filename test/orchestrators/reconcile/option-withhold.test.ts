@@ -4,7 +4,10 @@ import path from "node:path";
 import test, { describe, type TestContext } from "node:test";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
-import { syncOptionServers } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
+import {
+  syncOptionServers,
+  syncPluginOptionServers,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   saveState,
@@ -329,5 +332,126 @@ describe("syncOptionServers", () => {
     ]);
     assert.strictEqual(await readFile(adapterPath, "utf8"), text);
     assert.deepStrictEqual(await readdir(extensionRoot), ["state.json"]);
+  });
+});
+
+describe("syncPluginOptionServers", () => {
+  const TARGET = { scope: "project", plugin: "demo", marketplace: "mp" } as const;
+
+  test("D-PO1-06: releases the server that has its value now and gives no notice", async (t) => {
+    // arrange
+    const { cwd, adapterPath, extensionRoot, userConfigPath } = await projectScope(t);
+    await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
+    await writeFile(userConfigPath, savedOptions({ token: "abc" }));
+    await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry({ held: true }) }));
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, []);
+    assert.strictEqual(
+      await readFile(adapterPath, "utf8"),
+      configText({ plugin_demo_keyed_: entry() }),
+    );
+  });
+
+  test("D-PO1-07: names each server of the plugin that is still held back, after the notice of the sync, and no other plugin's", async (t) => {
+    // arrange
+    const { cwd, adapterPath, extensionRoot, userConfigPath } = await projectScope(t);
+    await mkdir(path.join(cwd, "mp", "other"), { recursive: true });
+    await saveState(
+      extensionRoot,
+      stateWith(cwd, {
+        demo: {
+          ...pluginRecord(cwd, {
+            ...TOKEN,
+            tool: { type: "string", title: "Tool", description: "The tool." },
+          }),
+          mcpServerConfigs: [
+            { name: "keyed", config: { command: "srv", args: ["${user_config.token}"] } },
+            { name: "plain", config: { command: "srv" } },
+            { name: "homed", config: { command: "${user_config.tool}" } },
+          ],
+        },
+        other: pluginRecord(cwd, TOKEN, path.join(cwd, "mp", "other")),
+      }),
+    );
+    await writeFile(userConfigPath, savedOptions({ tool: "${PI_CM_TOOLS}/tool" }));
+    await writeFile(adapterPath, `// mine\n${configText({ plugin_demo_keyed_: entry() })}`);
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd }, { PI_CM_TOOLS: "~" });
+
+    // assert
+    const blocked = {
+      kind: "option-blocked",
+      scope: "project",
+      file: "mcp-adapter.json",
+      plugin: "demo",
+    } as const;
+    assert.deepStrictEqual(notices, [
+      { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
+      { ...blocked, server: "keyed", names: ["token"], reason: "unset" },
+      { ...blocked, server: "homed", names: ["tool"], reason: "home-path" },
+    ]);
+    assert.strictEqual(
+      await readFile(adapterPath, "utf8"),
+      configText({ plugin_demo_keyed_: entry({ held: true }) }),
+    );
+  });
+
+  test("AFILE-02: gives the left-unchanged notice alone for a file that pi-mcp-adapter cannot read", async (t) => {
+    // arrange
+    const { cwd, adapterPath, extensionRoot } = await projectScope(t);
+    await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
+    await writeFile(adapterPath, "{ not json");
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      { kind: "left-unchanged", scope: "project", file: "mcp-adapter.json" },
+    ]);
+    assert.strictEqual(await readFile(adapterPath, "utf8"), "{ not json");
+  });
+
+  test("D-PO1-07: throws for a path that cannot be opened as a file", async (t) => {
+    // arrange
+    const { cwd, adapterPath, extensionRoot } = await projectScope(t);
+    await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
+    await mkdir(adapterPath);
+
+    // act & assert
+    await assert.rejects(syncPluginOptionServers({ ...TARGET, cwd }), { code: "EISDIR" });
+  });
+
+  test("UF-1: names no server of a record whose plugin root is outside its marketplace", async (t) => {
+    // arrange
+    const { cwd, adapterPath, extensionRoot } = await projectScope(t);
+    await saveState(
+      extensionRoot,
+      stateWith(cwd, { demo: pluginRecord(cwd, TOKEN, path.join(cwd, "elsewhere")) }),
+    );
+    await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry() }));
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, []);
+  });
+
+  test("D-PO1-07: gives no notice in a scope with no mcp-adapter.json", async (t) => {
+    // arrange
+    const { cwd, extensionRoot } = await projectScope(t);
+    await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, []);
   });
 });

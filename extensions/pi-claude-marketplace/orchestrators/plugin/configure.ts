@@ -9,7 +9,14 @@
 // neither does any pair while the plugin's saved values cannot be read: that
 // text in the file is the user's own.
 // The project scope's record is read without its lock, as `list` reads it,
-// because nothing of the project changes.
+// because the save changes nothing of the project.
+//
+// After the save, and with its lock released, the servers of each scope that
+// has the plugin enabled follow the values: the entries of `mcp-adapter.json`
+// are held back or released under the lock of their own scope, the user scope
+// first (D-PO1-06). The project scope counts only while Pi trusts the project
+// and the two scope roots are distinct (D-PG10-23, ISO-04). A scope whose
+// entries could not follow gets a warning, and the values stay saved.
 //
 // Both scopes can hold the plugin, in two versions. There is one set of values,
 // so a value must fit the option of each record that declares its key.
@@ -39,21 +46,26 @@ import {
 } from "../../persistence/state-io.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { CauseListError, errorMessage } from "../../shared/errors.ts";
+import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
+import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
 import {
   notifyWriteRefusal,
   writeConfigUnderLock,
   writeFailureReason,
 } from "../reconcile/config-setting.ts";
 import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
+import { syncPluginOptionServers } from "../reconcile/option-withhold.ts";
+import { projectScopeLoads } from "../scope-roots.ts";
 
 import {
   CONFIGURE_CONTEXT,
   configuredRow,
   configureFailedRow,
   undeclaredKeysSentence,
+  unsyncedRow,
   type ConfigureMsg,
 } from "./configure.messaging.ts";
 
@@ -61,7 +73,11 @@ import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { PluginFailedMessage } from "../../shared/notification-types.ts";
+import type {
+  McpConfigNotice,
+  PluginConfiguredMessage,
+  PluginFailedMessage,
+} from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 
 /** One `KEY=VALUE` argument: the key, and the text after the first `=`. */
@@ -76,9 +92,14 @@ export interface ConfigurePluginOptions {
   readonly cwd: string;
   readonly plugin: string;
   readonly marketplace: string;
+  /** Pi's trust answer for `cwd`. */
+  readonly projectTrusted: boolean;
   /** The pairs in the order typed. The last pair of a key is the one that counts. */
   readonly pairs: readonly TypedOption[];
 }
+
+/** Brings the MCP servers of one scope up to date with the saved values. */
+export type SyncPluginServers = typeof syncPluginOptionServers;
 
 /** One installation of the plugin, and the scope whose state records it. */
 interface InstalledPlugin {
@@ -95,6 +116,22 @@ interface DeclaringPlugin extends InstalledPlugin {
 interface ScopedRow {
   readonly scope: Scope;
   readonly row: ConfigureMsg;
+}
+
+/** The row of a save, for a scope whose plugin is enabled or disabled. */
+interface SavedRow {
+  readonly scope: Scope;
+  readonly row: PluginConfiguredMessage;
+  readonly enabled: boolean;
+}
+
+/** One saved row for each scope that has the plugin, or the one row of a refusal. */
+type SaveAnswer =
+  | { readonly kind: "saved"; readonly rows: readonly SavedRow[] }
+  | { readonly kind: "refused"; readonly row: ScopedRow };
+
+function refusedIn(scope: Scope, row: ConfigureMsg): SaveAnswer {
+  return { kind: "refused", row: { scope, row } };
 }
 
 /** The plugin's records, of the user scope before the project scope. */
@@ -212,12 +249,12 @@ async function saveOptions(
   request: ConfigurePluginOptions,
   user: ScopedLocations,
   current: ScopeConfig,
-): Promise<readonly ScopedRow[]> {
+): Promise<SaveAnswer> {
   const { plugin, marketplace, pairs } = request;
   const installed = await installedPlugins(request, user);
   const [first] = installed;
   if (first === undefined) {
-    return [{ scope: "user", row: configureFailedRow(plugin, "user", "not installed") }];
+    return refusedIn("user", configureFailedRow(plugin, "user", "not installed"));
   }
 
   const pluginId = `${plugin}@${marketplace}`;
@@ -225,9 +262,7 @@ async function saveOptions(
   const saved = savedOptionsIn(current).of(pluginId);
   if (saved.kind === "unreadable") {
     const cause = new Error(saved.reason);
-    return [
-      { scope: first.scope, row: configureFailedRow(plugin, first.scope, "unreadable", cause) },
-    ];
+    return refusedIn(first.scope, configureFailedRow(plugin, first.scope, "unreadable", cause));
   }
 
   const declaring: DeclaringPlugin[] = [];
@@ -236,7 +271,7 @@ async function saveOptions(
     const declared = parseUserConfig(record.userConfig ?? {});
     if (declared.kind === "malformed") {
       const cause = unreadableOptionsCause(pluginId, scope, declared.detail);
-      return [{ scope, row: configureFailedRow(plugin, scope, "unreadable", cause) }];
+      return refusedIn(scope, configureFailedRow(plugin, scope, "unreadable", cause));
     }
 
     declaring.push({ scope, record, options: declared.schema });
@@ -246,7 +281,7 @@ async function saveOptions(
   if (!judged.ok) {
     const { scope, reasons } = judged;
     const cause = new CauseListError(reasons);
-    return [{ scope, row: configureFailedRow(plugin, scope, "invalid options", cause) }];
+    return refusedIn(scope, configureFailedRow(plugin, scope, "invalid options", cause));
   }
 
   try {
@@ -258,25 +293,63 @@ async function saveOptions(
       judged.values,
     );
   } catch (err) {
-    return [{ scope: first.scope, row: writeFailedRow(plugin, first.scope, err) }];
+    return refusedIn(first.scope, writeFailedRow(plugin, first.scope, err));
   }
 
-  return installed.map(({ scope, record }) => ({
-    scope,
-    row: configuredRow(plugin, scope, record.version, !isRecordedButDisabled(record)),
-  }));
+  const rows = installed.map(({ scope, record }): SavedRow => {
+    const enabled = !isRecordedButDisabled(record);
+    return { scope, enabled, row: configuredRow(plugin, scope, record.version, enabled) };
+  });
+  return { kind: "saved", rows };
+}
+
+/**
+ * Brings the servers of the saved rows' scopes up to date, one scope after the
+ * other. It gives the rows, each with a warning for a scope that failed, and
+ * the notices of the scopes that did not.
+ */
+async function syncSavedScopes(
+  { cwd, plugin, marketplace, projectTrusted }: ConfigurePluginOptions,
+  saved: readonly SavedRow[],
+  sync: SyncPluginServers,
+): Promise<{ readonly rows: readonly ScopedRow[]; readonly notices: readonly McpConfigNotice[] }> {
+  const projectLoads = await projectScopeLoads(cwd, projectTrusted);
+  const rows: ScopedRow[] = [];
+  const notices: McpConfigNotice[] = [];
+  for (const { scope, row, enabled } of saved) {
+    if (!enabled || (scope === "project" && !projectLoads)) {
+      rows.push({ scope, row });
+      continue;
+    }
+
+    try {
+      // eslint-disable-next-line no-await-in-loop -- the scopes sync one after the other, user first, so no two locks are held at once
+      notices.push(...(await sync({ scope, cwd, plugin, marketplace })));
+      rows.push({ scope, row });
+    } catch (err) {
+      const failure = new Error(redactAbsolutePaths(errorMessage(err)));
+      rows.push({ scope, row: unsyncedRow(row, scope, classifyReadPassThrow(err), failure) });
+    }
+  }
+
+  return { rows, notices };
 }
 
 /**
  * Saves the option values of `pairs` for one installed plugin, all of them or
  * none, and sends one row for each scope that has the plugin, or one row that
- * says why nothing was saved. A plugin with no record and a held lock have
- * their row in the user scope, whose lock and file it is.
+ * says why nothing was saved. After a save it brings the plugin's MCP servers
+ * up to date, and the notices about them follow the rows (D-PO1-07). A plugin
+ * with no record and a held lock have their row in the user scope, whose lock
+ * and file it is.
  */
-export async function configurePlugin(request: ConfigurePluginOptions): Promise<void> {
+export async function configurePlugin(
+  request: ConfigurePluginOptions,
+  sync: SyncPluginServers = syncPluginOptionServers,
+): Promise<void> {
   const { ctx, run, cwd, plugin, marketplace } = request;
   const user = locationsFor("user", cwd);
-  let answer: readonly ScopedRow[];
+  let answer: SaveAnswer;
   try {
     const outcome = await writeConfigUnderLock(
       { cwd, loc: user, filePath: user.baseConfigJsonPath },
@@ -289,12 +362,17 @@ export async function configurePlugin(request: ConfigurePluginOptions): Promise<
 
     answer = outcome.written;
   } catch (err) {
-    answer = [{ scope: "user", row: writeFailedRow(plugin, "user", err) }];
+    answer = refusedIn("user", writeFailedRow(plugin, "user", err));
   }
 
-  const blocks = answer
+  const { rows, notices } =
+    answer.kind === "saved"
+      ? await syncSavedScopes(request, answer.rows, sync)
+      : { rows: [answer.row], notices: [] };
+  const blocks = rows
     .map(({ scope, row }) => ({ name: marketplace, scope, plugins: [row] }))
     .sort(compareByNameThenScope);
   // One call is one operation, so two rows of one plugin get no tally.
   notifyWithContext(ctx, run, CONFIGURE_CONTEXT, blocks, undefined, "single");
+  notifyMcpConfigNotices(ctx, run, notices);
 }

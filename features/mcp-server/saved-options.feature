@@ -1026,7 +1026,11 @@ Feature: MCP server saved options
       | pi-mcp-adapter |
     Given pi-mcp-adapter has listed the tools of the stub mcp server "tagged" of the plugin "core/demo"
     Given the user has reloaded pi
-    Given the user has run "/claude:plugin configure demo@fixtures team=~/tools", which did not fail
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold these saved options of the plugin "demo@fixtures":
+      """
+      { "team": "~/tools" }
+      """
+    Given the user has run "/claude:plugin marketplace list", which did not fail
     Given the scripted model plays these steps:
       | reply | tool | arguments                                                           |
       |       | mcp  | {"tool": "mcp__plugin_demo_tagged__echo", "args": {"text": "ping"}} |
@@ -1041,3 +1045,142 @@ Feature: MCP server saved options
     Then the stub mcp server "tagged" starts with these plugin arguments, one after the other:
       | plugin argument |
       | core/demo       |
+
+  @adapter-only
+  Scenario: Configure releases a held-back server of a project plugin, and it runs after one reload (D-PO1-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial", which did not fail
+    Given the project holds a pi settings file
+    Given pi-mcp-adapter allows project mcp servers for the user
+    Given pi runs with the scripted model and loads pi-mcp-adapter first
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                           |
+      |       | mcp  | {"tool": "mcp__plugin_demo_tagged__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                     |
+    When the user runs "/claude:plugin configure demo@fixtures team=blue"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | configured |         | project | 1.0.0   |
+    Then the mcp-adapter.json entry "plugin_demo_tagged_" of the project scope is this, apart from the stub's command and path:
+      """
+      {
+        "args": [
+          "${PI_CLAUDE_MARKETPLACE_OPTION_79e27a896a32f1b0}/demo",
+          "tagged"
+        ],
+        "env": {
+          "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+          "CLAUDE_PLUGIN_DATA": "{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo",
+          "STUB_TAG": "${PI_CLAUDE_MARKETPLACE_OPTION_79e27a896a32f1b0}"
+        },
+        "directTools": "search",
+        "toolPrefix": "mcp",
+        "requestTimeoutMs": 1800000,
+        "lifecycle": "lazy-keep-alive",
+        "openUi": false,
+        "_piClaudeMarketplace": {
+          "plugin": "demo",
+          "marketplace": "fixtures",
+          "defaultFields": {
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false
+          }
+        }
+      }
+      """
+    When the user reloads pi
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                          |
+      | 1    | user        | call the stub                                                                 |
+      | 2    | user        | call the stub                                                                 |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: blue:echo:ping                                                  |
+
+  @adapter-only
+  Scenario: Configure names each server that is still held back (D-PO1-07)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true },
+          "region": { "type": "string", "title": "Region", "description": "The region.", "required": true },
+          "tool": { "type": "string", "title": "Tool", "description": "The tool.", "default": "reverse" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"team": {"command": "pi-features-absent-mcp-server", "args": ["--team", "${user_config.team}"]}, "region": {"command": "pi-features-absent-mcp-server", "args": ["--region", "${user_config.region}"]}, "homed": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.tool}"]}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    When the user runs "/claude:plugin configure demo@fixtures team=blue tool=~/tools"
+    Then the command reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                            |
+      | cascade            | info     | true         |                                                                                                                                                                                                                                                                    |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"region","names":["region"],"reason":"unset"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","names":["tool"],"reason":"home-path"}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | user  | 1.0.0   |
+
+  @adapter-only
+  Scenario: Configure keeps the saved value when mcp-adapter.json cannot be written, and warns (D-PO1-07)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "args": ["--team", "${user_config.team}"]}}}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial", which did not fail
+    Given the project scope directory that holds the mcp-adapter.json the install wrote is read-only
+    When the user runs "/claude:plugin configure demo@fixtures team=blue"
+    Then the command reports these results:
+      | kind    | severity | needs reload | summary                             |
+      | cascade | warning  | true         | A plugin operation needs attention. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons           | scope   | version | cause chain                                                                                                                                                    | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | configured | permission denied | project | 1.0.0   | The option values are saved, but the project-scope mcp-adapter.json could not be brought up to date. Run /reload to try again., {mcp-adapter.json write error} | false           |       |                  |
+    Then the "claude-plugins.json" file of the user scope holds this text:
+      """
+      {
+        "schemaVersion": 1,
+        "pluginConfigs": {
+          "demo@fixtures": {
+            "options": {
+              "team": "blue"
+            }
+          }
+        }
+      }
+
+      """

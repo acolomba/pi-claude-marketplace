@@ -6,6 +6,7 @@ import {
   configuredRow,
   configureFailedRow,
   undeclaredKeysSentence,
+  unsyncedRow,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
 
 test("states the label and the reason policy of each configure status", () => {
@@ -48,6 +49,39 @@ describe("configuredRow", () => {
       scope: "user",
       version: "1.0.0",
     });
+  });
+});
+
+describe("unsyncedRow", () => {
+  test("keeps the status of a saved row and says what could not follow (D-PO1-07)", () => {
+    // arrange
+    const failure = new Error("refused");
+
+    // act
+    const { cause, ...row } = unsyncedRow(
+      configuredRow("demo", "project", "1.0.0"),
+      "project",
+      "lock held",
+      failure,
+    );
+
+    // assert
+    assert.deepStrictEqual(row, {
+      status: "configured",
+      severity: "warning",
+      needsReload: true,
+      name: "demo",
+      scope: "project",
+      version: "1.0.0",
+      reasons: ["lock held"],
+    });
+    assert.deepStrictEqual(
+      cause,
+      new Error(
+        "The option values are saved, but the project-scope mcp-adapter.json could not be brought up to date. Run /reload to try again.",
+        { cause: failure },
+      ),
+    );
   });
 });
 
