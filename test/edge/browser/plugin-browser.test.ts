@@ -2228,6 +2228,28 @@ test("cannot submit a previous scope while the next offer awaits repaint", async
   assert.match(view.screen(), /❯ Scope: \(x\) Project/u);
 });
 
+test("PBC-05: a scope chosen twice between two frames is the first one again", async () => {
+  // arrange
+  const far = (scope: "project" | "user") =>
+    market([plugin({ status: "remote", fetchable: true, scope })], { scope });
+  const view = setup([far("project"), far("user")]);
+  await view.press(enter, down, enter);
+
+  // act
+  for (const input of [right, right, end, enter]) {
+    view.browser.handleInput(input);
+  }
+
+  // assert
+  assert.deepStrictEqual(view.calls.at(-1), {
+    action: "fetch",
+    plugin: "fmt",
+    marketplace: "tools",
+    scope: "project",
+    local: false,
+  });
+});
+
 test("keeps the installed version on its own page after a second install", async () => {
   // arrange
   const first = market([installed({ scope: "user" })], { scope: "user" });
@@ -10589,6 +10611,49 @@ describe("checked plugins", () => {
     );
     assert.match(view.screen(), /✓ Installed 2 plugins in Project scope\./u);
   });
+
+  for (const { title, burst, expected } of [
+    {
+      title: "the scope and the action",
+      burst: [left, end, enter],
+      expected: { scope: "project", local: false },
+    },
+    {
+      title: "the scope twice and the action",
+      burst: [left, right, end, enter],
+      expected: { scope: "user", local: false },
+    },
+    {
+      title: "the scope and the options",
+      burst: [left, down, right, down, " ", down, " ", end, enter],
+      expected: { scope: "project", local: true, partial: true, mapModel: true },
+    },
+  ]) {
+    test("PBL-05: keys between two frames choose " + title + " as slow ones do", async () => {
+      // arrange
+      const view = installer(inBoth("app", "kit"), inBoth("lib"));
+      await view.press(" ", down, down, " ", "i", home);
+
+      // act
+      for (const input of burst) {
+        view.browser.handleInput(input);
+      }
+
+      await setImmediate();
+      await setImmediate();
+
+      // assert
+      assert.deepStrictEqual(
+        changes(view),
+        ["app", "kit"].map((name) => ({
+          action: "install",
+          plugin: name,
+          marketplace: "tools",
+          ...expected,
+        })),
+      );
+    });
+  }
 
   test("PBL-03: the form opens on its first choice when a plugin needs Partial", async () => {
     // arrange

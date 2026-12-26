@@ -1497,6 +1497,7 @@ const lengths = {
   "U17-closed": 10,
   "U18-one": 5,
   "U19-brought": 12,
+  "U20-quick": 10,
   "V1-again": 21,
   "V2-rest": 15,
   "V3-other": 13,

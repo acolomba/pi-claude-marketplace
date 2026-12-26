@@ -168,6 +168,29 @@ Feature: Plugin TUI install many
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: Quick keys install into the scope that they chose
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Home" in the plugin browser
+    When the user presses "Left End Enter" before the next frame of the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
+      ✓ Installed 2 plugins in Project scope.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | kit@tools | 1.0.0   | true    |
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Selected plugins lists the plugins and opens their pages
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with descriptions:

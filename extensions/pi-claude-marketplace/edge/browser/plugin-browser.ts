@@ -1406,6 +1406,11 @@ export class PluginBrowser {
         options: scopes.map((s) => ({ name: scopeNames[s], selected: s === scope })),
         run: () => {
           changeScope(scope === "user" ? "project" : "user");
+          // Another key can come before the next frame. It finds the choices as this one
+          // left them, unless the form now waits for an offer, which drops the frame.
+          if (this.items.length) {
+            this.items = this.actions(this.page);
+          }
         },
       });
     }

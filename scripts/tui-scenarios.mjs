@@ -1294,13 +1294,15 @@ function checkStrip(app, text) {
   return true;
 }
 
-/** Writes out a step that presses one key many times. */
+/** Writes out a step that presses one key many times, or keys that a slow user presses as well. */
 const repeatedKeys = (text) =>
-  text.replace(
-    /^(the user presses ")(\S+)(") (\d+) times( in the plugin browser)$/u,
-    (_, start, key, quote, count, end) =>
-      start + Array(Number(count)).fill(key).join(" ") + quote + end,
-  );
+  text
+    .replace(
+      /^(the user presses ")(\S+)(") (\d+) times( in the plugin browser)$/u,
+      (_, start, key, quote, count, end) =>
+        start + Array(Number(count)).fill(key).join(" ") + quote + end,
+    )
+    .replace(/ before the next frame of the plugin browser$/u, " in the plugin browser");
 
 function checkInstalledInfo(app, text) {
   if (text !== 'the browser reports "‹ Info" and "● app@tools [project]" with reload') {

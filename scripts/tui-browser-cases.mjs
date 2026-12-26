@@ -1154,6 +1154,12 @@ cases.push(
     catalog([tools(user), { name: "extras", scope: project }], [app, kitOfExtras]),
     "X Space Down Space i Back Space i Back Exit",
   ),
+  // The comparison presses the keys one by one. The scenario sends the last three at once.
+  route(
+    "U20-quick",
+    catalog([tools(user)], [app, kit]),
+    "X Space Down Space i Home Left End Enter Exit",
+  ),
   route("U5-list", catalog([tools(user)], selectedOffers), [
     "X Space Down Space Down Space i Home Down Down Space Down Down Enter",
     { name: "Compact list", columns: 60, rows: 20 },
@@ -3008,6 +3014,11 @@ const branches = [
     "install-many",
     "The form of several plugins offers only a scope that fits all",
     [["U3-scope", [], 11, "wrong scope"]],
+  ],
+  [
+    "install-many",
+    "Quick keys install into the scope that they chose",
+    [["U20-quick", [], 8, "lost sibling"]],
   ],
   [
     "install-many",

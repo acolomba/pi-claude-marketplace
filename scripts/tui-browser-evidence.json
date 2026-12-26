@@ -85,6 +85,7 @@
   ["U1-two","adapter","6eff2bde0941c7e202679a1fff098bfebe48e9d6561ea639ff1e63147224a497",17,"the staged skills directory of the user scope holds these files:","missing skill","plugin/installation.steps.ts:644",22],
   ["U2-one","adapter","e84aac5e0cc2dbcd69e08d524be5803eae83aab1733203eab1957fa359b6c882",6,"the plugin browser shows these rows:","wrong selection count","plugin/picker.steps.ts:352",14],
   ["U3-scope","adapter","3625e4b742b6121a1c9447f36c196acdeb1528c624d01fb60060b3e15d399a03",11,"the plugin browser shows these rows:","wrong scope","plugin/picker.steps.ts:352",13],
+  ["U20-quick","adapter","4b0c3809434c2cafbcc142204b0ecd184dfb9dff022194861df7f3e0fa6e820b",8,"the installation record of the project scope holds these plugins:","lost sibling","plugin/installation.steps.ts:561",10],
   ["U5-list","adapter","7f21495b6eb2ebdf73785d928dad373d22bd43f37bdc9d6bffadde3cd15cc6be",6,"the plugin browser shows these rows:","lost member","plugin/picker.steps.ts:352",17],
   ["U6-follow","adapter","e5f24f023d5a65f627431eacc76122f6414f12552e6c96a936dd4ab7305cadf5",11,"the plugin browser shows these rows:","wrong selection count","plugin/picker.steps.ts:352",22],
   ["U7-mixed","adapter","0775b3ddd15dfb7ccfd4759db3fc78dbc9d28f214645315ea6c6e0d916e94bcb",12,"the plugin browser shows these rows:","lost names","plugin/picker.steps.ts:352",17],
