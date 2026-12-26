@@ -33,6 +33,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Marketplaces](marketplaces.md) | 51 | 12 | 0 | 0 | 1 | 0 | 30 |
 | [MCP servers](mcp-servers.md) | 31 | 10 | 0 | 1 | 1 | 0 | 17 |
 | [Components and options of a plugin](plugin-components.md) | 15 | 18 | 0 | 0 | 5 | 0 | 9 |
+| [Settings and environment variables](settings-and-variables.md) | 60 | 6 | 0 | 1 | 18 | 0 | 7 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 24 | 8 | 0 | 0 | 0 | 0 | 34 |
 | [Skills](skills.md) | 28 | 6 | 0 | 2 | 1 | 0 | 25 |
 | [Workflows](workflows.md) | 31 | 13 | 0 | 0 | 0 | 0 | 14 |

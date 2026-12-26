@@ -282,3 +282,58 @@ Feature: Marketplace background update
           cause: Failed to update marketplace "tools". -> git ls-remote failed: https-auth, exit code 128 -> HTTPS authentication with {git host} failed. Make sure that your git credential helper has a valid credential for {git host}, for example a personal access token. This extension runs git with terminal prompts and askpass programs turned off, and it tells credential helpers not to prompt. So git can only use a credential that it gets without asking you, such as one that a credential helper already holds. -> git printed: {git output}
       """
     Then the tui session reports no notice
+
+  Scenario Outline: The <variable> variable set to <value> keeps the TUI from updating an autoupdate marketplace
+    Given pi runs with the background update delay "0"
+    Given the tui session starts with the environment variable "<variable>" set to "<value>"
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install demo@tools --scope project"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.10.0  |
+    When the user sends the message "hello" in the tui session
+    Then the tui session reports no notice
+    When the user runs "/claude:plugin list"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace details autoupdate | id         | name | status     | reasons | scope   | version |
+      | tools            | project           | true                           | demo@tools | demo | upgradable |         | project | 1.0.0   |
+
+    Examples:
+      | variable                                 | value |
+      | DISABLE_UPDATES                          | 1     |
+      | CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC | 1     |
+      | CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC | 0     |
+
+  Scenario: The auto update setting of a marketplace updates its plugins in the background and leaves those of a marketplace without it
+    Given pi runs with the background update delay "0"
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name   | version |
+      | helper | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "extras" is added to the project scope
+    Given the user has run "/claude:plugin install demo@tools --scope project"
+    Given the user has run "/claude:plugin install helper@extras --scope project"
+    Given the user has run "/claude:plugin marketplace autoupdate tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.10.0  |
+    Given the marketplace "extras" offers these plugins:
+      | name   | version |
+      | helper | 1.10.0  |
+    When the user sends the message "hello" in the tui session
+    Then the tui session reports the notice "Plugin updated: demo · Run /reload to apply"
+    When the user runs "/claude:plugin list"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace details autoupdate | id            | name   | status     | reasons | scope   | version |
+      | extras           | project           |                                | helper@extras | helper | upgradable |         | project | 1.0.0   |
+      | tools            | project           | true                           | demo@tools    | demo   | installed  |         | project | 1.10.0  |

@@ -1407,3 +1407,23 @@ Feature: Plugin import
       | source kind | source form | address field | address    | ref kind | ref    | source url | source owner | source repo |
       | github      | github      | repo          | acme/tools | branch   | stable |            | acme         | tools       |
       | github      | github      | repo          | acme/tools | tag      | v1     |            | acme         | tools       |
+
+  Scenario: Importing the user scope reads the claude code settings from the folder that CLAUDE_CONFIG_DIR names
+    Given pi runs with a scripted model that reasons and inherits these variables:
+      | name              | value     |
+      | CLAUDE_CONFIG_DIR | /dev/null |
+    Given the claude code settings file of the user scope holds this text:
+      """
+      {
+        "extraKnownMarketplaces": {
+          "fixtures": {
+            "source": { "source": "directory", "path": "{home}/marketplaces/fixtures" }
+          }
+        }
+      }
+      """
+    When the user runs "/claude:plugin import --scope user"
+    Then the command reports these results:
+      | kind       | severity | needs reload | header                         | lines                                                                                                                                                                                                         |
+      | cascade    | info     | false        |                                |                                                                                                                                                                                                               |
+      | diagnostic | warning  | false        | 2 import diagnostics surfaced. | Unable to read Claude base settings file: ENOTDIR: not a directory, open '/dev/null/settings.json', Unable to read Claude local settings file: ENOTDIR: not a directory, open '/dev/null/settings.local.json' |
