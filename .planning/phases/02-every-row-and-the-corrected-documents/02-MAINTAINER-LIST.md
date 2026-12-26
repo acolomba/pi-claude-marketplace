@@ -226,39 +226,39 @@ One text of the program is still wrong, and this phase did not change it. When a
 
 | Area | Rows | Work, with or without a limit | Of these, with thin evidence |
 | --- | ---: | ---: | ---: |
-| agents | 76 | 31 | 13 |
+| agents | 76 | 31 | 9 |
 | commands | 67 | 22 | 4 |
 | hook-events | 41 | 15 | 4 |
 | hook-handlers | 99 | 68 | 19 |
 | hook-input-other-events | 97 | 0 | 0 |
 | hook-input-prompts | 35 | 27 | 8 |
 | hook-input | 65 | 49 | 23 |
-| hook-matchers | 61 | 31 | 6 |
+| hook-matchers | 61 | 31 | 5 |
 | hook-output | 95 | 41 | 25 |
-| hook-running | 76 | 34 | 14 |
+| hook-running | 76 | 34 | 13 |
 | hook-tool-names | 87 | 11 | 2 |
-| manifest | 59 | 25 | 10 |
-| marketplaces | 94 | 42 | 10 |
-| mcp-servers | 60 | 27 | 18 |
+| manifest | 59 | 25 | 8 |
+| marketplaces | 94 | 42 | 7 |
+| mcp-servers | 60 | 27 | 14 |
 | plugin-components | 47 | 27 | 6 |
-| settings-and-variables | 92 | 13 | 7 |
-| skill-and-command-fields | 66 | 42 | 18 |
-| skills | 62 | 31 | 10 |
-| workflows | 58 | 27 | 9 |
-| **Total** | 1337 | 563 | 206 |
+| settings-and-variables | 92 | 13 | 6 |
+| skill-and-command-fields | 66 | 42 | 17 |
+| skills | 62 | 31 | 8 |
+| workflows | 58 | 27 | 8 |
+| **Total** | 1337 | 563 | 186 |
 
 25 more rows are `open` with PLDG-10. Most of them work today, and no scenario proves it.
 
 ## What waits
 
-**To do:** nothing. The closed form of the gate refuses 1008 rows and limits today. The milestone can close when it refuses none.
+**To do:** nothing. The closed form of the gate refuses 1009 rows and limits today. The milestone can close when it refuses none.
 
 | What they wait for | Rows | Limits | Together |
 | --- | ---: | ---: | ---: |
 | An answer of yours (PLDG-09) | 141 | 77 | 218 |
 | A requirement of an area, built in its phase | 521 | 104 | 625 |
-| A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 140 | 140 |
+| A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 141 | 141 |
 | A scenario, in Phase 24 (PLDG-10) | 25 | 0 | 25 |
-| **Together** | 687 | 321 | 1008 |
+| **Together** | 687 | 322 | 1009 |
 
 `waits` in `02-MAP.json` has the number for each requirement.
