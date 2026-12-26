@@ -1,5 +1,6 @@
-// Owner suite for `edge/completions/provider.ts::getArgumentCompletions`, the
-// single entry point Pi calls for every keystroke of `/claude:plugin`.
+// Owner suite for `edge/completions/provider.ts`: `getArgumentCompletions`, the
+// single entry point Pi calls for every keystroke of `/claude:plugin`, and
+// `runsAsTyped`, which reads its suggestions.
 //
 // The provider composes three settled surfaces: the subcommand vocabularies
 // exported by `edge/router.ts`, the per-verb flag entries exported by
@@ -60,7 +61,10 @@ import assert from "node:assert/strict";
 import https from "node:https";
 import test, { type TestContext } from "node:test";
 
-import { getArgumentCompletions } from "../../../extensions/pi-claude-marketplace/edge/completions/provider.ts";
+import {
+  getArgumentCompletions,
+  runsAsTyped,
+} from "../../../extensions/pi-claude-marketplace/edge/completions/provider.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 
 import type { LocationsResolver } from "../../../extensions/pi-claude-marketplace/edge/completions/data.ts";
@@ -1233,5 +1237,64 @@ for (const verb of ["info", "list", "update"]) {
 
     // assert
     assert.deepStrictEqual(suggestions, []);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// TC-10: the commands that can run as typed.
+// ---------------------------------------------------------------------------
+
+for (const { typed, labels, runs } of [
+  { typed: "autoapply", labels: ["on", "off"], runs: true },
+  { typed: "autoapply on", labels: ["on"], runs: true },
+  { typed: "autoapply o", labels: ["on", "off"], runs: false },
+  { typed: "update", labels: ["held@hub"], runs: true },
+  { typed: "update --partial", labels: ["--partial"], runs: true },
+  { typed: "update --part", labels: ["--partial"], runs: false },
+  { typed: "update --scope", labels: ["--scope"], runs: false },
+  { typed: "update --scope user", labels: ["user"], runs: true },
+  { typed: "update held@hub", labels: ["held@hub"], runs: true },
+  { typed: "update held", labels: ["held@hub"], runs: false },
+  { typed: "update @hub", labels: ["@hub"], runs: true },
+  { typed: "update ", labels: ["held@hub"], runs: false },
+  { typed: "upd", labels: ["update"], runs: false },
+  { typed: "", labels: ["install"], runs: false },
+  { typed: "fetch", labels: ["fresh@hub"], runs: true },
+  { typed: "reinstall", labels: ["held@hub"], runs: true },
+  { typed: "list", labels: ["hub", "lab"], runs: true },
+  { typed: "ls", labels: ["hub", "lab"], runs: true },
+  { typed: "list hub", labels: ["hub"], runs: true },
+  { typed: "list hu", labels: ["hub"], runs: false },
+  { typed: "install", labels: ["fresh@hub"], runs: false },
+  { typed: "install --partial", labels: ["--partial"], runs: false },
+  { typed: "install fresh@hub", labels: ["fresh@hub"], runs: true },
+  { typed: "install @hub", labels: [], runs: false },
+  { typed: "uninstall", labels: ["held@hub"], runs: false },
+  { typed: "info", labels: ["held@hub"], runs: false },
+  { typed: "enable", labels: ["held@hub"], runs: false },
+  { typed: "disable", labels: ["held@hub"], runs: false },
+  { typed: "search --installed", labels: ["--installed"], runs: false },
+  { typed: "search review --installed", labels: ["--installed"], runs: true },
+  { typed: "search review --limit", labels: ["--limit"], runs: false },
+  { typed: "search --limit 5 --installed", labels: ["--installed"], runs: false },
+  { typed: "marketplace", labels: ["add"], runs: false },
+  { typed: "marketplace add", labels: [], runs: false },
+  { typed: "marketplace update", labels: ["hub", "lab"], runs: true },
+  { typed: "marketplace autoupdate", labels: ["hub", "lab"], runs: true },
+  { typed: "marketplace noautoupdate", labels: ["hub", "lab"], runs: true },
+  { typed: "market update", labels: ["hub", "lab"], runs: true },
+  { typed: "marketplace info", labels: ["hub", "lab"], runs: false },
+  { typed: "marketplace rm", labels: ["hub", "lab"], runs: false },
+  { typed: "marketplace rm hub", labels: ["hub"], runs: true },
+] satisfies readonly { typed: string; labels: string[]; runs: boolean }[]) {
+  test(`TC-10 ${JSON.stringify(typed)} ${runs ? "can" : "cannot"} run as typed`, () => {
+    // arrange
+    const suggestions = labels.map((label) => ({ label, value: label }));
+
+    // act
+    const runsUnchanged = runsAsTyped(typed, suggestions);
+
+    // assert
+    assert.strictEqual(runsUnchanged, runs);
   });
 }
