@@ -23,9 +23,9 @@
 //     the D-PG10-25 hold-back of option-naming entries; the load moves nothing
 //     out of `mcp.json` (RMV-03). `closeScopePass` reports the unreadable
 //     declarer, the plugins of a marketplace Claude Code refuses, the delisted
-//     plugins, and the plugins whose recorded options do not parse, and
-//     rebuilds the hook routing table. A caller's own steps run between the
-//     two.
+//     plugins, and the plugins whose recorded options do not parse or whose
+//     saved option values are refused (D-PO1-08), and rebuilds the hook routing
+//     table. A caller's own steps run between the two.
 //   - IL-2 / RECON-04: `notifyScopePasses` sends the MCP load step's notices
 //     through `notifyMcpConfigNotices`, then at most one cascade for both
 //     scopes (`notifyScopeOutcomes`).
@@ -37,6 +37,7 @@ import path from "node:path";
 
 import { findLayerMarketplaceGaps, loadMergedScopeConfig } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { errorMessage, StateLockHeldError } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
@@ -50,8 +51,8 @@ import { settleMoveCascade, withPlannedInstallsLanded } from "./convergence.ts";
 import {
   reportDelistedPlugins,
   reportRefusedMarketplaces,
+  reportRefusedOptions,
   reportUnreadableDeclarer,
-  reportUnreadableOptions,
 } from "./delisted-plugins.ts";
 import { buildScopeSatisfactionVerdict, verdictAfterToggles } from "./dependency-verdict.ts";
 import { buildReconcileAppliedCascade } from "./notify.ts";
@@ -615,9 +616,11 @@ export async function openScopePass(input: ScopePassInput): Promise<ScopeReadRes
  * walk's row, which names a delisted plugin whose installed copy cannot be
  * read with the fuller cause. The rows for the plugins of a marketplace Claude
  * Code refuses come before the delisted rows, so a refused plugin gets one row
- * (D-PL5-28). The `{unreadable}` rows of the plugins whose recorded options do
- * not parse follow them (D-PG10-25). The routing rebuild runs last, so the next Pi
- * event fires against a bucket that reflects the scope after the pass.
+ * (D-PL5-28). The rows of the plugins whose recorded options do not parse
+ * (D-PG10-25) or whose saved option values are refused (D-PO1-08) follow them.
+ * The saved values stand in the user scope's config for both scopes (D-PO1-01).
+ * The routing rebuild runs last, so the next Pi event fires against a bucket
+ * that reflects the scope after the pass.
  */
 export async function closeScopePass(
   scope: Scope,
@@ -629,7 +632,8 @@ export async function closeScopePass(
   reportUnreadableDeclarer(scope, readResult, outcomes);
   await reportRefusedMarketplaces(scope, readResult.state, outcomes);
   await reportDelistedPlugins(scope, readResult.state, outcomes);
-  reportUnreadableOptions(scope, readResult.state, outcomes);
+  const saved = await readSavedOptions(locationsFor("user", cwd));
+  reportRefusedOptions(scope, readResult.state, saved, outcomes);
   await rebuildScopeRoutingTableIsolated(scope, cwd, hooksRouting, outcomes);
 }
 

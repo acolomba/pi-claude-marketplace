@@ -26,15 +26,26 @@
 // update writes the options again. The row names disable and enable, because a
 // reinstall without `--keep-data` deletes the plugin's data. Its option-dependent parts are refused
 // meanwhile.
+//
+// D-PO1-08: an enabled record with a saved option value that does not fit gets
+// an `{invalid options}` warning on every load, and one that declares an option
+// while the saved values cannot be read gets an `{unreadable}` warning. The
+// cause names each refused option and the way out, and never a saved value
+// (D-PO1-09).
 
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
-import { unreadableUserConfigOf } from "../../persistence/state-io.ts";
+import { recordedOptionsOf, unreadableUserConfigOf } from "../../persistence/state-io.ts";
+import { CauseListError } from "../../shared/errors.ts";
 
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
+import type { RefusedOption, SavedPluginOptions } from "../../domain/option-values.ts";
 import type { ParsedSource } from "../../domain/source.ts";
-import type { ExtensionState } from "../../persistence/state-io.ts";
+import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { SavedOptions } from "../../persistence/saved-options.ts";
+import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
+import type { ContentReason } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { DeclarerReadFailure } from "../plugin/dependency-index.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
@@ -289,23 +300,124 @@ export function unreadableOptionsCause(id: string, scope: Scope, detail: string)
   );
 }
 
+/** The reasons that a plugin's row gives for its options (D-PG10-25, D-PO1-08). */
+type OptionFaultReason = Extract<ContentReason, "unreadable" | "invalid options">;
+
+/** One option that has no value for a reason, under its key. */
+interface OptionRefusal extends RefusedOption {
+  readonly key: string;
+}
+
+/** The refused options of a record, in the order of its manifest. */
+function refusalsOf(
+  record: Pick<PluginInstallRecord, "userConfig">,
+  options: ResolvedOptions,
+): readonly OptionRefusal[] {
+  return Object.keys(record.userConfig ?? {}).flatMap((key) => {
+    const refused = options.refused?.get(key);
+    return refused === undefined ? [] : [{ key, ...refused }];
+  });
+}
+
+/** The refusal of saved values that cannot be read, which covers every declared option at once. */
+function unreadStoreOf(refused: readonly RefusedOption[]): RefusedOption | undefined {
+  return refused.find(({ cause }) => cause === "store");
+}
+
+/** D-PO1-08: the reason that a row shows for the refused options, or nothing for none. */
+function refusalReasonOf(refused: readonly RefusedOption[]): OptionFaultReason | undefined {
+  if (refused.length === 0) {
+    return undefined;
+  }
+
+  return unreadStoreOf(refused) === undefined ? "invalid options" : "unreadable";
+}
+
 /**
- * D-PG10-25: pushes one `{unreadable}` warning for every enabled record in
- * `state` (the read-pass snapshot) whose stored `userConfig` does not parse,
- * unless this pass already reported, uninstalled, or disabled that plugin. The
- * row reuses the walk's `plugin-declarer-unreadable` shape, with the parse
- * failure and the remedy as its cause.
+ * D-PO1-08: what is wrong with the saved values of a plugin: one sentence for
+ * each value that does not fit, or one sentence with every option when the
+ * saved values cannot be read. No sentence holds a saved value (D-PO1-09).
  */
-export function reportUnreadableOptions(
+function refusalSentences(refusals: readonly OptionRefusal[]): readonly string[] {
+  const unread = unreadStoreOf(refusals);
+  if (unread === undefined) {
+    return refusals.map(({ reason }) => reason);
+  }
+
+  const keys = refusals.map(({ key }) => key).join(", ");
+  return [`The saved values of ${keys} cannot be read, because ${unread.reason}.`];
+}
+
+/** D-PO1-08: what the user does about the saved values that are refused for `reason`. */
+function optionRemedies(
+  id: string,
+  reason: OptionFaultReason,
+  keys: readonly string[],
+  sensitive: ReadonlySet<string>,
+): readonly string[] {
+  if (reason === "unreadable") {
+    return ["Correct the user's claude-plugins.json, and then run /reload."];
+  }
+
+  // `configure` cannot save a sensitive option (D-PO1-07).
+  const removed = keys.filter((key) => sensitive.has(key));
+  const configure = `Run /claude:plugin configure ${id} KEY=VALUE to save another value, and then run /reload.`;
+  const remove =
+    `Remove ${removed.join(", ")} from the entry of ${id} in "pluginConfigs" in the user's ` +
+    "claude-plugins.json, and then run /reload.";
+  return [
+    ...(removed.length < keys.length ? [configure] : []),
+    ...(removed.length > 0 ? [remove] : []),
+  ];
+}
+
+/** Why the options of one record need the user, with the cause of its row. */
+function optionFaultOf(
+  id: string,
+  scope: Scope,
+  record: PluginInstallRecord,
+  saved: SavedPluginOptions,
+): { readonly reason: OptionFaultReason; readonly cause: Error } | undefined {
+  const detail = unreadableUserConfigOf(record);
+  if (detail !== undefined) {
+    return { reason: "unreadable", cause: unreadableOptionsCause(id, scope, detail) };
+  }
+
+  const options = recordedOptionsOf(record, saved);
+  const refusals = refusalsOf(record, options);
+  const reason = refusalReasonOf(refusals);
+  if (reason === undefined) {
+    return undefined;
+  }
+
+  const keys = refusals.map(({ key }) => key);
+  const cause = new CauseListError([
+    ...refusalSentences(refusals),
+    ...optionRemedies(id, reason, keys, options.sensitive),
+  ]);
+  return { reason, cause };
+}
+
+/**
+ * D-PG10-25 / D-PO1-08: pushes one warning for every enabled record in `state`
+ * (the read-pass snapshot) whose stored `userConfig` does not parse, or that
+ * has an option which `saved` leaves without a usable value, unless this pass
+ * already reported, uninstalled, or disabled that plugin. The row reuses the
+ * walk's `plugin-declarer-unreadable` shape, with the failure and the remedy as
+ * its cause.
+ */
+export function reportRefusedOptions(
   scope: Scope,
   state: ExtensionState | undefined,
+  saved: SavedOptions,
   outcomes: PerEntryOutcome[],
 ): void {
   for (const marketplace of Object.values(state?.marketplaces ?? {})) {
     for (const [plugin, record] of Object.entries(marketplace.plugins)) {
-      const detail = record.enabled ? unreadableUserConfigOf(record) : undefined;
+      const id = `${plugin}@${marketplace.name}`;
+      const fault = record.enabled ? optionFaultOf(id, scope, record, saved.of(id)) : undefined;
       if (
-        detail !== undefined &&
+        fault !== undefined &&
         !hasRowOfKinds(DELISTED_SUPPRESSING_KINDS, outcomes, scope, marketplace.name, plugin)
       ) {
         outcomes.push({
@@ -313,8 +425,7 @@ export function reportUnreadableOptions(
           scope,
           marketplace: marketplace.name,
           plugin,
-          reason: "unreadable",
-          cause: unreadableOptionsCause(`${plugin}@${marketplace.name}`, scope, detail),
+          ...fault,
         });
       }
     }

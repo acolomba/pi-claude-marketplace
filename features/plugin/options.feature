@@ -4,6 +4,8 @@ Feature: Plugin options
   one installs without --partial, and one with a required option that has no default stays
   partially available (PG-CORE-03). Options that an install record holds in a form that does not
   parse are reported as unreadable until the plugin is enabled or reinstalled again (D-PG10-25).
+  A value that the user saved in claude-plugins.json and that does not fit its option is reported
+  with its reason, and so are saved values that cannot be read (D-PO1-08).
   A local marketplace stands in for a published one.
 
   Background:
@@ -274,6 +276,100 @@ Feature: Plugin options
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                                                                                                  | cause truncated | leaks | rollback partial |
       | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin disable demo@fixtures --scope project and then /claude:plugin enable demo@fixtures --scope project to restore them. | false           |       |                  |
+
+  Scenario: Every reload warns about a saved option value that does not fit (D-PO1-08)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "count": { "type": "number", "title": "Count", "description": "The count.", "default": 2, "min": 1, "max": 5 }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow", "count": "abc" } } }
+      }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope   | cause chain                                                                                                                                  | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | invalid options | project | count: It takes a number between 1 and 5., Run /claude:plugin configure demo@fixtures KEY=VALUE to save another value, and then run /reload. | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: Every reload warns about saved options that cannot be read, and names the member of the file (D-PO1-08)
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | plain | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "count": { "type": "number", "title": "Count", "description": "The count.", "default": 2 }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install plain@fixtures --scope project"
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": ["demo@fixtures"]
+      }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                                     | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The saved values of mode, count cannot be read, because "pluginConfigs" in claude-plugins.json is not an object., Correct the user's claude-plugins.json, and then run /reload. | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: A reload reports a broken config of the user once and warns about a project's plugin with options (D-PO1-08)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@fixtures": { "options": { "mode": slow } } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label       | tally failures | tally warnings |
+      | cascade                   | error    | false        | Some operations have failed.        | Reconcile pending | 2              | 0              |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile         | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name    | marketplace scope | marketplace status | marketplace reasons | id                                      | name                | status | reasons          | scope   | cause chain                                                                                                                                         | cause truncated | leaks | rollback partial |
+      | claude-plugins.json | user              | failed             | invalid manifest    | claude-plugins.json@claude-plugins.json | claude-plugins.json | failed | invalid manifest | user    | JSON parse failed                                                                                                                                   | false           |       |                  |
+      | fixtures            | project           |                    |                     | demo@fixtures                           | demo                | failed | unreadable       | project | The saved values of mode cannot be read, because claude-plugins.json cannot be read., Correct the user's claude-plugins.json, and then run /reload. | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
 
   Scenario: The plugin list shows a plugin whose recorded options do not parse as unreadable (D-PG10-25)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:

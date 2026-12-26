@@ -32,6 +32,7 @@ import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import { CauseListError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { CHMOD_DENIAL_HINT, chmodDeniesThisProcess } from "../../chmod-denial.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -1323,6 +1324,133 @@ describe("closeScopePass", () => {
         cause: new Error(
           'Claude Code refuses the marketplace name "mp": it looks like one of Anthropic\'s own',
         ),
+      },
+    ]);
+    verify(hooksRouting);
+  });
+
+  test("D-PO1-08: the user's saved values decide the row of a project plugin, and the file stays", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "close-options");
+    const state = recordedState(scope);
+    const recorded = state.marketplaces["mp"];
+    assert.ok(recorded !== undefined);
+    const installed = withEnabledPlugin(state, recorded, scope.marketplaceRoot, "demo");
+    const record = installed.marketplaces["mp"]?.plugins["demo"];
+    assert.ok(record !== undefined);
+    record.userConfig = {
+      count: { type: "number", title: "Count", description: "The count.", default: 2 },
+    };
+    await mkdir(scope.project.extensionRoot, { recursive: true });
+    await saveState(scope.project.extensionRoot, installed);
+    await writeUnder(
+      recorded.manifestPath,
+      JSON.stringify({ name: "mp", plugins: [{ name: "demo", source: "./plugins/demo" }] }),
+    );
+    const userConfig = locationsFor("user", scope.cwd).baseConfigJsonPath;
+    const userBytes = JSON.stringify({
+      pluginConfigs: { "demo@mp": { options: { count: "abc" } } },
+    });
+    await writeUnder(userConfig, userBytes);
+    await writeUnder(
+      scope.project.baseConfigJsonPath,
+      JSON.stringify({ pluginConfigs: { "demo@mp": { options: { count: 3 } } } }),
+    );
+    const hooksRouting = mock<InstallHooksRouting>({ exactParams: true, name: "hooks routing" });
+    when(() => hooksRouting.rebuildRoutingTables)
+      .thenReturn(() => undefined)
+      .times(1);
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    await closeScopePass(
+      "project",
+      { plan: planOf({}), invalidOutcomes: [], state: installed },
+      scope.cwd,
+      hooksRouting,
+      outcomes,
+    );
+
+    // assert
+    assert.deepStrictEqual(outcomes, [
+      {
+        kind: "plugin-declarer-unreadable",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "demo",
+        reason: "invalid options",
+        cause: new CauseListError([
+          "count: It takes a number.",
+          "Run /claude:plugin configure demo@mp KEY=VALUE to save another value, and then run /reload.",
+        ]),
+      },
+    ]);
+    assert.strictEqual(await readFile(userConfig, "utf8"), userBytes);
+    verify(hooksRouting);
+  });
+
+  test("D-PO1-08: a broken config of the user has its own row, and a project plugin with options has one too", async (t) => {
+    // arrange
+    const scope = await createProjectScope(t, "close-broken-user");
+    const state = recordedState(scope);
+    const recorded = state.marketplaces["mp"];
+    assert.ok(recorded !== undefined);
+    const installed = withEnabledPlugin(state, recorded, scope.marketplaceRoot, "demo");
+    const record = installed.marketplaces["mp"]?.plugins["demo"];
+    assert.ok(record !== undefined);
+    record.userConfig = {
+      count: { type: "number", title: "Count", description: "The count.", default: 2 },
+    };
+    await mkdir(scope.project.extensionRoot, { recursive: true });
+    await saveState(scope.project.extensionRoot, installed);
+    await writeUnder(
+      recorded.manifestPath,
+      JSON.stringify({ name: "mp", plugins: [{ name: "demo", source: "./plugins/demo" }] }),
+    );
+    await writeUnder(locationsFor("user", scope.cwd).baseConfigJsonPath, "{");
+    const hooksRouting = mock<InstallHooksRouting>({ exactParams: true, name: "hooks routing" });
+    when(() => hooksRouting.rebuildRoutingTables)
+      .thenReturn(() => undefined)
+      .times(1);
+    const pass = accumulators();
+
+    // act
+    await closeScopePass(
+      "project",
+      { plan: planOf({}), invalidOutcomes: [], state: installed },
+      scope.cwd,
+      hooksRouting,
+      pass.outcomes,
+    );
+    const userRead = await openScopePass({
+      ...pass,
+      reader,
+      scope: "user",
+      cwd: scope.cwd,
+      mcpImplementation: "adapter",
+      mcpLoadStep: recordingStep([]),
+    });
+
+    // assert
+    assert.strictEqual(userRead, undefined);
+    assert.deepStrictEqual(pass.outcomes, [
+      {
+        kind: "plugin-declarer-unreadable",
+        scope: "project",
+        marketplace: "mp",
+        plugin: "demo",
+        reason: "unreadable",
+        cause: new CauseListError([
+          "The saved values of count cannot be read, because claude-plugins.json cannot be read.",
+          "Correct the user's claude-plugins.json, and then run /reload.",
+        ]),
+      },
+      {
+        kind: "invalid-block",
+        scope: "user",
+        basename: "claude-plugins.json",
+        reason: "invalid manifest",
+        cause: new Error("JSON parse failed at line 1, column 2"),
       },
     ]);
     verify(hooksRouting);
