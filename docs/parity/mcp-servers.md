@@ -6,7 +6,7 @@ Each row is a field of an MCP server, a mark of one of its tools, or something t
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (33)
+## Open (34)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -38,6 +38,7 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `mcp.field.headersHelper` | Runs a command of the author at each connection to a remote server and adds the headers that it prints, such as a token that changes. Such a server is left out today, and the plugin is partially available. | PMCP-01 | [2.1.358](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication) |
 | `mcp.field.headersHelper.CLAUDE_CODE_MCP_SERVER_NAME` | Tells the command of `headersHelper` the name of the server, so that one script can serve several servers. PMCP-01 asks only that such a server connects. The command must also get this variable. | PMCP-01 | [2.1.358](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication) |
 | `mcp.field.headersHelper.CLAUDE_CODE_MCP_SERVER_URL` | Tells the command of `headersHelper` the address of the server, so that one script can serve several servers. PMCP-01 asks only that such a server connects. The command must also get this variable. When the address holds the value of a credential variable of the user, Claude Code writes `REDACTED` in its place. | PMCP-01 | [2.1.358](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication) |
+| `mcp.field.headersHelper.CLAUDE_PLUGIN_ROOT` | Tells the command of `headersHelper` the folder of the plugin, so that the author can keep the script in the plugin. PMCP-01 asks only that such a server connects. The command must also get this variable. | PMCP-01 | [2.1.358](https://code.claude.com/docs/en/mcp#use-dynamic-headers-for-custom-authentication) |
 | `mcp.field.oauth.xaa` | Ignores the old field `oauth.xaa`, so a server that still has it signs the user in the normal way. Such a server is left out today, and the plugin is partially available. | PMCP-02 | [2.1.358](https://code.claude.com/docs/en/changelog#2-1-352) |
 | `mcp.field.toolPermissions` | Gives a rule for each tool of a remote server: `allow`, `ask`, or `blocked`. The server installs without the rules, and the install warns that they are not enforced. So a tool that the author blocked can be called today. Whether Claude Code applies them to the server of a plugin is not settled. | PMCP-06 | 2.1.358 (`binary:toolPermissions`) |
 | `mcp.field.tools.permission_policy` | Gives a rule for one tool in the `tools` list of a remote server: `always_allow`, `always_ask`, or `always_deny`. The server installs without the rules, and the install warns that they are not enforced. So a tool that the author denied can be called today. Whether Claude Code applies them to the server of a plugin is not settled. | PMCP-06 | 2.1.358 (`sdk.d.ts#McpServerToolPolicy`) |

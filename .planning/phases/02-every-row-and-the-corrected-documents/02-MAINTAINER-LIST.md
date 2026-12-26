@@ -253,14 +253,14 @@ One text of the program is still wrong, and this phase did not change it. When a
 
 ## What waits
 
-**To do:** nothing. The closed form of the gate refuses 1044 rows and limits today. The milestone can close when it refuses none.
+**To do:** nothing. The closed form of the gate refuses 1045 rows and limits today. The milestone can close when it refuses none.
 
 | What they wait for | Rows | Limits | Together |
 | --- | ---: | ---: | ---: |
 | An answer of yours (PLDG-09) | 162 | 80 | 242 |
-| A requirement of an area, built in its phase | 526 | 104 | 630 |
+| A requirement of an area, built in its phase | 527 | 104 | 631 |
 | A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 146 | 146 |
 | A scenario, in Phase 24 (PLDG-10) | 26 | 0 | 26 |
-| **Together** | 714 | 330 | 1044 |
+| **Together** | 715 | 330 | 1045 |
 
 `waits` in `02-MAP.json` has the number for each requirement. 33 rows came later, when the check of new releases was built, and `02-MAP.json` does not count them.

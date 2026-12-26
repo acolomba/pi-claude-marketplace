@@ -66,7 +66,7 @@ const AREAS = new Map([
   ["hook-tool-names", 87],
   ["manifest", 60],
   ["marketplaces", 94],
-  ["mcp-servers", 62],
+  ["mcp-servers", 63],
   ["plugin-components", 49],
   ["settings-and-variables", 105],
   ["skill-and-command-fields", 66],
