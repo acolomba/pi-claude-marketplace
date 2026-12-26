@@ -258,6 +258,21 @@ describe("createOptionMarks", () => {
     assert.strictEqual(command, `run ${value}`);
   });
 
+  test("D-PO2-03: gives a marked text back with the references that its author wrote", () => {
+    // arrange
+    const marks = createOptionMarks(
+      optionsWith({ note: TEXT, other: TEXT }, { note: "a", other: "b" }),
+      TOKEN,
+    );
+    const text = "!`run ${user_config.other} ${user_config.note}` ${user_config.other}";
+
+    // act
+    const authored = marks.authored(marks.mark(text));
+
+    // assert
+    assert.strictEqual(authored, text);
+  });
+
   for (const { title, value } of [
     { title: "$(", value: "a $(b)" },
     { title: "a backtick", value: "a `b`" },
@@ -307,10 +322,12 @@ test("UNMARKED gives each text back", () => {
   const text = "run <0f0f:0>";
 
   // act
-  const texts = [UNMARKED.mark(text), UNMARKED.command(text), UNMARKED.fill(text)];
+  const texts = [UNMARKED.mark, UNMARKED.command, UNMARKED.authored, UNMARKED.fill].map((step) =>
+    step(text),
+  );
 
   // assert
-  assert.deepStrictEqual(texts, [text, text, text]);
+  assert.deepStrictEqual(texts, [text, text, text, text]);
 });
 
 describe("namesOption", () => {

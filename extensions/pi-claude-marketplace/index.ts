@@ -21,6 +21,7 @@ import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
+import { invokeStagedCommand } from "./orchestrators/command-invocation.ts";
 import { createContentStartDependencies } from "./orchestrators/content-fill.ts";
 import { createContentOptions } from "./orchestrators/content-options.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
@@ -768,7 +769,9 @@ export default async function claudeMarketplaceExtension(
   // D-CF1-01 / D-CF1-02: Pi runs input handlers in registration order, so the
   // command invocation handler sees the text after the skill-alias rewrite.
   // FMRUN-04: a typed command that forks runs through the same runner.
-  registerCommandInvocation(pi, runRecord, forks);
+  registerCommandInvocation(pi, runRecord, forks, (request) =>
+    invokeStagedCommand(request, contentStart),
+  );
   // D-CF1-03: a staged `SKILL.md` that the model reads gets its
   // variables filled. The hooks bridge registered its `tool_result` handler
   // first, so PostToolUse hooks see the file as read. D-RG5-05: the read

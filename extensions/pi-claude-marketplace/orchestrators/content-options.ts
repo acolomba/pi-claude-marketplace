@@ -66,7 +66,7 @@ interface EnabledPlugin {
  * scope's (ISO-01).
  */
 function enabledPlugins(state: ExtensionState): readonly EnabledPlugin[] {
-  return recordedPlugins(state)
+  return recordedPlugins<PluginInstallRecord>(state)
     .filter(({ plugin }) => !isRecordedButDisabled(plugin))
     .map(({ marketplace, pluginId, plugin }) => ({
       id: `${pluginId}@${marketplace}`,

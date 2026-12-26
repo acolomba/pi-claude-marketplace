@@ -3564,7 +3564,7 @@ test("D-CF1-01: the command invocation handler registered after the skill aliase
   verifyBoundary();
 });
 
-/** The staged file of a user-scope item under `folder` and `file`, and what Pi reports of it. */
+/** Writes the staged file of a user-scope item and gives what Pi reports of the item. */
 async function seedStagedItem(
   agentDir: string,
   kind: "skill" | "prompt",
@@ -3621,6 +3621,40 @@ test("D-PO2-01: a typed skill reads the value that the user saved for an option 
       `<skill name="plug-greet" location="${baseDir}/SKILL.md">\n` +
       `References are relative to ${baseDir}.\n\nMode: slow.\n</skill>`,
   });
+  verifyBoundary();
+});
+
+test("D-PO2-01: a typed command reads the value that the user saved for an option of its plugin", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticScope(t, "options-typed-command");
+  await seedUserOptionPlugin(agentDir, { prompts: ["plug:greet"] });
+  await writeFile(
+    path.join(agentDir, "claude-plugins.json"),
+    JSON.stringify({ pluginConfigs: { "plug@mp": { options: { mode: "slow" } } } }),
+  );
+  const commands = await seedStagedItem(
+    agentDir,
+    "prompt",
+    "plug:greet",
+    "prompts/plug:greet.md",
+    "---\ndescription: Greets.\n---\nMode: ${user_config.mode}.",
+  );
+  const { pi, commandInvocation, verifyBoundary } = await loadExtension(0, 0);
+  when(() => pi.getCommands())
+    .thenReturn(commands)
+    .times(1);
+  when(() => pi.getThinkingLevel())
+    .thenReturn("low")
+    .times(1);
+
+  // act
+  const outcome = await commandInvocation(
+    { type: "input", text: "/plug:greet", source: "interactive" },
+    hookContext(cwd, "typed-command"),
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, { action: "transform", text: "Mode: slow." });
   verifyBoundary();
 });
 

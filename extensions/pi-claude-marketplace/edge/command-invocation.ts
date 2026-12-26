@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 
-import { invokeStagedCommand } from "../orchestrators/command-invocation.ts";
 import { projectScopeLoads } from "../orchestrators/scope-roots.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { notifyUsageError } from "../shared/notification-dispatch.ts";
@@ -99,9 +98,7 @@ export function registerCommandInvocation(
   pi: ExtensionAPI,
   record: Pick<RunRecord, "expect">,
   forks: ForkRunner,
-  invoke: (
-    request: CommandInvocationRequest,
-  ) => Promise<CommandInvocationOutcome> = invokeStagedCommand,
+  invoke: (request: CommandInvocationRequest) => Promise<CommandInvocationOutcome>,
   createInvocationId: () => string = randomUUID,
 ): void {
   // T-01-24: a refused command is a `usage-error` whose origin names the

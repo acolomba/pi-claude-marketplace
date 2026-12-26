@@ -8,9 +8,19 @@ import {
 } from "../../extensions/pi-claude-marketplace/domain/context-injection.ts";
 
 import type {
+  CommandMarks,
   ShellRun,
   ShellRunResult,
 } from "../../extensions/pi-claude-marketplace/domain/context-injection.ts";
+
+/** The marks of a text that holds no option value. */
+const NO_MARKS: CommandMarks = { command: (text) => text, authored: (text) => text };
+
+/** Marks of a text in which `<m>` stands for the value `value` of the option `word`. */
+const ONE_MARK: CommandMarks = {
+  command: (text) => text.replace("<m>", "value"),
+  authored: (text) => text.replace("<m>", "${user_config.word}"),
+};
 
 function bashExit(stdout: string, stderr = "", code: number | null = 0): ShellRunResult {
   return { kind: "exited", code, stdout, stderr, shell: "bash" };
@@ -30,7 +40,7 @@ test("D-CF1-02: replaces an inline command with its output", async () => {
   const run = tableRun({ "git status": "clean\n" }, commands);
 
   // act
-  const expanded = await expandContextInjections("Status: !`git status`", run);
+  const expanded = await expandContextInjections("Status: !`git status`", run, NO_MARKS);
 
   // assert
   assert.strictEqual(expanded, "Status: clean");
@@ -42,7 +52,7 @@ test("D-CF1-02: returns a text with no command unchanged and runs nothing", asyn
   const run: ShellRun = () => assert.fail("a text with no command ran one");
 
   // act
-  const expanded = await expandContextInjections("Plain `code` and text", run);
+  const expanded = await expandContextInjections("Plain `code` and text", run, NO_MARKS);
 
   // assert
   assert.strictEqual(expanded, "Plain `code` and text");
@@ -60,7 +70,7 @@ test("D-CF1-02: replaces a fenced block and an inline command, starting both run
   };
 
   // act
-  const expanding = expandContextInjections("Dir: !`pwd`\n```!\nls\n```\nend", run);
+  const expanding = expandContextInjections("Dir: !`pwd`\n```!\nls\n```\nend", run, NO_MARKS);
   await Promise.resolve();
   const startedBeforeAnyEnded = [...commands];
   pending[1]?.(bashExit("/work\n"));
@@ -85,7 +95,7 @@ for (const { text, why } of [
     const run: ShellRun = () => assert.fail(`ran a pattern ${why}`);
 
     // act
-    const expanded = await expandContextInjections(text, run);
+    const expanded = await expandContextInjections(text, run, NO_MARKS);
 
     // assert
     assert.strictEqual(expanded, text);
@@ -98,7 +108,7 @@ test("D-CF1-02: runs a pattern after an ordinary code span on the same line", as
   const run = tableRun({ date: "today" }, commands);
 
   // act
-  const expanded = await expandContextInjections("Use `make` on !`date`", run);
+  const expanded = await expandContextInjections("Use `make` on !`date`", run, NO_MARKS);
 
   // assert
   assert.strictEqual(expanded, "Use `make` on today");
@@ -111,7 +121,7 @@ test("D-CF1-02: replaces two identical patterns one occurrence at a time, in ord
   const run: ShellRun = () => Promise.resolve(bashExit(outputs.shift() ?? ""));
 
   // act
-  const expanded = await expandContextInjections("!`date` and !`date`", run);
+  const expanded = await expandContextInjections("!`date` and !`date`", run, NO_MARKS);
 
   // assert
   assert.strictEqual(expanded, "first and second");
@@ -122,7 +132,7 @@ test("D-CF1-02: keeps a $& sequence in the output literal", async () => {
   const run = tableRun({ price: "$& and $1" }, []);
 
   // act
-  const expanded = await expandContextInjections("Cost: !`price`", run);
+  const expanded = await expandContextInjections("Cost: !`price`", run, NO_MARKS);
 
   // assert
   assert.strictEqual(expanded, "Cost: $& and $1");
@@ -134,7 +144,11 @@ test("D-CF1-02: runs a fenced command with LF line ends and no surrounding space
   const run = tableRun({ "echo a\necho b": "a\nb\n" }, commands);
 
   // act
-  const expanded = await expandContextInjections("```!\r\n  echo a\r\necho b  \r\n```", run);
+  const expanded = await expandContextInjections(
+    "```!\r\n  echo a\r\necho b  \r\n```",
+    run,
+    NO_MARKS,
+  );
 
   // assert
   assert.strictEqual(expanded, "a\nb");
@@ -146,7 +160,7 @@ test("D-CF1-02: gives stdout without leading blank lines or trailing space, then
   const run: ShellRun = () => Promise.resolve(bashExit("\n\n  out  \n", " warn "));
 
   // act
-  const expanded = await expandContextInjections("!`cmd`", run);
+  const expanded = await expandContextInjections("!`cmd`", run, NO_MARKS);
 
   // assert
   assert.strictEqual(expanded, "  out\nwarn");
@@ -162,7 +176,7 @@ for (const { shell, note } of [
       Promise.resolve({ kind: "exited", code: 0, stdout: " \n", stderr: "  ", shell });
 
     // act
-    const expanded = await expandContextInjections("Result: !`true`.", run);
+    const expanded = await expandContextInjections("Result: !`true`.", run, NO_MARKS);
 
     // assert
     assert.strictEqual(expanded, `Result: ${note}.`);
@@ -211,14 +225,17 @@ for (const { ending, result, reason, message } of [
     const run: ShellRun = () => Promise.resolve(result);
 
     // act & assert
-    await assert.rejects(expandContextInjections("Run !`cmd` now", run), (error: unknown) => {
-      assert.ok(error instanceof ContextInjectionError);
-      assert.strictEqual(error.name, "ContextInjectionError");
-      assert.strictEqual(error.pattern, "!`cmd`");
-      assert.strictEqual(error.reason, reason);
-      assert.strictEqual(error.message, message);
-      return true;
-    });
+    await assert.rejects(
+      expandContextInjections("Run !`cmd` now", run, NO_MARKS),
+      (error: unknown) => {
+        assert.ok(error instanceof ContextInjectionError);
+        assert.strictEqual(error.name, "ContextInjectionError");
+        assert.strictEqual(error.pattern, "!`cmd`");
+        assert.strictEqual(error.reason, reason);
+        assert.strictEqual(error.message, message);
+        return true;
+      },
+    );
   });
 }
 
@@ -228,14 +245,61 @@ test("D-PO2-03: runs the command that the marks give, and replaces the marked pa
   const run = tableRun({ "cat value": "output" }, commands);
 
   // act
-  const expanded = await expandContextInjections("Run !`cat <m>` <m>", run, {
-    command: (text) => text.replace("<m>", "value"),
-  });
+  const expanded = await expandContextInjections("Run !`cat <m>` <m>", run, ONE_MARK);
 
   // assert
   assert.strictEqual(expanded, "Run output <m>");
   assert.deepStrictEqual(commands, ["cat value"]);
 });
+
+for (const { ending, result, reason, message } of [
+  {
+    ending: "exits 3",
+    result: bashExit("the value", "value: not found", 3),
+    reason: "failed",
+    message:
+      'Shell command failed for pattern "!`cat ${user_config.word}`": its output is not shown, ' +
+      "because the command holds the value of a plugin option",
+  },
+  {
+    ending: "is interrupted",
+    result: { kind: "interrupted" },
+    reason: "interrupted",
+    message:
+      'Shell command interrupted for pattern "!`cat ${user_config.word}`": [Command interrupted]',
+  },
+  {
+    ending: "cannot start",
+    result: { kind: "not-started", message: "spawn bash -c 'cat value' E2BIG" },
+    reason: "not-started",
+    message:
+      'Shell command could not start for pattern "!`cat ${user_config.word}`": the reason is not ' +
+      "shown, because the command holds the value of a plugin option",
+  },
+] satisfies ReadonlyArray<{
+  ending: string;
+  result: ShellRunResult;
+  reason: ContextInjectionError["reason"];
+  message: string;
+}>) {
+  test(`D-PO2-03: shows the reference and neither the value nor the output when a command with a value ${ending}`, async () => {
+    // arrange
+    const run: ShellRun = () => Promise.resolve(result);
+
+    // act & assert
+    await assert.rejects(
+      expandContextInjections("Run !`cat <m>` now", run, ONE_MARK),
+      (error: unknown) => {
+        assert.ok(error instanceof ContextInjectionError);
+        assert.deepStrictEqual(
+          { pattern: error.pattern, reason: error.reason, message: error.message },
+          { pattern: "!`cat ${user_config.word}`", reason, message },
+        );
+        return true;
+      },
+    );
+  });
+}
 
 test("D-PO2-03: runs no command of a text when one of them cannot be built", async () => {
   // arrange
@@ -246,6 +310,7 @@ test("D-PO2-03: runs no command of a text when one of them cannot be built", asy
   // act & assert
   await assert.rejects(
     expandContextInjections("!`first` !`second`", run, {
+      ...NO_MARKS,
       command: (text) => {
         if (text === "second") {
           throw refusal;

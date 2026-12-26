@@ -12,6 +12,11 @@
 // staged file that cannot be read refuse the invocation, and nothing reaches
 // the model.
 //
+// D-PO2-02: an option's value goes into the text after the `!` commands ran
+// (`content-fill.ts`), so nothing that a value holds is read or run.
+// D-PO2-03 / D-PO2-07: an option with no usable value, and a value that a
+// command cannot take, refuse the invocation too.
+//
 // D-CF1-03: a command the user types, and a command the model runs with the
 // `run_plugin_command` tool (`expandStagedCommand`, which runs no `!` command),
 // reach this module. A prompt template outside this extension's two staged
@@ -29,41 +34,32 @@
 // FMRUN-04 / D-RG6-01: a command whose frontmatter forks carries its fork,
 // whose task is the filled text itself: a command has no base-directory line.
 
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 
 import { readCommandRecord } from "../bridges/commands/command-record.ts";
 import { truncate1536 } from "../bridges/skills/frontmatter-degrade.ts";
 import {
   claudeEffort,
-  InvocationTooLargeError,
   parseArgumentNames,
   substituteArguments,
 } from "../domain/argument-substitution.ts";
-import { ContextInjectionError, expandContextInjections } from "../domain/context-injection.ts";
 import { descriptionFallback } from "../domain/description-fallback.ts";
 import { forkFrontmatterOf } from "../domain/fork-plan.ts";
 import { parseSkillEffort, runSettingsOf } from "../domain/run-settings.ts";
-import { getAgentDir, parseFrontmatter } from "../platform/pi-api.ts";
-import {
-  bashMissingMessage,
-  createPromptShellRunner,
-  NODE_PROMPT_SHELL_HOST,
-  NODE_PROMPT_SHELL_SPAWN,
-  selectPromptShell,
-} from "../platform/prompt-shell.ts";
+import { parseFrontmatter } from "../platform/pi-api.ts";
+import { bashMissingMessage, selectPromptShell } from "../platform/prompt-shell.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 
-import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
+import { isStartRefusal, renderTypedContent, STAGED_FILES } from "./content-fill.ts";
 
 import type { ShellRun } from "../domain/context-injection.ts";
 import type { ForkInvocation } from "../domain/fork-plan.ts";
 import type { RunSettings } from "../domain/run-settings.ts";
 import type { ExtensionAPI } from "../platform/pi-api.ts";
-import type { PromptShellHost, PromptShellRunner } from "../platform/prompt-shell.ts";
 import type { ReloadCommand } from "../shared/session-host.ts";
-import type { MentionFileReader } from "./mention-attachments.ts";
+import type { Scope } from "../shared/types.ts";
+import type { ContentStartDependencies, StagedFileReads } from "./content-fill.ts";
 
 /**
  * D-CF3-01: the name of the tool the model runs a plugin command with, close
@@ -107,38 +103,11 @@ export type CommandInvocationOutcome =
     }
   | { readonly kind: "refuse"; readonly message: string };
 
-/** The side effects of an invocation. */
-export interface CommandInvocationDependencies {
-  readonly getAgentDir: () => string;
-  readonly readFile: (file: string) => Promise<string>;
-  /** The machine facts that choose a shell and give the commands their environment. */
-  readonly host: PromptShellHost;
-  readonly runShell: PromptShellRunner;
-  /** D-PG11-08: the reads of the files a typed command's body mentions. */
-  readonly mentions: MentionFileReader;
-}
-
-/** The dependencies of a running Pi: its agent directory, the filesystem, and this machine's shells. */
-function nodeDependencies(): CommandInvocationDependencies {
-  const host = NODE_PROMPT_SHELL_HOST;
-  return {
-    host,
-    runShell: createPromptShellRunner({ host, spawn: NODE_PROMPT_SHELL_SPAWN }),
-    readFile: async (file) => readFile(file, "utf8"),
-    getAgentDir,
-    mentions: NODE_MENTION_FILE_READER,
-  };
-}
-
-const NODE_DEPENDENCIES = nodeDependencies();
-
-/** The scope whose staged prompts directory holds a command file. */
-type StagingScope = "project" | "user";
-
 /** A prompt command Pi loaded from a file this extension staged. */
 interface StagedCommand {
   readonly file: string;
-  readonly scope: StagingScope;
+  /** The scope whose staged prompts directory holds the file. */
+  readonly scope: Scope;
 }
 
 /** A staged command file, split as Pi's loader splits it. */
@@ -146,6 +115,16 @@ interface CommandFile {
   readonly frontmatter: Readonly<Record<string, unknown>>;
   readonly body: string;
 }
+
+/** A staged command read for one invocation. */
+interface ReadyCommand {
+  readonly kind: "ready";
+  readonly file: CommandFile;
+  readonly scope: Scope;
+}
+
+/** A command read for one invocation, or the outcome that ends it early. */
+type PreparedCommand = ReadyCommand | CommandInvocationOutcome;
 
 function refusal(message: string): CommandInvocationOutcome {
   return { kind: "refuse", message };
@@ -171,7 +150,7 @@ function locateStagedCommand(
   // equal only when the scope roots are one folder spelled the same way, and
   // a shared store is the user scope's; distinct roots never match both.
   const file = path.resolve(listed.sourceInfo.path);
-  const scopeRoots: ReadonlyArray<readonly [StagingScope, string]> = [
+  const scopeRoots: ReadonlyArray<readonly [Scope, string]> = [
     ["user", agentDir],
     ["project", path.join(request.cwd, ".pi")],
   ];
@@ -220,7 +199,7 @@ function commandVariables(
 function contextShell(
   request: CommandInvocationRequest,
   frontmatter: Readonly<Record<string, unknown>>,
-  dependencies: CommandInvocationDependencies,
+  dependencies: Pick<ContentStartDependencies, "host" | "runShell">,
 ): ShellRun | undefined {
   const { host } = dependencies;
   const choice = selectPromptShell(
@@ -238,13 +217,14 @@ function contextShell(
 /**
  * D-CF1-01 / D-CF1-02: fills the body with the typed arguments and the
  * invocation variables, then replaces each `!` command with its output.
- * PG-SKILL-01: then appends the files that the body with only its variables
- * filled mentions (D-PG11-02). Throws the cores' errors.
+ * D-PO2-02: then fills the option values. PG-SKILL-01: then appends the files
+ * that the body with only its variables filled mentions (D-PG11-02). Throws
+ * the errors of `renderTypedContent`.
  */
 async function renderCommand(
   request: CommandInvocationRequest,
-  file: CommandFile,
-  dependencies: CommandInvocationDependencies,
+  { file, scope }: ReadyCommand,
+  dependencies: ContentStartDependencies,
 ): Promise<CommandInvocationOutcome> {
   const variables = commandVariables(request, file.frontmatter);
   const authored = substituteArguments({
@@ -253,7 +233,7 @@ async function renderCommand(
     argumentNames: [],
     variables,
   });
-  const filled = substituteArguments({
+  const substituted = substituteArguments({
     body: file.body,
     args: request.args,
     argumentNames: parseArgumentNames(file.frontmatter.arguments),
@@ -264,10 +244,11 @@ async function renderCommand(
     return refusal(bashMissingMessage(request.typed));
   }
 
-  const rendered = await expandContextInjections(filled, run);
+  const { cwd, name } = request;
+  const item = { kind: "prompts", name, scope, cwd } as const;
   return sendOutcome(
     file.frontmatter,
-    await appendMentionedFiles({ authored, rendered, cwd: request.cwd }, dependencies.mentions),
+    await renderTypedContent({ authored, substituted, item, run }, dependencies),
   );
 }
 
@@ -285,18 +266,14 @@ function sendOutcome(
   };
 }
 
-/** T-01-24: the cores' own failures refuse with their message; any other propagates. */
+/** T-01-24 / D-PO2-07: a start refusal refuses with its message; any other error propagates. */
 function refusalFor(error: unknown): CommandInvocationOutcome {
-  if (error instanceof ContextInjectionError || error instanceof InvocationTooLargeError) {
+  if (isStartRefusal(error)) {
     return refusal(error.message);
   }
 
   throw error;
 }
-
-/** A staged command read for one invocation, or the outcome that ends it early. */
-type PreparedCommand =
-  { readonly kind: "ready"; readonly file: CommandFile } | CommandInvocationOutcome;
 
 /**
  * The refusal for a project command in a project Pi does not trust. It names
@@ -322,7 +299,7 @@ function unreadableCommandMessage(request: CommandInvocationRequest, error: unkn
 /** Finds the staged command, refuses it in an untrusted project, and reads its file. */
 async function prepareCommand(
   request: CommandInvocationRequest,
-  dependencies: CommandInvocationDependencies,
+  dependencies: StagedFileReads,
 ): Promise<PreparedCommand> {
   const command = locateStagedCommand(request, dependencies.getAgentDir());
   if (command === undefined) {
@@ -341,7 +318,11 @@ async function prepareCommand(
   // send the body it cached, with its `!` commands not run.
   return dependencies
     .readFile(command.file)
-    .then((text): PreparedCommand => ({ kind: "ready", file: parseFrontmatter(text) }))
+    .then((text): PreparedCommand => ({
+      kind: "ready",
+      file: parseFrontmatter(text),
+      scope: command.scope,
+    }))
     .catch((error: unknown) => refusal(unreadableCommandMessage(request, error)));
 }
 
@@ -349,15 +330,17 @@ async function prepareCommand(
  * D-CF3-06: builds what the model receives for a typed staged command,
  * reports that the command is not one this extension staged, or refuses it
  * with Claude Code's message (T-01-24). A project command in a project Pi
- * does not trust and a staged file that cannot be read or parsed refuse too. A failure other than these propagates.
+ * does not trust, a staged file that cannot be read or parsed, and an option
+ * with no usable value (D-PO2-07) refuse too. A failure other than these
+ * propagates.
  */
 export async function invokeStagedCommand(
   request: CommandInvocationRequest,
-  dependencies: CommandInvocationDependencies = NODE_DEPENDENCIES,
+  dependencies: ContentStartDependencies,
 ): Promise<CommandInvocationOutcome> {
   const prepared = await prepareCommand(request, dependencies);
   return prepared.kind === "ready"
-    ? renderCommand(request, prepared.file, dependencies).catch(refusalFor)
+    ? renderCommand(request, prepared, dependencies).catch(refusalFor)
     : prepared;
 }
 
@@ -372,7 +355,7 @@ export async function invokeStagedCommand(
 export async function expandStagedCommand(
   request: CommandInvocationRequest,
   toolName: string,
-  dependencies: CommandInvocationDependencies = NODE_DEPENDENCIES,
+  dependencies: StagedFileReads = STAGED_FILES,
 ): Promise<CommandInvocationOutcome> {
   const prepared = await prepareCommand(request, dependencies);
   if (prepared.kind !== "ready") {
@@ -454,7 +437,7 @@ function listingText(file: CommandFile): string | undefined {
 async function modelListing(
   request: ModelCommandListRequest,
   name: string,
-  dependencies: CommandInvocationDependencies,
+  dependencies: StagedFileReads,
 ): Promise<string | undefined> {
   const command = locateStagedCommand({ ...request, name }, dependencies.getAgentDir());
   if (command === undefined || (command.scope === "project" && !request.projectTrusted)) {
@@ -479,7 +462,7 @@ async function modelListing(
  */
 export async function listModelCommands(
   request: ModelCommandListRequest,
-  dependencies: CommandInvocationDependencies = NODE_DEPENDENCIES,
+  dependencies: StagedFileReads = STAGED_FILES,
 ): Promise<readonly ModelCommand[]> {
   const names = request.commands
     .filter((command) => command.source === "prompt")

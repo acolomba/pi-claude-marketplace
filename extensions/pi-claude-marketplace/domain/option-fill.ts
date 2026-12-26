@@ -55,6 +55,11 @@ export interface OptionMarks {
    * @throws OptionInCommandError for a value that a command cannot take.
    */
   readonly command: (text: string) => string;
+  /**
+   * Gives a marked text with the references of the author, for a message
+   * (D-PO2-03, D-PO1-09).
+   */
+  readonly authored: (text: string) => string;
   /** Puts the text of each mark in its place, in one pass (D-PO2-02). */
   readonly fill: (text: string) => string;
 }
@@ -63,12 +68,15 @@ export interface OptionMarks {
 export const UNMARKED: OptionMarks = {
   mark: (text) => text,
   command: (text) => text,
+  authored: (text) => text,
   fill: (text) => text,
 };
 
 /** What one mark stands for. */
 interface MarkedOption {
   readonly key: string;
+  /** The reference as the text held it. */
+  readonly reference: string;
   readonly text: string;
 }
 
@@ -148,7 +156,7 @@ export function createOptionMarks(content: ContentOptions, token: string): Optio
 
     const mark = marksByKey.get(key) ?? `<${token}:${marksByKey.size}>`;
     marksByKey.set(key, mark);
-    marked.set(mark, { key, text });
+    marked.set(mark, { key, reference: matched, text });
     return mark;
   }
 
@@ -166,6 +174,7 @@ export function createOptionMarks(content: ContentOptions, token: string): Optio
   return {
     mark: (text) => replaceUserConfigReferences(text, markOf),
     command: (text) => swap(text, commandText),
+    authored: (text) => swap(text, (option) => option.reference),
     fill: (text) => swap(text, (option) => option.text),
   };
 }
