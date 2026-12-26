@@ -147,7 +147,8 @@ pi-claude-marketplace/
 
 **New row or new area of the parity ledger:**
 - Edit `parity/<area>.json`, or add a file for a new area directly in `parity/`. Its name has only lower-case letters, digits, and dashes, and it holds `title`, `about`, and `rows`. `scripts/parity-ledger.mjs` defines the states and the evidence that each state needs (D-CPL1-01). `parity/` holds no other file
-- For a new area, add its name to `AREAS` in `scripts/check-parity-ledger.mjs`. The gate refuses a file that this list does not name, and a name that has no file (D-CPL2-13)
+- For a new area, add its name and its number of rows to `AREAS` in `scripts/check-parity-ledger.mjs`. The gate refuses a file that this list does not name, and a name that has no file (D-CPL2-13)
+- The gate also refuses an area with fewer rows than `AREAS` says. When you add rows, raise the number. When you remove rows on purpose, lower it in the same commit
 - In the text of a row, only a code span of one backtick and a URL are Markdown. The page shows all other text as it stands in the row
 - Keep the rows sorted by `id`. An `id` stands only once in the whole ledger
 - Run `npm run parity:render`, then `npm run check:parity`, and commit the ledger and the pages together
