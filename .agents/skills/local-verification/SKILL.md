@@ -18,6 +18,8 @@ Each check runs at the scope that its moment needs:
 
 The `build_inputs` paths in `.github/workflows/ci.yml` define which files count as build inputs. The `push` and `pull_request` triggers share this list. Keep the `npm-check` hook's `files` pattern in `.pre-commit-config.yaml` in sync with it.
 
+The parity gate, `npm run check:parity`, also reads `.planning/PROJECT.md` and `.planning/REQUIREMENTS.md`. These two files are no build inputs, because every planning commit would then run the commit check. The small hook `parity` runs the gate for a commit that changes one of them. A merge that changes only these two files runs neither the hook nor CI, so run `npm run check:parity` yourself after such a merge (D-CPL1-07).
+
 This scheduling policy takes precedence over generic instructions to run the whole suite after every task. It does not permit skipping a required combined-tree or handoff gate or accepting a failed or timed-out check.
 
 ## Read before you act

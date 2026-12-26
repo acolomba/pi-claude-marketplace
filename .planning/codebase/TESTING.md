@@ -29,7 +29,7 @@ npm run test:integration # scripts/install-test-peers.mjs, then test/integration
 npm run test:cucumber    # scripts/install-test-peers.mjs, then the cucumber suite under the adapter profile, then the builtin profile
 npm run test:e2e         # test/e2e/**/*.test.ts (PI_CM_E2E_REF=pinned, CLAUDE_CODE_PLUGIN_PREFER_HTTPS=1)
 npm run test:coverage    # rm -rf coverage, then direct coverage for every pair, then integration and e2e under --experimental-test-coverage, emits coverage/{direct,integration,e2e}.lcov
-npm run check:merge      # check:static (typecheck, lint, lint:workflows, fallow, format:check, test:corresponding, check:features, in parallel) && test:unpaired && test:integration && test:coverage:direct:all
+npm run check:merge      # check:static (typecheck, lint, lint:workflows, fallow, format:check, test:corresponding, check:features, check:parity, in parallel) && test:unpaired && test:integration && test:coverage:direct:all
 npm run check            # check:merge && test:cucumber (no e2e)
 ```
 
