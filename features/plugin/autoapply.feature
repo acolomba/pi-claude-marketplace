@@ -603,6 +603,26 @@ Feature: Plugin autoapply
       | claude-plugins.local.json | project           | failed             | invalid manifest    | claude-plugins.local.json@claude-plugins.local.json | claude-plugins.local.json | failed | invalid manifest | project | schema validation failed: /autoapply: must be boolean | false           |       |                  |
     Then the "claude-plugins.json" file of the project scope does not exist
 
+  Scenario: Autoapply on in a project Pi does not trust reports the invalid project config that stopped the write (D-03)
+    Given pi runs with the scripted model in a project the user marked "do not trust"
+    Given a config in scope project and layer local, with this text:
+      """
+      { "autoapply": "yes" }
+      """
+    When the user runs "/claude:plugin autoapply on"
+    Then the result has these fields:
+      | kind           | cascade                      |
+      | severity       | error                        |
+      | needs reload   | false                        |
+      | summary        | Some operations have failed. |
+      | tally label    | Reconcile pending            |
+      | tally failures | 2                            |
+      | tally warnings | 0                            |
+    Then the result lists these plugins:
+      | marketplace name          | marketplace scope | marketplace status | marketplace reasons | id                                                  | name                      | status | reasons          | scope   | cause chain                                           | cause truncated | leaks | rollback partial |
+      | claude-plugins.local.json | project           | failed             | invalid manifest    | claude-plugins.local.json@claude-plugins.local.json | claude-plugins.local.json | failed | invalid manifest | project | schema validation failed: /autoapply: must be boolean | false           |       |                  |
+    Then the "claude-plugins.json" file of the user scope does not exist
+
   Scenario: Autoapply on changes the setting and installs nothing until the next load
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

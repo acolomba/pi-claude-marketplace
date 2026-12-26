@@ -398,6 +398,37 @@ test("AAP-04 / D-03: set writes nothing when another config is invalid and repor
   verifyBoundary();
 });
 
+test("AAP-04 / D-03: set in a project Pi does not trust reports the project's invalid config that stopped the write", async (t) => {
+  // arrange
+  const tree = await createTree(t, "set-untrusted-invalid");
+  await writeUnder(tree.project.baseConfigJsonPath, "{");
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+  // act
+  await setAutoapply({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd: tree.cwd,
+    projectTrusted: false,
+    enabled: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Some operations have failed.\n\n" +
+        "⊘ claude-plugins.json [project] (failed) {invalid manifest}\n" +
+        "  ⊘ claude-plugins.json (failed) {invalid manifest}\n" +
+        "    cause: JSON parse failed at line 1, column 2\n\n" +
+        "Reconcile pending: 2 failures",
+      severity: "error",
+    },
+  ]);
+  await assert.rejects(readFile(tree.user.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
+  verifyBoundary();
+});
+
 test("AAP-04 / D-03: set into an absent base config beside an invalid local config reports that config and writes nothing", async (t) => {
   // arrange
   const tree = await createTree(t, "set-local-invalid");

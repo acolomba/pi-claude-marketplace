@@ -86,6 +86,19 @@ function fileValue(file: AutoapplyFile): AutoapplyFileValue {
   return { ...configFile(file), ...(autoapply !== undefined && { value: autoapply }) };
 }
 
+/** D-03: sends the block of each invalid file of `files`, as the load does. */
+function notifyInvalidFiles(opts: AutoapplySettingOptions, files: readonly AutoapplyFile[]): void {
+  notifyInvalidConfigs(
+    opts.ctx,
+    opts.run,
+    files.flatMap((file) =>
+      file.result.status === "invalid"
+        ? [{ scope: file.scope, filePath: file.filePath, error: file.result.error }]
+        : [],
+    ),
+  );
+}
+
 /**
  * The status of `files` (most specific first), listing those `keep` selects,
  * least specific first. D-03: when a file is invalid it sends the invalid
@@ -100,15 +113,7 @@ function statusOrReport(
     opts.projectTrusted ? files : files.filter((file) => file.scope === "user"),
   );
   if (effective.status === "invalid") {
-    notifyInvalidConfigs(
-      opts.ctx,
-      opts.run,
-      files.flatMap((file) =>
-        file.result.status === "invalid"
-          ? [{ scope: file.scope, filePath: file.filePath, error: file.result.error }]
-          : [],
-      ),
-    );
+    notifyInvalidFiles(opts, files);
     return undefined;
   }
 
@@ -266,7 +271,14 @@ export async function setAutoapply(
     return;
   }
 
-  const files = outcome.kind === "invalid" ? outcome.files : await loadFiles(opts.cwd);
+  if (outcome.kind === "invalid") {
+    // Any of the four files stops the write, also one of a project that Pi does
+    // not trust, whose value the status leaves out.
+    notifyInvalidFiles(opts, outcome.files);
+    return;
+  }
+
+  const files = await loadFiles(opts.cwd);
   const status = statusOrReport(opts, files, (file) => file.filePath === filePath);
   if (status !== undefined) {
     notifyAutoapplyStatus(opts.ctx, opts.run, {
