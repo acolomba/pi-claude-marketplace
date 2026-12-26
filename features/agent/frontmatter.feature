@@ -1673,3 +1673,23 @@ Feature: Agent frontmatter
       | 2    | user        | Show the agent.                                                                                                                                                                                                                                                                                              |
       | 2    | assistant   | tool call subagent_agents {"agent":"demo:waiting"}                                                                                                                                                                                                                                                           |
       | 2    | tool result | subagent_agents returned: agent demo:waiting\npath {agent dir}/agents/pi-claude-marketplace-demo-waiting.md\ndescription Runs when it is asked.\naliases pi-claude-marketplace-demo-waiting\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+
+  Scenario: An install refuses an agent whose tools have no Pi form, where Claude Code runs it with no tools (AG-11)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description         | tools    | body          |
+      | reader.md | reader | Reads the web page. | WebFetch | Read the web. |
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons | scope | version | cause chain                                                                                                                                                                                | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed |         | user  | 1.0.0   | Cannot convert agent "reader" in plugin "demo": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: WebFetch; disallowedTools: (none). | false           |       |                  |
+    Then the user scope has no installed plugins

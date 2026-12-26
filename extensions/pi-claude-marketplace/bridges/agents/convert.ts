@@ -855,11 +855,10 @@ export interface ConvertAgentInput {
  * frontmatter emitter.
  *
  * AG-11: throws Error when an explicit `tools:` declaration maps to an empty
- * list (pi-subagents reads an empty allowlist as "no tools", which has no
- * safe representation). An omitted `tools:` is NOT an error -- the generated
- * frontmatter omits the allowlist so pi-subagents grants its default
- * builtins (#179). Error message lists source tools and disallowedTools so
- * the user can correct upstream.
+ * list, because this extension does not install an agent with no tools. An
+ * omitted `tools:` is NOT an error -- the generated frontmatter omits the
+ * allowlist so pi-subagents grants its default builtins (#179). Error message
+ * lists source tools and disallowedTools so the user can correct upstream.
  */
 export function convertAgent(input: ConvertAgentInput): ConvertedAgent {
   const conversion = convertAgentOrEmpty(input);
@@ -1119,9 +1118,10 @@ function optionalModel(model: string | undefined): { model?: string } {
 }
 
 /**
- * AG-11: whether a tool mapping is representable -- an omitted `tools:`, or
- * an explicit one that maps to at least one entry. pi-subagents reads an
- * empty allowlist as "no tools", which has no safe representation.
+ * AG-11: whether the agent may be installed with this tool mapping -- an
+ * omitted `tools:`, or an explicit one that maps to at least one entry.
+ * pi-subagents runs an agent with an empty allowlist with no tools, as Claude
+ * Code does. Refusing such an agent is this extension's own rule.
  */
 function hasMappedTools(toolsResult: ToolMappingResult): toolsResult is ValidatedToolMapping {
   return toolsResult.omitted || toolsResult.mapped.length > 0;
@@ -1149,7 +1149,7 @@ function emptyToolListError(
     : "";
   return new Error(
     `Cannot convert agent "${sourceName}" in plugin "${pluginName}": ` +
-      `the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). ` +
+      `the mapped tool list is empty, and this extension does not install an agent with no tools. ` +
       `Source tools: ${raw.tools ?? "(omitted)"}; ` +
       `disallowedTools: ${raw.disallowedTools ?? "(none)"}.${skillNote}`,
   );
@@ -1196,10 +1196,12 @@ function excludeToolsField(names: readonly string[]): {
  *
  * D-CF4-05: Claude Code also ignores `initialPrompt`, `observer`,
  * `observerMessage`, and `observeSubagents` for plugin agents, with a
- * warning of its own, so each gets the same guided warning. `maxTurns`,
- * `isolation`, `color`, `omitClaudeMd`, `autoCompactWindow`, and
- * `experimental`, which Claude Code applies, stay in the generic line, and so
- * does a `memory` value that gives no memory field (D-RG15-01, D-RG15-02).
+ * warning of its own, so each gets the same guided warning. It ignores
+ * `observeToolResults` there too, and that field stays in the generic line.
+ * `maxTurns`, `isolation`, `color`, `omitClaudeMd`, `autoCompactWindow`, and
+ * `experimental`, which Claude Code applies, also stay in the generic line,
+ * and so does a `memory` value that gives no memory field (D-RG15-01,
+ * D-RG15-02).
  */
 function pluginIgnoredFieldWarning(field: string): string {
   return `agent-level \`${field}\` is not converted -- dropped (Claude Code ignores it for plugin agents too).`;

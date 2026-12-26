@@ -418,7 +418,7 @@ test("AG-11: a built-in run fails when the built-in form maps an explicit tools 
         declaredMcpServers: { web: { type: "sse", url: "https://web.example/sse" } },
       }),
     new Error(
-      'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: mcp__plugin_acme_web__get; disallowedTools: (none).',
+      'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: mcp__plugin_acme_web__get; disallowedTools: (none).',
     ),
   );
 });
