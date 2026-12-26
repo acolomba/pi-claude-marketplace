@@ -27,6 +27,7 @@ The maintainer asked for an autonomous run with no questions. Each choice that t
 - **D-CPL4-06:** The matcher table holds each name of 2.1.358.
 - **D-CPL4-07:** Agents that are installed today.
 - **D-CPL4-08:** The three early fixes.
+- **D-CPL4-09:** What the research settled.
 
 ### The model of an agent (D-CPL4-01, amends AG-7 and D-PG7-11)
 
@@ -66,6 +67,18 @@ The maintainer asked for an autonomous run with no questions. Each choice that t
 - **BAREPLUGINSRC-01:** a text source of a plugin entry that is no relative path starting with `./` is refused as Claude Code refuses it. An object source and `marketplace add owner/repo` stay.
 - **PATHRULE-01:** path rules of a hook's `if` and of `disallowed-tools` follow the gitignore patterns of Claude Code for all points of the backlog entry that the research confirms.
 - **The token part of PENF-03:** a hook process does not get `CLAUDE_CODE_OAUTH_TOKEN` and the other variables that Claude Code removes for hooks. The shell prefix stays in Phase 7.
+
+### After the research (D-CPL4-09)
+
+- **Route:** virtual models of Pi under a provider id of our own, registered at `session_start` in the main session, in the factory of a background child, and through `child-hooks.ts` in Pi's own process. A conformance test with real children lands before any agent file changes, and it covers the four points that the research marks as assumed.
+- **Same family:** the rule holds for a family word in the agent's field or in the call only. It stays out of `resolveClaudeModel`.
+- **Step down:** newest version, then older versions of the family, then the session's model with one warning (D-RG7-03). Claude Code ends an agent whose model does not exist. Here a user can have no provider for Claude models at all, and then each agent with `model: sonnet` would fail, so the session's model stays, also for an unknown id. A step inside the family gives one debug line and no notice.
+- **The variable** reaches a single call, each entry of `tasks`, each step of `options.chain`, and forks. A workflow child, `/run`, RPC, and a step of the workflow engine are a limit of the row (PLDG-09), because the other way writes a model into each agent file that names none: it would switch off the user's `subagents.defaultModel`, and such an agent would not start without this extension. Success criterion 4 holds with this limit.
+- **Installed agents** change with `/claude:plugin reinstall` or an update, and never at a load.
+- **`if` rules** fire only on the tools that Claude Code lets them name (`Edit(...)` not on Write), with a line of its own in the CHANGELOG.
+- **`Write(<path>)` in `disallowed-tools`** keeps working, although Claude Code ignores it, because it refuses more and an author who wrote it wants the refusal.
+- **Pi's Bash tool** keeps its environment. The row names that as a limit, and Phase 7 decides about it and about `ANTHROPIC_OAUTH_TOKEN`.
+- **`ANTHROPIC_DEFAULT_OPUS_MODEL` and its siblings** are out of scope. Each needs a ledger row, and the plan adds the ones that are missing.
 
 ### Proof
 
