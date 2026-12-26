@@ -21,9 +21,9 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 | [install-results.feature](../../../features/plugin/tui/install-results.feature) | J9-broken, U14-omits |
 | [install-partial.feature](../../../features/plugin/tui/install-partial.feature) | H1-partial, H1-refused, H3-model, H4-long, H8-options, J2-omits, J6-consent, J7-moved, J8-named |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | H5-scope, H6-second, H7-offer |
-| [retry.feature](../../../features/plugin/tui/retry.feature) | J4-fail, V1-again, V2-rest, V3-other, V6-more, V7-hidden, V4-declared |
+| [retry.feature](../../../features/plugin/tui/retry.feature) | J4-fail, V1-again, V2-rest, V3-other, V6-more, V7-hidden, V8-user, V8-project, V9-scope, V10-parts, V11-option, V4-declared |
 | [selection.feature](../../../features/plugin/tui/selection.feature) | Q1-box, Q2-click, Q3-keep, Q4-none, Q5-market, Q6-ends, Q7-removed, Q8-scope |
-| [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one, U3-scope, U4-fail, U5-list, U6-follow, U7-mixed, U8-partial, U9-none, U10-names, U11-known, U12-dependency, U13-message, U15-progress, U16-cancel, U17-closed, U18-one, U19-brought, U20-quick, U21-joined, U22-lacks, U23-scoped, U24-nofit |
+| [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one, U3-scope, U4-fail, U5-list, U6-follow, U7-mixed, U8-partial, U9-none, U10-names, U11-known, U12-dependency, U13-message, U15-progress, U16-cancel, U17-closed, U18-one, U19-brought, U20-quick, U21-joined, U22-lacks, U23-scoped, U24-nofit, U25-late |
 | [reload-now.feature](../../../features/plugin/tui/reload-now.feature) | V5-journey |
 
 ## Rules of the comparison
@@ -179,6 +179,7 @@ One checked plugin keeps the pages of a single install. After a failure its list
 | U12-dependency | `app` depends on `lib`, and both are checked. `✓ Installed 2 plugins.` The record of `lib` says `explicit`. After `uninstall app@tools` and `prune`, `lib` is still installed | `pruned dependency`, on disk |
 | U19-brought (Pi only) | `app@tools` depends on `lib@extras`, and all of them are in User. `app`, `lib` and `kit@extras` are checked and go to Project. The first install takes both marketplaces along, and all three are installed. The record of `lib` says `explicit`. Before, `lib` and `kit` failed with `The marketplace changed.` | `kept dependency`, on disk |
 | U14-omits | `app` depends on `lib`, which has a hook that Pi leaves out. Without Partial: `⊘ Install failed for app: dependency failed.`, and the message has the cause of `lib`. With Partial: `✓ Installed app. lib@tools: Omitted: unsupported hooks.` | `lost omission` |
+| U25-late (Pi only) | `fan` is remote and needs Partial after its download. `kit` has Partial and depends on `fan`. `⊘ Installed kit. Installed as a dependency: fan. See Messages.` The message also says that `fan` needs Partial. `Retry` opens the form of `fan`, and with Partial the record of `fan` says `explicit`. Before, the result said `Needs Partial: fan` and nothing of its installation | `wrong reason` |
 
 The form cannot know what a dependency loses, because an offer names only the parts of its own plugin. So the result names the dependency with its omissions.
 
@@ -193,11 +194,11 @@ The first install of a batch declares the marketplace in its own configuration. 
 | U15-progress | Three remote plugins, whose downloads wait. `Installing three@gits: 1 of 3 done   Cancel ^X`, then `Installing two@gits: 2 of 3 done` without Cancel, where `Ctrl+X` does nothing. A second `Enter` is refused | `lost progress` |
 | U16-cancel | Cancel while the second plugin downloads. That one finishes. `⊘ Installed 2 plugins. Not started: two. See Messages.` The host got no request for `two`, its files and its record do not exist, and it stays checked | `started member`, on disk. `lost cancel` also fails, at the row with Cancel |
 | U17-closed | `Ctrl+C` during the second plugin. It finishes in the background, and `two` is not started. The next browser shows the result, and `Retry` in its message installs `two` | `lost retry` |
-| U21-joined (Pi only) | `app` depends on `lib`, and both are checked. Cancel while `app` downloads. The result says `⊘ Installed app. Installed as a dependency: lib. See Messages.` The record of `lib` says `dependency`, and its check ended. Before, the result said `Not started: lib` | `wrong reason` |
+| U21-joined (Pi only) | `app` depends on `lib`, and both are checked. Cancel while `app` downloads. The result says `⊘ Installed app. Installed as a dependency: lib. See Messages.` The record of `lib` says `dependency`, and its check ended. `Retry` makes it `explicit` without a question, although `lib` was remote before | `wrong reason` |
 
 A stop counts only between two plugins. The typed install changes several files under a lock, so it never gets the signal. A plugin that only lacks Partial does not count as one that is left, so no Cancel stands there without an effect.
 
-After a stop the browser reads the lists once more, also when it is closed. A plugin that is installed by then came in as a dependency. The read waits two seconds at most and cannot fail the result. Without an answer the rest is `Not started`.
+When a plugin failed, did not start or needs Partial, the browser reads the lists once more after the last command, also when it is closed. A plugin that nothing declares and that is installed by then came in as a dependency. The message says so and keeps the reason why it has no installation of its own. Any other installed one is `Already installed`. The read waits two seconds at most and cannot fail the result. Without an answer each plugin keeps its first result.
 
 ### Retry
 
@@ -209,8 +210,12 @@ After a stop the browser reads the lists once more, also when it is closed. A pl
 | V4-declared | `claude-plugins.json` declares `app`, and its install failed. The message offers `Retry`, which installs it. Before, a declaration alone took `Retry` away | `lost retry` |
 | V6-more (Pi only) | `app` needs Partial for one hook, and its first attempt failed. Then its folder gets a second hook that Pi leaves out, with the same version. `Retry` opens the form, which names both hooks and says `⊘ The offer changed. Check it again.` Before, `Retry` installed with `--partial` | `lost omission` |
 | V7-hidden (Pi only) | The source of `tools` changes only in the value of its query, which the screen never shows. `Retry` opens the form with the same sentence. Before, it installed. Neither value is on the terminal | `wrong reason` |
+| V8-user, V8-project (Pi only) | `lib` has no version, and its marketplace is in User. `app` brings it in, and Cancel stops the batch. `Retry` installs `lib` into the chosen scope without a question. Before, the form asked, and it offered only the other scope | `wrong reason` |
+| V9-scope (Pi only) | The same with another skill in `lib` before `Retry`. The form names only the scope that the user chose and says `⊘ The offer changed. Check it again.` Before, `Retry` installed the changed plugin without a question | `wrong scope` |
+| V10-parts (Pi only) | `kit` and `lib` need Partial, and `app` brings both in. `Retry` installs both with `--partial`. Before, it took the consent away and said `Needs Partial: kit, lib. See Selected plugins.`, but their checks had ended | `wrong reason` |
+| V11-option (Pi only) | `app` has a hook that Pi leaves out, and `kit` an option without a value. Both failed. Then `kit` gets a second such option. `Retry` runs no command and says `⊘ Needs Partial: app, kit. See Selected plugins.` Before, it installed both with `--partial` | `false success` |
 
-The message keeps for each plugin its command and what the list said of it: the marketplace with its scope and a hash of its source, the status and the version. For a plugin that gets `--partial` it also keeps what Partial leaves out, read just before the first command. A new attempt reads the lists first.
+The message keeps for each plugin its command, the scope of its marketplace, a hash of its source, and what Info said just before the first command. `Retry` reads the lists and Info of each plugin that is left. It compares Info with Info and never with a list, because a list shows the installed version in place of the offer. `isSameOffer` in `retry.ts` is the only rule, for one plugin and for several.
 
 | What changed since | What Retry does |
 | --- | --- |
@@ -218,9 +223,12 @@ The message keeps for each plugin its command and what the list said of it: the 
 | It is unavailable, or its marketplace is gone | Leaves it out |
 | The first attempt declared the marketplace in the target scope, or took it along from User | Goes on. The source is the same |
 | The marketplace has another source | Runs no command, and says `The marketplace changed. Check the offer again.` |
-| The version or the status is another one | Runs without `--partial`. A plugin that needs it then says so |
-| Partial would leave out something else, or nobody could read it before or now | The last plugin opens its form. One of several runs without `--partial` and then says that it needs it |
-| It came in as a dependency | Installs it, which makes it explicit |
+| Anything that Info says of the last plugin, or Info cannot be read now or could not be read before | Opens its form in the chosen scope. An option without a value counts too |
+| What Partial leaves out of one of several plugins, or nobody can compare it | Runs all of them without `--partial`. A plugin that needs it then says so and stays checked (T-04-26) |
+| Something else of one of several plugins | Goes on, with the same consent |
+| Info now says for a remote plugin that it leaves nothing out | Goes on. The user agreed to a download that leaves nothing out |
+| It came in as a dependency | Installs it, which makes it explicit. That alone is no change of the offer |
+| It came in as a dependency, and its consent is gone | One: the form in the scope that has it. Several, of which none can run: the form of the first dependency |
 | Its catalog cannot be read | Waits, and names the catalog |
 
 One plugin that is left installs as a single one does. It gets a row for its download with Cancel, a message of its own, and its form when the offer changed.
@@ -392,8 +400,8 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBL-04. The browser must never install a checked plugin that the list hides without a count that names it before the user presses the key | `boxHint` in `plugin-browser.ts` takes the hint and the install from the same members. Q3, Q4 and V5 read `(H hidden)`, and `footer-hints.test.ts` keeps the key at each width. The count does not name the plugin. `Selected plugins` in the form does |
 | PBL-05. The browser must never add an installation path of its own beside the typed command | `selectedHandler` in `handlers/plugin/browse.ts` gives each selection to the handler of its typed command. `runBatch` in `batch.ts` calls that path once for each plugin and writes no file |
 | PBL-05. The browser must never install a plugin that the user cannot find in `Selected plugins` before the install starts | The rows of the list and the installs of `planBatch` come from the same members. U5 has three plugins, U6 a form that loses some, V5 one that a search hides, and `plugin-browser.test.ts` "the list has the order in which the plugins install" |
-| PBL-05. The browser must never say that something was canceled or undone when it was installed, and must never stop an installation halfway | `batchText` in `batch.ts` names what was installed first and calls the rest `Not started`. `afterStop` first takes out what came in as a dependency (U21). `Canceled.` stands only where nothing was installed. The signal is read between two plugins and reaches no command (T-04-24). U16 has a Cancel during a download that then ends as installed, and U17 a closed browser. Both fail when the signal reaches the command |
-| PBO-05. A new attempt of a batch must never install what the user did not ask for, or with more consent | `remainingInstalls` in `retry.ts` takes only members of the message that failed or did not start. `repeatBatch` in `batch.ts` drops `--partial` with another version or status, and runs nothing from another source. `checkOmissions` drops it when Partial would leave out something else (V6). The hash of the source also differs when only a hidden part changed (V7) |
+| PBL-05. The browser must never say that something was canceled or undone when it was installed, and must never stop an installation halfway | `batchText` in `batch.ts` names what was installed first and calls the rest `Not started`. `afterRun` first takes out what is installed by then (U21, U25). `Canceled.` stands only where nothing was installed. The signal is read between two plugins and reaches no command (T-04-24). U16 has a Cancel during a download that then ends as installed, and U17 a closed browser. Both fail when the signal reaches the command |
+| PBO-05. A new attempt of a batch must never install what the user did not ask for, or with more consent | `remainingInstalls` in `retry.ts` takes only members of the message that failed or did not start. `repeatBatch` in `batch.ts` runs nothing from another source. `checkConsent` drops `--partial` for every plugin when what Partial leaves out changed for one, or nobody can compare it (V11). For the last plugin `isSameOffer` in `retry.ts` decides (V6), and `choicesOf` in `plugin-browser.ts` keeps its form in the chosen scope (V8, V9). The hash of the source also differs when only a hidden part changed (V7) |
 | PBL-05. The browser must never let a plugin disappear from a result without a word about it | `memberLines` in `batch.ts` has a line for every kind of end but a plain install, and `batchText` names or counts every member. `plugin-browser.test.ts` has a batch of five outcomes |
 | PBL-05. The documents must never promise an undo, or a Cancel that stops a running installation | README.md, README.es.md and CHANGELOG.md say that the current plugin finishes and no other one starts. A search for `undo`, `revert` and `roll back` in the section about the browser finds nothing |
 
@@ -432,6 +440,9 @@ The edge probe could not classify these two.
 | U24-nofit | A failure of the pin ends the whole batch |
 | V6-more | The pin does not read a plugin again for `Retry` |
 | V7-hidden | The pin has one text for each source, and no part of it is hidden |
+| U25-late | The pin has no download that finds a part to leave out before the next plugin |
+| V8-user, V8-project, V9-scope, V10-parts | The pin installs a batch at once, so no Cancel leaves its dependencies open |
+| V11-option | The pin does not read a plugin again for `Retry` |
 
 ## Where the two sides are not compared
 
@@ -467,7 +478,8 @@ The edge probe could not classify these two.
 | U21-joined | The form of both plugins, before the run |
 | U22-lacks | The form with both plugins in User |
 | U23-scoped | `Selected plugins` and the page behind its row in both scopes, with one offer for both |
-| V6-more, V7-hidden | The failure and its message, before the change |
+| V6-more, V7-hidden, V11-option | The failure and its message, before the change |
+| U25-late, V8-user, V8-project, V9-scope, V10-parts | The form with its choices, before the run |
 | V5-journey | The whole journey up to the result. The reload, the skills and the next browser are only in Pi, because the pin has no other Pi to reload |
 | D9-variables | Info. In the form the pin names the MCP implementation (PBC-04), so only the shared scenario compares its lines |
 
@@ -479,7 +491,8 @@ These proofs hold less than the others. A review must know them.
 - Q6-ends fails only when all three rules for its result are off. Each rule alone has unit tests.
 - U9-none and U13-message passed before their plan, and no change of the code made them fail on purpose. They have only their recorded faults.
 - No browser test has a source that is still `remote` after a successful download. Only the unit test of `afterDownload` in `install-form.test.ts` covers that row of the table.
-- A Retry after the first attempt took the marketplace of User along to Project has only unit tests in this repository, and so has a Retry of a plugin that came in as a dependency. Both ran in Pi outside the suite.
+- A plugin whose own install fails and that a later one brings in has only unit tests in this repository. `Retry` of such a plugin ran in Pi outside the suite, before this message named it as installed.
+- In V9-scope the plugin has a version, so its form shows no hash. The unit tests have the same case without a version, in both scopes.
 - The comparison of single installs at 60×20 covers only the plugin `app` with one kind of component. The page of a richer installed plugin packs its facts on the pin until Phase 5.
 
 ## Evidence
@@ -584,7 +597,11 @@ All 269 cases match at their first size and at 60x20, in `pi-tui-compare-{uiFMBW
 
 [04-REVIEW-FIX.md](04-REVIEW-FIX.md) has the nine findings with their commits and checks. They added eight cases: U19-brought, U20-quick, U21-joined, U22-lacks, U23-scoped, U24-nofit, V6-more and V7-hidden. Only U20-quick also runs on the pin. The fault `wrong reason` got two more pairs of texts, and `kept dependency` is a new fault. No rule of the comparison changed.
 
-The new totals are 278 cases with 4,458 folders, 202 shared scenarios, 290 scenarios under pi-mcp-adapter, and 309 rows in the ledger. The evidence below is older than these fixes.
+The totals after them were 278 cases with 4,458 folders, 202 shared scenarios, 290 scenarios under pi-mcp-adapter, and 309 rows in the ledger. The evidence below is older than these fixes.
+
+[04-REVIEW-FIX-2.md](04-REVIEW-FIX-2.md) has the five findings of the second review. They added six cases: U25-late, V8-user, V8-project, V9-scope, V10-parts and V11-option. All run only in Pi. U21-joined got shorter, because `Retry` no longer asks. The fault `false success` is new. No rule of the comparison changed.
+
+The new totals are 284 cases with 4,554 folders, 202 shared scenarios, 296 scenarios under pi-mcp-adapter, and 315 rows in the ledger. The evidence below is older than these fixes too.
 
 ## Final evidence
 

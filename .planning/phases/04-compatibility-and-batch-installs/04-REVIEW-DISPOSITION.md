@@ -1,6 +1,6 @@
 ---
 phase: 04
-review: 04-REVIEW.md
+review: 04-REVIEW-2.md
 titles: json
 findings:
   - id: CR-01
@@ -39,9 +39,29 @@ findings:
     severity: info
     disposition: fixed
     title: "A change that only the hidden part of a source shows does not count as a new source"
+  - id: CR-04
+    severity: critical
+    disposition: fixed
+    title: "Retry of a dependency that came in before a stop goes to the other scope"
+  - id: WR-05
+    severity: warning
+    disposition: fixed
+    title: "Retry drops the consent to Partial for two or more dependencies and leaves no next step"
+  - id: WR-06
+    severity: warning
+    disposition: fixed
+    title: "Retry says \"Needs Partial\" for a plugin that it just installed"
+  - id: WR-07
+    severity: warning
+    disposition: fixed
+    title: "Retry does not notice that Partial now leaves more options without a value"
+  - id: IN-03
+    severity: info
+    disposition: fixed
+    title: "`memberEntries` has two doc comments"
 open: 0
-total: 9
-recorded: 2026-12-26T11:37:42Z
+total: 14
+recorded: 2026-12-26T13:20:00Z
 ---
 
 # Phase 04: Code Review Disposition
@@ -57,6 +77,11 @@ recorded: 2026-12-26T11:37:42Z
 | WR-04 | warning | fixed | 04-REVIEW-FIX.md (92b028745) |
 | IN-01 | info | fixed | 04-REVIEW-FIX.md (68f6096b5) |
 | IN-02 | info | fixed | 04-REVIEW-FIX.md (acc4259e2) |
+| CR-04 | critical | fixed | 04-REVIEW-FIX-2.md (c7ff4add9) |
+| WR-05 | warning | fixed | 04-REVIEW-FIX-2.md (c7ff4add9) |
+| WR-06 | warning | fixed | 04-REVIEW-FIX-2.md (c7ff4add9) |
+| WR-07 | warning | fixed | 04-REVIEW-FIX-2.md (c7ff4add9) |
+| IN-03 | info | fixed | 04-REVIEW-FIX-2.md (0c5de8074) |
 
 Dispositions: `open` (recorded, not yet triaged), `fixed`, `skipped`, `deferred`.
 Set `deferred` by hand and put the reason in the Source cell; both are preserved. A `|` in the reason is kept as prose and escaped on the next run.
