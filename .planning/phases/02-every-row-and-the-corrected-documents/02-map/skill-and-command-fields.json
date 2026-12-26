@@ -126,8 +126,8 @@
       "research": [
         "CM-12"
       ],
-      "thin": "Shown for the alias `haiku` only.",
-      "settled": "A model that Pi cannot run is a note and not a limit, because the field does its work for each model that the user has. D-RG7-03 decides it and waits for the review of the maintainer, so the gate would refuse it as a reason."
+      "settled": "A model that Pi cannot run is a note and not a limit, because the field does its work for each model that the user has. D-RG7-03 decides it and waits for the review of the maintainer, so the gate would refuse it as a reason.",
+      "thin": "Shown for the alias `haiku` only."
     },
     "frontmatter.command.name": {
       "research": [
@@ -239,8 +239,8 @@
       "research": [
         "SK-14"
       ],
-      "thin": "Shown for the alias `haiku`. `inherit` and the full name of a model are not shown in the cited scenarios.",
-      "settled": "A model that Pi cannot run is a note and not a limit, because the field does its work for each model that the user has. D-RG7-03 decides it and waits for the review of the maintainer, so the gate would refuse it as a reason."
+      "settled": "A model that Pi cannot run is a note and not a limit, because the field does its work for each model that the user has. D-RG7-03 decides it and waits for the review of the maintainer, so the gate would refuse it as a reason.",
+      "thin": "Shown for the alias `haiku`. `inherit` and the full name of a model are not shown in the cited scenarios."
     },
     "frontmatter.skill.name": {
       "research": [
