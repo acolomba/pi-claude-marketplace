@@ -234,7 +234,7 @@
         "features/slash-command/run-model.feature :: A typed command with a model runs each model call of its run on that model",
         "features/slash-command/run-model.feature :: A command that the model runs with run_plugin_command runs on the session's model whatever model its frontmatter names"
       ],
-      "note": "Which model an alias such as `opus` selects has the row `skill.behavior.model-alias-selects-the-current-model`.",
+      "note": "When Pi has no such model, or no key for it, the run keeps the model of the session and shows a warning. In Claude Code the run fails. Which model an alias such as `opus` selects has the row `skill.behavior.model-alias-selects-the-current-model`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -459,7 +459,7 @@
         "features/skill/run-model.feature :: The prompt after a typed skill with a model runs on the session's model",
         "features/skill/run-model.feature :: A skill that the model reads runs on the session's model whatever model its frontmatter names"
       ],
-      "note": "Which model an alias such as `opus` selects has the row `skill.behavior.model-alias-selects-the-current-model`.",
+      "note": "When Pi has no such model, or no key for it, the run keeps the model of the session and shows a warning. In Claude Code the run fails. Which model an alias such as `opus` selects has the row `skill.behavior.model-alias-selects-the-current-model`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -634,11 +634,18 @@
     {
       "id": "skill.variable.CLAUDE_EFFORT",
       "capability": "Is replaced by the effort level of the run, so a skill can ask for more or less work. It is the `effort` of the skill, or else the level of the session.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/skill/run-effort.feature :: A skill body shows the effort of its own frontmatter",
         "features/skill/invocation.feature :: The effort variable of a skill holds the session's level <session level>",
+        "features/skill/invocation.feature :: A skill's session id and effort are filled in when it runs",
         "features/slash-command/invocation.feature :: A command's session id and effort are filled in when it runs"
+      ],
+      "limits": [
+        {
+          "text": "At Pi's level `off` the variable reads `low`, although the model may run at an effort of its own.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"

@@ -126,7 +126,8 @@
       "research": [
         "CM-12"
       ],
-      "thin": "Shown for the alias `haiku` only."
+      "thin": "Shown for the alias `haiku` only.",
+      "settled": "A model that Pi cannot run is a note and not a limit, because the field does its work for each model that the user has. D-RG7-03 decides it and waits for the review of the maintainer, so the gate would refuse it as a reason."
     },
     "frontmatter.command.name": {
       "research": [
@@ -238,7 +239,8 @@
       "research": [
         "SK-14"
       ],
-      "thin": "Shown for the alias `haiku`. `inherit` and the full name of a model are not shown in the cited scenarios."
+      "thin": "Shown for the alias `haiku`. `inherit` and the full name of a model are not shown in the cited scenarios.",
+      "settled": "A model that Pi cannot run is a note and not a limit, because the field does its work for each model that the user has. D-RG7-03 decides it and waits for the review of the maintainer, so the gate would refuse it as a reason."
     },
     "frontmatter.skill.name": {
       "research": [
@@ -336,7 +338,10 @@
       "research": [
         "BD-06"
       ],
-      "thin": "Shown for `low`, `medium`, and `high`. The scripted model has no higher level."
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The scenario with the session id runs at the level `off`, and its text holds `low`: claudeEffort in domain/argument-substitution.ts maps `off` and `minimal` to `low`. At `off` the model runs at its own default. Line 18 of 02-DOC-CLAIMS.md names this. PHIO-11 covers the effort of a hook only, so no requirement names the variable of a skill.",
+      "thin": "Shown for `low`, `medium`, and `high`, and for the wrong value at `off`. The scripted model has no higher level."
     },
     "skill.variable.CLAUDE_PLUGIN_DATA": {
       "research": [
