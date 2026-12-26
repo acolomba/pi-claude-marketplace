@@ -486,9 +486,9 @@ export function scanClaudeServerVariables(server: unknown, env: ClaudeEnv): Serv
  * install record stores, cannot be read. `refused`: a field names an option
  * whose saved value does not fit. `too-long`: a field names an option whose
  * text is too long for a process variable. `unset`: a field names an option
- * that has no value. `home-path` (D-PG10-11): the first text of `command` or of an `args`
- * element is the value of an option, and pi-mcp-adapter expands it to a path
- * under the user's home.
+ * that has no value. `home-path` (D-PG10-11): the first text of `command` or
+ * of an `args` element is the value of an option, and pi-mcp-adapter expands it
+ * to a path under the user's home.
  */
 export type McpOptionBlockReason = "unreadable" | "refused" | "too-long" | "unset" | "home-path";
 
@@ -515,10 +515,16 @@ export interface McpOptionBlock {
  * block nothing: Claude runs no option pass for it. A server that names no
  * option is never blocked. The home path is judged on the values as given, so
  * the caller fills the variable names inside them first.
+ *
+ * `adapterEnv` is the environment that pi-mcp-adapter expands the entry with. A
+ * variable before the option that is empty in it leaves the option at the
+ * start of the field. It is `undefined` for Pi's built-in MCP, whose entry
+ * holds no reference: `builtinServerConfig` judges the start of the whole text.
  */
 export function mcpOptionBlock(
   server: unknown,
   options: Pick<ResolvedOptions, "mcpValues" | "refused" | "unreadable"> | undefined,
+  adapterEnv: ClaudeEnv | undefined,
 ): McpOptionBlock | undefined {
   const fields = scannedFields(server);
   if (options === undefined || fields === undefined) {
@@ -533,7 +539,10 @@ export function mcpOptionBlock(
     { reason: "refused", keys: refusedFor("value") },
     { reason: "too-long", keys: refusedFor("length") },
     { reason: "unset", keys: named.filter((key) => !options.mcpValues.has(key)) },
-    { reason: "home-path", keys: homePathOptionKeys(fields.homeExpanded, options.mcpValues) },
+    {
+      reason: "home-path",
+      keys: homePathOptionKeys(fields.homeExpanded, options.mcpValues, adapterEnv),
+    },
   ];
   return blocks.find(({ keys }) => keys.length > 0);
 }
@@ -559,8 +568,6 @@ function namedOptionKeys(values: readonly string[]): string[] {
   return [...named];
 }
 
-const LEADING_OPTION_REFERENCE = /^\$\{user_config\.([^}]+)\}/;
-
 // D-PG10-11: pi-mcp-adapter fills variables in `command` and in each
 // `args` element and then expands a leading `~` (`resolveConfigPath`,
 // `expandHomePath` in its `utils.ts`). Claude Code passes an option's
@@ -572,30 +579,56 @@ function adapterExpandsHome(value: string): boolean {
   return value === "~" || value.startsWith("~/") || value.startsWith(`~${path.sep}`);
 }
 
-// The first option at the start of `raw` that has text. An option before it
-// whose value is empty leaves it at the start of the expanded field.
-function leadingOptionKey(raw: string, mcpValues: ReadonlyMap<string, string>): string | undefined {
-  let rest = raw;
-  for (;;) {
-    const match = LEADING_OPTION_REFERENCE.exec(rest);
-    const key = match?.[1];
-    if (match === null || key === undefined || mcpValues.get(key) !== "") {
-      return key;
-    }
-
-    rest = rest.slice(match[0].length);
-  }
+/** The first text of a field: the value of an option, or other text. */
+interface LeadingText {
+  readonly option?: string;
+  readonly text: string;
 }
 
+/**
+ * What `segment` gives in `env`. `options` holds each option under the name of
+ * its reference, which the plugin's own text never gives (`segmentFor`).
+ * Without `env`, a variable counts as text.
+ */
+function leadingText(
+  segment: Segment,
+  options: ReadonlyMap<string, LeadingText>,
+  env: ClaudeEnv | undefined,
+): LeadingText {
+  if (segment.kind === "text") {
+    return segment;
+  }
+
+  const { name, fallback = "" } = segment;
+  const text = env === undefined ? name : (valueOf(env, name) ?? fallback);
+  return options.get(name) ?? { text };
+}
+
+// The option that gives the first text of a value, when it is a home path. What
+// stands before it and is empty leaves it there: another option, a variable, a
+// default, or a withheld name, which the adapter or the stage writes as nothing.
 function homePathOptionKeys(
   values: readonly string[],
   mcpValues: ReadonlyMap<string, string>,
+  env: ClaudeEnv | undefined,
 ): string[] {
+  const names = new Map<string, string>();
+  const options = new Map<string, LeadingText>();
+  for (const [option, text] of mcpValues) {
+    const name = `${OWNED_VARIABLE_PREFIX}${option}`;
+    names.set(option, name);
+    options.set(name, { option, text });
+  }
+
   const keys = new Set<string>();
   for (const raw of values) {
-    const key = leadingOptionKey(raw, mcpValues);
-    if (key !== undefined && adapterExpandsHome(mcpValues.get(key) ?? "")) {
-      keys.add(key);
+    const pass: McpOptionPass = { form: "reference", names };
+    const { segments } = expandClaudeValue(raw, "plain", env ?? {}, SCAN_BUILTINS, pass);
+    const first = segments
+      .map((segment) => leadingText(segment, options, env))
+      .find(({ text }) => text !== "");
+    if (first?.option !== undefined && adapterExpandsHome(first.text)) {
+      keys.add(first.option);
     }
   }
 

@@ -195,7 +195,7 @@ export async function syncPluginOptionServers(
   }
 
   const blocked = facts.servers.servers.flatMap(({ name: server, config }): McpConfigNotice[] => {
-    const block = mcpOptionBlock(config, options);
+    const block = mcpOptionBlock(config, options, env);
     return block === undefined
       ? []
       : [optionBlockedNotice({ scope, plugin, marketplace, server }, block, options)];

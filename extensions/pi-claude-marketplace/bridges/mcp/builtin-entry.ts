@@ -62,7 +62,7 @@ export function builtinServerConfig(
   ctx: McpSubstitutionContext,
   description: string | undefined,
 ): McpServerConfig | undefined {
-  if (!isPlainObject(server) || mcpOptionBlock(server, ctx.options) !== undefined) {
+  if (!isPlainObject(server) || mcpOptionBlock(server, ctx.options, undefined) !== undefined) {
     return undefined;
   }
 

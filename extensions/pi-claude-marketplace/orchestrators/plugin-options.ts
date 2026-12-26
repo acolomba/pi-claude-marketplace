@@ -110,6 +110,7 @@ interface StateVariables {
 async function keptServerKeys(
   source: RecordedServersSource,
   values: ReadonlyMap<string, string>,
+  env: NodeJS.ProcessEnv,
 ): Promise<ReadonlySet<string>> {
   const recorded = await recordedMcpServers(source);
   const servers = recorded.kind === "recorded" ? recorded.servers : [];
@@ -121,7 +122,7 @@ async function keptServerKeys(
       const mcpValues = new Map([...named.map((key) => [key, ""] as const), ...values]);
       return [
         ...named.filter((key) => !values.has(key)),
-        ...(mcpOptionBlock(config, { mcpValues })?.keys ?? []),
+        ...(mcpOptionBlock(config, { mcpValues }, env)?.keys ?? []),
       ];
     }),
   );
@@ -152,7 +153,7 @@ async function stateVariables(
       const values = options.mcpValues;
       const left =
         entries === "in use"
-          ? await keptServerKeys(recordedServersSourceFor(locations, mp, plugin), values)
+          ? await keptServerKeys(recordedServersSourceFor(locations, mp, plugin), values, env)
           : new Set<string>();
       const usable = new Map([...values].filter(([key]) => !left.has(key)));
       return {

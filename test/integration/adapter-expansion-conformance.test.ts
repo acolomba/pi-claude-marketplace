@@ -38,7 +38,10 @@ import {
   adapterFieldEncoder,
   substituteAndInject,
 } from "../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
-import { expandClaudeValue } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
+import {
+  expandClaudeValue,
+  mcpOptionBlock,
+} from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
 import {
   ownedOptionVariableName,
   resolveOptions,
@@ -1395,5 +1398,60 @@ test("AVAR-05: two options side by side in an entry without a split token never 
   assert.deepStrictEqual(
     outputs,
     cuts.map(({ marker }) => marker),
+  );
+});
+
+// D-PG10-11: a server is held back exactly when the adapter would expand the
+// option at the start of its command to a path under the user's home. Pi's
+// process names the project folder (MENV-03), so that variable has text here.
+test("D-PG10-11: a home-path option is held back exactly when pi-mcp-adapter would expand it", async () => {
+  // arrange
+  const adapter = await loadAdapter();
+  const options = resolveOptions({
+    none: { type: "string", title: "None", description: "No text.", default: "" },
+    tool: { type: "string", title: "Tool", description: "The tool.", default: "~/bin/tool" },
+  });
+  const environment = { ...SEARCH_ENVIRONMENT, PI_CM_SET: "/opt", CLAUDE_PROJECT_DIR: "/work" };
+  const variables = ownedOptionVariables(SEARCH_PLUGIN, options.mcpValues);
+  const encoder = adapterFieldEncoder(
+    new Map([...variables].map(([key, { name }]) => [key, name])),
+  );
+  const emptyTexts = VANISHING_TEXTS.filter((text) => text !== "${CLAUDE_PROJECT_DIR}");
+  const texts = [
+    ...emptyTexts,
+    "${CLAUDE_PROJECT_DIR}",
+    "/opt",
+    "${PI_CM_SET}",
+    "${PI_CM_SET:-}",
+    "${PI_CM_UNSET:-/opt}",
+  ];
+
+  // act
+  const answers = texts.map((before) => {
+    const server = { command: `${before}\${user_config.tool}` };
+    const { entry } = substituteAndInject(
+      server,
+      { ...SEARCH_BUILTINS, env: { ...environment, ...exportedVariables(variables) }, options },
+      encoder,
+    );
+    const command = adapter.utils.resolveConfigPath(writtenOptionField("command", entry), {
+      ...environment,
+      ...exportedVariables(variables),
+      [EMPTY_ENV_NAME]: "",
+    });
+    return {
+      before,
+      isExpanded: command === path.join(os.homedir(), "bin/tool"),
+      isHeldBack: mcpOptionBlock(server, options, environment)?.reason === "home-path",
+    };
+  });
+
+  // assert
+  assert.deepStrictEqual(
+    answers,
+    texts.map((before, index) => {
+      const isEmpty = index < emptyTexts.length;
+      return { before, isExpanded: isEmpty, isHeldBack: isEmpty };
+    }),
   );
 });
