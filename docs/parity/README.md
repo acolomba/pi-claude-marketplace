@@ -29,6 +29,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook matchers and conditions](hook-matchers.md) | 26 | 18 | 0 | 4 | 0 | 0 | 13 |
 | [Hook output](hook-output.md) | 54 | 24 | 0 | 0 | 0 | 0 | 17 |
 | [How hooks run](hook-running.md) | 39 | 4 | 0 | 2 | 1 | 0 | 30 |
+| [Tool names and notification types in hooks](hook-tool-names.md) | 46 | 0 | 0 | 28 | 2 | 0 | 11 |
 | [The plugin manifest](manifest.md) | 32 | 5 | 0 | 0 | 2 | 0 | 20 |
 | [Marketplaces](marketplaces.md) | 51 | 12 | 0 | 0 | 1 | 0 | 30 |
 | [MCP servers](mcp-servers.md) | 31 | 10 | 0 | 1 | 1 | 0 | 17 |

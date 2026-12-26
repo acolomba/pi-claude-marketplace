@@ -1,0 +1,779 @@
+{
+  "title": "Tool names and notification types in hooks",
+  "about": "Each row is a name of Claude Code that a hook can match: a tool, or the type of a notification.",
+  "rows": [
+    {
+      "id": "hook.notification.agent_completed",
+      "capability": "Runs the hook when a background session finishes or fails while the agent view is open.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi has no background sessions with a view of their own, so the maintainer decides about that feature first.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.agent_needs_input",
+      "capability": "Runs the hook when a background session starts to wait for the user while the agent view is open.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi has no background sessions with a view of their own, so the maintainer decides about that feature first. Claude Code also sends this type for a question of an agent team and for a notice of auto mode.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.auth_storage_failure",
+      "capability": "Runs the hook when a sign-in succeeds but its credentials cannot be saved.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: declined. This is rare, and Pi shows the user the error itself.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.auth_success",
+      "capability": "Runs the hook when a sign-in is complete.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. A plugin gains little from it. PHEV-12 adds it when the maintainer wants it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.elicitation_complete",
+      "capability": "Runs the hook when an MCP server reports that the user has finished the step in the browser that it asked for.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.elicitation_dialog",
+      "capability": "Runs the hook when the form of an MCP server waits for the user, who has typed nothing for about six seconds.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.elicitation_response",
+      "capability": "Runs the hook when the answer to the question of an MCP server goes back to the server.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.elicitation_url_dialog",
+      "capability": "Runs the hook when an MCP server asks the user to open an address in the browser and the user has typed nothing for about six seconds.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.idle_prompt",
+      "capability": "Runs the hook when Claude finished its answer about 60 seconds ago and the user has typed nothing since.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt",
+        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.permission_prompt",
+      "capability": "Runs the hook when a question for permission to use a tool has waited about six seconds for the user.",
+      "state": "open",
+      "requirement": "PHEV-12",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.plugin_notification",
+      "capability": "Runs the hook when a hooks module of a plugin shows a notification.",
+      "state": "declined",
+      "decision": "D-CPL-02",
+      "note": "Hooks modules are not supported, so nothing can send this type.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.quota_auto_resume_disabled",
+      "capability": "Runs the hook when Claude Code stops to wait for the reset of a usage limit and does not go on with the task.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi has no wait for a usage limit, so the maintainer decides about that feature first.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.quota_auto_resume_fired",
+      "capability": "Runs the hook when Claude Code goes on with a task that a usage limit had paused.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi has no wait for a usage limit, so the maintainer decides about that feature first.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.notification.quota_auto_resume_stale",
+      "capability": "Runs the hook when a usage limit was reset while the computer slept, and Claude Code waits for the user to go on.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi has no wait for a usage limit, so the maintainer decides about that feature first.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification"
+    },
+    {
+      "id": "hook.tool.Agent",
+      "capability": "Selects the calls of the tool that starts a subagent.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/agent-tool.feature :: A single Agent call under a tool allowlist without subagent_launch reaches the tool hooks as Agent",
+        "features/hook/agent-tool.feature :: A failed Agent call reaches PostToolUseFailure as Agent",
+        "features/hook/agent-tool.feature :: An if of Agent or Task runs on an Agent call and not on a call of another tool"
+      ],
+      "note": "In Pi this is the tool `subagent` of pi-subagents. One of its calls can start several agents. `PreToolUse` then runs once for each agent, and no `PostToolUse` hook on `Agent` runs.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#agent-tool-behavior"
+    },
+    {
+      "id": "hook.tool.Artifact",
+      "capability": "Selects the calls of the tool that publishes a page on claude.ai.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no claude.ai account to publish to.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.AskUserQuestion",
+      "capability": "Selects the calls of the tool that asks the user questions with a choice of answers.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#askuserquestion-tool-behavior"
+    },
+    {
+      "id": "hook.tool.Bash",
+      "capability": "Selects the calls of the tool that runs a shell command.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input",
+        "features/hook/matchers.feature :: A spaced comma or pipe matcher selects its exact tools"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#bash-tool-behavior"
+    },
+    {
+      "id": "hook.tool.BashOutput",
+      "capability": "Selects the calls of the older tool that read the output of a shell command in the background.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "note": "Claude Code 2.1.358 has no tool with this name.",
+      "claudeCode": "2.1.358",
+      "source": "binary:BashOutput"
+    },
+    {
+      "id": "hook.tool.ClaudeDesign",
+      "capability": "Selects the calls of the tool that works with the design service of Claude.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no access to that service.",
+      "claudeCode": "2.1.358",
+      "source": "binary:ClaudeDesign"
+    },
+    {
+      "id": "hook.tool.CodeHost",
+      "capability": "Selects the calls of the tool that comments on a merge request or runs a failed check again during a `/ship` or `/steward` watch.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no such watch.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.CronCreate",
+      "capability": "Selects the calls of the tool that plans a prompt for later in the same session.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "The nearest tool is `subagent_schedule` of pi-subagents, which plans a workflow script and not a prompt.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.CronDelete",
+      "capability": "Selects the calls of the tool that cancels a planned prompt.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "The nearest tool is `subagent_schedule` of pi-subagents, which also deletes a schedule.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.CronList",
+      "capability": "Selects the calls of the tool that lists the planned prompts of the session.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "The nearest tool is `subagent_schedule` of pi-subagents, which also lists the schedules.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.Edit",
+      "capability": "Selects the calls of the tool that replaces a text in a file.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/matchers.feature :: A spaced comma or pipe matcher selects its exact tools",
+        "features/hook/tool-use.feature :: A hook sees each edit pair before the batch runs"
+      ],
+      "note": "Pi's `edit` can change several places in one call. The hook then runs once for each place.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#edit-tool-behavior"
+    },
+    {
+      "id": "hook.tool.EndConversation",
+      "capability": "Selects the calls of the tool that ends the session.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code runs no hook for this tool.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#endconversation-tool-behavior"
+    },
+    {
+      "id": "hook.tool.EnterPlanMode",
+      "capability": "Selects the calls of the tool that starts plan mode.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.EnterWorktree",
+      "capability": "Selects the calls of the tool that moves the session into a git worktree.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi cannot move a session to another folder, so the maintainer decides about that feature first.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#enterworktree-tool-behavior"
+    },
+    {
+      "id": "hook.tool.ExitPlanMode",
+      "capability": "Selects the calls of the tool that shows a plan for approval and ends plan mode.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.ExitWorktree",
+      "capability": "Selects the calls of the tool that leaves the worktree of the session and goes back to the first folder.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Pi cannot move a session to another folder, so the maintainer decides about that feature first.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.Glob",
+      "capability": "Selects the calls of the tool that finds files by a pattern of their names.",
+      "state": "shipped",
+      "scenarios": ["features/hook/tool-use.feature :: A Glob hook rewrites the search pattern"],
+      "note": "In Pi this is the tool `find`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#glob-tool-behavior"
+    },
+    {
+      "id": "hook.tool.Grep",
+      "capability": "Selects the calls of the tool that searches in the contents of files.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A Grep hook rewrites equivalent content options"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#grep-tool-behavior"
+    },
+    {
+      "id": "hook.tool.KillBash",
+      "capability": "Selects the calls of the older tool that stopped a shell command in the background.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "note": "Claude Code 2.1.358 has no tool with this name. The tool is now `TaskStop`.",
+      "claudeCode": "2.1.358",
+      "source": "binary:KillBash"
+    },
+    {
+      "id": "hook.tool.KillShell",
+      "capability": "Selects the calls of the older tool that stopped a shell command in the background, after it had the name `KillBash`.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "note": "Claude Code 2.1.358 has no tool with this name. The tool is now `TaskStop`.",
+      "claudeCode": "2.1.358",
+      "source": "binary:KillShell"
+    },
+    {
+      "id": "hook.tool.LS",
+      "capability": "Selects the calls of the older tool that listed the files of a folder.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A hook on LS receives the folder that pi's ls tool lists"
+      ],
+      "note": "Claude Code 2.1.358 has no tool with this name. A hook written for it still runs here, on the tool `ls` of Pi.",
+      "claudeCode": "2.1.358",
+      "source": "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md"
+    },
+    {
+      "id": "hook.tool.LSP",
+      "capability": "Selects the calls of the tool that asks a language server about the code.",
+      "state": "declined",
+      "decision": "D-CPL-02",
+      "note": "Language servers of a plugin are not supported.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#lsp-tool-behavior"
+    },
+    {
+      "id": "hook.tool.ListAgents",
+      "capability": "Selects the calls of the tool that lists the agents and sessions that can get a message.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "The nearest tool is `subagent_status` of pi-subagents, which lists its own runs and no other session.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.ListConnectors",
+      "capability": "Selects the calls of the tool that lists the connectors of the claude.ai account.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. It works only in a cloud session of Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.ListMcpResourcesTool",
+      "capability": "Selects the calls of the tool that lists the resources of the connected MCP servers.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "Pi's built-in MCP has the tool `list_mcp_resources`. With pi-mcp-adapter, a resource is a tool of its own.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.ListPlugins",
+      "capability": "Selects the calls of the tool that lists the plugins of the claude.ai account.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.ListSkills",
+      "capability": "Selects the calls of the tool that lists the skills of the claude.ai account.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.McpEvents",
+      "capability": "Selects the calls of the tool that lists the events of MCP servers and subscribes to one.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.Monitor",
+      "capability": "Selects the calls of the tool that watches a command in the background and gives each new line to Claude.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#monitor-tool"
+    },
+    {
+      "id": "hook.tool.MultiEdit",
+      "capability": "Selects the calls of the older tool that made several changes in one file.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "Claude Code 2.1.358 has no tool with this name. Pi's `edit` does the same work, and a hook reaches it as `Edit`.",
+      "claudeCode": "2.1.358",
+      "source": "binary:MultiEdit"
+    },
+    {
+      "id": "hook.tool.NotebookEdit",
+      "capability": "Selects the calls of the tool that changes a cell of a Jupyter notebook.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#notebookedit-tool-behavior"
+    },
+    {
+      "id": "hook.tool.OfferChromeSetup",
+      "capability": "Selects the calls of the tool that offers the user the setup of Claude in Chrome.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no such browser extension.",
+      "claudeCode": "2.1.358",
+      "source": "binary:OfferChromeSetup"
+    },
+    {
+      "id": "hook.tool.PowerShell",
+      "capability": "Selects the calls of the tool that runs a PowerShell command.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse hook on PowerShell runs for the commands that its if condition names and can stop the call"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#powershell-tool"
+    },
+    {
+      "id": "hook.tool.Projects",
+      "capability": "Selects the calls of the tool that works with the files of a project on claude.ai.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "claudeCode": "2.1.358",
+      "source": "binary:Projects"
+    },
+    {
+      "id": "hook.tool.PushNotification",
+      "capability": "Selects the calls of the tool that sends a notification to the desktop or the phone of the user.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.REPL",
+      "capability": "Selects the calls of the tool that runs the JavaScript that Claude writes in Code Mode.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.Read",
+      "capability": "Selects the calls of the tool that reads a file.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A Read hook receives and rewrites a Claude file input",
+        "features/hook/tool-failure.feature :: A failed read runs the PostToolUseFailure hooks its matchers select and no PostToolUse hook"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#read-tool-behavior"
+    },
+    {
+      "id": "hook.tool.ReadMcpResourceDirTool",
+      "capability": "Selects the calls of the tool that lists the contents of a folder among the resources of an MCP server.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "binary:ReadMcpResourceDirTool"
+    },
+    {
+      "id": "hook.tool.ReadMcpResourceTool",
+      "capability": "Selects the calls of the tool that reads one resource of an MCP server.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "Pi's built-in MCP has the tool `read_mcp_resource`. With pi-mcp-adapter, a resource is a tool of its own.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.ReadNotifications",
+      "capability": "Selects the calls of the tool that reads MCP events and the waiting notifications of a cloud or Remote Control session.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.RemoteTrigger",
+      "capability": "Selects the calls of the tool that plans and runs tasks in the cloud on claude.ai.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.ReportFindings",
+      "capability": "Selects the calls of the tool that reports the findings of a code review as a list.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.ScheduleWakeup",
+      "capability": "Selects the calls of the tool that sets the time of the next round of `/loop`.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.SearchMcpRegistry",
+      "capability": "Selects the calls of the tool that searches for connectors of claude.ai.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. It works only in a cloud session of Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.SearchPlugins",
+      "capability": "Selects the calls of the tool that searches the plugin catalog of the claude.ai account.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.SearchSkills",
+      "capability": "Selects the calls of the tool that searches the skills of claude.ai.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.SendFeedback",
+      "capability": "Selects the calls of the tool that wrote a report for Anthropic, which Claude Code removed on December 7, 2026.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. It sent its reports to Anthropic, and it no longer exists.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#sendfeedback-tool-behavior"
+    },
+    {
+      "id": "hook.tool.SendMessage",
+      "capability": "Selects the calls of the tool that sends a message to a subagent, a teammate, or another session.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "In pi-subagents, `subagent_steer` and `subagent_resume` send a message to a subagent. Pi has no teammates, and no tool that writes to another session.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.SendUserFile",
+      "capability": "Selects the calls of the tool that sends a file of the session to the Claude app.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.SendUserMessage",
+      "capability": "Selects the calls of the tool by which Claude writes a message to the user, when the session turns it on.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "binary:SendUserMessage"
+    },
+    {
+      "id": "hook.tool.SetGoal",
+      "capability": "Selects the calls of the tool that sets the goal of the session, as `/goal` does.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "binary:SetGoal"
+    },
+    {
+      "id": "hook.tool.ShareOnboardingGuide",
+      "capability": "Selects the calls of the tool that shares a guide for new teammates by a link.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The link opens in Claude Code and needs a claude.ai plan for a team.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.ShowOnboardingRolePicker",
+      "capability": "Selects the calls of the tool that lets the user choose a role during the first steps with Claude.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no such first steps.",
+      "claudeCode": "2.1.358",
+      "source": "binary:ShowOnboardingRolePicker"
+    },
+    {
+      "id": "hook.tool.Skill",
+      "capability": "Selects the calls of the tool by which Claude starts a skill or a command.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "In Pi, the model starts a skill when it reads the file of the skill, and a command with the tool `run_plugin_command` of this extension.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.SubagentHandback",
+      "capability": "Selects the calls of the tool that gives the final report of a subagent in auto mode.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.SuggestConnectors",
+      "capability": "Selects the calls of the tool that suggests connectors of claude.ai.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. It works only in a cloud session of Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.SuggestPluginInstall",
+      "capability": "Selects the calls of the tool that shows the user a card with plugins to add.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. It suggests plugins for the claude.ai account, which Pi does not have.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.SuggestSkills",
+      "capability": "Selects the calls of the tool that shows the user a card with skills of claude.ai to add.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.Task",
+      "capability": "Selects the calls of the tool that starts a subagent also by its older name, so that a matcher `Task` works as `Agent`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/agent-tool.feature :: A PreToolUse hook whose matcher names Task blocks an Agent call"
+      ],
+      "note": "The input of the hook always names the tool `Agent`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#agent-tool-behavior"
+    },
+    {
+      "id": "hook.tool.TaskCreate",
+      "capability": "Selects the calls of the tool that adds a task to the task list.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#task-tool-availability"
+    },
+    {
+      "id": "hook.tool.TaskGet",
+      "capability": "Selects the calls of the tool that reads the details of one task.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#task-tool-availability"
+    },
+    {
+      "id": "hook.tool.TaskList",
+      "capability": "Selects the calls of the tool that lists all tasks with their status.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#task-tool-availability"
+    },
+    {
+      "id": "hook.tool.TaskOutput",
+      "capability": "Selects the calls of the tool that read the output of a task in the background, which Claude Code 2.1.277 removed.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.TaskStop",
+      "capability": "Selects the calls of the tool that stops a task in the background, also a teammate or an agent.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "In pi-subagents, `subagent_stop` stops an agent. Pi has no shell command in the background.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.TaskUpdate",
+      "capability": "Selects the calls of the tool that changes the status or the details of a task, or deletes it.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#task-tool-availability"
+    },
+    {
+      "id": "hook.tool.TodoWrite",
+      "capability": "Selects the calls of the tool that writes the checklist of the session.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.ToolSearch",
+      "capability": "Selects the calls of the tool that finds and loads a tool that is not loaded yet.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "Pi's `tool_search` does the same work.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.WaitForMcpServers",
+      "capability": "Selects the calls of the tool that waits for MCP servers that are still connecting.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.WebFetch",
+      "capability": "Selects the calls of the tool that reads the page at a web address.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#webfetch-tool-behavior"
+    },
+    {
+      "id": "hook.tool.WebSearch",
+      "capability": "Selects the calls of the tool that searches the web.",
+      "state": "deferred",
+      "decision": "D-CPL-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#websearch-tool-behavior"
+    },
+    {
+      "id": "hook.tool.Workflow",
+      "capability": "Selects the calls of the tool that runs a workflow script with many subagents.",
+      "state": "open",
+      "requirement": "PHRN-02",
+      "note": "The package pi-dynamic-workflows has the tool `workflow`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    },
+    {
+      "id": "hook.tool.Write",
+      "capability": "Selects the calls of the tool that writes a whole file.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A Write hook changes the bytes written to disk"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#write-tool-behavior"
+    },
+    {
+      "id": "hook.tool.propose_skills",
+      "capability": "Selects the calls of the tool that shows the user a card with new skills to save to the claude.ai account.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference"
+    }
+  ]
+}

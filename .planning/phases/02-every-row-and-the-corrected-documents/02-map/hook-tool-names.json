@@ -1,0 +1,452 @@
+{
+  "area": "hook-tool-names",
+  "files": [
+    "parity/hook-tool-names.json"
+  ],
+  "rows": {
+    "hook.notification.agent_completed": {
+      "research": [
+        "NT-08"
+      ]
+    },
+    "hook.notification.agent_needs_input": {
+      "research": [
+        "NT-07"
+      ]
+    },
+    "hook.notification.auth_storage_failure": {
+      "research": [
+        "NT-10"
+      ]
+    },
+    "hook.notification.auth_success": {
+      "research": [
+        "NT-09"
+      ]
+    },
+    "hook.notification.elicitation_complete": {
+      "research": [
+        "NT-05"
+      ]
+    },
+    "hook.notification.elicitation_dialog": {
+      "research": [
+        "NT-03"
+      ]
+    },
+    "hook.notification.elicitation_response": {
+      "research": [
+        "NT-06"
+      ]
+    },
+    "hook.notification.elicitation_url_dialog": {
+      "research": [
+        "NT-04"
+      ]
+    },
+    "hook.notification.idle_prompt": {
+      "research": [
+        "NT-01"
+      ]
+    },
+    "hook.notification.permission_prompt": {
+      "research": [
+        "NT-02"
+      ]
+    },
+    "hook.notification.plugin_notification": {
+      "research": [
+        "NT-14"
+      ]
+    },
+    "hook.notification.quota_auto_resume_disabled": {
+      "research": [
+        "NT-13"
+      ]
+    },
+    "hook.notification.quota_auto_resume_fired": {
+      "research": [
+        "NT-11"
+      ]
+    },
+    "hook.notification.quota_auto_resume_stale": {
+      "research": [
+        "NT-12"
+      ]
+    },
+    "hook.tool.Agent": {
+      "research": [
+        "TN-01"
+      ],
+      "thin": "The part of the note about a call that starts several agents comes from docs/hooks-compatibility.md and D-RG4-02."
+    },
+    "hook.tool.Artifact": {
+      "research": [
+        "TN-57"
+      ]
+    },
+    "hook.tool.AskUserQuestion": {
+      "research": [
+        "TN-27"
+      ]
+    },
+    "hook.tool.Bash": {
+      "research": [
+        "TN-03"
+      ]
+    },
+    "hook.tool.BashOutput": {
+      "research": [
+        "TN-41"
+      ]
+    },
+    "hook.tool.ClaudeDesign": {
+      "research": [
+        "TN-58"
+      ],
+      "thin": "No page describes the tool. The sentence comes from its name in the program."
+    },
+    "hook.tool.CodeHost": {
+      "research": [
+        "TN-59"
+      ]
+    },
+    "hook.tool.CronCreate": {
+      "research": [
+        "TN-22"
+      ]
+    },
+    "hook.tool.CronDelete": {
+      "research": [
+        "TN-23"
+      ]
+    },
+    "hook.tool.CronList": {
+      "research": [
+        "TN-24"
+      ]
+    },
+    "hook.tool.Edit": {
+      "research": [
+        "TN-06"
+      ]
+    },
+    "hook.tool.EndConversation": {
+      "research": [
+        "TN-55"
+      ]
+    },
+    "hook.tool.EnterPlanMode": {
+      "research": [
+        "TN-31"
+      ]
+    },
+    "hook.tool.EnterWorktree": {
+      "research": [
+        "TN-33"
+      ]
+    },
+    "hook.tool.ExitPlanMode": {
+      "research": [
+        "TN-32"
+      ]
+    },
+    "hook.tool.ExitWorktree": {
+      "research": [
+        "TN-34"
+      ]
+    },
+    "hook.tool.Glob": {
+      "research": [
+        "TN-09"
+      ]
+    },
+    "hook.tool.Grep": {
+      "research": [
+        "TN-08"
+      ]
+    },
+    "hook.tool.KillBash": {
+      "research": [
+        "TN-43"
+      ]
+    },
+    "hook.tool.KillShell": {
+      "research": [
+        "TN-42"
+      ]
+    },
+    "hook.tool.LS": {
+      "research": [
+        "TN-11"
+      ]
+    },
+    "hook.tool.LSP": {
+      "research": [
+        "TN-29"
+      ]
+    },
+    "hook.tool.ListAgents": {
+      "research": [
+        "TN-21"
+      ]
+    },
+    "hook.tool.ListConnectors": {
+      "research": [
+        "TN-60"
+      ]
+    },
+    "hook.tool.ListMcpResourcesTool": {
+      "research": [
+        "TN-15"
+      ]
+    },
+    "hook.tool.ListPlugins": {
+      "research": [
+        "TN-61"
+      ]
+    },
+    "hook.tool.ListSkills": {
+      "research": [
+        "TN-62"
+      ]
+    },
+    "hook.tool.McpEvents": {
+      "research": [
+        "TN-54"
+      ]
+    },
+    "hook.tool.Monitor": {
+      "research": [
+        "TN-30"
+      ]
+    },
+    "hook.tool.MultiEdit": {
+      "research": [
+        "TN-12"
+      ]
+    },
+    "hook.tool.NotebookEdit": {
+      "research": [
+        "TN-28"
+      ]
+    },
+    "hook.tool.OfferChromeSetup": {
+      "research": [
+        "TN-63"
+      ],
+      "thin": "No page describes the tool. The sentence comes from its name in the program."
+    },
+    "hook.tool.PowerShell": {
+      "research": [
+        "TN-04"
+      ],
+      "thin": "The hook stops the call, so no PowerShell runs in the scenario."
+    },
+    "hook.tool.Projects": {
+      "research": [
+        "TN-64"
+      ],
+      "thin": "No page describes the tool. The sentence comes from its name and from texts in the program."
+    },
+    "hook.tool.PushNotification": {
+      "research": [
+        "TN-51"
+      ]
+    },
+    "hook.tool.REPL": {
+      "research": [
+        "TN-45"
+      ]
+    },
+    "hook.tool.Read": {
+      "research": [
+        "TN-05"
+      ]
+    },
+    "hook.tool.ReadMcpResourceDirTool": {
+      "research": [
+        "TN-17"
+      ],
+      "thin": "No page describes the tool. The sentence comes from its name in the program."
+    },
+    "hook.tool.ReadMcpResourceTool": {
+      "research": [
+        "TN-16"
+      ]
+    },
+    "hook.tool.ReadNotifications": {
+      "research": [
+        "TN-52"
+      ]
+    },
+    "hook.tool.RemoteTrigger": {
+      "research": [
+        "TN-66"
+      ]
+    },
+    "hook.tool.ReportFindings": {
+      "research": [
+        "TN-46"
+      ]
+    },
+    "hook.tool.ScheduleWakeup": {
+      "research": [
+        "TN-44"
+      ]
+    },
+    "hook.tool.SearchMcpRegistry": {
+      "research": [
+        "TN-67"
+      ]
+    },
+    "hook.tool.SearchPlugins": {
+      "research": [
+        "TN-68"
+      ]
+    },
+    "hook.tool.SearchSkills": {
+      "research": [
+        "TN-69"
+      ]
+    },
+    "hook.tool.SendFeedback": {
+      "research": [
+        "TN-56"
+      ]
+    },
+    "hook.tool.SendMessage": {
+      "research": [
+        "TN-20"
+      ]
+    },
+    "hook.tool.SendUserFile": {
+      "research": [
+        "TN-50"
+      ]
+    },
+    "hook.tool.SendUserMessage": {
+      "research": [
+        "TN-49"
+      ]
+    },
+    "hook.tool.SetGoal": {
+      "research": [
+        "TN-47"
+      ],
+      "thin": "No page describes the tool. The sentence comes from a text in the program."
+    },
+    "hook.tool.ShareOnboardingGuide": {
+      "research": [
+        "TN-70"
+      ]
+    },
+    "hook.tool.ShowOnboardingRolePicker": {
+      "research": [
+        "TN-71"
+      ],
+      "thin": "No page describes the tool. The sentence comes from its name in the program."
+    },
+    "hook.tool.Skill": {
+      "research": [
+        "TN-18"
+      ]
+    },
+    "hook.tool.SubagentHandback": {
+      "research": [
+        "TN-48"
+      ]
+    },
+    "hook.tool.SuggestConnectors": {
+      "research": [
+        "TN-72"
+      ]
+    },
+    "hook.tool.SuggestPluginInstall": {
+      "research": [
+        "TN-73"
+      ]
+    },
+    "hook.tool.SuggestSkills": {
+      "research": [
+        "TN-74"
+      ]
+    },
+    "hook.tool.Task": {
+      "research": [
+        "TN-02"
+      ]
+    },
+    "hook.tool.TaskCreate": {
+      "research": [
+        "TN-36"
+      ]
+    },
+    "hook.tool.TaskGet": {
+      "research": [
+        "TN-37"
+      ]
+    },
+    "hook.tool.TaskList": {
+      "research": [
+        "TN-38"
+      ]
+    },
+    "hook.tool.TaskOutput": {
+      "research": [
+        "TN-40"
+      ]
+    },
+    "hook.tool.TaskStop": {
+      "research": [
+        "TN-19"
+      ]
+    },
+    "hook.tool.TaskUpdate": {
+      "research": [
+        "TN-39"
+      ]
+    },
+    "hook.tool.TodoWrite": {
+      "research": [
+        "TN-35"
+      ]
+    },
+    "hook.tool.ToolSearch": {
+      "research": [
+        "TN-13"
+      ]
+    },
+    "hook.tool.WaitForMcpServers": {
+      "research": [
+        "TN-53"
+      ]
+    },
+    "hook.tool.WebFetch": {
+      "research": [
+        "TN-25"
+      ]
+    },
+    "hook.tool.WebSearch": {
+      "research": [
+        "TN-26"
+      ]
+    },
+    "hook.tool.Workflow": {
+      "research": [
+        "TN-14"
+      ]
+    },
+    "hook.tool.Write": {
+      "research": [
+        "TN-07"
+      ]
+    },
+    "hook.tool.propose_skills": {
+      "research": [
+        "TN-65"
+      ]
+    }
+  },
+  "noRow": {}
+}
