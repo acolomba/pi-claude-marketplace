@@ -19,18 +19,35 @@ test("states the label and the reason policy of each configure status", () => {
   });
 });
 
-test("builds the row of a save with the version and the reload mark (D-PO1-07)", () => {
-  // act
-  const row = configuredRow("demo", "project", "1.0.0");
+describe("configuredRow", () => {
+  test("builds the row of a save with the version and the reload mark (D-PO1-07)", () => {
+    // act
+    const row = configuredRow("demo", "project", "1.0.0");
 
-  // assert
-  assert.deepStrictEqual(row, {
-    status: "configured",
-    severity: "info",
-    needsReload: true,
-    name: "demo",
-    scope: "project",
-    version: "1.0.0",
+    // assert
+    assert.deepStrictEqual(row, {
+      status: "configured",
+      severity: "info",
+      needsReload: true,
+      name: "demo",
+      scope: "project",
+      version: "1.0.0",
+    });
+  });
+
+  test("asks for no reload when the plugin needs none (D-PO1-07)", () => {
+    // act
+    const row = configuredRow("demo", "user", "1.0.0", false);
+
+    // assert
+    assert.deepStrictEqual(row, {
+      status: "configured",
+      severity: "info",
+      needsReload: false,
+      name: "demo",
+      scope: "user",
+      version: "1.0.0",
+    });
   });
 });
 

@@ -144,13 +144,14 @@ function everyStatusManifest(): readonly PluginIndexRow[] {
   ];
 }
 
-/** The five modes `getPluginToMarketplacesMap` routes to the installed inventory. */
+/** The modes `getPluginToMarketplacesMap` routes to the installed inventory. */
 const INSTALLED_INVENTORY_MODES: readonly PluginRefCompletionMode[] = [
   "uninstall",
   "update",
   "reinstall",
   "enable",
   "disable",
+  "configure",
 ];
 
 for (const { argumentTextPrefix, currentPrefix, expectedItem } of [

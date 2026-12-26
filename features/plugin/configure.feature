@@ -199,6 +199,89 @@ Feature: Plugin configure
       """
     Then the config and installation record bytes of the project scope are unchanged
 
+  Scenario: Configure shows one row for each scope that has the plugin (D-PO1-07)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures mode=slow"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope   |
+      | fixtures         | project           | demo@fixtures | demo | configured |         | 1.0.0   | project |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user    |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "region": "eu", "mode": "slow" } } }
+      """
+    Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: Configure refuses a value that one of two installed versions does not accept (D-PO1-07)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 3, "default": 2 }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the config and installation record bytes of the user scope are remembered
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures mode=slow count=5"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope   | cause chain                               | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | invalid options | project | count: It takes a number between 1 and 3. | false           |       |                  |
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: Configure of a disabled plugin saves the value and asks for no reload (D-PO1-07)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    When the user runs "/claude:plugin configure demo@fixtures mode=slow"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope   |
+      | fixtures         | project           | demo@fixtures | demo | configured |         | 1.0.0   | project |
+    Then the "claude-plugins.json" file of the user scope holds this text:
+      """
+      {
+        "schemaVersion": 1,
+        "pluginConfigs": {
+          "demo@fixtures": {
+            "options": {
+              "mode": "slow"
+            }
+          }
+        }
+      }
+
+      """
+
   Scenario: Configure of a plugin that is not installed fails and changes nothing (D-PO1-07)
     Given the marketplace "fixtures" is added to the user scope
     Given the config and installation record bytes of the user scope are remembered
@@ -297,6 +380,53 @@ Feature: Plugin configure
       | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                                                                                                                                            | cause truncated | leaks | rollback partial |
       | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | The plugin options in the install record of demo@fixtures do not parse (userConfig is not an object). Run /claude:plugin disable demo@fixtures --scope user and then /claude:plugin enable demo@fixtures --scope user to restore them. | false           |       |                  |
     Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario Outline: Configure changes no file while the saved values cannot be read: <member> (D-PO1-07)
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": <saved> }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures mode=slow count=9"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                  | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | <member> is not an object | false           |       |                  |
+    Then the config and installation record bytes of the user scope are unchanged
+
+    Examples:
+      | saved                                  | member                                                             |
+      | ["kept"]                               | "pluginConfigs" in claude-plugins.json                             |
+      | { "demo@fixtures": "kept" }            | the entry "demo@fixtures" of "pluginConfigs" in claude-plugins.json |
+      | { "demo@fixtures": {"options": null} } | "options" of "demo@fixtures" in claude-plugins.json                |
+
+  Scenario: Configure saves an option although another saved value does not fit (D-PO1-07)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "count": 99 } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures mode=slow"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "count": 99, "mode": "slow" } } }
+      """
 
   Scenario: Configure names every undeclared key and every refused value, and saves nothing (D-PO1-07)
     Given a config in scope user and layer base, with this text:

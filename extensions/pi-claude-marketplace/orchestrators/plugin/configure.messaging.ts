@@ -1,8 +1,9 @@
 // orchestrators/plugin/configure.messaging.ts
 //
 // D-PO1-07: the rows and the sentences of `/claude:plugin configure`. A save is
-// one `configured` row, and a refusal is one `failed` row. No text here takes a
-// value that the user typed or saved (D-PO1-09): the functions get keys only.
+// one `configured` row for each scope that has the plugin, and a refusal is one
+// `failed` row. No text here takes a value that the user typed or saved
+// (D-PO1-09): the functions get keys only.
 
 import type {
   PluginConfiguredMessage,
@@ -13,7 +14,7 @@ import type { Scope } from "../../shared/types.ts";
 
 type ConfigureStatus = "configured" | "failed";
 
-/** The row that `configure` sends. */
+/** A row that `configure` sends. */
 export type ConfigureMsg = PluginConfiguredMessage | PluginFailedMessage;
 
 /** The command label and the reason policy of each status. */
@@ -25,16 +26,20 @@ export const CONFIGURE_CONTEXT = {
   },
 } as const satisfies CommandContext<ConfigureStatus>;
 
-/** The row of a plugin whose values were saved. */
+/**
+ * The row of a plugin whose values were saved. A disabled plugin reads its
+ * options when it is enabled, so it needs no reload.
+ */
 export function configuredRow(
   plugin: string,
   scope: Scope,
   version: string,
+  needsReload = true,
 ): PluginConfiguredMessage {
   return {
     status: "configured",
     severity: "info",
-    needsReload: true,
+    needsReload,
     name: plugin,
     scope,
     version,

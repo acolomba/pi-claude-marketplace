@@ -4,7 +4,7 @@
 // states the notification and the bytes of the user's config file.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readlink, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -58,9 +58,9 @@ async function createTree(t: TestContext, label: string): Promise<Tree> {
 async function seedDemo(
   loc: ScopedLocations,
   userConfig: PluginInstallRecord["userConfig"],
-  version = "1.0.0",
+  { version = "1.0.0", enabled = true } = {},
 ): Promise<void> {
-  const record = { ...pluginRecord("/sources/catalog/demo", true), userConfig, version };
+  const record = { ...pluginRecord("/sources/catalog/demo", enabled), userConfig, version };
   await seedState(loc.extensionRoot, stateFor(loc.scope, "/sources/catalog", { demo: record }));
 }
 
@@ -135,21 +135,212 @@ test("D-PO1-01: saves the values of a project plugin in the user's file and writ
   await assert.rejects(readFile(tree.project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
 });
 
-test("reads the user's record of a plugin that both scopes record", async (t) => {
+for (const { userEnabled, projectEnabled, hint } of [
+  { userEnabled: true, projectEnabled: true, hint: "\n\n/reload to pick up changes" },
+  { userEnabled: true, projectEnabled: false, hint: "\n\n/reload to pick up changes" },
+  { userEnabled: false, projectEnabled: true, hint: "\n\n/reload to pick up changes" },
+  { userEnabled: false, projectEnabled: false, hint: "" },
+]) {
+  test(`D-PO1-07: saves one value for a plugin of both scopes, user enabled ${userEnabled}, project enabled ${projectEnabled}`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "both");
+    await seedDemo(tree.user, OPTIONS, { version: "2.0.0", enabled: userEnabled });
+    await seedDemo(tree.project, OPTIONS, { enabled: projectEnabled });
+    await writeUserConfig(tree, DECLARED);
+
+    // act
+    const notification = await configure(tree, [{ key: "mode", text: "slow" }]);
+    const written: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+
+    // assert
+    assert.deepStrictEqual(notification, {
+      message:
+        "● catalog [project]\n  ● demo v1.0.0 (configured)\n\n" +
+        `● catalog [user]\n  ● demo v2.0.0 (configured)${hint}`,
+    });
+    assert.deepStrictEqual(written, {
+      ...DECLARED,
+      pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } },
+    });
+    await assert.rejects(readFile(tree.project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
+  });
+}
+
+test("D-PO1-07: gives the same row and the same bytes for the same call again", async (t) => {
   // arrange
-  const tree = await createTree(t, "both");
-  await seedDemo(tree.user, OPTIONS, "2.0.0");
-  await seedDemo(tree.project, null);
+  const tree = await createTree(t, "again");
+  await seedDemo(tree.user, OPTIONS);
+  await seedDemo(tree.project, OPTIONS);
   await writeUserConfig(tree, DECLARED);
+  const pairs = [
+    { key: "mode", text: "slow" },
+    { key: "count", text: "3" },
+  ];
+  const first = await configure(tree, pairs);
+  const before = await readFile(tree.user.baseConfigJsonPath, "utf8");
+
+  // act
+  const second = await configure(tree, pairs);
+
+  // assert
+  assert.deepStrictEqual(second, first);
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+});
+
+const NUMBER = { type: "number", title: "Level", description: "The level." };
+const BOOLEAN = { type: "boolean", title: "Level", description: "The level." };
+const TEXT = { type: "string", title: "Level", description: "The level." };
+
+for (const { label, inUser, inProject, text, saved } of [
+  { label: "a number before a text", inUser: NUMBER, inProject: TEXT, text: "3.0", saved: 3 },
+  { label: "a text before a number", inUser: TEXT, inProject: NUMBER, text: " 3 ", saved: "3" },
+  {
+    label: "a boolean whose JSON value is no number",
+    inUser: BOOLEAN,
+    inProject: NUMBER,
+    text: " 1 ",
+    saved: "1",
+  },
+  {
+    label: "a number whose JSON value is none of the choices",
+    inUser: NUMBER,
+    inProject: { ...TEXT, options: ["1e3"], default: "1e3" },
+    text: "1e3",
+    saved: "1e3",
+  },
+]) {
+  test(`D-PO1-07: saves a value that fits the option of both records for ${label}`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "two-types");
+    await seedDemo(tree.user, { level: inUser });
+    await seedDemo(tree.project, { level: inProject });
+    await writeUserConfig(tree, DECLARED);
+
+    // act
+    await configure(tree, [{ key: "level", text }]);
+    const written: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+
+    // assert
+    assert.deepStrictEqual(written, {
+      ...DECLARED,
+      pluginConfigs: { "demo@catalog": { options: { level: saved } } },
+    });
+  });
+}
+
+test("D-PO1-07: knows a key that only one of two records declares", async (t) => {
+  // arrange
+  const tree = await createTree(t, "one-declares");
+  await seedDemo(tree.user, { level: NUMBER });
+  await seedDemo(tree.project, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+
+  // act
+  await configure(tree, [
+    { key: "mode", text: "slow" },
+    { key: "level", text: "7" },
+  ]);
+  const written: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+
+  // assert
+  assert.deepStrictEqual(written, {
+    ...DECLARED,
+    pluginConfigs: { "demo@catalog": { options: { mode: "slow", level: 7 } } },
+  });
+});
+
+const WIDE_COUNT = { ...OPTIONS.count, max: 100 };
+
+for (const { label, inUser, inProject, pairs, scope, causes } of [
+  {
+    label: "the user's record only",
+    inUser: OPTIONS,
+    inProject: { ...OPTIONS, count: WIDE_COUNT },
+    pairs: [{ key: "count", text: "9" }],
+    scope: "user",
+    causes: ["count: It takes a number between 1 and 5."],
+  },
+  {
+    label: "the project's record only",
+    inUser: { ...OPTIONS, count: WIDE_COUNT },
+    inProject: OPTIONS,
+    pairs: [
+      { key: "mode", text: "slow" },
+      { key: "count", text: "9" },
+    ],
+    scope: "project",
+    causes: ["count: It takes a number between 1 and 5."],
+  },
+  {
+    label: "both records with one sentence",
+    inUser: OPTIONS,
+    inProject: OPTIONS,
+    pairs: [{ key: "count", text: MARKED }],
+    scope: "user",
+    causes: ["count: It takes a number between 1 and 5."],
+  },
+  {
+    label: "both records with two sentences",
+    inUser: { ...OPTIONS, count: WIDE_COUNT },
+    inProject: OPTIONS,
+    pairs: [{ key: "count", text: MARKED }],
+    scope: "user",
+    causes: [
+      "count: It takes a number between 1 and 100.",
+      "count: It takes a number between 1 and 5.",
+    ],
+  },
+  {
+    label: "neither record declaring the key",
+    inUser: { level: NUMBER, count: WIDE_COUNT },
+    inProject: OPTIONS,
+    pairs: [{ key: "nokey", text: MARKED }],
+    scope: "user",
+    causes: ['This plugin has no option "nokey". Known options: level, count, mode, token.'],
+  },
+]) {
+  test(`D-PO1-07: saves nothing when two versions are installed and a pair is refused by ${label}`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "both-refused");
+    await seedDemo(tree.user, inUser);
+    await seedDemo(tree.project, inProject);
+    const before = await writeUserConfig(tree, DECLARED);
+
+    // act
+    const notification = await configure(tree, pairs);
+
+    // assert
+    assert.deepStrictEqual(notification, {
+      message:
+        `A plugin operation has failed.\n\n● catalog [${scope}]\n` +
+        `  ⊘ demo (failed) {invalid options}${causes.map((cause) => `\n    cause: ${cause}`).join("")}`,
+      severity: "error",
+    });
+    assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+  });
+}
+
+test("D-PG10-25: saves nothing while the options of one of two records do not parse", async (t) => {
+  // arrange
+  const tree = await createTree(t, "one-unparsed");
+  await seedDemo(tree.user, OPTIONS);
+  await seedDemo(tree.project, MARKED);
+  const before = await writeUserConfig(tree, DECLARED);
 
   // act
   const notification = await configure(tree, [{ key: "mode", text: "slow" }]);
 
   // assert
-  assert.strictEqual(
-    notification.message,
-    "● catalog [user]\n  ● demo v2.0.0 (configured)\n\n/reload to pick up changes",
-  );
+  assert.deepStrictEqual(notification, {
+    message:
+      "A plugin operation has failed.\n\n● catalog [project]\n" +
+      "  ⊘ demo (failed) {unreadable}\n" +
+      "    cause: The plugin options in the install record of demo@catalog do not parse " +
+      "(userConfig is not an object). Run /claude:plugin disable demo@catalog --scope project " +
+      "and then /claude:plugin enable demo@catalog --scope project to restore them.",
+    severity: "error",
+  });
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
 });
 
 test("D-PO1-07: saves the last of several values for one key", async (t) => {
@@ -371,11 +562,82 @@ test("D-PG10-25: saves nothing while the options of the record do not parse, and
   await assert.rejects(readFile(tree.user.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
 });
 
-test("D-PO1-09: fails as unreadable for a store that is no object and repeats no value", async (t) => {
+for (const { label, pluginConfigs, member } of [
+  {
+    label: "a store that is a list",
+    pluginConfigs: [MARKED],
+    member: '"pluginConfigs" in claude-plugins.json',
+  },
+  {
+    label: "an entry that is a text",
+    pluginConfigs: { "demo@catalog": MARKED },
+    member: 'the entry "demo@catalog" of "pluginConfigs" in claude-plugins.json',
+  },
+  {
+    label: "options that are null",
+    pluginConfigs: { "demo@catalog": { future: MARKED, options: null } },
+    member: '"options" of "demo@catalog" in claude-plugins.json',
+  },
+]) {
+  for (const { fit, text } of [
+    { fit: "fits", text: "3" },
+    { fit: "does not fit", text: MARKED },
+  ]) {
+    test(`D-PO1-07: names the member and writes nothing for ${label} when the typed value ${fit}`, async (t) => {
+      // arrange
+      const tree = await createTree(t, "store");
+      await seedDemo(tree.project, OPTIONS);
+      const before = await writeUserConfig(tree, { pluginConfigs });
+
+      // act
+      const notification = await configure(tree, [{ key: "count", text }]);
+
+      // assert
+      assert.deepStrictEqual(notification, {
+        message:
+          "A plugin operation has failed.\n\n● catalog [project]\n" +
+          `  ⊘ demo (failed) {unreadable}\n    cause: ${member} is not an object`,
+        severity: "error",
+      });
+      assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+    });
+  }
+}
+
+test("D-PO1-07: replaces a saved value that does not fit and keeps the malformed entry of another plugin", async (t) => {
   // arrange
-  const tree = await createTree(t, "store");
+  const tree = await createTree(t, "replace");
   await seedDemo(tree.project, OPTIONS);
-  const before = await writeUserConfig(tree, { pluginConfigs: [MARKED] });
+  await writeUserConfig(tree, {
+    pluginConfigs: {
+      "other@catalog": ["kept"],
+      "demo@catalog": { options: { count: 99, mode: "slow" } },
+    },
+  });
+
+  // act
+  const notification = await configure(tree, [{ key: "count", text: "3" }]);
+  const written: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+
+  // assert
+  assert.deepStrictEqual(notification, {
+    message: "● catalog [project]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes",
+  });
+  assert.deepStrictEqual(written, {
+    schemaVersion: 1,
+    pluginConfigs: {
+      "other@catalog": ["kept"],
+      "demo@catalog": { options: { count: 3, mode: "slow" } },
+    },
+  });
+});
+
+test("fails as unreadable and keeps the link when the user's file is a link with no target", async (t) => {
+  // arrange
+  const tree = await createTree(t, "link");
+  await seedDemo(tree.project, OPTIONS);
+  const target = path.join(tree.cwd, "synced.json");
+  await symlink(target, tree.user.baseConfigJsonPath);
 
   // act
   const notification = await configure(tree, [{ key: "mode", text: MARKED }]);
@@ -385,10 +647,11 @@ test("D-PO1-09: fails as unreadable for a store that is no object and repeats no
     message:
       "A plugin operation has failed.\n\n● catalog [project]\n" +
       "  ⊘ demo (failed) {unreadable}\n" +
-      '    cause: "pluginConfigs" in claude-plugins.json is not an object',
+      "    cause: saveConfig contains symlink claude-plugins.json -> synced.json " +
+      "(parent: agent, target: claude-plugins.json).",
     severity: "error",
   });
-  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+  assert.strictEqual(await readlink(tree.user.baseConfigJsonPath), target);
 });
 
 test("fails as lock held in the user scope and changes no file while another process holds the lock", async (t) => {

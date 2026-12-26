@@ -70,3 +70,42 @@ Feature: Plugin command completion
     When the user replaces the line with "/claude:plugin list" by pasting in pi's terminal
     When the user types "" in pi's terminal and presses "Tab"
     Then pi's terminal waits with "/claude:plugin list fixtures" typed and no menu
+
+  Scenario: Tab inserts the only installed plugin after configure (D-PO1-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | other | 1.0.0   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types "/claude:plugin configure" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and no menu
+
+  Scenario: Enter after the plugin of configure does not run the command (D-PO1-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
+    Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and no menu
+    When the user types "mode=slow" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [project]
+        ● demo v1.0.0 (configured)
+
+      /reload to pick up changes
+      """

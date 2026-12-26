@@ -39,12 +39,13 @@
 // surface acquires later fails the case where it happens. See
 // `installNetworkTrap`.
 //
-// Five heads -- uninstall, update, reinstall, enable and disable -- map to
-// modes that share ONE candidate map in the data layer, so their lists are
+// Six heads -- uninstall, update, reinstall, enable, disable and configure --
+// map to modes that share ONE candidate map in the data layer, so their lists are
 // identical by construction. Each row's claim is the head-to-mode mapping, and
 // it discriminates because install, fetch and info reach different maps: a head
 // rerouted to any of those three changes its list. Each head is driven twice
-// more, at an `@` cursor and with an explicit scope, because the rest of its
+// more, at an `@` cursor and with an explicit scope (`configure`, which takes no
+// scope, only at the `@` cursor), because the rest of its
 // branch configuration -- whether the bare `@<marketplace>` form is accepted,
 // and whether an explicit scope reaches the candidate map -- is invisible at a
 // plain plugin cursor.
@@ -295,16 +296,23 @@ test("TC-1 offers reload beside reinstall (RELOADCMD-D1)", async (t) => {
   ]);
 });
 
-test("offers no flag after reload (RELOADCMD-D1)", async (t) => {
-  // arrange
-  const { completionCache, resolver } = seedResolver(t);
+for (const prefix of [
+  "reload -",
+  "configure -",
+  "configure held@hub -",
+  "configure held@hub mode=slow --sc",
+]) {
+  test(`offers no flag for ${JSON.stringify(prefix)} (RELOADCMD-D1, D-PO1-07)`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
 
-  // act
-  const suggestions = await getArgumentCompletions("reload -", resolver, completionCache);
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
 
-  // assert
-  assert.deepStrictEqual(suggestions, []);
-});
+    // assert
+    assert.deepStrictEqual(suggestions, []);
+  });
+}
 
 for (const { prefix, expected } of [
   { prefix: "ins", expected: [{ label: "install", value: "install " }] },
@@ -852,6 +860,15 @@ for (const { prefix, mode, expected } of [
       { label: "outdated@hub", value: "disable outdated@hub " },
     ],
   },
+  {
+    prefix: "configure ",
+    mode: "configure",
+    expected: [
+      { label: "lab-held@lab", value: "configure lab-held@lab " },
+      { label: "held@hub", value: "configure held@hub " },
+      { label: "outdated@hub", value: "configure outdated@hub " },
+    ],
+  },
 ] satisfies readonly { prefix: string; mode: string; expected: readonly Suggestion[] }[]) {
   test(`TC-6 completes plugin references for ${JSON.stringify(prefix)} through the ${mode} mode`, async (t) => {
     // arrange
@@ -895,6 +912,7 @@ for (const { prefix, expected } of [
   { prefix: "info @", expected: [] },
   { prefix: "enable @", expected: [] },
   { prefix: "disable @", expected: [] },
+  { prefix: "configure @", expected: [] },
 ] satisfies readonly { prefix: string; expected: readonly Suggestion[] }[]) {
   test(`TC-6 offers ${String(expected.length)} bare marketplace target(s) for ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
@@ -1053,6 +1071,9 @@ for (const prefix of [
   "bootstrap ",
   "frobnicate ",
   "install alpha extra ",
+  "configure held@hub ",
+  "configure held@hub mode=slow",
+  "configure held@hub mode=slow ",
 ]) {
   test(`offers nothing at the argument after ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
@@ -1274,6 +1295,9 @@ for (const { typed, labels, runs } of [
   { typed: "info", labels: ["held@hub"], runs: false },
   { typed: "enable", labels: ["held@hub"], runs: false },
   { typed: "disable", labels: ["held@hub"], runs: false },
+  { typed: "configure", labels: ["held@hub"], runs: false },
+  { typed: "configure demo@fixtures", labels: ["demo@fixtures"], runs: false },
+  { typed: "configure demo@fixtures mode=slow", labels: ["mode=slow"], runs: true },
   { typed: "search --installed", labels: ["--installed"], runs: false },
   { typed: "search review --installed", labels: ["--installed"], runs: true },
   { typed: "search review --limit", labels: ["--limit"], runs: false },
