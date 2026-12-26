@@ -11379,6 +11379,53 @@ describe("checked plugins", () => {
       ]);
     });
 
+    test("PBL-05: the list and its pages show what the scope of the form offers", async () => {
+      // arrange
+      const inUser = { scope: "user", version: "2.0.0", status: "partially-available" } as const;
+      const view = setup(
+        [
+          names("app", "kit"),
+          market([plugin({ name: "app", ...inUser }), plugin({ name: "kit", scope: "user" })], {
+            scope: "user",
+          }),
+        ],
+        { perform: answer },
+      );
+      const inspected = () => view.calls.at(-1)?.scope;
+      await view.press(" ", down, down, " ", "i");
+
+      // act
+      const user = await view.press(end, up, enter);
+      await view.press(enter);
+      const opened = [inspected()];
+      await view.press(escape, escape, home, left);
+      const project = await view.press(end, up, enter);
+      await view.press(enter);
+      opened.push(inspected());
+
+      // assert
+      assert.deepStrictEqual(
+        [user, project].map((screen) => focusedRow(screen)),
+        ["❯ ⊖ app@tools", "❯ ○ app@tools"],
+      );
+      assert.deepStrictEqual(opened, ["user", "project"]);
+    });
+
+    test("PBL-05: the list keeps a plugin that the scope of the form does not have", async () => {
+      // arrange
+      const view = setup(
+        [names("app"), market([plugin({ name: "kit", scope: "user" })], { scope: "user" })],
+        { perform: answer },
+      );
+      await view.press(" ", down, " ", "i", home, right);
+
+      // act
+      const list = await view.press(end, up, enter);
+
+      // assert
+      assert.match(list, /❯ ○ app@tools\n[\s\S]*○ kit@tools\n/u);
+    });
+
     test("PBL-05: the list has the order in which the plugins install", async () => {
       // arrange
       const other = market([plugin({ name: "app", marketplace: "extras", scope: "user" })], {

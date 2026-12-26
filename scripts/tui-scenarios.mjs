@@ -1731,6 +1731,7 @@ const onlyInPi = new Set([
   "Retry installs only the rest, with the choices of the first attempt",
   "Retry leaves out what another Pi installed",
   "Retry repeats a fetch that failed before it named a plugin",
+  "Selected plugins shows what the scope of the form offers",
   "Space changes a plugin without leaving the list",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",
   "The form of several plugins leaves out a scope that lacks one of them",

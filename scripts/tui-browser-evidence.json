@@ -88,6 +88,7 @@
   ["U22-lacks","adapter","48cf7755b42553ab422f8bd3771cdef6513db671be0cc1b7c3ac91d7f903551c",7,"the plugin browser shows these rows:","wrong scope","plugin/picker.steps.ts:352",10],
   ["U20-quick","adapter","4b0c3809434c2cafbcc142204b0ecd184dfb9dff022194861df7f3e0fa6e820b",8,"the installation record of the project scope holds these plugins:","lost sibling","plugin/installation.steps.ts:561",10],
   ["U5-list","adapter","7f21495b6eb2ebdf73785d928dad373d22bd43f37bdc9d6bffadde3cd15cc6be",6,"the plugin browser shows these rows:","lost member","plugin/picker.steps.ts:352",17],
+  ["U23-scoped","adapter","39047ba206be78c8027db94f85531fd06d54872c203088861b7a91fca4a23420",10,"the plugin browser shows these rows:","stale offer","plugin/picker.steps.ts:352",16],
   ["U6-follow","adapter","e5f24f023d5a65f627431eacc76122f6414f12552e6c96a936dd4ab7305cadf5",11,"the plugin browser shows these rows:","wrong selection count","plugin/picker.steps.ts:352",22],
   ["U7-mixed","adapter","0775b3ddd15dfb7ccfd4759db3fc78dbc9d28f214645315ea6c6e0d916e94bcb",12,"the plugin browser shows these rows:","lost names","plugin/picker.steps.ts:352",17],
   ["U8-partial","adapter","fc3ce9eae263e29604ccc270014cad04e7953c6281bfd6882c1be0aa83e0ef8f",10,"both scopes' declarations and staged files are unchanged","write on cancel","plugin/picker.steps.ts:602",15],

@@ -37,13 +37,22 @@ function entryOf(market: MarketplaceEntry | undefined, name: string): PluginEntr
   return market?.plugins.find((p) => same({ name, marketplace: market.name }, p));
 }
 
+/** What a scope installs for a plugin. */
+export function offerIn(
+  markets: readonly MarketplaceEntry[],
+  { name, marketplace }: Pick<PluginEntry, "name" | "marketplace">,
+  scope: Scope,
+): PluginEntry | undefined {
+  return entryOf(sourceOf(markets, marketplace, scope), name);
+}
+
 /** The scopes that can install a plugin now, Project first. */
 export function installScopes(
   markets: readonly MarketplaceEntry[],
-  { name, marketplace }: Pick<PluginEntry, "name" | "marketplace">,
+  plugin: Pick<PluginEntry, "name" | "marketplace">,
 ): Scope[] {
   return (["project", "user"] as const).filter((scope) => {
-    const offer = entryOf(sourceOf(markets, marketplace, scope), name);
+    const offer = offerIn(markets, plugin, scope);
     // An entry of User that User installed can still go into Project.
     return (
       offer !== undefined && (offer.installed ? offer.scope !== scope : isInstallable(offer.status))

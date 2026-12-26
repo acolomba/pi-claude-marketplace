@@ -1172,6 +1172,12 @@ cases.push(
     "Down Enter Down Enter Back Back Back Back Exit",
   ]),
   route(
+    "U23-scoped",
+    catalog([tools(user)], [withoutHooks(["ConfigChange"])]),
+    "X Space i End Up Enter Enter Back Back Home Left End Up Enter Enter Back Back Back Exit",
+    "The pin keeps one offer for both scopes, so here Project takes the one of User.",
+  ),
+  route(
     "U6-follow",
     catalog([tools(user)], [app, kit, lintOffer]),
     "X Space Down Space Down Space i Home Down Down Space Down Down Enter " +
@@ -3046,6 +3052,11 @@ const branches = [
     "install-many",
     "Selected plugins lists the plugins and opens their pages",
     [["U5-list", [], 6, "lost member"]],
+  ],
+  [
+    "install-many",
+    "Selected plugins shows what the scope of the form offers",
+    [["U23-scoped", [], 10, "stale offer"]],
   ],
   [
     "install-many",

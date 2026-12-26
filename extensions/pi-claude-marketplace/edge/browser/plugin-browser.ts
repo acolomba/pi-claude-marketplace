@@ -62,7 +62,7 @@ import {
   workRow,
 } from "./operation.ts";
 import { PointerTracker } from "./pointer.ts";
-import { installScopes, isBatch, retrySelection, same, unreadMarket } from "./retry.ts";
+import { installScopes, isBatch, offerIn, retrySelection, same, unreadMarket } from "./retry.ts";
 import {
   afterInstall,
   afterRefresh,
@@ -304,6 +304,8 @@ interface BatchForm extends InstallOptions {
 /** The list of the plugins that a form of the checked ones installs (PBL-05). */
 interface MembersPage extends Pick<BatchForm, "market"> {
   readonly kind: "members";
+  /** Its scope is the one that the list and its pages show. */
+  readonly form: BatchForm;
 }
 /** A form that shows the offer of one plugin. */
 type OfferForm =
@@ -651,10 +653,15 @@ function markOf({ id, cursor }: Position): string | number {
 }
 
 /** The rows of a list of checked plugins. Each stands for a plugin, whichever scope its row has. */
-function memberEntries(plugins: readonly PluginEntry[]): readonly ListEntry<PluginEntry>[] {
-  return plugins.map((record) => ({
-    id: JSON.stringify([record.marketplace, record.name]),
-    record,
+/** The checked plugins as the scope of their form offers them. */
+function memberEntries(
+  markets: readonly MarketplaceEntry[],
+  members: readonly PluginEntry[],
+  scope: Scope,
+): readonly ListEntry<PluginEntry>[] {
+  return members.map((member) => ({
+    id: JSON.stringify([member.marketplace, member.name]),
+    record: offerIn(markets, member, scope) ?? member,
     tall: false,
   }));
 }
@@ -945,7 +952,8 @@ export class PluginBrowser {
     } else if (page.kind === "filters") {
       entries = this.lists.checklist(this.query, this.filters);
     } else if (page.kind === "members") {
-      entries = this.memberEntries(this.membersIn(page));
+      const { scope } = this.choicesOf(page.form);
+      entries = this.memberEntries(this.markets, this.membersIn(page), scope);
     } else if (page.kind !== "root" || this.tab === "Settings") {
       return [];
     } else if (this.tab === "Messages") {
@@ -1520,7 +1528,7 @@ export class PluginBrowser {
         label: selectedLabel(this.membersIn(form).length),
         id: "selected",
         run: () => {
-          this.push({ kind: "members", market: form.market });
+          this.push({ kind: "members", market: form.market, form });
         },
       },
       {

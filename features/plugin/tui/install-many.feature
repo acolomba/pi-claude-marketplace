@@ -290,6 +290,59 @@ Feature: Plugin TUI install many
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: Selected plugins shows what the scope of the form offers
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the marketplace "tools" and a separate info source "project-tools" are added to the user and project scopes
+    Given the separate source "project-tools" offers app version "2.0.0" with a command
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space i End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Selected plugins
+      ❯ ⊖ app@tools
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ⊖ partially available
+      Marketplace:  tools
+      Version:      1.0.0
+      Install shows what Partial will omit.
+      Components: Skills · unsupported: Hook: ConfigChange
+      ❯ Install
+      Info
+      """
+    When the user presses "Escape Escape Home Left End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Selected plugins
+      ❯ ○ app@tools
+      Project app.
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ○ available
+      Marketplace:  tools
+      Version:      2.0.0
+      Project app.
+      Components: Skills, Commands
+      ❯ Install
+      Info
+      """
+    When the user presses "Escape Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: The form follows what the user installs from its list
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
