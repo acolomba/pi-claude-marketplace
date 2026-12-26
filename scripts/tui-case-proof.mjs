@@ -259,6 +259,7 @@ const rowFaults = {
       [": lock held.", ": network unreachable."],
       ["  ⊘ malformed mcp", "  ⊘ source missing"],
       ["Unavailable: ", "Failed: "],
+      ["Installed as a dependency: ", "Not started: "],
     ];
     const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
     assert.ok(reason, "no failure");

@@ -1264,6 +1264,17 @@ cases.push(
     "Only Pi can stop a batch. The comparison ends before it.",
   ),
   route(
+    "U21-joined",
+    catalog(
+      [gits(project)],
+      remotes("app", "lib").map((it) =>
+        it.name === "app" ? { ...it, dependencies: ["lib"] } : it,
+      ),
+    ),
+    "X Space Down Space i Up End Back Exit",
+    "Only Pi can stop a batch. The comparison ends before it.",
+  ),
+  route(
     "U17-closed",
     threeRemote,
     "X Space Down Space Down Space i Interrupt X Exit",
@@ -3074,6 +3085,11 @@ const branches = [
     "install-many",
     "Cancel stops a batch before the next plugin",
     [["U16-cancel", [], 20, "started member"]],
+  ],
+  [
+    "install-many",
+    "Cancel names a plugin that came in as a dependency",
+    [["U21-joined", [], 14, "wrong reason"]],
   ],
   [
     "install-many",

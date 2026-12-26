@@ -11093,6 +11093,97 @@ describe("checked plugins", () => {
     ]);
   });
 
+  /** The lists after `app` brought `kit` along as its dependency. */
+  const broughtKit = [
+    market([
+      installed({ name: "app" }),
+      installed({ name: "kit", layer: "none" }),
+      plugin({ name: "lib" }),
+    ]),
+  ];
+
+  for (const { title, stop } of [
+    { title: "Cancel", stop: cancelKey },
+    { title: "closing the browser", stop: closeInput },
+  ]) {
+    test("PBL-05: names the dependency that came in before " + title, async () => {
+      // arrange
+      const { view, finish, ran } = heldBatch([three], broughtKit);
+      await view.press(...toThree, stop);
+
+      // act
+      await finish();
+
+      // assert
+      assert.deepStrictEqual(ran(), ["app"]);
+      assert.deepStrictEqual(linesOf(view), [
+        [
+          "Installed app. Installed as a dependency: kit. Not started: lib.",
+          "kit@tools: installed as a dependency of another plugin.",
+          "lib@tools: not started.",
+        ],
+      ]);
+      assert.equal(view.session.reloadDue, true);
+    });
+  }
+
+  test("PBL-05: a dependency that came in is no longer checked, and Retry installs it", async () => {
+    // arrange
+    const { view, finish } = heldBatch([names("app", "kit")], broughtKit);
+    await view.press(" ", down, " ", "i", enter, cancelKey);
+
+    // act
+    const list = await finish();
+    const message = await view.press(left, left, enter);
+    await view.press(down, enter);
+
+    // assert
+    assert.match(list, /⊘ Installed app\. Installed as a dependency: kit\. See Messages\./u);
+    assert.doesNotMatch(list, /i install/u);
+    assert.match(message, /\n❯ Open plugin\nRetry\n/u);
+    assert.deepStrictEqual(
+      changes(view).map(({ plugin: name }) => name),
+      ["app", "kit"],
+    );
+  });
+
+  for (const { title, refresh } of [
+    { title: "fails", refresh: () => Promise.reject(new Error("private")) },
+    {
+      title: "breaks off",
+      refresh: () => {
+        throw new Error("private");
+      },
+    },
+    { title: "never ends", refresh: () => delayedCommand<MarketplaceEntry[]>().promise },
+  ]) {
+    test(
+      "PBL-05: a closed browser keeps its result when the read of the lists " + title,
+      async (t) => {
+        // arrange
+        t.mock.timers.enable({ apis: ["setTimeout"] });
+        const go = delayedCommand();
+        const view = setup([three], {
+          refresh,
+          perform: (selection) => (selection.action === "info" ? answer(selection) : go.promise),
+        });
+        await view.press(...toThree, closeInput);
+        go.resolve(outcome({ outcome: { kind: "installed" } }));
+        await setImmediate();
+
+        // act
+        t.mock.timers.tick(2000);
+        await view.browser.settle();
+
+        // assert
+        assert.deepStrictEqual(
+          linesOf(view).map(([first]) => first),
+          ["Installed app. Not started: kit, lib."],
+        );
+      },
+    );
+  }
+
   test("PBL-05: a batch goes on when a browser above it closes, whose Cancel stops it", async () => {
     // arrange
     const { view, finish, ran } = heldBatch([three], [names("lib")]);

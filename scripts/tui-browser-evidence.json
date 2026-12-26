@@ -100,6 +100,7 @@
   ["U19-brought","adapter","86a31a2d6658c86bdb899807d52761b3751d307214c1a7f26d57ff2f77e0f058",12,"the installation record of the project scope gives \"lib@extras\" the provenance \"explicit\"","kept dependency","plugin/installation.steps.ts:749",14],
   ["U15-progress","adapter","87ad779931286e7d95f4349e36e4e8ea3ade4100b368f9e9a966c5ebf7d5219d",13,"the browser says \"Installing three@gits: 1 of 3 done   Cancel ^X\" above its hints","lost progress","plugin/operations.steps.ts:88",25],
   ["U16-cancel","adapter","9ac850df7b94522e2043c65f8d2e2b4d33f3e826d8c9e0b2a16f146cc816c2bd",20,"the installation record of the project scope holds these plugins:","started member","plugin/installation.steps.ts:561",21],
+  ["U21-joined","adapter","6675972169e3cf869e31897a11e04176f6ce41d2451f593c388c3e29b9fd15b4",14,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",22],
   ["U17-closed","adapter","b026d7865c9d39a74851a413832bf5b790321396af4f3c44c6111a074cba5bac",20,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",23],
   ["H1-partial","adapter","0bb7550499e11dcb91975e33fb4176166522c3940c2f70668a04ac1fe829175c",17,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",25],
   ["H1-refused","adapter","b66b9de0034e14b166fab6d1a6e97a83739cd4176c3f38f5aa2bb1cb40ab58ac",14,"the plugin picker attempts to lock the project scope 0 times during confirmation","double lock","plugin/picker.steps.ts:338",14],

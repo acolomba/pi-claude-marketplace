@@ -196,7 +196,9 @@ export interface BatchEnd {
     | "needs-partial"
     | "unavailable"
     /** The user stopped the batch before it. */
-    | "not-started";
+    | "not-started"
+    /** The same, but the target scope has it as a dependency of another plugin. */
+    | "dependency";
   /** Why its row says that it was not installed. Empty without such a row. */
   readonly reason: string;
   /** What its message says about it. */
@@ -223,6 +225,7 @@ function memberLines(
     "needs-partial": ["needs Partial" + why],
     unavailable: ["unavailable" + why],
     "not-started": ["not started" + why],
+    dependency: ["installed as a dependency of another plugin."],
   }[kind];
   return [
     ...own.map((line) => lead + line),
@@ -246,7 +249,7 @@ export const marketChangedText = "The marketplace changed. Check the offer again
 /** The end of a member that runs no command. */
 function idleEnd(
   plugin: PluginName,
-  kind: "needs-partial" | "not-started" | "failed",
+  kind: Exclude<BatchEnd["kind"], "installed" | "unavailable">,
   text = "",
 ): BatchEnd {
   return { plugin, kind, reason: "", lines: memberLines(plugin, kind, { text }), reload: false };
@@ -316,6 +319,29 @@ export async function runBatch(
   return ends;
 }
 
+/**
+ * Says of the members that a stop left out whether the target scope has them now.
+ * An earlier member can have brought one along, and another Pi can have installed one.
+ */
+export function afterStop(
+  ends: readonly BatchEnd[],
+  markets: readonly MarketplaceEntry[],
+  scope: Scope,
+): readonly BatchEnd[] {
+  return ends.map((end) => {
+    const { kind, plugin } = end;
+    const entry = kind === "not-started" ? entryIn(markets, plugin, scope) : undefined;
+    if (!entry?.installed) {
+      return end;
+    }
+
+    // Nothing declares a dependency.
+    return entry.layer === "none"
+      ? idleEnd(plugin, "dependency")
+      : idleEnd(plugin, "already installed", "already installed.");
+  });
+}
+
 function pluginsOf(ends: readonly BatchEnd[], wanted: BatchEnd["kind"]): readonly PluginName[] {
   return ends.filter(({ kind }) => kind === wanted).map(({ plugin }) => plugin);
 }
@@ -326,22 +352,26 @@ export function installedBy(ends: readonly BatchEnd[]): readonly PluginName[] {
 }
 
 /**
- * The plugins whose checks end: the unavailable ones, and after an installation
- * those that the target scope has now.
+ * The plugins whose checks end: the unavailable ones, those that came in as a
+ * dependency, and after an installation all others that the target scope has now.
  */
 export function uncheckedBy(ends: readonly BatchEnd[]): readonly PluginName[] {
   const installed = pluginsOf(ends, "installed");
   return [
     ...installed,
     ...(installed.length ? pluginsOf(ends, "already installed") : []),
+    ...pluginsOf(ends, "dependency"),
     ...pluginsOf(ends, "unavailable"),
   ];
 }
 
-/** The plugins that a new attempt can try again. Its command has to be able to name them. */
+/**
+ * The plugins that a new attempt can try again. It makes a dependency an installation
+ * of its own. Its command has to be able to name them.
+ */
 export function unfinishedBy(ends: readonly BatchEnd[], scope: Scope): readonly FetchedSource[] {
   return ends
-    .filter(({ kind }) => kind === "failed" || kind === "not-started")
+    .filter(({ kind }) => kind === "failed" || kind === "not-started" || kind === "dependency")
     .map(({ plugin: { name, marketplace } }) => ({ scope, marketplace, plugin: name }))
     .filter(isTypable);
 }
@@ -384,9 +414,13 @@ export function batchText(ends: readonly BatchEnd[], scope: Scope, place: string
   const installed = pluginsOf(ends, "installed");
   const failed = pluginsOf(ends, "failed");
   const notStarted = pluginsOf(ends, "not-started");
-  const nothing = notStarted.length ? "Canceled." : "Nothing installed.";
+  const brought = pluginsOf(ends, "dependency");
+  // Each of these is left from a batch that the user stopped.
+  const left = notStarted.length + brought.length;
+  const nothing = left ? "Canceled." : "Nothing installed.";
   const what = installed.length === 1 ? listOf(installed) : String(installed.length) + " plugins";
   const groups = [
+    ["Installed as a dependency", brought],
     ["Already installed", pluginsOf(ends, "already installed")],
     ["Failed", failed],
     ["Needs Partial", pluginsOf(ends, "needs-partial")],
@@ -402,6 +436,6 @@ export function batchText(ends: readonly BatchEnd[], scope: Scope, place: string
   return {
     text: shortText(ends, scope) ?? text,
     causes: ends.flatMap(({ lines }) => lines),
-    isError: !installed.length || failed.length + notStarted.length > 0,
+    isError: !installed.length || failed.length + left > 0,
   };
 }

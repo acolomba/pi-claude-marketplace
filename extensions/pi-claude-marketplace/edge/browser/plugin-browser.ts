@@ -7,6 +7,7 @@ import { isKeyRelease, parseKey, visibleWidth } from "@earendil-works/pi-tui";
 import { marketplaceDescription } from "../marketplace-counts.ts";
 
 import {
+  afterStop,
   type BatchStep,
   batchPlace,
   batchScopes,
@@ -173,6 +174,8 @@ export type PickerResult = PluginSelection | BulkFetch;
 
 /** How long a success stays without input. */
 const NOTICE_MS = 10_000;
+/** How long the result of a stopped batch waits for the lists. */
+const STOPPED_MS = 2000;
 const layerLabels = { none: "", base: "", local: " (Local)", both: " (Base, Local)" };
 export interface PluginEntry {
   readonly name: string;
@@ -1551,7 +1554,7 @@ export class PluginBrowser {
     this.begin(command, subject, async (work) => {
       const control = new AbortController();
       work.isRunning = true;
-      const ends = await runBatch(steps, {
+      const ran = await runBatch(steps, {
         // The signal is for the run alone. A command with a control is a fetch.
         perform: (change, check) => this.options.perform(change, check),
         signal: control.signal,
@@ -1562,6 +1565,8 @@ export class PluginBrowser {
           this.renderOpen();
         },
       });
+      const isStopped = ran.some(({ kind }) => kind === "not-started");
+      const ends = isStopped ? afterStop(ran, await this.listsNow(), scope) : ran;
       const end = batchText(ends, scope, place);
       const reload = ends.some((member) => member.reload);
       return {
@@ -1574,6 +1579,22 @@ export class PluginBrowser {
         unfinished: unfinishedBy(ends, scope),
       };
     });
+  }
+  /**
+   * Reads the lists for a result that nobody has yet, also after the browser closed.
+   * So a read that fails or hangs gives none, and the result goes on without them.
+   */
+  private async listsNow(): Promise<readonly MarketplaceEntry[]> {
+    const limit = new Promise<undefined>((resolve) => {
+      setTimeout(() => {
+        resolve(undefined);
+      }, STOPPED_MS).unref();
+    });
+    try {
+      return (await Promise.race([this.options.refresh(), limit])) ?? [];
+    } catch {
+      return [];
+    }
   }
   /** The two options of an installation (PBL-01). */
   private optionItems(options: InstallOptions): Item[] {

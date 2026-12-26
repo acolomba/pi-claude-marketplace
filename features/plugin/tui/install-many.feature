@@ -942,6 +942,55 @@ Feature: Plugin TUI install many
       | skill | one-skill   |
       | skill | three-skill |
 
+  Scenario: Cancel names a plugin that came in as a dependency
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the git repository "lib" holds these plugins:
+      | name | version | path |
+      | lib  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned | dependencies |
+      | app  | github      | app        | false  | lib          |
+      | lib  | github      | lib        | false  |              |
+    Given the marketplace "gits" is added to the project scope
+    Given the git host holds its answer for the plugin "app"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Installing app@gits: 0 of 2 done   Cancel ^X"
+    Then the git host is holding a request for "app"
+    When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
+    When the git host gives its answer for the plugin "app"
+    Then the plugin browser waits until it says "⊘ Installed app. Installed as a dependency: lib. See Messages."
+    Then the plugin browser shows these rows:
+      """
+      No plugins to install. Ctrl+F shows installed and unavailable plugins.
+      ⊘ Installed app. Installed as a dependency: lib. See Messages.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope gives "lib@gits" the provenance "dependency"
+    When the user presses "Left Left Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed app. Installed as a dependency: lib.
+      app@gits: lib@gits installed
+      lib@gits: installed as a dependency of another plugin.
+      Scope: [project]
+      /claude:plugin install app@gits --scope project
+      /claude:plugin install lib@gits --scope project
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ The offer changed. Check it again."
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser waits until it says "✓ Installed lib."
+    Then the installation record of the project scope gives "lib@gits" the provenance "explicit"
+
   Scenario: Closing the browser lets the running plugin finish and starts no other
     Given the git repository "one" holds these plugins:
       | name  | version | path |

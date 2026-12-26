@@ -3,6 +3,7 @@ import { describe, test } from "node:test";
 import { setImmediate } from "node:timers/promises";
 
 import {
+  afterStop,
   batchPlace,
   batchScopes,
   batchText,
@@ -819,8 +820,50 @@ const ended = (kind: BatchEnd["kind"], ...names: string[]): BatchEnd[] =>
 const failedFor = (reason: string, name: string): BatchEnd[] =>
   ended("failed", name).map((end) => ({ ...end, reason }));
 
+describe("afterStop", () => {
+  for (const { title, kind = "not-started", entry, scope = "project", expected } of [
+    {
+      title: "a dependency that came in",
+      entry: held,
+      expected: ["dependency", "lib@tools: installed as a dependency of another plugin."],
+    },
+    {
+      title: "an installation of another Pi",
+      entry: { ...held, layer: "local" },
+      expected: ["already installed", "lib@tools: already installed."],
+    },
+    { title: "a plugin that is not there", entry: {}, expected: ["not-started"] },
+    {
+      title: "an installation in the other scope",
+      entry: held,
+      scope: "user",
+      expected: ["not-started"],
+    },
+    {
+      title: "a failure that the scope has now",
+      kind: "failed",
+      entry: held,
+      expected: ["failed"],
+    },
+  ] as const) {
+    test("PBL-05: tells of " + title, () => {
+      // arrange
+      const [left] = ended(kind, "lib");
+      assert.ok(left);
+
+      // act
+      const [end] = afterStop([left], [market(scope, [plugin("lib", entry)])], "project");
+
+      // assert
+      const [now, line] = expected;
+      const told = { ...left, kind: now, lines: line === undefined ? left.lines : [line] };
+      assert.deepStrictEqual(end, told);
+    });
+  }
+});
+
 describe("unfinishedBy", () => {
-  test("PBO-05: names the plugins that failed or did not start and that a command can name", () => {
+  test("PBO-05: names what failed, did not start or is a dependency, if a command can name it", () => {
     // arrange
     const all = [
       ...ended("installed", "app"),
@@ -829,6 +872,7 @@ describe("unfinishedBy", () => {
       ...ended("needs-partial", "some"),
       ...ended("unavailable", "bad"),
       ...ended("not-started", "lib"),
+      ...ended("dependency", "util"),
     ];
 
     // act
@@ -837,7 +881,7 @@ describe("unfinishedBy", () => {
     // assert
     assert.deepStrictEqual(
       left,
-      ["kit", "lib"].map((name) => ({ scope: "user", marketplace: "tools", plugin: name })),
+      ["kit", "lib", "util"].map((name) => ({ scope: "user", marketplace: "tools", plugin: name })),
     );
   });
 });
@@ -871,6 +915,12 @@ describe("the plugins of a batch that ended", () => {
       "an unavailable plugin is unchecked in any case",
       [...ended("unavailable", "app"), ...ended("needs-partial", "kit")],
       ["app"],
+      [],
+    ],
+    [
+      "a plugin that came in as a dependency is unchecked in any case",
+      [...ended("failed", "app"), ...ended("dependency", "kit")],
+      ["kit"],
       [],
     ],
     [
@@ -1007,6 +1057,24 @@ describe("batchText", () => {
       ],
       "",
       "Canceled. Failed: app. Needs Partial: kit. Not started: lint.",
+      true,
+    ],
+    [
+      [...ended("installed", "app"), ...ended("dependency", "kit"), ...ended("not-started", "lib")],
+      "",
+      "Installed app. Installed as a dependency: kit. Not started: lib.",
+      true,
+    ],
+    [
+      [...ended("installed", "app"), ...ended("dependency", "kit")],
+      "",
+      "Installed app. Installed as a dependency: kit.",
+      true,
+    ],
+    [
+      [...ended("failed", "app"), ...ended("dependency", "kit")],
+      "",
+      "Canceled. Installed as a dependency: kit. Failed: app.",
       true,
     ],
     [

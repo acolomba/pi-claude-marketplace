@@ -1703,6 +1703,7 @@ const onlyInPi = new Set([
   "Browse separates addable plugins from installed and unavailable records",
   "Browse with an argument is rejected",
   "Browsing outside the terminal UI is refused with a pointer to list",
+  "Cancel names a plugin that came in as a dependency",
   "Cancel stops an install while it downloads",
   "Cancel stops a batch before the next plugin",
   "Canceling a fetch says what was fetched and what was not",
