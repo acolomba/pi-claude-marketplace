@@ -465,3 +465,42 @@ Feature: Hook MCP tool hooks
       | tool | arguments              |
       | echo | {"text":"before Bash"} |
       | echo | {"text":"after Bash"}  |
+
+  @adapter-only
+  Scenario: An MCP tool hook with an if condition calls its server only for the calls that the rule selects
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | type     | server            | tool | input                            | if            |
+      | guard | PreToolUse | Bash    | mcp_tool | plugin:demo:guard | echo | {"text":"${tool_input.command}"} | Bash(touch *) |
+    Given the published plugin "demo" of the marketplace "fixtures" has the rich stub mcp server "guard" for its hooks
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given pi-mcp-adapter has listed the hooks' stub mcp server "guard" of the plugin "demo"
+    Given the hooks' stub mcp server "guard" of the plugin "demo" gives these answers:
+      | text                                                                                                                         | characters | error | delay seconds |
+      | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"policy denied"}} |            |       |               |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                   |
+      |       | bash | {"command":"echo one"}      |
+      |       | bash | {"command":"touch blocked"} |
+      | Done. |      |                             |
+    When the user prompts "run both commands"
+    Then the model receives these calls:
+      | call | role        | text                                                   |
+      | 1    | user        | run both commands                                      |
+      | 2    | user        | run both commands                                      |
+      | 2    | assistant   | tool call bash {"command":"echo one"}                  |
+      | 2    | tool result | bash returned: one\n                                   |
+      | 3    | user        | run both commands                                      |
+      | 3    | assistant   | tool call bash {"command":"echo one"}                  |
+      | 3    | tool result | bash returned: one\n                                   |
+      | 3    | assistant   | tool call bash {"command":"touch blocked"}             |
+      | 3    | tool result | bash failed: PreToolUse:Bash hook error: policy denied |
+    Then the project has no file "blocked"
+    Then the hooks' stub mcp server "guard" of the plugin "demo" has received these tool calls:
+      | tool | arguments                |
+      | echo | {"text":"touch blocked"} |

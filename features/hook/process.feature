@@ -350,3 +350,65 @@ Feature: Hook process
     Then the hooks record these runs:
       | event | session | last assistant message | stop hook active | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | CLAUDE_CODE_SESSION_ATTENDED |
       | Stop  | first   | Done.                  | false            | {project dir} |                 | stop      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | 1                            |
+
+  Scenario: A command hook with args starts its program with no shell
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "UserPromptSubmit": [{
+            "hooks": [{ "type": "command", "command": "printf", "args": ["%s; ", "$HOME; echo two", "three"] }]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the model receives these calls:
+      | call | role | text                                                              |
+      | 1    | user | say done                                                          |
+      | 1    | user | UserPromptSubmit hook additional context: $HOME; echo two; three; |
+
+  Scenario Outline: A command hook runs its command in the shell <shell> that its shell field names
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "UserPromptSubmit": [{
+            "hooks": [{ "type": "command", "command": "echo \"started as $0\"", "shell": "<shell>" }]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the model receives these calls:
+      | call | role | text                                                         |
+      | 1    | user | say done                                                     |
+      | 1    | user | UserPromptSubmit hook additional context: started as <shell> |
+
+    Examples:
+      | shell     |
+      | bash      |
+      | sh        |
+      | /bin/bash |

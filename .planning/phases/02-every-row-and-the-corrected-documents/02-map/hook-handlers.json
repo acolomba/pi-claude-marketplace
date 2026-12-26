@@ -1,0 +1,548 @@
+{
+  "area": "hook-handlers",
+  "files": [
+    "parity/hook-handlers.json"
+  ],
+  "rows": {
+    "hook.behavior.agent-hook-tools": {
+      "research": [
+        "HF-55"
+      ]
+    },
+    "hook.behavior.agent-hook-turn-limit": {
+      "research": [
+        "HF-54"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-RG13-02",
+      "reason": "Claude Code counts turns, and the extension counts tool calls: the scenario ends the check at call 51. D-RG13-02 chose it, and the maintainer confirmed the limits.",
+      "thin": "The cited scenarios have one call in each turn, so they do not show the case of the limit."
+    },
+    "hook.behavior.bash-tool-gets-the-session-variables": {
+      "research": [
+        "EN-20"
+      ]
+    },
+    "hook.behavior.mcp-tool-error-text": {
+      "research": [
+        "HF-45"
+      ]
+    },
+    "hook.behavior.mcp-tool-second-try": {
+      "research": [
+        "HF-44"
+      ]
+    },
+    "hook.behavior.mcp-tool-stops-at-the-timeout": {
+      "research": [
+        "HF-46"
+      ]
+    },
+    "hook.behavior.no-env-file-for-a-powershell-hook": {
+      "research": [
+        "EN-19"
+      ]
+    },
+    "hook.behavior.once-outside-a-skill-is-ignored": {
+      "research": [
+        "HF-06"
+      ]
+    },
+    "hook.behavior.option-variables": {
+      "research": [
+        "EN-04",
+        "U-18"
+      ]
+    },
+    "hook.behavior.removed-telemetry-and-token-variables": {
+      "research": [
+        "EN-23"
+      ]
+    },
+    "hook.behavior.types-for-each-event": {
+      "research": [
+        "HT-08"
+      ],
+      "thin": "Shown for prompt hooks on `SessionStart` and `SubagentStart`, and for an agent hook on `SessionStart`. The other pairs stand in a table of the code only."
+    },
+    "hook.behavior.user-config-needs-args": {
+      "research": [
+        "EN-28"
+      ]
+    },
+    "hook.behavior.windows-default-shell": {
+      "research": [
+        "HF-14"
+      ]
+    },
+    "hook.behavior.windows-without-git-bash": {
+      "research": [
+        "HF-15"
+      ]
+    },
+    "hook.env.CLAUDECODE": {
+      "research": [
+        "EN-09"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_BRIDGE_SESSION_ID": {
+      "research": [
+        "EN-12"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_CHILD_SESSION": {
+      "research": [
+        "EN-06"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_MESSAGING_SOCKET": {
+      "research": [
+        "EN-13"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_MESSAGING_TOKEN": {
+      "research": [
+        "EN-13"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_REMOTE": {
+      "research": [
+        "EN-11"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS": {
+      "research": [
+        "AS-15"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_SESSION_ATTENDED": {
+      "research": [
+        "EN-10"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_SESSION_ID": {
+      "research": [
+        "EN-08"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_SHELL_PREFIX": {
+      "research": [
+        "EN-21"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": {
+      "research": [
+        "EX-47"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": {
+      "research": [
+        "EN-22"
+      ]
+    },
+    "hook.env.CLAUDE_EFFORT": {
+      "research": [
+        "EN-05"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-11",
+      "reason": "The same difference as for the input field `effort.level`: at `minimal` Pi asks the model for `low`, and at `off` the default of the model counts.",
+      "thin": "The scenarios show one level that is set, and `minimal`. `off` is not shown."
+    },
+    "hook.env.CLAUDE_ENV_FILE": {
+      "research": [
+        "EN-14"
+      ],
+      "thin": "The scenario compares the path. That a hook can write to it is not shown."
+    },
+    "hook.env.CLAUDE_ENV_FILE.Bash": {
+      "research": [
+        "EN-15"
+      ]
+    },
+    "hook.env.CLAUDE_ENV_FILE.CwdChanged": {
+      "research": [
+        "EN-18"
+      ]
+    },
+    "hook.env.CLAUDE_ENV_FILE.FileChanged": {
+      "research": [
+        "EN-17"
+      ]
+    },
+    "hook.env.CLAUDE_ENV_FILE.PowerShell": {
+      "research": [
+        "EN-16"
+      ]
+    },
+    "hook.env.CLAUDE_ENV_FILE.Setup": {
+      "research": [
+        "EN-17"
+      ]
+    },
+    "hook.env.CLAUDE_PID": {
+      "research": [
+        "EN-07"
+      ]
+    },
+    "hook.env.CLAUDE_PLUGIN_DATA": {
+      "research": [
+        "EN-03"
+      ]
+    },
+    "hook.env.CLAUDE_PLUGIN_ROOT": {
+      "research": [
+        "EN-02"
+      ]
+    },
+    "hook.env.CLAUDE_PROJECT_DIR": {
+      "research": [
+        "EN-01"
+      ]
+    },
+    "hook.group.hooks": {
+      "research": [
+        "SRC-01"
+      ]
+    },
+    "hook.group.matcher": {
+      "research": [
+        "MA-01"
+      ]
+    },
+    "hook.handler.agent.if": {
+      "research": [
+        "HF-02"
+      ]
+    },
+    "hook.handler.agent.model": {
+      "research": [
+        "HF-53"
+      ]
+    },
+    "hook.handler.agent.once": {
+      "research": [
+        "HF-05"
+      ]
+    },
+    "hook.handler.agent.prompt": {
+      "research": [
+        "HF-50"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The same reader as for a prompt hook: a backslash before another `$` than that of `$ARGUMENTS` stays.",
+      "thin": "The scenario has one `$ARGUMENTS`. A task with none, and an escape, are shown for prompt hooks or in unit tests only."
+    },
+    "hook.handler.agent.statusMessage": {
+      "research": [
+        "HF-04"
+      ]
+    },
+    "hook.handler.agent.timeout": {
+      "research": [
+        "HF-03"
+      ]
+    },
+    "hook.handler.agent.type": {
+      "research": [
+        "HF-01"
+      ]
+    },
+    "hook.handler.command.args": {
+      "research": [
+        "HF-11"
+      ]
+    },
+    "hook.handler.command.async": {
+      "research": [
+        "HF-18"
+      ]
+    },
+    "hook.handler.command.asyncRewake": {
+      "research": [
+        "HF-19"
+      ]
+    },
+    "hook.handler.command.command": {
+      "research": [
+        "HF-10"
+      ]
+    },
+    "hook.handler.command.if": {
+      "research": [
+        "HF-02"
+      ]
+    },
+    "hook.handler.command.onFailure": {
+      "research": [
+        "HF-17"
+      ]
+    },
+    "hook.handler.command.once": {
+      "research": [
+        "HF-05"
+      ],
+      "thin": "Shown for PreToolUse. That a new start of the skill arms the hook again stands in another scenario of the same file."
+    },
+    "hook.handler.command.rewakeMessage": {
+      "research": [
+        "HF-20"
+      ]
+    },
+    "hook.handler.command.rewakeSummary": {
+      "research": [
+        "HF-21"
+      ]
+    },
+    "hook.handler.command.shell": {
+      "research": [
+        "HF-12"
+      ],
+      "settled": "`planSpawn` in `bridges/hooks/spawn-helpers.ts` passes the word to `spawn` as its `shell`, so Node starts a program of that name. PHRN-08 speaks only about a hook with no `shell` on Windows, so PLDG-07 stands. The limit about Windows is read in the code of the extension and not run.",
+      "thin": "The scenario ran on Linux. Nothing shows Windows."
+    },
+    "hook.handler.command.shell.powershell": {
+      "research": [
+        "HF-13"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "open PLDG-09",
+      "reason": "It does not start on macOS and Linux, and no scenario runs on Windows, so nothing shows that it works anywhere.",
+      "settled": "`planSpawn` starts a program named `powershell`. PHRN-08 speaks only about a hook with no `shell`, so no requirement covers the word. `platform/prompt-shell.ts` already finds the program for `!` commands, so it can be built."
+    },
+    "hook.handler.command.statusMessage": {
+      "research": [
+        "HF-04"
+      ]
+    },
+    "hook.handler.command.timeout": {
+      "research": [
+        "HF-03"
+      ]
+    },
+    "hook.handler.command.type": {
+      "research": [
+        "HF-01"
+      ]
+    },
+    "hook.handler.http.allowedEnvVars": {
+      "research": [
+        "HF-32"
+      ]
+    },
+    "hook.handler.http.headers": {
+      "research": [
+        "HF-31"
+      ]
+    },
+    "hook.handler.http.if": {
+      "research": [
+        "HF-02"
+      ]
+    },
+    "hook.handler.http.onFailure": {
+      "research": [
+        "HF-33"
+      ]
+    },
+    "hook.handler.http.once": {
+      "research": [
+        "HF-05"
+      ],
+      "thin": "The rule for a success was measured in Claude Code for command, prompt, and agent hooks, not for HTTP hooks."
+    },
+    "hook.handler.http.statusMessage": {
+      "research": [
+        "HF-04"
+      ]
+    },
+    "hook.handler.http.timeout": {
+      "research": [
+        "HF-03"
+      ],
+      "thin": "The late reply itself is not shown, only that the request is closed and the tool runs."
+    },
+    "hook.handler.http.type": {
+      "research": [
+        "HF-01"
+      ]
+    },
+    "hook.handler.http.url": {
+      "research": [
+        "HF-30"
+      ]
+    },
+    "hook.handler.mcp_tool.if": {
+      "research": [
+        "HF-02"
+      ]
+    },
+    "hook.handler.mcp_tool.input": {
+      "research": [
+        "HF-42"
+      ]
+    },
+    "hook.handler.mcp_tool.onFailure": {
+      "research": [
+        "HF-43"
+      ]
+    },
+    "hook.handler.mcp_tool.once": {
+      "research": [
+        "HF-05"
+      ],
+      "thin": "The matcher of the scenario is the exact name of the tool. The rule for a success was measured in Claude Code for command, prompt, and agent hooks, not for MCP tool hooks."
+    },
+    "hook.handler.mcp_tool.server": {
+      "research": [
+        "HF-40"
+      ]
+    },
+    "hook.handler.mcp_tool.statusMessage": {
+      "research": [
+        "HF-04"
+      ]
+    },
+    "hook.handler.mcp_tool.timeout": {
+      "research": [
+        "HF-03"
+      ]
+    },
+    "hook.handler.mcp_tool.tool": {
+      "research": [
+        "HF-41"
+      ]
+    },
+    "hook.handler.mcp_tool.type": {
+      "research": [
+        "HF-01"
+      ]
+    },
+    "hook.handler.prompt.continueOnBlock": {
+      "research": [
+        "HF-52"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "On `PostToolUse` Claude Code ends the turn unless the field is set. `docs/hooks-compatibility.md` says that the turn goes on here in both cases. PHIO-05 names only `continue: false`, so it does not cover this field.",
+      "thin": "Shown for PreToolUse only. The scenarios cited show both values there. The limit rests on the documentation of the extension."
+    },
+    "hook.handler.prompt.if": {
+      "research": [
+        "HF-02"
+      ]
+    },
+    "hook.handler.prompt.model": {
+      "research": [
+        "HF-51"
+      ]
+    },
+    "hook.handler.prompt.once": {
+      "research": [
+        "HF-05"
+      ]
+    },
+    "hook.handler.prompt.prompt": {
+      "research": [
+        "HF-50"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The documentation says that `\\$1.00` reads as `$1.00`. `promptInput` in `bridges/hooks/prompt-request.ts` removes the backslash only before `$ARGUMENTS`.",
+      "thin": "The escape `\\$ARGUMENTS` is shown by a unit test only, and the limit is read in the code."
+    },
+    "hook.handler.prompt.statusMessage": {
+      "research": [
+        "HF-04"
+      ]
+    },
+    "hook.handler.prompt.timeout": {
+      "research": [
+        "HF-03"
+      ]
+    },
+    "hook.handler.prompt.type": {
+      "research": [
+        "HF-01"
+      ]
+    },
+    "hook.type.agent": {
+      "research": [
+        "HT-06"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHRN-12",
+      "reason": "A pi-subagents child skips each agent hook, in the background and in Pi's own process (D-RG13-04, D-FCH-05), and PHRN-12 names the tool calls of a subagent.",
+      "thin": "The limit is shown for a background child by another scenario, `features/hook/agent-isolation.feature`: A background child skips an installed agent check."
+    },
+    "hook.type.agent.SubagentStop": {
+      "research": [
+        "HT-07"
+      ]
+    },
+    "hook.type.command": {
+      "research": [
+        "HT-01"
+      ]
+    },
+    "hook.type.http": {
+      "research": [
+        "HT-02"
+      ]
+    },
+    "hook.type.mcp_tool": {
+      "research": [
+        "HT-03"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "Three differences that come from pi-mcp-adapter and from the load order. The decision behind them, D-RG14-05, waits for a review, so it cannot be the reason.",
+      "thin": "The three limits rest on the reading of `docs/hooks-compatibility.md` and `docs/research/claude-mcp-tool-hooks.md`. No cited scenario shows them."
+    },
+    "hook.type.mcp_tool.builtin-mcp": {
+      "research": [
+        "HT-04"
+      ]
+    },
+    "hook.type.prompt": {
+      "research": [
+        "HT-05"
+      ]
+    },
+    "hook.variable.CLAUDE_PLUGIN_DATA": {
+      "research": [
+        "EN-26"
+      ],
+      "thin": "Shown in `args`. `command` is shown for the folder of the plugin only."
+    },
+    "hook.variable.CLAUDE_PLUGIN_ROOT": {
+      "research": [
+        "EN-25"
+      ]
+    },
+    "hook.variable.CLAUDE_PROJECT_DIR": {
+      "research": [
+        "EN-24"
+      ],
+      "thin": "Shown in `args`. `command` is shown for the folder of the plugin only."
+    },
+    "hook.variable.user_config": {
+      "research": [
+        "EN-27"
+      ],
+      "thin": "Shown in `args` only."
+    }
+  },
+  "noRow": {
+    "hook.handler.command.shell.path": {
+      "research": [
+        "HF-16"
+      ],
+      "standsIn": [
+        "hook.handler.command.shell"
+      ],
+      "reason": "Claude Code takes only the words `bash` and `powershell`, so a path is no capability of Claude Code. The note of `shell` says that a path works here, and the scenario of that row shows it."
+    }
+  }
+}
