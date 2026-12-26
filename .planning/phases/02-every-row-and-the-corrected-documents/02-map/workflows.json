@@ -27,7 +27,10 @@
     "workflow.agent.isolation": {
       "research": [
         "W-15"
-      ]
+      ],
+      "seed": "shipped-with-limit PHEV-11",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The text of PHEV-11 is about hooks and does not name the removal."
     },
     "workflow.agent.label": {
       "research": [

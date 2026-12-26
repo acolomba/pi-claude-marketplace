@@ -50,7 +50,7 @@
       "limits": [
         {
           "text": "The workflow engine keeps the worktree and its branch, also when the agent changed nothing.",
-          "requirement": "PHEV-11"
+          "requirement": "PLDG-07"
         }
       ],
       "claudeCode": "2.1.358",
@@ -75,11 +75,11 @@
       ],
       "limits": [
         {
-          "text": "With no value the agent runs on the default model of Pi's settings, and not on a model that the user picked with `/model`. The user can change that with `inheritMainModel` in the settings of the workflow engine.",
+          "text": "With no value the agent runs on the default model of Pi's settings, or on the medium model that the user set with `/workflows-models`, and not on a model that the user picked with `/model`. The user can change that with `inheritMainModel` in the settings of the workflow engine.",
           "requirement": "PWFL-05"
         },
         {
-          "text": "The workflow engine looks for a Claude name such as `haiku` in all models that Pi knows. So it can choose a provider for which the user has no key, and the agent fails.",
+          "text": "The workflow engine looks for a Claude name such as `haiku` in all models that Pi knows, when the provider of the session has no such model. So it can choose a provider for which the user has no key, and the agent fails.",
           "requirement": "PWFL-05"
         }
       ],
@@ -123,10 +123,10 @@
     },
     {
       "id": "workflow.behavior.agents-at-once",
-      "capability": "Runs at most 16 agents of a workflow at the same time, so that a large run does not use up the computer.",
+      "capability": "Runs at most 16 agents of a workflow at the same time by default, so that a large run does not use up the computer.",
       "state": "open",
       "requirement": "PLDG-10",
-      "note": "This works, and no scenario proves it: a scenario would have to hold more than 16 agents open at once and count them. It also has a limit: a small computer does not lower the number by itself. The model can lower it with `concurrency` in its call.",
+      "note": "This works, and no scenario proves it: a scenario would have to hold more than 16 agents open at once and count them. It also has a limit: a small computer does not lower the number by itself. The model can lower it with `concurrency` in its call. Claude Code lets the user raise the number to 256, and the workflow engine does not.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/workflows#behavior-and-limits"
     },
@@ -135,7 +135,7 @@
       "capability": "Stops a run with an error when its script starts more than 1,000 agents, so that a loop that never ends does no more harm.",
       "state": "open",
       "requirement": "PLDG-10",
-      "note": "This works, and no scenario proves it: a scenario would have to answer 1,000 agents before the error comes.",
+      "note": "This works, and no scenario proves it: a scenario would have to start more than 1,000 agents with `agent()`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/workflows#behavior-and-limits"
     },
@@ -159,7 +159,7 @@
     },
     {
       "id": "workflow.behavior.args-from-a-typed-command",
-      "capability": "Gives the script the text after a typed command as one text in `args`, and leaves `args` undefined when there is no text.",
+      "capability": "Gives the script the text after a typed command in `args`, where a JSON value such as `[1024, 1025]` arrives as a list, and leaves `args` undefined when there is no text.",
       "state": "open",
       "requirement": "PWFL-01",
       "note": "Today the workflow engine splits the text and gives an object. For `/demo:echo a b who=Ada` that is `who`, the other words in `_`, and the whole text in `_raw`.",
@@ -171,7 +171,7 @@
       "capability": "Makes `Date.now()`, `Math.random()`, and `new Date()` fail when a script calls them, so that a run can go on later with the same agents.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: declined, under D-CF7-03. The workflow engine refuses each script that has such a call, so this extension does not install it and says so. In Claude Code the script is there, and it fails only when it gets to the call.",
+      "note": "Proposed: declined, under D-CF7-03. The workflow engine refuses each script that has such a call, so this extension does not install it and says so. In Claude Code the script is there, and it fails only when it gets to the call. The engine also refuses a script that only names such a call in a comment or a text.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/workflows#edit-a-saved-script"
     },
@@ -213,7 +213,7 @@
     },
     {
       "id": "workflow.behavior.failed-agent-gives-null",
-      "capability": "Gives the script `null` in place of the answer when an agent of the workflow fails, so that the script can go on with the others.",
+      "capability": "Gives the script `null` in place of the answer when the user stops an agent, or when its request to the model fails for good, so that the script can go on with the others.",
       "state": "shipped-with-limit",
       "scenarios": [
         "features/workflow/agent-steps.feature :: A workflow's agent that fails gives its script null"
@@ -395,6 +395,10 @@
       "limits": [
         {
           "text": "A target in the user's message, such as `+500k`, sets nothing. The target is `tokenBudget` in the model's call of the tool, and it counts for one run and not for the whole turn.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "`budget.spent()` counts all tokens of the run's agents, also the input and the cache. Claude Code counts only output tokens, and those of the whole turn.",
           "requirement": "PLDG-09"
         }
       ],
@@ -591,7 +595,7 @@
     },
     {
       "id": "workflow.meta.whenToUse",
-      "capability": "Tells the model for what tasks the workflow is right.",
+      "capability": "Says for what tasks the workflow is right.",
       "state": "open",
       "requirement": "PWFL-04",
       "note": "Today the workflow engine does not read the key, and the model does not learn which workflows are installed.",
