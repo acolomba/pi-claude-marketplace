@@ -741,6 +741,28 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-PO1-08: a saved value does not fit its option, so the row reads
+    // `{invalid options}` and the note names the key and the rule.
+    "installed-with-refused-option": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "installed",
+          name: "deploy-kit",
+          version: "1.0.0",
+          description: "Deployment tools for everyday releases.",
+          reasons: ["invalid options"],
+          notes: ["count: It takes a number between 1 and 5."],
+          componentsResolved: true,
+          components: { skills: ["deploy"] },
+        },
+      },
+    },
+
     // AVAR-04 / AVAR-05: a written server names its unset and withheld
     // variables in one pair of parentheses.
     "installed-with-mcp-variables": {

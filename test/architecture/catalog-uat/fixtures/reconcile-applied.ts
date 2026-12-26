@@ -1,3 +1,5 @@
+import { reportRefusedOptions } from "../../../../extensions/pi-claude-marketplace/orchestrators/reconcile/delisted-plugins.ts";
+import { STATE_SCHEMA_VERSION } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { narrowUnsupportedKinds } from "../../../../extensions/pi-claude-marketplace/shared/probe-classifiers.ts";
 import {
   piWithAllLoaded,
@@ -6,7 +8,92 @@ import {
   piWithoutWorkflowEngine,
 } from "../mock-pi.ts";
 
-import type { FixtureMap } from "../fixture-types.ts";
+import type { SavedPluginOptions } from "../../../../extensions/pi-claude-marketplace/domain/option-values.ts";
+import type { PerEntryOutcome } from "../../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
+import type { PluginInstallRecord } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import type { CatalogFixture, FixtureMap } from "../fixture-types.ts";
+
+/** An enabled plugin that declares two options. */
+const DEPLOY_KIT: PluginInstallRecord = {
+  version: "1.0.0",
+  resolvedSource: "./deploy-kit",
+  compatibility: { installable: true, notes: [], supported: [], unsupported: [] },
+  resources: { agents: [], hooks: [], mcpServers: [], prompts: [], skills: [], workflows: [] },
+  enabled: true,
+  provenance: "explicit",
+  installedAt: "2026-01-01T00:00:00.000Z",
+  updatedAt: "2026-01-01T00:00:00.000Z",
+  hookEntries: [],
+  mcpServerConfigs: [],
+  mcpBundle: false,
+  dependencyDisabled: false,
+  userConfig: {
+    count: { type: "number", title: "Count", description: "The count.", min: 1, max: 5 },
+    mode: {
+      type: "string",
+      title: "Mode",
+      description: "The mode.",
+      options: ["fast", "slow"],
+      default: "fast",
+    },
+  },
+  compatibilityBasis: "neutral",
+};
+
+/** The load's warning about the `saved` values of `deploy-kit`, with the cause that the load builds. */
+function savedOptionsWarning(saved: SavedPluginOptions): CatalogFixture {
+  const outcomes: PerEntryOutcome[] = [];
+  reportRefusedOptions(
+    "project",
+    {
+      schemaVersion: STATE_SCHEMA_VERSION,
+      marketplaces: {
+        mp: {
+          name: "mp",
+          scope: "project",
+          source: undefined,
+          addedFromCwd: "/project",
+          manifestPath: "/project/mp/.claude-plugin/marketplace.json",
+          marketplaceRoot: "/project/mp",
+          lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
+          plugins: { "deploy-kit": DEPLOY_KIT },
+        },
+      },
+    },
+    { of: () => saved },
+    outcomes,
+  );
+  const [outcome] = outcomes;
+  if (outcome?.kind !== "plugin-declarer-unreadable") {
+    throw new Error("the load gives no warning about the saved values of the fixture");
+  }
+
+  return {
+    pi: piWithBothLoaded(),
+    expectedSeverity: "warning",
+    message: {
+      kind: "reconcile-applied-cascade",
+      label: "Reconcile",
+      cardinality: "plural",
+      marketplaces: [
+        {
+          name: outcome.marketplace,
+          scope: outcome.scope,
+          plugins: [
+            {
+              status: "failed",
+              name: outcome.plugin,
+              reasons: [outcome.reason],
+              cause: outcome.cause,
+              severity: "warning",
+              needsReload: false,
+            },
+          ],
+        },
+      ],
+    },
+  };
+}
 
 /** Catalog fixtures for the applied reconcile notification surface. */
 export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
@@ -550,6 +637,21 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
         ],
       },
     },
+
+    // D-PO1-08: two saved values that do not fit their options.
+    "reconcile-plugin-options-refused": savedOptionsWarning({
+      kind: "values",
+      values: new Map<string, unknown>([
+        ["mode", "loud"],
+        ["count", 9],
+      ]),
+    }),
+
+    // D-PO1-08: saved values that cannot be read.
+    "reconcile-saved-options-unreadable": savedOptionsWarning({
+      kind: "unreadable",
+      reason: '"pluginConfigs" in claude-plugins.json is not an object',
+    }),
 
     // LOAD-01: the same check, on the arm where the dependency is recorded and
     // enabled at a version outside the declared range. The second token, and a

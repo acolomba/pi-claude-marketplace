@@ -426,7 +426,7 @@ Plugin list: 4 successes
 Plugin list: 1 success
 ```
 
-Triggered when the state record carries the explicit `enabled: false` marker (ENBL-05: the load-bearing predicate is `persistence/state-io.ts::isRecordedButDisabled`, which reads that boolean alone). Availability (`compatibility.installable`) is an ORTHOGONAL axis and is not part of the marker, so a partially-installed record the user disabled renders this same row -- ENBL-06, and the reason why no `(partially-installed)`-style brace appears on it. The `(disabled)` token is the new closed-set `PluginStatus` token (D-54-01); the row uses the `◍` glyph (D-80-01: reassigned from `◌`, which now marks `(remote)`; shared with `will disable` to match the realized/pending-tense precedent: `●` for `(installed)` / `(will install)`, `○` for `(available)` / `(will uninstall)`). Structurally distinct from `(unavailable)`: the byte form differs (`(disabled)` vs `(unavailable)`). The row carries at most two reasons: `{not in manifest}`, only in the state below (ENBL-16 / D-100-07, which supersedes INV-04's "never carries a reason brace" clause), and `{unreadable}` after it when the record's options do not parse (D-PG10-25); every other reason stays off a disabled row. The recorded version pin (ENBL-02) is preserved and rendered in the `v<version>` slot. Severity `info`; no reload-hint (inventory row, not a state-changer). The `/claude:plugin disable` command's fresh cascade reuses this exact row byte form WITH the reload-hint trailer, because that row stamps `needsReload: true` (UAT-03; see [`## /claude:plugin disable`](#claudeplugin-disable-pluginmarketplace)); the fresh-disable site stamps no reason, so that row stays bare.
+Triggered when the state record carries the explicit `enabled: false` marker (ENBL-05: the load-bearing predicate is `persistence/state-io.ts::isRecordedButDisabled`, which reads that boolean alone). Availability (`compatibility.installable`) is an ORTHOGONAL axis and is not part of the marker, so a partially-installed record the user disabled renders this same row -- ENBL-06, and the reason why no `(partially-installed)`-style brace appears on it. The `(disabled)` token is the new closed-set `PluginStatus` token (D-54-01); the row uses the `◍` glyph (D-80-01: reassigned from `◌`, which now marks `(remote)`; shared with `will disable` to match the realized/pending-tense precedent: `●` for `(installed)` / `(will install)`, `○` for `(available)` / `(will uninstall)`). Structurally distinct from `(unavailable)`: the byte form differs (`(disabled)` vs `(unavailable)`). The row carries at most two reasons: `{not in manifest}`, only in the state below (ENBL-16 / D-100-07, which supersedes INV-04's "never carries a reason brace" clause), and after it the one reason of the plugin's options. That is `{unreadable}` when the record's options do not parse (D-PG10-25) or the saved values cannot be read, and `{invalid options}` when a saved value does not fit its option (D-PO1-08); every other reason stays off a disabled row. The recorded version pin (ENBL-02) is preserved and rendered in the `v<version>` slot. Severity `info`; no reload-hint (inventory row, not a state-changer). The `/claude:plugin disable` command's fresh cascade reuses this exact row byte form WITH the reload-hint trailer, because that row stamps `needsReload: true` (UAT-03; see [`## /claude:plugin disable`](#claudeplugin-disable-pluginmarketplace)); the fresh-disable site stamps no reason, so that row stays bare.
 
 PL-4: when the manifest entry carries a non-empty `description` field, the renderer emits it on a second line indented four spaces beneath the plugin row. Descriptions longer than 66 characters are truncated to 63 characters and suffixed with `"..."` (landing exactly at column 66). Nine list-surface variants (`installed`, `upgradable`, `available`, `remote`, `partially-available`, `partially-installed`, `partially-upgradable`, `unavailable`, `disabled`) support the description field; the cascade-only variants (`updated`, `reinstalled`, `uninstalled`) do not. The count mirrors a runtime authority rather than a hand-kept list: a variant supports the line exactly when its message interface in `extensions/pi-claude-marketplace/shared/notification-types.ts` declares `description?`, and the two degraded-inventory variants (`PluginPartiallyInstalledMessage`, `PluginPartiallyUpgradableMessage`) are what last moved it off seven. The renderer emits the description line only when the field is defined and non-empty.
 
@@ -455,11 +455,11 @@ Plugin list: 1 success
 
 Two conditions cause this row. The state record carries the explicit `enabled: false` marker, and the marketplace manifest loaded successfully but does not declare the plugin.
 
-`{not in manifest}` is the only reason a disabled row on THIS surface can carry, apart from the `{unreadable}` of a record whose options do not parse (D-PG10-25). The governing rule: render durable facts that constrain what the user can do next; suppress facts about runtime behavior that is currently suspended. Manifest absence is such a durable fact. `/claude:plugin enable` re-runs the install ledger, and that ledger resolves the plugin from the marketplace manifest. Thus the user cannot re-enable a disabled plugin the manifest no longer declares. The bare row gave no warning before the attempt.
+`{not in manifest}` is the only reason a disabled row on THIS surface can carry, apart from the one reason of its options: `{unreadable}` for a record whose options do not parse (D-PG10-25) or saved values that cannot be read, and `{invalid options}` for a saved value that does not fit its option (D-PO1-08). The governing rule: render durable facts that constrain what the user can do next; suppress facts about runtime behavior that is currently suspended. Manifest absence is such a durable fact. `/claude:plugin enable` re-runs the install ledger, and that ledger resolves the plugin from the marketplace manifest. Thus the user cannot re-enable a disabled plugin the manifest no longer declares. The bare row gave no warning before the attempt.
 
 Every other reason stays off this row. A disabled record whose install-time resolution dropped a component kind keeps its unsupported-kind tokens hidden. The soft-dependency markers `{requires pi-subagents}`, `{requires pi-mcp-adapter}` and `{requires pi-dynamic-workflows}` cannot appear either: the resolve step suppresses soft-dependency markers for disabled rows (ENBL-15 / D-100-06). Disable preserves the record's component inventory (ENBL-18), but that inventory cannot change these bytes.
 
-This surface builds the row from the installation record alone and reads no source, thus manifest absence is the only reason it ever HAS. The `info` surface applies the same rule to a larger set of facts, because it also reads disk: a disabled row there can additionally carry the failure class (`source missing`, `unreadable`, `permission denied`, `network unreachable`, `authentication required`). Those name a source the next `enable` cannot read, thus they limit the next action in the same way manifest absence does. See the `state-only-disabled-with-components` state under `## /claude:plugin info <plugin>@<marketplace>`.
+This surface builds the row from the installation record and the saved option values and reads no source, thus manifest absence and the reason of the options are the only reasons it ever HAS. The `info` surface applies the same rule to a larger set of facts, because it also reads disk: a disabled row there can additionally carry the failure class (`source missing`, `unreadable`, `permission denied`, `network unreachable`, `authentication required`). Those name a source the next `enable` cannot read, thus they limit the next action in the same way manifest absence does. See the `state-only-disabled-with-components` state under `## /claude:plugin info <plugin>@<marketplace>`.
 
 A manifest that failed to load backs no absence claim (BOUND-01 / D-95-05). Such a marketplace renders a bare `(failed)` header with no plugin rows. Severity `info`; no reload-hint (inventory row, not a state-changer).
 
@@ -586,6 +586,19 @@ Plugin list: 1 success
 ```
 
 A plugin installed with `--partial` while a required option in its `userConfig` has no default. The install delivers every option that has a default and leaves the required one unset, so the record re-resolves `partially-available` and the row is DERIVED as `partially-installed`. The typed `userConfig` kind rides the `{options not set}` brace through `narrowUnsupportedKinds`. A reason token cannot hold an option key, so the keys of the unset options live on the `info` surface. Severity `info`; no reload-hint (inventory row).
+
+### Installed inventory row -- a saved option value that does not fit (D-PO1-08)
+
+<!-- catalog-state: installed-inventory-invalid-options -->
+
+```text
+● official [user] <autoupdate>
+  ● deploy-kit v1.0.0 (installed) {invalid options}
+
+Plugin list: 1 success
+```
+
+An installed plugin with a value under `pluginConfigs` in the user's `claude-plugins.json` that does not fit its option. The option has no value, so each hook that names it does not start. `{invalid options}` comes after every other reason of the row, whatever its status, and `search` shows the same row. When the saved values cannot be read, each plugin that declares an option shows `{unreadable}` instead, once. The keys and the reasons live on the `info` surface. Severity `info`; no reload-hint (inventory row).
 
 ### Partially-upgradable inventory row (FSTAT-04 / D-66-02 / D-66-03)
 
@@ -4023,7 +4036,7 @@ The plugin declares two MCP servers. The `live` server uses the `ws` transport, 
 
 ### Not installed -- a required option is not set (D-PG10-06)
 
-An option in the plugin's `userConfig` has `required: true` and no `default`, so the plugin is `(partially-available)` with the `{options not set}` reason, the token that install and `list` give for the same plugin. A reason token cannot hold a key, so one `note:` line names each unset option key, in the order the manifest declares them, after any other note. It names keys only, never a default or a value. An installed plugin shows the same line under `(partially-installed)`. An install with `--partial` installs the plugin with those options unset. Severity `info`; no reload-hint (read-only surface).
+An option in the plugin's `userConfig` has `required: true` and no `default`, so the plugin is `(partially-available)` with the `{options not set}` reason, the token that install and `list` give for the same plugin. A reason token cannot hold a key, so one `note:` line names each unset option key, in the order the manifest declares them, after any other note. It names keys only, never a default or a value. An installed plugin shows the same line under `(partially-installed)`, without the options that have a saved value (D-PO1-03). An install with `--partial` installs the plugin with those options unset. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: partially-available-with-unset-options -->
 
@@ -4033,6 +4046,20 @@ An option in the plugin's `userConfig` has `required: true` and no `default`, so
     Deployment tools for everyday releases.
     skills: deploy
     note: required options "token", "region" have no default, so they are not set
+```
+
+### Installed -- a saved option value does not fit (D-PO1-08)
+
+One `note:` line has one sentence for each refused option, in the order the manifest declares them. A sentence names the key and the rule of the option, never the saved value (D-PO1-09). When the saved values cannot be read, the row shows `{unreadable}`, and the line is one sentence with every option key and the reason. A disabled plugin shows the same reason and line. Severity `info`; no reload-hint (read-only surface).
+
+<!-- catalog-state: installed-with-refused-option -->
+
+```text
+● community-mp [user] <no autoupdate>
+  ● deploy-kit v1.0.0 (installed) {invalid options}
+    Deployment tools for everyday releases.
+    skills: deploy
+    note: count: It takes a number between 1 and 5.
 ```
 
 ### Installed -- an MCP server's variables (AVAR-04, AVAR-05)
@@ -4729,6 +4756,41 @@ A plugin operation needs attention.
 ● mp [project]
   ⊘ deploy-kit (failed) {unreadable}
     cause: The plugin options in the install record of deploy-kit@mp do not parse (userConfig is not an object). Run /claude:plugin disable deploy-kit@mp --scope project and then /claude:plugin enable deploy-kit@mp --scope project to restore them.
+
+Reconcile: 1 warning
+```
+
+### Load or apply warning, a saved option value that does not fit (D-PO1-08)
+
+An enabled plugin with a value under `pluginConfigs` in the user's `claude-plugins.json` that does not fit its option. The option has no value, not even its default, and each hook that names it does not start. The row is `(failed)` at `warning` severity with `{invalid options}`. It has one `cause:` line for each refused option, in the order of the manifest, and then the way out. No line repeats a saved value (D-PO1-09). `configure` cannot save a sensitive option, so for such an option the last line names the entry to remove from the file instead. A refusal of both kinds has both lines. The row follows the same rules as the row above: a plugin that this pass already reported gets none, a disabled plugin gets none, and it returns at each load until the value is corrected. `list` and `info` show the same reason. The trailing tally counts the row as one warning; no reload-hint.
+
+<!-- catalog-state: reconcile-plugin-options-refused -->
+
+```text
+A plugin operation needs attention.
+
+● mp [project]
+  ⊘ deploy-kit (failed) {invalid options}
+    cause: count: It takes a number between 1 and 5.
+    cause: mode must be one of: fast, slow
+    cause: Run /claude:plugin configure deploy-kit@mp KEY=VALUE to save another value, and then run /reload.
+
+Reconcile: 1 warning
+```
+
+### Load or apply warning, saved option values that cannot be read (D-PO1-08)
+
+The saved values cannot be read, for example because `pluginConfigs` is not an object. Nobody knows then whether the user saved a value, so no option takes its default. Each enabled plugin that declares an option gets the row, in both scopes, and a plugin with no option gets none. The first `cause:` line names every option of the plugin and what is wrong in the file, and the second line names the file to correct. The extension does not change the file. Severity `warning`; no reload-hint.
+
+<!-- catalog-state: reconcile-saved-options-unreadable -->
+
+```text
+A plugin operation needs attention.
+
+● mp [project]
+  ⊘ deploy-kit (failed) {unreadable}
+    cause: The saved values of count, mode cannot be read, because "pluginConfigs" in claude-plugins.json is not an object.
+    cause: Correct the user's claude-plugins.json, and then run /reload.
 
 Reconcile: 1 warning
 ```

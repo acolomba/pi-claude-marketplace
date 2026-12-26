@@ -737,6 +737,32 @@ export const PLUGIN_LIST_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-PO1-08: list-surface inventory row for a plugin with a saved option
+    // value that does not fit. The key and the reason ride `info`.
+    "installed-inventory-invalid-options": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            details: { autoupdate: true },
+            plugins: [
+              {
+                status: "installed",
+                name: "deploy-kit",
+                version: "1.0.0",
+                dependencies: [],
+                reasons: ["invalid options"],
+                severity: "info",
+                needsReload: false,
+              },
+            ],
+          },
+        ],
+      },
+    },
+
     // FSTAT-04 / D-66-02 / D-66-03: list-surface inventory row for a
     // currently-clean installed plugin whose newer no-network candidate would
     // newly degrade it. The derived `partially-upgradable` token REUSES the `●`
