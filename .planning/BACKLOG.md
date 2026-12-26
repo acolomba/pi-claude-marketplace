@@ -5052,7 +5052,7 @@ Noted 2026-11-03 by the babysit-pr review of PR #295. When the hooks bridge cann
 
 ## MCPPROXYDENY-01: PreToolUse deny hooks skip MCP calls the adapter keeps in its proxy
 
-**Note 2026-12-26** (parity-ledger). `docs/hooks-compatibility.md` now says that such a call runs no hook, so a guard does not stop it. The fallback is not built. The row is `hook.event.PreToolUse`.
+**Note 2026-12-26** (parity-ledger). `docs/hooks-compatibility.md` now says that such a call runs no hook, so a guard does not stop it. The fallback is not built. The row is `hook.event.PreToolUse`, and its limit waits under PLDG-07.
 
 Noted 2026-11-03 by the babysit-pr review of PR #295. The hooks bridge skips the outer `mcp` proxy call and relies on the nested Pi call to fire hooks (D-CF5-12). pi-mcp-adapter keeps the call in the proxy, with no nested call, when `ctx.executeTool` is absent, the deferred registry is not live, the tool surface is frozen and the tool unregistered, the host deactivated the tool, or the tool's input schema is one the adapter cannot evaluate. A `PreToolUse` deny hook for that tool then never runs. D-CF5-12 records this limit. Add a fallback that fires the hooks on the outer call when no nested call was seen.
 
