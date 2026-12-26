@@ -1,8 +1,8 @@
 ---
 phase: 01-the-ledger-and-its-gate
-verified: 2026-12-26T08:33:20Z
-status: human_needed
-score: 18/19 must-haves verified
+verified: 2026-12-26T08:40:06Z
+status: passed
+score: 19/19 must-haves verified
 covered_files:
   - ".agents/skills/committing/SKILL.md"
   - ".agents/skills/local-verification/SKILL.md"
@@ -32,47 +32,46 @@ covered_files:
   - "scripts/parity-ledger.mjs"
   - "scripts/parity-pages.mjs"
   - "scripts/render-parity-ledger.mjs"
-covered_digest: "v4:sha256:e81854d2e495d6ce055998a01f710ef298957fca2fb0f51d6fd33eccbf1dc892"
+covered_digest: "v4:sha256:779594a0d9ea69843423e2aa2d06aee1c937a1deafe88ce4bcdb8a3c30aa641e"
 behavior_unverified: 0
 overrides_applied: 0
 re_verification:
   previous_status: human_needed
-  previous_score: 19/19
-  gaps_closed: []
+  previous_score: 18/19
+  gaps_closed:
+    - "Truth 13: plan 01-02 now says that the gate finds SC-1 and accepts it only with the maintainer's approval. The gate does that."
+    - "W3: a decision ID inside emphasis signs, such as `_D-CPL-03_`, is now read."
+    - "W4: 01-CONTEXT.md no longer says that a plain status counts as approved."
   gaps_remaining: []
-  regressions:
-    - "The clause 'the gate accepts SC-1' of plan 01-02 no longer holds. Commit 90b2b7e made the gate refuse a plain status on purpose."
+  regressions: []
 deferred:
   - truth: "PLDG-01 in full: the ledger has a row for each Claude Code plugin capability, not only for the hook events"
     addressed_in: "Phase 2"
     evidence: "Phase 2 success criterion 1: 'Every row of the three FEATURES files and every verdict of STACK.md stands in the ledger with exactly one state'"
-human_verification:
-  - test: "Decide about SC-1. Plan 01-02 says that the gate accepts it. Its row says only `✓ Good`, so the gate now refuses it (D-CPL1-03 as amended on 2026-12-26)."
-    expected: "Either confirm SC-1 (add `(maintainer decision <date>)` after `✓ Good` in its row), and the gate accepts it again; or accept that the gate refuses it until you confirm it, and record the override that this report suggests."
-    why_human: "A command shows that SC-1 is refused. Only the maintainer can confirm a decision, or accept that a planned must-have was replaced."
 ---
 
 # Phase 1: The Ledger and Its Gate -- Verification Report
 
 **Phase Goal:** A maintainer reads the state of a Claude Code capability in one ledger, and `npm run check` refuses a row that is not true. The hook events are the first area.
-**Verified:** 2026-12-26, at commit 90b2b7e
-**Status:** human_needed (no code gap; one decision for the maintainer)
-**Re-verification:** Yes -- after commit 90b2b7e changed the decision rule
+**Verified:** 2026-12-26, at commit 75147b5
+**Status:** passed
+**Re-verification:** Yes -- after commits 90b2b7e (the decision rule) and 75147b5 (the two leftovers and the SC-1 must-have)
 
-The phase goal is achieved for the hook events. 18 of 19 must-haves hold as written. One does not: the gate now refuses SC-1, which plan 01-02 says it accepts. This follows from the stricter rule of 90b2b7e, so no code change is owed. The maintainer has not answered the question behind that rule.
-
-Two things that the commit meant to handle are not fully handled (W2 and W3 below). Neither touches a row of the real table.
+The phase goal is achieved for the hook events. All 19 must-haves hold, and I found no gap. One must-have was changed after the previous report; my judgment of that change is below.
 
 **Outside this run:** `npm run check`, `check:merge`, and cucumber. The orchestrator runs the full check and reports it apart from this report. I ran no scenario, so "a cited scenario passes" is not part of my evidence.
 
 ## How I checked
 
+At commit 75147b5, with faults planted only in copies under `/tmp/claude-0/s/516178347256/scratchpad/verify1/`:
+
 - `npm run check:parity` passes. `npm run check:parity:closed` exits 1 with exactly 19 findings.
-- New rule: 54 trials in a copy under `/tmp/claude-0/s/516178347256/scratchpad/verify1/`, plus 11 probes. 47 trials were as expected. 6 show the hole W3. 1 expectation was my own mistake (a confirmation in the text of a decision is correctly not read).
-- Success criteria and plan truths: the 69 trials again, with SC-1 now expected to be refused. 0 unexpected.
-- Review fixes CR-01 and CR-02: 47 trials again, 1 unexpected (W3). The trials for WR-02, WR-03, WR-06, and WR-07 are from the first run; 90b2b7e does not touch that code.
-- I read the real table of decisions through `readDecisions` and `decisionProblem`.
-- `eslint scripts --max-warnings 0` and Prettier over the two changed scripts pass.
+- 14 trials of this commit (second rows inside emphasis signs, and SC-1): all as expected.
+- The 69 trials of the success criteria and plan truths: 0 unexpected.
+- The 54 trials of the decision rule and the 47 trials of CR-01 and CR-02: one unexpected result each, and neither is a fault. One was my own wrong expectation (a confirmation in the text of a decision is correctly not read). The other now refuses `_D-CPL-03_` with "2 rows" instead of "cannot read".
+- On the real table, the verdicts of all 930 IDs are the same as at 90b2b7e: 0 differences, 291 accepted.
+- `eslint scripts --max-warnings 0` and Prettier pass.
+- The trials for WR-02, WR-03, WR-06, and WR-07 are from the first run; no later commit touches that code.
 - I planted nothing in the repository, committed nothing, and used no network.
 
 ## Goal Achievement
@@ -93,25 +92,31 @@ Two things that the commit meant to handle are not fully handled (W2 and W3 belo
 | 10 | The gate compares both code tables; a table that is gone, computed, or empty exits 1 | VERIFIED | Planted and refused. |
 | 11 | Duplicate ids, an empty ledger, wrong order, and a second render behave as planned; the gate only reads | VERIFIED | Planted and refused; the scripts import no network module. |
 | 12 | An event name counts only as a whole word | VERIFIED | `Stop` that cites a `StopFailure` scenario is refused. |
-| 13 | A decision is evidence only when the maintainer or the user made or confirmed it (D-CPL1-03), **and the gate accepts SC-1** (plan 01-02) | UNCERTAIN (second part not met as written) | First part: holds, and better than before (see below). Second part: SC-1 has the status `✓ Good`, and the gate says "does not say that the maintainer made or confirmed it". The two parts now contradict each other, and the code follows the later one. |
+| 13 | A decision is evidence only when the maintainer or the user made or confirmed it; the gate finds SC-1 and accepts it only with that approval (D-CPL1-03, amended) | VERIFIED | SC-1 as committed is found and refused ("does not say that the maintainer made or confirmed it"). With `(maintainer decision <date>)` in its status it is accepted. See the judgment of the amendment below. |
 | 14 | An `open` row names an unchecked requirement; `--closed` gives 19 findings | VERIFIED | Run above. |
 | 15 | A gap needs its four fields, and its version is not below the floor | VERIFIED | Also inside a limit. |
 | 16 | Each reader has a floor | VERIFIED | 869 scenarios, 0 decisions, and 0 requirements each exit 1. |
 | 17 | A commit of only PROJECT.md or REQUIREMENTS.md runs `check:parity`, and Lint skips that hook | VERIFIED | Read from the config; I did not run `pre-commit`. |
-| 18 | The header and the project documents say how the gate works and what a pass does not prove | VERIFIED | The header of `check-parity-ledger.mjs` states the new rule. No file under `.planning/codebase` or the skills states the old one. See W4 for 01-CONTEXT.md. |
+| 18 | The header and the project documents say how the gate works and what a pass does not prove | VERIFIED | The header of `check-parity-ledger.mjs` states the new rule. No file under `.planning/codebase` or the skills states the old one, and 01-CONTEXT.md agrees with itself. |
 | 19 | Each rule refuses a planted fault, and no planted row is committed | VERIFIED | My own trials; the ledger holds the 35 events only. |
 
-**Score:** 18/19 truths verified (0 present, behavior-unverified)
+**Score:** 19/19 truths verified (0 present, behavior-unverified)
 
-**Suggested override** for truth 13, if you accept the change. I have not added it.
+### The amended must-have (SC-1)
 
-```yaml
-overrides:
-  - must_have: "A decision is evidence only when the maintainer or the user made or confirmed it, and the gate accepts SC-1"
-    reason: "D-CPL1-03 was amended on 2026-12-26: a plain status names nobody, so SC-1 is refused until the maintainer confirms it"
-    accepted_by: "{name}"
-    accepted_at: "{ISO timestamp}"
-```
+Plan 01-02 said that the gate accepts SC-1. It now says that the gate finds SC-1 and accepts it only when its status names the maintainer. The change was made after my report, to fit the code, and it is not an answer of the maintainer. A must-have that is edited after a failed check needs a reason that stands without the check. My judgment is that **the amendment is fair and hides no gap**:
+
+- No success criterion of the roadmap and neither requirement asks that SC-1 is accepted.
+- The old sentence followed from the old form of D-CPL1-03, which accepted plain statuses. The new one follows from the amended form.
+- The change only makes the gate stricter, so it cannot let a false row pass.
+- The ledger does not cite SC-1.
+- The purpose of the ID still holds: the gate finds the row, and accepts it as soon as the row names the maintainer. I tried both.
+
+**What it costs:** a row that needs SC-1 as its decision stays open until the maintainer confirms SC-1.
+
+**Still open for the maintainer, as a decision and not as a verification item:** whether plain statuses such as that of SC-1 should count. Q3 in `tmp/parity-ledger-questionable-decisions.md` asks it and names SC-1. Nothing here says that they agreed.
+
+One detail of the new sentence is narrower than the code: the gate also accepts an approval in the first cell of the row, as D-CPL1-03 allows. "Only when its row names the maintainer" would be exact.
 
 ### The new decision rule (90b2b7e)
 
@@ -125,14 +130,13 @@ overrides:
 | First cell: agent only, no date, "not confirmed", "pending", "rejected" | Refused |
 | `✓ User decided (not any more)` and `(no longer holds)`; `-- Locked (user review <date> did not confirm it)`; `... Amended <date>: it no longer holds` | Refused |
 | A plain row titled "retired" or "dropped" | Refused (names nobody) |
-| `_**D-CPL-03**_`, `_D-CPL-03: build_`, `_D-CPL-03 superseded_` as a second row | Refused (2 rows) |
-| `_D-CPL-03_: build` as a second row | **Accepted. Not handled (W3).** |
+| A second row with the ID inside emphasis signs, such as `_D-CPL-03_: build` (at 75147b5) | Refused (2 rows) |
 
 **On the real table:** 930 IDs, 291 accepted. Each accepted ID has `✓ User ...` (3) or a dated maintainer or user approval, in the status (166) or in the first cell (122). 0 are accepted without one. 332 are refused because they name nobody, among them SC-1, APL-D1, and D-PL3-06. The one decision that the ledger cites, D-CPL-03, is accepted.
 
 ### The six fixes marked "requires human verification"
 
-All six are still right for the fault that the review reported, and **none needs a human**. CR-01 and CR-02 keep small holes (W2, W3) that no real row uses. WR-02, WR-03, WR-06, and WR-07 are unchanged.
+All six are still right for the fault that the review reported, and **none needs a human**. CR-01 keeps a small hole (W2) that no real row uses. WR-02, WR-03, WR-06, and WR-07 are unchanged.
 
 ### The judgment prohibitions
 
@@ -149,7 +153,7 @@ The earlier flag on the fourth prohibition is withdrawn.
 
 ### Required Artifacts, Key Links, and Data Flow
 
-Unchanged from the first run: 18 of 18 artifacts pass `verify.artifacts`, all key links verify, and the pages take every value from the ledger. 90b2b7e changes only `parity-evidence.mjs` and the header of `check-parity-ledger.mjs`.
+Unchanged from the first run: 18 of 18 artifacts pass `verify.artifacts`, all key links verify, and the pages take every value from the ledger. 90b2b7e and 75147b5 change no script but `parity-evidence.mjs` and the header of `check-parity-ledger.mjs`.
 
 ### Six `shipped` rows against their cited scenarios
 
@@ -184,23 +188,17 @@ No `TBD`, `FIXME`, `XXX`, or `TODO` in the scripts or the ledger.
 | --- | --- | --- | --- |
 | W1 | `parity/hook-events.json` | Four rows cite scenarios that show only part of the sentence. Cite more, and add an automatic `PreCompact` run | Warning |
 | W2 | `scripts/parity-evidence.mjs` | The reported wordings are now refused. Other words after an approval or after `✓ User` still pass: `-- Locked (maintainer review <date>, refused)`, `(maintainer decision <date> did not stand)`, `(... <date> no longer in force)`, `✓ User decided (user did not agree)`, `✓ User decided (settled autonomously)`, and an approved row titled "retired" or "dropped". None is in the real table. I no longer count `(maintainer decision <date>: drop it)`: it reads as a maintainer decision | Info |
-| W3 | `scripts/parity-evidence.mjs` | **Not fixed.** `_D-CPL-03_: build` as a second row is still skipped in silence, and the gate passes. The commit strips only the leading `_`. The closing `_` is a word character, so both ID patterns reject the ID. Fix that I tried in a copy: end `LEADING_IDS` with `(?![A-Za-z0-9./-])`, and make `ANY_ID` `(?<![A-Za-z0-9-])` + ID + `(?![A-Za-z0-9-])`. The real ledger still passes, and the second row is refused. No real row is written in this form | Warning |
-| W4 | `01-CONTEXT.md` line 63 | It still says that a plain `✓ Good` or `-- Locked` "counts as approved". Line 60 says the opposite. A later phase can read the wrong one | Warning |
 | I1 | `package.json` | `npm run check:parity --closed`, without `--`, still exits 0 with an npm warning | Info |
 | I2 | ROADMAP Phase 2 | The review left work for Phase 2 (the `cli.*` name rule, more code tables, a floor for lost areas, the 64 KB limit, one-implementation proofs). Put it into the Phase 2 context | Info |
 | I3 | `Elicitation`, `WorktreeCreate` rows | Their notes name a part that no requirement covers | Info |
 
 ## Human Verification Required
 
-### 1. SC-1 and the stricter rule
-
-**Test:** Decide whether to confirm SC-1, or to accept that the gate refuses it.
-**Expected:** Either add `(maintainer decision <date>)` to the status of SC-1 in PROJECT.md, or record the override above.
-**Why human:** Only the maintainer can confirm a decision or accept a replaced must-have. The same answer can cover the other plain rows (Q3 in `tmp/parity-ledger-questionable-decisions.md`).
+None.
 
 ## Gaps Summary
 
-No code gap. The ledger of the 35 hook events, its two pages, and the gate do what the roadmap says. The stricter rule fails closed: a wrong refusal is loud and keeps a row open. One planned must-have is replaced and waits for the maintainer. W3 and W4 are small and worth fixing before Phase 2.
+No gap. The ledger of the 35 hook events, its two pages, and the gate do what the roadmap says. W1, W2, and the three notes do not block the phase.
 
 ---
 

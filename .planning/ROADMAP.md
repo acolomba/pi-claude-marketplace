@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 103 requirements)*
+- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 114 requirements)*
 
 ### Completed milestones
 
@@ -40,7 +40,7 @@ plugin, whether this extension does it, and close every gap that Pi's feature
 set lets us close (D-CPL-01).
 
 Inputs: `.planning/PROJECT.md` (Current Milestone, D-CPL-01 to D-CPL-05),
-`.planning/REQUIREMENTS.md` (103 requirements with their rows), and
+`.planning/REQUIREMENTS.md` (114 requirements with their rows), and
 `.planning/research/` (2026-12-26). The research read code and documents. It
 ran nothing. `EV-12` and similar ids are rows of the FEATURES files.
 
@@ -316,7 +316,7 @@ Plans:
 
 **Goal**: A hook reads every input field that Pi can supply, and what it says about the session shows in the terminal.
 **Depends on**: Phase 7
-**Requirements**: PHIO-01, PHIO-02, PHIO-03, PHIO-04, PHIO-06, PHIO-10
+**Requirements**: PHIO-01, PHIO-02, PHIO-03, PHIO-04, PHIO-06, PHIO-10, PHIO-11
 **Decision first**: Ask about the forms of `terminalSequence` that need a write to the terminal (OU-10), because IL-2 forbids `process.stdout`, and about the user's own servers in `mcp_server` (IE-23), which D-PG6-07 leaves out.
 **Trial first**: PHIO-04 (the order of the hook's first message and the prompt of the command line, and a skill that is listed twice) PHIO-06 (a write while Pi draws), and PHIO-10 (a compaction that our code runs with the hook's text, with its usage records, retries, and overflow).
 **Notes**: The fields that every event has land in one place, so the events of Phases 9, 10, 12, and 13 get them without more work.
@@ -332,7 +332,7 @@ Plans:
 
 **Goal**: A hook can end the turn after a tool, act on a whole batch of tool calls, and answer a permission dialog for the user.
 **Depends on**: Phase 6, Phase 8
-**Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12, PHEV-15
+**Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12, PHEV-15, PHRN-11, PHRN-12
 **Decision first**: None.
 **Trial first**: PHIO-05. `ctx.abort()` marks the run as aborted, so the trial shows what the user sees and which hooks still run. `PostToolBatch`, `PermissionRequest`, and `Interrupt` rest on the result.
 **Notes**: The stop of a run comes first in the phase. An `Interrupt` hook must not run when our own stop ended the run. pi-mcp-adapter's approval event serves PHEV-02 and PHIO-08. Phase 2 settles which other notification types PHEV-12 covers.
@@ -519,7 +519,7 @@ Plans:
 
 **Goal**: Each server form that starts in Claude Code starts here, and its resources, limits, and permissions work as there.
 **Depends on**: Phase 17, Phase 19
-**Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14
+**Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14, PMCP-07, PMCP-08, PMCP-09, PMCP-10, PMCP-11, PMCP-12
 **Decision first**: PMCP-06. The permission fields amend ANAME-07, and the phase first finds out whether Claude Code obeys them for a plugin's server. Ask too about the network row for a bundle at an address (P-29, NFR-5).
 **Trial first**: PHEV-14. A proxy or transport of ours stands between the MCP client and the server (`01-GAP-REVIEW.md` sections 7 to 9). The research did not run the relay for `ws` servers (P-04) or the way to keep a leading `~` (P-08), so try both early.
 **Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. The protocol event of pi-mcp-adapter serves the skills of a server, and Phase 23 uses the same client.
@@ -536,7 +536,7 @@ Plans:
 
 **Goal**: The user decides whether the model may start a plugin's workflow, and the agents of that workflow work under the plugin's hooks and with its skills.
 **Depends on**: Phase 9
-**Requirements**: PWFL-01, PWFL-02, PWFL-03, PWFL-04
+**Requirements**: PWFL-01, PWFL-02, PWFL-03, PWFL-04, PWFL-05
 **Decision first**: PWFL-03, because today a script is installed byte for byte (WBRG-01), and a rename of `effort` changes the file. Ask too whether an approval dialog fits a Pi that has no permission system (W-44), and whether the extension may write the engine's own setting that loads us in a workflow's child (W-47, NFR-10).
 **Trial first**: No. The research did not try our extension inside a workflow's child (W-47, W-48), so the first plan does.
 **Notes**: The approval is a permission dialog, so the `PermissionRequest` and `Notification` hooks of Phase 9 apply to it. A workflow that the user starts by a typed command gets no dialog, and that is a Pi gap (W-45).
@@ -566,7 +566,7 @@ Plans:
 
 **Goal**: The ledger is the one place that states what the extension does, every row has a closing state, and the next parity milestone starts from it.
 **Depends on**: Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, Phase 12, Phase 13, Phase 14, Phase 15, Phase 16, Phase 17, Phase 18, Phase 19, Phase 20, Phase 21, Phase 22, Phase 23
-**Requirements**: PLDG-05, PLDG-07, PLDG-08, PLDG-09
+**Requirements**: PLDG-05, PLDG-07, PLDG-08, PLDG-09, PLDG-10
 **Decision first**: Ask about each limit that can be closed and that no phase closed: close it now or give it a row of its own. Ask about the rows that wait for PLDG-09, unless the maintainer approved them before the first pull request.
 **Trial first**: No.
 **Notes**: The research marks 76 rows as shipped with a limit. The ledger owns the state, and a page owns the explanation (ARCHITECTURE.md section 1). The audit form of the gate refuses `open` rows even while REQUIREMENTS.md still exists. Run the release check once more, because Claude Code releases during the milestone.
