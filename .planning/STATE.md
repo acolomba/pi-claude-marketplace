@@ -64,13 +64,14 @@ Progress: [█████░░░░░] 50% of the milestone (4 of 8 phases c
   undeclared phase as soon as N leaves ROADMAP.md. The directory form says the
   same thing, more precisely, and the check stays quiet. Do not re-add a phase
   checklist to ROADMAP.md to silence it — that trades each W002 for a W006.
-- **Do not zero the `progress:` block between milestones.** The 9/9 phases and
-  39/39 plans are workflows-replay's, not root scope's, but 0 routes worse:
+- **Do not zero the `progress:` block between milestones.** It holds the
+  numbers of the last closed milestone, but 0 routes worse:
   `smart-entry` tests `total_phases <= 0` first and recommends
   `/gsd-discuss-phase` for a phase that does not exist. Measured both ways.
 
 ## Deferred Verification
 
+| Phase | State | Resume |
 |-------|-------|--------|
 | - | none | - |
 
@@ -98,11 +99,21 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 | --- | --- | --- | --- | --- | --- |
 | 261224-o6l | Shard the slow CI jobs | 2026-12-24 | 82b45e44 | — | [261224-o6l-shard-the-slow-ci-jobs](./quick/261224-o6l-shard-the-slow-ci-jobs/) |
 | 261224-s48 | Raise the Pi floor to 1.11 and the pi-subagents floor to 0.91 | 2026-12-24 | 73c7d346 | — | [261224-s48-raise-the-pi-floor-to-1-11-and-the-pi-su](./quick/261224-s48-raise-the-pi-floor-to-1-11-and-the-pi-su/) |
+| 77 | Publish a prebuilt bundle so Pi starts faster (PR #393, outside GSD; D-BND-01, D-BND-02) | 2026-12-25 | 744f1c72 | — | — |
+| 78 | Suggest skill aliases before the user types a colon (PR #392, outside GSD; D-ALM-01) | 2026-12-25 | 18371541 | — | — |
+| 79 | Run a complete plugin command as typed on Enter (PR #394, outside GSD; D-CMR-01) | 2026-12-25 | 79954da0 | — | — |
 
 ## Operator Next Steps
 
 Plan and execute [Phase 5, Installed Plugin Management](ROADMAP.md#phase-5-installed-plugin-management),
 one plan at a time: `/gsd-autonomous --from 5`.
+
+After this milestone:
+
+- Review the decision rows of runtime-gaps and foreground-child-hooks that
+  still say "pending the maintainer's review" or "the maintainer has not
+  confirmed it". The merge of PR #391 did not change their status.
+- Check the published package at the next release (BACKLOG PKGWIN-01).
 
 ## Performance Metrics
 
@@ -134,6 +145,15 @@ v26.15.1. Only planning Markdown changed since then. The comparison matched
 
 - The plugin-browser-tui milestone began on 2026-12-20 with eight phases.
 - The scope-isolation milestone merged in PR #380. Its two scope checks apply to the browser.
+
+### Blockers/Concerns
+
+- [runtime-gaps `01/`] Open for the maintainer: the reinstall row and
+  import's install row carry no `{hook type mismatch}` (IN-01); no scenario
+  pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
+  open below the gate in `01-SECURITY.md`; the rows of D-RG1-01 to
+  D-RG17-12 and D-FCH-01 to D-FCH-05 that PROJECT.md does not mark as
+  confirmed wait for review.
 
 ## Session Continuity
 

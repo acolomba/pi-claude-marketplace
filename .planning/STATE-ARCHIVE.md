@@ -1492,16 +1492,15 @@ against real paths. Its requirement-list parser also rejected PG-prefixed IDs;
 `requirements.mark-complete PG-HOOK-01 PG-HOOK-03 PG-HOOK-13` updated all three
 checkboxes and traceability rows successfully. No verification gate was waived.
 
-## Moved 2026-12-25 (runtime-gaps and foreground-child-hooks)
+## Pruned 2026-12-26 (milestones closed up to foreground-child-hooks)
 
-Moved here when `main` was merged into `features/tui`, because their phase
-numbers repeat those of plugin-browser-tui.
+Moved by hand and unchanged, because `state prune` needs an active phase. Phase
+numbers restart in each milestone, so equal numbers can name different phases.
 
-### Performance metrics (runtime-gaps and foreground-child-hooks)
+### Performance metrics (runtime-gaps)
 
 | Plan | Duration | Tasks | Files |
 |------|----------|-------|-------|
-| Phase | State | Resume |
 | Phase 01 P01 | 28 min | 2 tasks | 37 files |
 | Phase 01 P02 | 18 min | 3 tasks | 11 files |
 | Phase 01 P03 | 16 min | 2 tasks | 16 files |
@@ -1586,6 +1585,11 @@ numbers repeat those of plugin-browser-tui.
 | Phase 10 P06 | 70min | 2 tasks | 3 files |
 | Phase 10 P07 | 61min | 2 tasks | 8 files |
 | Phase 10 P08 | 63min | 2 tasks | 11 files |
+
+### Performance metrics (foreground-child-hooks)
+
+| Plan | Duration | Tasks | Files |
+|------|----------|-------|-------|
 | Phase 01 P01 | 24 min | 3 tasks | 12 files |
 | Phase 01 P02 | 17 min | 3 tasks | 8 files |
 | Phase 01 P03 | 18 min | 3 tasks | 10 files |
@@ -1595,7 +1599,7 @@ numbers repeat those of plugin-browser-tui.
 | Phase 01 P07 | 55 min | 3 tasks | 10 files |
 | Phase 01 P08 | 25 min | 3 tasks | 13 files |
 
-### Decisions (runtime-gaps and foreground-child-hooks)
+### Decisions (runtime-gaps)
 
 - [Phase 01]: HVAR-01/02: prepareHookEnv sets CLAUDE_CODE_CHILD_SESSION, CLAUDE_PID, and CLAUDE_EFFORT (deleted when the session has no Claude level) after the session spread; CLAUDE_CODE_SESSION_ATTENDED stays as inherited (D-RG1-01)
 - [Phase 01]: Harness: CLAUDE_PID reads as {pi pid} only for a Pi the scenario started; one-shot Pis report their pid through OneShotLaunch.onPiStarted

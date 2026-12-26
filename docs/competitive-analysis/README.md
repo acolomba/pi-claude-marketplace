@@ -2,11 +2,12 @@
 
 - **Analysis date:** 2026-12-13.
 - **Baseline:** `pi-claude-marketplace` v0.24.0, MIT.
-- **Subjects:** eleven projects, one report each.
-- **Purpose:** this document summarizes the eleven reports. For each project it says what the project does that we do not, and it sorts everything we do not support by its relation to Claude Code.
+- **Later update:** 2026-12-26. It added the fork `@magicyh/pi-code`, checked the npm releases of every subject, and brought the statements about this project up to date with `main` at `65620d6b`. Work after v0.24.0 is not in an npm release yet. Of the eleven first subjects, only `pi-code` had a new release (1.10.5), with no change to plugins.
+- **Subjects:** twelve projects, one report each.
+- **Purpose:** this document summarizes the twelve reports. For each project it says what the project does that we do not, and it sorts everything we do not support by its relation to Claude Code.
 - **Snapshot rule:** each report describes one commit or one release of one project. A later release can differ.
 - **Market signals:** the counts come from the npm downloads API, for the 30 days that end 2026-12-12, and from GitHub on 2026-12-13.
-- **Depth:** five subjects were read in source: `pi-code`, `@nklisch/pi-plugins`, `@asermax/pi-cc-plugins`, `pi-claude-plugins`, and `zmarketplace`. The other six were read at README level, except where a report says otherwise.
+- **Depth:** five subjects were read in source: `pi-code`, `@nklisch/pi-plugins`, `@asermax/pi-cc-plugins`, `pi-claude-plugins`, and `zmarketplace`. The fork `@magicyh/pi-code` was compared with `pi-code` in source. The other six were read at README level, except where a report says otherwise.
 
 ## How to read this
 
@@ -14,19 +15,20 @@ These are open source projects, written by people who solve the same problem we 
 
 ## The reports
 
-| Report                                               | Subject                  | Version | Last release | Approach                                           | Activity                    |
-| ---------------------------------------------------- | ------------------------ | ------- | ------------ | -------------------------------------------------- | --------------------------- |
-| [anthara-pi-claude.md](anthara-pi-claude.md)         | `@anthara/pi-claude`     | 0.2.0   | 2026-11-09   | Installs plugins, and reads Claude in place        | Active, five weeks old      |
-| [pi-code.md](pi-code.md)                             | `pi-code`                | 1.10.3  | 2026-12-12   | Reads Claude in place                              | Very active                 |
-| [one-code-extension.md](one-code-extension.md)       | `one-code-extension`     | 0.10.0  | 2026-12-01   | Reads Claude in place                              | Active                      |
-| [pi-homeport.md](pi-homeport.md)                     | `pi-homeport`            | 0.3.0   | 2026-11-20   | Reads Claude in place, and writes toggles back     | One commit                  |
-| [pi-agent-plugins.md](pi-agent-plugins.md)           | `pi-agent-plugins`       | 0.1.8   | 2026-08-06   | Installs Agent Plugins format plugins              | No release since 2026-08-06 |
-| [pi-copilot-plugins.md](pi-copilot-plugins.md)       | `pi-copilot-plugins`     | 1.0.4   | 2026-11-26   | Installs Copilot plugins                           | Active                      |
-| [pi-codex-marketplace.md](pi-codex-marketplace.md)   | `pi-codex-marketplace`   | 1.1.0   | 2026-09-24   | Installs skills from Codex and Claude marketplaces | No release since 2026-09-24 |
-| [pi-plugins.md](pi-plugins.md)                       | `@nklisch/pi-plugins`    | 0.8.4   | 2026-09-06   | Installs plugins                                   | No commit since 2026-09-08  |
-| [asermax-pi-cc-plugins.md](asermax-pi-cc-plugins.md) | `@asermax/pi-cc-plugins` | 2.0.1   | 2026-10-26   | Loads a fixed list from settings                   | Slow                        |
-| [pi-claude-plugins.md](pi-claude-plugins.md)         | `pi-claude-plugins`      | 0.2.0   | 2026-08-09   | Reads Claude in place                              | No release since 2026-08-09 |
-| [zmarketplace.md](zmarketplace.md)                   | `zmarketplace`           | 0.7.8   | 2026-07-17   | Search across registries                           | No commit since 2026-07-18  |
+| Report                                               | Subject                  | Version | Last release | Approach                                           | Activity                            |
+| ---------------------------------------------------- | ------------------------ | ------- | ------------ | -------------------------------------------------- | ----------------------------------- |
+| [anthara-pi-claude.md](anthara-pi-claude.md)         | `@anthara/pi-claude`     | 0.2.0   | 2026-11-09   | Installs plugins, and reads Claude in place        | Active, five weeks old              |
+| [pi-code.md](pi-code.md)                             | `pi-code`                | 1.10.5  | 2026-12-22   | Reads Claude in place                              | Very active                         |
+| [magicyh-pi-code.md](magicyh-pi-code.md)             | `@magicyh/pi-code`       | 2.2.7   | 2026-12-24   | Reads Claude in place, as `pi-code`                | Very active, a fork from 2026-12-14 |
+| [one-code-extension.md](one-code-extension.md)       | `one-code-extension`     | 0.10.0  | 2026-12-01   | Reads Claude in place                              | Active                              |
+| [pi-homeport.md](pi-homeport.md)                     | `pi-homeport`            | 0.3.0   | 2026-11-20   | Reads Claude in place, and writes toggles back     | One commit                          |
+| [pi-agent-plugins.md](pi-agent-plugins.md)           | `pi-agent-plugins`       | 0.1.8   | 2026-08-06   | Installs Agent Plugins format plugins              | No release since 2026-08-06         |
+| [pi-copilot-plugins.md](pi-copilot-plugins.md)       | `pi-copilot-plugins`     | 1.0.4   | 2026-11-26   | Installs Copilot plugins                           | Active                              |
+| [pi-codex-marketplace.md](pi-codex-marketplace.md)   | `pi-codex-marketplace`   | 1.1.0   | 2026-09-24   | Installs skills from Codex and Claude marketplaces | No release since 2026-09-24         |
+| [pi-plugins.md](pi-plugins.md)                       | `@nklisch/pi-plugins`    | 0.8.4   | 2026-09-06   | Installs plugins                                   | No commit since 2026-09-08          |
+| [asermax-pi-cc-plugins.md](asermax-pi-cc-plugins.md) | `@asermax/pi-cc-plugins` | 2.0.1   | 2026-10-26   | Loads a fixed list from settings                   | Slow                                |
+| [pi-claude-plugins.md](pi-claude-plugins.md)         | `pi-claude-plugins`      | 0.2.0   | 2026-08-09   | Reads Claude in place                              | No release since 2026-08-09         |
+| [zmarketplace.md](zmarketplace.md)                   | `zmarketplace`           | 0.7.8   | 2026-07-17   | Search across registries                           | No commit since 2026-07-18          |
 
 To compare this project with the closest one, read `anthara-pi-claude.md`. To understand the other way to bring Claude plugins into Pi, read `pi-code.md`, which rests on a source review and has its detail in [pi-code-areas.md](pi-code-areas.md).
 
@@ -34,8 +36,8 @@ To compare this project with the closest one, read `anthara-pi-claude.md`. To un
 
 - **There are two approaches.** One group installs plugins and owns the installed copy, as we do. The other group reads what Claude Code already has on the machine and installs nothing.
 - **`@anthara/pi-claude` is the closest project to ours.** It installs from marketplaces with a full lifecycle. Its README claims a wider Claude surface than ours in several places, and its source is not public.
-- **`pi-code` is the most used project that reads in place.** A source review found that neither project covers all that the other covers. It runs more frontmatter fields than we do, and it has no acquisition or lifecycle code. We run the same five hook handler types since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
-- **The gaps that recur across projects are few.** They are output styles, plugin option values that a user sets, npm, archive, and command sources, and a plugin manager with tabs and search. Since runtime-gaps we run `SubagentStart` and `SubagentStop` (D-RG4-01 to D-RG4-05) and the `http`, `prompt`, `agent`, and `mcp_tool` hook handlers (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
+- **`pi-code` is the most used project that reads in place.** A source review found that neither project covers all that the other covers. It runs output styles, saved option values, and a few agent fields that we do not, and it has no acquisition or lifecycle code. Its fork, `@magicyh/pi-code`, has the same plugin code and a different subagent runner. We run the same five hook handler types since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
+- **The gaps that recur across projects are few.** They are output styles, plugin option values that a user sets, npm, archive, and command sources, and a plugin manager with tabs. Since runtime-gaps we run `SubagentStart` and `SubagentStop` (D-RG4-01 to D-RG4-05) and the `http`, `prompt`, `agent`, and `mcp_tool` hook handlers (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
 - **Two kinds of gap are out of scope by decision:** Claude Code's own setup read in place, and plugin formats other than Claude Code's.
 - **Workflows are the one component kind that only we install.**
 - **No project runs plugin hooks or MCP servers in a sandbox**, and Claude Code does not either. `one-code-extension` puts shell commands in a sandbox, which is the nearest thing in the field.
@@ -77,12 +79,21 @@ The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 - `SubagentStart` and `SubagentStop`: run since runtime-gaps (D-RG4-01 to D-RG4-05). pi-code gives start context to each child it runs. We do the same for the children of pi-subagents, foreground ones included (D-FCH-01, D-FCH-04). A child under a capability ceiling that denies extensions does not get it (SAGAP-01). `PostModelSwitch`: HKMS-01, closed in runtime-gaps by D-RG3-01 to D-RG3-05. `Notification` with `idle_prompt`: runs since runtime-gaps (D-RG9-01 to D-RG9-04).
 - Hook matchers for `Skill`, `WebFetch`, and `TodoWrite`: see the candidate items in `pi-code.md`. The `hooks` field of `plugin.json` is closed in runtime-gaps by D-RG2-01 to D-RG2-03, and the matchers `Agent` and `Task` by D-RG4-01.
 - Output styles: OUTSTYLE-01.
-- Skill and command frontmatter `effort`, `context: fork`, `disallowed-tools`, and `hooks`: see the candidate items in `pi-code.md`. `model` is closed in runtime-gaps by D-RG7-01 to D-RG7-07.
+- Skill and command frontmatter `effort`, `context: fork`, `disallowed-tools`, `hooks`, and `model`: closed in runtime-gaps (D-RG5-01 to D-RG5-07, D-RG6-01 to D-RG6-07, D-RG7-01 to D-RG7-07, D-RG10-01 to D-RG10-05). `context: fork` needs pi-subagents here.
+- Arguments and `!` commands in a skill that the model starts: SKILLMODEL-01.
 - MCP servers with `headersHelper`, `ws`, or `sse`, with no companion extension: MCP-04 for `headersHelper`.
 - Agent fields `maxTurns`, `memory`, and `isolation`, and agents with no companion extension. `memory: user` and `memory: project` work since runtime-gaps (D-RG15-01). AGTMEM-01 is open for `memory: local`.
 - Plugin option values that the user saved in Claude Code: USRCFG-01 covers values set through us.
 - A `/hooks` view of each resolved hook and its source: not in Claude Code as a plugin command. No item.
 - Claude Code's installs, standalone `.claude` content, and managed settings, read in place: out of scope.
+
+### `@magicyh/pi-code`
+
+The list of `pi-code` above applies, because the plugin code is the same. The fork adds these, and none is a plugin feature:
+
+- Subagents that always run in the background, take messages, and keep their sessions: we leave the runner to pi-subagents. No item.
+- A view of the prompt while its `UserPromptSubmit` hooks run: no item.
+- Compaction of an idle session, and a report of repeated text in context files: out of scope.
 
 ### `one-code-extension`
 
@@ -107,7 +118,7 @@ The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 
 ### `pi-copilot-plugins`
 
-- A `search` command over added marketplaces: Claude Code has a filter in its Discover tab. No item.
+- A `search` command over added marketplaces: we have one since 2026-12-16 (#374), not yet in a release.
 - `peek`, a preview of a plugin that is not installed: our `info` and `fetch` cover part of it. No item.
 - A switch that turns the model tools off: no item.
 - GitHub Copilot plugins: out of scope.
@@ -122,7 +133,7 @@ The full list of 16 items, with source lines, is in [pi-code.md](pi-code.md).
 ### `@nklisch/pi-plugins`
 
 - Manager tabs for installed plugins, discovery, marketplaces, and errors, with an update action and marketplace management: Claude Code has them. BROWSESCOPE-01 covers one screen only.
-- Search across all added marketplaces: Claude Code has a filter in its Discover tab. No item.
+- Search across all added marketplaces: we have `search` since 2026-12-16 (#374), not yet in a release.
 - Multi-select batches: not in Claude Code. No item.
 - One question before an install that brings hooks or MCP servers: Claude Code shows a general warning. No item.
 - An update marker for each plugin: not in Claude Code, which sets autoupdate for each marketplace. No item.
@@ -142,7 +153,7 @@ Nothing else.
 
 ### `zmarketplace`
 
-- A search by keyword, also over catalogs that the user has not added: Claude Code has a filter and a preset official marketplace. No item.
+- A search over catalogs that the user has not added: our `search` (#374) covers added marketplaces only. Claude Code has a filter and a preset official marketplace. No item.
 - A plugin's README shown before an install: not in Claude Code. No item.
 - A security audit before an install: not in Claude Code. No item.
 - A search history: not in Claude Code. No item.
@@ -185,7 +196,6 @@ The lists below sort each open item by its relation to Claude Code, because Clau
 
 Other projects do these. Each one is an idea to weigh, and none is a parity gap.
 
-- **A `search` verb:** Claude Code has a filter in its Discover tab only.
 - **Multi-select batches:** the Claude Code docs describe one plugin for each action.
 - **`doctor` for plugins:** Claude Code has an Errors tab and `plugin validate`.
 - **A preview of a plugin that is not installed, from the command line:** `details` needs the plugin installed.
@@ -231,6 +241,8 @@ Read this table as direction. Every project here is small, and an npm count incl
 | Downloads, last 7 days | 1,382      | 128        | 3,308      | 140        | 64         | 292           | 58         | 115        | 121        | 54         | 65           | 46           |
 | GitHub stars           | 32         | no repo    | 47         | 88         | 0          | 9             | 1          | 0          | 1          | 1          | 1            | 3            |
 
+The fork `@magicyh/pi-code` is not in the table, because it is newer than the survey. The npm registry search showed 2,226 downloads for it on 2026-12-26, its first 12 days.
+
 Two readings follow.
 
 - The `pi-code` count needs care. Of its 3,308 downloads in the last week, 1,808 are for one old version, 1.7.0. That pattern points to automated installs pinned to that version. Its newest version had 179 downloads in that week. Our count for the same week is 1,382, with 672 for our newest version.
@@ -267,7 +279,7 @@ Many npm packages bridge one Claude feature each. None installs plugins.
 
 - Whether `@anthara/pi-claude` publishes its source, and whether its README claims hold in code.
 - Whether `pi-code` starts to read the kinds that it skips today. A source review on 2026-12-13 ([pi-code.md](pi-code.md)) found that neither project covers all that the other covers: it reads no workflows, `bin`, `dependencies`, or plugin `settings.json`, and it has no acquisition or lifecycle code.
-- Whether `pi-code` or `pi-homeport` adds an install command, which moves it into our approach.
+- Whether `pi-code`, its fork, or `pi-homeport` adds an install command, which moves it into our approach.
 - Whether Pi gains native plugin support. Its changelog is the place to look.
 - Whether the Agent Plugins format gains marketplaces, and how many plugins use it.
 - The download and star counts, measured again, before anyone reads a trend into this table.

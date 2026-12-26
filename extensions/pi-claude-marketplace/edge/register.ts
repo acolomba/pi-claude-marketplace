@@ -20,7 +20,8 @@
 //         commands, which completions read because Pi gives the completion
 //         callback no context (RELOADCMD-D1), and installs the TC-7
 //         autocomplete wrapper that scopes normalizeCompletionWhitespace to
-//         lines matching isClaudePluginCommandLine.
+//         lines matching isClaudePluginCommandLine, and the TC-10 rule that
+//         keeps the menu closed on a command that can run as typed.
 //
 //   - registerClaudeMarketplaceTools(pi, completionCache):
 //       * delegates to registerListMarketplacesTool + registerListPluginsTool.
@@ -64,6 +65,7 @@ import {
   normalizeCompletionWhitespace,
 } from "./completions/normalize.ts";
 import { getArgumentCompletions } from "./completions/provider.ts";
+import { createTabKey, pluginMenuSuggestions } from "./completions/terminal-menu.ts";
 import { makeAddHandler } from "./handlers/marketplace/add.ts";
 import { makeAutoupdateHandler } from "./handlers/marketplace/autoupdate.ts";
 import { makeMarketplaceInfoHandler } from "./handlers/marketplace/info.ts";
@@ -307,9 +309,9 @@ export function registerClaudePluginCommand(
   pi.on("session_start", (_event, ctx) => {
     try {
       requireNotificationMode(ctx.mode);
+      const tabKey = createTabKey();
       ctx.ui.addAutocompleteProvider((current) => ({
-        getSuggestions: (lines, line, col, options) =>
-          current.getSuggestions(lines, line, col, options),
+        getSuggestions: pluginMenuSuggestions(current, tabKey.pressedLast),
         applyCompletion: (lines, line, col, item, prefix) => {
           const result = current.applyCompletion(lines, line, col, item, prefix);
           const original = lines[line] ?? "";
@@ -322,6 +324,7 @@ export function registerClaudePluginCommand(
         shouldTriggerFileCompletion: (lines, line, col) =>
           current.shouldTriggerFileCompletion?.(lines, line, col) ?? true,
       }));
+      ctx.ui.onTerminalInput(tabKey.observe);
     } catch (err) {
       hookDebugLog(`autocomplete setup skipped: ${errorMessage(err)}`, "completions");
     }

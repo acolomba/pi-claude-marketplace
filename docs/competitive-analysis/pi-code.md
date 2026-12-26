@@ -8,6 +8,8 @@
 - **Method:** we read and searched the pi-code source and its `docs/` folder. We ran nothing: no install, no build, no test.
 - **Evidence marks:** `[S]` means that we read the claim in pi-code source. `[D]` means that we read it in pi-code's own documents. `[I]` means that we inferred it. `[N]` means that nobody tested or read it. Claims about this project come from our source and our documents.
 - **Snapshot rule:** each claim about pi-code describes that one commit. A later release can differ.
+- **Later releases:** on 2026-12-26 we compared the source of 1.10.3 with the published 1.10.5 (2026-12-22). Only `background-bash.ts`, `monitor.ts`, and `question.ts` changed, and none of them handles plugins. So the claims below about plugins also hold for 1.10.5. The rows about this project were brought up to date on the same day, to `main` at `65620d6b`.
+- **Fork:** `@magicyh/pi-code` has its own report, [magicyh-pi-code.md](magicyh-pi-code.md).
 - **Market signals:** the GitHub counts come from the GitHub API on 2026-12-13. The download counts come from a separate survey on the same day, and this analysis did not measure them again.
 - **Wording:** pi-code is an open source peer. We read it to improve this project. "Use pi-code" is a valid result where the evidence supports it.
 - **Decision this informs:** which backlog items to open, which existing items get new evidence, and which differences stay differences.
@@ -20,7 +22,7 @@ pi-code is not a superset of this project, and this project is not a superset of
 - This project installs, updates, and removes plugins itself, and needs no Claude Code on the machine.
 - pi-code is a run-time layer. It registers commands, runs hooks, connects MCP servers, and starts subagents inside the Pi process, each time a session starts. It writes no translated files.
 - This project is an installer and a translator. It writes Pi-native files and records, and Pi and the companion extensions run them. Hooks are the one component kind that this project runs itself.
-- In the run-time layer, pi-code covers more than we do in these areas: some hook events, output styles, MCP transports, saved plugin option values, skill and command frontmatter, and agents with no companion extension. We run the same five hook handler types since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
+- In the run-time layer, pi-code covers more than we do in these areas: output styles, MCP transports, saved plugin option values, skill arguments on the model's path, Claude Code tool names that Pi lacks, some agent fields, and agents with no companion extension. We run the same five hook handler types since runtime-gaps (D-RG11-01 to D-RG11-06, D-RG12-01 to D-RG12-05, D-RG13-01 to D-RG13-04, D-RG14-01 to D-RG14-05).
 - In every area before the load, we cover more: sources, scopes, dependencies, declared configuration, recovery, partial installs, and machine-readable output.
 - pi-code reads none of these component kinds and reports nothing about them: `lspServers`, `monitors`, `themes`, `channels`, `bin`, `dependencies`, workflows, and a plugin's own `settings.json`. `[S]`
 

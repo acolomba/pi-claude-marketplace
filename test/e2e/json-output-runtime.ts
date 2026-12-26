@@ -10,6 +10,7 @@ import { allowlistedEnvironment } from "../platform/process-environment.ts";
 import type { PiRuntime } from "../../features/lib/pi-runtime.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+const EXTENSION_ENTRY = path.join(REPO_ROOT, "extensions/pi-claude-marketplace/index.ts");
 const MAX_BYTES = 1024 * 1024;
 
 /** The isolated invocation and the stdout records emitted by its real Pi CLI. */
@@ -28,6 +29,10 @@ export interface JsonOutputOptions {
   readonly mode: "json" | "rpc";
   readonly startupProbe: boolean;
   readonly persist: boolean;
+  /** The extension files Pi loads, in place of the entry of the checkout. */
+  readonly extensions?: readonly string[];
+  /** The command of JSON mode, in place of `/claude:plugin list`. */
+  readonly command?: string;
 }
 
 function parseRecord(line: string): Record<string, unknown> {
@@ -162,8 +167,7 @@ export async function runJsonOutputRuntime(options: JsonOutputOptions): Promise<
       "--session-dir",
       sessionDir,
       "--no-extensions",
-      "--extension",
-      path.join(REPO_ROOT, "extensions/pi-claude-marketplace/index.ts"),
+      ...(options.extensions ?? [EXTENSION_ENTRY]).flatMap((file) => ["--extension", file]),
     ];
     if (options.startupProbe) {
       const fixture = path.join(root, "startup-entries.ts");
@@ -172,7 +176,7 @@ export async function runJsonOutputRuntime(options: JsonOutputOptions): Promise<
     }
 
     if (options.mode === "json") {
-      args.push("/claude:plugin list");
+      args.push(options.command ?? "/claude:plugin list");
       if (options.startupProbe) {
         args.push("/startup-proof");
       }

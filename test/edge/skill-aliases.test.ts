@@ -1678,65 +1678,6 @@ test("leaves a token to Pi when the alias table cannot be loaded", async (t) => 
   verify(invokeSkill);
 });
 
-test("keeps Pi's native suggestions for a bare skill name", async () => {
-  // arrange
-  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
-  const session = It.willCapture<SessionListener>("session");
-  const input = It.willCapture<InputListener>("input");
-  const factory = It.willCapture<ProviderFactory>("provider factory");
-  when(() => {
-    pi.on("session_start", session);
-  })
-    .thenReturn()
-    .times(1);
-  when(() => {
-    pi.on("input", input);
-  })
-    .thenReturn()
-    .times(1);
-  when(() => ctx.ui)
-    .thenReturn(ui)
-    .times(1);
-  when(() => {
-    ui.addAutocompleteProvider(factory);
-  })
-    .thenReturn()
-    .times(1);
-  const base = {
-    getSuggestions: () =>
-      Promise.resolve({
-        items: [{ value: "skill:skill-creator", label: "skill:skill-creator" }],
-        prefix: "/skill-creator",
-      }),
-    applyCompletion: (lines: string[]) => ({ lines, cursorLine: 0, cursorCol: 0 }),
-  } satisfies AutocompleteProvider;
-
-  // act
-  registerSkillAliases(
-    pi,
-    noPendingStarts(),
-    noForks(),
-    aliasCache(pi, () => {
-      throw new Error("bare completion must not load skill aliases");
-    }),
-  );
-  session.value?.({ type: "session_start", reason: "startup" }, ctx);
-  const suggestions = await factory
-    .value?.(base)
-    .getSuggestions(["/skill-creator"], 0, 14, { signal: new AbortController().signal });
-
-  // assert
-  assert.deepStrictEqual(suggestions, {
-    items: [{ value: "skill:skill-creator", label: "skill:skill-creator" }],
-    prefix: "/skill-creator",
-  });
-  verify(pi);
-  verify(ctx);
-  verify(ui);
-});
-
 test("offers plugin-qualified completion without replacing native commands", async () => {
   // arrange
   const cwd = "/workspace";
@@ -1952,7 +1893,7 @@ test("creates a plugin-qualified completion when Pi has none", async () => {
   verify(ui);
 });
 
-test("leaves ordinary text and explicit skill completion to Pi", async () => {
+test("leaves ordinary text, arguments, file completion, and /skill: to Pi", async () => {
   // arrange
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
@@ -2002,152 +1943,18 @@ test("leaves ordinary text and explicit skill completion to Pi", async () => {
   const argument = await provider?.getSuggestions(["/skill-creator task"], 0, 19, {
     signal: new AbortController().signal,
   });
+  const forcedFile = await provider?.getSuggestions(["/skill-creator"], 0, 14, {
+    signal: new AbortController().signal,
+    force: true,
+  });
 
   // assert
   assert.deepStrictEqual(plain, native);
   assert.deepStrictEqual(empty, native);
   assert.deepStrictEqual(explicit, native);
   assert.deepStrictEqual(argument, native);
+  assert.deepStrictEqual(forcedFile, native);
   assert.strictEqual(provider?.shouldTriggerFileCompletion?.(["/skill:"], 0, 7), false);
-  verify(pi);
-  verify(ctx);
-  verify(ui);
-});
-
-test("keeps native suggestions outside qualified skill names", async () => {
-  // arrange
-  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
-  const session = It.willCapture<SessionListener>("session");
-  const input = It.willCapture<InputListener>("input");
-  const factory = It.willCapture<ProviderFactory>("provider factory");
-  when(() => {
-    pi.on("session_start", session);
-  })
-    .thenReturn()
-    .times(1);
-  when(() => {
-    pi.on("input", input);
-  })
-    .thenReturn()
-    .times(1);
-  when(() => ctx.ui)
-    .thenReturn(ui)
-    .times(1);
-  when(() => {
-    ui.addAutocompleteProvider(factory);
-  })
-    .thenReturn()
-    .times(1);
-  const native = {
-    items: [
-      { value: "other", label: "other" },
-      { value: "skill:foreign", label: "skill:foreign" },
-    ],
-    prefix: "/other",
-  };
-  const base = {
-    getSuggestions: (lines: string[]) => Promise.resolve(lines[0] === "/other" ? native : null),
-    applyCompletion: (lines: string[]) => ({ lines, cursorLine: 0, cursorCol: 0 }),
-  } satisfies AutocompleteProvider;
-
-  // act
-  registerSkillAliases(
-    pi,
-    noPendingStarts(),
-    noForks(),
-    aliasCache(pi, () => {
-      throw new Error("unqualified completion must not load skill aliases");
-    }),
-  );
-  session.value?.({ type: "session_start", reason: "startup" }, ctx);
-  const provider = factory.value?.(base);
-  const other = await provider?.getSuggestions(["/other"], 0, 6, {
-    signal: new AbortController().signal,
-  });
-  const missing = await provider?.getSuggestions(["/missing"], 0, 8, {
-    signal: new AbortController().signal,
-  });
-  const bareSkill = await provider?.getSuggestions(["/plugin-dev-agent-development"], 0, 29, {
-    signal: new AbortController().signal,
-  });
-
-  // assert
-  assert.deepStrictEqual(other, native);
-  assert.strictEqual(missing, null);
-  assert.strictEqual(bareSkill, null);
-  verify(pi);
-  verify(ctx);
-  verify(ui);
-});
-
-test("DC-25: offers only plugin-qualified aliases in completion", async () => {
-  // arrange
-  const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "context" });
-  const ui = mock<ExtensionContext["ui"]>({ exactParams: true, name: "UI" });
-  const session = It.willCapture<SessionListener>("session");
-  const input = It.willCapture<InputListener>("input");
-  const factory = It.willCapture<ProviderFactory>("provider factory");
-  when(() => {
-    pi.on("session_start", session);
-  })
-    .thenReturn()
-    .times(1);
-  when(() => {
-    pi.on("input", input);
-  })
-    .thenReturn()
-    .times(1);
-  when(() => ctx.ui)
-    .thenReturn(ui)
-    .times(1);
-  when(() => {
-    ui.addAutocompleteProvider(factory);
-  })
-    .thenReturn()
-    .times(1);
-  when(() => ctx.cwd)
-    .thenReturn("/workspace")
-    .times(1);
-  when(() => ctx.isProjectTrusted())
-    .thenReturn(true)
-    .times(1);
-  const base = {
-    getSuggestions: () => Promise.resolve(null),
-    applyCompletion: (lines: string[]) => ({ lines, cursorLine: 0, cursorCol: 0 }),
-  } satisfies AutocompleteProvider;
-
-  // act
-  registerSkillAliases(
-    pi,
-    noPendingStarts(),
-    noForks(),
-    aliasCache(pi, () =>
-      Promise.resolve(
-        new Map([
-          ["demo:fancy", skillAlias("demo-review")],
-          ["fancy", skillAlias("demo-review")],
-        ]),
-      ),
-    ),
-  );
-  session.value?.({ type: "session_start", reason: "startup" }, ctx);
-  const provider = factory.value?.(base);
-  const qualified = await provider?.getSuggestions(["/demo:f"], 0, 7, {
-    signal: new AbortController().signal,
-  });
-  const bare = await provider?.getSuggestions(["/fan"], 0, 4, {
-    signal: new AbortController().signal,
-  });
-
-  // assert
-  assert.deepStrictEqual(qualified, {
-    items: [{ value: "demo:fancy", label: "demo:fancy" }],
-    prefix: "/demo:f",
-  });
-  assert.strictEqual(bare, null);
   verify(pi);
   verify(ctx);
   verify(ui);
@@ -2326,11 +2133,11 @@ for (const { title, menu, expected } of [
   });
 }
 
-test("D-PG11-09: alias suggestions follow Pi's own items in the table's order and skip a value Pi already suggests", async () => {
+test("D-PG11-09: aliases that replace no row follow Pi's own items in the table's order and skip a value Pi already suggests", async () => {
   // arrange
   const nativeItems = [
     { value: "demo:fancy", label: "demo:fancy", description: "Pi's own row." },
-    { value: "skill:demo-review", label: "skill:demo-review" },
+    { value: "demo:other", label: "demo:other" },
   ];
   const reviewMenu = { description: "Reviews a change.", argumentHint: "<change>" };
 
@@ -2402,4 +2209,186 @@ test("D-RG8-04: the menu keeps Pi's own row of a command the user may not type a
 
   // assert
   assert.deepStrictEqual(suggestions, { items: nativeItems, prefix: "/demo:h" });
+});
+
+for (const { title, typed, native, expected, prefix } of [
+  {
+    title: "offers every matching alias, qualified or bare, before the user types a colon",
+    typed: "/fan",
+    native: [],
+    expected: ["demo:fancy", "fancy", "demo:fancy-tools"],
+    prefix: "/fan",
+  },
+  {
+    title: "ignores spaces before the slash",
+    typed: "  /demo",
+    native: [],
+    expected: ["demo:fancy", "demo:fancy-tools"],
+    prefix: "/demo",
+  },
+  {
+    title: "puts a skill's aliases in the place of Pi's own row of it and keeps Pi's other rows",
+    typed: "/demo",
+    native: ["demo:ship", "skill:demo-fancy", "skill:my-demo"],
+    expected: ["demo:ship", "demo:fancy", "skill:my-demo", "demo:fancy-tools"],
+    prefix: "/demo",
+  },
+  {
+    title: "keeps Pi's own row of a skill when no alias of it matches",
+    typed: "/fancy-t",
+    native: ["skill:demo-fancy", "skill:demo-fancy-tools"],
+    expected: ["skill:demo-fancy", "demo:fancy-tools"],
+    prefix: "/fancy-t",
+  },
+  {
+    title: "puts an alias typed in full first",
+    typed: "/fancy",
+    native: ["skill:fancy-notes", "skill:demo-fancy"],
+    expected: ["fancy", "skill:fancy-notes", "demo:fancy", "demo:fancy-tools"],
+    prefix: "/fancy",
+  },
+]) {
+  test(`the menu ${title}`, async () => {
+    // act
+    const suggestions = await aliasSuggestions(
+      typed,
+      native.map((value) => ({ value, label: value })),
+      new Map([
+        ["demo:fancy", skillAlias("demo-fancy")],
+        ["fancy", skillAlias("demo-fancy")],
+        ["demo:fancy-tools", skillAlias("demo-fancy-tools")],
+      ]),
+    );
+
+    // assert
+    assert.deepStrictEqual(suggestions, {
+      items: expected.map((value) => ({ value, label: value })),
+      prefix,
+    });
+  });
+}
+
+test("the menu keeps Pi's own row of a command beside the command's other names", async () => {
+  // arrange
+  const nativeItems = [{ value: "demo:ship", label: "demo:ship" }];
+
+  // act
+  const suggestions = await aliasSuggestions(
+    "/demo",
+    nativeItems,
+    new Map([["demo:fancy", { kind: "command", name: "demo:ship", menu: NO_MENU }]]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, {
+    items: [...nativeItems, { value: "demo:fancy", label: "demo:fancy" }],
+    prefix: "/demo",
+  });
+});
+
+for (const { title, typed, native, expected } of [
+  {
+    title: "leaves out a command alias that only respells the row Pi shows with dots",
+    typed: "/demo",
+    native: ["demo.build.web"],
+    expected: ["demo.build.web"],
+  },
+  {
+    title: "offers the colon form of a command that Pi names with dots when Pi shows no row of it",
+    typed: "/demo:",
+    native: [],
+    expected: ["demo:build:web"],
+  },
+]) {
+  test(`the menu ${title}`, async () => {
+    // act
+    const suggestions = await aliasSuggestions(
+      typed,
+      native.map((value) => ({ value, label: value })),
+      new Map([["demo:build:web", { kind: "command", name: "demo.build.web", menu: NO_MENU }]]),
+    );
+
+    // assert
+    assert.deepStrictEqual(suggestions, {
+      items: expected.map((value) => ({ value, label: value })),
+      prefix: typed,
+    });
+  });
+}
+
+test("the menu lists every alias after a lone slash, in place of each skill's Pi row", async () => {
+  // act
+  const suggestions = await aliasSuggestions(
+    "/",
+    [
+      { value: "model", label: "model" },
+      { value: "skill:demo-fancy", label: "skill:demo-fancy" },
+    ],
+    new Map([
+      ["demo:fancy", skillAlias("demo-fancy")],
+      ["demo:other", skillAlias("demo-other")],
+    ]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, {
+    items: [
+      { value: "model", label: "model" },
+      { value: "demo:fancy", label: "demo:fancy" },
+      { value: "demo:other", label: "demo:other" },
+    ],
+    prefix: "/",
+  });
+});
+
+test("the menu matches an alias without regard to case and puts it first when typed in full", async () => {
+  // act
+  const suggestions = await aliasSuggestions(
+    "/fancy",
+    [{ value: "fancy-notes", label: "fancy-notes" }],
+    new Map([["Fancy", skillAlias("demo-fancy")]]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, {
+    items: [
+      { value: "Fancy", label: "Fancy" },
+      { value: "fancy-notes", label: "fancy-notes" },
+    ],
+    prefix: "/fancy",
+  });
+});
+
+test("the menu leaves out a command alias that respells a dotted row when the alias holds a dot too", async () => {
+  // arrange
+  const nativeItems = [{ value: "my.plugin.lint", label: "my.plugin.lint" }];
+
+  // act
+  const suggestions = await aliasSuggestions(
+    "/my",
+    nativeItems,
+    new Map([["my.plugin:lint", { kind: "command", name: "my.plugin.lint", menu: NO_MENU }]]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, { items: nativeItems, prefix: "/my" });
+});
+
+test("D-RG8-04: a refused alias typed in full gets no row of a longer alias", async () => {
+  // arrange
+  const nativeItems = [{ value: "skill:demo-fan", label: "skill:demo-fan" }];
+
+  // act
+  const suggestions = await aliasSuggestions(
+    "/fan",
+    nativeItems,
+    new Map([
+      ["fan", skillAlias("demo-fan")],
+      ["fanout", skillAlias("demo-fanout")],
+    ]),
+    new Set(["skill:demo-fan"]),
+  );
+
+  // assert
+  assert.deepStrictEqual(suggestions, { items: nativeItems, prefix: "/fan" });
 });
