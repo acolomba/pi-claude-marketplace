@@ -3012,7 +3012,8 @@ async function retryDependencies(
   return {
     lines: session.messages[0]?.lines,
     commands: commands.slice(2),
-    reads: reads.slice(before),
+    // The reads run side by side, so they have no order.
+    reads: reads.slice(before).sort((a, b) => a.localeCompare(b)),
   };
 }
 
