@@ -3274,12 +3274,12 @@ async function stagedOptionBodies(
   };
 }
 
-test("D-PG10-13: the skills phase writes the declared options into skill content", async (t) => {
+test("D-PO2-01: the skills phase keeps the option references of a plugin with defaults and a saved value", async (t) => {
   // act
-  const { skill } = await stagedOptionBodies(t, { userConfig: DECLARED_OPTIONS });
+  const { skill } = await stagedOptionBodies(t, { userConfig: DECLARED_OPTIONS }, { mode: "slow" });
 
   // assert
-  assert.strictEqual(skill, "Mode fast retries 3.\n");
+  assert.strictEqual(skill, "Mode ${user_config.mode} retries ${user_config.retries}.\n");
 });
 
 test("D-PG10-21: the skills phase keeps the option references of a plugin with no userConfig", async (t) => {

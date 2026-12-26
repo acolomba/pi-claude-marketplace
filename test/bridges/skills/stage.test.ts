@@ -25,7 +25,6 @@ import { createRemovalOpsFake } from "../../platform/removal-ops-fake.ts";
 import type {
   PreparedSkillsStaging,
   StageSkillsCommitResult,
-  StageSkillsInput,
 } from "../../../extensions/pi-claude-marketplace/bridges/skills/types.ts";
 import type { ResolvedPluginInstallable } from "../../../extensions/pi-claude-marketplace/domain/resolver-types.ts";
 
@@ -45,9 +44,11 @@ const filesystemPromises = createRequire(import.meta.url)(
   "node:fs/promises",
 ) as typeof import("node:fs/promises");
 
+/** The paths of one case, whose plugin root is the folder `pluginFolder`. */
 async function allocateCasePaths(
   t: TestContext,
   prefix: string,
+  pluginFolder = "plugin",
 ): Promise<{
   scopeRoot: string;
   pluginRoot: string;
@@ -60,7 +61,7 @@ async function allocateCasePaths(
 
   return {
     scopeRoot,
-    pluginRoot: path.join(scopeRoot, "plugin"),
+    pluginRoot: path.join(scopeRoot, pluginFolder),
     pluginDataDir: path.join(scopeRoot, "plugin-data"),
     locations,
   };
@@ -99,18 +100,20 @@ function recordLine(names: readonly string[], pluginRoot: string, pluginData: st
 
 /**
  * Stages the one skill directory `directory` of the plugin `acme`, whose
- * `SKILL.md` holds `source`, and returns the staged `SKILL.md` bytes with the
- * plugin root and data directory the stage was given.
+ * `SKILL.md` holds `source` and whose root is the folder `pluginFolder`, and
+ * returns the staged `SKILL.md` bytes with the plugin root and data directory
+ * the stage was given.
  */
 async function stageSingleSkill(
   t: TestContext,
   directory: string,
   source: string,
-  options?: StageSkillsInput["options"],
+  pluginFolder?: string,
 ): Promise<{ stagedBytes: string; pluginRoot: string; pluginDataDir: string }> {
   const { locations, pluginDataDir, pluginRoot, scopeRoot } = await allocateCasePaths(
     t,
     "skills-stage-single-",
+    pluginFolder,
   );
   const skillsDirectory = path.join(pluginRoot, "skills");
   await mkdir(path.join(skillsDirectory, directory), { recursive: true });
@@ -120,7 +123,6 @@ async function stageSingleSkill(
     locations,
     cwd: scopeRoot,
     knownWorkflowNames: [],
-    options,
     pluginName: "acme",
     pluginRoot,
     pluginDataDir,
@@ -143,14 +145,19 @@ interface SkillCasePaths {
   readonly locations: ReturnType<typeof locationsFor>;
 }
 
-/** Writes `files` (path under the plugin's `skills` folder to text) into the plugin `acme`. */
+/**
+ * Writes `files` (path under the plugin's `skills` folder to text) into the
+ * plugin `acme`, whose root is the folder `pluginFolder`.
+ */
 async function writeSkillFiles(
   t: TestContext,
   files: Readonly<Record<string, string>>,
+  pluginFolder?: string,
 ): Promise<SkillCasePaths> {
   const { locations, pluginDataDir, pluginRoot, scopeRoot } = await allocateCasePaths(
     t,
     "skills-stage-files-",
+    pluginFolder,
   );
   const skillsDirectory = path.join(pluginRoot, "skills");
   for (const [file, text] of Object.entries(files)) {
@@ -164,13 +171,11 @@ async function writeSkillFiles(
 /** Stages the skills of the plugin `acme` that `writeSkillFiles` wrote. */
 async function stageWrittenSkills(
   paths: SkillCasePaths,
-  options?: StageSkillsInput["options"],
 ): Promise<Extract<PreparedSkillsStaging, { kind: "staged" }>> {
   const prepared = await prepareStageSkills(createRemovalOps(), {
     locations: paths.locations,
     cwd: paths.scopeRoot,
     knownWorkflowNames: [],
-    options,
     pluginName: "acme",
     pluginRoot: paths.pluginRoot,
     pluginDataDir: paths.pluginDataDir,
@@ -187,10 +192,10 @@ async function stageWrittenSkills(
 async function stageSkillFiles(
   t: TestContext,
   files: Readonly<Record<string, string>>,
-  options?: StageSkillsInput["options"],
+  pluginFolder?: string,
 ): Promise<SkillCasePaths & { prepared: Extract<PreparedSkillsStaging, { kind: "staged" }> }> {
-  const paths = await writeSkillFiles(t, files);
-  return { ...paths, prepared: await stageWrittenSkills(paths, options) };
+  const paths = await writeSkillFiles(t, files, pluginFolder);
+  return { ...paths, prepared: await stageWrittenSkills(paths) };
 }
 
 /**
@@ -226,7 +231,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -287,7 +291,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -356,7 +359,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -412,7 +414,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -670,7 +671,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -706,7 +706,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: ["acme:audit"],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -750,7 +749,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -809,7 +807,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -866,7 +863,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -916,7 +912,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -988,7 +983,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -1042,7 +1036,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -1101,105 +1094,65 @@ describe("prepareStageSkills", () => {
     });
   }
 
-  test("D-RG17-09 escapes an option value that the repair puts in quote marks", async (t) => {
+  test("D-RG17-09 escapes a plugin root that the repair puts in quote marks", async (t) => {
     // act
     const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
       t,
       "helper",
-      "---\nname: helper\ndescription: Helps\nargument-hint: Use this: ${user_config.folder}\n---\n\nIn ${user_config.folder}.\n",
-      { values: new Map([["folder", 'C:\\new "one"']]), sensitive: new Set<string>() },
+      "---\nname: helper\ndescription: Helps\nargument-hint: Use this: ${CLAUDE_PLUGIN_ROOT}\n---\n\nIn ${CLAUDE_PLUGIN_ROOT}.\n",
+      'C:\\new "one"',
     );
 
     // assert
     assert.strictEqual(
       stagedBytes,
-      '---\nname: acme-helper\ndescription: Helps\nargument-hint: "Use this: C:\\\\new \\"one\\""\n' +
+      `---\nname: acme-helper\ndescription: Helps\nargument-hint: "Use this: ${path.dirname(pluginRoot)}/C:\\\\new \\"one\\""\n` +
         recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
-        '---\n\nIn C:\\new "one".\n',
+        `---\n\nIn ${path.dirname(pluginRoot)}/C:\\new "one".\n`,
     );
   });
 
-  for (const { title, value, hint } of [
-    { title: "a repeated key", value: "a\ndisallowed-tools: Foo", hint: "a disallowed-tools: Foo" },
-    { title: "a closing fence", value: "a\n---\nb", hint: "a --- b" },
-    { title: "a new key", value: "a\ncontext: fork", hint: "a context: fork" },
-    { title: "a reference to another option", value: "${user_config.y}", hint: "${user_config.y}" },
-  ]) {
-    test(`D-RG17-09 keeps the limit of a repaired skill whose hint gets ${title}`, async (t) => {
-      // act
-      const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
-        t,
-        "helper",
-        "---\nname: helper\ndescription: Helps\nargument-hint: Use: ${user_config.x}\ndisallowed-tools: Read\n---\nBody.\n",
-        {
-          values: new Map([
-            ["x", value],
-            ["y", 'q"q\n'],
-          ]),
-          sensitive: new Set<string>(),
-        },
-      );
+  test("D-RG17-09 keeps the limit of a repaired skill whose hint gets a plugin root that repeats its key", async (t) => {
+    // act
+    const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+      t,
+      "helper",
+      "---\nname: helper\ndescription: Helps\nargument-hint: Use: ${CLAUDE_PLUGIN_ROOT}\ndisallowed-tools: Read\n---\nBody.\n",
+      "a\ndisallowed-tools: Foo",
+    );
 
-      // assert
-      assert.strictEqual(
-        stagedBytes,
-        `---\nname: acme-helper\ndescription: Helps\nargument-hint: "Use: ${hint}"\ndisallowed-tools: Read\n` +
-          recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
-          "---\nBody.\n",
-      );
-    });
-  }
+    // assert
+    assert.strictEqual(
+      stagedBytes,
+      `---\nname: acme-helper\ndescription: Helps\nargument-hint: "Use: ${path.dirname(pluginRoot)}/a disallowed-tools: Foo"\ndisallowed-tools: Read\n` +
+        recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
+        "---\nBody.\n",
+    );
+  });
 
-  for (const { title, sourceLines, value, message } of [
+  for (const { title, sourceLines, pluginFolder, message } of [
     {
-      title: "repeats the limit of a source that parses",
-      sourceLines: "disallowed-tools: Read\nargument-hint: ${user_config.x}\n",
-      value: "a\ndisallowed-tools: Foo",
+      title: "repeats a key of the skill",
+      sourceLines: "disallowed-tools: Read\nargument-hint: ${CLAUDE_PLUGIN_ROOT}\n",
+      pluginFolder: "a\ndisallowed-tools: Foo",
       message:
         /^skill "acme-helper" cannot be staged, because .* -> Map keys must be unique at line /s,
     },
     {
-      title: "adds a key to a repaired source",
-      sourceLines: "argument-hint: [a] [b]\nlicense: ${user_config.x}\n",
-      value: "a\ncontext: fork",
-      message: /^skill "acme-helper" cannot be staged, because /,
-    },
-    {
-      title: "ends the block of a source that parses",
-      sourceLines: "argument-hint: ${user_config.x}\ndisallowed-tools: Read\n",
-      value: "a\n---\nb",
-      message: /^skill "acme-helper" cannot be staged, because /,
-    },
-    {
-      title: "ends the author's quote marks in a repaired source",
-      sourceLines:
-        "argument-hint: [a] [b]\nwhen_to_use: 'in ${user_config.x}'\ndisallowed-tools: Read\n",
-      value: "/o'b",
-      message:
-        /^skill "acme-helper" cannot be staged, because .* -> Unexpected scalar at node end at line /s,
-    },
-    {
-      title: "is a mapping entry in place of a text",
-      sourceLines: "argument-hint: ${user_config.x}\ndisallowed-tools: Read\n",
-      value: "a: b",
-      message:
-        /^skill "acme-helper" cannot be staged, because .* -> Nested mappings are not allowed in compact mappings at line /s,
-    },
-    {
       title: "adds a tool limit",
-      sourceLines: "disallowed-tools: Edit(${user_config.x}/**)\n",
-      value: "a), Read",
+      sourceLines: "disallowed-tools: Edit(${CLAUDE_PLUGIN_ROOT}/**)\n",
+      pluginFolder: "a), Read",
       message: /^skill "acme-helper" cannot be staged, because /,
     },
   ]) {
-    test(`D-RG17-09 refuses a skill when an option value ${title}`, async (t) => {
+    test(`D-RG17-09 refuses a skill when the plugin root ${title}`, async (t) => {
       // act & assert
       await assert.rejects(
         stageSingleSkill(
           t,
           "helper",
           `---\nname: helper\ndescription: Helps\n${sourceLines}---\nBody.\n`,
-          { values: new Map([["x", value]]), sensitive: new Set<string>() },
+          pluginFolder,
         ),
         (error: unknown) => {
           assert.ok(error instanceof StagedFrontmatterChangedError);
@@ -1215,44 +1168,23 @@ describe("prepareStageSkills", () => {
     });
   }
 
-  for (const { title, sourceLines, value, stagedLines } of [
-    {
-      title: "a folder with a comment mark in two tool limits",
-      sourceLines: "disallowed-tools: Edit(${user_config.x}/**), Write(${user_config.x}/**)\n",
-      value: "docs #1",
-      stagedLines: 'disallowed-tools: "Edit(docs #1/**), Write(docs #1/**)"\n',
-    },
-    {
-      title: "a bare * as its tool limit",
-      sourceLines: "disallowed-tools: ${user_config.x}\n",
-      value: "*",
-      stagedLines: 'disallowed-tools: "*"\n',
-    },
-    {
-      title: "a mapping as an item of its allowed tools",
-      sourceLines: "allowed-tools:\n  - Bash(echo ${user_config.x})\n",
-      value: "Note: hi",
-      stagedLines: "allowed-tools:\n  - Bash(echo Note: hi)\n",
-    },
-  ]) {
-    test(`D-RG17-09 stages a skill that an option value gives ${title}`, async (t) => {
-      // act
-      const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
-        t,
-        "helper",
-        `---\nname: helper\ndescription: Helps\n${sourceLines}---\nBody.\n`,
-        { values: new Map([["x", value]]), sensitive: new Set<string>() },
-      );
+  test("D-RG17-09 stages a skill with the plugin root, whose folder holds a comment mark, in two tool limits", async (t) => {
+    // act
+    const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
+      t,
+      "helper",
+      "---\nname: helper\ndescription: Helps\ndisallowed-tools: Edit(${CLAUDE_PLUGIN_ROOT}/**), Write(${CLAUDE_PLUGIN_ROOT}/**)\n---\nBody.\n",
+      "docs #1",
+    );
 
-      // assert
-      assert.strictEqual(
-        stagedBytes,
-        `---\nname: acme-helper\ndescription: Helps\n${stagedLines}` +
-          recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
-          "---\nBody.\n",
-      );
-    });
-  }
+    // assert
+    assert.strictEqual(
+      stagedBytes,
+      `---\nname: acme-helper\ndescription: Helps\ndisallowed-tools: "Edit(${pluginRoot}/**), Write(${pluginRoot}/**)"\n` +
+        recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
+        "---\nBody.\n",
+    );
+  });
 
   for (const { form, sourceLines, stagedLines } of [
     {
@@ -1318,14 +1250,14 @@ describe("prepareStageSkills", () => {
     });
   }
 
-  for (const { form, source, staged, x } of [
+  for (const { form, source, staged, pluginFolder } of [
     {
       form: "whose last line ends in a lone CR",
       source:
         "---\ndescription: Helps\nwhen_to_use: Now\ncontext: fork\nagent: acme:helper\ndisallowed-tools: Bash\r---\nBody.\n",
       staged:
         '---\nname: acme-caller\ndescription: "Helps Now"\nwhen_to_use: Now\ncontext: fork\nagent: acme:helper\ndisallowed-tools: Bash\n---\nBody.\n',
-      x: "",
+      pluginFolder: "plugin",
     },
     {
       form: "whose lines all end in a lone CR",
@@ -1333,14 +1265,14 @@ describe("prepareStageSkills", () => {
         "---\rdescription: Helps\rwhen_to_use: Now\ragent: acme:helper\rdisallowed-tools: Bash\r---\rBody.\r",
       staged:
         '---\nname: acme-caller\ndescription: "Helps Now"\nwhen_to_use: Now\nagent: acme:helper\ndisallowed-tools: Bash\n---\nBody.\n',
-      x: "",
+      pluginFolder: "plugin",
     },
     {
       form: "whose limit is the alias of its name",
       source: "---\na: &x Read\nname: &x Bash\ndescription: Helps\ndisallowed-tools: *x\n---\n",
       staged:
         '---\na: &x Read\nname: acme-bash\ndescription: Helps\ndisallowed-tools: "Bash"\n---\n',
-      x: "",
+      pluginFolder: "plugin",
     },
     {
       form: "whose limit is the alias of its description",
@@ -1348,7 +1280,7 @@ describe("prepareStageSkills", () => {
         "---\na: &x Read\ndescription: &x Bash\nwhen_to_use: Now\ndisallowed-tools: *x\n---\n",
       staged:
         '---\nname: acme-caller\na: &x Read\ndescription: "Bash Now"\nwhen_to_use: Now\ndisallowed-tools: "Bash"\n---\n',
-      x: "",
+      pluginFolder: "plugin",
     },
     {
       form: "whose limit is the alias of the field that install writes over",
@@ -1356,7 +1288,7 @@ describe("prepareStageSkills", () => {
         "---\nname: caller\ndescription: Helps\na: &x Read\npi-claude-marketplace: &x Bash\ndisallowed-tools: *x\n---\n",
       staged:
         '---\nname: acme-caller\ndescription: Helps\na: &x Read\ndisallowed-tools: "Bash"\n---\n',
-      x: "",
+      pluginFolder: "plugin",
     },
     {
       form: "whose limit is the only alias of its description",
@@ -1364,7 +1296,7 @@ describe("prepareStageSkills", () => {
         "---\nname: caller\ndescription: &x Bash\nwhen_to_use: Now\ndisallowed-tools: *x\n---\n",
       staged:
         '---\nname: acme-caller\ndescription: "Bash Now"\nwhen_to_use: Now\ndisallowed-tools: "Bash"\n---\n',
-      x: "",
+      pluginFolder: "plugin",
     },
     {
       form: "whose agent is the alias of its name",
@@ -1372,7 +1304,7 @@ describe("prepareStageSkills", () => {
         "---\na: &x acme:helper\nname: &x Explore\ndescription: Helps\ncontext: fork\nagent: *x\n---\n",
       staged:
         '---\na: &x acme:helper\nname: acme-explore\ndescription: Helps\ncontext: fork\nagent: "Explore"\n---\n',
-      x: "",
+      pluginFolder: "plugin",
     },
     {
       form: "whose limit is the alias of a tagged argument hint",
@@ -1380,7 +1312,7 @@ describe("prepareStageSkills", () => {
         "---\nname: caller\ndescription: Runs acme:helper.\nargument-hint: !!str &x Skill(acme:helper)\ndisallowed-tools: *x\n---\n",
       staged:
         "---\nname: acme-caller\ndescription: Runs /skill:acme-helper.\nargument-hint: !!str &x Skill(acme:helper)\ndisallowed-tools: *x\n---\n",
-      x: "",
+      pluginFolder: "plugin",
     },
     {
       form: "whose agent is the alias of a later line of its description",
@@ -1388,7 +1320,7 @@ describe("prepareStageSkills", () => {
         "---\nname: caller\ndescription:\n  &x acme:helper\ncontext: fork\nagent: *x\n---\nRun acme:helper.\n",
       staged:
         "---\nname: acme-caller\ndescription:\n  &x acme:helper\ncontext: fork\nagent: *x\n---\nRun /skill:acme-helper.\n",
-      x: "",
+      pluginFolder: "plugin",
     },
     {
       form: "whose agent is the alias of an item of its argument hint",
@@ -1396,23 +1328,23 @@ describe("prepareStageSkills", () => {
         "---\nname: caller\ndescription: Helps\nargument-hint:\n  - &x acme:helper\ncontext: fork\nagent: *x\n---\n",
       staged:
         "---\nname: acme-caller\ndescription: Helps\nargument-hint:\n  - &x acme:helper\ncontext: fork\nagent: *x\n---\n",
-      x: "",
+      pluginFolder: "plugin",
     },
     {
       form: "whose limit has an anchor that a later field uses",
       source:
-        "---\nname: caller\ndescription: Helps\ndisallowed-tools: &n Edit(${user_config.x}/y)\nallowed-tools: *n\n---\n",
+        "---\nname: caller\ndescription: Helps\ndisallowed-tools: &n Edit(${CLAUDE_PLUGIN_ROOT}/y)\nallowed-tools: *n\n---\n",
       staged:
-        "---\nname: acme-caller\ndescription: Helps\ndisallowed-tools: &n Edit(/a/y)\nallowed-tools: *n\n---\n",
-      x: "/a",
+        "---\nname: acme-caller\ndescription: Helps\ndisallowed-tools: &n Edit({plugin root}/y)\nallowed-tools: *n\n---\n",
+      pluginFolder: "plugin",
     },
     {
-      form: "whose agent stands under a comment that an option value breaks",
+      form: "whose agent stands under a comment that the plugin root breaks",
       source:
-        "---\nname: caller\ndescription: Helps\ncontext: fork\nagent: # ${user_config.x}\n  acme:helper\n---\n",
+        "---\nname: caller\ndescription: Helps\ncontext: fork\nagent: # ${CLAUDE_PLUGIN_ROOT}\n  acme:helper\n---\n",
       staged:
         '---\nname: acme-caller\ndescription: Helps\ncontext: fork\nagent: "acme:helper"\n\n---\n',
-      x: "a\n  b",
+      pluginFolder: "a\n  b",
     },
   ]) {
     test(`D-RG17-09 keeps the tool limits and the agent of a skill ${form}`, async (t) => {
@@ -1421,17 +1353,19 @@ describe("prepareStageSkills", () => {
         "caller/SKILL.md": source,
         "helper/SKILL.md": "---\nname: helper\ndescription: Helps\n---\n",
       };
-      const options = { values: new Map([["x", x]]), sensitive: new Set<string>() };
 
       // act
-      const { prepared } = await stageSkillFiles(t, files, options);
+      const { pluginRoot, prepared } = await stageSkillFiles(t, files, pluginFolder);
       const stagedBytes = await readFile(
         path.join(prepared.stagingRoot, String(prepared.result.stagedNames[0]), "SKILL.md"),
         "utf8",
       );
 
       // assert
-      assert.strictEqual(stagedBytes.replace(/^pi-claude-marketplace: .*\n/m, ""), staged);
+      assert.strictEqual(
+        stagedBytes.replace(/^pi-claude-marketplace: .*\n/m, ""),
+        staged.replaceAll("{plugin root}", pluginRoot),
+      );
     });
   }
 
@@ -1503,20 +1437,14 @@ describe("prepareStageSkills", () => {
     const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
       t,
       "helper",
-      "---\nname: helper\ndescription: Use ${user_config.x}\n---\nBody.\n",
-      {
-        values: new Map([
-          ["x", "${user_config.y}"],
-          ["y", 'q"q'],
-        ]),
-        sensitive: new Set<string>(),
-      },
+      "---\nname: helper\ndescription: Use ${CLAUDE_PLUGIN_ROOT}\n---\nBody.\n",
+      "${CLAUDE_PLUGIN_DATA}",
     );
 
     // assert
     assert.strictEqual(
       stagedBytes,
-      '---\nname: acme-helper\ndescription: "Use ${user_config.y}"\n' +
+      `---\nname: acme-helper\ndescription: "Use ${pluginRoot}"\n` +
         recordLine(["acme:helper", "helper"], pluginRoot, pluginDataDir) +
         "---\nBody.\n",
     );
@@ -1568,7 +1496,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -1612,7 +1539,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -1683,7 +1609,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -1852,7 +1777,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -1913,7 +1837,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2031,7 +1954,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2200,7 +2122,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot: windowsRoot,
       pluginDataDir,
@@ -2217,57 +2138,31 @@ describe("prepareStageSkills", () => {
     assert.deepStrictEqual(prepared.result.degraded, []);
   });
 
-  test("writes each option into the staged description and body (D-PG10-08, D-PG10-09, D-PG10-13)", async (t) => {
+  test("D-PO2-01 / D-PO2-06 keeps each option reference as written beside a filled path", async (t) => {
     // arrange
     const source =
-      "---\nname: opts\ndescription: Mode ${user_config.mode}.\n---\n" +
-      "Mode ${user_config.mode} token ${user_config.token} note ${user_config.note}.\n";
-    const options = {
-      values: new Map([
-        ["mode", "fast"],
-        ["token", "abc123"],
-      ]),
-      sensitive: new Set(["token"]),
-    };
+      "---\nname: opts\ndescription: Mode ${user_config.mode}\nwhen_to_use: For ${user_config.team}\n" +
+      "argument-hint: ${user_config.mode} ${CLAUDE_PLUGIN_ROOT}\n" +
+      "disallowed-tools: Edit(${user_config.dir}/**), Edit(${CLAUDE_PLUGIN_DATA}/**)\n" +
+      "agent: ${user_config.agent}\n---\n" +
+      "Mode ${user_config.mode} at ${CLAUDE_PLUGIN_ROOT}.\n";
 
     // act
-    const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
-      t,
-      "opts",
-      source,
-      options,
-    );
+    const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(t, "opts", source);
 
     // assert
     assert.strictEqual(
       stagedBytes,
-      '---\nname: acme-opts\ndescription: "Mode fast."\n' +
+      '---\nname: acme-opts\ndescription: "Mode ${user_config.mode} For ${user_config.team}"\n' +
+        "when_to_use: For ${user_config.team}\n" +
+        "argument-hint: ${user_config.mode} " +
+        `${pluginRoot}\n` +
+        "disallowed-tools: Edit(${user_config.dir}/**), Edit(" +
+        `${pluginDataDir}/**)\n` +
+        "agent: ${user_config.agent}\n" +
         recordLine(["acme:opts", "opts"], pluginRoot, pluginDataDir) +
-        "---\nMode fast token [sensitive option 'token' not available in skill content] " +
-        "note ${user_config.note}.\n",
-    );
-  });
-
-  test("keeps every option reference as written for a plugin with no options (D-PG10-21)", async (t) => {
-    // arrange
-    const source =
-      "---\nname: opts\ndescription: Mode ${user_config.mode}.\n---\n" +
-      "Mode ${user_config.mode} token ${user_config.token}.\n";
-
-    // act
-    const { stagedBytes, pluginRoot, pluginDataDir } = await stageSingleSkill(
-      t,
-      "opts",
-      source,
-      undefined,
-    );
-
-    // assert
-    assert.strictEqual(
-      stagedBytes,
-      "---\nname: acme-opts\ndescription: Mode ${user_config.mode}.\n" +
-        recordLine(["acme:opts", "opts"], pluginRoot, pluginDataDir) +
-        "---\nMode ${user_config.mode} token ${user_config.token}.\n",
+        "---\nMode ${user_config.mode} at " +
+        `${pluginRoot}.\n`,
     );
   });
 
@@ -2304,7 +2199,6 @@ describe("prepareStageSkills", () => {
       locations,
       cwd: path.join(scopeRoot, "ignored-project"),
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2348,7 +2242,6 @@ describe("prepareStageSkills", () => {
         locations,
         cwd: scopeRoot,
         knownWorkflowNames: [],
-        options: undefined,
         pluginName: "acme",
         pluginRoot: "/plugin",
         pluginDataDir: "[unterminated",
@@ -2399,7 +2292,6 @@ describe("prepareStageSkills", () => {
         locations,
         cwd: scopeRoot,
         knownWorkflowNames: [],
-        options: undefined,
         pluginName: "acme",
         pluginRoot,
         pluginDataDir,
@@ -2445,7 +2337,6 @@ describe("prepareStageSkills", () => {
         locations,
         cwd: scopeRoot,
         knownWorkflowNames: [],
-        options: undefined,
         pluginName: "acme",
         pluginRoot,
         pluginDataDir,
@@ -2493,7 +2384,6 @@ describe("commitPreparedSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2544,7 +2434,6 @@ describe("commitPreparedSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2583,7 +2472,6 @@ describe("commitPreparedSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2643,7 +2531,6 @@ describe("commitPreparedSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2708,7 +2595,6 @@ describe("commitPreparedSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2772,7 +2658,6 @@ describe("commitPreparedSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2825,7 +2710,6 @@ describe("commitPreparedSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2877,7 +2761,6 @@ describe("abortPreparedSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,
@@ -2910,7 +2793,6 @@ describe("abortPreparedSkills", () => {
       locations,
       cwd: scopeRoot,
       knownWorkflowNames: [],
-      options: undefined,
       pluginName: "acme",
       pluginRoot,
       pluginDataDir,

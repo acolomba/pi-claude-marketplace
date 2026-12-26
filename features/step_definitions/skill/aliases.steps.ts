@@ -24,19 +24,24 @@ const COMPLETION_MS = 10_000;
 // A turn of the scripted model makes no request; it settles in well under this.
 const TUI_TURN_MS = 30_000;
 
+// The staged file of the skill `name` in the scope `scope`.
+function stagedSkillFile(world: ScenarioWorld, name: string, scope: string): string {
+  return path.join(
+    world.scopeRoot(scope),
+    "pi-claude-marketplace",
+    "resources",
+    "skills",
+    name,
+    "SKILL.md",
+  );
+}
+
 // RMV-04: a staged skill whose frontmatter lost the names install stored, as a
 // hand edit or a file staged before install stored them leaves it.
 Given(
   "the staged skill {string} of the {word} scope holds no stored names",
   async function (this: ScenarioWorld, name: string, scope: string): Promise<void> {
-    const file = path.join(
-      this.scopeRoot(scope),
-      "pi-claude-marketplace",
-      "resources",
-      "skills",
-      name,
-      "SKILL.md",
-    );
+    const file = stagedSkillFile(this, name, scope);
     await removeStoredSkillNames(file);
     const lines = (await readFile(file, "utf8")).split("\n");
     assert.deepStrictEqual(lines.filter(isStoredNamesLine), []);
@@ -47,15 +52,33 @@ Given(
 Given(
   "the staged skill {string} of the {word} scope no longer parses",
   async function (this: ScenarioWorld, name: string, scope: string): Promise<void> {
-    const file = path.join(
-      this.scopeRoot(scope),
-      "pi-claude-marketplace",
-      "resources",
-      "skills",
-      name,
-      "SKILL.md",
-    );
+    const file = stagedSkillFile(this, name, scope);
     await writeFile(file, "---\nname: [\n---\n\nReview the change.\n");
+  },
+);
+
+// D-PO2-08: release 0.24 wrote the declared default of an option into the
+// staged file, and nothing in the file says where the reference stood.
+Given(
+  "the staged skill {string} of the {word} scope holds {string} in place of {string}, as an earlier release wrote it",
+  async function (
+    this: ScenarioWorld,
+    name: string,
+    scope: string,
+    written: string,
+    reference: string,
+  ): Promise<void> {
+    const file = stagedSkillFile(this, name, scope);
+    const staged = await readFile(file, "utf8");
+    await writeFile(
+      file,
+      staged.replaceAll(reference, () => written),
+    );
+    const text = await readFile(file, "utf8");
+    assert.deepStrictEqual(
+      { written: text.includes(written), reference: text.includes(reference) },
+      { written: true, reference: false },
+    );
   },
 );
 

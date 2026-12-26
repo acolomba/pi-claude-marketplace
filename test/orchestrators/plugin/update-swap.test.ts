@@ -1246,7 +1246,9 @@ test("D-PG10-15: a swap to a version that declares no options gives its routing 
 
 /**
  * Swaps `hello` to 2.0.0, whose skill `tool`, command `opts`, and agent
- * `opts` name `${user_config.mode}`, and returns their staged bodies.
+ * `opts` name `${user_config.mode}`, and returns their staged bodies. The
+ * installed skill and command hold the 1.0.0 default as text, as release 0.24
+ * staged them.
  */
 async function swapOptionContent(
   cwd: string,
@@ -1274,17 +1276,29 @@ async function swapOptionContent(
     path.join(agentsDir, "opts.md"),
     "---\nname: opts\ndescription: Opts\n---\nMode ${user_config.mode}.\n",
   );
+  const { locations } = args;
+  const installedSkill = path.join(locations.skillsTargetDir, "hello-tool", "SKILL.md");
+  const installedCommand = path.join(locations.promptsTargetDir, "hello:opts.md");
+  await mkdir(path.dirname(installedSkill), { recursive: true });
+  await writeFile(installedSkill, "---\nname: hello-tool\n---\nMode fast.\n");
+  await mkdir(path.dirname(installedCommand), { recursive: true });
+  await writeFile(installedCommand, "Mode fast.\n");
+  const state = await loadState(locations.extensionRoot);
+  const record = state.marketplaces.mp?.plugins.hello;
+  assert.ok(record !== undefined);
+  record.resources = { ...record.resources, skills: ["hello-tool"], prompts: ["hello:opts"] };
+  await saveState(locations.extensionRoot, state);
   await swapOptionsUpdate(args);
   const bodyOf = async (file: string): Promise<string | undefined> =>
     (await readFile(file, "utf8")).split("---\n").at(-1);
   return {
-    skill: await bodyOf(path.join(args.locations.skillsTargetDir, "hello-tool", "SKILL.md")),
-    command: await bodyOf(path.join(args.locations.promptsTargetDir, "hello:opts.md")),
-    agent: await bodyOf(path.join(args.locations.agentsDir, "pi-claude-marketplace-hello-opts.md")),
+    skill: await bodyOf(installedSkill),
+    command: await bodyOf(installedCommand),
+    agent: await bodyOf(path.join(locations.agentsDir, "pi-claude-marketplace-hello-opts.md")),
   };
 }
 
-test("D-PG10-13: a swap writes the options the new version declares into its skill", async (t) => {
+test("D-PO2-01 / D-PO2-08: a swap replaces a skill that holds a default as text by one with the reference", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-skill-options-");
 
@@ -1292,10 +1306,10 @@ test("D-PG10-13: a swap writes the options the new version declares into its ski
   const { skill } = await swapOptionContent(cwd, { mode: { ...MODE_OPTION, default: "slow" } });
 
   // assert
-  assert.strictEqual(skill, "Mode slow.\n");
+  assert.strictEqual(skill, "Mode ${user_config.mode}.\n");
 });
 
-test("D-PO1-03 / D-PO1-05: a swap gives its skill the default of an option and judges its servers by the saved value", async (t) => {
+test("D-PO1-03 / D-PO1-05: a swap keeps the option reference in its skill and judges its servers by the saved value", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-server-options-");
   await writeFile(
@@ -1325,7 +1339,7 @@ test("D-PO1-03 / D-PO1-05: a swap gives its skill the default of an option and j
       disabled: Object.entries(mcpServers).map(([key, { disabled }]) => [key, disabled]),
     },
     {
-      skill: "Mode slow.\n",
+      skill: "Mode ${user_config.mode}.\n",
       servers: ["homed", "plain"],
       disabled: [
         ["plugin_hello_homed_", true],

@@ -74,7 +74,7 @@ Feature: Skill options
       | call | role | text                                                                                                                                                                                                                                                              |
       | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nOption ${user_config.mode}.\n</skill> |
 
-  Scenario: A reinstall writes a changed option default into the plugin's skill (D-PG10-13, D-PG10-15)
+  Scenario: A skill shows a changed option default after a reinstall (D-PG10-15, D-PO2-01)
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -121,42 +121,34 @@ Feature: Skill options
       | call | role | text                                                                                                                                                                                                                                               |
       | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nOption slow.\n</skill> |
 
-  Scenario: Reinstall names the skill whose tool limits a new option default would change, and keeps the installed one (D-RG17-15)
+  Scenario: Reinstall names the skill whose agent the staged name would change, and keeps the installed one (D-RG17-15)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
-      """
-      {
-        "name": "demo",
-        "version": "1.0.0",
-        "userConfig": {
-          "dir": { "type": "string", "title": "Folder", "description": "The folder.", "default": "docs" }
-        }
-      }
-      """
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "files" with this skill file:
       """
       ---
       name: files
       description: Reads files.
-      disallowed-tools: Edit(${user_config.dir}/**)
       ---
 
       Read the files.
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
-    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "files" with this skill file:
       """
-      {
-        "name": "demo",
-        "version": "1.0.0",
-        "userConfig": {
-          "dir": { "type": "string", "title": "Folder", "description": "The folder.", "default": "a), Read" }
-        }
-      }
+      ---
+      license: &agent plan
+      name: &agent files
+      description: Reads files.
+      context: fork
+      ? agent
+      : *agent
+      ---
+
+      Read the files.
       """
     When the user runs "/claude:plugin reinstall demo@fixtures --scope project"
     Then the result has these fields:
@@ -168,27 +160,16 @@ Feature: Skill options
       | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                   | cause truncated | leaks | rollback partial | version |
       | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | skill "demo-files" cannot be staged, because writing plugin options, paths and names into its frontmatter would change its keys, its tool limits or its agent | false           |       |                  | 1.0.0   |
 
-  Scenario: Update names the skill whose tool limits a new option default would change, and keeps the installed one (D-RG17-15)
+  Scenario: Update names the skill whose agent the staged name would change, and keeps the installed one (D-RG17-15)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
       | demo | 1.0.0   |
-    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
-      """
-      {
-        "name": "demo",
-        "version": "1.0.0",
-        "userConfig": {
-          "dir": { "type": "string", "title": "Folder", "description": "The folder.", "default": "docs" }
-        }
-      }
-      """
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "files" with this skill file:
       """
       ---
       name: files
       description: Reads files.
-      disallowed-tools: Edit(${user_config.dir}/**)
       ---
 
       Read the files.
@@ -201,22 +182,15 @@ Feature: Skill options
     Given the published plugin "demo" of the marketplace "fixtures" has the skill "files" with this skill file:
       """
       ---
-      name: files
+      license: &agent plan
+      name: &agent files
       description: Reads files.
-      disallowed-tools: Edit(${user_config.dir}/**)
+      context: fork
+      ? agent
+      : *agent
       ---
 
       Read the files.
-      """
-    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
-      """
-      {
-        "name": "demo",
-        "version": "1.1.0",
-        "userConfig": {
-          "dir": { "type": "string", "title": "Folder", "description": "The folder.", "default": "a), Read" }
-        }
-      }
       """
     When the user runs "/claude:plugin update demo@fixtures --scope project"
     Then the result has these fields:
@@ -658,3 +632,102 @@ Feature: Skill options
       | assistant   | tool call read {"path":"{agent dir}/pi-claude-marketplace/resources/skills/demo-note/SKILL.md"}                                                                                                                                                                                                                                                        |
       | tool result | read returned: ---\nname: demo-note\ndescription: Reports an option.\npi-claude-marketplace: {"names":["demo:note","note"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{agent dir}/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nNote: $ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`\nProject: {project dir} |
     Then the project has no file "option-ran"
+
+  Scenario: A skill that an earlier release staged follows the saved value after one reinstall (D-PO2-08)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports an option.
+      ---
+
+      The skill works for ${user_config.team}.
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "team": "blue" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the staged skill "demo-options" of the user scope holds "core" in place of "${user_config.team}", as an earlier release wrote it
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+      | Noted. |
+    When the user prompts "/skill:demo-options"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                |
+      | 1    | user | <skill name="demo-options" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-options.\n\nThe skill works for core.\n</skill> |
+    When the user runs "/claude:plugin reinstall demo@fixtures --scope user --keep-data"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons   | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | reinstalled | data kept | user  | 1.0.0   |
+    When the user reloads pi
+    When the user prompts "/skill:demo-options again"
+    Then the model receives these calls:
+      | call | role      | text                                                                                                                                                                                                                                                                    |
+      | 2    | user      | <skill name="demo-options" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-options.\n\nThe skill works for core.\n</skill>                     |
+      | 2    | assistant | Noted.                                                                                                                                                                                                                                                                  |
+      | 2    | user      | <skill name="demo-options" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-options.\n\nThe skill works for blue.\n\nARGUMENTS: again\n</skill> |
+
+  Scenario: The model's list of skills shows a description with its option reference (D-PO2-06)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports in ${user_config.mode} mode.
+      ---
+
+      Report the state.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-options"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                    |
+      | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nReport the state.\n</skill> |
+    Then the model call 1 lists these skills in its system prompt:
+      | name         | description                          | location                                                                       |
+      | demo-options | Reports in ${user_config.mode} mode. | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md |
+      | demo-skill   | A skill of demo 1.0.0.               | {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-skill/SKILL.md   |
