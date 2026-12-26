@@ -27,6 +27,7 @@ The maintainer asked for an autonomous run with no questions. Each choice that t
 - **D-CPL3-06:** A lost place in a source is a failure of its own kind.
 - **D-CPL3-07:** Where the check runs, and where it does not.
 - **D-CPL3-08:** Text from a download is data.
+- **D-CPL3-09:** What the research found: 12 rows, more pages, and the variables that no row holds.
 
 ### The signal (D-CPL3-01)
 
@@ -73,6 +74,17 @@ The maintainer asked for an autonomous run with no questions. Each choice that t
 - Nothing from a package runs: `npm pack --ignore-scripts` or the tarball of the registry, only `package/sdk.d.ts` and `package/package.json` are unpacked, and the TypeScript parser reads them.
 - A name must match a strict pattern before it goes into the summary, and other text (a CHANGELOG line, a type) goes through an escape. Nothing from a download reaches a shell, an environment file, or a workflow command such as `::set-output`.
 - `parity/` text never leaves the repository: the requests name no project and no person.
+
+### After the research (D-CPL3-09)
+
+- The 12 capabilities of `03-RESEARCH.md` that the ledger lacks get their rows first, so that the check starts green.
+- The documentation page of the environment variables has 22 more variables that touch agents, hooks, skills, or MCP. Each is read. One that changes what a plugin does gets a row, `open` with PLDG-09 and a proposal unless it works today. One that does not gets no row, and the family stays compared in one direction. The list with both outcomes stands in the SUMMARY.
+- Besides the pages of D-CPL3-03, the check reads the pages of output styles, dependencies, tools, environment variables, and settings, and more tables of the hooks page. `hook.tool`, `env.var`, and `hook.env` are compared in one direction only, because their pages also list what no plugin meets.
+- The text comparison follows named types. The count of changes in D-CPL3-05 was measured without that and is higher (27 names from 0.3.322 to 0.3.346).
+- An SDK that is older than the newest Claude Code is red with a message of its own: run the check again later. It follows within a minute in the median, and 13 hours at the longest.
+- A family whose source was not read is reported once as not read, and its rows are not compared.
+- The changed text of a setting with a row turns the run red, as for every other row.
+- `format:check` and the prettier hook cover the data file under `scripts/`.
 
 ### Proof
 
