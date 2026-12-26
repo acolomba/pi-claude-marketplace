@@ -30,7 +30,8 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/http-sessions.feature :: The plugin sends the idle notification while its skill stays silent",
-        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle"
+        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle",
+        "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt"
       ],
       "note": "The extension reports one type of notification, `idle_prompt`. The other types have rows of their own.",
       "claudeCode": "2.1.358",
@@ -223,7 +224,8 @@
       "scenarios": [
         "features/hook/mcp-tool-sessions.feature :: The start and the end of a foreground child call the MCP tool",
         "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
-        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/plugin/subagent-child.feature :: A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
@@ -379,7 +381,8 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/prompt-outcomes.feature :: A prompt hook stops submitted text before the main request",
-        "features/hook/prompt-expansion.feature :: A typed plugin command runs the prompt hook before the expansion hook"
+        "features/hook/prompt-expansion.feature :: A typed plugin command runs the prompt hook before the expansion hook",
+        "features/hook/prompt-commands.feature :: A prompt hook sees the typed text of a plugin <typed kind>, and the model gets the expanded text"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input"

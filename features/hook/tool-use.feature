@@ -1930,7 +1930,7 @@ Feature: Hook tool use
       | PostToolUse | first   | Grep      | {tool use 1} | {milliseconds} | {"pattern":"needle","path":"search.txt","output_mode":"content","-n":true,"head_limit":2} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | {"mode":"content","content":"search.txt:1: needle","numLines":1} |
 
   Scenario: A Bash result hook receives the output of the command in structuredContent, where Claude Code gives it in stdout
-    Given pi runs with the scripted model and search tools
+    Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -1942,8 +1942,6 @@ Feature: Hook tool use
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
-    Given the project holds the file "search.txt" with the text "needle\nother" for a tool hook
-    Given the project holds the file "found.md" with the text "found" for a tool hook
     Given the scripted model plays these steps:
       | reply | tool | arguments                              |
       |       | bash | {"command":"echo ready","timeout":0.5} |

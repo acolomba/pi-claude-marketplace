@@ -126,7 +126,10 @@
         "features/hook/handler-types.feature :: Installing a plugin with a prompt hook on SessionStart names the hook type mismatch without --partial",
         "features/hook/handler-types.feature :: A plugin's command hook runs while its prompt hook on SessionStart is left out",
         "features/hook/handler-types.feature :: Installing a plugin with a prompt hook on SubagentStart names the hook type mismatch without --partial",
-        "features/hook/agent-hooks.feature :: A SessionStart agent hook reports a mismatch without starting a child"
+        "features/hook/agent-hooks.feature :: A SessionStart agent hook reports a mismatch without starting a child",
+        "features/hook/http.feature :: An HTTP hook on SessionStart installs with a mismatch and sends nothing",
+        "features/hook/mcp-tool-sessions.feature :: Only a new session runs a SessionStart MCP tool hook, and starting pi does not",
+        "features/hook/session.feature :: A clear matcher selects the SessionStart run of a new session"
       ],
       "note": "An agent hook on `SubagentStop` does not run here. It has its own row.",
       "claudeCode": "2.1.358",
@@ -295,7 +298,8 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/process.feature :: A hook command gets the session effort level and keeps an inherited attended flag",
-        "features/hook/process.feature :: A hook command under the thinking level minimal gets no effort variable"
+        "features/hook/process.feature :: A hook command under the thinking level minimal gets no effort variable",
+        "features/hook/tool-use.feature :: A tool hook receives the effort level <level> of the session"
       ],
       "limits": [
         {
@@ -303,6 +307,7 @@
           "requirement": "PHIO-11"
         }
       ],
+      "note": "No scenario shows `xhigh` and `max`. A unit test checks them.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
@@ -381,7 +386,8 @@
       "capability": "Tells the hook a folder where the plugin can keep files that stay after an update.",
       "state": "shipped",
       "scenarios": [
-        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in",
+        "features/plugin/install.feature :: Updating a plugin keeps the files in its CLAUDE_PLUGIN_DATA directory"
       ],
       "note": "A hook of a skill does not get it, as in Claude Code.",
       "claudeCode": "2.1.358",
@@ -490,6 +496,7 @@
           "requirement": "PLDG-07"
         }
       ],
+      "note": "No scenario of an agent hook shows the backslash. A unit test checks it, and prompt hooks use the same code.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#prompt-and-agent-hook-fields"
     },
@@ -589,7 +596,8 @@
       "scenarios": [
         "features/hook/failures.feature :: A failing prompt hook with onFailure block stops the prompt",
         "features/hook/failures.feature :: A failing prompt hook without onFailure lets the prompt through and shows its error",
-        "features/hook/tool-use.feature :: A PreToolUse hook that fails with onFailure block shows the model Claude Code's message"
+        "features/hook/tool-use.feature :: A PreToolUse hook that fails with onFailure block shows the model Claude Code's message",
+        "features/hook/failures.feature :: A failing prompt hook with onFailure continue lets the prompt through and shows its error"
       ],
       "limits": [
         {
@@ -740,7 +748,7 @@
         "features/hook/http-answers.feature :: A failed HTTP guard blocks when requested",
         "features/hook/http-answers.feature :: An HTTP error lets the tool run and reports the failure"
       ],
-      "note": "A misspelled value acts as `block` here, and Claude Code refuses such a hook (D-RG17-13).",
+      "note": "A misspelled value acts as `block` here, and Claude Code refuses such a hook (D-RG17-13). No scenario writes `continue` for an event that a hook can block. It is the default, and unit tests check the written value.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#http-hook-fields"
     },
@@ -826,7 +834,7 @@
         "features/hook/mcp-tool-failures.feature :: A strict guard refuses the Bash call when its own call fails",
         "features/hook/mcp-tool-hooks.feature :: A guard whose server reports an error lets the calls run and says once that it checked nothing"
       ],
-      "note": "A misspelled value acts as `block`, as in Claude Code. Without pi-mcp-adapter the hook is skipped, also with `block`. The scenarios run with pi-mcp-adapter only.",
+      "note": "A misspelled value acts as `block`, as in Claude Code. Without pi-mcp-adapter the hook is skipped, also with `block`. The scenarios run with pi-mcp-adapter only. No scenario writes `continue` for an event that a hook can block. It is the default, and unit tests check the written value.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#mcp-tool-hook-fields"
     },
@@ -1016,7 +1024,8 @@
       "capability": "Starts a subagent that can read files to check a rule or a condition of the plugin, and applies its answer.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/hook/agent-hooks.feature :: An installed agent check blocks Bash and the next request gets its reason"
+        "features/hook/agent-hooks.feature :: An installed agent check blocks Bash and the next request gets its reason",
+        "features/hook/agent-isolation.feature :: A hook child has four inspection tools and a result tool"
       ],
       "limits": [
         {
@@ -1043,7 +1052,8 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/process.feature :: An exec-form hook whose command names a script under the plugin root runs it",
-        "features/hook/failures.feature :: A failing prompt hook with a misspelled onFailure stops the prompt (D-RG17-13)"
+        "features/hook/failures.feature :: A failing prompt hook with a misspelled onFailure stops the prompt (D-RG17-13)",
+        "features/hook/process.feature :: A command hook with args starts its program with no shell"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"

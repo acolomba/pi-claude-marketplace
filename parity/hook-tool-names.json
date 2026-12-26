@@ -76,7 +76,8 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/idle-notification.feature :: A Notification hook whose matcher names another notification type does not run beside one for idle_prompt",
-        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle"
+        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle",
+        "features/hook/idle-notification.feature :: The first key after a run ends cancels the Notification hook for idle_prompt"
       ],
       "limits": [
         {
@@ -88,6 +89,7 @@
           "requirement": "PLDG-09"
         }
       ],
+      "note": "The scenarios set a shorter time. A unit test checks the 60 seconds.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },

@@ -385,7 +385,7 @@ Command hooks answer as upstream (D-RG3-05):
 - One run waits for the hooks of a switch: the first run that starts after the switch, for at most 5 seconds. When the hooks have not ended by then, that run goes on without the text. No later run waits for them, and the text goes with the first run that starts after the hooks end.
 - A `systemMessage` shows as `PostModelSwitch:<name> says: <text>`, where `<name>` is Claude Code's name of the new model. A model with no name gives the label `PostModelSwitch`. An exit 2 shows `PostModelSwitch:<name> hook error: [<command>]: <stderr>`, and a hook that fails otherwise shows `PostModelSwitch:<name> hook error: Failed with non-blocking status code: <line>`. You see these, and the model does not.
 - `continue: false` and `decision: "block"` stop nothing. The bridge writes a debug line.
-- Output over 10,000 characters is saved to a file, and the model gets the path and a preview, as for the other events.
+- Context over 10,000 characters is saved to a file, and the model gets the path and a preview, as for the other events.
 - A hook defaults to 30 seconds. `command`, `http` and `mcp_tool` run, except that a restored model on resume skips `http` and `mcp_tool`. An explicit selection can send a request before the first turn (D-RG11-01, D-RG14-05). An `mcp_tool` hook needs pi-mcp-adapter (see [MCP tool hooks](#mcp-tool-hooks)). A `prompt` or `agent` hook gets `{hook type mismatch}`.
 
 These behaviors stay different from Claude Code:

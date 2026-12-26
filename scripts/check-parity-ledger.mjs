@@ -26,11 +26,17 @@ import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
  *   judges nothing, because nearly every scenario holds the word. For a command it asks for the whole
  *   command, such as `/claude:plugin prune`, and many scenarios run a common one only to prepare. An
  *   id that holds our own words, `<area>.behavior.<words>`, is not judged by name at all (D-CPL2-02).
- * - The gate compares the rows of hook events, handler types, component kinds, and agent fields with
- *   the tables of the code, and it asks for a row of each event, type, and unsupported kind in them
- *   (D-CPL2-13, D-CPL2-17). It compares no other row with the code.
- * - The gate finds a missing area file and a missing row of those three kinds. It does not see that
- *   another row is missing, such as the row of an agent field.
+ * - One citation that names the capability is enough. The gate does not judge the scenarios beside it,
+ *   so a row can also cite one that has nothing to do with it.
+ * - The gate compares the rows of hook events and of their inputs, outputs, exit codes, and matchers,
+ *   and the rows of handler types, component kinds, and agent fields, with the tables of the code. It
+ *   asks for a row of each event, type, and unsupported kind in them (D-CPL2-13, D-CPL2-17). It
+ *   compares no other row with the code.
+ * - The comparison of component kinds and agent fields works in one direction. A row can say that a
+ *   kind or a field waits for a requirement although the code supports it.
+ * - The gate finds a missing area file, a missing row of an event, a type, or an unsupported kind, and
+ *   an area with fewer rows than before. It does not see that a row was never written, or that one row
+ *   took the place of another.
  * - The gate reads the status of a decision and the note after its ID, or the title when there is no
  *   note, and not the text of the decision (D-CPL1-03). So it accepts a decision that a later one
  *   replaced when these do not say so.
@@ -44,35 +50,37 @@ import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
 
 const DEFAULT_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 
-// Each file under `parity/`, so that a lost area does not go unseen (D-CPL2-13).
-const AREAS = [
-  "agents",
-  "commands",
-  "hook-events",
-  "hook-handlers",
-  "hook-input",
-  "hook-input-other-events",
-  "hook-input-prompts",
-  "hook-matchers",
-  "hook-output",
-  "hook-running",
-  "hook-tool-names",
-  "manifest",
-  "marketplaces",
-  "mcp-servers",
-  "plugin-components",
-  "settings-and-variables",
-  "skill-and-command-fields",
-  "skills",
-  "workflows",
-];
+// Each file under `parity/` with the number of rows that it held last, so that no area and no part of
+// one is lost unseen (D-CPL2-13). An area can hold more rows. Raise its number when rows are added.
+const AREAS = new Map([
+  ["agents", 76],
+  ["commands", 67],
+  ["hook-events", 41],
+  ["hook-handlers", 99],
+  ["hook-input-other-events", 97],
+  ["hook-input-prompts", 35],
+  ["hook-input", 65],
+  ["hook-matchers", 61],
+  ["hook-output", 95],
+  ["hook-running", 76],
+  ["hook-tool-names", 87],
+  ["manifest", 59],
+  ["marketplaces", 94],
+  ["mcp-servers", 60],
+  ["plugin-components", 47],
+  ["settings-and-variables", 92],
+  ["skill-and-command-fields", 66],
+  ["skills", 62],
+  ["workflows", 58],
+]);
 
 const CODE = "extensions/pi-claude-marketplace";
 
-// The row of an event, and the rows of its parts: `hook.event.<Event>.<part>` and the fields of its
-// input and output. The fields under `*` and `async` belong to no single event.
+// The row of an event, and the rows of its parts: `hook.event.<Event>.<part>`, its exit codes, its
+// matcher, and the fields of its input and output. The fields under `*` and `async` belong to no
+// single event.
 const EVENT_ID =
-  /^hook\.(?:event|(?:input|output)(?!\.(?:\*|async)\.))\.(?<name>[^.]+)(?<part>\..+)?$/;
+  /^hook\.(?:event|exit|matcher|(?:input|output)(?!\.(?:\*|async)\.))\.(?<name>[^.]+)(?<part>\..+)?$/;
 const HANDLER_TYPES = `${CODE}/domain/components/hooks/handler-types.ts`;
 
 // Each entry pairs the table of every name that Claude Code has with the table of the names that the
@@ -87,7 +95,7 @@ const TABLE_PAIRS = [
   },
   {
     what: "handler type",
-    id: /^hook\.type\.(?<name>[^.]+)(?<part>\..+)?$/,
+    id: /^hook\.type\.(?<name>[^.]+)(?:\..+)?$/,
     known: [HANDLER_TYPES, "CLAUDE_HANDLER_TYPES"],
     run: [HANDLER_TYPES, "RUNNABLE_HANDLER_TYPES"],
     rowPrefix: "hook.type.",
@@ -295,7 +303,7 @@ function tablePairProblems(projectRoot, rows, { what, id: pattern, known, run, r
         return `${rowPrefix}${name}: has no row, but ${table} in the code names it`;
       }),
     ...rows.flatMap((row) => {
-      const { name, part } = pattern.exec(rowId(row) ?? "")?.groups ?? {};
+      const { name } = pattern.exec(rowId(row) ?? "")?.groups ?? {};
 
       if (name === undefined || rowProblems(row).length > 0) {
         return [];
@@ -310,7 +318,7 @@ function tablePairProblems(projectRoot, rows, { what, id: pattern, known, run, r
       }
 
       // A part of an admitted name can have another state than the name.
-      return !isShipped(row) && runNames.has(name) && part === undefined
+      return !isShipped(row) && runNames.has(name) && row.id === `${rowPrefix}${name}`
         ? [`${row.id}: is "${row.state}", but ${run[1]} in the code admits it`]
         : [];
     }),
@@ -372,16 +380,26 @@ function pageProblems(projectRoot, areas) {
   ];
 }
 
-function missingAreaProblems(areas) {
-  const found = areas.map(({ name }) => name);
+function areaListProblems(areas) {
+  const found = new Set(areas.map(({ name }) => name));
 
   return [
-    ...AREAS.filter((name) => !found.includes(name)).map(
-      (name) => `parity/${name}.json: is missing, and AREAS in this gate names it`,
-    ),
-    ...found
-      .filter((name) => !AREAS.includes(name))
-      .map((name) => `parity/${name}.json: stands in no line of AREAS in this gate`),
+    ...[...AREAS.keys()]
+      .filter((name) => !found.has(name))
+      .map((name) => `parity/${name}.json: is missing, and AREAS in this gate names it`),
+    ...areas.flatMap(({ file, name, rows }) => {
+      const count = AREAS.get(name);
+
+      if (count === undefined) {
+        return [`${file}: stands in no line of AREAS in this gate`];
+      }
+
+      return rows.length < count
+        ? [
+            `${file}: holds ${rows.length} rows, but AREAS in this gate counts ${count}. Restore the lost rows, or lower the number in scripts/check-parity-ledger.mjs when they left on purpose`,
+          ]
+        : [];
+    }),
   ];
 }
 
@@ -397,7 +415,7 @@ function check(projectRoot, isClosed) {
   };
   const rows = areas.flatMap((area) => area.rows);
   const findings = [
-    ...missingAreaProblems(areas),
+    ...areaListProblems(areas),
     ...areas.flatMap((area) => areaProblems(area, evidence)),
     ...duplicateProblems(areas),
     ...TABLE_PAIRS.flatMap((pair) => tablePairProblems(projectRoot, rows, pair)),

@@ -1090,3 +1090,40 @@ Feature: Plugin subagent child
       | PostToolUse      | Bash      | none           |
       | Stop             |           | none           |
       | Stop             |           | none           |
+
+  @mcp
+  Scenario: A SubagentStop hook that answers continue false ends a real foreground child despite a block, and the main session goes on
+    Given the plugin of the real children also has these hooks, each recording its runs:
+      | name      | event        | matcher    | form   | on reentry | output                                      |
+      | stop-more | SubagentStop | demo:plain | script | allow      | {"decision":"block","reason":"Keep going."} |
+      | stop-halt | SubagentStop | demo:plain | script |            | {"continue":false,"stopReason":"Halted."}   |
+    When pi-subagents, with its async-by-default setting false, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server, whose hooks record every event and whose stop hook would send a main session back:
+      | name  | background | tools | tool calls |
+      | plain |            | Bash  | bash       |
+    Then pi-subagents ran the real children like this:
+      | agent      | mode       | state | runner process | session |
+      | demo:plain | foreground |       | none           | first   |
+    Then the plugin's hooks record these runs in order:
+      | session | event            | tool name | child identity |
+      | startup | SessionEnd       |           | none           |
+      | main    | SessionStart     |           | none           |
+      | main    | UserPromptSubmit |           | none           |
+      | main    | PreToolUse       | Bash      | none           |
+      | main    | PostToolUse      | Bash      | none           |
+      | main    | Stop             |           | none           |
+      | main    | Stop             |           | none           |
+      | main    | UserPromptSubmit |           | none           |
+      | main    | PreToolUse       | Agent     | none           |
+      | main    | PreToolUse       | Bash      | named          |
+      | main    | PostToolUse      | Bash      | named          |
+      | main    | SubagentStop     |           | named          |
+      | main    | SubagentStop     |           | named          |
+      | main    | PostToolUse      | Agent     | none           |
+      | main    | Stop             |           | none           |
+      | main    | Stop             |           | none           |
+    Then the real children's hooks record these runs in any order, and no main-session run names a child:
+      | session | event        | tool name | agent type | agent id | transcript path      | CLAUDE_CODE_SESSION_ID | stop hook active | agent transcript path |
+      | main    | PreToolUse   | Bash      | demo:plain | first    | session file of main | main                   |                  |                       |
+      | main    | PostToolUse  | Bash      | demo:plain | first    | session file of main | main                   |                  |                       |
+      | main    | SubagentStop |           | demo:plain | first    | session file of main | main                   | false            | session file of first |
+      | main    | SubagentStop |           | demo:plain | first    | session file of main | main                   | false            | session file of first |

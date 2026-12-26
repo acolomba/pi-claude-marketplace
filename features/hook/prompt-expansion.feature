@@ -275,3 +275,32 @@ Feature: Hook prompt expansion
     Then the model receives these calls:
       | call | role | text          |
       | 1    | user | Notes: today. |
+
+  Scenario: An expansion hook whose matcher names a skill runs for the typed skill, and one for another skill does not
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "status" with this skill file:
+      """
+      ---
+      description: Reports the status.
+      ---
+
+      Skill body: $ARGUMENTS
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event               | matcher     |
+      | status | UserPromptExpansion | demo:status |
+      | other  | UserPromptExpansion | demo:deploy |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "/demo:status now"
+    Then the hooks record these runs:
+      | event               | session | expansion type | command name | command args | command source | prompt           | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptExpansion | first   | slash_command  | demo:status  | now          | plugin         | /demo:status now | {project dir} |                 | status    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

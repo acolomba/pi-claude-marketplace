@@ -314,8 +314,7 @@
     "hook.matcher.PreCompact": {
       "research": [
         "MA-12"
-      ],
-      "thin": "No scenario selects a `PreCompact` hook with the matcher `auto`."
+      ]
     },
     "hook.matcher.PreModelSwitch": {
       "research": [

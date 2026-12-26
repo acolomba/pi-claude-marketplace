@@ -125,7 +125,8 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/tool-failure.feature :: A failed read runs the PostToolUseFailure hooks its matchers select and no PostToolUse hook",
-        "features/hook/tool-use.feature :: A PreToolUse hook on PowerShell runs for the commands that its if condition names and can stop the call"
+        "features/hook/tool-use.feature :: A PreToolUse hook on PowerShell runs for the commands that its if condition names and can stop the call",
+        "features/hook/mcp-tool-names.feature :: A matcher that names only an MCP server selects none of the server's tools"
       ],
       "note": "On `StopFailure` and `FileChanged`, a matcher with `-`, a space, or `,` is a regular expression, as in Claude Code.",
       "claudeCode": "2.1.358",
@@ -619,7 +620,7 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/session.feature :: A compaction trigger matcher selects the PreCompact and PostCompact runs",
-        "features/hook/compaction.feature :: A trigger matcher auto selects the PostCompact run of an automatic compaction"
+        "features/hook/compaction.feature :: A trigger matcher auto selects the PreCompact and PostCompact runs of an automatic compaction"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
@@ -638,7 +639,8 @@
       "capability": "Selects by the cause of the compaction: `manual` when the user asked for it, or `auto` when the context is full.",
       "state": "shipped",
       "scenarios": [
-        "features/hook/session.feature :: A compaction trigger matcher selects the PreCompact and PostCompact runs"
+        "features/hook/session.feature :: A compaction trigger matcher selects the PreCompact and PostCompact runs",
+        "features/hook/compaction.feature :: A trigger matcher auto selects the PreCompact and PostCompact runs of an automatic compaction"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
@@ -665,7 +667,9 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/session.feature :: A SessionEnd matcher selects the run for its reason",
-        "features/hook/session-end.feature :: A SessionEnd matcher selects only the prompt_input_exit run of a terminal quit"
+        "features/hook/session-end.feature :: A SessionEnd matcher selects only the prompt_input_exit run of a terminal quit",
+        "features/hook/session-end.feature :: A SessionEnd matcher selects only the resume run of a resumed session",
+        "features/hook/session-end.feature :: A SessionEnd matcher selects only the other run of an RPC stop"
       ],
       "limits": [
         {
@@ -686,7 +690,11 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/session.feature :: A clear matcher selects the SessionStart run of a new session",
-        "features/hook/session.feature :: A list matcher selects the SessionStart and SessionEnd runs of a new session"
+        "features/hook/session.feature :: A list matcher selects the SessionStart and SessionEnd runs of a new session",
+        "features/hook/session.feature :: Continuing with no saved session starts with source startup",
+        "features/hook/session.feature :: A continued session starts with source resume",
+        "features/hook/session.feature :: A compaction runs SessionStart with source compact between PreCompact and PostCompact",
+        "features/hook/session.feature :: A forked session starts with source fork"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
@@ -756,7 +764,8 @@
       "capability": "Selects by the name of the skill or the command that the user typed, such as `my-plugin:deploy`.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/hook/prompt-expansion.feature :: An expansion hook with the matcher demo:deploy blocks the typed command"
+        "features/hook/prompt-expansion.feature :: An expansion hook with the matcher demo:deploy blocks the typed command",
+        "features/hook/prompt-expansion.feature :: An expansion hook whose matcher names a skill runs for the typed skill, and one for another skill does not"
       ],
       "limits": [
         {

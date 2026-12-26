@@ -4,7 +4,7 @@
   "rows": [
     {
       "id": "hook.behavior.long-output-goes-to-a-file",
-      "capability": "Saves a text of a hook that is longer than 10,000 characters to a file, and puts the path of the file and a preview of at most 2,000 characters in its place.",
+      "capability": "Saves a text that a hook adds for Claude, or a `systemMessage`, to a file when it is longer than 10,000 characters, and puts the path of the file and a preview of at most 2,000 characters in its place.",
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/additional-context.feature :: A prompt hook's context over 10,000 characters reaches the model as a saved file and a preview",
@@ -82,9 +82,10 @@
         "features/hook/tool-use.feature :: A PreToolUse hook's continue false ends the turn",
         "features/hook/messages.feature :: A prompt hook that stops the prompt shows its stop reason",
         "features/hook/prompt-expansion.feature :: An expansion hook that stops the command shows its stop reason",
-        "features/hook/messages.feature :: A stop hook that stops shows its stop reason",
         "features/plugin/subagent-child.feature :: A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block",
-        "features/hook/http-answers.feature :: A stop answer ends the turn before Bash runs because Pi can terminate only blocked calls"
+        "features/hook/http-answers.feature :: A stop answer ends the turn before Bash runs because Pi can terminate only blocked calls",
+        "features/hook/prompt-and-stop.feature :: A stop hook that answers continue false ends the run although another stop hook blocks",
+        "features/plugin/subagent-child.feature :: A SubagentStop hook that answers continue false ends a real foreground child despite a block, and the main session goes on"
       ],
       "limits": [
         {
@@ -127,7 +128,7 @@
       "scenarios": [
         "features/hook/additional-context.feature :: Prompt and tool hooks that print only <output> change nothing and add nothing for the model"
       ],
-      "note": "Pi asks no permission of its own, so there is no question to skip. The approval of an MCP tool has a row of its own.",
+      "note": "Pi asks no permission of its own, so there is no question to skip. The approval of an MCP tool has a row of its own. An unknown word has the same effect here, so the scenario does not show that the word itself is read.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
     },
@@ -168,7 +169,7 @@
       "capability": "Tells the user why a hook ended the turn with `continue` set to `false`, and stays in the conversation for Claude.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/hook/messages.feature :: A tool hook that stops the turn shows its stop reason",
+        "features/hook/messages.feature :: A tool hook that stops the turn shows its stop reason, and the model reads the reason in the next turn",
         "features/hook/messages.feature :: A prompt hook that stops the prompt shows its stop reason",
         "features/hook/messages.feature :: A stop hook that stops shows its stop reason"
       ],

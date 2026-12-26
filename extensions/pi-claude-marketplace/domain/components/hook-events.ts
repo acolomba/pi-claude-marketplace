@@ -353,7 +353,8 @@ export type SessionEndReason = (typeof SESSION_END_REASONS)[number];
  *     `clear`, `resume` and `fork` are `resume`, `quit` is
  *     `prompt_input_exit` in the terminal and `other` elsewhere, and Pi
  *     `reload` runs no SessionEnd (D-CF5-03). `logout` never fires,
- *     because Pi's `/logout` does not end the session. Dispatch compares a matcher with the mapped value.
+ *     because Pi's `/logout` does not end the session. Dispatch compares a
+ *     matcher with the mapped value.
  *
  *   - **PreCompact** / **PostCompact** (D-CF5-04, PDEF-08): Claude values
  *     `manual | auto`, both admitted. Pi `SessionBeforeCompactEvent` and

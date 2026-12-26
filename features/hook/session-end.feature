@@ -199,3 +199,38 @@ Feature: Hook session end
       |                  |           |                | 60      | 60    |         |
       | ["\|\|", "true"] |           |                |         | 30    |         |
       | ["\|\|", "true"] |           |                |         | 30    | ignore  |
+
+  Scenario: A SessionEnd hook that asks for 60 seconds is stopped before 3 seconds have passed, and a short one finishes
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "SessionEnd": [{
+            "hooks": [
+              { "type": "command", "command": "sleep 0.5 && printf quick >> ended.txt", "timeout": 60 },
+              { "type": "command", "command": "sleep 3 && printf slow >> ended.txt", "timeout": 60 }
+            ]
+          }]
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments             |
+      |       | bash | {"command":"sleep 4"} |
+      | Done. |      |                       |
+    Given the user has started a new pi session
+    When the user prompts "wait"
+    Then the model receives these calls:
+      | call | role        | text                                 |
+      | 1    | user        | wait                                 |
+      | 2    | user        | wait                                 |
+      | 2    | assistant   | tool call bash {"command":"sleep 4"} |
+      | 2    | tool result | bash returned: (no output)           |
+    Then the project file "ended.txt" has the text "quick" after a tool hook

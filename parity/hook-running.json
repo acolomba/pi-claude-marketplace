@@ -288,7 +288,8 @@
       "capability": "Shows the user an error, and lets the action go on, when a hook of an event such as `PreToolUse` or `UserPromptSubmit` exits with a code other than 0 and 2.",
       "state": "shipped",
       "scenarios": [
-        "features/hook/failures.feature :: A failing prompt hook without onFailure lets the prompt through and shows its error"
+        "features/hook/failures.feature :: A failing prompt hook without onFailure lets the prompt through and shows its error",
+        "features/hook/failures.feature :: An edit hook that fails for each pair of an edit shows its error once"
       ],
       "note": "Claude Code words the notice `hook failed`, and the extension words it `hook error`.",
       "claudeCode": "2.1.358",
@@ -299,7 +300,8 @@
       "capability": "Runs at most 12 `prompt` and `agent` hooks of one event at the same time, and starts the next one when one ends.",
       "state": "shipped",
       "scenarios": [
-        "features/hook/prompt-hooks.feature :: A thirteenth prompt check waits until one of twelve finishes"
+        "features/hook/prompt-hooks.feature :: A thirteenth prompt check waits until one of twelve finishes",
+        "features/hook/agent-limits.feature :: A prompt and agent batch shares twelve slots"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
@@ -334,9 +336,9 @@
       "capability": "Gives the `SessionEnd` hooks of a plugin 1.5 seconds, also when a hook sets a longer `timeout`.",
       "state": "shipped",
       "scenarios": [
-        "features/hook/session-end.feature :: A SessionEnd hook that fails or outlasts its budget does not keep the next session from starting"
+        "features/hook/session-end.feature :: A SessionEnd hook that asks for 60 seconds is stopped before 3 seconds have passed, and a short one finishes"
       ],
-      "note": "No scenario measures the 1.5 seconds.",
+      "note": "The scenario shows a limit between half a second and 3 seconds. A unit test checks the 1.5 seconds.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionend-input"
     },
@@ -622,7 +624,8 @@
       "capability": "Shows the user the stderr of a `SessionStart` hook that exits with code 2. The session still starts.",
       "state": "shipped",
       "scenarios": [
-        "features/hook/messages.feature :: A session start hook that exits 2 shows its error to the user"
+        "features/hook/messages.feature :: A session start hook that exits 2 shows its error to the user",
+        "features/hook/additional-context.feature :: A session start hook's additional context reaches the model when another session start hook exits 2"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
