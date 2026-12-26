@@ -214,11 +214,11 @@ Project `tools` offers the plugins. Info shows its facts in this order: identity
 | D10 | Info lists the declared dependencies | `app` depends on `lint` and `lib`. Info lists both addresses. |
 | D11 | Info of a plugin that was not fetched says what is unknown | `lib` and `lint` have GitHub sources. Info says that their compatibility is unknown, names no kind as supported, and lists the dependency that the catalog gives `lint`. Pi only: the git host receives no request. |
 
-The comparison of D9-variables leaves out the install form, because the pin's Partial and Map model take rows there until Phase 4. The shared scenario checks the lines of the form on both sides.
+The comparison of D9-variables leaves out the install form, because the pin's Partial and Map model took rows there until Phase 4. Both rows are in Pi since 2026-12-25. The form is still left out, because the pin names the MCP implementation there (PBC-04). The shared scenario checks the lines of the form on both sides.
 
-The pin opens the page of a partial or a remote plugin on `Install`, and Pi hides `Install` there until Phase 4. The scenario runner and the comparison send one more `End` to the pin alone. The comparison saves both frames of the pin and uses the second one.
+Until Phase 4 Pi hid `Install` on the page of a partial or a remote plugin, and the pin got one more `End`. Since 2026-12-25 both sides open the page on `Install`, and the rule is gone. The proofs are H1-partial and J1-remote in [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md).
 
-Until Phase 4 the pin gives two rows of a short install form to Partial and Map model. At 60 by 20 and at 61 by 21 the comparison fills those two rows with the next two lines of the pin's own text, in D9, R11-agent, R13-overflow and R14.
+Until Phase 4 the pin gave two rows of a short install form to Partial and Map model, and the comparison filled them with the next two lines of the pin's own text. The rule is gone since 2026-12-25. Both forms have the rows, and H4-long in [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) compares them at 60 by 20.
 
 ### Facts of the typed command
 
@@ -381,7 +381,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | L6 | Case L6. Unit in `plugin-browser.test.ts`: "keeps the text, the caret and the row through a frame that is too small", and in the tests titled `TUI-S81` a press that a small terminal takes back. |
 | L7 | Unit in `plugin-browser.test.ts`, titled `TUI-S30`: the strip and the logo at 79, 80, 87 and 88 columns. |
 | L2 | The frames of the 14 search cases at 60 by 20 without the blank row, and from 24 rows with it. |
-| L4 | The hint steps of S9, S20, S20-long and N3, and the frames of the 15 cases at 60 to 120 columns. The hint that TUI-S87 drops on a narrow row is not proved. No current hint is too wide, so that rule is not written. |
+| L4 | The hint steps of S9, S20, S20-long and N3, and the frames of the 15 cases at 60 to 120 columns. The hint that TUI-S87 drops on a narrow row was not proved here. Since 2026-12-25 `footer-hints.test.ts`, Q1-box and Q3-keep prove it ([04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md), row C7). |
 | N13 | Case N13. The unit tests of `plugin-browser.ts` titled `PBN-04` use one plugin name in both scopes and in two marketplaces. |
 | N19, bottom end | Case N19. Up on the first row belongs to S10. |
 | PBC-07, pointer | Unit in `plugin-browser.test.ts`, titled `PBC-07`: a wheel step, an arrow cell and a thumb drag read as many descriptions at 100 as at 2,000 plugins. |
@@ -395,7 +395,7 @@ In a terminal without inverse styling, the full tab strip from 80 columns does n
 | F19: after a filter that hid everything, the pin marks the first row and Pi the plugin that had the marker | Criterion 3 of ROADMAP.md asks for the earlier row. The route of the comparison ends before that part. |
 | The pin lists the marketplaces of Filters in the order of their records, Pi by name | All lists of Pi are in the order of their names. The fixtures of F12, F15 and N20 have their marketplaces in that order, so no frame shows this difference. |
 | Escape from a search of Filters keeps the marker on its row in Pi. The pin moves it to the first status unless a marketplace has it | TUI-S46. No case presses Escape there on a status or a bulk row. |
-| P8, P9, P15 and P15-mixed: until Phase 4 the reference loses the unused checkbox columns of a row, also when the marker is on it | The rule "Unused selection gutter" of P8, for the same catalog. The pointer and the page keys put the marker on unavailable plugins, which P8 never did. |
+| P8, P9, P15 and P15-mixed: until Phase 4 the reference lost the unused checkbox columns of a row, also when the marker was on it. Since 2026-12-25 Pi has the columns, and no rule changes them | The rule "Unused selection gutter" of P8, for the same catalog. The pointer and the page keys put the marker on unavailable plugins, which P8 never did. |
 | P7-notice: when a press clears a notice of two rows, the pin moves the rows of the page at once and loses the click. Pi keeps the rows of the notice free until the release, a key, a wheel step or a new size ends the press | TUI-S81: a press belongs to the target under it, so the press and the release must see the same rows. A notice of one row leaves the same frames on both sides, and the comparison clicks there. No case of the comparison clicks while a notice of two rows shows. |
 | P15-mixed: the pin moves the marker and the view by the number of plugins on the shown page, so it leaves out plugins where the next page has room for fewer. Pi starts the next page after the last plugin shown, and ends the page before at the first one | TUI-S18: a page key moves by one visible page. Where all rows have one height, both sides show the same pages. The route of the comparison pages only where the pin leaves out nothing. |
 | D9-disable: the pin keeps the lines of its record after Disable, because it reads no server. Pi gives a server no state while its plugin is disabled | PBC-04 and BLT-05. For both the scenario runner and the comparison, the fixture gives the pin the lines of the offer when a plugin becomes disabled. No row is masked. |
@@ -410,7 +410,7 @@ I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` o
 | Rules | End |
 | --- | --- |
 | Pending, Messages and Settings tabs, the count of the compact strip, message counts, `Reload now ^R`, `Fetch`, the prompt of a long result (D-PBT-05) | Phase 3 (Pending: Phase 7) |
-| Selection checkbox and its columns, `Space select`, Partial, Map model and the rows that they take from the text of the install form, `Install` and the Partial note on the page of a partial or a remote plugin | Phase 4 |
+| Selection checkbox and its columns, `Space select`, Partial, Map model and the rows that they take from the text of the install form, `Install` and the Partial note on the page of a partial or a remote plugin | Phase 4. All gone on 2026-12-25, see [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) |
 | `Actions ^A` on Installed, Update now, Reinstall, Update plugins, Reinstall plugins, Keep data, Prune | Phase 5 |
 | `Bootstrap ^B`, `Add marketplace ^N`, marketplace `Actions ^A`, Update marketplace, Enable autoupdate, Remove marketplace, and the sentences that name them | Phase 6 |
 | `? help` | Phase 8 |
@@ -426,7 +426,7 @@ Four rules have no end, because each is a decided difference and not a hidden co
 
 - F17 is proved in Pi only, by case P7 and a unit test. The comparison ends that route before the click.
 - A long Browse list, P9, P15 and P15-mixed have no comparison in Browse. At 60 and 61 columns the pin gives `Bootstrap ^B` a row of its own, so its list has one row less until Bootstrap ships in Phase 6. The catalog of a marketplace is compared at every size. For Browse, only the Cucumber scenarios of P15 and P15-mixed have a list that does not fit.
-- TUI-S87 is not written and not proved. It drops the search hint and then the movement hint when the footer is too wide, and no hint of today is that wide. Phase 4 must write it with its test, because `i install N` is the first wider hint and because the rest of TUI-S87 is about that key.
+- TUI-S87 was not written here, because no hint of this phase was too wide. Phase 4 wrote it. `footer-hints.test.ts` has each width at which the search hint and then the movement hint go. Q4-none ("A search without matches still offers the checked plugins") has the key on a list without rows, and Q3-keep the hidden count. See [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md), rows C6 to C8.
 
 ## Source audit
 
@@ -444,7 +444,7 @@ This is the audit table of [02-08-PLAN.md](02-08-PLAN.md), checked row by row ag
 | Requirement | PBN-05 | Scope order and memory | Covered | F1, F21, N12, P5 |
 | Requirement | PBN-06 | Paging, bounds, mouse | Covered | N19, P1 to P19 |
 | Requirement | PBN-07 | Editing with Unicode | Covered | S11, T1 to T18, P6 |
-| Requirement | PBN-08 | Fit, hints, monochrome, recovery | Covered for each hint that exists. TUI-S87 is open | S9, S20-long, F9, F20, L5, L6, K4, the full matrix |
+| Requirement | PBN-08 | Fit, hints, monochrome, recovery | Covered. TUI-S87 followed in Phase 4 | S9, S20-long, F9, F20, L5, L6, K4, the full matrix, and for TUI-S87 `footer-hints.test.ts`, Q3-keep and Q4-none |
 | Requirement | PBC-02 | Matching, order, no limit | Covered | S1, S11, P8 |
 | Requirement | PBC-03 | Statuses and marketplace checklist | Covered | S3, F9 to F22 |
 | Requirement | PBC-04 | Rows and Info with unknowns | Covered. "Facts of the typed command" accounts for every field of the info command | D1 to D12 |
@@ -456,13 +456,13 @@ This is the audit table of [02-08-PLAN.md](02-08-PLAN.md), checked row by row ag
 | Research | Documentation | Guide, README, CHANGELOG | Covered | `docs/interactive-tui-harness.md`, both READMEs, `CHANGELOG.md` |
 | Context | Tabs and view state | TUI-S14, S23, S24, S46, S47, S53, S100, S105 | Corrected: partly covered | N rows, F1, F19. In TUI-S46 the focus after an add belongs to Phase 6, and in TUI-S105 the parts about Help, messages and Changes belong to later areas. When a resize makes the whole source of a marketplace fit, `Info` goes and `Browse plugins` gets the marker: unit in `plugin-browser.test.ts`, titled `TUI-S100`. |
 | Context | Search | TUI-S27, S34, S42, S101, S113, D-PBT-07 | Covered | S rows, F12, F15, and the unit tests with these IDs |
-| Context | Search | TUI-S87 | Corrected: not covered | See the section above. Phase 4 |
+| Context | Search | TUI-S87 | Covered in Phase 4 | `footer-hints.test.ts`, Q3-keep and Q4-none. See the section above |
 | Context | Scope and Filters | TUI-S09, S10, S25, S32, S40, S43, S118 | Covered. In TUI-S118 the parts about Reset and bulk actions belong to later areas | F rows |
 | Context | Text editing | TUI-S86, S92 to S94, S96 to S98, S111 | Covered | T rows |
 | Context | Pointer and scrolling | TUI-S16, S18, S81, S83, S88 | Covered | P rows |
 | Context | Rows and Info | PBC-04 order and wording | Covered | D rows |
 | Context | Structure, Scale, Evidence | Modules, counting tests, row step | Covered | The tests titled `PBC-07` and the scrollbar step of P8 |
-| Context | Verify what exists | TUI-S05, S12, S17, S26, S28 to S30, S39, S41, S49, S79, S102, S110 | Covered. The part of TUI-S79 that counts hidden checked rows belongs to Phase 4 | N8, P8, D1, D2, D3, L7, the unit tests titled `TUI-S30` and `TUI-S39`, the full matrix |
+| Context | Verify what exists | TUI-S05, S12, S17, S26, S28 to S30, S39, S41, S49, S79, S102, S110 | Covered. The part of TUI-S79 that counts hidden checked rows followed in Phase 4 with Q3-keep and Q4-none | N8, P8, D1, D2, D3, L7, the unit tests titled `TUI-S30` and `TUI-S39`, the full matrix |
 | Context | D-PBT-01, D-PBT-02, D-PBT-04 to D-PBT-06 | The pin first, one area at a time, the result document, the marker | Covered | This file, and the rules that stay in the comparison |
 
 The tabs Pending, Messages and Settings, the Source field, the install checkboxes with `i`, and Help are not part of this area. D-PBT-03 belongs to the area of Autoapply.

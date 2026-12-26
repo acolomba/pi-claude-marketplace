@@ -455,17 +455,21 @@ Pulsa Ctrl+S para cambiar el ámbito (**Scope**) de una lista: todos los ámbito
 
 Re Pág y Av Pág recorren una lista o un texto largos. Si Pi se ejecuta en modo de pantalla completa, también puedes usar el ratón. Haz clic en una fila para seleccionarla, vuelve a hacer clic para abrirla y gira la rueda o arrastra la barra de desplazamiento para desplazarte.
 
-El explorador muestra un complemento de un repositorio git como `remote` hasta que lo obtienes. Abre el complemento y elige **Fetch** para ver qué contiene. **Fetch plugins**, en la página de un mercado, obtiene todos sus complementos. Si has instalado algún complemento, también puedes pulsar Ctrl+A en **Installed** y obtener los complementos de todo un ámbito. Puedes usar el explorador mientras se obtienen, y Ctrl+X cancela la operación. Los complementos que ya se obtuvieron se conservan.
+El explorador muestra un complemento de un repositorio git como `remote` hasta que lo obtienes. Abre el complemento y elige **Fetch** para ver qué contiene. **Install** obtiene primero el complemento. Si contiene una parte que Pi no admite, el explorador te pregunta antes de instalar el resto. **Fetch plugins**, en la página de un mercado, obtiene todos sus complementos. Si has instalado algún complemento, también puedes pulsar Ctrl+A en **Installed** y obtener los complementos de todo un ámbito. Puedes usar el explorador mientras se obtienen, y Ctrl+X cancela la operación. Los complementos que ya se obtuvieron se conservan.
 
 **Messages** conserva el resultado de cada operación hasta que Pi se recarga y muestra el comando que hace lo mismo. Si una operación falló y un nuevo intento puede ayudar, su mensaje ofrece **Retry**. Pulsa Ctrl+L para borrar la lista. Antes, el explorador te pide que lo confirmes.
 
-Los complementos pueden ejecutar código en tu equipo. Instala solo complementos de confianza. Abre un complemento, comprueba el mercado y la versión y elige **Install**.
+Los complementos pueden ejecutar código en tu equipo. Instala solo complementos de confianza. Abre un complemento y elige **Install** para ver la versión que se ofrece, qué contiene el complemento y qué deja fuera Pi. Re Pág y Av Pág desplazan este texto.
 
 Si puedes elegir el ámbito (**Scope**) o la configuración (**Configuration**), ve a la fila correspondiente y usa las flechas izquierda y derecha para cambiar el valor. **Project** se aplica al repositorio actual y **User** a todos los proyectos. **Base** escribe en `claude-plugins.json` y **Local** en `claude-plugins.local.json`. Si cambias el ámbito, vuelve a revisar los datos del complemento. Selecciona **Install** y pulsa Intro para confirmar.
 
+Si Pi no admite una parte de un complemento, o si una opción obligatoria no tiene valor, el formulario lo indica primero. Marca **Partial** con la barra espaciadora para instalar el resto. Marca **Map model** para usar los modelos que indican los agentes del complemento, como hace `--map-model`.
+
+Para instalar varios complementos, márcalos en **Browse** con la barra espaciadora y pulsa `i`. El pie de la pantalla los cuenta, también los que oculta una búsqueda o un filtro. **Selected plugins**, en el formulario, los enumera. El explorador los instala uno tras otro. Ctrl+X deja terminar el actual y no empieza ningún otro. Un complemento que no se instaló sigue marcado mientras todavía se pueda instalar. **Messages** nombra cada uno con el motivo, y **Retry** repite los que fallaron o no llegaron a empezar.
+
 En **Installed**, comprueba el ámbito antes de pulsar la barra espaciadora para activar o desactivar un complemento. Abre los detalles para consultar **Info** o elegir **Uninstall**. El navegador deja instaladas las dependencias que ya no se usan. Para eliminarlas también, usa el [comando de desinstalación](#plugin-uninstall) con `--prune`.
 
-Esc vuelve a la pantalla anterior y cierra el explorador desde la pantalla principal. Ctrl+C te devuelve a Pi desde cualquier pantalla. Si cierras el explorador mientras obtiene complementos, esa operación se cancela. Cualquier otra operación que hayas confirmado sigue hasta terminar.
+Esc vuelve a la pantalla anterior y cierra el explorador desde la pantalla principal. Ctrl+C te devuelve a Pi desde cualquier pantalla. Si cierras el explorador mientras obtiene complementos, esa operación se cancela, también la que inició **Install**. Si instalas varios complementos, el actual termina y no empieza ningún otro. Cualquier otra operación que hayas confirmado sigue hasta terminar.
 
 Cuando tus cambios necesiten una recarga, pulsa Ctrl+R o elige **Reload now** en **Settings**. El explorador se cierra y Pi carga los cambios. Si Pi indica que la sesión está ocupada, espera a que quede inactiva e inténtalo de nuevo. Si Pi indica que la recarga falló, ejecuta `/reload`.
 

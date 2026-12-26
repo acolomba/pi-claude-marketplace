@@ -455,17 +455,21 @@ Press Ctrl+S to change the **Scope** of a list: all scopes, the project, or the 
 
 Page Up and Page Down move through a long list or text. If Pi runs in fullscreen mode, you can also use the mouse. Click a row to select it, click it again to open it, and turn the wheel or drag the scrollbar to scroll.
 
-The browser shows a plugin from a git repository as `remote` until you fetch it. Open the plugin and choose **Fetch** to see what it contains. **Fetch plugins** on the page of a marketplace fetches all of its plugins. If you have installed a plugin, you can also press Ctrl+A on **Installed** and fetch the plugins of a whole scope. You can use the browser during a fetch, and Ctrl+X cancels it. Plugins that were already fetched stay.
+The browser shows a plugin from a git repository as `remote` until you fetch it. Open the plugin and choose **Fetch** to see what it contains. **Install** fetches the plugin first. If it contains a part that Pi does not support, the browser asks you before it installs the rest. **Fetch plugins** on the page of a marketplace fetches all of its plugins. If you have installed a plugin, you can also press Ctrl+A on **Installed** and fetch the plugins of a whole scope. You can use the browser during a fetch, and Ctrl+X cancels it. Plugins that were already fetched stay.
 
 **Messages** keeps the result of each operation until Pi reloads, and shows the command that does the same. If an operation failed and a new attempt can help, its message offers **Retry**. Press Ctrl+L to clear the list. The browser asks you to confirm first.
 
-Plugins can run code on your computer. Only install plugins you trust. Open a plugin, check its marketplace and version, then choose **Install**.
+Plugins can run code on your computer. Only install plugins you trust. Open a plugin and choose **Install** to see the offered version, what the plugin contains, and what Pi leaves out. Page Up and Page Down scroll this text.
 
 If you can choose the **Scope** or **Configuration**, move to that row and use Left or Right to change it. **Project** applies to this repository and **User** applies across projects. **Base** writes to `claude-plugins.json` and **Local** writes to `claude-plugins.local.json`. Review the offer again after changing scope. Select **Install** and press Enter to confirm.
 
+If Pi does not support a part of a plugin, or a required option has no value, the form names it first. Check **Partial** with Space to install the rest. Check **Map model** to use the models that the agents of the plugin name, as `--map-model` does.
+
+To install several plugins, check them on **Browse** with Space and press `i`. The footer counts them, also those that a search or a filter hides. **Selected plugins** in the form lists them. The browser installs one after the other. Ctrl+X lets the current one finish and starts no other. A plugin that was not installed stays checked while it can still be installed. **Messages** names each one with the reason, and **Retry** repeats those that failed or never started.
+
 Under **Installed**, check the scope before pressing Space to enable or disable a plugin. Open its details to view **Info** or choose **Uninstall**. The browser leaves unused dependencies installed. To remove them too, use the [uninstall command](#plugin-uninstall) with `--prune`.
 
-Esc goes back one screen and closes the browser from the top level. Ctrl+C returns to Pi from any screen. Closing the browser cancels a fetch. Any other operation that you confirmed finishes.
+Esc goes back one screen and closes the browser from the top level. Ctrl+C returns to Pi from any screen. Closing the browser cancels a fetch, also one that **Install** started. If you install several plugins, the current one finishes and no other one starts. Any other operation that you confirmed finishes.
 
 When your changes need a reload, press Ctrl+R, or choose **Reload now** under **Settings**. The browser closes and Pi loads the changes. If Pi says that the session is busy, wait until it is idle and try again. If Pi reports that the reload failed, run `/reload`.
 

@@ -220,9 +220,73 @@ One plugin that is left installs as a single one does. It gets a row for its dow
 | --- | --- | --- |
 | V5-journey | `app@tools` and `kit@extras` are in User, and the running Pi has no skill of them. The user checks `app`, searches for `kit` and checks it: `i install 2 (1 hidden)`. The form has two plugins, and `Selected plugins (2)` names both. One Enter: `✓ Installed 2 plugins.` with one reload notice. After `Ctrl+R` the same Pi has both skills. A new browser has no notice, no `i install` and no message | `lost hidden count` |
 
+## Source audit
+
+"Covered" means that a case or a unit test fails without the behavior. "Covered in Pi only" means that the prototype ends each operation at once, so it has nothing to compare (D-24). The rows of the inventory have their proofs in the table below this one.
+
+| Source | ID | Required outcome | Status | Proof |
+| --- | --- | --- | --- | --- |
+| Goal | 1 | The offer of one plugin, also of one checked plugin, for the chosen scope. Info scrolls below a warning that stays. A blocked plugin says why | Covered | H1 to H8, J3, J9, U2 |
+| Goal | 2 | Partial names what it omits and needs consent. Map model works. Three kinds of trouble read differently | Covered | H1, H3, H8, J2, J3, J6, U8, U11. The table in `install-outcome.test.ts` |
+| Goal | 3 | The selection survives, `i` counts hidden plugins, and a look at the list keeps the options | Covered | Q1 to Q8, U5, V5 |
+| Goal | 4 | The result names every plugin. Installed and unavailable ones lose their check. Retry leaves out what is installed | Covered. Failures of single plugins in Pi only | U1, U4, U7, U9, V1 to V4 |
+| Goal | 5 | TUI-S87 has its scenario, and the rules for `Install` and the companion rows are gone | Covered | Q3 and Q4. "Rules of the comparison" |
+| Requirement | PBL-01 | The offer inline, and an explanation when nothing can be installed | Covered, with one assumption | H1, H4, H6, H7, J1, J3, J9, U2, "Flagged assumptions" |
+| Requirement | PBL-03 | Consent, Map model and distinct ends | Covered, with one assumption | H1, H3, H8, J2, J6 to J8, U8, U11, U14, "Flagged assumptions" |
+| Requirement | PBL-04 | Selection, hidden count, and options that come back | Covered | Q1 to Q8, U5, U6, V5 |
+| Requirement | PBL-05 | Every plugin accounted for, and a Retry of the rest | Covered. Failures, dependencies and stops in Pi only | U1 to U18, V1 to V5 |
+| Decision | D-01 | Info inline, omissions first, and the offer of now for a second scope | Covered | H1, H6, U2. Unit in `info-rows.test.ts` |
+| Decision | D-02 | Info scrolls, and the warning, the choices and the action stay, also at 60×20 | Covered | H4 |
+| Decision | D-03 | The offer is read for each scope and compared before the install | Covered | H5, H7. Unit in `browse.test.ts`: "refuses the old confirmation after a change to …" |
+| Decision | D-04 | An unavailable plugin shows its reason in place of the choices | Covered | J3, J9, and "An unavailable inspection replaces installation choices with Info" |
+| Decision | D-05 | Two independent options, off at first, that become two flags | Covered | H1, H3, H5. Unit in `browse.test.ts`: "PBL-01: dispatches the options of the form in the order of the typed command" |
+| Decision | D-06 | The first row with the marker. A missing consent changes nothing and offers no Retry | Covered | H1, H1-refused, U8. Unit in `install-form.test.ts` |
+| Decision | D-07 | A remote plugin is downloaded, then decided. The form uses no network | Covered. The download itself in Pi only | J1 to J5. The log of the git host in J1 |
+| Decision | D-08 | A consent from before the content was known does not count | Covered in Pi only | J6, U11 |
+| Decision | D-09 | What Partial allows, what nothing rescues, and what is missing now | Covered | H1, H3, H8, J3. The table in `install-outcome.test.ts` |
+| Decision | D-10 | Only a plugin that can be installed has a box, and the columns stay free | Covered | Q1. `selection.test.ts` has every status |
+| Decision | D-11 | Space or a click on the box. The second click on a row opens it | Covered | Q1, Q2 |
+| Decision | D-12 | A check survives search, filters, pages, tabs, refresh and other operations | Covered | Q3, Q7, Q8. A list that scrolls only in `plugin-browser.test.ts` |
+| Decision | D-13 | `i install N` counts hidden plugins, and a marketplace has only its own | Covered | Q3, Q4, Q5, V5 |
+| Decision | D-14 | A check ends with the install, with an unavailable plugin and with the last marketplace | Covered | U1, Q6, Q7, Q8. Q6 is weak, see "Weak proofs" |
+| Decision | D-15 | The form of several, its first scope, and `Selected plugins` | Covered | U1, U3, U5, V5 |
+| Decision | D-16 | One typed install for each plugin, in order. A failure stops no other | Covered. The failure in Pi only | U1, U4. Unit in `batch.test.ts` |
+| Decision | D-17 | A plugin that came in as a dependency becomes explicit | Covered in Pi only | U12 |
+| Decision | D-18 | Every plugin in the result, a few names, and the right mark | Covered. Failures in Pi only | U4, U7, U9, U10, U16. `batch.test.ts` has the mark for each mix |
+| Decision | D-19 | The rest stays checked, and Retry repeats only the rest | Covered in Pi only | U4, U16, V1 to V3. V1 also on the pin |
+| Decision | D-20 | The row of the work names the plugin and the count | Covered in Pi only | U15 |
+| Decision | D-21 | Cancel acts between two plugins. One plugin has it only for its download | Covered in Pi only | U16, U18, J5 |
+| Decision | D-22 | A closed browser finishes the running plugin and starts no other | Covered in Pi only | U17 |
+| Decision | D-23 | The old rules are gone, and TUI-S87 ships | Covered | The self-test for the list of controls. Q3, Q4 |
+| Decision | D-24 | This file says what only Pi can prove | Covered | "Pi only", "Where the two sides are not compared" and this table |
+| After research | One checked plugin | The labels of the prototype with the inline offer | Covered | U2, Q4 |
+| After research | Partial in a batch | Only for a plugin whose content was known | Covered in Pi only | U11 |
+| After research | Second download | Without Partial new omissions are refused. With it the result names them | Covered in Pi only | J7, J8 |
+| After research | Dependencies | The result names a dependency that lost parts | Covered in Pi only | U14 |
+| After research | Staying | On the form, with its choices | Covered | H1, U8, V1 |
+| After research | Retry | No Retry for a plugin that only needs Partial | Covered | U7, and U8 for a batch without an install. Unit in `plugin-browser.test.ts`: "PBL-05: a plugin that needs Partial does not count as one that is left" |
+| After research | Choices | The scopes and configurations that every plugin permits | Covered | U3. `batch.test.ts` has the table |
+| After research | Declared plugins | Retry shows for a plugin that is only declared | Covered in Pi only | V4 |
+| After research | Comparison | A list of controls in place of phase numbers | Covered | The self-test "every control that Pi lacks has a rule, and every rule has its control" |
+| After research | One checked remote plugin | It downloads as a single one does, with Cancel | Covered in Pi only | U18 |
+| After research | An install into the other scope | It ends the check too | Covered | Q8, U2 |
+| After research | An unread catalog | Its checks survive | Covered by unit tests alone | `selection.test.ts`, the table of a refresh |
+| After research | A command without a known row | The plugin counts as failed and is named | Covered by unit tests alone | `install-outcome.test.ts` and `batch.test.ts` |
+| Edge | PBL-04, precision | The count has each plugin once, names the hidden ones and is never zero | Covered | Q3, Q4, V5. `selection.test.ts` and `footer-hints.test.ts` |
+| Edge | PBL-04, boundary | A narrow footer loses the search hint first and never the key | Covered | `footer-hints.test.ts` at each width. Q1 and Q3 at 60×20 |
+| Edge | PBL-05, ordering | The installs run in the order of the list | Covered | U1, U5. `batch.test.ts` |
+| Edge | PBL-05, empty | A form that loses its last plugin closes | Covered | U6. `plugin-browser.test.ts` |
+| Edge | PBL-05, adjacency | A dependency that is also checked counts once | Covered in Pi only | U12 |
+| Edge | PBL-01 | Not classified by the probe | Open | "Flagged assumptions" |
+| Edge | PBL-03 | Not classified by the probe | Open | "Flagged assumptions" |
+
+Earlier phases left three rows to this one. The hidden count of TUI-S79 is Q3 and Q4. A message with several commands, G7 of Phase 3, is U13. An unavailable plugin that leaves the selection, F9 of Phase 3, is Q6 and U9.
+
+PBN-03 waits for the tab Pending in Phase 7, and PBN-07 for the Source field in Phase 6. Nothing here completes them.
+
 ## Inventory rows
 
-The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype behavior". The plan that owns a row fills in its evidence.
+The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype behavior". The third column names the plan that shipped the row.
 
 | ID | Behavior | Plan | Evidence |
 | --- | --- | --- | --- |
@@ -290,6 +354,10 @@ PBL-03, case U11. With Partial on, the pin installs every plugin of the batch, a
 
 Q6 fetches a plugin with a pinned source. When a fetch of any other source finds the plugin unavailable, the marker stays on `Fetch` in Pi, and on the pin it goes to `Info`. Pi keeps the marker on the row that the user chose (PBC-03).
 
+PBL-01, cases J3 and J9. The message of an unavailable plugin has its reason and `Open plugin` in Pi. The pin has neither.
+
+PBL-05, cases U4 and U16. The groups `Failed:` and `Not started:` exist only in Pi, because a batch of the pin runs as a whole.
+
 The page of an installed plugin does not name a left-out hook, because the installation record holds none (INFO-11). It names a left-out server.
 
 The reviewed differences of [03-CASES.md](../03-fetch-messages-and-reload/03-CASES.md) still hold.
@@ -301,11 +369,18 @@ No tool checks these sentences as a whole. Each row says where to look.
 | Rule | Where the proof is |
 | --- | --- |
 | PBL-01. The browser must never report a plugin as installed when its typed row says something else | `resultFor` in `handlers/plugin/browse.ts` is the only code that classifies the row of an install, through `installOutcome`. The table in `install-outcome.test.ts` has every status of `install.messaging.ts`. Case J9-broken |
+| PBL-01. The browser must never say or suggest that a plugin is compatible while its content is unknown | `limitRows` in `info-rows.ts` says `Compatibility unknown until the source is fetched.` J1 has the form. In a batch a remote plugin has `◌` in `Selected plugins` |
 | PBL-03. The browser must never install a plugin without a part that the form did not name as left out, unless the result names it | `confirmed` in `plugin-browser.ts` compares the whole offer before the command. The command judges the source again: without `--partial` it refuses new omissions (J7-moved), and with it `omissionNotes` in `handlers/plugin/browse.ts` names the reasons of its row (H1, H8, J8). Partial from before a download does not count (J6) |
 | PBL-03. The browser must never check Partial by itself or remember it for another plugin | `noOptions` in `install-form.ts` is the start of every new form. Only a key or a click on the row, a new offer for the same open form, and the Retry of the same install carry a choice on |
+| PBL-03. The browser must never count a consent that the user gave before the omissions were on screen | `installRemote` in `plugin-browser.ts` stops after the download when something is left out, with and without Partial (J2, J6). A checked plugin on its own does the same (U18) |
 | PBL-03. The browser must never use the consent for one plugin of a batch for another whose content nobody knew | `planBatch` in `batch.ts` gives `--partial` to each member by its status at the press. U11 proves it on disk and in the shown commands, and fails when every member gets the option |
+| PBL-04. The browser must never install a checked plugin that the list hides without a count that names it before the user presses the key | `boxHint` in `plugin-browser.ts` takes the hint and the install from the same members. Q3, Q4 and V5 read `(H hidden)`, and `footer-hints.test.ts` keeps the key at each width. The count does not name the plugin. `Selected plugins` in the form does |
+| PBL-05. The browser must never add an installation path of its own beside the typed command | `selectedHandler` in `handlers/plugin/browse.ts` gives each selection to the handler of its typed command. `runBatch` in `batch.ts` calls that path once for each plugin and writes no file |
+| PBL-05. The browser must never install a plugin that the user cannot find in `Selected plugins` before the install starts | The rows of the list and the installs of `planBatch` come from the same members. U5 has three plugins, U6 a form that loses some, V5 one that a search hides, and `plugin-browser.test.ts` "the list has the order in which the plugins install" |
+| PBL-05. The browser must never say that something was canceled or undone when it was installed, and must never stop an installation halfway | `batchText` in `batch.ts` names what was installed first and calls the rest `Not started`. `Canceled.` stands only where nothing was installed. The signal is read between two plugins and reaches no command (T-04-24). U16 has a Cancel during a download that then ends as installed, and U17 a closed browser. Both fail when the signal reaches the command |
 | PBO-05. A new attempt of a batch must never install what the user did not ask for, or with more consent | `remainingInstalls` in `retry.ts` takes only members of the message that failed or did not start. `repeatBatch` in `batch.ts` drops `--partial` with another version or status, and runs nothing from another source |
 | PBL-05. The browser must never let a plugin disappear from a result without a word about it | `memberLines` in `batch.ts` has a line for every kind of end but a plain install, and `batchText` names or counts every member. `plugin-browser.test.ts` has a batch of five outcomes |
+| PBL-05. The documents must never promise an undo, or a Cancel that stops a running installation | README.md, README.es.md and CHANGELOG.md say that the current plugin finishes and no other one starts. A search for `undo`, `revert` and `roll back` in the section about the browser finds nothing |
 
 ## Flagged assumptions
 
@@ -367,6 +442,16 @@ The edge probe could not classify these two.
 | V4-declared | The failure and Retry of a plugin that nothing declares |
 | V5-journey | The whole journey up to the result. The reload, the skills and the next browser are only in Pi, because the pin has no other Pi to reload |
 | D9-variables | Info. In the form the pin names the MCP implementation (PBC-04), so only the shared scenario compares its lines |
+
+## Weak proofs
+
+These proofs hold less than the others. A review must know them.
+
+- Q6-ends fails only when all three rules for its result are off. Each rule alone has unit tests.
+- U9-none and U13-message passed before their plan, and no change of the code made them fail on purpose. They have only their recorded faults.
+- No browser test has a source that is still `remote` after a successful download. Only the unit test of `afterDownload` in `install-form.test.ts` covers that row of the table.
+- A Retry after the first attempt took the marketplace of User along to Project has only unit tests in this repository, and so has a Retry of a plugin that came in as a dependency. Both ran in Pi outside the suite.
+- The comparison of single installs at 60×20 covers only the plugin `app` with one kind of component. The page of a richer installed plugin packs its facts on the pin until Phase 5.
 
 ## Evidence
 

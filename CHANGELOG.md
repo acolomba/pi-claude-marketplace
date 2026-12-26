@@ -8,6 +8,9 @@
   - The page keys move through long lists, and the mouse works when Pi runs in fullscreen mode.
   - **Info** says which parts of a plugin Pi runs, which parts it leaves out, and why.
   - Fetch plugins from their git repositories, follow the progress, and press Ctrl+X to cancel.
+  - **Install** shows what Pi leaves out of a plugin, and installs the rest after you check **Partial**.
+  - Check several plugins with Space and press `i` to install them with one form. Ctrl+X stops before the next plugin.
+  - **Map model** in the form uses the models that the agents of a plugin name.
   - **Messages** keeps the results of the session, and **Retry** repeats what failed.
   - **Reload now** (Ctrl+R) loads your changes from inside the browser.
 
