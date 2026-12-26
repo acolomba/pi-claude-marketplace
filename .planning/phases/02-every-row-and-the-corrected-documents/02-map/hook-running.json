@@ -1,0 +1,232 @@
+{
+  "area": "hook-running",
+  "files": [
+    "parity/hook-running.json"
+  ],
+  "rows": {
+    "hook.behavior.async-for-command-hooks-only": {
+      "research": [
+        "AS-06"
+      ],
+      "thin": "`prompt` and `agent` hooks are not shown. The scenario about an MCP tool hook runs with pi-mcp-adapter only."
+    },
+    "hook.behavior.async-goes-on-over-a-reload": {
+      "research": [
+        "AS-02"
+      ],
+      "settled": "Read D-62-05 in 02-MAINTAINER-LIST.md (PROJECT.md has no row for this ID), the text about `async` in docs/hooks-compatibility.md, and the reload scenarios of features/hook/async.feature. The stop is a choice of the project with no decision row, and no requirement names it, so PLDG-07 stays until the maintainer writes the row or removes the stop.",
+      "thin": "The scenarios of the stop run on Linux only. What a reload does on macOS and Windows was read in the document and not run."
+    },
+    "hook.behavior.async-has-no-timeout": {
+      "research": [
+        "AS-01"
+      ]
+    },
+    "hook.behavior.async-rewake-wakes-a-running-turn": {
+      "research": [
+        "AS-04"
+      ]
+    },
+    "hook.behavior.async-rewake-wakes-the-model": {
+      "research": [
+        "AS-03"
+      ]
+    },
+    "hook.behavior.default-timeout": {
+      "research": [
+        "AS-08"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "The value stands in bridges/hooks/timeout.ts, and no scenario waits for it: each scenario about a time limit sets `timeout`."
+    },
+    "hook.behavior.default-timeout-of-a-prompt-hook": {
+      "research": [
+        "AS-09"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "The value stands in bridges/hooks/timeout.ts, and no scenario waits for it: each scenario about a time limit sets `timeout`."
+    },
+    "hook.behavior.default-timeout-of-an-agent-hook": {
+      "research": [
+        "AS-10"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "The value stands in bridges/hooks/timeout.ts, and no scenario waits for it: each scenario about a time limit sets `timeout`."
+    },
+    "hook.behavior.default-timeout-of-prompt-submit-and-model-switch": {
+      "research": [
+        "AS-11"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "The value stands in bridges/hooks/timeout.ts, and no scenario waits for it: each scenario about a time limit sets `timeout`."
+    },
+    "hook.behavior.description-beside-hooks": {
+      "research": [
+        "SRC-09"
+      ]
+    },
+    "hook.behavior.equal-hooks-run-once": {
+      "research": [
+        "HT-10"
+      ]
+    },
+    "hook.behavior.hooks-file-named-twice": {
+      "research": [
+        "SRC-08"
+      ],
+      "settled": "Read `namesStandardFile` in domain/hooks-composition.ts: it compares the paths as written, byte for byte. HOOKSRCCASE-01 of the backlog names `stat` (device and inode) as the way to close it, and no requirement of the milestone covers it, so PLDG-07 stays.",
+      "thin": "The scenario shows the exact path `./hooks/hooks.json` only. The second load on a disk that ignores case was read in the code and not run."
+    },
+    "hook.behavior.json-deny-at-any-exit-code": {
+      "research": [
+        "EX-42"
+      ],
+      "thin": "Shown at exit code 1 only."
+    },
+    "hook.behavior.matching-hooks-run-in-parallel": {
+      "research": [
+        "HT-11"
+      ],
+      "thin": "Shown with two hooks on PreToolUse."
+    },
+    "hook.behavior.missing-script-does-not-block": {
+      "research": [
+        "EX-43"
+      ]
+    },
+    "hook.behavior.missing-script-does-not-block-a-subagent": {
+      "research": [
+        "EX-44"
+      ],
+      "thin": "The scripted hook prints the message of an interpreter that cannot open its file. Shown for a subagent that the main session waits for."
+    },
+    "hook.behavior.other-exit-code-shows-an-error": {
+      "research": [
+        "EX-40"
+      ],
+      "thin": "Shown at exit code 1 on UserPromptSubmit only."
+    },
+    "hook.behavior.prompt-and-agent-hooks-in-parallel": {
+      "research": [
+        "HT-09"
+      ],
+      "thin": "Sixteen `prompt` hooks show the limit. No scenario has `agent` hooks in the same twelve places."
+    },
+    "hook.behavior.session-end-time-limit": {
+      "research": [
+        "AS-14"
+      ],
+      "thin": "A hook that sleeps 30 or 60 seconds, also with `timeout` 60, does not hold the next session. No step measures 1.5 seconds, and no scenario has several slow hooks at once."
+    },
+    "hook.behavior.source-hooks-file": {
+      "research": [
+        "SRC-01"
+      ]
+    },
+    "hook.behavior.sources-add-up": {
+      "research": [
+        "SRC-05"
+      ]
+    },
+    "hook.behavior.stop-block-limit": {
+      "research": [
+        "EX-46"
+      ]
+    },
+    "hook.behavior.unknown-event": {
+      "research": [
+        "SRC-15"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHRN-04",
+      "reason": "A new scenario shows that a hooks/hooks.json with such an event makes the plugin partially available, so it installs only with --partial. Claude Code installs it with a warning (docs/research/claude-hook-sources.md, sections 7 and 12). The cited scenario of the research shows a hook of a skill only."
+    },
+    "hook.exit.Notification": {
+      "research": [
+        "EX-15"
+      ],
+      "thin": "Shown for `idle_prompt`, the one notification that the extension sends."
+    },
+    "hook.exit.PostCompact": {
+      "research": [
+        "EX-12"
+      ],
+      "thin": "The hook's line stands in one notice after /compact, with the other hooks of the event."
+    },
+    "hook.exit.PostModelSwitch": {
+      "research": [
+        "EX-13"
+      ]
+    },
+    "hook.exit.PostToolUse": {
+      "research": [
+        "EX-07"
+      ]
+    },
+    "hook.exit.PostToolUseFailure": {
+      "research": [
+        "EX-08"
+      ]
+    },
+    "hook.exit.PreCompact": {
+      "research": [
+        "EX-06"
+      ]
+    },
+    "hook.exit.PreToolUse": {
+      "research": [
+        "EX-01"
+      ]
+    },
+    "hook.exit.SessionEnd": {
+      "research": [
+        "EX-10"
+      ]
+    },
+    "hook.exit.SessionStart": {
+      "research": [
+        "EX-09"
+      ]
+    },
+    "hook.exit.Stop": {
+      "research": [
+        "EX-04"
+      ]
+    },
+    "hook.exit.StopFailure": {
+      "research": [
+        "EX-14"
+      ]
+    },
+    "hook.exit.SubagentStart": {
+      "research": [
+        "EX-11"
+      ],
+      "thin": "The notice is shown for a subagent that the main session waits for. The background scenario shows only that the text does not reach the model of the subagent, and not where a user sees it."
+    },
+    "hook.exit.SubagentStop": {
+      "research": [
+        "EX-05"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "When a ceiling of another extension denies extensions to a child in the process of Pi, the main session runs the hook after the child has ended, and a block reaches nobody (SAGAP-01 of the backlog, bridges/hooks/observed-subagent.ts). The rows of `additionalContext` in parity/hook-output.json have the same limit.",
+      "thin": "Shown for a background subagent only. The limit was read in the code."
+    },
+    "hook.exit.UserPromptExpansion": {
+      "research": [
+        "EX-03"
+      ]
+    },
+    "hook.exit.UserPromptSubmit": {
+      "research": [
+        "EX-02"
+      ]
+    }
+  },
+  "noRow": {}
+}

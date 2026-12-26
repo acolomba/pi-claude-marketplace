@@ -1,0 +1,417 @@
+{
+  "title": "How hooks run",
+  "about": "Each row is a rule about how hooks are found, run, and timed, or what the exit codes of an event do.",
+  "rows": [
+    {
+      "id": "hook.behavior.async-for-command-hooks-only",
+      "capability": "Runs only a `command` hook in the background for `async`, and ignores the field on a hook of another type.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http.feature :: An HTTP hook ignores async and once on two tool calls",
+        "features/hook/mcp-tool-hooks.feature :: An MCP tool hook marked async still refuses the call"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
+    },
+    {
+      "id": "hook.behavior.async-goes-on-over-a-reload",
+      "capability": "Lets an `async` hook go on in the background until it ends, also when the plugins are reloaded.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/async.feature :: A plain async hook goes on running after the prompt that started it",
+        "features/hook/async.feature :: Reloading Pi stops a plain async hook that is running"
+      ],
+      "limits": [
+        {
+          "text": "On Linux, a `/reload` or the next start of Pi stops a hook that still runs.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "note": "The scenario of the limit runs on Linux only. No scenario shows what a reload does on macOS or Windows.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#how-async-hooks-execute"
+    },
+    {
+      "id": "hook.behavior.async-has-no-timeout",
+      "capability": "Does not apply `timeout` to an `async` hook, so the hook can run longer than the value says.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/async.feature :: A plain async hook runs past its declared timeout"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+    },
+    {
+      "id": "hook.behavior.async-rewake-wakes-a-running-turn",
+      "capability": "Gives the model the message of an `asyncRewake` hook that exits with code 2 while a turn is running, in that same turn.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/async.feature :: An async rewake hook that exits 2 while a tool runs reaches the model in the same turn"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#command-hook-fields"
+    },
+    {
+      "id": "hook.behavior.async-rewake-wakes-the-model",
+      "capability": "Starts a new turn when an `asyncRewake` hook exits with code 2 while the session is idle, and gives the model the stderr of the hook.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/async.feature :: An async rewake hook that exits 2 wakes the model with its message and its stderr",
+        "features/hook/async.feature :: An async rewake hook that exits 2 shows the user its summary"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#limitations"
+    },
+    {
+      "id": "hook.behavior.default-timeout",
+      "capability": "Stops a `command`, `http`, or `mcp_tool` hook after 600 seconds when the hook sets no `timeout`.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a hook of each of these types with no `timeout` that is stopped after 600 seconds and not before.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+    },
+    {
+      "id": "hook.behavior.default-timeout-of-a-prompt-hook",
+      "capability": "Stops a `prompt` hook after 30 seconds when the hook sets no `timeout`.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a `prompt` hook with no `timeout` whose model does not answer, and that ends after 30 seconds.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+    },
+    {
+      "id": "hook.behavior.default-timeout-of-an-agent-hook",
+      "capability": "Stops an `agent` hook after 60 seconds when the hook sets no `timeout`.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: an `agent` hook with no `timeout` whose agent does not finish, and that ends after 60 seconds.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+    },
+    {
+      "id": "hook.behavior.default-timeout-of-prompt-submit-and-model-switch",
+      "capability": "Stops a `command`, `http`, or `mcp_tool` hook on `UserPromptSubmit` or `PostModelSwitch` after 30 seconds when the hook sets no `timeout`.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "This works, and no scenario proves it: a hook on each of the two events with no `timeout` that is stopped after 30 seconds.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#timeouts"
+    },
+    {
+      "id": "hook.behavior.description-beside-hooks",
+      "capability": "Accepts a `description` text beside `hooks` in `hooks/hooks.json`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/sources.feature :: A hooks/hooks.json with a description beside its hooks installs without --partial and its hooks run"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#reference-scripts-by-path"
+    },
+    {
+      "id": "hook.behavior.equal-hooks-run-once",
+      "capability": "Runs a hook once when the same plugin declares it twice for one event, and keeps the copy of another plugin separate.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: Identical hooks of one plugin run once",
+        "features/hook/tool-use.feature :: The same hook in two plugins runs once for each plugin"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.behavior.hooks-file-named-twice",
+      "capability": "Loads `hooks/hooks.json` once when `plugin.json` names that file too.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/sources.feature :: A plugin whose plugin.json names its hooks/hooks.json, a symbolic link inside the plugin, installs and runs its hooks once"
+      ],
+      "limits": [
+        {
+          "text": "The paths are compared letter by letter. On a disk that ignores case, a path such as `./Hooks/hooks.json` loads the file a second time.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "binary:names the standard hooks/hooks.json, which loads on its own"
+    },
+    {
+      "id": "hook.behavior.json-deny-at-any-exit-code",
+      "capability": "Applies the decision in the JSON output of a hook at an exit code other than 0 too, so a `deny` still blocks the tool call.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse hook's deny decision blocks the tool call even when the hook exits 1"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-output"
+    },
+    {
+      "id": "hook.behavior.matching-hooks-run-in-parallel",
+      "capability": "Runs all the hooks that match one event at the same time.",
+      "state": "shipped",
+      "scenarios": ["features/hook/tool-use.feature :: Matching PreToolUse hooks run in parallel"],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.behavior.missing-script-does-not-block",
+      "capability": "Does not read exit code 2 as a block on `Stop` or `UserPromptSubmit` when the hook printed nothing and its stderr says that the script is missing.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/failures.feature :: A prompt hook whose script is missing lets the prompt through and shows its error",
+        "features/hook/failures.feature :: A stop hook whose script is missing lets the run end and shows its error"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-output"
+    },
+    {
+      "id": "hook.behavior.missing-script-does-not-block-a-subagent",
+      "capability": "Lets a subagent end when a `SubagentStop` hook exits with code 2, printed nothing, and its stderr says that the script is missing.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/failures.feature :: A SubagentStop hook whose script is missing lets the subagent end and shows its error"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-output"
+    },
+    {
+      "id": "hook.behavior.other-exit-code-shows-an-error",
+      "capability": "Shows the user an error, and lets the action go on, when a hook exits with a code other than 0 and 2.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/failures.feature :: A failing prompt hook without onFailure lets the prompt through and shows its error"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#other-exit-codes"
+    },
+    {
+      "id": "hook.behavior.prompt-and-agent-hooks-in-parallel",
+      "capability": "Runs at most 12 `prompt` and `agent` hooks of one event at the same time, and starts the next one when one ends.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-hooks.feature :: A thirteenth prompt check waits until one of twelve finishes"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.behavior.session-end-time-limit",
+      "capability": "Gives the `SessionEnd` hooks of a plugin 1.5 seconds, also when a hook sets a longer `timeout`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session-end.feature :: A SessionEnd hook that fails or outlasts its budget does not keep the next session from starting"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionend-input"
+    },
+    {
+      "id": "hook.behavior.source-hooks-file",
+      "capability": "Loads the hooks under the `hooks` key of a plugin's `hooks/hooks.json`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/sources.feature :: A hooks/hooks.json with a description beside its hooks installs without --partial and its hooks run",
+        "features/hook/sources.feature :: Info on a plugin lists the hooks of hooks/hooks.json, then those of a named file, then the inline ones"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#hooks"
+    },
+    {
+      "id": "hook.behavior.sources-add-up",
+      "capability": "Runs the hooks of `hooks/hooks.json`, of each file that `plugin.json` names, and of `plugin.json` itself together, with those of `hooks/hooks.json` first.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/sources.feature :: Installing a plugin runs the hooks of every source in the same session",
+        "features/hook/sources.feature :: Info on a plugin lists the hooks of hooks/hooks.json, then those of a named file, then the inline ones"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#hooks"
+    },
+    {
+      "id": "hook.behavior.stop-block-limit",
+      "capability": "Ends the turn at the ninth `Stop` block in a row, and starts the count again after a tool call.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-and-stop.feature :: Eight consecutive Stop blocks continue before the ninth is overridden",
+        "features/hook/prompt-and-stop.feature :: Tool calls reset a Stop-only plugin's continuation count"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.behavior.unknown-event",
+      "capability": "Ignores the hooks of an event that Claude Code does not know, and runs the other hooks of the file.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/sources.feature :: A hooks/hooks.json with an event that Claude Code does not know installs with --partial and its other hooks run",
+        "features/skill/hooks.feature :: A skill hook for an event that Claude Code does not know does not make its plugin partial"
+      ],
+      "limits": [
+        {
+          "text": "A plugin whose own hooks name such an event installs only with `--partial`. Claude Code installs it with a warning.",
+          "requirement": "PHRN-04"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand"
+    },
+    {
+      "id": "hook.exit.Notification",
+      "capability": "Ignores the exit code and the stderr of a `Notification` hook.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/idle-notification.feature :: What an idle_prompt Notification hook prints and exits with changes nothing the user or the model sees"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.PostCompact",
+      "capability": "Shows the user the stderr of a `PostCompact` hook that exits with code 2 after `/compact`. The compaction stays.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/compaction.feature :: After a manual compaction one notice lists how each PostCompact hook ended",
+        "features/hook/compaction.feature :: An automatic compaction shows nothing for a PostCompact hook that exits 2"
+      ],
+      "note": "After an automatic compaction, nothing shows, as in Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.PostModelSwitch",
+      "capability": "Shows the stderr of a `PostModelSwitch` hook that exits with code 2 to the user only. The model stays switched.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A PostModelSwitch hook that exits with code 2 shows its stderr to the user only"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.PostToolUse",
+      "capability": "Gives the model the stderr of a `PostToolUse` hook that exits with code 2, after the result of the tool.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PostToolUse hook that exits 2 sends its stderr to the model after the result of the tool"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.PostToolUseFailure",
+      "capability": "Gives the model the stderr of a `PostToolUseFailure` hook that exits with code 2, after the error of the tool.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-failure.feature :: A PostToolUseFailure hook that exits 2 sends its stderr to the model after the failed result"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.PreCompact",
+      "capability": "Blocks the compaction when a `PreCompact` hook exits with code 2.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A PreCompact hook that exits 2 blocks the compaction"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.PreToolUse",
+      "capability": "Blocks the tool call when a `PreToolUse` hook exits with code 2, and gives the model the stderr of the hook.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/tool-use.feature :: A PreToolUse hook that exits 2 blocks the tool call with its command and stderr"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.SessionEnd",
+      "capability": "Shows the user the stderr of a `SessionEnd` hook that exits with code 2. The session still ends.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session-end.feature :: A SessionEnd hook that exits 2 shows its error and does not keep the next session from starting"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.SessionStart",
+      "capability": "Shows the user the stderr of a `SessionStart` hook that exits with code 2. The session still starts.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/messages.feature :: A session start hook that exits 2 shows its error to the user"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.Stop",
+      "capability": "Keeps the model working when a `Stop` hook exits with code 2, and gives it the stderr of the hook.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-and-stop.feature :: A stop hook that exits 2 sends its command and its stderr as stop hook feedback"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.StopFailure",
+      "capability": "Ignores the exit code of a `StopFailure` hook.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/stop-failure.feature :: The output and exit code of a StopFailure hook change nothing"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.SubagentStart",
+      "capability": "Shows the user the stderr of a `SubagentStart` hook that exits with code 2. The subagent still starts, and its model does not get the text.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/messages.feature :: A SubagentStart hook that exits 2 shows its error to the user only, and the subagent starts",
+        "features/plugin/subagent-child.feature :: A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.SubagentStop",
+      "capability": "Keeps the subagent working when a `SubagentStop` hook exits with code 2, and gives it the stderr of the hook.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/subagent-child.feature :: A real background child gets no text from a SubagentStart exit 2 or plain output, a SubagentStop exit 2 or bare block runs it once more, and a continue false ends it despite a block"
+      ],
+      "limits": [
+        {
+          "text": "When another extension keeps all extensions out of a subagent in Pi's own process, the main session runs the hook after the subagent has ended, and exit code 2 does not keep it working.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.UserPromptExpansion",
+      "capability": "Blocks the command that the user typed when a `UserPromptExpansion` hook exits with code 2.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-expansion.feature :: An expansion hook with the matcher demo:deploy blocks the typed command"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    },
+    {
+      "id": "hook.exit.UserPromptSubmit",
+      "capability": "Blocks the prompt when a `UserPromptSubmit` hook exits with code 2, and shows the user the stderr of the hook.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/messages.feature :: A blocked prompt shows the user why and does not reach the model"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
+    }
+  ]
+}

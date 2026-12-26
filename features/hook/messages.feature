@@ -308,3 +308,39 @@ Feature: Hook messages
     Then the model receives these calls:
       | call | role | text         |
       | 1    | user | run the echo |
+
+  Scenario: A SubagentStart hook that exits 2 shows its error to the user only, and the subagent starts
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event         | matcher       | form   | exit code | stderr        |
+      | check | SubagentStart | demo:reviewer | script | 2         | start is late |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                          |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      | The notes have no problems. |          |                                                                    |
+      | The reviewer has ended.     |          |                                                                    |
+    When the user prompts "Have the notes reviewed."
+    Then the hooks show the user these messages:
+      | severity | text                                                                                          |
+      | info     | SubagentStart:demo:reviewer hook error: [${CLAUDE_PLUGIN_ROOT}/hooks/check.sh]: start is late |
+    Then the model call 2 receives these messages:
+      | role | text                   |
+      | user | task Review the notes. |
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                  |
+      | user        | Have the notes reviewed.                                                              |
+      | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the notes.","async":false} |
+      | tool result | subagent returned: The notes have no problems.                                        |

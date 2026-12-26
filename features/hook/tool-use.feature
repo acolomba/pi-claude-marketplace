@@ -2050,3 +2050,28 @@ Feature: Hook tool use
     When the user types "" in pi's terminal and its running tool creates "allowed.txt"
     Then pi's terminal comes to show "Done."
     Then the project directory holds the file "allowed.txt" with the text "allowed"
+
+  Scenario: A PostToolUse hook that exits 2 sends its stderr to the model after the result of the tool
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event       | matcher | form   | stderr           | exit code |
+      | check | PostToolUse | Bash    | script | check the output | 2         |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command": "echo from-model"} |
+      | Done. |      |                                |
+    When the user prompts "run the echo"
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                                             |
+      | 1    | user        | run the echo                                                                                                                                                                     |
+      | 2    | user        | run the echo                                                                                                                                                                     |
+      | 2    | assistant   | tool call bash {"command":"echo from-model"}                                                                                                                                     |
+      | 2    | tool result | bash returned: from-model\n\nPostToolUse:Bash hook blocking error from command: "${CLAUDE_PLUGIN_ROOT}/hooks/check.sh": [${CLAUDE_PLUGIN_ROOT}/hooks/check.sh]: check the output |
+    Then the hooks show the user no messages
