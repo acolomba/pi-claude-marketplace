@@ -1,14 +1,15 @@
 {
   "area": "hook-input",
   "files": [
-    "parity/hook-input.json"
+    "parity/hook-input.json",
+    "parity/hook-input-tools.json"
   ],
   "rows": {
     "hook.input.*.agent_id": {
       "research": [
         "CI-11"
       ],
-      "thin": "Compared for the tool events. The rows of SubagentStart and SubagentStop show it there. No cited scenario runs StopFailure in a subagent."
+      "thin": "Compared for the tool events, SubagentStart, SubagentStop, and StopFailure, by the scenarios of this row and of the rows of these events."
     },
     "hook.input.*.agent_type": {
       "research": [
@@ -17,7 +18,7 @@
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-09",
       "reason": "The documentation also gives the field to a session that `--agent` started, which Pi does not have. The row SessionStart.agent_type waits for the same reason.",
-      "thin": "Compared for the tool events. The rows of SubagentStart and SubagentStop show it there. No cited scenario runs StopFailure in a subagent."
+      "thin": "Compared for the tool events, SubagentStart, SubagentStop, and StopFailure, by the scenarios of this row and of the rows of these events."
     },
     "hook.input.*.context_window": {
       "research": [
@@ -79,6 +80,29 @@
       "now": "shipped-with-limit D-PG6-02 PHIO-11",
       "reason": "D-PG6-02 reads one hop, so a subagent of a background subagent does not name the main session (NESTEDCHILDROOT-01).",
       "thin": "Compared as the path of the session's file, for SessionStart and the tool events of a subagent. No scenario opens the file, so its form was read in 02-GAP-REVIEW-HOOKS.md. The limit of a subagent inside a background subagent was read and not run."
+    },
+    "hook.input.Notification.hook_event_name": {
+      "research": []
+    },
+    "hook.input.Notification.message": {
+      "research": [
+        "IE-31"
+      ],
+      "thin": "Compared for `idle_prompt`, the one type that the extension reports."
+    },
+    "hook.input.Notification.notification_type": {
+      "research": [
+        "IE-32"
+      ],
+      "thin": "Compared for `idle_prompt`, the one type that the extension reports."
+    },
+    "hook.input.Notification.title": {
+      "research": [
+        "IE-33"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "No scenario can show a title, because the one type that the extension reports has none in Claude Code."
     },
     "hook.input.PostCompact.compact_summary": {
       "research": [
@@ -299,8 +323,7 @@
     "hook.input.PreCompact.custom_instructions": {
       "research": [
         "IE-45"
-      ],
-      "thin": "The `null` of an automatic compaction was read and not run."
+      ]
     },
     "hook.input.PreCompact.hook_event_name": {
       "research": []
@@ -308,8 +331,7 @@
     "hook.input.PreCompact.trigger": {
       "research": [
         "IE-44"
-      ],
-      "thin": "Only `manual` is compared. `auto` was read in the code: the same function maps the trigger for both events, and the scenarios of PostCompact show it."
+      ]
     },
     "hook.input.PreToolUse.hook_event_name": {
       "research": []
@@ -402,6 +424,153 @@
     "hook.input.SessionStart.source": {
       "research": [
         "IE-01"
+      ]
+    },
+    "hook.input.Stop.background_tasks": {
+      "research": [
+        "IE-39"
+      ]
+    },
+    "hook.input.Stop.hook_event_name": {
+      "research": []
+    },
+    "hook.input.Stop.last_assistant_message": {
+      "research": [
+        "IE-38"
+      ]
+    },
+    "hook.input.Stop.session_crons": {
+      "research": [
+        "IE-40"
+      ]
+    },
+    "hook.input.Stop.stop_hook_active": {
+      "research": [
+        "IE-37"
+      ]
+    },
+    "hook.input.StopFailure.error": {
+      "research": [
+        "IE-41"
+      ],
+      "thin": "That the four types never come was read in the table of stop-failure.ts."
+    },
+    "hook.input.StopFailure.error_details": {
+      "research": [
+        "IE-42"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-09",
+      "reason": "The seed takes the row from the type of the field in stop-failure.ts. No code gives it a value: runStopFailure in settle.ts builds the event with `error` and `last_assistant_message` only."
+    },
+    "hook.input.StopFailure.hook_event_name": {
+      "research": []
+    },
+    "hook.input.StopFailure.last_assistant_message": {
+      "research": [
+        "IE-43"
+      ]
+    },
+    "hook.input.SubagentStart.agent_id": {
+      "research": []
+    },
+    "hook.input.SubagentStart.agent_type": {
+      "research": []
+    },
+    "hook.input.SubagentStart.hook_event_name": {
+      "research": [],
+      "thin": "Compared for a subagent that the main conversation waits for, with pi-mcp-adapter only."
+    },
+    "hook.input.SubagentStop.agent_id": {
+      "research": []
+    },
+    "hook.input.SubagentStop.agent_transcript_path": {
+      "research": [
+        "IE-35"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PHIO-11",
+      "reason": "The file of the subagent has the same form as that of the main session, so the limit of `transcript_path` holds here too.",
+      "thin": "The scenarios compare which file it is. No scenario opens it, and none shows the missing field."
+    },
+    "hook.input.SubagentStop.agent_type": {
+      "research": []
+    },
+    "hook.input.SubagentStop.background_tasks": {
+      "research": [
+        "IE-39"
+      ]
+    },
+    "hook.input.SubagentStop.hook_event_name": {
+      "research": [],
+      "thin": "Compared for a subagent that the main conversation waits for, with pi-mcp-adapter only."
+    },
+    "hook.input.SubagentStop.last_assistant_message": {
+      "research": [
+        "IE-36"
+      ]
+    },
+    "hook.input.SubagentStop.session_crons": {
+      "research": [
+        "IE-40"
+      ]
+    },
+    "hook.input.SubagentStop.stop_hook_active": {
+      "research": [
+        "IE-34"
+      ]
+    },
+    "hook.input.UserPromptExpansion.command_args": {
+      "research": [
+        "IE-16"
+      ]
+    },
+    "hook.input.UserPromptExpansion.command_name": {
+      "research": [
+        "IE-15"
+      ]
+    },
+    "hook.input.UserPromptExpansion.command_source": {
+      "research": [
+        "IE-17"
+      ],
+      "thin": "Compared for `plugin` and `userSettings`. `projectSettings` and the missing field were read in typed-expansion.ts and not run."
+    },
+    "hook.input.UserPromptExpansion.expansion_type": {
+      "research": [
+        "IE-14"
+      ],
+      "thin": "That a command of pi-mcp-adapter runs no such hook was read in docs/hooks-compatibility.md and not run."
+    },
+    "hook.input.UserPromptExpansion.hook_event_name": {
+      "research": []
+    },
+    "hook.input.UserPromptExpansion.prompt": {
+      "research": [
+        "IE-18"
+      ]
+    },
+    "hook.input.UserPromptSubmit.attachments": {
+      "research": [
+        "IE-12"
+      ]
+    },
+    "hook.input.UserPromptSubmit.hook_event_name": {
+      "research": []
+    },
+    "hook.input.UserPromptSubmit.prompt": {
+      "research": [
+        "IE-10"
+      ]
+    },
+    "hook.input.UserPromptSubmit.session_title": {
+      "research": [
+        "IE-11"
+      ]
+    },
+    "hook.input.UserPromptSubmit.source": {
+      "research": [
+        "IE-13"
       ]
     }
   },

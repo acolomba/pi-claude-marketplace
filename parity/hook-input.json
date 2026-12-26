@@ -1,6 +1,6 @@
 {
   "title": "Hook input",
-  "about": "Each row is a field that a hook gets on stdin. The rows with * hold for every event. The events that the extension does not run yet have a page of their own.",
+  "about": "Each row is a field that a hook gets on stdin. The rows with * hold for every event. The fields of `PreToolUse`, `PostToolUse`, and `PostToolUseFailure` and those of the events that the extension does not run yet have pages of their own.",
   "rows": [
     {
       "id": "hook.input.*.agent_id",
@@ -9,7 +9,8 @@
       "scenarios": [
         "features/hook/foreground-children.feature :: A PreToolUse hook blocks a call of the waiting subagent <agent>",
         "features/plugin/subagent-child.feature :: A child tool hook identifies its own agent and session",
-        "features/plugin/subagent-child.feature :: A real background child runs its plugin tool hooks and completes"
+        "features/plugin/subagent-child.feature :: A real background child runs its plugin tool hooks and completes",
+        "features/plugin/subagent-child.feature :: A real background child whose model call fails runs StopFailure with its identity and no SubagentStop"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
@@ -21,7 +22,8 @@
       "scenarios": [
         "features/hook/foreground-children.feature :: A PreToolUse hook blocks a call of the waiting subagent <agent>",
         "features/plugin/subagent-child.feature :: A child tool hook identifies its own agent and session",
-        "features/plugin/subagent-child.feature :: A real background child runs its plugin tool hooks and completes"
+        "features/plugin/subagent-child.feature :: A real background child runs its plugin tool hooks and completes",
+        "features/plugin/subagent-child.feature :: A real background child whose model call fails runs StopFailure with its identity and no SubagentStop"
       ],
       "limits": [
         {
@@ -159,6 +161,49 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
+    },
+    {
+      "id": "hook.input.Notification.hook_event_name",
+      "capability": "Names the event, `Notification`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-sessions.feature :: The plugin sends the idle notification while its skill stays silent"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification-input"
+    },
+    {
+      "id": "hook.input.Notification.message",
+      "capability": "Holds the text of the notification.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-sessions.feature :: The plugin sends the idle notification while its skill stays silent",
+        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle"
+      ],
+      "note": "The extension reports one type of notification, `idle_prompt`. The other types have rows of their own.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification-input"
+    },
+    {
+      "id": "hook.input.Notification.notification_type",
+      "capability": "Names the type of the notification, such as `idle_prompt` or `permission_prompt`; the matcher selects on it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-sessions.feature :: The plugin sends the idle notification while its skill stays silent",
+        "features/hook/idle-notification.feature :: A Notification hook for idle_prompt runs once after a run ends and the terminal stays idle"
+      ],
+      "note": "The extension reports one type of notification, `idle_prompt`. The other types have rows of their own.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification-input"
+    },
+    {
+      "id": "hook.input.Notification.title",
+      "capability": "Gives the title of the notification when it has one.",
+      "state": "open",
+      "requirement": "PLDG-10",
+      "note": "The extension sends no title with `idle_prompt`, the one type that it reports, and Claude Code sends none with it either. So no scenario can show a title until another type works.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#notification-input"
     },
     {
       "id": "hook.input.PostCompact.compact_summary",
@@ -348,328 +393,13 @@
       "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
     },
     {
-      "id": "hook.input.PostToolUse.duration_ms",
-      "capability": "Gives the milliseconds that the tool ran, without the time of the hooks before the call.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-use.feature :: A hook sees one tool use id before and after a call, and another on the next call"
-      ],
-      "limits": [
-        {
-          "text": "The time also holds what other extensions of Pi do between the two runs, such as a dialog that one of them shows.",
-          "requirement": "PHIO-02"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttooluse-input"
-    },
-    {
-      "id": "hook.input.PostToolUse.hook_event_name",
-      "capability": "Is always `PostToolUse` for this event.",
-      "state": "shipped",
-      "scenarios": [
-        "features/hook/tool-use.feature :: An MCP redaction removes original structured data and details",
-        "features/hook/tool-use.feature :: A hook sees one tool use id before and after a call, and another on the next call"
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttooluse-input"
-    },
-    {
-      "id": "hook.input.PostToolUse.mcp_server",
-      "capability": "Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/mcp-tool-names.feature :: A hook of a plugin MCP tool receives the server's name and source",
-        "features/hook/tool-use.feature :: An MCP redaction removes original structured data and details"
-      ],
-      "limits": [
-        {
-          "text": "A tool of a server that no plugin brought gives no `mcp_server`.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "The field is missing for a name that two servers share, because the extension cannot tell the server.",
-          "decision": "D-PG6-07"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttooluse-input"
-    },
-    {
-      "id": "hook.input.PostToolUse.tool_input",
-      "capability": "Holds the arguments with which the tool ran, under the names of Claude Code's own tool.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Read",
-        "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Write",
-        "features/hook/tool-use.feature :: Search result hooks receive emitted facts and truncation for Grep",
-        "features/hook/tool-use.feature :: A Bash result hook receives combined output without invented streams for Bash",
-        "features/hook/tool-use.feature :: Every edit result hook receives the same actual batch result"
-      ],
-      "limits": [
-        {
-          "text": "An argument that Pi's tool does not take is never there, such as the `description` of a `Bash` or an `Agent` call.",
-          "requirement": "PLDG-09"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttooluse-input"
-    },
-    {
-      "id": "hook.input.PostToolUse.tool_name",
-      "capability": "Names the tool that ran, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-use.feature :: A hook sees one tool use id before and after a call, and another on the next call",
-        "features/hook/tool-use.feature :: Search result hooks receive emitted facts and truncation for Grep",
-        "features/hook/mcp-tool-names.feature :: A hook of a plugin MCP tool receives the server's name and source"
-      ],
-      "limits": [
-        {
-          "text": "With Pi's built-in MCP, each `-` in the last part of an MCP tool's name becomes `_`, so `echo-text` shows as `echo_text`.",
-          "decision": "D-MB-08"
-        },
-        {
-          "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
-          "requirement": "PLDG-07"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttooluse-input"
-    },
-    {
-      "id": "hook.input.PostToolUse.tool_response",
-      "capability": "Holds the result of the tool in the form that Claude Code's own tool gives it.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Read",
-        "features/hook/tool-use.feature :: File result hooks receive the facts Pi supplies for Write",
-        "features/hook/tool-use.feature :: Search result hooks receive emitted facts and truncation for Grep",
-        "features/hook/tool-use.feature :: A Bash result hook receives combined output without invented streams for Bash",
-        "features/hook/tool-use.feature :: An MCP redaction removes original structured data and details"
-      ],
-      "limits": [
-        {
-          "text": "The result of `Bash` has no `stdout` and no `stderr`. The text of both stands together in `structuredContent`.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "What Pi's tools do not report is left out, such as whether `Write` made a new file, what the file held before, and the totals of a search.",
-          "requirement": "PHIO-02"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttooluse-input"
-    },
-    {
-      "id": "hook.input.PostToolUse.tool_response.Agent",
-      "capability": "Holds the result of a subagent: its last text, its id, its model, how long it ran, and how many tools it called; for a background subagent, that it started.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/agent-tool.feature :: A single Agent call under a tool allowlist without subagent_launch reaches the tool hooks as Agent",
-        "features/hook/agent-tool.feature :: A background Agent call reaches PostToolUse with the response of a background launch"
-      ],
-      "limits": [
-        {
-          "text": "The result of a background launch does not name the model in `resolvedModel`.",
-          "requirement": "PHIO-02"
-        }
-      ],
-      "note": "The id of a background subagent, its output file, and the tokens have rows of their own.",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#agent"
-    },
-    {
-      "id": "hook.input.PostToolUse.tool_response.Agent.agentId",
-      "capability": "Gives the id of a background subagent at its launch, so that a script can match the launch with the end of that subagent.",
-      "state": "open",
-      "requirement": "PHIO-02",
-      "note": "The result of a subagent that the main conversation waits for holds the id today.",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#agent"
-    },
-    {
-      "id": "hook.input.PostToolUse.tool_response.Agent.outputFile",
-      "capability": "Names the file to which a background subagent writes its output.",
-      "state": "open",
-      "requirement": "PHIO-02",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#agent"
-    },
-    {
-      "id": "hook.input.PostToolUse.tool_response.Agent.usage",
-      "capability": "Gives the tokens of the subagent's last request in `usage` and `totalTokens`, and in `modelsUsed` the models when they changed.",
-      "state": "open",
-      "requirement": "PHIO-02",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#agent"
-    },
-    {
-      "id": "hook.input.PostToolUse.tool_response.bashEditDiff",
-      "capability": "Lists the files that a `Bash` command changed in a git repository, with a diff of some of them.",
-      "state": "open",
-      "requirement": "PHIO-02",
-      "note": "Claude Code does this only when the setting `bashEditDiffEnabled` or the permission mode turns it on.",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#bash"
-    },
-    {
-      "id": "hook.input.PostToolUse.tool_use_id",
-      "capability": "Identifies the call, with the same id as in the run before the call.",
-      "state": "shipped",
-      "scenarios": [
-        "features/hook/tool-use.feature :: A hook sees one tool use id before and after a call, and another on the next call"
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttooluse-input"
-    },
-    {
-      "id": "hook.input.PostToolUseFailure.duration_ms",
-      "capability": "Gives the milliseconds that the tool ran until it failed, without the time of the hooks before the call.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input"
-      ],
-      "limits": [
-        {
-          "text": "The time also holds what other extensions of Pi do between the two runs, such as a dialog that one of them shows.",
-          "requirement": "PHIO-02"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
-    },
-    {
-      "id": "hook.input.PostToolUseFailure.error",
-      "capability": "Says what went wrong, in general with the same text that the model gets.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input",
-        "features/hook/tool-use.feature :: A failed tool call runs PostToolUseFailure and not PostToolUse",
-        "features/hook/prompt-outcomes.feature :: A failed tool keeps its error before the prompt hook feedback"
-      ],
-      "limits": [
-        {
-          "text": "The text of a failed `Bash` command does not start with the line `Exit code <N>`. It ends with `Command exited with code <N>`.",
-          "requirement": "PLDG-07"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
-    },
-    {
-      "id": "hook.input.PostToolUseFailure.hook_event_name",
-      "capability": "Is always `PostToolUseFailure` for this event.",
-      "state": "shipped",
-      "scenarios": [
-        "features/hook/prompt-outcomes.feature :: A failed tool keeps its error before the prompt hook feedback",
-        "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input"
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
-    },
-    {
-      "id": "hook.input.PostToolUseFailure.is_interrupt",
-      "capability": "Says whether the call failed because it was aborted and not because the tool reported an error.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input",
-        "features/hook/prompt-outcomes.feature :: A failed tool keeps its error before the prompt hook feedback",
-        "features/hook/tool-failure.feature :: Interrupting a running command runs no PostToolUseFailure hook (D-BG-402)"
-      ],
-      "limits": [
-        {
-          "text": "The value is always `false`, because Pi does not say that a failure was an abort.",
-          "decision": "D-BG-401"
-        }
-      ],
-      "note": "As in Claude Code, a call that the user interrupts runs no such hook.",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
-    },
-    {
-      "id": "hook.input.PostToolUseFailure.mcp_server",
-      "capability": "Says for a failed tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-failure.feature :: A failed MCP result ignores both replacement fields",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PostToolUseFailure hook sees the name pi-mcp-adapter shortened, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)"
-      ],
-      "limits": [
-        {
-          "text": "A tool of a server that no plugin brought gives no `mcp_server`.",
-          "requirement": "PHIO-02"
-        },
-        {
-          "text": "The field is missing when the extension cannot tell the server: for a name that pi-mcp-adapter shortened and that no hook names in full, and for a name that two servers share.",
-          "decision": "D-PG6-07"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
-    },
-    {
-      "id": "hook.input.PostToolUseFailure.tool_input",
-      "capability": "Holds the arguments of the call that failed, under the names of Claude Code's own tool.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input",
-        "features/hook/tool-use.feature :: A failed tool call runs PostToolUseFailure and not PostToolUse",
-        "features/hook/tool-failure.feature :: Failed edit hooks receive each pair and the same actual error",
-        "features/hook/agent-tool.feature :: A failed Agent call reaches PostToolUseFailure as Agent"
-      ],
-      "limits": [
-        {
-          "text": "An argument that Pi's tool does not take is never there, such as the `description` of a `Bash` or an `Agent` call.",
-          "requirement": "PLDG-09"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
-    },
-    {
-      "id": "hook.input.PostToolUseFailure.tool_name",
-      "capability": "Names the tool that failed, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input",
-        "features/hook/tool-failure.feature :: A failed MCP result ignores both replacement fields",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, a PostToolUseFailure hook sees the name pi-mcp-adapter shortened, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)"
-      ],
-      "limits": [
-        {
-          "text": "With pi-mcp-adapter, an MCP tool whose full name has more than 64 characters shows its shortened name, unless a hook of the event names it in full.",
-          "decision": "D-PG1-08"
-        },
-        {
-          "text": "With Pi's built-in MCP, each `-` in the last part of an MCP tool's name becomes `_`, so `echo-text` shows as `echo_text`.",
-          "decision": "D-MB-08"
-        },
-        {
-          "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
-          "requirement": "PLDG-07"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
-    },
-    {
-      "id": "hook.input.PostToolUseFailure.tool_use_id",
-      "capability": "Identifies the call that failed, with the same id as in the run before the call.",
-      "state": "shipped",
-      "scenarios": [
-        "features/hook/tool-failure.feature :: A failed Read hook receives a Claude file input"
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
-    },
-    {
       "id": "hook.input.PreCompact.custom_instructions",
       "capability": "Holds what the user typed after `/compact`, or `null` when the user typed nothing or the compaction is automatic.",
       "state": "shipped",
       "scenarios": [
         "features/hook/session.feature :: A compaction with instructions gives the PreCompact hook the instructions",
-        "features/hook/session.feature :: A compaction trigger matcher selects the PreCompact and PostCompact runs"
+        "features/hook/session.feature :: A compaction trigger matcher selects the PreCompact and PostCompact runs",
+        "features/hook/compaction.feature :: An automatic compaction gives the PreCompact hook the trigger auto and no custom instructions"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#precompact-input"
@@ -690,108 +420,11 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/session.feature :: A compaction trigger matcher selects the PreCompact and PostCompact runs",
-        "features/hook/session.feature :: A compaction with instructions gives the PreCompact hook the instructions"
+        "features/hook/session.feature :: A compaction with instructions gives the PreCompact hook the instructions",
+        "features/hook/compaction.feature :: An automatic compaction gives the PreCompact hook the trigger auto and no custom instructions"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#precompact-input"
-    },
-    {
-      "id": "hook.input.PreToolUse.hook_event_name",
-      "capability": "Is always `PreToolUse` for this event.",
-      "state": "shipped",
-      "scenarios": [
-        "features/hook/http.feature :: An installed HTTP hook denies a Bash call",
-        "features/hook/tool-use.feature :: A hook sees one tool use id before and after a call, and another on the next call"
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#pretooluse-input"
-    },
-    {
-      "id": "hook.input.PreToolUse.mcp_server",
-      "capability": "Says for a tool of an MCP server which server it belongs to, and with `source` that a plugin brought the server.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/mcp-tool-names.feature :: A hook of a plugin MCP tool receives the server's name and source",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name pi-mcp-adapter shortened and PostToolUse hooks its full Claude Code name, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)"
-      ],
-      "limits": [
-        {
-          "text": "The field is missing when the extension cannot tell the server: for a name that pi-mcp-adapter shortened and that no hook names in full, and for a name that two servers share.",
-          "decision": "D-PG6-07"
-        }
-      ],
-      "note": "A server of the user has a row of its own, `hook.input.PreToolUse.mcp_server.user-server`.",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#pretooluse-input"
-    },
-    {
-      "id": "hook.input.PreToolUse.mcp_server.user-server",
-      "capability": "Says for a tool of a server that no plugin brought where its definition comes from, such as `user` or `project`.",
-      "state": "open",
-      "requirement": "PHIO-02",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#pretooluse-input"
-    },
-    {
-      "id": "hook.input.PreToolUse.tool_input",
-      "capability": "Holds the arguments of the call under the names of Claude Code's own tool, such as `file_path` and `command`, and gives a path to a file as an absolute one.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-use.feature :: A Read hook receives and rewrites a Claude file input",
-        "features/hook/tool-use.feature :: A Write hook changes the bytes written to disk",
-        "features/hook/tool-use.feature :: A Bash hook receives milliseconds and changes the command",
-        "features/hook/tool-use.feature :: A Glob hook rewrites the search pattern",
-        "features/hook/tool-use.feature :: A Grep hook rewrites equivalent content options",
-        "features/hook/tool-use.feature :: A hook sees each edit pair before the batch runs"
-      ],
-      "limits": [
-        {
-          "text": "An argument that Pi's tool does not take is never there, such as the `description` of a `Bash` or an `Agent` call.",
-          "requirement": "PLDG-09"
-        }
-      ],
-      "note": "Pi's `edit` can change several places in one call. The hook then runs once for each place.",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#pretooluse-input"
-    },
-    {
-      "id": "hook.input.PreToolUse.tool_name",
-      "capability": "Names the tool that is about to run, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`.",
-      "state": "shipped-with-limit",
-      "scenarios": [
-        "features/hook/tool-use.feature :: A PreToolUse hook runs once for a scripted bash call with Claude's tool name and input",
-        "features/hook/tool-use.feature :: A Glob hook rewrites the search pattern",
-        "features/hook/mcp-tool-names.feature :: A hook of a plugin MCP tool receives the server's name and source",
-        "features/hook/mcp-tool-names.feature :: With no hook that names the tool, PreToolUse hooks see the name pi-mcp-adapter shortened and PostToolUse hooks its full Claude Code name, a pi-mcp-adapter capability gap (PG-MCP-02, D-PG1-08)",
-        "features/hook/mcp-tool-names.feature :: A hook on a built-in tool matches the server as Pi registered it and sees the tool segment folded (MHK-01, D-MB-08)"
-      ],
-      "limits": [
-        {
-          "text": "With pi-mcp-adapter, an MCP tool whose full name has more than 64 characters shows its shortened name, unless a hook of the event names it in full.",
-          "decision": "D-PG1-08"
-        },
-        {
-          "text": "With Pi's built-in MCP, each `-` in the last part of an MCP tool's name becomes `_`, so `echo-text` shows as `echo_text`.",
-          "decision": "D-MB-08"
-        },
-        {
-          "text": "A server that the user adds to pi-mcp-adapter keeps the adapter's own tool names, `<server>_<tool>` unless the user chose another form.",
-          "requirement": "PLDG-07"
-        }
-      ],
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#pretooluse-input"
-    },
-    {
-      "id": "hook.input.PreToolUse.tool_use_id",
-      "capability": "Identifies the call, so that a script can match this run with the run after the call.",
-      "state": "shipped",
-      "scenarios": [
-        "features/hook/tool-use.feature :: A hook sees one tool use id before and after a call, and another on the next call"
-      ],
-      "note": "Pi's `edit` can change several places in one call. Each place then has its own id, such as `<id>#1`.",
-      "claudeCode": "2.1.358",
-      "source": "https://code.claude.com/docs/en/hooks#pretooluse-input"
     },
     {
       "id": "hook.input.SessionEnd.hook_event_name",
@@ -913,6 +546,350 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+    },
+    {
+      "id": "hook.input.Stop.background_tasks",
+      "capability": "Lists the work that still runs in the background, such as shell commands and subagents, so that the hook can tell a finished session from a waiting one.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.input.Stop.hook_event_name",
+      "capability": "Names the event, `Stop`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-answers.feature :: A Stop HTTP block asks the model to continue"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.input.Stop.last_assistant_message",
+      "capability": "Holds the text of the last answer, so that the hook does not have to read the file of the conversation.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-answers.feature :: A Stop HTTP block asks the model to continue",
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.input.Stop.session_crons",
+      "capability": "Lists the prompts that the session has scheduled for later.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.input.Stop.stop_hook_active",
+      "capability": "Says that the model already goes on because of a stop hook, so that a hook does not keep it going without end.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-answers.feature :: A Stop HTTP block asks the model to continue",
+        "features/hook/prompt-and-stop.feature :: Every blocking stop hook's reason reaches the model in one feedback message",
+        "features/hook/prompt-and-stop.feature :: Eight consecutive Stop blocks continue before the ninth is overridden"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stop-input"
+    },
+    {
+      "id": "hook.input.StopFailure.error",
+      "capability": "Gives the type of the error that ended the turn, such as `rate_limit` or `authentication_failed`; the matcher selects on it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/stop-failure.feature :: An error turn of type <error type> runs only the StopFailure hook whose matcher names it",
+        "features/hook/stop-failure.feature :: A reply cut off at the output limit runs the StopFailure hook with no assistant message",
+        "features/hook/stop-failure.feature :: A StopFailure HTTP hook receives its event in hook_event_name, the error type, and the error text"
+      ],
+      "limits": [
+        {
+          "text": "The types `oauth_org_not_allowed`, `account_on_hold`, `verification_required`, and `cloud_credential_error` never come, because the error text of Pi does not name them. Such an error has another type, often `unknown`.",
+          "requirement": "PHIO-02"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
+    },
+    {
+      "id": "hook.input.StopFailure.error_details",
+      "capability": "Gives more details about the error, such as `429 Too Many Requests`, when there are any.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "This does not work: no code of the extension fills the field. No requirement names this yet. Pi gives an extension the text of the error, which `last_assistant_message` holds today.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
+    },
+    {
+      "id": "hook.input.StopFailure.hook_event_name",
+      "capability": "Names the event, `StopFailure`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/stop-failure.feature :: A StopFailure HTTP hook receives its event in hook_event_name, the error type, and the error text"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
+    },
+    {
+      "id": "hook.input.StopFailure.last_assistant_message",
+      "capability": "Holds the text of the error that the user sees, and not an answer of the model.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/stop-failure.feature :: A StopFailure HTTP hook receives its event in hook_event_name, the error type, and the error text",
+        "features/hook/stop-failure.feature :: A turn the model ends in an authentication error runs the StopFailure hook",
+        "features/hook/stop-failure.feature :: A reply cut off at the output limit runs the StopFailure hook with no assistant message"
+      ],
+      "note": "The text is that of Pi. It is missing when Pi has no error text, as when the answer reaches the output limit.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#stopfailure-input"
+    },
+    {
+      "id": "hook.input.SubagentStart.agent_id",
+      "capability": "Identifies the subagent that starts, with the same id that its other hooks get.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/plugin/subagent-child.feature :: A real foreground child of an ordinary agent hooks its tools with its own identity, between its SubagentStart and its SubagentStop"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstart-input"
+    },
+    {
+      "id": "hook.input.SubagentStart.agent_type",
+      "capability": "Names the agent that starts, such as `my-plugin:reviewer`; the matcher selects on it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-sessions.feature :: The start and the end of a foreground child call the MCP tool",
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstart-input"
+    },
+    {
+      "id": "hook.input.SubagentStart.hook_event_name",
+      "capability": "Names the event, `SubagentStart`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-sessions.feature :: The start and the end of a foreground child call the MCP tool"
+      ],
+      "note": "The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstart-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.agent_id",
+      "capability": "Identifies the subagent that ended, with the same id that its other hooks get.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/plugin/subagent-child.feature :: A real foreground child of an ordinary agent hooks its tools with its own identity, between its SubagentStart and its SubagentStop"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.agent_transcript_path",
+      "capability": "Names the file that holds the conversation of the subagent, while `transcript_path` names that of the main session.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "limits": [
+        {
+          "text": "The file has Pi's own form, so a script that looks for the lines of Claude Code finds none.",
+          "requirement": "PHIO-11"
+        }
+      ],
+      "note": "The field is missing when the subagent has no file as the hook runs.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.agent_type",
+      "capability": "Names the agent that ended, such as `my-plugin:reviewer`; the matcher selects on it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-sessions.feature :: The start and the end of a foreground child call the MCP tool",
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.background_tasks",
+      "capability": "Lists the work of the main session that still runs in the background.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.hook_event_name",
+      "capability": "Names the event, `SubagentStop`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/mcp-tool-sessions.feature :: The start and the end of a foreground child call the MCP tool"
+      ],
+      "note": "The scenarios run with pi-mcp-adapter only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.last_assistant_message",
+      "capability": "Holds the text of the last answer of the subagent.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks",
+        "features/plugin/subagent-child.feature :: A real foreground child of an ordinary agent hooks its tools with its own identity, between its SubagentStart and its SubagentStop"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.session_crons",
+      "capability": "Lists the prompts that the main session has scheduled for later.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.SubagentStop.stop_hook_active",
+      "capability": "Says that the subagent already goes on because of a stop hook.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/subagent-child.feature :: A real background child runs SubagentStart once, gets its context, and a SubagentStop block runs it once more",
+        "features/hook/foreground-children.feature :: A subagent under a ceiling that denies extensions still starts, and the main session runs its start and stop hooks"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#subagentstop-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.command_args",
+      "capability": "Holds what the user typed after the name of the skill or the command.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops a typed command at expansion",
+        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.command_name",
+      "capability": "Names the skill or the command that the user typed, such as `my-plugin:deploy`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text",
+        "features/hook/prompt-expansion.feature :: An expansion hook with no matcher sees the user's own template"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.command_source",
+      "capability": "Says where the skill or the command comes from, such as `plugin` or `userSettings`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops a typed command at expansion",
+        "features/hook/prompt-expansion.feature :: An expansion hook with no matcher sees the user's own template"
+      ],
+      "note": "The field is missing for a template or a skill that Pi loaded for one start only.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.expansion_type",
+      "capability": "Says what the user typed: `slash_command` for a skill or a command, or `mcp_prompt` for a prompt of an MCP server.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops a typed command at expansion",
+        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text"
+      ],
+      "limits": [
+        {
+          "text": "The value is always `slash_command`. The hook does not run for a command that pi-mcp-adapter makes from a prompt of an MCP server.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.hook_event_name",
+      "capability": "Names the event, `UserPromptExpansion`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops a typed command at expansion"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptExpansion.prompt",
+      "capability": "Holds the typed line with the name of the skill or the command as Claude Code writes it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops a typed command at expansion",
+        "features/hook/prompt-expansion.feature :: An expansion hook records the typed plugin <typed kind>, and the model gets the expanded text"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptexpansion-input"
+    },
+    {
+      "id": "hook.input.UserPromptSubmit.attachments",
+      "capability": "Lists the images and documents that the user sent with the prompt, each with its `type`, and with its `media_type` and `file_path` when they are known.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input"
+    },
+    {
+      "id": "hook.input.UserPromptSubmit.hook_event_name",
+      "capability": "Names the event, `UserPromptSubmit`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops submitted text before the main request"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input"
+    },
+    {
+      "id": "hook.input.UserPromptSubmit.prompt",
+      "capability": "Holds the text that the user sent, and for a skill or a command the line as the user typed it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/prompt-outcomes.feature :: A prompt hook stops submitted text before the main request",
+        "features/hook/prompt-expansion.feature :: A typed plugin command runs the prompt hook before the expansion hook"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input"
+    },
+    {
+      "id": "hook.input.UserPromptSubmit.session_title",
+      "capability": "Gives the name of the session when the user gave it one.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A prompt in a named session carries the session title"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-input"
+    },
+    {
+      "id": "hook.input.UserPromptSubmit.source",
+      "capability": "Says whether the prompt comes from the user, from a program that runs the session, or from Claude Code itself.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "sdk.d.ts#UserPromptSubmitHookInput"
     }
   ]
 }
