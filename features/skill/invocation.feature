@@ -429,3 +429,71 @@ Feature: Skill invocation
       | position    | $0 pays \\$1.00.       | Ada pays $1.00.       |
       | named       | $0 types \\$name.      | Ada types $name.      |
       | ARGUMENTS   | $0 types \\$ARGUMENTS. | Ada types $ARGUMENTS. |
+
+  Scenario: A skill that declares shell powershell runs its context command through PowerShell when the user turns that tool on
+    Given pi runs with a scripted model that reasons and inherits these variables:
+      | name                            | value |
+      | CLAUDE_CODE_USE_POWERSHELL_TOOL | 1     |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the executable file "bin/pwsh" with this text:
+      """
+      #!/bin/bash
+      Write-Output() { echo "$*"; }
+      eval "$3"
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "pwsh" with this skill file:
+      """
+      ---
+      name: pwsh
+      description: Reports.
+      shell: powershell
+      ---
+
+      Shell: !`Write-Output ran`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-pwsh"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                    |
+      | 1    | user | <skill name="demo-pwsh" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-pwsh/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-pwsh.\n\nShell: ran\n</skill> |
+
+  Scenario Outline: The effort variable of a skill holds the session's level <session level>
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "level" with this skill file:
+      """
+      ---
+      name: level
+      description: Reports the level.
+      ---
+
+      Level ${CLAUDE_EFFORT}.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the user has set the thinking level "<session level>"
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-level"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                              |
+      | 1    | user | <skill name="demo-level" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-level/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-level.\n\nLevel <value>.\n</skill> |
+
+    Examples:
+      | session level | value  |
+      | low           | low    |
+      | medium        | medium |
+      | high          | high   |

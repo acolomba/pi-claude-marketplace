@@ -1,0 +1,251 @@
+{
+  "area": "skill-and-command-fields",
+  "files": [
+    "parity/skill-and-command-fields.json"
+  ],
+  "rows": {
+    "command.behavior.command-in-a-subfolder": {
+      "research": [
+        "DN-08"
+      ]
+    },
+    "command.behavior.file-that-starts-with-the-plugin-name": {
+      "research": [
+        "DN-12"
+      ]
+    },
+    "command.behavior.model-sees-the-commands": {
+      "research": [
+        "DN-16"
+      ]
+    },
+    "command.behavior.start-by-the-model": {
+      "research": [
+        "IN-06"
+      ],
+      "settled": "The scenario compares the filled text with the argument. The `!` command that does not run has its own row under PSKL-03."
+    },
+    "frontmatter.command.agent": {
+      "research": [
+        "CM-14"
+      ],
+      "thin": "Shown for an agent of the plugin. A built-in agent such as `Explore` is shown for a skill only."
+    },
+    "frontmatter.command.argument-hint": {
+      "research": [
+        "CM-04"
+      ]
+    },
+    "frontmatter.command.arguments": {
+      "research": [
+        "CM-05"
+      ],
+      "thin": "Shown as a YAML list. The spelling as one text with spaces is not shown."
+    },
+    "frontmatter.command.background": {
+      "research": [
+        "CM-15"
+      ]
+    },
+    "frontmatter.command.context": {
+      "research": [
+        "CM-14"
+      ]
+    },
+    "frontmatter.command.description": {
+      "research": [
+        "CM-02"
+      ]
+    },
+    "frontmatter.command.disable-model-invocation": {
+      "research": [
+        "CM-06"
+      ]
+    },
+    "frontmatter.command.disallowed-tools": {
+      "research": [
+        "CM-11"
+      ],
+      "thin": "Shown for the name of one tool and for `*`. A rule and an MCP tool are shown for a skill."
+    },
+    "frontmatter.command.effort": {
+      "research": [
+        "CM-13"
+      ],
+      "thin": "Shown for `high` in a run. No scenario of this area runs at `medium`, `xhigh`, or `max`. The level of the session after a typed command is shown for a skill, and for a command that the model starts."
+    },
+    "frontmatter.command.model": {
+      "research": [
+        "CM-12"
+      ],
+      "thin": "Shown for the alias `haiku` only."
+    },
+    "frontmatter.command.name": {
+      "research": [
+        "CM-01"
+      ],
+      "settled": "The page excludes the field for a command file in `.claude/commands/`. docs/research/parity-gaps/skills-commands.md records that the program reads it for the command of a plugin."
+    },
+    "frontmatter.command.shell": {
+      "research": [
+        "CM-16"
+      ],
+      "settled": "The research cites only the scenario with Bash, which passes also when the extension ignores the field. So a new scenario turns the PowerShell tool on, with a small stand-in for `pwsh` in the `bin` folder of the plugin.",
+      "thin": "No scenario runs on Windows, where the default differs and `shell: bash` with no Git Bash refuses the start."
+    },
+    "frontmatter.command.user-invocable": {
+      "research": [
+        "CM-08"
+      ]
+    },
+    "frontmatter.command.when_to_use": {
+      "research": [
+        "CM-03"
+      ],
+      "settled": "Read the scenario. The command `advise` has only this field, and the step compares the whole text that the model gets: `Give advice. - Use when the user asks for advice.`"
+    },
+    "frontmatter.skill.agent": {
+      "research": [
+        "SK-19"
+      ],
+      "thin": "`Plan` is not shown. `general-purpose` is shown as the agent that takes the place of an unknown name."
+    },
+    "frontmatter.skill.argument-hint": {
+      "research": [
+        "SK-04"
+      ]
+    },
+    "frontmatter.skill.arguments": {
+      "research": [
+        "SK-05"
+      ],
+      "thin": "Shown as a YAML list. The spelling as one text with spaces is not shown."
+    },
+    "frontmatter.skill.background": {
+      "research": [
+        "SK-20"
+      ]
+    },
+    "frontmatter.skill.context": {
+      "research": [
+        "SK-18"
+      ]
+    },
+    "frontmatter.skill.description": {
+      "research": [
+        "SK-02"
+      ],
+      "thin": "The cut at 1,536 characters, which the page names, is not in the sentence, and no scenario shows it."
+    },
+    "frontmatter.skill.disable-model-invocation": {
+      "research": [
+        "SK-06"
+      ]
+    },
+    "frontmatter.skill.disallowed-tools": {
+      "research": [
+        "SK-11"
+      ],
+      "thin": "The calls that the notes except are not shown in the cited scenarios."
+    },
+    "frontmatter.skill.effort": {
+      "research": [
+        "SK-16"
+      ],
+      "thin": "Shown for `high` in a run. No scenario of this area runs at `medium`, `xhigh`, or `max`. `low` is shown on a model that lacks it."
+    },
+    "frontmatter.skill.hooks": {
+      "research": [
+        "FM-01",
+        "SK-22"
+      ],
+      "settled": "FM-01 is about a skill or command, and SK-22 about a skill. Both are answered here for the skill. The part of FM-01 about a command stands in `frontmatter.command.hooks`."
+    },
+    "frontmatter.skill.model": {
+      "research": [
+        "SK-14"
+      ],
+      "thin": "Shown for the alias `haiku`. `inherit` and the full name of a model are not shown in the cited scenarios."
+    },
+    "frontmatter.skill.name": {
+      "research": [
+        "SK-01"
+      ]
+    },
+    "frontmatter.skill.shell": {
+      "research": [
+        "SK-24"
+      ],
+      "settled": "The research cites only the scenario with Bash, which passes also when the extension ignores the field. So a new scenario turns the PowerShell tool on, with a small stand-in for `pwsh` in the `bin` folder of the plugin.",
+      "thin": "No scenario runs on Windows, where the default differs and `shell: bash` with no Git Bash refuses the start."
+    },
+    "frontmatter.skill.user-invocable": {
+      "research": [
+        "SK-08"
+      ]
+    },
+    "frontmatter.skill.when_to_use": {
+      "research": [
+        "SK-03"
+      ],
+      "thin": "Shown in the list of the session. That the model gets the same text is shown for the field `description`."
+    },
+    "skill.behavior.frontmatter-that-does-not-parse": {
+      "research": [
+        "SK-28"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The new scenario shows it, and synthesizeUnparseableSkill in bridges/skills/frontmatter-degrade.ts does it: such a skill gets `disable-model-invocation: true`. The page says that the skill loads with no fields and names no such rule. No requirement names it.",
+      "thin": "That Claude Code lets the model start such a skill follows from the page, which says that no field is set. Nobody ran it."
+    },
+    "skill.variable.ARGUMENTS": {
+      "research": [
+        "BD-01"
+      ]
+    },
+    "skill.variable.CLAUDE_EFFORT": {
+      "research": [
+        "BD-06"
+      ],
+      "thin": "Shown for `low`, `medium`, and `high`. The scripted model has no higher level."
+    },
+    "skill.variable.CLAUDE_PLUGIN_DATA": {
+      "research": [
+        "BD-07"
+      ]
+    },
+    "skill.variable.CLAUDE_PLUGIN_ROOT": {
+      "research": [
+        "BD-07"
+      ]
+    },
+    "skill.variable.CLAUDE_PROJECT_DIR": {
+      "research": [
+        "BD-07"
+      ]
+    },
+    "skill.variable.CLAUDE_SESSION_ID": {
+      "research": [
+        "BD-06"
+      ],
+      "thin": "The step compares the form of an id and not the id of this session."
+    },
+    "skill.variable.CLAUDE_SKILL_DIR": {
+      "research": [
+        "BD-07"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The scenario shows that the value is the copy under resources/skills. Only a path to another skill is written again (rewriteSiblingSkillPaths in domain/skill-sibling-paths.ts), so a path up to another folder of the plugin has no target. D-PG4-07 leaves such a link as written, but it speaks about links and gives no reason why the variable must name the copy. So the limit can be closed, and no requirement names it.",
+      "thin": "The scenario shows the value. The path that leads to nothing follows from it and from the code, and no scenario shows it."
+    },
+    "skill.variable.user_config": {
+      "research": [
+        "BD-08"
+      ],
+      "settled": "Both scenarios compare the default and the text of a sensitive option. resolveOptions in domain/user-config.ts takes only the default."
+    }
+  },
+  "noRow": {}
+}
