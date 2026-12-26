@@ -183,7 +183,7 @@ Feature: MCP server listing
       | mcp__plugin_demo_my_db__echo | no     |
 
   @builtin-only
-  Scenario: A server name with a hyphen keeps it in Pi's registry while its tools fold it to an underscore, a Pi capability gap (BLT-04, D-MB-13)
+  Scenario: A server name with a hyphen keeps it in Pi's registry while its tools fold it to an underscore, where Claude Code keeps the hyphen (BLT-04, D-MB-13)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -202,7 +202,7 @@ Feature: MCP server listing
       | mcp__plugin_demo_my_db__echo | no     |
 
   @builtin-only
-  Scenario: A server whose tool names pass Pi's 64-character limit gets Pi's cut tool names, a Pi capability gap (BLT-04, D-MB-13)
+  Scenario: A server whose tool names pass Pi's 64-character limit gets Pi's cut tool names, where Claude Code keeps the full names (BLT-04, D-MB-13)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -221,7 +221,7 @@ Feature: MCP server listing
       | mcp__plugin_demo_a_server_whose_name_runs_well_past_the_ca340f16 | no     |
 
   @adapter-only
-  Scenario: A server whose tool names pass 64 characters gets the cut tool names of pi-mcp-adapter, a Pi capability gap (PG-MCP-02, D-PG1-07)
+  Scenario: A server whose tool names pass 64 characters gets the cut tool names of pi-mcp-adapter, where Claude Code keeps the full names (PG-MCP-02, D-PG1-07)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |

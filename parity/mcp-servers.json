@@ -368,9 +368,9 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/mcp-server/listing.feature :: Each server of a plugin gets tools named after the plugin and the server (BLT-01, BLT-04, D-MB-13)",
-        "features/mcp-server/listing.feature :: A server name with a hyphen keeps it in Pi's registry while its tools fold it to an underscore, a Pi capability gap (BLT-04, D-MB-13)",
-        "features/mcp-server/listing.feature :: A server whose tool names pass Pi's 64-character limit gets Pi's cut tool names, a Pi capability gap (BLT-04, D-MB-13)",
-        "features/mcp-server/listing.feature :: A server whose tool names pass 64 characters gets the cut tool names of pi-mcp-adapter, a Pi capability gap (PG-MCP-02, D-PG1-07)"
+        "features/mcp-server/listing.feature :: A server name with a hyphen keeps it in Pi's registry while its tools fold it to an underscore, where Claude Code keeps the hyphen (BLT-04, D-MB-13)",
+        "features/mcp-server/listing.feature :: A server whose tool names pass Pi's 64-character limit gets Pi's cut tool names, where Claude Code keeps the full names (BLT-04, D-MB-13)",
+        "features/mcp-server/listing.feature :: A server whose tool names pass 64 characters gets the cut tool names of pi-mcp-adapter, where Claude Code keeps the full names (PG-MCP-02, D-PG1-07)"
       ],
       "limits": [
         {
@@ -491,7 +491,7 @@
       "scenarios": [
         "features/mcp-server/configuration.feature :: A loopback remote server receives the plugin's headers, a variable among them expanded when it connects",
         "features/mcp-server/configuration.feature :: A remote server receives the plugin's headers, a variable among them expanded at registration (BLT-02)",
-        "features/mcp-server/configuration.feature :: A header whose variable is unset when the server connects reaches it empty, a documented Pi gap where Claude Code keeps the literal",
+        "features/mcp-server/configuration.feature :: A header whose variable is unset when the server connects reaches it empty, where Claude Code keeps the literal (PMCP-11)",
         "features/mcp-server/configuration.feature :: A header whose variable is unset reaches the server as Claude Code's literal reference (BLT-02, AVAR-02)"
       ],
       "limits": [

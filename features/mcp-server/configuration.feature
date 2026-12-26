@@ -342,7 +342,7 @@ Feature: MCP server configuration
       | GET     | (none)        | core   | 2025-11-25           |
 
   @adapter-only
-  Scenario: A header whose variable is unset when the server connects reaches it empty, a documented Pi gap where Claude Code keeps the literal
+  Scenario: A header whose variable is unset when the server connects reaches it empty, where Claude Code keeps the literal (PMCP-11)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
