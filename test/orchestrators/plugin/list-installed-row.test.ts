@@ -17,22 +17,29 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 import { advanceWarmMirror, seedWarmMirror } from "./warm-mirror-seed.ts";
 
 import type { ManifestPluginEntry } from "../../../extensions/pi-claude-marketplace/domain/manifest-lookup.ts";
+import type { SavedPluginOptions } from "../../../extensions/pi-claude-marketplace/domain/option-values.ts";
 import type {
   ExtensionState,
   PluginInstallRecord,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
-/** The options of one case, which names `factOf` only when it gives the fact itself. */
+type InstalledRowOptions = Parameters<typeof composeInstalledListRow>[0];
+
+/**
+ * The options of one case, which names `factOf` only when it gives the fact
+ * itself, and `saved` only when the user saved option values.
+ */
 type InstalledRowCase = Omit<ComposeInstalledListRowOptions, "factOf"> &
-  Partial<Pick<ComposeInstalledListRowOptions, "factOf">>;
+  Partial<Pick<InstalledRowOptions, "factOf" | "saved">>;
 
 /** Reads each fact from the real folders, for the record and the implementation of the case. */
-function withFacts(options: InstalledRowCase): ComposeInstalledListRowOptions {
+function withFacts(options: InstalledRowCase): InstalledRowOptions {
   const { cwd, marketplace, mcpImplementation, pluginScope } = options;
   const locations = locationsFor(pluginScope, cwd);
   return {
     factOf: pluginFactReader({ locations, marketplace, mcpImplementation }),
+    saved: { kind: "none" },
     ...options,
   };
 }
@@ -485,6 +492,79 @@ test("D-PG10-25: composes a disabled row whose stored options do not parse with 
     needsReload: false,
   });
 });
+
+const COUNT_OPTION = {
+  count: { type: "number", title: "Count", description: "The count.", min: 1, max: 5, default: 2 },
+};
+
+for (const { title, userConfig, saved, optionReasons } of [
+  {
+    title: "a saved value that does not fit",
+    userConfig: COUNT_OPTION,
+    saved: { kind: "values", values: new Map([["count", 9]]) },
+    optionReasons: ["invalid options"],
+  },
+  {
+    title: "saved values that cannot be read",
+    userConfig: COUNT_OPTION,
+    saved: { kind: "unreadable", reason: "claude-plugins.json cannot be read" },
+    optionReasons: ["unreadable"],
+  },
+  {
+    title: "options that do not parse and saved values that cannot be read",
+    userConfig: "token=secret",
+    saved: { kind: "unreadable", reason: "claude-plugins.json cannot be read" },
+    optionReasons: ["unreadable"],
+  },
+  {
+    title: "a saved value that fits",
+    userConfig: COUNT_OPTION,
+    saved: { kind: "values", values: new Map([["count", 3]]) },
+    optionReasons: [],
+  },
+  {
+    title: "no options and saved values that cannot be read",
+    userConfig: null,
+    saved: { kind: "unreadable", reason: "claude-plugins.json cannot be read" },
+    optionReasons: [],
+  },
+] satisfies readonly {
+  title: string;
+  userConfig: unknown;
+  saved: SavedPluginOptions;
+  optionReasons: readonly string[];
+}[]) {
+  for (const enabled of [true, false]) {
+    test(`D-PO1-08: the row of ${enabled ? "an enabled" : "a disabled"} record with ${title} has the option reasons [${optionReasons.join(", ")}] last`, async (testContext) => {
+      // arrange
+      const composeInstalledListRow = await loadComposeInstalledListRow();
+      const environment = await installedEnvironment(testContext);
+      const record: PluginInstallRecord = { ...pluginRecord({ enabled }), userConfig };
+
+      // act
+      const row = await composeInstalledListRow({
+        ...environment,
+        pluginName: "alpha",
+        pluginScope: "user",
+        marketplaceScope: "user",
+        marketplace: environment.marketplaceFor(record),
+        lookup: { kind: "absent" },
+        saved,
+      });
+
+      // assert
+      assert.deepStrictEqual(row, {
+        status: enabled ? "installed" : "disabled",
+        name: "alpha",
+        ...(enabled && { dependencies: [] }),
+        version: "1.0.0",
+        reasons: ["not in manifest", ...optionReasons],
+        severity: "info",
+        needsReload: false,
+      });
+    });
+  }
+}
 
 test("composes a degraded row with exact ordered reasons", async (testContext) => {
   // arrange

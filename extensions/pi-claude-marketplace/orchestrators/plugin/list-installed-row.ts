@@ -6,9 +6,10 @@ import {
   isSameVersion,
 } from "../../domain/version.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { isRecordedButDisabled, unreadableUserConfigOf } from "../../persistence/state-io.ts";
+import { isRecordedButDisabled, recordedOptionsOf } from "../../persistence/state-io.ts";
 import { narrowUnsupportedKinds } from "../../shared/probe-classifiers.ts";
 import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
+import { optionFaultReasonOf } from "../reconcile/delisted-plugins.ts";
 
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { recordMcpDependency } from "./mcp-verdict.ts";
@@ -20,6 +21,7 @@ import type {
   EffectiveMcpCompatibility,
   RecordedMcpServers,
 } from "../../domain/mcp-implementation.ts";
+import type { SavedPluginOptions } from "../../domain/option-values.ts";
 import type { PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { PluginFact } from "../../shared/completion-cache.ts";
 import type { Dependency } from "../../shared/concerns/soft-dep.ts";
@@ -225,26 +227,27 @@ async function classifySource(
 }
 
 /**
- * D-PG10-25: `row` with `unreadable` last in its reasons when the record's
- * stored options do not parse, whatever the row's status, so the inventory
- * shows the fault until a reinstall writes the options again.
+ * D-PG10-25 / D-PO1-08: `row` with the reason of its options last in its
+ * reasons, whatever the row's status, so the inventory shows the fault until
+ * the user corrects it.
  */
-function withUnreadableOptions<R extends { readonly reasons?: readonly ContentReason[] }>(
+function withOptionFault<R extends { readonly reasons?: readonly ContentReason[] }>(
   row: R,
   record: PluginInstallRecord,
+  saved: SavedPluginOptions,
 ): R {
-  if (unreadableUserConfigOf(record) === undefined) {
-    return row;
-  }
-
-  return { ...row, reasons: [...(row.reasons ?? []), "unreadable"] };
+  const reason = optionFaultReasonOf(recordedOptionsOf(record, saved));
+  return reason === undefined ? row : { ...row, reasons: [...(row.reasons ?? []), reason] };
 }
 
-/** Composes one exact installed-inventory row without network access. */
+/**
+ * Composes one exact installed-inventory row without network access. `saved`
+ * is what the user saved for the plugin's options.
+ */
 export async function composeInstalledListRow(
-  options: ComposeInstalledListRowOptions,
+  options: ComposeInstalledListRowOptions & { readonly saved: SavedPluginOptions },
 ): Promise<InstalledListRow> {
-  return withUnreadableOptions(await composeRecordRow(options), rowSource(options).record);
+  return withOptionFault(await composeRecordRow(options), rowSource(options).record, options.saved);
 }
 
 async function composeRecordRow(

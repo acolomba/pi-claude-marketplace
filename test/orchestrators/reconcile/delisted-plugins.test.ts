@@ -6,7 +6,10 @@ import { describe, test } from "node:test";
 import { inspect } from "node:util";
 
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import {
+  optionFaultReasonOf,
+  refusedOptionSentences,
   reportDeclarerFailure,
   reportDelistedPlugins,
   reportRefusedMarketplaces,
@@ -587,6 +590,87 @@ function optionRow(
 
 const CONFIGURE_DEMO =
   "Run /claude:plugin configure demo@mp KEY=VALUE to save another value, and then run /reload.";
+
+describe("optionFaultReasonOf", () => {
+  for (const { label, saved, reason } of [
+    { label: "no saved value", saved: { kind: "none" }, reason: undefined },
+    { label: "values that fit", saved: savedValues({ count: 3 }), reason: undefined },
+    {
+      label: "a value that does not fit",
+      saved: savedValues({ count: 9 }),
+      reason: "invalid options",
+    },
+    {
+      label: "saved values that cannot be read",
+      saved: { kind: "unreadable", reason: "claude-plugins.json cannot be read" },
+      reason: "unreadable",
+    },
+  ] as const satisfies readonly {
+    readonly label: string;
+    readonly saved: SavedPluginOptions;
+    readonly reason: string | undefined;
+  }[]) {
+    test(`D-PO1-08: gives ${reason ?? "no reason"} for ${label}`, () => {
+      // arrange
+      const options = resolveOptions(DECLARED, saved);
+
+      // act
+      const shownReason = optionFaultReasonOf(options);
+
+      // assert
+      assert.strictEqual(shownReason, reason);
+    });
+  }
+
+  test("D-PG10-25: gives unreadable for a record whose options do not parse", () => {
+    // act
+    const shownReason = optionFaultReasonOf({ ...resolveOptions({}), unreadable: true });
+
+    // assert
+    assert.strictEqual(shownReason, "unreadable");
+  });
+});
+
+describe("refusedOptionSentences", () => {
+  test("D-PO1-08: gives no sentence for a plugin without options", () => {
+    // act
+    const sentences = refusedOptionSentences({ userConfig: null }, resolveOptions(undefined));
+
+    // assert
+    assert.deepStrictEqual(sentences, []);
+  });
+
+  test("D-PO1-08: gives one sentence for each refused option in the order of the manifest", () => {
+    // arrange
+    const options = resolveOptions(
+      DECLARED,
+      savedValues({ loud: "maybe", mode: "slow", count: 9 }),
+    );
+
+    // act
+    const sentences = refusedOptionSentences({ userConfig: DECLARED }, options);
+
+    // assert
+    assert.deepStrictEqual(sentences, [
+      "count: It takes a number between 1 and 5.",
+      "loud must be true or false (or 1/0, yes/no, on/off).",
+    ]);
+  });
+
+  test("D-PO1-08: gives one sentence with every option while the saved values cannot be read", () => {
+    // arrange
+    const options = resolveOptions(DECLARED, UNREADABLE_STORE.of("demo@mp"));
+
+    // act
+    const sentences = refusedOptionSentences({ userConfig: DECLARED }, options);
+
+    // assert
+    assert.deepStrictEqual(sentences, [
+      "The saved values of mode, count, loud, token cannot be read, because " +
+        '"pluginConfigs" in claude-plugins.json is not an object.',
+    ]);
+  });
+});
 
 describe("reportRefusedOptions", () => {
   test("D-PG10-25: warns once about each enabled record whose stored options do not parse", () => {

@@ -31,7 +31,8 @@
 // an `{invalid options}` warning on every load, and one that declares an option
 // while the saved values cannot be read gets an `{unreadable}` warning. The
 // cause names each refused option and the way out, and never a saved value
-// (D-PO1-09).
+// (D-PO1-09). `list` and `info` take the reason and the sentences from here, so
+// all three say the same about one plugin.
 
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
@@ -301,7 +302,7 @@ export function unreadableOptionsCause(id: string, scope: Scope, detail: string)
 }
 
 /** The reasons that a plugin's row gives for its options (D-PG10-25, D-PO1-08). */
-type OptionFaultReason = Extract<ContentReason, "unreadable" | "invalid options">;
+export type OptionFaultReason = Extract<ContentReason, "unreadable" | "invalid options">;
 
 /** One option that has no value for a reason, under its key. */
 interface OptionRefusal extends RefusedOption {
@@ -346,6 +347,25 @@ function refusalSentences(refusals: readonly OptionRefusal[]): readonly string[]
 
   const keys = refusals.map(({ key }) => key).join(", ");
   return [`The saved values of ${keys} cannot be read, because ${unread.reason}.`];
+}
+
+/**
+ * D-PG10-25 / D-PO1-08: the one reason that a plugin's row shows for its
+ * options, or nothing when no option is at fault. `unreadable` stands for a
+ * record whose options do not parse and for saved values that cannot be read.
+ */
+export function optionFaultReasonOf(options: ResolvedOptions): OptionFaultReason | undefined {
+  return options.unreadable === true
+    ? "unreadable"
+    : refusalReasonOf([...(options.refused?.values() ?? [])]);
+}
+
+/** D-PO1-08: the sentences about the refused options of a record, none for no refusal. */
+export function refusedOptionSentences(
+  record: Pick<PluginInstallRecord, "userConfig">,
+  options: ResolvedOptions,
+): readonly string[] {
+  return refusalSentences(refusalsOf(record, options));
 }
 
 /** D-PO1-08: what the user does about the saved values that are refused for `reason`. */

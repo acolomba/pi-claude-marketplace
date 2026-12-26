@@ -390,6 +390,50 @@ Feature: Plugin options
       | marketplace name | marketplace scope | id            | name | status    | reasons    | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | unreadable | project | 1.0.0   |
 
+  Scenario: The plugin list shows a plugin with a refused option value as invalid options (D-PO1-08)
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | other | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "default": 2 }
+        }
+      }
+      """
+    Given the published plugin "other" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "other",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "default": 2 }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": {
+          "demo@fixtures": { "options": { "count": 9 } },
+          "other@fixtures": { "options": { "count": 9 } }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install other@fixtures --scope project"
+    Given the user has run "/claude:plugin disable other@fixtures --scope project"
+    When the user runs "/claude:plugin list --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id             | name  | status    | reasons         | scope   | version |
+      | fixtures         | project           | demo@fixtures  | demo  | installed | invalid options | project | 1.0.0   |
+      | fixtures         | project           | other@fixtures | other | disabled  | invalid options | project | 1.0.0   |
+
   Scenario: Info shows a plugin whose recorded options do not parse as unreadable (D-PG10-25)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
@@ -420,6 +464,80 @@ Feature: Plugin options
       | plugin version                 | 1.0.0         |
       | severity                       | info          |
       | plugin scope                   | project       |
+
+  Scenario: Info names each refused option of a plugin (D-PO1-08)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "default": 2 },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "options": ["fast", "slow"], "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "loud", "count": 9 } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                |
+      | marketplace details autoupdate | false                                                                      |
+      | marketplace name               | fixtures                                                                   |
+      | marketplace scope              | project                                                                    |
+      | needs reload                   | false                                                                      |
+      | plugin components resolved     | true                                                                       |
+      | plugin components skills       | demo-skill                                                                 |
+      | plugin id                      | demo@fixtures                                                              |
+      | plugin name                    | demo                                                                       |
+      | plugin notes                   | count: It takes a number between 1 and 5. mode must be one of: fast, slow. |
+      | plugin reasons                 | invalid options                                                            |
+      | plugin status                  | installed                                                                  |
+      | plugin version                 | 1.0.0                                                                      |
+      | severity                       | info                                                                       |
+      | plugin scope                   | project                                                                    |
+
+  Scenario: Info no longer names a required option that has a saved value (D-PO1-03)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "token": "dummy-token" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info         |
+      | marketplace details autoupdate | false               |
+      | marketplace name               | fixtures            |
+      | marketplace scope              | project             |
+      | needs reload                   | false               |
+      | plugin components resolved     | true                |
+      | plugin components skills       | demo-skill          |
+      | plugin id                      | demo@fixtures       |
+      | plugin name                    | demo                |
+      | plugin reasons                 | options not set     |
+      | plugin status                  | partially-installed |
+      | plugin version                 | 1.0.0               |
+      | severity                       | info                |
+      | plugin scope                   | project             |
 
   Scenario: A reinstall restores the recorded options of a plugin whose recorded options do not parse (D-PG10-25)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
