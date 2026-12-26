@@ -521,6 +521,7 @@ function makeEntry(
     readonly async?: unknown;
     readonly onFailure?: string;
     readonly origin?: RoutingEntry["origin"];
+    readonly options?: RoutingEntry["options"];
   } = {},
 ): RoutingEntry {
   const handlerDecl = {
@@ -546,7 +547,7 @@ function makeEntry(
     declarationIndex: 4,
     origin: input.origin ?? PLUGIN_HOOK_ORIGIN,
     ifPredicate: MATCH_ALL_IF,
-    options: resolveOptions(undefined),
+    options: input.options ?? resolveOptions(undefined),
   };
 }
 
@@ -2960,6 +2961,70 @@ test("settles a hook whose child cannot be spawned with the redacted spawn failu
     failure: { kind: "spawn", error: "spawn guard.sh ENOENT" },
   });
 });
+
+/** The marked value of an option that fills the program of a hook. */
+const SAVED_PROGRAM = "canary-program";
+
+/** An exec-form hook whose program is the saved value of the option `tool`. */
+const SAVED_PROGRAM_HOOK = {
+  command: "${user_config.tool}",
+  args: [],
+  options: resolveOptions(
+    { tool: { type: "string", title: "Tool", description: "The program." } },
+    { kind: "values", values: new Map([["tool", SAVED_PROGRAM]]) },
+  ),
+} satisfies Parameters<typeof makeEntry>[1];
+
+const EMITTED_START_TEXT = "spawn ${user_config.tool} ENOENT";
+
+for (const { name, claudeEvent, event, outcome } of [
+  {
+    name: "the failure",
+    claudeEvent: "PreToolUse",
+    event: { toolCallId: "call-1", toolName: "bash", input: {} },
+    outcome: { kind: "noop", failure: { kind: "spawn", error: EMITTED_START_TEXT } },
+  },
+  {
+    name: "the PostCompact run",
+    claudeEvent: "PostCompact",
+    event: POST_COMPACT_EVENT,
+    outcome: {
+      kind: "noop",
+      failure: { kind: "spawn", error: EMITTED_START_TEXT },
+      postCompactRun: { succeeded: false, output: EMITTED_START_TEXT },
+    },
+  },
+] satisfies readonly {
+  name: string;
+  claudeEvent: DispatchableEvent;
+  event: unknown;
+  outcome: HookExecResult;
+}[]) {
+  test(`D-PO1-09: names the option in ${name} when a saved program does not exist`, async (t) => {
+    // arrange
+    const errorSpy = observeDebug(t);
+    const spawnError = Object.assign(new Error(`spawn ${SAVED_PROGRAM} ENOENT`), {
+      code: "ENOENT",
+    });
+
+    // act
+    const hookOutcome = await dispatchDriven(
+      t,
+      { ...SAVED_PROGRAM_HOOK, claudeEvent },
+      (child) => {
+        child.emitError(spawnError);
+        return Promise.resolve();
+      },
+      event,
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, outcome);
+    assert.deepStrictEqual(debugLines(errorSpy), [
+      `[hooks] exec: spawn error (dispatch-plugin/${claudeEvent}): ${EMITTED_START_TEXT}`,
+    ]);
+  });
+}
 
 test("settles a hook that exits 1 without onFailure with its failure (D-PG5-10)", async (t) => {
   // act

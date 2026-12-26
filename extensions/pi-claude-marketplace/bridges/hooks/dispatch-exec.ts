@@ -90,6 +90,7 @@ import { buildPayload } from "./hook-payload.ts";
 import { onFailureBlock } from "./on-failure.ts";
 import { asGroupLeader } from "./process-group.ts";
 import { planSpawn, serializeWithTruncation } from "./spawn-helpers.ts";
+import { startErrorText } from "./start-error.ts";
 import { ceilingBound, collectStreamText } from "./stream-text.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
 import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
@@ -352,12 +353,10 @@ async function spawnAndCollect(
     );
 
     child.once("error", (err) => {
-      hookDebugLog(
-        `exec: spawn error (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
-      );
+      const error = startErrorText(entry, err);
+      hookDebugLog(`exec: spawn error (${entry.pluginId}/${entry.claudeEvent}): ${error}`);
       // D-CF5-18: a hook that cannot start blocks when it sets onFailure "block";
       // without the block, the noop carries the spawn failure (D-PG5-10).
-      const error = redactAbsolutePaths(errorMessage(err));
       const noop: HookExecResult = { kind: "noop", failure: { kind: "spawn", error } };
       const facts: HookExitFacts = {
         startFailed: true,
@@ -367,7 +366,7 @@ async function spawnAndCollect(
         stderr: stderr.text(),
       };
       const failure = onFailureBlock(entry, facts, noop);
-      // A PostCompact run reads the start error, redacted as the outer catch does.
+      // A PostCompact run reads the start error, not the stderr.
       const started = { ...facts, stderr: error };
       const result = endedResult(entry, started, noop, failure);
       if (claim()) {
