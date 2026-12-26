@@ -37,9 +37,15 @@
     {
       "id": "skill.behavior.argument-by-position",
       "capability": "Replaces `$ARGUMENTS[N]` and its short form `$N` with the argument at that position, counted from 0.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/skill/invocation.feature :: Arguments fill a skill's placeholders as Claude Code fills them"
+      ],
+      "limits": [
+        {
+          "text": "With more than ten arguments, `$10` and later ones are replaced too. Since version 2.1.347, Claude Code reads one digit only, so that a price such as `$20` in the text stays.",
+          "requirement": "PLDG-07"
+        }
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#pass-arguments-to-skills"
@@ -379,7 +385,7 @@
       "scenarios": [
         "features/skill/frontmatter.feature :: A skill that disables model invocation runs on its slash command and is left out of the model's skill list"
       ],
-      "note": "The list of Pi also gives the path of each skill file, because the model starts a skill by reading that file.",
+      "note": "The list of Pi also gives the path of each skill file, because the model starts a skill by reading that file. Pi also lists a skill with neither `description` nor `when_to_use` for the model. Claude Code 2.1.316 left such a skill of a plugin out of the list for the model. Nobody repeated the check for 2.1.358.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#control-who-invokes-a-skill"
     },

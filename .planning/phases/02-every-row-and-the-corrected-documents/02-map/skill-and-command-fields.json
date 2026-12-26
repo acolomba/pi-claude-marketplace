@@ -126,6 +126,9 @@
       "research": [
         "CM-12"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "D-RG7-03 decides it and waits for a review.",
       "settled": "A model that Pi cannot run is a note and not a limit, because the field does its work for each model that the user has. D-RG7-03 decides it and waits for the review of the maintainer, so the gate would refuse it as a reason.",
       "thin": "Shown for the alias `haiku` only."
     },
@@ -144,6 +147,9 @@
       "research": [
         "CM-16"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "powerShellToolEnabled in platform/prompt-shell.ts turns the tool on only when Git Bash is missing. The tools reference says that it is on by default for accounts of claude.ai and the Console.",
       "settled": "The research cites only the scenario with Bash, which passes also when the extension ignores the field. So a new scenario turns the PowerShell tool on, with a small stand-in for `pwsh` in the `bin` folder of the plugin.",
       "thin": "No scenario runs on Windows, where the default differs and `shell: bash` with no Git Bash refuses the start."
     },
@@ -239,6 +245,9 @@
       "research": [
         "SK-14"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "D-RG7-03 decides it and waits for a review.",
       "settled": "A model that Pi cannot run is a note and not a limit, because the field does its work for each model that the user has. D-RG7-03 decides it and waits for the review of the maintainer, so the gate would refuse it as a reason.",
       "thin": "Shown for the alias `haiku`. `inherit` and the full name of a model are not shown in the cited scenarios."
     },
@@ -256,6 +265,9 @@
       "research": [
         "SK-24"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "powerShellToolEnabled in platform/prompt-shell.ts turns the tool on only when Git Bash is missing. The tools reference says that it is on by default for accounts of claude.ai and the Console.",
       "settled": "The research cites only the scenario with Bash, which passes also when the extension ignores the field. So a new scenario turns the PowerShell tool on, with a small stand-in for `pwsh` in the `bin` folder of the plugin.",
       "thin": "No scenario runs on Windows, where the default differs and `shell: bash` with no Git Bash refuses the start."
     },

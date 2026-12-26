@@ -24,7 +24,10 @@
     "skill.behavior.argument-by-position": {
       "research": [
         "BD-02"
-      ]
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The changelog of 2.1.347 names the change, and domain/argument-substitution.ts reads several digits."
     },
     "skill.behavior.arguments-at-the-end-of-the-text": {
       "research": [
