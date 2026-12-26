@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { convertAgentGrantForms } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-forms.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
 import type { GrantFormInput } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-forms.ts";
 import type { RawAgentFrontmatter } from "../../../extensions/pi-claude-marketplace/bridges/agents/types.ts";
@@ -158,7 +159,7 @@ for (const active of ["adapter", "none"] as const) {
 for (const { label, options, body } of [
   {
     label: "D-PG10-13: the file's form holds the filled body after the block the swap replaces",
-    options: { values: new Map([["mode", "fast"]]), sensitive: new Set<string>() },
+    options: { ...resolveOptions({}), values: new Map([["mode", "fast"]]) },
     body: "\nMode fast.\n",
   },
   {

@@ -7,8 +7,8 @@ import path from "node:path";
 import test from "node:test";
 
 import {
-  needsAgentGrantRewrite,
-  rewriteAgentGrantForms,
+  needsAgentRewrite,
+  rewriteAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import {
   createHooksRouting,
@@ -1038,12 +1038,18 @@ test("D-PG3-03: a load keeps an earlier ordinary agent's async false bytes and a
     const recordBefore = (await loadState(locations.extensionRoot)).marketplaces.mp?.plugins.hello;
     assert.ok(recordBefore !== undefined);
 
-    // act: the agent grant pass is the only step of a load that rewrites an agent file
+    // act: the agents pass is the only step of a load that rewrites an agent file
+    const loadOptions = () => Promise.reject(new Error("no row stores an option body"));
     const rewriteNeeded = [
-      await needsAgentGrantRewrite(locations, "adapter"),
-      await needsAgentGrantRewrite(locations, "builtin"),
+      await needsAgentRewrite(locations, { active: "adapter", loadOptions }),
+      await needsAgentRewrite(locations, { active: "builtin", loadOptions }),
     ];
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), () => undefined);
+    await rewriteAgents(
+      locations,
+      { active: "builtin", loadOptions },
+      createRemovalOps(),
+      () => undefined,
+    );
 
     // assert
     assert.deepStrictEqual(rewriteNeeded, [false, false]);

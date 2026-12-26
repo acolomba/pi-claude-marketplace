@@ -70,6 +70,8 @@ void (42 satisfies AgentsIndexEntry["originalModel"]);
 void ({} satisfies Pick<AgentsIndexEntry, "mcpImplementation">);
 // @ts-expect-error RMV-05: every row stores its grant forms
 void ({} satisfies Pick<AgentsIndexEntry, "mcpForms">);
+// @ts-expect-error D-PO2-05: a stored option body has the hash of the text as written
+void ({ template: "" } satisfies AgentsIndexEntry["optionBody"]);
 // MGRT-01: a row's grant form names exactly the MCP implementations.
 void (true satisfies IsExact<
   NonNullable<AgentsIndexEntry["mcpImplementation"]>,
@@ -396,6 +398,37 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR MCP grant forms", () => {
     test(`MGRT-01: rejects a row with ${label}`, () => {
       // act
       const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check(entry);
+
+      // assert
+      assert.strictEqual(isAccepted, false);
+    });
+  }
+});
+
+describe("AGENTS_INDEX_ENTRY_VALIDATOR option body", () => {
+  test("D-PO2-05: accepts a row that stores the template and the hash of its agent's text", () => {
+    // arrange
+    const entry = {
+      ...MGRT_ROW,
+      optionBody: { template: "\nMode ${user_config.mode}.\n", writtenHash: "0f0f" },
+    };
+
+    // act
+    const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check(entry);
+
+    // assert
+    assert.strictEqual(isAccepted, true);
+  });
+
+  for (const { label, optionBody } of [
+    { label: "no hash", optionBody: { template: "text" } },
+    { label: "no template", optionBody: { writtenHash: "0f0f" } },
+    { label: "a hash that is no string", optionBody: { template: "text", writtenHash: 42 } },
+    { label: "no members at all", optionBody: null },
+  ]) {
+    test(`D-PO2-05: rejects a row whose option body has ${label}`, () => {
+      // act
+      const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check({ ...MGRT_ROW, optionBody });
 
       // assert
       assert.strictEqual(isAccepted, false);

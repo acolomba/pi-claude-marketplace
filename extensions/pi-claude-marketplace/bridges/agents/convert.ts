@@ -1,9 +1,9 @@
 // bridges/agents/convert.ts
 //
 // AG-7 conversion pipeline. Notable details:
-//   1. substituteClaudeContent from ../../shared/vars.ts (D-08 / PI-10) handles
-//      body substitution per the PI-10 contract, plugin options included
-//      (D-PG10-13).
+//   1. substituteClaudeVars from ../../shared/vars.ts (D-08 / PI-10) puts the
+//      path variables into the body per the PI-10 contract. The option values
+//      go in last, through ./option-body.ts (D-PO2-05).
 //   2. resolveSkillReference from ../../domain/skill-tokens.ts maps skill
 //      preloads and body references to the names staged by the skills bridge.
 //      Agent name generation happens in ./discover.ts.
@@ -24,17 +24,18 @@ import {
   toolNameOf,
 } from "../../domain/tool-list.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
-import { substituteClaudeContent } from "../../shared/vars.ts";
+import { substituteClaudeVars } from "../../shared/vars.ts";
 
 import { emitGeneratedAgentFile, emitGeneratedAgentFrontmatter } from "./frontmatter.ts";
 import { mcpAsyncWarning } from "./mcp-async-warning.ts";
+import { stagedOptionBody } from "./option-body.ts";
 
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
 import type {
   InstalledReferenceNames,
   SkillReferenceResolution,
 } from "../../domain/skill-tokens.ts";
-import type { ClaudeContentOptions } from "../../shared/vars.ts";
+import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { GeneratedMemoryField, GeneratedToolsFields } from "./frontmatter.ts";
 import type {
   ConvertedAgent,
@@ -826,7 +827,7 @@ export interface ConvertAgentInput {
    * `${user_config.KEY}`; `undefined` for a plugin that declares no
    * `userConfig` (D-PG10-21).
    */
-  options: ClaudeContentOptions | undefined;
+  options: ResolvedOptions | undefined;
   /**
    * ANAME-02 / MGRT-01: the declared names of the MCP servers the rendered
    * form maps, the servers its implementation runs. An agent's Claude-form MCP
@@ -986,17 +987,14 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   // SUB-02: projectDir is scope-gated upstream (agents/stage.ts). Agents are
   // not skill-scoped, so no skillDir is supplied and ${CLAUDE_SKILL_DIR} stays
   // literal via the helper's pass-through.
-  // D-PG10-13: pi-subagents reads the agent file itself, so no later pass of
-  // this extension sees the body, and the options are written here.
-  const substitutedBody = substituteClaudeContent(
-    body,
-    {
-      pluginRoot,
-      pluginData: pluginDataDir,
-      projectDir,
-    },
-    options,
-  );
+  // An option reference stays as written here. Its value goes in last, after
+  // the names in the body are rewritten and the preloads are added, so no step
+  // reads a value (D-PO2-05).
+  const substitutedBody = substituteClaudeVars(body, {
+    pluginRoot,
+    pluginData: pluginDataDir,
+    projectDir,
+  });
 
   const convertedBody = rewriteMarkdownReferences(substitutedBody, pluginName, installedNames);
 
@@ -1004,7 +1002,8 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   //    parser-safety (YAML quote-flipping, newline normalization, field
   //    ordering) lives behind a single seam. The frontmatter block comes
   //    from the same fields, so the file is that block followed by the body
-  //    (MGRT-01).
+  //    (MGRT-01). The body with its line feeds is the template that takes the
+  //    option values, so no value reaches the block (D-PO2-06).
   const emitted = {
     frontmatter: {
       name: declaredName,
@@ -1028,17 +1027,20 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
       warnings,
     },
   };
-  const fileContent = emitGeneratedAgentFile({
+  const frontmatter = emitGeneratedAgentFrontmatter(emitted);
+  const template = emitGeneratedAgentFile({
     ...emitted,
     body: bodyWithPreloads(convertedBody, skillsResult.inline),
-  });
+  }).slice(frontmatter.length);
+  const optionBody = stagedOptionBody(template, options);
 
   const result: ConvertedAgent = {
     sourceName,
     generatedName,
     sourcePath,
-    fileContent,
-    frontmatter: emitGeneratedAgentFrontmatter(emitted),
+    fileContent: frontmatter + optionBody.body,
+    frontmatter,
+    ...(optionBody.stored !== undefined && { optionBody: optionBody.stored }),
     sourceHash,
     droppedFields,
     droppedTools: toolsResult.dropped,

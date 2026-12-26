@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import { describe, test } from "node:test";
 
 import {
-  needsAgentGrantRewrite,
-  rewriteAgentGrantForms,
+  needsAgentRewrite,
+  rewriteAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { StateLockCompromisedError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createRemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
@@ -23,6 +25,7 @@ import {
   indexPath,
   legacyRow,
   NAME,
+  optionText,
   OTHER_NAME,
   PLAIN_BLOCK,
   plainRow,
@@ -30,10 +33,13 @@ import {
   sameGrantForms,
   storedRow,
   swappedRow,
+  withOptionBody,
   writeAgent,
   writeIndex,
 } from "./agent-grant-seeds.ts";
 
+import type { AgentRewriteInput } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
+import type { ResolvedOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import type { AgentsIndexEntry } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { RemovalOps } from "../../../extensions/pi-claude-marketplace/shared/fs-utils.ts";
@@ -43,6 +49,37 @@ const CORRECTED_ADAPTER =
   "tools include MCP tools, which require a pi-subagents background child -- " +
   "the agent runs in the background (`async: true`); " +
   "a launch before pi-mcp-adapter has cached the server's tools still fails";
+
+/** A pass over rows that name no option: it swaps grants, and it may not ask for option values. */
+function grantsOnly(active: "adapter" | "builtin"): AgentRewriteInput {
+  return {
+    active,
+    loadOptions: () => Promise.reject(new Error("no row stores an option body")),
+  };
+}
+
+/** The options of a plugin that declares `note`, with `note` saved. */
+function noteOptions(note: string): ResolvedOptions {
+  return resolveOptions(
+    { note: { type: "string", title: "Note", description: "A note.", required: false } },
+    { kind: "values", values: new Map([["note", note]]) },
+  );
+}
+
+/** A pass that gives every row the saved `note`. */
+function withNote(active: "adapter" | "builtin" | undefined, note: string): AgentRewriteInput {
+  return { active, loadOptions: () => Promise.resolve(() => noteOptions(note)) };
+}
+
+/** The bytes and times of what a pass may write. */
+async function filesOf(locations: ScopedLocations, target: string): Promise<unknown> {
+  const [text, index, { mtimeMs, ino }] = await Promise.all([
+    readFile(target, "utf8"),
+    readFile(indexPath(locations), "utf8"),
+    stat(target),
+  ]);
+  return { text, index, mtimeMs, ino };
+}
 
 /** The caller's lock check while the state lock is held. */
 function lockHeld(): void {
@@ -61,13 +98,13 @@ async function userScope(t: TestContext): Promise<ScopedLocations> {
   return locationsFor("user", environment.cwd);
 }
 
-describe("needsAgentGrantRewrite", () => {
+describe("needsAgentRewrite", () => {
   test("MGRT-01: is false for a scope with no agents index and creates nothing", async (t) => {
     // arrange
     const locations = await userScope(t);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
 
     // assert
     assert.strictEqual(needed, false);
@@ -81,7 +118,7 @@ describe("needsAgentGrantRewrite", () => {
     await writeIndex(locations, [storedRow(agentPath(locations), "adapter")]);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
 
     // assert
     assert.strictEqual(needed, true);
@@ -94,7 +131,7 @@ describe("needsAgentGrantRewrite", () => {
     await writeIndex(locations, [storedRow(agentPath(locations), "adapter")]);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
 
     // assert
     assert.strictEqual(needed, true);
@@ -108,7 +145,7 @@ describe("needsAgentGrantRewrite", () => {
     await writeIndex(locations, [storedRow(agentPath(locations), "adapter")]);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
 
     // assert
     assert.strictEqual(needed, false);
@@ -120,7 +157,7 @@ describe("needsAgentGrantRewrite", () => {
     await writeIndex(locations, [storedRow(agentPath(locations), "adapter")]);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
 
     // assert
     assert.strictEqual(needed, false);
@@ -136,7 +173,7 @@ describe("needsAgentGrantRewrite", () => {
     await writeIndex(locations, [storedRow(outside, "adapter"), storedRow(renamed, "adapter")]);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
 
     // assert
     assert.strictEqual(needed, false);
@@ -151,12 +188,12 @@ describe("needsAgentGrantRewrite", () => {
     const debugLines = captureDebugLog(t);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
 
     // assert
     assert.strictEqual(needed, false);
     assert.deepStrictEqual(debugLines, [
-      `[mcp] agent ${NAME}: grant rewrite check skipped: agent target ${path.basename(renamed)} is not named ${NAME}.md`,
+      `[mcp] agent ${NAME}: rewrite check skipped: agent target ${path.basename(renamed)} is not named ${NAME}.md`,
     ]);
   });
 
@@ -178,7 +215,7 @@ describe("needsAgentGrantRewrite", () => {
     ]);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
 
     // assert
     assert.strictEqual(needed, false);
@@ -191,7 +228,7 @@ describe("needsAgentGrantRewrite", () => {
     await writeIndex(locations, [storedRow(agentPath(locations), "adapter"), { plugin: "demo" }]);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
 
     // assert
     assert.strictEqual(needed, false);
@@ -203,7 +240,7 @@ describe("needsAgentGrantRewrite", () => {
     await writeIndex(locations, [storedRow(agentPath(locations), "adapter")]);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "adapter");
+    const needed = await needsAgentRewrite(locations, grantsOnly("adapter"));
 
     // assert
     assert.strictEqual(needed, false);
@@ -219,14 +256,14 @@ describe("needsAgentGrantRewrite", () => {
     ]);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
 
     // assert
     assert.strictEqual(needed, false);
   });
 });
 
-describe("rewriteAgentGrantForms", () => {
+describe("rewriteAgents", () => {
   test("MGRT-01 / D-MB-03: swaps the adapter block for the built-in block and keeps the body", async (t) => {
     // arrange
     const locations = await userScope(t);
@@ -237,7 +274,7 @@ describe("rewriteAgentGrantForms", () => {
     await writeIndex(locations, [plain, row]);
 
     // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(await readFile(target, "utf8"), builtinBlock() + BODY);
@@ -255,7 +292,7 @@ describe("rewriteAgentGrantForms", () => {
     await writeIndex(locations, [row]);
 
     // act
-    await rewriteAgentGrantForms(locations, "adapter", createRemovalOps(), lockHeld);
+    await rewriteAgents(locations, grantsOnly("adapter"), createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + BODY);
@@ -272,7 +309,7 @@ describe("rewriteAgentGrantForms", () => {
     const before = await stat(target);
 
     // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
     // assert
     const after = await stat(target);
@@ -294,7 +331,7 @@ describe("rewriteAgentGrantForms", () => {
     await writeIndex(locations, [editedRow, row]);
 
     // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(await readFile(edited, "utf8"), editedText);
@@ -314,8 +351,8 @@ describe("rewriteAgentGrantForms", () => {
     const debugLines = captureDebugLog(t);
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(needed, false);
@@ -340,7 +377,7 @@ describe("rewriteAgentGrantForms", () => {
       await writeIndex(locations, [heldOnly, otherRow]);
 
       // act
-      await rewriteAgentGrantForms(locations, active, createRemovalOps(), lockHeld);
+      await rewriteAgents(locations, grantsOnly(active), createRemovalOps(), lockHeld);
 
       // assert
       assert.strictEqual(await readFile(target, "utf8"), heldBlock() + BODY);
@@ -360,7 +397,7 @@ describe("rewriteAgentGrantForms", () => {
     const indexBefore = await readFile(indexPath(locations), "utf8");
 
     // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(await readFile(indexPath(locations), "utf8"), indexBefore);
@@ -379,7 +416,7 @@ describe("rewriteAgentGrantForms", () => {
     await writeIndex(locations, [outsideRow, row]);
 
     // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(await readFile(outside, "utf8"), adapterBlock() + BODY);
@@ -400,7 +437,7 @@ describe("rewriteAgentGrantForms", () => {
     const indexBefore = await readFile(indexPath(locations), "utf8");
 
     // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + BODY);
@@ -429,7 +466,7 @@ describe("rewriteAgentGrantForms", () => {
       const indexBefore = await readFile(indexPath(locations), "utf8");
 
       // act
-      await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+      await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
       // assert
       assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + BODY);
@@ -458,12 +495,12 @@ describe("rewriteAgentGrantForms", () => {
       const indexBefore = await readFile(indexPath(locations), "utf8");
 
       // act
-      await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+      await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
       // assert
       assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + BODY);
       assert.strictEqual(await readFile(indexPath(locations), "utf8"), indexBefore);
-      assert.strictEqual(await needsAgentGrantRewrite(locations, "builtin"), false);
+      assert.strictEqual(await needsAgentRewrite(locations, grantsOnly("builtin")), false);
     });
   }
 
@@ -476,7 +513,7 @@ describe("rewriteAgentGrantForms", () => {
     const indexBefore = await readFile(indexPath(locations), "utf8");
 
     // act
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + BODY);
@@ -493,7 +530,7 @@ describe("rewriteAgentGrantForms", () => {
     const ops = { rm: () => Promise.reject(new Error("rm refused")) } satisfies RemovalOps;
 
     // act
-    await rewriteAgentGrantForms(locations, "builtin", ops, lockHeld);
+    await rewriteAgents(locations, grantsOnly("builtin"), ops, lockHeld);
 
     // assert
     assert.strictEqual(await readFile(target, "utf8"), builtinBlock() + BODY);
@@ -509,9 +546,9 @@ describe("rewriteAgentGrantForms", () => {
     const indexBefore = await readFile(indexPath(locations), "utf8");
 
     // act
-    const rewrite = rewriteAgentGrantForms(
+    const rewrite = rewriteAgents(
       locations,
-      "builtin",
+      grantsOnly("builtin"),
       createRemovalOps(),
       lockLost(locations),
     );
@@ -532,9 +569,9 @@ describe("rewriteAgentGrantForms", () => {
     const indexBefore = await readFile(indexPath(locations), "utf8");
 
     // act
-    const rewrite = rewriteAgentGrantForms(
+    const rewrite = rewriteAgents(
       locations,
-      "builtin",
+      grantsOnly("builtin"),
       createRemovalOps(),
       lockLost(locations),
     );
@@ -554,8 +591,8 @@ describe("rewriteAgentGrantForms", () => {
     const indexBefore = await readFile(indexPath(locations), "utf8");
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(needed, false);
@@ -573,12 +610,272 @@ describe("rewriteAgentGrantForms", () => {
     const indexBefore = await readFile(indexPath(locations), "utf8");
 
     // act
-    const needed = await needsAgentGrantRewrite(locations, "builtin");
-    await rewriteAgentGrantForms(locations, "builtin", createRemovalOps(), lockHeld);
+    const needed = await needsAgentRewrite(locations, grantsOnly("builtin"));
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
 
     // assert
     assert.strictEqual(needed, false);
     assert.strictEqual(await readFile(target, "utf8"), text);
     assert.strictEqual(await readFile(indexPath(locations), "utf8"), indexBefore);
   });
+});
+
+describe("rewriteAgents option values", () => {
+  test("D-PO2-05: writes a changed value into the text, keeps the block, and saves the row", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const row = storedRow(target, "adapter");
+    const plain = plainRow(agentPath(locations, "pi-claude-marketplace-demo-plain"));
+    await writeAgent(target, adapterBlock() + optionText("core"));
+    await writeIndex(locations, [plain, withOptionBody(row, "core")]);
+
+    // act
+    const needed = await needsAgentRewrite(locations, withNote("adapter", "blue"));
+    await rewriteAgents(locations, withNote("adapter", "blue"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(needed, true);
+    assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + optionText("blue"));
+    assert.deepStrictEqual(await readIndexRows(locations), [plain, withOptionBody(row, "blue")]);
+    assert.deepStrictEqual(await readdir(locations.agentsStagingDir), []);
+  });
+
+  test("D-PO2-05: writes a changed value while no MCP implementation is active, and swaps no grant", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const row = storedRow(target, "builtin");
+    await writeAgent(target, builtinBlock() + optionText("core"));
+    await writeIndex(locations, [withOptionBody(row, "core")]);
+
+    // act
+    const needed = await needsAgentRewrite(locations, withNote(undefined, "blue"));
+    await rewriteAgents(locations, withNote(undefined, "blue"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(needed, true);
+    assert.strictEqual(await readFile(target, "utf8"), builtinBlock() + optionText("blue"));
+    assert.deepStrictEqual(await readIndexRows(locations), [withOptionBody(row, "blue")]);
+  });
+
+  test("D-PO2-05 / MGRT-01: one pass writes a new grant form and a changed value together", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const row = storedRow(target, "adapter");
+    await writeAgent(target, adapterBlock() + optionText("core"));
+    await writeIndex(locations, [withOptionBody(row, "core")]);
+    const lockChecks: string[] = [];
+    const lockCheck = (): void => {
+      lockChecks.push(readFileSync(target, "utf8"));
+    };
+
+    // act
+    await rewriteAgents(locations, withNote("builtin", "blue"), createRemovalOps(), lockCheck);
+
+    // assert: one check stands before the one rename, and one before the save
+    const expectedText = builtinBlock() + optionText("blue");
+    assert.deepStrictEqual(lockChecks, [adapterBlock() + optionText("core"), expectedText]);
+    assert.strictEqual(await readFile(target, "utf8"), expectedText);
+    assert.deepStrictEqual(await readIndexRows(locations), [
+      withOptionBody(swappedRow(row, "builtin"), "blue"),
+    ]);
+  });
+
+  test("D-PO2-05 / MGRT-01: a swap keeps a text that the user edited, and what the row stores of it", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const row = withOptionBody(storedRow(target, "adapter"), "core");
+    await writeAgent(target, adapterBlock() + optionText("core, and my own rule"));
+    await writeIndex(locations, [row]);
+
+    // act
+    await rewriteAgents(locations, withNote("builtin", "blue"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(
+      await readFile(target, "utf8"),
+      builtinBlock() + optionText("core, and my own rule"),
+    );
+    assert.deepStrictEqual(await readIndexRows(locations), [swappedRow(row, "builtin")]);
+  });
+
+  test("NFR-3: a file that already holds the changed value only gets its row fixed", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const row = storedRow(target, "adapter");
+    await writeAgent(target, adapterBlock() + optionText("blue"));
+    await writeIndex(locations, [withOptionBody(row, "core")]);
+    const before = await stat(target);
+
+    // act
+    const needed = await needsAgentRewrite(locations, withNote("adapter", "blue"));
+    await rewriteAgents(locations, withNote("adapter", "blue"), createRemovalOps(), lockHeld);
+
+    // assert
+    const after = await stat(target);
+    assert.strictEqual(needed, true);
+    assert.deepStrictEqual([after.ino, after.mtimeMs], [before.ino, before.mtimeMs]);
+    assert.strictEqual(await readFile(target, "utf8"), adapterBlock() + optionText("blue"));
+    assert.deepStrictEqual(await readIndexRows(locations), [withOptionBody(row, "blue")]);
+  });
+
+  const EDITED_BLOCK = adapterBlock().replace("Helps with", "Edited by hand,");
+  for (const { label, text, input, lines } of [
+    {
+      label: "no value changed",
+      text: adapterBlock() + optionText("core"),
+      input: withNote("adapter", "core"),
+      lines: [],
+    },
+    {
+      label: "the plugin of the row has no options to give",
+      text: adapterBlock() + optionText("core"),
+      input: { active: "adapter", loadOptions: () => Promise.resolve(() => undefined) },
+      lines: [],
+    },
+    {
+      label: "the user edited the text",
+      text: adapterBlock() + optionText("core, and my own rule"),
+      input: withNote("adapter", "blue"),
+      lines: [`[mcp] agent ${NAME}: the user edited the text, so it keeps its option values`],
+    },
+    {
+      label: "the user edited the block",
+      text: EDITED_BLOCK + optionText("core"),
+      input: withNote("adapter", "blue"),
+      lines: [`[mcp] agent ${NAME}: the file holds neither stored form`],
+    },
+  ] satisfies {
+    readonly label: string;
+    readonly text: string;
+    readonly input: AgentRewriteInput;
+    readonly lines: readonly string[];
+  }[]) {
+    test(`D-PO2-05: writes nothing and is no work when ${label}`, async (t) => {
+      // arrange
+      const locations = await userScope(t);
+      const target = agentPath(locations);
+      await writeAgent(target, text);
+      await writeIndex(locations, [withOptionBody(storedRow(target, "adapter"), "core")]);
+      const before = await filesOf(locations, target);
+      const debugLines = captureDebugLog(t);
+
+      // act
+      const needed = await needsAgentRewrite(locations, input);
+      await rewriteAgents(locations, input, createRemovalOps(), lockHeld);
+
+      // assert
+      assert.strictEqual(needed, false);
+      assert.deepStrictEqual(await filesOf(locations, target), before);
+      assert.deepStrictEqual(debugLines, lines);
+    });
+  }
+
+  test("NFR-10: writes no value into a file outside the agents folder", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const outside = path.join(path.dirname(locations.agentsDir), "elsewhere", `${NAME}.md`);
+    await writeAgent(outside, adapterBlock() + optionText("core"));
+    await writeIndex(locations, [withOptionBody(storedRow(outside, "adapter"), "core")]);
+    const before = await filesOf(locations, outside);
+
+    // act
+    const needed = await needsAgentRewrite(locations, withNote("adapter", "blue"));
+    await rewriteAgents(locations, withNote("adapter", "blue"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(needed, false);
+    assert.deepStrictEqual(await filesOf(locations, outside), before);
+  });
+
+  test("D-PO2-05: a row whose file is missing stays, and no file is made", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const row = withOptionBody(storedRow(agentPath(locations), "adapter"), "core");
+    await writeIndex(locations, [row]);
+
+    // act
+    const needed = await needsAgentRewrite(locations, withNote("adapter", "blue"));
+    await rewriteAgents(locations, withNote("adapter", "blue"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(needed, false);
+    assert.deepStrictEqual(await readIndexRows(locations), [row]);
+    await assert.rejects(stat(agentPath(locations)), { code: "ENOENT" });
+  });
+
+  test("AG-4: a row whose recorded form is malformed gets no value", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    const stored = withOptionBody(storedRow(target, "adapter"), "core");
+    const row: AgentsIndexEntry = {
+      ...stored,
+      mcpForms: {
+        ...stored.mcpForms,
+        adapter: { frontmatter: "", warnings: [], droppedTools: [] },
+      },
+    };
+    await writeAgent(target, optionText("core"));
+    await writeIndex(locations, [row]);
+    const before = await filesOf(locations, target);
+
+    // act
+    const needed = await needsAgentRewrite(locations, withNote("adapter", "blue"));
+    await rewriteAgents(locations, withNote("adapter", "blue"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(needed, false);
+    assert.deepStrictEqual(await filesOf(locations, target), before);
+  });
+
+  test("T-04-13: an index with a corrupt row gets no value, and nobody asks for the options", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const target = agentPath(locations);
+    await writeAgent(target, adapterBlock() + optionText("core"));
+    await writeIndex(locations, [
+      withOptionBody(storedRow(target, "adapter"), "core"),
+      { plugin: "demo" },
+    ]);
+    const before = await filesOf(locations, target);
+
+    // act
+    const needed = await needsAgentRewrite(locations, grantsOnly("adapter"));
+    await rewriteAgents(locations, grantsOnly("adapter"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(needed, false);
+    assert.deepStrictEqual(await filesOf(locations, target), before);
+  });
+
+  for (const { label, held } of [
+    { label: "before the rename", held: "core" },
+    { label: "before the index save", held: "blue" },
+  ]) {
+    test(`D-06: a lock lost ${label} changes neither the file nor the index`, async (t) => {
+      // arrange
+      const locations = await userScope(t);
+      const target = agentPath(locations);
+      await writeAgent(target, adapterBlock() + optionText(held));
+      await writeIndex(locations, [withOptionBody(storedRow(target, "adapter"), "core")]);
+      const before = await filesOf(locations, target);
+
+      // act
+      const rewrite = rewriteAgents(
+        locations,
+        withNote("adapter", "blue"),
+        createRemovalOps(),
+        lockLost(locations),
+      );
+
+      // assert
+      await assert.rejects(rewrite, StateLockCompromisedError);
+      assert.deepStrictEqual(await filesOf(locations, target), before);
+    });
+  }
 });

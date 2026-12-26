@@ -29,10 +29,25 @@ const AGENTS_INDEX_MCP_FORM_SCHEMA = Type.Object({
 });
 
 /**
+ * D-PO2-05: what a session start needs to write new option values into an
+ * agent file. `template` is the file's text after its frontmatter block, with
+ * each option reference in place of its value. `writtenHash` is the sha256 of
+ * that text as it was last written, with the values in it; it tells a file
+ * that the user edited. The row holds no value.
+ */
+const AGENTS_INDEX_OPTION_BODY_SCHEMA = Type.Object({
+  template: Type.String(),
+  writtenHash: Type.String(),
+});
+
+/**
  * AG-2: per-row schema for agents-index.json.
  *
- * Every field except `originalModel` is required so the AG-4 per-row
- * validator can drop malformed rows without crashing the load. String arrays
+ * Every field except `originalModel` and `optionBody` is required so the AG-4
+ * per-row validator can drop malformed rows without crashing the load. A row
+ * has an `optionBody` only when its agent's text names an option of its
+ * plugin. A row without one stays valid at schemaVersion 1, and a session
+ * start never writes its agent's text again (D-PO2-08). String arrays
  * default to empty arrays (not optional) -- the CALLER materializes `[]`
  * rather than relying on schema-level absence.
  *
@@ -62,6 +77,7 @@ const AGENTS_INDEX_ENTRY_SCHEMA = Type.Object({
     adapter: Type.Optional(AGENTS_INDEX_MCP_FORM_SCHEMA),
     builtin: Type.Optional(AGENTS_INDEX_MCP_FORM_SCHEMA),
   }),
+  optionBody: Type.Optional(AGENTS_INDEX_OPTION_BODY_SCHEMA),
 });
 
 /**

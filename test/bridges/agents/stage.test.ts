@@ -25,6 +25,7 @@ import {
   commitPreparedAgents,
   prepareStagePluginAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/stage.ts";
+import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { loadAgentsIndex } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-io.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { AgentOwnershipConflictError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -746,7 +747,7 @@ Work in /work/app; see /skill:acme-rules.
     assert.strictEqual(await abortPreparedAgents(createRemovalOps(), prepared), undefined);
   });
 
-  test("D-PG10-13: writes the options of its input into the body and a preloaded skill", async (t) => {
+  test("D-PG10-13 / D-PO2-05: writes the options of its input into the body and a preloaded skill, and stores both texts without them", async (t) => {
     // arrange
     const tree = await createStageTree(t, "agents-stage-options-");
     await writeFile(
@@ -760,12 +761,17 @@ Work in /work/app; see /skill:acme-rules.
       "---\ndescription: The rules.\n---\nToken ${user_config.token}.\n",
     );
     const skillTarget = path.join(tree.locations.skillsTargetDir, "acme-rules");
+    const options = {
+      ...resolveOptions({}),
+      values: new Map([["mode", "fast"]]),
+      sensitive: new Set(["token"]),
+    };
 
     // act
     const prepared = await prepareStagePluginAgents(createRemovalOps(), {
       locations: tree.locations,
       cwd: tree.locations.scopeRoot,
-      options: { values: new Map([["mode", "fast"]]), sensitive: new Set(["token"]) },
+      options,
       marketplaceName: "catalog",
       pluginName: "acme",
       pluginRoot: tree.pluginRoot,
@@ -782,13 +788,66 @@ Work in /work/app; see /skill:acme-rules.
       path.join(prepared.stagingDir, "pi-claude-marketplace-acme-bot.md"),
       "utf8",
     );
-    await abortPreparedAgents(createRemovalOps(), prepared);
+    await commitPreparedAgents(createRemovalOps(), prepared);
 
     // assert
+    const { agents } = await loadAgentsIndex(tree.locations);
+    assert.deepStrictEqual(
+      agents.map((row) => row.optionBody?.template),
+      [
+        `\nBot \${user_config.mode}.\n\nBase directory for this skill: ${skillTarget}\n\n` +
+          "Token ${user_config.token}.\n",
+      ],
+    );
     assert.strictEqual(
       staged.split("---\n").at(-1),
       `\nBot fast.\n\nBase directory for this skill: ${skillTarget}\n\n` +
         "Token [sensitive option 'token' not available in skill content].\n",
+    );
+  });
+
+  test("D-PO2-05: the index row of an agent whose text names an option stores its text without the value", async (t) => {
+    // arrange
+    const tree = await createStageTree(t, "agents-stage-option-body-");
+    await writeFile(
+      path.join(tree.agentsSourceDir, "bot.md"),
+      "---\nname: bot\ndescription: Bot\n---\nBot ${user_config.mode}.\n",
+    );
+    await writeFile(
+      path.join(tree.agentsSourceDir, "plain.md"),
+      "---\nname: plain\ndescription: Plain\n---\nPlain.\n",
+    );
+    const prepared = await prepareStagePluginAgents(createRemovalOps(), {
+      locations: tree.locations,
+      cwd: tree.locations.scopeRoot,
+      options: { ...resolveOptions({}), values: new Map([["mode", "fast"]]) },
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      pluginRoot: tree.pluginRoot,
+      pluginDataDir: tree.pluginDataDir,
+      agentsDirs: [tree.agentsSourceDir],
+      knownSkills: [],
+      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+    });
+
+    // act
+    await commitPreparedAgents(createRemovalOps(), prepared);
+
+    // assert
+    const { agents } = await loadAgentsIndex(tree.locations);
+    assert.deepStrictEqual(
+      agents.map((row) => [row.sourceAgent, Object.hasOwn(row, "optionBody"), row.optionBody]),
+      [
+        [
+          "bot",
+          true,
+          {
+            template: "\nBot ${user_config.mode}.\n",
+            writtenHash: createHash("sha256").update("\nBot fast.\n", "utf8").digest("hex"),
+          },
+        ],
+        ["plain", false, undefined],
+      ],
     );
   });
 

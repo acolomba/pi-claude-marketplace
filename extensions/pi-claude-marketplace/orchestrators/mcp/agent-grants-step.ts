@@ -1,17 +1,23 @@
 /**
- * The agent MCP grants step.
+ * The step that brings the generated agent files in line at a session start.
  *
  * `session-materialize.ts` runs it at every `session_start`, after the built-in
- * registration step. A switch between MCP implementations is installing or removing pi-mcp-adapter, which
- * runs no plugin command, so this step is what brings the generated agent
- * files in line with the active implementation: it swaps each file whose
- * stored grant form differs for the active form (MGRT-01, D-MB-03). The file
- * format work lives in the agents bridge (`bridges/agents/grant-rewrite.ts`);
- * this step decides when, which scopes, and holds the scope's state lock.
+ * registration step and before pi-subagents reads an agent file. Two changes
+ * reach an agent file in no other way:
  *
- * - With no active implementation, and in a pi-subagents background child, it
- *   returns before it reads the context; a child changes no installation
- *   state (MGRT-02, D-MB-12).
+ * - A switch between MCP implementations is installing or removing
+ *   pi-mcp-adapter, which runs no plugin command. The step swaps each file
+ *   whose stored grant form differs for the active form (MGRT-01, D-MB-03).
+ * - A changed option value stands only in the user's config. The step writes
+ *   the text of each agent that names the option again (D-PO2-05).
+ *
+ * The file format work lives in the agents bridge
+ * (`bridges/agents/grant-rewrite.ts`); this step decides when, which scopes,
+ * and which option values, and holds the scope's state lock.
+ *
+ * - In a pi-subagents background child, it returns before it reads the
+ *   context; a child changes no installation state (MGRT-02, D-MB-12). With no
+ *   active implementation, it swaps no grant and still writes the values.
  * - It handles the user scope, then the project scope only while Pi trusts
  *   the project (D-LOC-01).
  * - While this project's `.pi` folder is, or may be, the Pi agent folder, the
@@ -20,27 +26,41 @@
  * - Per scope, an unlocked read of the agents index decides whether any row
  *   needs a rewrite; only then does it ask the generation probe, and a scope
  *   whose `state.json` is of another generation keeps every file (GEN-02).
- *   Otherwise it takes the scope's state lock alone: the rewrite never reads
- *   `state.json`, so a `state.json` that does not load for any other reason
- *   blocks nothing, and the file stays untouched. The rewrite checks the lock
- *   is still held before each write (D-06).
+ *   Otherwise it takes the scope's state lock alone and never writes
+ *   `state.json`. The rewrite checks the lock is still held before each write
+ *   (D-06).
+ * - It reads `state.json` and the saved values only for an index with an agent
+ *   whose text names an option. A `state.json` that does not load leaves the
+ *   texts as they are and blocks no grant swap. An option with no usable value
+ *   gets its reference back (D-PO2-07); the load itself tells the user
+ *   (D-PO1-08).
  * - It reports nothing to the user (RECON-05). A held lock skips the scope
  *   until the next load, any other failure, a context that throws included,
  *   is debug-logged on the `mcp` channel, and the step never rejects (NFR-2).
  */
 
-import { needsAgentGrantRewrite, rewriteAgentGrantForms } from "../../bridges/agents/index.ts";
+import { needsAgentRewrite, rewriteAgents } from "../../bridges/agents/index.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
+import {
+  isRecordedButDisabled,
+  loadState,
+  type PluginInstallRecord,
+  recordedOptionsOf,
+} from "../../persistence/state-io.ts";
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage, StateLockHeldError } from "../../shared/errors.ts";
 import { createRemovalOps } from "../../shared/fs-utils.ts";
 import { withExistingScopeLock } from "../../transaction/with-state-guard.ts";
 import { scopeRootsDistinct } from "../scope-roots.ts";
+import { recordedPlugins } from "../skill-hooks.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
+import type { AgentOptionsLookup } from "../../bridges/agents/index.ts";
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
+import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionContext, PiInventory } from "../../platform/pi-api.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
@@ -55,11 +75,65 @@ export interface AgentGrantsStepInput {
   readonly snapshot: NotificationRun;
 }
 
-/** Rewrites one scope's agent grants; never rejects. */
-async function rewriteScope(scope: Scope, cwd: string, active: McpImplementationId): Promise<void> {
+/**
+ * The option values of each enabled plugin that the scope records, by the row
+ * of an agent of the plugin (D-PO2-05).
+ */
+async function agentOptions(locations: ScopedLocations, cwd: string): Promise<AgentOptionsLookup> {
+  const state = await loadState(locations.extensionRoot);
+  const saved = await readSavedOptions(locationsFor("user", cwd));
+  const records = new Map(
+    recordedPlugins<PluginInstallRecord>(state)
+      .filter(({ plugin }) => !isRecordedButDisabled(plugin))
+      .map(({ marketplace, pluginId, plugin }) => [`${pluginId}@${marketplace}`, plugin]),
+  );
+  return ({ plugin, marketplace }) => {
+    const id = `${plugin}@${marketplace}`;
+    const record = records.get(id);
+    return record === undefined ? undefined : recordedOptionsOf(record, saved.of(id));
+  };
+}
+
+const NO_OPTIONS: AgentOptionsLookup = () => undefined;
+
+/**
+ * Makes the loader that both passes over one scope call. The locked pass reads
+ * the values again, because another process can change them before the lock.
+ * After a failed read, every text stays, and there is no second read.
+ */
+function optionsLoader(locations: ScopedLocations, cwd: string): () => Promise<AgentOptionsLookup> {
+  let failed = false;
+  return async () => {
+    if (failed) {
+      return NO_OPTIONS;
+    }
+
+    try {
+      return await agentOptions(locations, cwd);
+    } catch (error: unknown) {
+      failed = true;
+      // `loadState` throws only errors. The name alone goes into the log,
+      // because a message can hold a piece of the file.
+      const { name } = error as Error;
+      hookDebugLog(
+        `agent options of the ${locations.scope} scope left: its state.json can't be read: ${name}`,
+        "mcp",
+      );
+      return NO_OPTIONS;
+    }
+  };
+}
+
+/** Brings one scope's agent files in line; never rejects. */
+async function rewriteScope(
+  scope: Scope,
+  cwd: string,
+  active: McpImplementationId | undefined,
+): Promise<void> {
   try {
     const locations = locationsFor(scope, cwd);
-    if (!(await needsAgentGrantRewrite(locations, active))) {
+    const input = { active, loadOptions: optionsLoader(locations, cwd) };
+    if (!(await needsAgentRewrite(locations, input))) {
       return;
     }
 
@@ -76,7 +150,7 @@ async function rewriteScope(scope: Scope, cwd: string, active: McpImplementation
     // The index the unlocked read found lies in the extension root, so the
     // lock-only primitive, which creates no directory, can take the lock.
     await withExistingScopeLock(locations, async (assertLockHeld) => {
-      await rewriteAgentGrantForms(locations, active, createRemovalOps(), assertLockHeld);
+      await rewriteAgents(locations, input, createRemovalOps(), assertLockHeld);
     });
   } catch (error: unknown) {
     const reason =
@@ -86,22 +160,23 @@ async function rewriteScope(scope: Scope, cwd: string, active: McpImplementation
 }
 
 /**
- * MGRT-01 / D-MB-03: brings the generated agent files' MCP grants in line with
- * the active implementation. `env` is where the pi-subagents child marker is
- * read (MGRT-02). `relate` tells whether the two scope roots are one folder
- * (ISO-04).
+ * MGRT-01 / D-MB-03 / D-PO2-05: brings the generated agent files in line with
+ * the active MCP implementation and the option values of this load. `env` is
+ * where the pi-subagents child marker is read (MGRT-02). `relate` tells whether
+ * the two scope roots are one folder (ISO-04).
  */
 export async function agentGrantsStep(
   input: AgentGrantsStepInput,
   env: SubagentChildEnv,
   relate: typeof scopeRootsRelation = scopeRootsRelation,
 ): Promise<void> {
-  const active = input.snapshot.softDeps.mcpImplementation;
-  if (isSubagentChild(env) || active === "none") {
+  if (isSubagentChild(env)) {
     return;
   }
 
   try {
+    const { mcpImplementation } = input.snapshot.softDeps;
+    const active = mcpImplementation === "none" ? undefined : mcpImplementation;
     const cwd = input.ctx.cwd;
     if (!(await scopeRootsDistinct(cwd, relate))) {
       hookDebugLog(

@@ -16,6 +16,10 @@
 // D-PO2-01: a sensitive option gives Claude Code's placeholder and never its
 // value. D-PO2-07: an option that has no usable value stops a start whose text
 // names it. No error of this module holds a value (D-PO1-09).
+//
+// D-PO2-05: pi-subagents reads an agent file itself, and no program expands
+// anything in its body. So an agent's text needs no marks: `fillAgentOptions`
+// fills it in one pass, last, and it refuses nothing.
 
 import {
   OptionInCommandError,
@@ -114,29 +118,66 @@ function remediesFor(
       });
 }
 
-/** The text of the option `key`, or `undefined` for a reference that stays as written. */
-function optionTextOf(content: ContentOptions, key: string): string | undefined {
-  const { options, plugin } = content;
+/** What stands for one option in content: a text, the reference as written, or no usable value. */
+type OptionChoice =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "reference" }
+  | { readonly kind: "unreadable" }
+  | { readonly kind: "refused"; readonly refusal: RefusedOption };
+
+function chooseOption(options: ResolvedOptions, key: string): OptionChoice {
   // Claude Code runs no option pass for a plugin with no `userConfig` (D-PG10-21).
   if (!options.declared) {
-    return undefined;
+    return { kind: "reference" };
   }
 
   // D-PO2-01: the placeholder needs no value, so it comes before every refusal.
   if (options.sensitive.has(key)) {
-    return sensitiveOptionText(key);
+    return { kind: "text", text: sensitiveOptionText(key) };
   }
 
   if (options.unreadable === true) {
-    throw new UnreadablePluginOptionsError(plugin, key);
+    return { kind: "unreadable" };
   }
 
   const refusal = refusalsOf(options).get(key);
   if (refusal !== undefined) {
-    throw new RefusedPluginOptionError(key, refusal.reason, remediesFor(content, key, refusal));
+    return { kind: "refused", refusal };
   }
 
-  return options.values.get(key);
+  const text = options.values.get(key);
+  return text === undefined ? { kind: "reference" } : { kind: "text", text };
+}
+
+/** The text of the option `key`, or `undefined` for a reference that stays as written. */
+function optionTextOf(content: ContentOptions, key: string): string | undefined {
+  const choice = chooseOption(content.options, key);
+  switch (choice.kind) {
+    case "text":
+      return choice.text;
+    case "reference":
+      return undefined;
+    case "unreadable":
+      throw new UnreadablePluginOptionsError(content.plugin, key);
+    case "refused":
+      throw new RefusedPluginOptionError(
+        key,
+        choice.refusal.reason,
+        remediesFor(content, key, choice.refusal),
+      );
+  }
+}
+
+/**
+ * Fills each option reference of an agent's text in one pass, so a value is
+ * never scanned (D-PO2-02). It never throws: nothing here can stop an agent, so
+ * an option with no usable value keeps its reference (D-PO2-07).
+ */
+export function fillAgentOptions(template: string, options: ResolvedOptions): string {
+  return replaceUserConfigReferences(template, (key, matched) => {
+    const choice = chooseOption(options, key);
+    return choice.kind === "text" ? choice.text : matched;
+  });
 }
 
 /**
