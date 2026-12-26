@@ -5,8 +5,9 @@ Feature: MCP server options
   value, in all five fields of an entry (D-PG10-11, D-PG10-20). A server that names an option with
   no usable value is held back in mcp-adapter.json and reported (D-PO1-05), and so is one that names
   an option of a record whose options do not parse (D-PG10-25). A reload that cannot write the file
-  reports it as failed and goes on (NFR-2). A stdio stub server and a loopback HTTP server stand in
-  for real servers, and a local marketplace for a published one.
+  reports it as failed and goes on (NFR-2). A remote server uses OAuth only while the option in its
+  header has a text (D-PO1-06). A stdio stub server and a loopback HTTP server stand in for real
+  servers, and a local marketplace for a published one.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -905,6 +906,153 @@ Feature: MCP server options
                 "requestTimeoutMs": 300000,
                 "openUi": false
               }
+            }
+          }
+        }
+      }
+
+      """
+
+  @adapter-only
+  Scenario: A remote server's OAuth setting follows the option value in its header after a reload (D-PO1-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has this manifest, with the default of the option "url" set to the address of the http mcp server "web":
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Url", "description": "The server address." },
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"web": {"type": "http", "url": "${user_config.url}", "headers": {"X-Team": "${user_config.team}"}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "plugin_demo_web_": {
+            "url": "${PI_CLAUDE_MARKETPLACE_OPTION_5c01a022ec248688}",
+            "headers": {
+              "X-Team": "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 300000,
+            "openUi": false,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 300000,
+                "openUi": false
+              },
+              "authLeftOut": true
+            }
+          }
+        }
+      }
+
+      """
+    When the user runs "/claude:plugin configure demo@fixtures team=blue"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    When the user reloads pi
+    Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "plugin_demo_web_": {
+            "url": "${PI_CLAUDE_MARKETPLACE_OPTION_5c01a022ec248688}",
+            "headers": {
+              "X-Team": "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}"
+            },
+            "auth": "oauth",
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 300000,
+            "openUi": false,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 300000,
+                "openUi": false
+              }
+            }
+          }
+        }
+      }
+
+      """
+
+  @adapter-only
+  Scenario: A remote server connects without OAuth after the option value in its header becomes empty and pi reloads (D-PO1-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has this manifest, with the default of the option "url" set to the address of the http mcp server "web":
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Url", "description": "The server address." },
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"web": {"type": "http", "url": "${user_config.url}", "headers": {"X-Team": "${user_config.team}"}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given pi-mcp-adapter has listed the tools of the http mcp server "web"
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold these saved options of the plugin "demo@fixtures":
+      """
+      { "team": "" }
+      """
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                        |
+      |       | mcp  | {"tool": "mcp__plugin_demo_web__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                  |
+    When the user reloads pi
+    When the user prompts "call the web server"
+    Then the model receives these calls:
+      | call | role        | text                                                                       |
+      | 1    | user        | call the web server                                                        |
+      | 2    | user        | call the web server                                                        |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_web__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: echo:ping                                                    |
+    Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "plugin_demo_web_": {
+            "url": "${PI_CLAUDE_MARKETPLACE_OPTION_5c01a022ec248688}",
+            "headers": {
+              "X-Team": "${PI_CLAUDE_MARKETPLACE_OPTION_f6eadac75aea010a}"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 300000,
+            "openUi": false,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 300000,
+                "openUi": false
+              },
+              "authLeftOut": true
             }
           }
         }

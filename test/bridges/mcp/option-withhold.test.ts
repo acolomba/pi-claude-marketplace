@@ -92,6 +92,48 @@ async function fileIdentity(filePath: string): Promise<readonly bigint[]> {
 
 const HELD = { ...MARKER, withheld: {} };
 
+// The process variable of the option `team` of `demo@mp` in the user scope.
+const TEAM_VARIABLE = "PI_CLAUDE_MARKETPLACE_OPTION_7ad9607a93ebd10b";
+const TEAM = `\${${TEAM_VARIABLE}}`;
+
+/** The option `team` of `demo`, whose value is `value`. */
+function teamOption(value: string) {
+  return { type: "string", title: "Team", description: "The team.", default: value } as const;
+}
+
+/** The facts of `demo` with one remote server, whose header names the option `team`. */
+function webFacts(options: ResolvedOptions): OwnerServerFacts {
+  const config = {
+    type: "http",
+    url: "https://acme.example/mcp",
+    headers: { "X-Team": "${user_config.team}" },
+  };
+  return {
+    servers: { kind: "recorded", servers: [{ name: "web", config }], bundle: false },
+    options,
+  };
+}
+
+/** The entry of the remote server of `demo`, its fields in the order of a stage. */
+function remoteEntry({
+  headers = { "X-Team": TEAM },
+  httpTransport,
+  auth,
+  authLeftOut,
+  ...userFields
+}: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return {
+    url: "https://acme.example/mcp",
+    headers,
+    ...(httpTransport !== undefined && { httpTransport }),
+    ...(auth !== undefined && { auth }),
+    directTools: "search",
+    toolPrefix: "mcp",
+    ...userFields,
+    _piClaudeMarketplace: { ...MARKER, ...(authLeftOut !== undefined && { authLeftOut }) },
+  };
+}
+
 describe("withHeldBackState", () => {
   for (const { title, entry, heldBack, state } of [
     {
@@ -424,6 +466,226 @@ describe("syncWithheldOptionServers", () => {
     // assert
     assert.notStrictEqual(heldBack, running);
     assert.deepStrictEqual({ arrived, lost }, { arrived: running, lost: heldBack });
+  });
+
+  for (const { title, team, before, after } of [
+    {
+      title: "an option with a text leaves the table's auth",
+      team: "blue",
+      before: remoteEntry({ auth: "oauth" }),
+      after: remoteEntry({ auth: "oauth" }),
+    },
+    {
+      title: "an option with a text adds no auth that the user removed",
+      team: "blue",
+      before: remoteEntry({}),
+      after: remoteEntry({}),
+    },
+    {
+      title: "an option with a text leaves the user's auth",
+      team: "blue",
+      before: remoteEntry({ auth: "bearer" }),
+      after: remoteEntry({ auth: "bearer" }),
+    },
+    {
+      title: "an option that got a text puts back the auth that was left out",
+      team: "blue",
+      before: remoteEntry({ authLeftOut: true }),
+      after: remoteEntry({ auth: "oauth" }),
+    },
+    {
+      title: "an option that got a text leaves the oauth that the user put back",
+      team: "blue",
+      before: remoteEntry({ auth: "oauth", authLeftOut: true }),
+      after: remoteEntry({ auth: "oauth" }),
+    },
+    {
+      title: "an option that got a text leaves the auth that the user set meanwhile",
+      team: "blue",
+      before: remoteEntry({ auth: false, authLeftOut: true }),
+      after: remoteEntry({ auth: false }),
+    },
+    {
+      title: "an option that lost its text takes the table's auth out",
+      team: "",
+      before: remoteEntry({ auth: "oauth" }),
+      after: remoteEntry({ authLeftOut: true }),
+    },
+    {
+      title: "an option with no text notes nothing for an auth that the user removed",
+      team: "",
+      before: remoteEntry({}),
+      after: remoteEntry({}),
+    },
+    {
+      title: "an option with no text leaves the user's auth",
+      team: "",
+      before: remoteEntry({ auth: { provider: "github" } }),
+      after: remoteEntry({ auth: { provider: "github" } }),
+    },
+    {
+      title: "an option with no text keeps auth left out",
+      team: "",
+      before: remoteEntry({ authLeftOut: true }),
+      after: remoteEntry({ authLeftOut: true }),
+    },
+    {
+      title: "an option with no text leaves the oauth that the user put back",
+      team: "",
+      before: remoteEntry({ auth: "oauth", authLeftOut: true }),
+      after: remoteEntry({ auth: "oauth", authLeftOut: true }),
+    },
+    {
+      title: "an option with no text leaves the auth that the user set meanwhile",
+      team: "",
+      before: remoteEntry({ auth: "bearer", authLeftOut: true }),
+      after: remoteEntry({ auth: "bearer", authLeftOut: true }),
+    },
+    {
+      title: "an Authorization header that the user added gets no auth beside it",
+      team: "blue",
+      before: remoteEntry({
+        authLeftOut: true,
+        headers: { "X-Team": TEAM, Authorization: "Bearer x" },
+      }),
+      after: remoteEntry({ headers: { "X-Team": TEAM, Authorization: "Bearer x" } }),
+    },
+    {
+      title: "a header that a shell variable leaves blank gets no auth beside it",
+      team: "blue",
+      before: remoteEntry({
+        authLeftOut: true,
+        headers: { "X-Team": TEAM, "X-Org": "${PI_CM_UNSET}" },
+      }),
+      after: remoteEntry({ headers: { "X-Team": TEAM, "X-Org": "${PI_CM_UNSET}" } }),
+    },
+    {
+      title: "headers that name no option change nothing",
+      team: "blue",
+      before: remoteEntry({ authLeftOut: true, headers: { "X-Team": "core" } }),
+      after: remoteEntry({ authLeftOut: true, headers: { "X-Team": "core" } }),
+    },
+    {
+      title: "the auth of an sse server comes back after its transport",
+      team: "blue",
+      before: remoteEntry({ authLeftOut: true, httpTransport: "sse" }),
+      after: remoteEntry({ auth: "oauth", httpTransport: "sse" }),
+    },
+    {
+      title: "the user's caFile and timeout stay when auth changes",
+      team: "",
+      before: remoteEntry({ auth: "oauth", caFile: "/etc/ca.pem", requestTimeoutMs: 5000 }),
+      after: remoteEntry({ authLeftOut: true, caFile: "/etc/ca.pem", requestTimeoutMs: 5000 }),
+    },
+    {
+      title: "a member of another shape leaves the entry as it is",
+      team: "blue",
+      before: remoteEntry({ authLeftOut: "yes" }),
+      after: remoteEntry({ authLeftOut: "yes" }),
+    },
+  ]) {
+    test(`D-PO1-06: ${title}, and a second run writes nothing`, async (t) => {
+      // arrange
+      const filePath = await adapterFile(t, configText({ plugin_demo_web_: before }));
+      const scope = userScope(filePath, webFacts(resolveOptions({ team: teamOption(team) })));
+
+      // act
+      await syncWithheldOptionServers(scope);
+      const first = { text: await readFile(filePath, "utf8"), file: await fileIdentity(filePath) };
+      await syncWithheldOptionServers(scope);
+
+      // assert
+      assert.strictEqual(first.text, configText({ plugin_demo_web_: after }));
+      assert.deepStrictEqual(await fileIdentity(filePath), first.file);
+    });
+  }
+
+  for (const { title, before } of [
+    { title: "a running entry", before: remoteEntry({ auth: "oauth" }) },
+    {
+      title: "an entry that is held back already",
+      before: {
+        ...remoteEntry({ auth: "oauth", disabled: true }),
+        _piClaudeMarketplace: { ...MARKER, withheld: {} },
+      },
+    },
+  ]) {
+    test(`D-PO1-06: takes auth out of ${title} whose option lost its value, although Pi's process still holds the old one`, async (t) => {
+      // arrange
+      const filePath = await adapterFile(t, configText({ plugin_demo_web_: before }));
+
+      // act
+      await syncWithheldOptionServers({
+        ...userScope(filePath, webFacts(resolveOptions({ team: TOKEN }))),
+        env: { [TEAM_VARIABLE]: "old" },
+      });
+
+      // assert
+      assert.strictEqual(
+        await readFile(filePath, "utf8"),
+        configText({
+          plugin_demo_web_: {
+            ...remoteEntry({ disabled: true }),
+            _piClaudeMarketplace: { ...MARKER, authLeftOut: true, withheld: {} },
+          },
+        }),
+      );
+    });
+  }
+
+  test("D-PO1-06: a remote server's entry has the bytes of a fresh stage after it is held back and after it is released", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "mcp-option-withhold-remote-");
+    const locations = locationsFor("user", cwd);
+    const web = {
+      type: "http",
+      url: "https://acme.example/mcp",
+      headers: { "X-Token": "${user_config.token}" },
+    };
+    const stagedBytes = async (options: ResolvedOptions): Promise<string> => {
+      await rm(locations.mcpAdapterJsonPath, { force: true });
+      await commitPreparedMcp(
+        await prepareStageMcpServers({
+          locations,
+          cwd,
+          marketplaceName: "mp",
+          pluginName: "demo",
+          pluginRoot: path.join(cwd, "demo"),
+          pluginData: path.join(cwd, "data"),
+          env: {},
+          options,
+          servers: { web },
+        }),
+      );
+      return readFile(locations.mcpAdapterJsonPath, "utf8");
+    };
+
+    const syncedBytes = async (options: ResolvedOptions): Promise<string> => {
+      const facts = {
+        servers: {
+          kind: "recorded" as const,
+          servers: [{ name: "web", config: web }],
+          bundle: false,
+        },
+        options,
+      };
+      await syncWithheldOptionServers(userScope(locations.mcpAdapterJsonPath, facts));
+      return readFile(locations.mcpAdapterJsonPath, "utf8");
+    };
+
+    const heldBack = await stagedBytes(tokenOptions());
+    const running = await stagedBytes(tokenOptions("abc"));
+
+    // act
+    const held = await syncedBytes(tokenOptions());
+    const released = await syncedBytes(tokenOptions("abc"));
+
+    // assert
+    assert.deepStrictEqual({ held, released }, { held: heldBack, released: running });
+    assert.deepStrictEqual(
+      [heldBack, running].map((text) => text.includes('"auth": "oauth"')),
+      [false, true],
+    );
   });
 
   test("AFILE-04: reports dropped comments when it rewrites a commented file", async (t) => {

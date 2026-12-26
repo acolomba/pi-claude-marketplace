@@ -20,7 +20,7 @@
 // guards a plain reference gets.
 
 import { fillOptionValue } from "../../domain/claude-mcp-variables.ts";
-import { ownedOptionVariableName } from "../../domain/user-config.ts";
+import { OWNED_VARIABLE_PREFIX, ownedOptionVariableName } from "../../domain/user-config.ts";
 import { ADAPTER_EMPTY_ENV } from "../../shared/session-env.ts";
 
 import type { ClaudeEnv, FieldClass, Segment } from "../../domain/claude-mcp-variables.ts";
@@ -178,4 +178,23 @@ export function ownedOptionVariables(
       { name: ownedOptionVariableName({ ...plugin, key }), value: serializeLiteral(value, false) },
     ]),
   );
+}
+
+/**
+ * D-PG10-23 / D-PO1-06: `env` with the option variables of one plugin's
+ * current values, which come from `adapterOptionValues`, and with no other
+ * option variable. Pi's process can still hold the value that an option had
+ * before, so a variable of `env` does not say whether the option has one now.
+ */
+export function withCurrentOptionVariables(
+  env: ClaudeEnv,
+  plugin: Omit<OwnedOptionAddress, "key">,
+  values: ReadonlyMap<string, string>,
+): ClaudeEnv {
+  const others = Object.entries(env).filter(([name]) => !name.startsWith(OWNED_VARIABLE_PREFIX));
+  const current = [...ownedOptionVariables(plugin, values).values()];
+  return Object.fromEntries([
+    ...others,
+    ...current.map(({ name, value }) => [name, value] as const),
+  ]);
 }

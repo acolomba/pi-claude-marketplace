@@ -8,10 +8,11 @@
 // The marker may also carry `pluginSetFields`, the names of the carried fields
 // the plugin's entry sets (ANAME-07), `defaultFields`: the default values this
 // extension wrote (D-PG1-13), each a number, a string, or a boolean
-// (D-PG9-03), and `keptOverride`: the user override the entry replaced, which
-// an unstage writes back (AFILE-06, AFILE-01), and `withheld`: the user's own
-// `disabled` field, if any, of an entry the load disabled because its record's
-// options do not parse (D-PG10-25).
+// (D-PG9-03), `keptOverride`: the user override the entry replaced, which
+// an unstage writes back (AFILE-06, AFILE-01), `authLeftOut`: this extension,
+// and not the user, left the entry's `auth` out (D-PO1-06), and `withheld`:
+// the user's own `disabled` field, if any, of an entry the load disabled
+// because its record's options do not parse (D-PG10-25).
 //
 // The marker key string is USER CONTRACT -- it must stay byte-stable so
 // existing `mcp-adapter.json` documents, and the marked entries earlier
@@ -47,6 +48,13 @@ export interface ClaudeMarketplaceMarker {
    */
   readonly keptOverride?: Readonly<Record<string, unknown>>;
   /**
+   * D-PO1-06: this extension left the table's `auth` out, because an option
+   * that a header names has no text. An entry without `auth` does not say who
+   * left it out, and the user can remove the field too. So only an entry with
+   * this member gets `auth` back when the option gets a text.
+   */
+  readonly authLeftOut?: true;
+  /**
    * D-PG10-25: present on an entry the load disabled because its record's
    * stored options do not parse. It holds the entry's own `disabled` field
    * from before, or nothing when the entry had none, so the load that finds
@@ -75,14 +83,19 @@ function isDefaultRecord(
   return isPlainObject(value) && Object.values(value).every(isDefaultValue);
 }
 
+function isTrue(value: unknown): value is true {
+  return value === true;
+}
+
 /**
  * Returns the parsed marker subobject if `value` is an object with a
  * well-formed `_piClaudeMarketplace: { plugin: string; marketplace: string }`
  * entry; otherwise null. Arrays, primitives, and partial shapes yield null; it
  * never throws. `pluginSetFields` is returned only when it is an
  * own array of strings, `defaultFields` only when it is an own plain object
- * whose every value is a number, a string, or a boolean (D-PG9-03), and
- * `keptOverride` only when it is an own plain-object member; any other value
+ * whose every value is a number, a string, or a boolean (D-PG9-03),
+ * `keptOverride` and `withheld` only when each is an own plain-object member,
+ * and `authLeftOut` only when it is an own `true` (D-PO1-06); any other value
  * parses as a marker without that member, and `malformedMarkerMember`
  * names such a member.
  */
@@ -95,6 +108,7 @@ function readMarker(value: unknown): ClaudeMarketplaceMarker | null {
   const pluginSetFields = ownMember(obj, "pluginSetFields");
   const defaultFields = ownMember(obj, "defaultFields");
   const keptOverride = ownMember(obj, "keptOverride");
+  const authLeftOut = ownMember(obj, "authLeftOut");
   const withheld = ownMember(obj, "withheld");
   return {
     plugin: obj.plugin,
@@ -102,6 +116,7 @@ function readMarker(value: unknown): ClaudeMarketplaceMarker | null {
     ...(isStringArray(pluginSetFields) ? { pluginSetFields } : {}),
     ...(isDefaultRecord(defaultFields) ? { defaultFields } : {}),
     ...(isPlainObject(keptOverride) ? { keptOverride } : {}),
+    ...(isTrue(authLeftOut) ? { authLeftOut } : {}),
     ...(isPlainObject(withheld) ? { withheld } : {}),
   };
 }
@@ -137,20 +152,27 @@ function ownMember(obj: Readonly<Record<string, unknown>>, key: string): unknown
 }
 
 // The marker members past the owner, each with the shape this extension writes.
-const MARKER_MEMBERS = ["pluginSetFields", "defaultFields", "keptOverride", "withheld"] as const;
+const MARKER_MEMBERS = [
+  "pluginSetFields",
+  "defaultFields",
+  "keptOverride",
+  "authLeftOut",
+  "withheld",
+] as const;
 const MARKER_MEMBER_SHAPES: Readonly<
   Record<(typeof MARKER_MEMBERS)[number], (value: unknown) => boolean>
 > = {
   pluginSetFields: isStringArray,
   defaultFields: isDefaultRecord,
   keptOverride: isPlainObject,
+  authLeftOut: isTrue,
   withheld: isPlainObject,
 };
 
 /**
  * The first member of `value`'s marker, which names its owner, that holds a
- * `pluginSetFields`, `defaultFields`, `keptOverride`, or `withheld` of another shape than
- * this extension writes, or none. Only a hand edit or corruption leaves one.
+ * `pluginSetFields`, `defaultFields`, `keptOverride`, `authLeftOut`, or
+ * `withheld` of another shape than this extension writes, or none. Only a hand edit or corruption leaves one.
  * Reading past it would take the plugin's values or the recorded defaults for
  * the user's, or lose the user's override, for good, so a stage or an unstage
  * refuses the file instead.
@@ -172,8 +194,9 @@ export function malformedMarkerMember(value: unknown): (typeof MARKER_MEMBERS)[n
  * stage path enters this function with names that have already passed
  * the resolver's name checks. `pluginSetFields` follows the identity only
  * when non-empty (ANAME-07). `defaultFields` follows it when non-empty
- * (D-PG1-13), and `keptOverride` goes last, only when given (AFILE-06), so a
- * restage of the same entry writes the same bytes.
+ * (D-PG1-13), then `keptOverride`, only when given (AFILE-06), and
+ * `authLeftOut` goes last, only when true (D-PO1-06), so a restage of the same
+ * entry writes the same bytes.
  */
 export function buildMarker(
   plugin: string,
@@ -182,15 +205,17 @@ export function buildMarker(
     readonly pluginSetFields?: readonly string[];
     readonly defaultFields?: Readonly<Record<string, AdapterEntryDefaultValue>>;
     readonly keptOverride?: Readonly<Record<string, unknown>> | undefined;
+    readonly authLeftOut?: boolean;
   } = {},
 ): ClaudeMarketplaceMarker {
-  const { pluginSetFields = [], defaultFields = {}, keptOverride } = parts;
+  const { pluginSetFields = [], defaultFields = {}, keptOverride, authLeftOut = false } = parts;
   return {
     plugin,
     marketplace,
     ...(pluginSetFields.length > 0 ? { pluginSetFields } : {}),
     ...(Object.keys(defaultFields).length > 0 ? { defaultFields } : {}),
     ...(keptOverride === undefined ? {} : { keptOverride }),
+    ...(authLeftOut ? { authLeftOut } : {}),
   };
 }
 
@@ -227,6 +252,11 @@ export function defaultFieldsOf(
   value: unknown,
 ): Readonly<Record<string, AdapterEntryDefaultValue>> {
   return readMarker(value)?.defaultFields ?? {};
+}
+
+/** D-PO1-06: whether an entry's marker says that this extension left its `auth` out. */
+export function isAuthLeftOut(value: unknown): boolean {
+  return readMarker(value)?.authLeftOut === true;
 }
 
 /** D-PG10-25: the user's own fields an entry's marker keeps while the load withholds it. */
