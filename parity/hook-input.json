@@ -369,6 +369,7 @@
           "requirement": "PHIO-02"
         }
       ],
+      "note": "The scenarios do not show that the time of the hooks before the call is left out. A unit test does.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttooluse-input"
     },
@@ -561,6 +562,7 @@
           "requirement": "PHIO-02"
         }
       ],
+      "note": "The scenarios do not show that the time of the hooks before the call is left out. A unit test does.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
     },

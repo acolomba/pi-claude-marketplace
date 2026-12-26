@@ -138,7 +138,7 @@ Feature: Hook compaction
       | event       | session | trigger | compact summary                                                   | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PostCompact | first   | auto    | Summary A.\n\n---\n\n**Turn Context (split turn):**\n\nSummary B. | {project dir} |                 | post      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
-  Scenario: A trigger matcher auto selects the PostCompact run of an automatic compaction
+  Scenario: A trigger matcher auto selects the PreCompact and PostCompact runs of an automatic compaction
     Given pi keeps only one recent token when the hooks session compacts
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
@@ -147,6 +147,8 @@ Feature: Hook compaction
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name        | event       | matcher |
+      | pre-manual  | PreCompact  | manual  |
+      | pre-auto    | PreCompact  | auto    |
       | post-manual | PostCompact | manual  |
       | post-auto   | PostCompact | auto    |
     Given the marketplace "fixtures" is added to the project scope
@@ -158,8 +160,9 @@ Feature: Hook compaction
       | Summary A. |                |
     When the user prompts "hello"
     Then the hooks record these runs:
-      | event       | session | trigger | compact summary                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PostCompact | first   | auto    | No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSummary A. | {project dir} |                 | post-auto | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event       | session | trigger | custom instructions | compact summary                                                          | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreCompact  | first   | auto    | null                |                                                                          | {project dir} |                 | pre-auto  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PostCompact | first   | auto    |                     | No prior history.\n\n---\n\n**Turn Context (split turn):**\n\nSummary A. | {project dir} |                 | post-auto | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: The prompt after a compaction whose PostCompact hooks fail reaches the model without their output
     Given pi keeps only one recent token when the hooks session compacts

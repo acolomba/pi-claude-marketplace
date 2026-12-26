@@ -63,7 +63,7 @@
       "research": [
         "HT-08"
       ],
-      "thin": "Shown for prompt hooks on `SessionStart` and `SubagentStart`, and for an agent hook on `SessionStart`. The other pairs stand in a table of the code only."
+      "thin": "Shown for `SessionStart` with every type, and for a prompt hook on `SubagentStart`. The other pairs stand in a table of the code only."
     },
     "hook.behavior.user-config-needs-args": {
       "research": [
@@ -163,7 +163,7 @@
       "seed": "shipped",
       "now": "shipped-with-limit PHIO-11",
       "reason": "The same difference as for the input field `effort.level`: at `minimal` Pi asks the model for `low`, and at `off` the default of the model counts.",
-      "thin": "The scenarios show one level that is set, and `minimal`. `off` is not shown."
+      "thin": "The scenarios show low, medium, high, and `minimal`. `off` is not shown, and `xhigh` and `max` stand in a unit test only."
     },
     "hook.env.CLAUDE_ENV_FILE": {
       "research": [
@@ -257,7 +257,7 @@
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
       "reason": "The same reader as for a prompt hook: a backslash before another `$` than that of `$ARGUMENTS` stays.",
-      "thin": "The scenario has one `$ARGUMENTS`. A task with none, and an escape, are shown for prompt hooks or in unit tests only."
+      "thin": "The scenario has one `$ARGUMENTS`. A task with none, and an escape, are shown for prompt hooks and in unit tests."
     },
     "hook.handler.agent.statusMessage": {
       "research": [
@@ -484,7 +484,7 @@
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
       "reason": "The documentation says that `\\$1.00` reads as `$1.00`. `promptInput` in `bridges/hooks/prompt-request.ts` removes the backslash only before `$ARGUMENTS`.",
-      "thin": "The escape `\\$ARGUMENTS` is shown by a unit test only, and the limit is read in the code."
+      "thin": "The limit is read in the code."
     },
     "hook.handler.prompt.statusMessage": {
       "research": [

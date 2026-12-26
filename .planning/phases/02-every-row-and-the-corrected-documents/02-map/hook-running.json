@@ -168,13 +168,12 @@
       "research": [
         "EX-40"
       ],
-      "thin": "Shown at exit code 1 on UserPromptSubmit only."
+      "thin": "Shown at exit code 1 on UserPromptSubmit and PreToolUse."
     },
     "hook.behavior.prompt-and-agent-hooks-in-parallel": {
       "research": [
         "HT-09"
-      ],
-      "thin": "Sixteen `prompt` hooks show the limit. No scenario has `agent` hooks in the same twelve places."
+      ]
     },
     "hook.behavior.prompt-timeout-notice": {
       "research": [
@@ -195,7 +194,7 @@
       "research": [
         "AS-14"
       ],
-      "thin": "A hook that sleeps 30 or 60 seconds, also with `timeout` 60, does not hold the next session. No step measures 1.5 seconds, and no scenario has several slow hooks at once."
+      "thin": "The scenario shows a limit between 0.5 and 3 seconds. A unit test shows the 1.5 seconds. No scenario has a hook with no `timeout` here."
     },
     "hook.behavior.source-hooks-file": {
       "research": [

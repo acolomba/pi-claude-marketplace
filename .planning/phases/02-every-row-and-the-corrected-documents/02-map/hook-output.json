@@ -50,7 +50,7 @@
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07 PLDG-09",
       "reason": "Two differences that the seed leaves out: on PreToolUse, Pi can end a turn only with a blocked call, and Pi ends the turn after several calls only when each of them asks for it. The decision behind the first, D-CF5-11, was made by an agent and nobody confirmed it, so the gate refuses it, and PLDG-09 stands there. exitTwoResult in wire-protocol.ts does not look for a stop.",
-      "thin": "The case of several tools in one message is read in the code of Pi and in the documentation of this project. No scenario shows it. The scenario of `UserPromptSubmit` checks the notice, and no step says that the prompt reached the model in no call."
+      "thin": "The case of several tools in one message is read in the code of Pi and in the documentation of this project. No scenario shows it."
     },
     "hook.output.*.decision": {
       "research": [

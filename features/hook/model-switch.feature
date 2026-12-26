@@ -593,6 +593,9 @@ Feature: Hook model switch
     Then the model receives these calls:
       | call | role | text  |
       | 1    | user | hello |
+    Then the model calls run on these models:
+      | call | model                |
+      | 1    | faux/claude-opus-4-6 |
 
   Scenario: A failing PostModelSwitch hook shows a failure notice
     Given pi runs with the scripted model and the extra model "claude-opus-4-6"
