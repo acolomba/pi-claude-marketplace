@@ -2,7 +2,7 @@
   "area": "hook-input",
   "files": [
     "parity/hook-input.json",
-    "parity/hook-input-tools.json"
+    "parity/hook-input-prompts.json"
   ],
   "rows": {
     "hook.input.*.agent_id": {
