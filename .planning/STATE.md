@@ -4,11 +4,11 @@ milestone: plugin-browser-tui
 milestone_name: Plugin Browser TUI
 current_phase: 5
 current_phase_name: Installed Plugin Management
-status: planning
-stopped_at: "Paused in planning of Phase 5: finish the open revision points of plans 05-07 to 05-09"
+status: executing
+stopped_at: The plans of Phase 5 passed their check. Next is 05-01.
 last_updated: "2026-12-26T21:15:19.483Z"
 last_activity: 2026-12-26
-last_activity_desc: Phase 4 complete, transitioned to Phase 05
+last_activity_desc: Phase 5 planned in nine plans
 state_head: c58db3405b5ab9324405cc55ec046018652b0531
 progress:
   total_phases: 8
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 05 — Installed Plugin Management
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-26 — Phase 4 complete, transitioned to Phase 05
+Plan: 1 of 9
+Status: Executing
+Last activity: 2026-12-26 — Phase 5 planned in nine plans
 
 Progress: [█████░░░░░] 50% of the milestone (4 of 8 phases complete)
 

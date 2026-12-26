@@ -311,8 +311,36 @@ Plans:
   3. Uninstall previews the current consequences with Cancel focused, Prune checked and Keep data available when relevant. Confirming preserves required records, data and dependencies. A retry presents a fresh preview.
   4. A scoped Prune dry run identifies eligible orphans. Execution removes only those still eligible and protects explicit roots and dependencies of disabled plugins.
 
-**Plans**: TBD
+**Plans**: 0/9 plans complete in 9 waves
 **UI hint**: yes
+
+Plans:
+**Wave 1**
+- [ ] 05-01-PLAN.md — Finish Enable and Disable, and show who needs a plugin.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 05-02-PLAN.md — Remove a plugin with full knowledge of what goes, who needs it and what happens to its data.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 05-03-PLAN.md — Update one plugin from its page.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 05-04-PLAN.md — Keep the consent for an update to what the form showed, and report every other end.
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 05-05-PLAN.md — Reinstall one plugin, with a choice about its saved data.
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 05-06-PLAN.md — Update every installed plugin of a scope or a marketplace.
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 05-07-PLAN.md — Reinstall several plugins, and prune unused dependencies.
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 05-08-PLAN.md — Try again what failed, and complete Messages for every operation.
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 05-09-PLAN.md — Run one journey through everything and the full evidence on one tree.
 
 ### Phase 6: Marketplace Management
 
@@ -369,7 +397,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 2. Search and Navigation | 9/9 | Complete    | 2026-12-24 |
 | 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
-| 5. Installed Plugin Management | 0/TBD | Not started | - |
+| 5. Installed Plugin Management | 0/9 | In Progress | - |
 | 6. Marketplace Management | 0/TBD | Not started | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
