@@ -55,12 +55,15 @@
 //
 // Never-throws contract: every error path resolves to a noop +
 // `hookDebugLog`, or to the onFailure block when the hook asks for one. The
-// outer `try/catch` wraps setup and spawn-time errors (ENOENT, containment
-// violation, etc.) so the composite handler never crashes against malformed
-// configs; a hook that cannot start blocks under `onFailure: "block"`, and
-// otherwise its noop carries a `spawn` failure (a child `error` event) or a
-// `run` failure (an exception in the runner), with absolute paths redacted
-// from the error text (D-PG5-10).
+// outer `try/catch` wraps the setup (containment violation, etc.), and a
+// `try/catch` of its own wraps the spawn call, so the composite handler never
+// crashes against malformed configs; a hook that cannot start blocks under
+// `onFailure: "block"`, and otherwise its noop carries a `spawn` failure (a
+// child `error` event) or a `run` failure (an exception in the runner)
+// (D-PG5-10). `startErrorText` (./start-error.ts) gives the text of a child
+// `error` event and of an exception of the spawn call, so neither repeats a
+// saved option value (D-PO1-09). Every other exception keeps its own text,
+// with absolute paths redacted.
 //
 // Whitelist note: this is one of exactly FIVE sanctioned
 // `node:child_process` import sites in the extension tree (the others are
@@ -72,7 +75,7 @@
 // there + an update to the sibling "exactly five files" assertion, with
 // justification in the docstring header.
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 
 import { locationsFor } from "../../persistence/locations.ts";
@@ -90,6 +93,7 @@ import { buildPayload } from "./hook-payload.ts";
 import { onFailureBlock } from "./on-failure.ts";
 import { asGroupLeader } from "./process-group.ts";
 import { planSpawn, serializeWithTruncation } from "./spawn-helpers.ts";
+import { startErrorText } from "./start-error.ts";
 import { ceilingBound, collectStreamText } from "./stream-text.ts";
 import { resolveTimeoutSeconds } from "./timeout.ts";
 import { buildTranslationContext, childHookIdentityOf } from "./translation-context.ts";
@@ -204,21 +208,28 @@ export async function dispatchHookExec(
       ? { kind: "noop" }
       : await spawnAndCollect(entry, vars, env, stdinJson, loc, deps, stop);
   } catch (err) {
-    hookDebugLog(`exec: caught (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`);
-    // D-CF5-18: a hook that cannot start blocks when it sets onFailure "block".
-    // The cause goes in as stderr, so the block reason ends with it; without
-    // the block, the noop carries the cause as a runner failure (D-PG5-10).
-    const error = redactAbsolutePaths(errorMessage(err));
-    const noop: HookExecResult = { kind: "noop", failure: { kind: "run", error } };
-    const facts: HookExitFacts = {
-      startFailed: true,
-      timedOut: false,
-      exitCode: null,
-      stdout: "",
-      stderr: error,
-    };
-    return endedResult(entry, facts, noop, onFailureBlock(entry, facts, noop));
+    return runFailed(entry, redactAbsolutePaths(errorMessage(err)));
   }
+}
+
+/**
+ * The result of a run that failed before the hook had a process, with `error`
+ * as its text, which is shown as it is. D-CF5-18: such a hook blocks when it
+ * sets onFailure "block". The text goes in as stderr, so the block reason ends
+ * with it; without the block, the noop carries the text as a runner failure
+ * (D-PG5-10).
+ */
+function runFailed(entry: RoutingEntry, error: string): HookExecResult {
+  hookDebugLog(`exec: caught (${entry.pluginId}/${entry.claudeEvent}): ${error}`);
+  const noop: HookExecResult = { kind: "noop", failure: { kind: "run", error } };
+  const facts: HookExitFacts = {
+    startFailed: true,
+    timedOut: false,
+    exitCode: null,
+    stdout: "",
+    stderr: error,
+  };
+  return endedResult(entry, facts, noop, onFailureBlock(entry, facts, noop));
 }
 
 /**
@@ -296,16 +307,23 @@ async function spawnAndCollect(
   });
   const ladderLabel = `${entry.pluginId}/${entry.claudeEvent}`;
 
-  const child = spawnImpl(plan.command, [...plan.args], {
-    cwd: env.CLAUDE_PROJECT_DIR,
-    env,
-    stdio: ["pipe", "pipe", "pipe"],
-    shell: plan.shell,
-    // The hook leads its own process group, which the ladder signals
-    // (./process-group.ts). A detached Windows process would open a console
-    // window of its own.
-    detached: process.platform !== "win32",
-  });
+  let child: ChildProcessWithoutNullStreams;
+  try {
+    child = spawnImpl(plan.command, [...plan.args], {
+      cwd: env.CLAUDE_PROJECT_DIR,
+      env,
+      stdio: ["pipe", "pipe", "pipe"],
+      shell: plan.shell,
+      // The hook leads its own process group, which the ladder signals
+      // (./process-group.ts). A detached Windows process would open a console
+      // window of its own.
+      detached: process.platform !== "win32",
+    });
+  } catch (err) {
+    // Node's text can hold a saved value (D-PO1-09), so the error does not
+    // reach the outer catch.
+    return runFailed(entry, startErrorText(entry, err));
+  }
 
   return await new Promise<HookExecResult>((resolve) => {
     let settled = false;
@@ -352,12 +370,10 @@ async function spawnAndCollect(
     );
 
     child.once("error", (err) => {
-      hookDebugLog(
-        `exec: spawn error (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
-      );
+      const error = startErrorText(entry, err);
+      hookDebugLog(`exec: spawn error (${entry.pluginId}/${entry.claudeEvent}): ${error}`);
       // D-CF5-18: a hook that cannot start blocks when it sets onFailure "block";
       // without the block, the noop carries the spawn failure (D-PG5-10).
-      const error = redactAbsolutePaths(errorMessage(err));
       const noop: HookExecResult = { kind: "noop", failure: { kind: "spawn", error } };
       const facts: HookExitFacts = {
         startFailed: true,
@@ -367,7 +383,7 @@ async function spawnAndCollect(
         stderr: stderr.text(),
       };
       const failure = onFailureBlock(entry, facts, noop);
-      // A PostCompact run reads the start error, redacted as the outer catch does.
+      // A PostCompact run reads the start error, not the stderr.
       const started = { ...facts, stderr: error };
       const result = endedResult(entry, started, noop, failure);
       if (claim()) {

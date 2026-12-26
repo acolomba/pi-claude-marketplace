@@ -61,6 +61,98 @@ Feature: Hook process
       | call | role | text     |
       | 1    | user | say done |
 
+  Scenario: A hook whose program is a saved value and cannot start names the option and not the value (D-PO1-09)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "tool": { "type": "string", "title": "Tool", "description": "The program.", "default": "guard" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "UserPromptSubmit": [{
+            "hooks": [{ "type": "command", "command": "${user_config.tool}", "args": [] }]
+          }]
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "tool": "canary-program" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks show the user these messages:
+      | severity | text                                                                                                                                             |
+      | info     | UserPromptSubmit hook error: Failed with non-blocking status code: Error occurred while executing hook command: spawn ${user_config.tool} ENOENT |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
+  Scenario: A hook whose program is a saved empty text names the option (D-PO1-09)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "tool": { "type": "string", "title": "Tool", "description": "The program.", "default": "guard" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      {
+        "hooks": {
+          "UserPromptSubmit": [{
+            "hooks": [{ "type": "command", "command": "${user_config.tool}", "args": [] }]
+          }]
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "tool": "" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks show the user these messages:
+      | severity | text                                                                                        |
+      | info     | UserPromptSubmit hook error: Failed to run: spawn ${user_config.tool} ERR_INVALID_ARG_VALUE |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
   Scenario: An exec-form hook whose command names a script under the plugin root runs it
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
