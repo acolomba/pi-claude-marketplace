@@ -42,6 +42,7 @@ The kept prohibitions stand in each plan's `must_haves.prohibitions`, with no `c
 | OPTUSE-04 | The start and the load must never enable a server that the user disabled, and they must never add an entry to `mcp-adapter.json` | 01-08 |
 | OPTCMD-03 | A failure after the value is saved must never turn the result of `configure` into `failed` | 01-09 |
 | OPTST-03 | An untrusted project must never set a variable of Pi's process or change its `mcp-adapter.json` at a session point | 01-09 |
-| OPTUSE-04 | A sync must never change or remove a field that the user wrote on an entry, except the `disabled` field that it holds back and gives back | 01-10 |
+| OPTUSE-04 | A sync must never change, remove, or put back a field of an entry that the user set or removed, unless an option value made the change due | 01-10 |
+| OPTUSE-01 | No text about a hook that cannot start may hold an option value that the user saved | 01-12 |
 
 Plan 01-11 adds two prohibitions about its documents: they promise no behavior that no scenario, test, or line of code shows, and they present no unverified point of the evidence as Claude Code's behavior.

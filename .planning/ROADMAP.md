@@ -113,7 +113,7 @@ Phase 6 do not depend on the result.
   4. When the store cannot be read or holds a value that the schema refuses, each hook and MCP server that names the option is refused with a reason. The other parts of the plugin work, and the file stays as it was (OPTST-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: 11 plans
+**Plans**: 12 plans
 
 Plans:
 - [ ] 01-01-PLAN.md — A value that a user saves by hand reaches the plugin's command hooks
@@ -125,8 +125,9 @@ Plans:
 - [ ] 01-07-PLAN.md — The load, `apply`, `list`, and `info` show each refused option
 - [ ] 01-08-PLAN.md — A server that waits for an option is held back in `mcp-adapter.json` and not left out
 - [ ] 01-09-PLAN.md — A changed value is ready before pi-mcp-adapter starts, and `configure` syncs held-back servers
-- [ ] 01-10-PLAN.md — A remote server's OAuth setting follows the option values, and the user's own enable and disable survive a hold
+- [ ] 01-10-PLAN.md — A remote server's OAuth setting follows the option values, and the user's own changes of an entry stay
 - [ ] 01-11-PLAN.md — Documents, decision rows, the evidence file, and the changelog
+- [ ] 01-12-PLAN.md — A hook whose program comes from an option and cannot start shows the option's name and not its value
 
 #### Phase 2: Saved Values in Skills, Commands, and Agents
 
