@@ -36,7 +36,7 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 
 - The resolver gives no unsupported kind and no note for a required option without a value. The plugin is `available`, and it installs without `--partial`.
 - The reason `{options not set}` goes out of every closed list, the JSON document, and the output catalog. No command gives it any more.
-- A record that an earlier version of this code wrote can hold the kind `userConfig` for this reason. Every reader leaves it out when it reads the record, so `list`, `info`, `update`, and `apply` show such a plugin as fully installed, with no reinstall and no reset. The generation of `state.json` does not change. No reader writes the record for this reason alone.
+- A record that an earlier version of this code wrote can hold the kind `userConfig` for this reason. The one read of the record (`loadState`) leaves it out, and it reads the record as fully installable when no other kind remains. So `list`, `info`, `update`, and `apply` show such a plugin as fully installed, with no reinstall and no reset. The generation of `state.json` does not change. No command writes the record for this reason alone.
 - A plugin that is partial for another reason stays partial for that reason.
 - A `userConfig` that does not parse stays `unavailable` (D-PG10-05).
 - The status cache keeps the state and its reasons, so its format number rises by one (D-PS-13).
@@ -61,11 +61,12 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 ### `--config` (D-PO3-03; OPTCMD-01, OPTCMD-02)
 
 - `--config KEY=VALUE` stands once for each option, anywhere after `install`. The value is split at the first `=`. The last pair of a key wins. The quote rule is that of `configure`: a quote encloses a whole value or a whole pair.
-- `--config` with nothing after it and a wrong quote are usage errors before any change, and no text repeats what was typed (D-PO1-09).
+- `--config` with nothing after it, the form `--config=KEY=VALUE`, and a wrong quote are usage errors before any change. No usage error of `install` repeats any part of a line that holds `--config`, also not the errors that `install` has today (D-PO1-09).
 - All other faults do not stop the install, as in Claude Code: a pair with no `=`, a key that the plugin does not declare, a value that its option refuses, an empty value, a sensitive option (until Phase 4), and a plugin that declares no options.
 - All or nothing, as in Claude Code and as `configure` does: one refused pair saves none. The result names each refused key with its reason, says that no value was saved, and gives the `configure` command. A refused value makes the result a warning. In this case the line of D-PO3-02 still appears. Claude Code leaves it out there. The user needs both facts.
-- The values are saved only after the install succeeded. A failed install saves nothing.
+- The values are saved only after the install succeeded. A failed install saves nothing. The refusal for a plugin that is already installed is the one exception, see below.
 - The install holds the lock of its own scope, and the write needs the lock of the user scope. The two are never taken one inside the other.
+- The agent files of the plugin get the new values at the next load, with the hooks. No reinstall is needed.
 - After the save, the MCP entries of the plugin follow the new values, as `configure` does, and the hooks use the values from the next `/reload`. The notices about held-back servers show the state after the save, so a server whose option came with `--config` is not reported.
 - The conversions, the limits, and the texts are those of `configure`. There is one place that judges a pair.
 - When the plugin is already installed, the pairs are saved too, as in Claude Code (probe A8). The row for the installed plugin stays as it is today.
@@ -80,6 +81,8 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 - **Hook:** refused at its run as today. The text of the notice names the option and `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE`, then `/reload`. The present text names a command that Pi does not have.
 - **Skill and command:** the start is refused with the same sentence, on every way that starts one. D-PO-03, a decision of the maintainer, says that each part that needs an unset option is refused until it is set, and D-PO2-07 already does this for a value that does not fit. Claude Code sends the reference as text (probe D3). The licence for the divergence is D-PO-03.
 - **Agent:** its file keeps the reference, as in Claude Code. pi-subagents reads the file itself, so nothing can refuse the start (D-PO2-05).
+- A sensitive option keeps its fixed text in a skill, a command, and an agent, also when it is required and not set (D-PO2-01). Content never gets such a value, so a refusal would never end.
+- A saved empty text counts as not set in the count and the list, and it refuses nothing: the part gets the empty text, as in Claude Code (probe B4).
 - An optional option without a value keeps the reference in a skill and a command, as today.
 - After the user saves a value and runs `/reload`, each refused part works.
 
@@ -106,7 +109,7 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 
 ### `info` (D-PO3-06; OPTCMD-05)
 
-- The block of a plugin that declares options has one `options:` line, with each key and its state in the words of the list, such as `options: url (required, set), depth (optional, not set)`. It stands for an installed plugin and for one that is not installed.
+- The block of a plugin that declares options has one `options:` line, with each key and its state in the words of the list, such as `options: url (required, set), depth (optional, not set)`. It stands for an installed plugin and for one that is not installed, whose saved values count too.
 - It replaces the note that names the unset required options. The D-PO1-08 lines about refused values stay.
 - No value is shown.
 
@@ -134,7 +137,7 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 - `shared/completion-cache.ts:83` lists `options not set` in the format of the status cache.
 - `edge/completions/provider.ts`: `REQUIRED_ARG_COUNTS` holds `["configure", 2]`.
 - `orchestrators/reconcile/autoapply-setting.ts` is the model for a command that prints a list as plain text with a JSON form.
-- `features/plugin/options.feature:77`, `:101`, `:126`, and `:508` rest on the old rule.
+- `features/plugin/options.feature:77`, `:101`, `:126`, and `:508` rest on the old rule, and so do `features/mcp-server/options.feature:20`, `features/hook/failures.feature:208`, `features/plugin/usage-errors.feature:235`, and `features/plugin/command-completion.feature:85`.
 
 </code_context>
 
