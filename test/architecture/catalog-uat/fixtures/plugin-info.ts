@@ -206,7 +206,7 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           description: "Helpful git commit commands for everyday use.",
           notes: [
             'workflow script "greet.js" in "workflows" would be installed but the engine will ' +
-              "refuse to load it: the engine refuses at its check 9 -- `meta.description` must " +
+              "refuse to run it: the engine refuses at its check 9 -- `meta.description` must " +
               "be a non-empty string, and `meta.model` (a string) and `meta.phases` (an array " +
               "of objects each carrying a string `title`) must match those shapes wherever " +
               "they are declared",
