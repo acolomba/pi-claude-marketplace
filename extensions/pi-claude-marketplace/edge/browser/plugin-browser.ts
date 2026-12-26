@@ -673,8 +673,7 @@ function markOf({ id, cursor }: Position): string | number {
   return id ?? cursor;
 }
 
-/** The rows of a list of checked plugins. Each stands for a plugin, whichever scope its row has. */
-/** The checked plugins as the scope of their form offers them. */
+/** The checked plugins as the scope of their form offers them. An id names no scope. */
 function memberEntries(
   markets: readonly MarketplaceEntry[],
   members: readonly PluginEntry[],
