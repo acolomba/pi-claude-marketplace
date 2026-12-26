@@ -619,8 +619,8 @@ Feature: Agent frontmatter
       | spaced.md    | spaced    | Uses the spaced tools.    | Read Grep             |                 | Answer the task. |
       | patterned.md | patterned | Uses the patterned tools. | Bash(git log *), Read |                 | Answer the task. |
       | starred.md   | starred   | Uses the starred tools.   | *                     |                 | Answer the task. |
-      | narrowed.md  | narrowed  | Uses the narrowed tools.  | Read Grep Edit        | Edit Write      | Answer the task. |
-      | excluded.md  | excluded  | Uses the excluded tools.  |                       | Bash Edit       | Answer the task. |
+      | narrowed.md  | narrowed  | Uses the narrowed tools.  | [Read, Grep, Edit]    | Edit Write      | Answer the task. |
+      | excluded.md  | excluded  | Uses the excluded tools.  |                       | [Bash, Edit]    | Answer the task. |
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi

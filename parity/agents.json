@@ -45,6 +45,7 @@
           "requirement": "PLDG-09"
         }
       ],
+      "note": "No scenario shows the third level. The source of pi-subagents allows it when `maxSubagentDepth` is 3.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#let-subagents-spawn-their-own-subagents"
     },
@@ -54,8 +55,10 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/agent-tool.feature :: A background Agent call reaches PostToolUse with the response of a background launch",
-        "features/agent/frontmatter.feature :: A call with no launch override runs the ordinary agent in the companion's default mode"
+        "features/agent/frontmatter.feature :: A call with no launch override runs the ordinary agent in the companion's default mode",
+        "features/skill/fork.feature :: A typed skill that forks in the background runs in a real child under its Claude agent's name, keeps its limits, and wakes the model with pi-subagents' notice"
       ],
+      "note": "The scenario of a call shows that the notice about its agent reaches the model. The text of the agent in that notice is shown for a skill that forks, which uses the same background run of pi-subagents.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#run-subagents-in-foreground-or-background"
     },
@@ -101,7 +104,9 @@
       "state": "shipped",
       "scenarios": [
         "features/skill/fork.feature :: A typed skill that forks to Explore runs in a child that has only the read-only tools",
-        "features/skill/fork.feature :: A typed skill that forks to an agent that does not exist runs in a general-purpose child"
+        "features/skill/fork.feature :: A typed skill that forks to an agent that does not exist runs in a general-purpose child",
+        "features/skill/fork.feature :: A typed skill that forks to Plan runs in a child that has only the read-only tools",
+        "features/skill/fork.feature :: A typed skill that forks to general-purpose runs in a child that has every tool that an agent can name"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#run-skills-in-a-subagent"
@@ -204,10 +209,11 @@
     },
     {
       "id": "agent.behavior.file-that-does-not-parse",
-      "capability": "Loads an agent file whose frontmatter is not valid YAML under the name of the file, with none of its fields.",
+      "capability": "Loads an agent file whose frontmatter is not valid YAML. A simple mistake, such as `description: Reviews: code`, is repaired, and the fields count. When the repair fails, the agent loads under the name of the file, with none of its fields.",
       "state": "shipped",
       "scenarios": [
-        "features/agent/frontmatter.feature :: An agent whose frontmatter cannot be parsed is listed under its file name with Claude Code's fallback description"
+        "features/agent/frontmatter.feature :: An agent whose frontmatter cannot be parsed is listed under its file name with Claude Code's fallback description",
+        "features/agent/frontmatter.feature :: Quoted frontmatter values are listed without their quote marks"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
@@ -492,7 +498,8 @@
       "capability": "Reads `Task` in the tool lists of an agent as the earlier name of `Agent`.",
       "state": "shipped",
       "scenarios": [
-        "features/agent/frontmatter.feature :: An agent that grants <grant> gets pi-subagents' subagent tool"
+        "features/agent/frontmatter.feature :: An agent that grants <grant> gets pi-subagents' subagent tool",
+        "features/agent/frontmatter.feature :: A disallowed Agent or Task entry removes the subagent tool from a tools list"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#restrict-which-subagents-can-be-spawned"

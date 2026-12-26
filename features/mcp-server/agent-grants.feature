@@ -47,8 +47,8 @@ Feature: MCP server agent grants
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub"
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
-      | file      | name   | description                       | tools                       | disallowedTools             | body                           |
-      | runner.md | runner | Uses the server but not its echo. | mcp__plugin_demo_stub, Read | mcp__plugin_demo_stub__echo | Call the tools the task names. |
+      | file      | name   | description                       | tools                          | disallowedTools             | body                           |
+      | runner.md | runner | Uses the server but not its echo. | mcp__plugin_demo_stub__*, Read | mcp__plugin_demo_stub__echo | Call the tools the task names. |
     Given the marketplace "fixtures" is added to the user scope
     Given pi-subagents hides its builtin agents
     Given pi runs with the scripted model, pi-subagents, and the mcp implementation
@@ -98,8 +98,8 @@ Feature: MCP server agent grants
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub"
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
-      | file      | name   | description                       | tools                       | disallowedTools             | body                           |
-      | runner.md | runner | Uses the server but not its echo. | mcp__plugin_demo_stub, Read | mcp__plugin_demo_stub__echo | Call the tools the task names. |
+      | file      | name   | description                       | tools                          | disallowedTools             | body                           |
+      | runner.md | runner | Uses the server but not its echo. | mcp__plugin_demo_stub__*, Read | mcp__plugin_demo_stub__echo | Call the tools the task names. |
     Given the marketplace "fixtures" is added to the user scope
     Given pi-subagents hides its builtin agents
     Given pi runs with the scripted model, pi-subagents, and the mcp implementation

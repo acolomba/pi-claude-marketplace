@@ -55,8 +55,7 @@
     "agent.behavior.built-in-names-in-a-fork": {
       "research": [
         "AR-18"
-      ],
-      "thin": "`Explore` is shown by its name. `general-purpose` is shown only as the agent that takes the place of an unknown one, and `Plan` in no scenario."
+      ]
     },
     "agent.behavior.built-in-names-of-claude-code": {
       "research": [
@@ -146,8 +145,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
-      "reason": "Two scenarios of features/mcp-server/agent-grants.feature show that a call that waits for such an agent fails: under pi-mcp-adapter the tool is unknown, and under Pi's built-in MCP the call is refused. The same limit as for `background: false`, so the same reason. docs/mcp-compatibility.md names the failed start.",
-      "thin": "The whole server is granted as `mcp__plugin_demo_stub`, and the documented spelling with `__*` at the end is not shown for `tools`."
+      "reason": "Two scenarios of features/mcp-server/agent-grants.feature show that a call that waits for such an agent fails: under pi-mcp-adapter the tool is unknown, and under Pi's built-in MCP the call is refused. The same limit as for `background: false`, so the same reason. docs/mcp-compatibility.md names the failed start."
     },
     "agent.behavior.model-by-family": {
       "research": [
@@ -309,8 +307,7 @@
     "frontmatter.agent.disallowedTools": {
       "research": [
         "AF-13"
-      ],
-      "thin": "Shown as one text. The spelling as a YAML list is not shown in the cited scenarios."
+      ]
     },
     "frontmatter.agent.effort": {
       "research": [
@@ -426,8 +423,7 @@
       ],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
-      "reason": "A scenario pins it: the servers do not reach a child that a call waits for (D-CF6-10).",
-      "thin": "Shown as one text. The spelling as a YAML list is not shown in the cited scenarios."
+      "reason": "A scenario pins it: the servers do not reach a child that a call waits for (D-CF6-10)."
     }
   },
   "noRow": {}
