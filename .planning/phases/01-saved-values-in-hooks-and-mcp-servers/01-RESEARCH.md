@@ -638,11 +638,11 @@ mode must be a single line.
 | A4 | The stand-in extension behaves as our real code will at the same points | Question 1 | the scenarios for both load orders in plan 07 show it |
 | A5 | The CI time of the new scenarios fits the present shards | Question 8 | a shard timeout in `ci.yml` needs a change (D-CF1-16) |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
-1. **Should the factory also serve a trusted project (N1)?** Known: it works, with two costs. Recommendation: document the case, and put the option in `tmp/plugin-options-questionable-decisions.md`.
-2. **Separate `cause:` lines or one joined line?** Recommendation: separate lines for the refusal of `configure` only (question 6).
-3. **The unset text names `/plugin manage`.** A user of Pi cannot open it. D-PO1-04 does not touch it. Recommendation: leave it in this phase; Phase 3 decides about required options.
+1. **Should the factory also serve a trusted project (N1)?** Known: it works, with two costs. Recommendation: document the case, and put the option in `tmp/plugin-options-questionable-decisions.md`. RESOLVED: no. D-PO1-06 keeps Pi's saved trust answer out of the factory, and plan 11 puts the open case into the documents.
+2. **Separate `cause:` lines or one joined line?** Recommendation: separate lines for the refusal of `configure` only (question 6). RESOLVED: separate lines (D-PO1-07). Plan 04 builds them for `configure`, and plan 07 uses them for the row of the load too.
+3. **The unset text names `/plugin manage`.** A user of Pi cannot open it. D-PO1-04 does not touch it. Recommendation: leave it in this phase; Phase 3 decides about required options. RESOLVED: it stays, as the phase boundary in CONTEXT.md says.
 
 ## Environment Availability
 

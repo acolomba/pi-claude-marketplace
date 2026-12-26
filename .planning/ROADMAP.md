@@ -113,7 +113,20 @@ Phase 6 do not depend on the result.
   4. When the store cannot be read or holds a value that the schema refuses, each hook and MCP server that names the option is refused with a reason. The other parts of the plugin work, and the file stays as it was (OPTST-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: TBD
+**Plans**: 11 plans
+
+Plans:
+- [ ] 01-01-PLAN.md — A value that a user saves by hand reaches the plugin's command hooks
+- [ ] 01-02-PLAN.md — The row of a broken config file quotes nothing from it, and the closed sets get `configured` and `invalid options`
+- [ ] 01-03-PLAN.md — A hook that names a refused option does not start, and a skill's own hooks get no option
+- [ ] 01-04-PLAN.md — `/claude:plugin configure` checks option values and saves them
+- [ ] 01-05-PLAN.md — `configure` for a plugin in both scopes and for a disabled plugin, its refusals, and tab completion
+- [ ] 01-06-PLAN.md — MCP servers get saved values under pi-mcp-adapter and under Pi's built-in MCP
+- [ ] 01-07-PLAN.md — The load, `apply`, `list`, and `info` show each refused option
+- [ ] 01-08-PLAN.md — A server that waits for an option is held back in `mcp-adapter.json` and not left out
+- [ ] 01-09-PLAN.md — A changed value is ready before pi-mcp-adapter starts, and `configure` syncs held-back servers
+- [ ] 01-10-PLAN.md — A remote server's OAuth setting follows the option values, and the user's own enable and disable survive a hold
+- [ ] 01-11-PLAN.md — Documents, decision rows, the evidence file, and the changelog
 
 #### Phase 2: Saved Values in Skills, Commands, and Agents
 
