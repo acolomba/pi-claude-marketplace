@@ -128,9 +128,9 @@ export function readScenarios(projectRoot) {
 const ONE_ID = String.raw`[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9.]+?)*-(?:[A-Z]?\d+[a-z]?|[A-Z])`;
 const ID_SEPARATOR = String.raw`(?:\.\.|/| / |, | to )`;
 const LEADING_IDS = new RegExp(
-  String.raw`^${ONE_ID}(?:${ID_SEPARATOR}(?:${ONE_ID}|\d+[a-z]?))*(?![\w./-])`,
+  String.raw`^${ONE_ID}(?:${ID_SEPARATOR}(?:${ONE_ID}|\d+[a-z]?))*(?![A-Za-z0-9./-])`,
 );
-const ANY_ID = new RegExp(String.raw`\b${ONE_ID}(?![\w-])`, "g");
+const ANY_ID = new RegExp(String.raw`(?<![A-Za-z0-9-])${ONE_ID}(?![A-Za-z0-9-])`, "g");
 
 // The IDs of a range after its first one. Of a range that does not count up in one family, only the
 // last ID is known, so a row that cites an ID between the two is refused.

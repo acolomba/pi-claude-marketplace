@@ -60,7 +60,7 @@ One closed shape for each state, and a row with a field that its state does not 
 - It fails closed. It accepts a status only when the text says that the maintainer or the user decided, reviewed, or confirmed it. A plain old form (`✓ Good`, `Locked`) that names nobody does not count (amended 2026-12-26 after the verification: no command can tell who stood behind it). It refuses "pending", "has not confirmed", "settled autonomously" or "autonomous decision" without a confirmation, "Superseded", and "Reversed". It refuses a wording that it does not know, and names it.
 - The row "Two scopes only" gets its ID SC-1.
 - Amended after research: the reader takes the last cell first. When that cell says nothing about an author, it also reads the parenthesis after the IDs in the first cell, because 87 rows say "settled autonomously" only there. An approval in the last cell wins.
-- Amended after research: a decision ID that stands in two rows is refused, and the finding names both lines. Five IDs do today. A plain `✓ Good` or `-- Locked` with no author in either cell counts as approved, and the script header says so.
+- Amended after research: a decision ID that stands in two rows is refused, and the finding names both lines. Five IDs do today. A plain `✓ Good` or `-- Locked` with no author in either cell does not count, as amended above, and the script header says so.
 - D-SG-01 to D-SG-40 hold evidence in place of a status, so no row can cite them until the maintainer gives them one.
 
 ### Open rows (D-CPL1-04)
