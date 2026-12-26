@@ -1,0 +1,493 @@
+{
+  "title": "Marketplaces",
+  "about": "Each row is a field of a marketplace catalog, a field of one of its entries, or a form of a source.",
+  "rows": [
+    {
+      "id": "marketplace.source.archive.sha256",
+      "capability": "Gives the checksum of the zip file, and a download with another checksum is refused.",
+      "state": "open",
+      "requirement": "PSRK-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source"
+    },
+    {
+      "id": "marketplace.source.archive.source",
+      "capability": "Marks the source of a plugin as a zip file on the web.",
+      "state": "open",
+      "requirement": "PSRK-02",
+      "note": "Today a plugin with this source is unavailable, with the reason `{unsupported source}`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source"
+    },
+    {
+      "id": "marketplace.source.archive.url",
+      "capability": "Gives the `https` address from which the zip file of the plugin is downloaded.",
+      "state": "open",
+      "requirement": "PSRK-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#archive-plugin-source"
+    },
+    {
+      "id": "marketplace.source.command.command",
+      "capability": "Gives the shell command that prints the folder of the plugin, which runs only after the user accepts it.",
+      "state": "open",
+      "requirement": "PSRK-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source"
+    },
+    {
+      "id": "marketplace.source.command.mode",
+      "capability": "Chooses whether the printed folder is copied, which is the default, or linked and used in place.",
+      "state": "open",
+      "requirement": "PSRK-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#copy-mode-and-link-mode"
+    },
+    {
+      "id": "marketplace.source.command.source",
+      "capability": "Marks the source of a plugin as a command on the computer of the user that prints the folder of the plugin.",
+      "state": "open",
+      "requirement": "PSRK-03",
+      "note": "Today a plugin with this source is unavailable, with the reason `{unsupported source}`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source"
+    },
+    {
+      "id": "marketplace.source.command.timeout",
+      "capability": "Says how many seconds the command may take before the install fails; without it, the limit is 60 seconds.",
+      "state": "open",
+      "requirement": "PSRK-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source"
+    },
+    {
+      "id": "marketplace.source.directory.path",
+      "capability": "Names the folder on this computer that holds `.claude-plugin/marketplace.json`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/import.feature :: Importing the user's claude code settings adds their marketplace and installs their enabled plugin"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.directory.source",
+      "capability": "Marks the source of a marketplace as a folder on this computer. Only a marketplace can have this source; an entry of a catalog names a folder with a plain path.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/import.feature :: Importing the user's claude code settings adds their marketplace and installs their enabled plugin"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+    },
+    {
+      "id": "marketplace.source.file.path",
+      "capability": "Names the catalog file on this computer, which Claude Code reads in place.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/marketplace/add.feature :: Adding a marketplace records it in the chosen scope",
+        "features/marketplace/file-source-update.feature :: An external manifest is refreshed from its original file"
+      ],
+      "limits": [
+        {
+          "text": "`/claude:plugin import` leaves out a marketplace whose source in the settings of Claude Code is such a file. The user has to add it by its path.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.file.source",
+      "capability": "Marks the source of a marketplace as one catalog file on this computer. Only a marketplace can have this source.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "No requirement names this yet. A source object with this value stands in the settings of Claude Code, and `/claude:plugin import` leaves that marketplace out with a warning. `/claude:plugin marketplace add` with the path of the file adds such a marketplace.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+    },
+    {
+      "id": "marketplace.source.git-subdir.path",
+      "capability": "Names the folder of the repository that is the plugin.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a plugin from a git-subdir source clones its repository from the git host",
+        "features/plugin/git-source.feature :: Installing a <plugin source kind> plugin whose source names a ref installs the release of that ref"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#git-subdir-plugin-source"
+    },
+    {
+      "id": "marketplace.source.git-subdir.ref",
+      "capability": "Names the branch or tag of the repository from which the folder of the plugin comes.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a <plugin source kind> plugin whose source names a ref installs the release of that ref"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources"
+    },
+    {
+      "id": "marketplace.source.git-subdir.sha",
+      "capability": "Pins the folder of the plugin to one commit of the repository, which wins when the source also has a `ref`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a <plugin source kind> plugin whose source names a ref and a sha installs the commit of the sha"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources"
+    },
+    {
+      "id": "marketplace.source.git-subdir.source",
+      "capability": "Marks the source of a plugin as one folder of a git repository. Only a plugin of a catalog can have this source.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a plugin from a git-subdir source clones its repository from the git host"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#git-subdir-plugin-source"
+    },
+    {
+      "id": "marketplace.source.git-subdir.url",
+      "capability": "Gives the address of the git repository that holds the folder of the plugin.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a plugin from a git-subdir source clones its repository from the git host",
+        "features/marketplace/url-source.feature :: Installing a pinned plugin from the repository of a url marketplace clones it and fetches its commit, which the depth-1 checkout of the add lacks (D-SEED-01, SG-TRN-02)"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#git-subdir-plugin-source"
+    },
+    {
+      "id": "marketplace.source.git.path",
+      "capability": "Names the place of the catalog file in the git repository of a marketplace, when it is not `.claude-plugin/marketplace.json`.",
+      "state": "open",
+      "requirement": "PSRK-04",
+      "note": "Today `/claude:plugin import` ignores this field of a source, so the catalog must stand at `.claude-plugin/marketplace.json`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.git.ref",
+      "capability": "Names the branch or tag of the repository from which the marketplace comes.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref"
+      ],
+      "note": "A marketplace can also name a commit here. `marketplace.behavior.marketplace-pinned-to-a-commit` is about that.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.git.skipLfs",
+      "capability": "Is accepted in the source of a marketplace in a git repository, where it was meant to leave out the files of Git LFS.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code accepts the field and does nothing with it, so there is no effect to carry over.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.git.source",
+      "capability": "Marks the source of a marketplace as a git repository on any host. Only a marketplace can have this source, not a plugin of a catalog.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/import.feature :: Importing settings that declare an ssh git marketplace adds it over ssh",
+        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+    },
+    {
+      "id": "marketplace.source.git.sparsePaths",
+      "capability": "Lists the folders of a git repository to check out for a marketplace, so that a large repository costs less.",
+      "state": "open",
+      "requirement": "PSRK-04",
+      "note": "Today `/claude:plugin import` ignores this field of a source and checks out every folder.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.git.url",
+      "capability": "Gives the address of the git repository that holds the marketplace, over HTTPS or SSH.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/import.feature :: Importing settings that declare an ssh git marketplace adds it over ssh",
+        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.github.path",
+      "capability": "Names the place of the catalog file in the GitHub repository of a marketplace, when it is not `.claude-plugin/marketplace.json`. The source of a plugin has no such field.",
+      "state": "open",
+      "requirement": "PSRK-04",
+      "note": "Today `/claude:plugin import` ignores this field of a source, so the catalog must stand at `.claude-plugin/marketplace.json`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.github.ref",
+      "capability": "Names the branch or tag to take from the repository, for a marketplace and for a plugin of a catalog.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a <plugin source kind> plugin whose source names a ref installs the release of that ref",
+        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref"
+      ],
+      "note": "A marketplace can also name a commit here. `marketplace.behavior.marketplace-pinned-to-a-commit` is about that.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources"
+    },
+    {
+      "id": "marketplace.source.github.repo",
+      "capability": "Names the repository on GitHub as `owner/repo`, for a marketplace and for a plugin of a catalog.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a github plugin whose entry installs it disabled names its clone on the disabled row",
+        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#github-plugin-source"
+    },
+    {
+      "id": "marketplace.source.github.sha",
+      "capability": "Pins a plugin of a catalog to one commit, which wins when the source also has a `ref`. A marketplace has no such field.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a <plugin source kind> plugin whose source names a ref and a sha installs the commit of the sha"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources"
+    },
+    {
+      "id": "marketplace.source.github.skipLfs",
+      "capability": "Is accepted in the source of a marketplace on GitHub, where it was meant to leave out the files of Git LFS.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code accepts the field and does nothing with it, so there is no effect to carry over.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.github.source",
+      "capability": "Marks a source as a repository on GitHub. A marketplace can have this source, and so can a plugin of a catalog.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a plugin from a github source clones its repository from the git host and names its clone transport",
+        "features/plugin/import.feature :: Importing settings that declare a <source form> marketplace at a <ref kind> adds it at that ref"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources"
+    },
+    {
+      "id": "marketplace.source.github.sparsePaths",
+      "capability": "Lists the folders of a GitHub repository to check out for a marketplace, so that a large repository costs less.",
+      "state": "open",
+      "requirement": "PSRK-04",
+      "note": "Today `/claude:plugin import` ignores this field of a source and checks out every folder.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.hostPattern.hostPattern",
+      "capability": "Holds the regular expression that the host of a marketplace is tested against before Claude Code fetches from it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#source-values-valid-only-in-policy-lists"
+    },
+    {
+      "id": "marketplace.source.hostPattern.source",
+      "capability": "Marks an element of an administrator's list as a pattern for the hosts of marketplaces.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#source-values-valid-only-in-policy-lists"
+    },
+    {
+      "id": "marketplace.source.npm.package",
+      "capability": "Names the npm package that holds the plugin, or gives the `https` link of its tarball.",
+      "state": "open",
+      "requirement": "PSRK-01",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+    },
+    {
+      "id": "marketplace.source.npm.registry",
+      "capability": "Gives the address of the npm registry for a package that is not on the default one.",
+      "state": "open",
+      "requirement": "PSRK-01",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+    },
+    {
+      "id": "marketplace.source.npm.source",
+      "capability": "Marks the source of a plugin as a package of npm. Claude Code knows the name for a marketplace too, but it cannot load one from npm.",
+      "state": "open",
+      "requirement": "PSRK-01",
+      "note": "Today a plugin with this source is unavailable, with the reason `{unsupported source}`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+    },
+    {
+      "id": "marketplace.source.npm.version",
+      "capability": "Names the version, version range, or tag of the npm package to install; without it, the plugin comes from `latest`.",
+      "state": "open",
+      "requirement": "PSRK-01",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#npm-plugin-source"
+    },
+    {
+      "id": "marketplace.source.pathPattern.pathPattern",
+      "capability": "Holds the regular expression that the path of a local marketplace is tested against before Claude Code reads it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#source-values-valid-only-in-policy-lists"
+    },
+    {
+      "id": "marketplace.source.pathPattern.source",
+      "capability": "Marks an element of an administrator's list as a pattern for the paths of local marketplaces.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#source-values-valid-only-in-policy-lists"
+    },
+    {
+      "id": "marketplace.source.settings.name",
+      "capability": "Gives the name of the marketplace whose catalog is written in the settings file, which must equal the key of its entry.",
+      "state": "open",
+      "requirement": "PSRK-04",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.settings.owner",
+      "capability": "Names the maintainer of the catalog that is written in the settings file.",
+      "state": "open",
+      "requirement": "PSRK-04",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+    },
+    {
+      "id": "marketplace.source.settings.plugins",
+      "capability": "Holds the entries of the catalog that is written in the settings file.",
+      "state": "open",
+      "requirement": "PSRK-04",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.settings.source",
+      "capability": "Marks a marketplace whose catalog is written in the settings file itself, with no file or repository of its own.",
+      "state": "open",
+      "requirement": "PSRK-04",
+      "note": "Today `/claude:plugin import` leaves out a marketplace with this source, with a warning.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+    },
+    {
+      "id": "marketplace.source.skills-dir.source",
+      "capability": "Stands in an administrator's list for all plugins that lie in a skills folder, and says whether they may load.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#source-values-valid-only-in-policy-lists"
+    },
+    {
+      "id": "marketplace.source.unsupported.error",
+      "capability": "Holds the message about the source of an entry that Claude Code could not read.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code writes this value itself when it cannot read the source of an entry, and it refuses an author who writes it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#validation-messages"
+    },
+    {
+      "id": "marketplace.source.unsupported.source",
+      "capability": "Marks the source of an entry that Claude Code could not read, so that the other entries of the catalog still load.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code writes this value itself when it cannot read the source of an entry, and it refuses an author who writes it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#validation-messages"
+    },
+    {
+      "id": "marketplace.source.url.headers",
+      "capability": "Holds the HTTP headers that are sent with the download of a catalog file, such as a token for a private host.",
+      "state": "open",
+      "requirement": "PSRK-04",
+      "note": "Today the download sends no header from the settings.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.url.headersHelper",
+      "capability": "Names a command that prints the HTTP headers for the download of a catalog file, for a token that expires soon.",
+      "state": "open",
+      "requirement": "PSRK-04",
+      "note": "Today the command does not run.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
+    },
+    {
+      "id": "marketplace.source.url.ref",
+      "capability": "Names the branch or tag to take from the git repository of a plugin. A marketplace with this source is one file, so it has no such field.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a <plugin source kind> plugin whose source names a ref installs the release of that ref"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources"
+    },
+    {
+      "id": "marketplace.source.url.sha",
+      "capability": "Pins a plugin from a git address to one commit, which wins when the source also has a `ref`. A marketplace has no such field.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a <plugin source kind> plugin whose source names a ref and a sha installs the commit of the sha"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-sources"
+    },
+    {
+      "id": "marketplace.source.url.source",
+      "capability": "Marks a source as an address. For a plugin of a catalog it is the address of a git repository, and for a marketplace that of a `marketplace.json` file on the web.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a plugin from a url source clones its repository from the git host",
+        "features/plugin/import.feature :: Import replaces an existing hosted marketplace from a changed URL"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#marketplace-sources"
+    },
+    {
+      "id": "marketplace.source.url.url",
+      "capability": "Gives the address: of any git repository for a plugin of a catalog, and of a `marketplace.json` file for a marketplace.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/git-source.feature :: Installing a plugin from a url source clones its repository from the git host",
+        "features/plugin/ssh-source.feature :: Installing a plugin whose url source is a git@host:path address clones it over ssh",
+        "features/plugin/import.feature :: Import replaces an existing hosted marketplace from a changed URL"
+      ],
+      "limits": [
+        {
+          "text": "The file of a marketplace needs an `https://` address. Claude Code also downloads it from an `http://` address.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "An address of a marketplace that does not end in `.json` is cloned as a git repository. Claude Code downloads the file from any address with this source.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#url-plugin-source"
+    }
+  ]
+}

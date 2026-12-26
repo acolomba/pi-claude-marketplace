@@ -809,3 +809,62 @@ Feature: Plugin git source
     Then the project scope holds these git clones:
       | clone  | origin                          | revision         |
       | plugin | https://{git host}/acme/app.git | {app revision 2} |
+
+  Scenario Outline: Installing a <plugin source kind> plugin whose source names a ref installs the release of that ref
+    Given the git repository "demo" holds these plugins:
+      | name | version | path   |
+      | demo | 1.0.0   | <path> |
+    Given the git repository "demo" has a revision only the tag "v2.0.0" reaches, holding these plugins:
+      | name | version | path   |
+      | demo | 2.0.0   | <path> |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind          | repository | pinned |
+      | demo | <plugin source kind> | demo       | false  |
+    Given the marketplace "gits" names the ref "v2.0.0" for the plugin "demo"
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install demo@gits --scope project"
+    When the user reloads pi
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | demo@gits | 2.0.0   | true    |
+    Then the git-source plugin "demo" installed in the project scope runs revision 2 of its repository
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 2.0.0. |
+
+    Examples:
+      | plugin source kind | path         |
+      | github             |              |
+      | url                |              |
+      | git-subdir         | plugins/demo |
+
+  Scenario Outline: Installing a <plugin source kind> plugin whose source names a ref and a sha installs the commit of the sha
+    Given the git repository "demo" holds these plugins:
+      | name | version | path   |
+      | demo | 1.0.0   | <path> |
+    Given the git repository "demo" holds these plugins:
+      | name | version | path   |
+      | demo | 2.0.0   | <path> |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind          | repository | pinned |
+      | demo | <plugin source kind> | demo       | false  |
+    Given the marketplace "gits" names the ref "main" for the plugin "demo"
+    Given the marketplace "gits" pins the plugin "demo" to the commit "{demo commit 1}"
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install demo@gits --scope project"
+    When the user reloads pi
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | demo@gits | 1.0.0   | true    |
+    Then the git-source plugin "demo" installed in the project scope runs revision 1 of its repository
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
+
+    Examples:
+      | plugin source kind | path         |
+      | github             |              |
+      | url                |              |
+      | git-subdir         | plugins/demo |
