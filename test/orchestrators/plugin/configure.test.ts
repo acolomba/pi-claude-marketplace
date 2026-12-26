@@ -195,7 +195,18 @@ const BOOLEAN = { type: "boolean", title: "Level", description: "The level." };
 const TEXT = { type: "string", title: "Level", description: "The level." };
 
 for (const { label, inUser, inProject, text, saved } of [
-  { label: "a number before a text", inUser: NUMBER, inProject: TEXT, text: "3.0", saved: 3 },
+  { label: "a number before a text", inUser: NUMBER, inProject: TEXT, text: "3.10", saved: "3.10" },
+  { label: "a number that reads as typed", inUser: NUMBER, inProject: TEXT, text: " 3 ", saved: 3 },
+  { label: "a boolean before a text", inUser: BOOLEAN, inProject: TEXT, text: "Yes", saved: "Yes" },
+  {
+    label: "a number before a list of texts",
+    inUser: NUMBER,
+    inProject: { ...TEXT, multiple: true },
+    text: "0x10",
+    saved: "0x10",
+  },
+  { label: "two numbers", inUser: NUMBER, inProject: NUMBER, text: "3.10", saved: 3.1 },
+  { label: "two booleans", inUser: BOOLEAN, inProject: BOOLEAN, text: "yes", saved: true },
   { label: "a text before a number", inUser: TEXT, inProject: NUMBER, text: " 3 ", saved: "3" },
   {
     label: "a boolean whose JSON value is no number",

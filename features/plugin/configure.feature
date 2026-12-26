@@ -255,6 +255,49 @@ Feature: Plugin configure
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged
 
+  Scenario: Configure keeps the text as typed when two installed versions give the option different types (D-PO1-07)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "release": { "type": "number", "title": "Release", "description": "The release." },
+          "loud": { "type": "boolean", "title": "Loud", "description": "The volume." },
+          "count": { "type": "number", "title": "Count", "description": "The count." }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "release": { "type": "string", "title": "Release", "description": "The release." },
+          "loud": { "type": "string", "title": "Loud", "description": "The volume." },
+          "count": { "type": "string", "title": "Count", "description": "The count." }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user runs "/claude:plugin configure demo@fixtures release=3.10 loud=yes count=5"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope   |
+      | fixtures         | project           | demo@fixtures | demo | configured |         | 1.0.0   | project |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user    |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "release": "3.10", "loud": "yes", "count": 5 } } }
+      """
+
   Scenario: Configure of a disabled plugin saves the value and asks for no reload (D-PO1-07)
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"

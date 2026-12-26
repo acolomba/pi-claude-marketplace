@@ -346,6 +346,8 @@ Do not write a secret into `claude-plugins.json`. The file is plain text, and yo
 | `directory`, `file`       | A path. The command does not look at the disk, and a `~` stays as typed.                                  | A JSON string          |
 | any type, with `multiple` | One text. `tags=a,b` saves the one text `a,b`. To save a list, write a JSON array of texts into the file. | The type of the option |
 
+One value serves the plugin in both scopes. When the two scopes hold versions that declare the option with different types, the command saves the text as you typed it if a JSON number or boolean would change it. For `v=3.10`, a number in one scope and a text in the other, it saves `"3.10"` (`features/plugin/configure.feature`).
+
 The command removes blanks at the ends of a value. It refuses an empty value, a value with a line end, and a value with more than 65,536 characters (`features/plugin/configure.feature`).
 
 - To type a value with a blank, put quotes around it: `title='two words'`.

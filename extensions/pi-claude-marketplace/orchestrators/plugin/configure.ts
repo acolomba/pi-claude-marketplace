@@ -26,16 +26,11 @@
 // NFR-5: offline. It names no git surface.
 
 import {
-  savedOptionText,
   typedOptionValue,
   type OptionValue,
   type TypedOptionValue,
 } from "../../domain/option-values.ts";
-import {
-  parseUserConfig,
-  type UserConfigOption,
-  type UserConfigSchema,
-} from "../../domain/user-config.ts";
+import { parseUserConfig, type UserConfigSchema } from "../../domain/user-config.ts";
 import { writePluginOptions } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { savedOptionsIn } from "../../persistence/saved-options.ts";
@@ -149,10 +144,9 @@ async function installedPlugins(
   return found.flat();
 }
 
-/** The option of one record that a pair names, and what the pair's text gives for it. */
+/** The scope of one record that declares the key of a pair, and what the pair's text gives for it. */
 interface JudgedOption {
   readonly scope: Scope;
-  readonly option: UserConfigOption;
   readonly typed: TypedOptionValue;
 }
 
@@ -163,23 +157,25 @@ function judgePair(
 ): readonly JudgedOption[] {
   return installed.flatMap(({ scope, options }) => {
     const option = ownValue(options, key);
-    return option === undefined
-      ? []
-      : [{ scope, option, typed: typedOptionValue(key, option, text) }];
+    return option === undefined ? [] : [{ scope, typed: typedOptionValue(key, option, text) }];
   });
 }
 
 /**
  * The JSON value to save for a text that fits every option of `judged`. It is
- * `value`, unless its own text does not fit another record's option, as `true`
- * for the typed `1` does not fit a number. Then it is the text as typed.
+ * `value`, the first one's, when every option gives the same value or when it
+ * reads as the text that the user typed. Otherwise it is the text as typed,
+ * which fits an option of every type: with `3.1` for the typed `3.10`, a text
+ * option of the other scope would get another text (D-PO1-02).
  */
 function valueForEvery(
   judged: readonly JudgedOption[],
-  { key, text }: TypedOption,
+  { text }: TypedOption,
   value: OptionValue,
 ): OptionValue {
-  return judged.every(({ option }) => savedOptionText(key, option, value).ok) ? value : text.trim();
+  const trimmed = text.trim();
+  const isSame = judged.every(({ typed }) => typed.ok && typed.value === value);
+  return isSame || String(value) === trimmed ? value : trimmed;
 }
 
 /** The keys that the records declare, of the first record before those that only the next has. */
