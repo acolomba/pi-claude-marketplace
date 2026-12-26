@@ -231,7 +231,7 @@ Plans:
   2. Each row on which two research files disagree has the state that a fresh reading of the code gives, with that reading as its evidence (PLDG-03).
   3. Each row that is still open names a requirement of this milestone, and the maintainer has the list of the buildable rows that had none.
   4. None of the claims that the research lists as wrong is left in the documents, and a document names a Pi or companion gap only where a limit or a row of the ledger names the same gap (PLDG-06).
-**Plans**: 14/22 plans executed
+**Plans**: 15/22 plans executed
 
 Plans:
 **Wave 1**
@@ -259,7 +259,7 @@ Plans:
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [x] 02-14-PLAN.md — Write the rows of the area `hook-input-other-events`, and complete the area `hook-events`: six cases with a state of their own, and the map of all its rows.
-- [ ] 02-15-PLAN.md — Write the rows of the area `settings-and-variables`: the settings of Claude Code and the environment variables that change how plugins work.
+- [x] 02-15-PLAN.md — Write the rows of the area `settings-and-variables`: the settings of Claude Code and the environment variables that change how plugins work.
 - [ ] 02-16-PLAN.md — Write the rows of two areas: `hook-matchers`, the rules that select a hook, and `hook-tool-names`, the names that a rule can hold.
 
 **Wave 7** *(blocked on Wave 6 completion)*
@@ -777,7 +777,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 | --- | --- | --- | --- |
 | 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
-| 2. Every Row and the Corrected Documents | 14/22 | In Progress | - |
+| 2. Every Row and the Corrected Documents | 15/22 | In Progress | - |
 | 3. Release Check | 0/TBD | Not started | - |
 | 4. Current Models | 0/TBD | Not started | - |
 | 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |
