@@ -23,9 +23,10 @@ import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
  * What a pass does not prove:
  * - The name check catches a citation of an unrelated scenario. It does not prove that the cited
  *   scenario tests the capability (D-CPL1-05).
- * - The gate reads the status of a decision and the note after its ID, and not the text of the
- *   decision (D-CPL1-03). So it accepts a decision that a later one replaced when these two do not
- *   say so. It takes a plain `✓ Good` or `-- Locked` as approved when neither names an author.
+ * - The gate reads the status of a decision and the note after its ID, or the title when there is no
+ *   note, and not the text of the decision (D-CPL1-03). So it accepts a decision that a later one
+ *   replaced when these do not say so. It takes a plain `✓ Good` or `-- Locked` as approved when
+ *   they name no author.
  *
  * A decision with evidence in place of a status, as D-SG-01 to D-SG-40 have, cannot be cited until
  * the maintainer gives it a status (D-CPL1-03).
@@ -63,22 +64,30 @@ function holdsName(text, name) {
   return new RegExp(String.raw`(?<!\w)(?:${forms.join("|")})(?!\w)`).test(text);
 }
 
+function citationProblem(citation, found) {
+  if (found.length !== 1) {
+    return found.length === 0
+      ? `cites a scenario that does not exist: ${citation}`
+      : `cites a title that ${found.length} scenarios of the file have: ${citation}`;
+  }
+
+  return found[0].runs
+    ? undefined
+    : `cites a scenario that never runs, because it has no steps, no example row, or tags that no profile of cucumber.json takes: ${citation}`;
+}
+
 function scenarioProblems({ id, scenarios = [] }, evidence) {
   const cited = scenarios.map((citation) => [citation, evidence.scenarios.get(citation) ?? []]);
   const problems = cited
-    .filter(([, texts]) => texts.length !== 1)
-    .map(([citation, texts]) =>
-      texts.length === 0
-        ? `cites a scenario that does not exist: ${citation}`
-        : `cites a title that ${texts.length} scenarios of the file have: ${citation}`,
-    );
+    .map(([citation, found]) => citationProblem(citation, found))
+    .filter((problem) => problem !== undefined);
 
   if (problems.length > 0 || cited.length === 0) {
     return problems;
   }
 
   const name = id.split(".").at(-1);
-  const isNamed = cited.some(([, [text]]) => holdsName(text, name));
+  const isNamed = cited.some(([, [{ text }]]) => holdsName(text, name));
 
   return isNamed ? [] : [`cites no scenario that names ${name}`];
 }
@@ -110,13 +119,15 @@ function requirementProblems(id, evidence) {
     return [`is not closed: it waits for ${id}`];
   }
 
-  const isDone = evidence.requirements.get(id);
+  const marks = evidence.requirements.get(id) ?? [];
 
-  if (isDone === undefined) {
-    return [`names the requirement ${id}, which ${REQUIREMENTS_FILE} does not hold`];
+  if (marks.length !== 1) {
+    return marks.length === 0
+      ? [`names the requirement ${id}, which ${REQUIREMENTS_FILE} does not hold`]
+      : [`names the requirement ${id}, which ${marks.length} lines of ${REQUIREMENTS_FILE} hold`];
   }
 
-  return isDone ? [`waits for ${id}, which is checked off in ${REQUIREMENTS_FILE}`] : [];
+  return marks[0] ? [`waits for ${id}, which is checked off in ${REQUIREMENTS_FILE}`] : [];
 }
 
 function isBelow(version, floor) {

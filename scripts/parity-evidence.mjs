@@ -11,6 +11,7 @@ import ts from "typescript";
  */
 
 const FEATURE_ROOT = "features";
+const PROFILES_FILE = "cucumber.json";
 const DECISIONS_FILE = ".planning/PROJECT.md";
 export const REQUIREMENTS_FILE = ".planning/REQUIREMENTS.md";
 
@@ -26,8 +27,10 @@ function atLeast(floor, entries, what) {
 
 // The parser belongs to cucumber, so it is loaded through cucumber and not named as a dependency.
 const cucumberRequire = createRequire(import.meta.resolve("@cucumber/cucumber"));
-const { AstBuilder, GherkinClassicTokenMatcher, Parser } = cucumberRequire("@cucumber/gherkin");
+const { AstBuilder, compile, GherkinClassicTokenMatcher, Parser } =
+  cucumberRequire("@cucumber/gherkin");
 const { IdGenerator } = cucumberRequire("@cucumber/messages");
+const { parse: parseTags } = cucumberRequire("@cucumber/tag-expressions");
 
 const cellTexts = (rows) => rows.flatMap((row) => row.cells.map((cell) => cell.value));
 
@@ -57,7 +60,13 @@ function collectScenarios(children, inherited) {
 
     return scenario === undefined
       ? []
-      : [{ title: scenario.name, text: [...background, ...scenarioTexts(scenario)].join("\n") }];
+      : [
+          {
+            id: scenario.id,
+            title: scenario.name,
+            text: [...background, ...scenarioTexts(scenario)].join("\n"),
+          },
+        ];
   });
 }
 
@@ -68,17 +77,31 @@ function parseFeature(file, content) {
   );
 
   try {
-    return parser.parse(content).feature;
+    return parser.parse(content);
   } catch (cause) {
     throw new Error(`${file}: is not Gherkin (${cause.message})`, { cause });
   }
 }
 
+// The ids of the scenarios with at least one case that a profile runs. A scenario with no steps, and
+// an outline with no example row, has none.
+function runningIds(file, document, profiles) {
+  const cases = compile(document, file, IdGenerator.incrementing()).filter(
+    ({ steps, tags }) =>
+      steps.length > 0 &&
+      profiles.some((profile) => profile.evaluate(tags.map(({ name }) => name))),
+  );
+
+  return new Set(cases.map(({ astNodeIds }) => astNodeIds[0]));
+}
+
 /**
- * The scenarios by citation, `<feature file> :: <title>`. Two scenarios of a file can have one title,
- * so each citation has a list of texts.
+ * The scenarios by citation, `<feature file> :: <title>`, each with its text and whether it ever
+ * runs. Two scenarios of a file can have one title, so each citation has a list.
  */
 export function readScenarios(projectRoot) {
+  const configuration = JSON.parse(readFileSync(path.join(projectRoot, PROFILES_FILE), "utf8"));
+  const profiles = Object.values(configuration).map(({ tags = "" }) => parseTags(tags));
   const scenarios = new Map();
 
   for (const name of readdirSync(path.join(projectRoot, FEATURE_ROOT), { recursive: true })) {
@@ -87,11 +110,13 @@ export function readScenarios(projectRoot) {
     }
 
     const file = `${FEATURE_ROOT}/${name.split(path.sep).join("/")}`;
-    const feature = parseFeature(file, readFileSync(path.join(projectRoot, file), "utf8"));
+    const document = parseFeature(file, readFileSync(path.join(projectRoot, file), "utf8"));
+    const running = runningIds(file, document, profiles);
 
-    for (const { title, text } of collectScenarios(feature?.children ?? [], [])) {
+    for (const { id, title, text } of collectScenarios(document.feature?.children ?? [], [])) {
       const key = `${file} :: ${title}`;
-      scenarios.set(key, [...(scenarios.get(key) ?? []), text]);
+      const scenario = { text, runs: running.has(id) };
+      scenarios.set(key, [...(scenarios.get(key) ?? []), scenario]);
     }
   }
 
@@ -103,8 +128,9 @@ export function readScenarios(projectRoot) {
 const ONE_ID = String.raw`[A-Z][A-Za-z0-9]*(?:-[A-Za-z0-9.]+?)*-(?:[A-Z]?\d+[a-z]?|[A-Z])`;
 const ID_SEPARATOR = String.raw`(?:\.\.|/| / |, | to )`;
 const LEADING_IDS = new RegExp(
-  String.raw`^${ONE_ID}(?:${ID_SEPARATOR}(?:${ONE_ID}|\d+[a-z]?))*(?=[\s:]|$)`,
+  String.raw`^${ONE_ID}(?:${ID_SEPARATOR}(?:${ONE_ID}|\d+[a-z]?))*(?![\w./-])`,
 );
+const ANY_ID = new RegExp(String.raw`\b${ONE_ID}(?![\w-])`, "g");
 
 // The IDs of a range after its first one. Of a range that does not count up in one family, only the
 // last ID is known, so a row that cites an ID between the two is refused.
@@ -141,13 +167,18 @@ function decisionIds(cell) {
   return { ids, rest: cell.slice(lead.length) };
 }
 
-// The text of the parenthesis that says where a decision comes from. It stands right after the IDs,
-// after one word such as `amended`, or after a title in bold: `**D-90-05: a title** (...)`.
+// What stands before the first colon or parenthesis: the IDs, and words such as `amended`.
+const leadOf = (cell) => /^[^:(]*/.exec(cell)[0];
+
+// Where a decision comes from, in the words after its IDs: the lead, and the parenthesis right after
+// it or after a title in bold, as in `**D-90-05: a title** (...)`. With no such parenthesis, the title
+// can say it.
 function originNote(rest) {
-  const start = /^(?:(?: \+ review [a-z]+| [a-z]+)?|:(?:(?!\*\*).)*\*\*) \(/.exec(rest)?.[0].length;
+  const lead = leadOf(rest);
+  const start = /^[^:(]*(?::(?:(?!\*\*).)*\*\* ?)?\(/.exec(rest)?.[0].length;
 
   if (start === undefined) {
-    return "";
+    return rest.slice(0, Math.max(rest.lastIndexOf("**"), lead.length));
   }
 
   let depth = 1;
@@ -158,30 +189,33 @@ function originNote(rest) {
     end += 1;
   }
 
-  return rest.slice(start, end - 1);
+  return `${lead}; ${rest.slice(start, end - 1)}`;
 }
 
 const STATUS =
   /^(?<mark>✓ Good|✓ User (?:decided|accepted)|-- Locked)(?: \((?<detail>(?:[^()]|\([^()]*\))*)\))?(?<tail>[.;].*)?$/;
 const APPROVAL =
   /^(?:(?:maintainer|user) (?:decision|review)(?: on)?|(?:confirmed|accepted|decided|approved) by the (?:maintainer|user)(?: review)?(?: on)?) \d{4}-\d{2}-\d{2}\b/;
-const ENDED = /\b(?:superseded|reversed|deferred)\b/i;
+// An amendment has a decision row of its own. Any other text after the status is unknown.
+const KNOWN_TAIL = /^(?:\.(?: Amended .*)?)?$/;
+const ENDED =
+  /\b(?:superseded|reversed|deferred|rejected|revoked|replaced by)\b|(?:^\W*|[,;] )withdrawn\b/i;
 const WAITS =
-  /\bpending\b|\bawait(?:s|ing)\b|\bun(?:confirmed|reviewed|approved)\b|\bnot (?:yet )?(?:confirmed|reviewed|approved)\b|\bwithout (?:the )?(?:maintainer|user)\b/i;
+  /\bpending\b|\bawait(?:s|ing)\b|\bun(?:confirmed|reviewed|approved)\b|\bnot (?:yet )?(?:been )?(?:confirmed|reviewed|approved)\b|\bto be (?:confirmed|reviewed|approved)\b|\bwithout (?:the )?(?:maintainer|user)\b/i;
 // Agents are also a subject of the decisions, so the bare word names no author.
 const AGENT =
   /\bautonomous(?:ly)?\b|\borchestrator\b|\bdiscuss decision\b|\bproposed\b|\brecommended answer\b|\bby (?:an? |the )?(?:(?:sub)?agent|planner|executor|parent|Claude(?! Code))\b|\bagent(?:'s)? (?:decision|choice)\b/i;
 
 const isApproved = (note) => note.split(/[,;] /).some((clause) => APPROVAL.test(clause.trim()));
 
-const ENDED_WHOLE = "was superseded, reversed, or deferred";
-const ENDED_PART = "was superseded, reversed, or deferred in part";
+const ENDED_WHOLE = "was superseded, reversed, rejected, or deferred";
+const ENDED_PART = "was superseded, reversed, rejected, or deferred in part";
 const WAITING = "waits for the maintainer's review";
 const UNCONFIRMED = "was made by an agent, and nobody confirmed it";
 const unknownStatus = (status) =>
   `has a status that the gate does not know: "${status.slice(0, 60)}"`;
 
-// The status names no author, so the note of the first cell decides.
+// The status names no author, so the words of the first cell decide.
 function originProblem(origin) {
   if (ENDED.test(origin)) {
     return ENDED_WHOLE;
@@ -195,12 +229,12 @@ function originProblem(origin) {
 }
 
 /** Why a decision is no evidence, or undefined when the maintainer or the user stands behind it. */
-export function decisionProblem({ origin, status }) {
+export function decisionProblem({ lead, origin, status }) {
   if (status === "") {
     return "has no status";
   }
 
-  if (/^\W*(?:superseded|reversed|deferred)\b/i.test(status)) {
+  if (ENDED.test(lead) || /^\W*(?:superseded|reversed|deferred)\b/i.test(status)) {
     return ENDED_WHOLE;
   }
 
@@ -222,6 +256,10 @@ export function decisionProblem({ origin, status }) {
     return WAITING;
   }
 
+  if (!KNOWN_TAIL.test(tail)) {
+    return unknownStatus(status);
+  }
+
   if (mark.startsWith("✓ User") || isApproved(detail)) {
     return undefined;
   }
@@ -233,11 +271,26 @@ export function decisionProblem({ origin, status }) {
   return detail === "" ? originProblem(origin) : unknownStatus(status);
 }
 
+// A row that names a known decision in a form that the reader does not take can be the one that ends
+// it, so the reader fails on it.
+function assertEachRead(decisions, leads) {
+  for (const { line, ids, lead } of leads) {
+    const missed = lead.match(ANY_ID)?.find((id) => decisions.has(id) && !ids.includes(id));
+
+    if (missed !== undefined) {
+      throw new Error(
+        `${DECISIONS_FILE}:${line}: names ${missed} before its first colon or parenthesis, in a form that the gate cannot read`,
+      );
+    }
+  }
+}
+
 /** The rows of the Key Decisions table by ID. Two rows can hold one ID, so each ID has a list. */
 export function readDecisions(projectRoot) {
   const lines = readFileSync(path.join(projectRoot, DECISIONS_FILE), "utf8").split("\n");
   const start = lines.indexOf("## Key Decisions");
   const decisions = new Map();
+  const leads = [];
 
   for (let index = start + 1; start !== -1 && index < lines.length; index += 1) {
     if (lines[index].startsWith("## ")) {
@@ -246,9 +299,12 @@ export function readDecisions(projectRoot) {
 
     // A pipe in a code span also splits a cell, as on GitHub. Only the first and last cell count.
     const cells = lines[index].split(/(?<!\\)\|/).slice(1, -1);
-    const { ids, rest } = decisionIds((cells[0] ?? "").trim().replace(/^\*\*/, ""));
+    const first = (cells[0] ?? "").trim().replace(/^[*`]+/, "");
+    const { ids, rest } = decisionIds(first);
+    leads.push({ line: index + 1, ids, lead: leadOf(first) });
     const row = {
       line: index + 1,
+      lead: leadOf(rest),
       origin: originNote(rest),
       status: cells.length < 3 ? "" : cells.at(-1).trim(),
     };
@@ -258,10 +314,15 @@ export function readDecisions(projectRoot) {
     }
   }
 
+  assertEachRead(decisions, leads);
+
   return atLeast(FLOORS.decisions, decisions, `decisions in ${DECISIONS_FILE}`);
 }
 
-/** Whether each requirement is checked off. With no active milestone, there is no file and no entry. */
+/**
+ * Whether each requirement is checked off, as a list with one entry for each line that holds the ID.
+ * With no active milestone, there is no file and no entry.
+ */
 export function readRequirements(projectRoot) {
   const absolutePath = path.join(projectRoot, REQUIREMENTS_FILE);
 
@@ -269,13 +330,14 @@ export function readRequirements(projectRoot) {
     return new Map();
   }
 
-  const requirements = new Map(
-    [
-      ...readFileSync(absolutePath, "utf8").matchAll(
-        /^- \[([ xX])\] \*\*([A-Z][A-Z0-9]*-\d+)\*\*: /gm,
-      ),
-    ].map(([, mark, id]) => [id, mark !== " "]),
-  );
+  const content = readFileSync(absolutePath, "utf8").replaceAll(/<!--[\s\S]*?(?:-->|$)/g, "");
+  const requirements = new Map();
+
+  for (const [, mark, id] of content.matchAll(
+    /^ *[-*+] \[([ xX])\] \*\*([A-Z][A-Z0-9]*-\d+)\*\*: /gm,
+  )) {
+    requirements.set(id, [...(requirements.get(id) ?? []), mark !== " "]);
+  }
 
   return atLeast(1, requirements, `requirements in ${REQUIREMENTS_FILE}`);
 }
