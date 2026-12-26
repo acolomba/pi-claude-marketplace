@@ -142,6 +142,15 @@ When("the user runs {string}", async function (this: ScenarioWorld, command: str
   );
 });
 
+// A value that the feature file could not hold as text.
+When(
+  "the user configures the option {string} of the plugin {string} with {string}, {int} times in a row",
+  async function (this: ScenarioWorld, key: string, plugin: string, text: string, times: number) {
+    const command = `/claude:plugin configure ${plugin} ${key}=${text.repeat(times)}`;
+    this.recordResults(await runCommandPayloads(this.pi, command), "command");
+  },
+);
+
 // D-BG-09: the same command in a one-shot Pi in json mode, whose results the
 // same `Then` steps read as an rpc command's.
 When(

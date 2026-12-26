@@ -316,8 +316,8 @@ interface OptionDraft {
   readonly undeclared: Set<string>;
 }
 
-/** Whether the variable that gives a hook the option `key` can hold `text`. */
-function fitsHookVariable(key: string, text: string): boolean {
+/** Whether the variable that gives a hook the option `key` can hold `text` (D-PO1-05). */
+export function fitsHookVariable(key: string, text: string): boolean {
   return fitsEnvironment(hookOptionVariableName(key).length, text);
 }
 
