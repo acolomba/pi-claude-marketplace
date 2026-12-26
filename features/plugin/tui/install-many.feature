@@ -632,6 +632,7 @@ Feature: Plugin TUI install many
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Space i" in the plugin browser
     When the user presses "Enter" while the browser works and sees "Fetching ghp…   Cancel ^X"
+    Then the browser says "Fetching ghp…   Cancel ^X" above its hints
     When the user presses "Ctrl+X" while the browser works and sees "Canceling…"
     Then the plugin browser waits until it says "⊘ Install canceled for ghp. See Messages."
     Then the plugin browser shows these boxes:

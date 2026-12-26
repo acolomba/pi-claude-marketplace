@@ -1482,6 +1482,16 @@ const lengths = {
   "U3-scope": 10,
   "U5-list": 24,
   "U6-follow": 31,
+  "U4-fail": 12,
+  "U7-mixed": 10,
+  "U8-partial": 19,
+  "U9-none": 8,
+  "U10-names": 18,
+  "U11-known": 10,
+  "U12-dependency": 7,
+  "U13-message": 16,
+  "U14-omits": 10,
+  "U18-one": 5,
   "J1-remote": 9,
   "J2-omits": 16,
   "J3-unavailable": 7,
@@ -1790,7 +1800,7 @@ const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-");
 
 // A resize inside a route stays at 120 by 40 only.
 function droppedResizes({ id, columns }) {
-  return columns === 120 ? 0 : ({ E5: 1, I1: 1, N14: 2, "U5-list": 1 }[id] ?? 0);
+  return columns === 120 ? 0 : ({ E5: 1, I1: 1, N14: 2, "U5-list": 1, "U10-names": 1 }[id] ?? 0);
 }
 
 function checkMatrix(inventory, matrix) {

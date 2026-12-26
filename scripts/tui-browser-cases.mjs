@@ -315,6 +315,9 @@ const everywhere = catalog(
 const formatter = { ...app, name: "formatter" };
 const pair = [app, lintOffer];
 const kit = { ...app, name: "kit" };
+const kitInPart = { ...kit, partial: true, reasons: ["unsupported hooks"] };
+const part = { ...kitInPart, name: "part" };
+const ghpBad = { ...ghpBroken, name: "bad" };
 const old = { ...app, name: "old" };
 const installedApp = [held(project)];
 const installedRepository = catalog([tools(project)], undefined, installedApp);
@@ -1161,6 +1164,76 @@ cases.push(
     "X Space Down Space Down Space i Home Down Down Space Down Down Enter " +
       "Enter Enter Enter Back Back Enter Enter Enter Enter Back Back " +
       "Enter Enter Enter Enter Back Exit",
+  ),
+  // The pin runs every member at once and fails as a whole.
+  route(
+    "U4-fail",
+    catalog([gits(project), tools(project)], [ghpBad, remotely(ghp), kit, part]),
+    "X Space Down Space Down Space Down Space i End Back Exit",
+    "The pin has no batch where one plugin fails, so the comparison ends before the run.",
+  ),
+  route(
+    "U7-mixed",
+    catalog([gits(project), tools(project)], [ghpBroken, app, part]),
+    "X Space Down Space Down Space i End Enter Exit",
+  ),
+  route(
+    "U8-partial",
+    catalog([tools(user)], [{ ...app, partial: true, reasons: ["unsupported hooks"] }, kitInPart]),
+    "X Space Down Space i Down Right Down Down Space End Enter Up Up Up Space End Enter Exit",
+  ),
+  route(
+    "U9-none",
+    catalog([gits(project), tools(project)], [ghpBad, ghpBroken, app]),
+    "X Down Space Down Space i Enter Exit",
+  ),
+  route(
+    "U10-names",
+    catalog(
+      [tools(project)],
+      ["app", "fmt", "kit", "lint", "wiki"].map((name) => ({ ...kitInPart, name })),
+    ),
+    [
+      "X Space Down Space Down Space Down Space Down Space i End Enter",
+      { name: "Compact form", columns: 60, rows: 20 },
+      "Up Down Back Exit",
+    ],
+  ),
+  // The pin installs a plugin with Partial also when nobody knew what it leaves out (04-CASES.md).
+  route(
+    "U11-known",
+    catalog([gits(project), tools(project)], [ghpInPart, part]),
+    "X Space Down Space i Down Space End Back Exit",
+    "Only Pi asks again for the second plugin. The comparison ends before the run.",
+  ),
+  route(
+    "U12-dependency",
+    catalog([tools(project)], [{ ...app, dependencies: ["lib"] }, lib]),
+    "X Space Down Space i Enter Exit",
+  ),
+  route(
+    "U13-message",
+    catalog([tools(user)], [app, kit]),
+    "X Space Down Space i Up Up Space End Enter Right Right Right Enter Back Exit",
+  ),
+  route(
+    "U14-omits",
+    catalog(
+      [tools(project)],
+      [
+        { ...app, dependencies: ["lib"] },
+        { ...lib, partial: true, reasons: ["unsupported hooks"] },
+      ],
+    ),
+    form + " Up Up Space End " + cancel,
+    "The pin has no parts of a dependency, so the comparison ends before the install.",
+  ),
+  // The pin downloads at once, so nothing can stop it there.
+  route(
+    "U18-one",
+    catalog([gits(project)], [ghpInPart]),
+    "X Space i Back Exit",
+    "Only Pi can stop the download. The comparison ends before it.",
   ),
   route(
     "Y1-fetch",
@@ -2886,6 +2959,56 @@ const branches = [
     [["U6-follow", [], 11, "wrong selection count"]],
   ],
   [
+    "install-many",
+    "A batch installs what it can and names the rest",
+    [["U7-mixed", [], 12, "lost names"]],
+  ],
+  [
+    "install-many",
+    "A batch that only lacks Partial keeps its form",
+    [["U8-partial", [], 10, "write on cancel"]],
+  ],
+  [
+    "install-many",
+    "A batch without an available plugin installs nothing",
+    [["U9-none", [], 14, "wrong reason"]],
+  ],
+  [
+    "install-many",
+    "A long result names three plugins and counts the rest",
+    [["U10-names", [], 12, "lost names"]],
+  ],
+  [
+    "install-many",
+    "The message of a batch lists the command of each plugin",
+    [["U13-message", [], 7, "forged action"]],
+  ],
+  [
+    "install-many",
+    "A plugin that fails does not stop the others",
+    [["U4-fail", [], 16, "wrong selection count"]],
+  ],
+  [
+    "install-many",
+    "One checked remote plugin is fetched before it is installed",
+    [["U18-one", [], 11, "lost cancel"]],
+  ],
+  [
+    "install-many",
+    "Partial covers only the plugins whose content was known",
+    [["U11-known", [], 14, "missing skill"]],
+  ],
+  [
+    "install-many",
+    "A dependency that is also checked becomes an explicit installation",
+    [["U12-dependency", [], 13, "pruned dependency"]],
+  ],
+  [
+    "install-results",
+    "A result names the parts that a dependency loses",
+    [["U14-omits", [], 13, "lost omission"]],
+  ],
+  [
     "install-scope",
     "A change of the scope keeps the options and the marker",
     [["H5-scope", [], 9, "lost focus"]],
@@ -3173,6 +3296,11 @@ const builtinToo = new Set([
   "J8-named",
   "J9-broken",
   "Q6-ends",
+  "U4-fail",
+  "U7-mixed",
+  "U9-none",
+  "U11-known",
+  "U18-one",
 ]);
 
 function profilesOf(id) {

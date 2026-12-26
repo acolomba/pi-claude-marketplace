@@ -209,6 +209,12 @@ const rowFaults = {
     assert.ok(row >= 0, "the list has no other plugin");
     return lines.toSpliced(row, 1);
   },
+  "lost names": (lines) => {
+    const names = /[✓⊘].* (?:and \d+ more|Unavailable: [^.]+\.)/u;
+    const row = lines.findIndex((line) => names.test(line));
+    assert.ok(row >= 0, "no result names a plugin that was left out");
+    return lines.with(row, lines[row].replace(/ and \d+ more| Unavailable: [^.]+\./u, ""));
+  },
   "lost hidden count": (lines) => {
     const count = / \(\d+ hidden\)/u;
     const row = lines.findIndex((line) => count.test(line));
@@ -238,6 +244,7 @@ const rowFaults = {
     const reasons = [
       [": lock held.", ": network unreachable."],
       ["  ⊘ malformed mcp", "  ⊘ source missing"],
+      ["Unavailable: ", "Failed: "],
     ];
     const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
     assert.ok(reason, "no failure");
@@ -245,6 +252,11 @@ const rowFaults = {
   },
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
   "forged action": (lines) => {
+    const dismiss = lines.findIndex((line) => line.slice(4) === "Dismiss message");
+    if (dismiss >= 0) {
+      return lines.toSpliced(dismiss, 0, "    Open plugin");
+    }
+
     const info = lines.findIndex((line) => line.slice(4) === "Info");
     assert.ok(info >= 0, "missing action");
     return lines.toSpliced(info, 0, "    Fetch");

@@ -18,12 +18,12 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 | Feature | Cases |
 | --- | --- |
 | [install.feature](../../../features/plugin/tui/install.feature) | J1-remote, J3-unavailable, J5-cancel |
-| [install-results.feature](../../../features/plugin/tui/install-results.feature) | J9-broken |
+| [install-results.feature](../../../features/plugin/tui/install-results.feature) | J9-broken, U14-omits |
 | [install-partial.feature](../../../features/plugin/tui/install-partial.feature) | H1-partial, H1-refused, H3-model, H4-long, H8-options, J2-omits, J6-consent, J7-moved, J8-named |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | H5-scope, H6-second, H7-offer |
 | [retry.feature](../../../features/plugin/tui/retry.feature) | J4-fail |
 | [selection.feature](../../../features/plugin/tui/selection.feature) | Q1-box, Q2-click, Q3-keep, Q4-none, Q5-market, Q6-ends, Q7-removed, Q8-scope |
-| [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one, U3-scope, U5-list, U6-follow |
+| [install-many.feature](../../../features/plugin/tui/install-many.feature) | U1-two, U2-one, U3-scope, U4-fail, U5-list, U6-follow, U7-mixed, U8-partial, U9-none, U10-names, U11-known, U12-dependency, U13-message, U18-one |
 
 Each plan adds its own rows.
 
@@ -146,7 +146,45 @@ A form for one checked plugin has the title and the last row of a batch, and the
 
 The first install into Project takes the marketplace of User along (D-MF-04). So the check before the next one accepts a marketplace that the same batch just added, when it has the source that the user saw. `batch.test.ts` and `browse.test.ts` have the three refusals: another source, a declaration in Local alone for a Base install, and a first install that failed.
 
-Cases U4, U7 to U14 and U18 come with 04-06 and 04-07.
+### What a batch reports
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| U4-fail | One plugin of each outcome, and none is fetched. `⊘ Installed kit. Failed: gone. Needs Partial: part. Unavailable: bad.` Only `kit` is on disk, and one reload notice stands. `gone` and `part` stay checked. The message has a line for each of the other three, with the causes of `gone`, and `Open plugin` opens `kit` | `wrong selection count` |
+| U7-mixed | `✓ Installed app. Needs Partial: part. Unavailable: ghp.` The list shows, `part` is still checked, and only `app` is on disk | `lost names` |
+| U8-partial | Two plugins that need Partial, with Local and Map model chosen before. `⊘ Needs Partial: app, kit. See Selected plugins.` The form stays with these choices, and nothing changed on disk. With Partial both install into Local | `write on cancel`, on disk |
+| U9-none | Two remote plugins with broken manifests. `⊘ Nothing installed. Unavailable: fmt, ghp.` on Browse, and no box is checked | `wrong reason` |
+| U10-names | Five plugins need Partial, at 60×20: `⊘ Needs Partial: app, fmt, kit and 2 more. See Selected plugins.` on two rows | `lost names` |
+| U13-message | The message of a batch has the scope and one command for each plugin, with the flags that it got, and no `Open plugin` | `forged action` |
+| U18-one | One checked remote plugin downloads with Cancel. After Cancel it is still checked. After the download its form names the server that Pi leaves out | `lost cancel` |
+
+The message of a batch has a line for each member that was not simply installed, in the order of the run. A failure has its reason and causes, a member that needs Partial or is unavailable has the reasons that a command gave, and an installed member has what it lost. Every line passes the redaction of a single result.
+
+Where the browser goes, when the user is still on the form:
+
+| Result | Page |
+| --- | --- |
+| Something was installed | The list that opened the form |
+| Nothing was installed, and plugins are left | The form, with its choices and its marker. For one plugin, with its Info from the first line |
+| Nothing was installed, and no plugin is left | The list |
+
+One checked plugin keeps the pages of a single install. After a failure its list shows, with the plugin still checked.
+
+### Consent and dependencies
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| U11-known | `part` is known, `ghp` is remote. With Partial on: `✓ Installed part. Needs Partial: ghp.` `ghp` is not on disk and stays checked. The message shows `--partial` only for `part`. The next form names the server that Pi leaves out, and a second consent installs it | `missing skill`, on disk |
+| U12-dependency | `app` depends on `lib`, and both are checked. `✓ Installed 2 plugins.` The record of `lib` says `explicit`. After `uninstall app@tools` and `prune`, `lib` is still installed | `pruned dependency`, on disk |
+| U14-omits | `app` depends on `lib`, which has a hook that Pi leaves out. Without Partial: `⊘ Install failed for app: dependency failed.`, and the message has the cause of `lib`. With Partial: `✓ Installed app. lib@tools: Omitted: unsupported hooks.` | `lost omission` |
+
+The form cannot know what a dependency loses, because an offer names only the parts of its own plugin. So the result names the dependency with its omissions.
+
+The check before an install lets a plugin pass whose record in the target scope says `dependency`. The typed install then makes it explicit, or refuses it because it lacks parts. The browser reads that refusal as a missing Partial. Any other installed plugin counts as already installed.
+
+The first install of a batch declares the marketplace in its own configuration. So the check accepts a marketplace that the same batch just declared, also in the scope that had it. Without this U8 failed for its second plugin after a change to Local.
+
+Cases U15 to U17 come with 04-07.
 
 ## Progress, Cancel and Retry of a batch
 
@@ -194,17 +232,17 @@ The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype 
 | B5 | Coming back keeps options and marker | 04-05 | U5 |
 | B6 | The form follows its members when the lists change | 04-05 | U6. `plugin-browser.test.ts` has a browser above that changes the lists |
 | B7 | One typed install for each member, in the order of the list | 04-04 | U1. `batch.test.ts` has a run that waits for each install |
-| B8 | A failure does not stop the others | 04-04 | `batch.test.ts` and `plugin-browser.test.ts`. The cases with a mixed result come with 04-06 |
-| B9 | A member that came in as a dependency becomes explicit | 04-06 |  |
+| B8 | A failure does not stop the others | 04-04 | `batch.test.ts` and `plugin-browser.test.ts`. U4 has one plugin of each outcome |
+| B9 | A member that came in as a dependency becomes explicit | 04-06 | U12. `browse.test.ts` has a promoted plugin, one that needs Partial, and one whose marketplace changed |
 | B10 | The work row counts members | 04-07 |  |
 | B11 | Cancel and closing stop before the next member | 04-07 |  |
 | X1 | `Installed N plugins`, with the scope when it differs | 04-04 | U1 and U2. `batch.test.ts` has the other places |
-| X2 | Needs Partial beside installed ones keeps ✓ | 04-06 |  |
-| X3 | All need Partial: ⊘, the form stays | 04-06 |  |
-| X4 | Unavailable members are named and lose their check | 04-06 |  |
+| X2 | Needs Partial beside installed ones keeps ✓ | 04-06 | U7. `batch.test.ts` has the mark for each mix |
+| X3 | All need Partial: ⊘, the form stays | 04-06 | U8. `plugin-browser.test.ts` has each result for a user on the form, on another row and on another tab |
+| X4 | Unavailable members are named and lose their check | 04-06 | U7 and U9 |
 | X5 | Failed and not started members are named and stay checked | 04-07 |  |
-| X6 | Three names, then `and N more` | 04-06 |  |
-| X7 | The message has one command and the causes for each member | 04-06 |  |
+| X6 | Three names, then `and N more` | 04-06 | U10. `batch.test.ts` has one to five names |
+| X7 | The message has one command and the causes for each member | 04-06 | U13 for the commands, and U4 for the causes. `plugin-browser.test.ts` has a batch of five outcomes and a cause with a password |
 | X8 | One reload notice when any member needs it | 04-04 | U1 |
 | Y1 | Retry repeats only failed and not started members | 04-07 |  |
 | Y2 | It keeps scope, configuration, Map model and consent for each member | 04-07 |  |
@@ -217,6 +255,8 @@ The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype 
 One is new, and it ends with Phase 5. On the page of an installed plugin the pin also has `Update now` and `Reinstall`. On a small screen it then has no room for the page of a partially installed plugin and packs four facts into two rows. Pi has room for all four. At 120×40 both sides match: H1-partial with its result and its message, 17 of 17 screens, in `/var/tmp/pbt/pi-tui-compare-Ym4kIM`. The routes of H1 and H5 end before that page. The plan that ships the two actions can extend them.
 
 PBL-03, case J6. With Partial on, the pin installs what it just downloaded, whatever it leaves out. Pi stops, shows the omissions and asks for one more `Install`. A consent must name what it covers, and before the download nobody knew it. The user keeps the box on, so the second `Install` is one key.
+
+PBL-03, case U11. With Partial on, the pin installs every plugin of the batch, also one whose content nobody knew. Pi installs without `--partial` what was remote at the press, names it as needing Partial and keeps it checked. The reason is the one of J6: a consent must name what it covers.
 
 Q6 fetches a plugin with a pinned source. When a fetch of any other source finds the plugin unavailable, the marker stays on `Fetch` in Pi, and on the pin it goes to `Info`. Pi keeps the marker on the row that the user chose (PBC-03).
 
@@ -233,6 +273,8 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBL-01. The browser must never report a plugin as installed when its typed row says something else | `resultFor` in `handlers/plugin/browse.ts` is the only code that classifies the row of an install, through `installOutcome`. The table in `install-outcome.test.ts` has every status of `install.messaging.ts`. Case J9-broken |
 | PBL-03. The browser must never install a plugin without a part that the form did not name as left out, unless the result names it | `confirmed` in `plugin-browser.ts` compares the whole offer before the command. The command judges the source again: without `--partial` it refuses new omissions (J7-moved), and with it `omissionNotes` in `handlers/plugin/browse.ts` names the reasons of its row (H1, H8, J8). Partial from before a download does not count (J6) |
 | PBL-03. The browser must never check Partial by itself or remember it for another plugin | `noOptions` in `install-form.ts` is the start of every new form. Only a key or a click on the row, a new offer for the same open form, and the Retry of the same install carry a choice on |
+| PBL-03. The browser must never use the consent for one plugin of a batch for another whose content nobody knew | `planBatch` in `batch.ts` gives `--partial` to each member by its status at the press. U11 proves it on disk and in the shown commands, and fails when every member gets the option |
+| PBL-05. The browser must never let a plugin disappear from a result without a word about it | `memberLines` in `batch.ts` has a line for every kind of end but a plain install, and `batchText` names or counts every member. `plugin-browser.test.ts` has a batch of five outcomes |
 
 ## Flagged assumptions
 
@@ -253,6 +295,11 @@ The edge probe could not classify these two.
 | J6-consent | A reviewed difference. The pin installs at once |
 | J7-moved, J8-named | The sources of the pin never move |
 | Q7-removed | No marketplace of the pin leaves the scope |
+| U4-fail | A failure of the pin ends the whole batch |
+| U11-known | A reviewed difference. The pin installs both plugins at once |
+| U12-dependency | The pin has no typed command that removes a plugin or prunes |
+| U14-omits | The pin has no parts of a dependency |
+| U18-one | The pin has no download that runs |
 
 ## Where the two sides are not compared
 
@@ -275,6 +322,10 @@ The edge probe could not classify these two.
 | Q1-box | Browse with every status. The page of a marketplace with a fetch and an installed plugin packs its rows on the pin until Phase 5, so the shared scenario alone shows its catalog. Q2 has the boxes of a catalog |
 | Q3-keep | The search, the filters and the other tab, before `Disable plugin`. The marker goes to the first row before the filter, because an empty list keeps the place of the marker in Pi (PBC-03) |
 | Q7-removed | The boxes on Browse and the page of the remote plugin, before its fetch |
+| U4-fail, U11-known | The form with its choices, before the run |
+| U12-dependency | The whole install of both plugins. The records and the two typed commands are only in the shared scenario |
+| U14-omits | The form of `app` with Partial on, before the install |
+| U18-one | The form of the remote plugin, before the download |
 | D9-variables | Info. In the form the pin names the MCP implementation (PBC-04), so only the shared scenario compares its lines |
 
 ## Evidence
@@ -346,3 +397,17 @@ After the changes, all 264 cases pass under pi-mcp-adapter and 14 under the buil
 `node scripts/tui-scenarios.mjs` passes 194 of 194 on the pin. The self-test of the comparison passes 41 of 41.
 
 All 252 cases match at their first size and at 60x20, in `pi-tui-compare-{AdQSj9,FQtpTQ,FYe62D,TRbCLe}` under `/var/tmp/pbt`: 504 cells, and the second run of K10-refuse at both sizes. Seven new cases and U2-one match in 16 folders each: 128 cells, `pi-tui-compare-{4oCtFd,8LnNpm,aABlt5,XWJNOG}`, and Q7-removed in 16: `pi-tui-compare-{fs5fmV,gjFkEA,nGNacL,xUetXc}`. U2-one shows its form at every size now.
+
+### What a batch reports, consent and dependencies
+
+Before the change, U8 and U10 failed in Pi, because the form closed. The log is `/var/tmp/pbt/0406/red1.txt`. U7, U9, U13 and U18 held already through the rules of 04-04 and 04-05.
+
+So each case also ran against changed code, and each failed. The logs are `/var/tmp/pbt/0406/mut-*.txt`. U8 when the form closes, and again when only a marketplace that came to another scope is known to the check. U7 when a group is missing. U4 when the run stops after the first failure. U18 when the download runs inside the typed install. U12 when an installed dependency is refused. U11 when every member gets `--partial`. U14 when the dependency is named without its omissions.
+
+U8 found a fault of the browser. After a change to Local, the first install declared the marketplace there, and the second was refused with `The marketplace changed.` A batch into Local could install only one plugin of a marketplace.
+
+After the changes, all 274 cases pass under pi-mcp-adapter and 19 under the built-in MCP. With their faults, all of them fail at their named steps. The reports are in `/var/tmp/pbt/browser-cases.JfBSpp`. The ledger has 293 rows. Fifteen are new, and no other row changed. The fault `lost names` is new. `wrong reason` and `forged action` also know the result of a batch and its message.
+
+`node scripts/tui-scenarios.mjs` passes 199 of 199 on the pin. The self-test of the comparison passes 41 of 41. No rule was added to the comparison.
+
+All 262 cases match at their first size and at 60x20, in `pi-tui-compare-{VwK0Ba,rHKSiN,AD98c2,BI54uh,oHLpWH,XIaPWj,bPxZFs,SxmAAA}` under `/var/tmp/pbt`: 524 cells, and the second run of K10-refuse at both sizes. U7, U8, U9, U10, U12 and U13 match in 16 folders each: 96 cells, `pi-tui-compare-{2qvO5t,7391FT,DPrSBg,ggnuV2,Ub5Vn0,ukpk5R,YL5nR3}`.
