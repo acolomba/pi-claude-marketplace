@@ -306,8 +306,9 @@ function isRecordedDefault(
 
 /**
  * Where a carried field's user value lives: the override the marker keeps for
- * a plugin-set field (ANAME-07), the marker's withheld fields for the
- * `disabled` the load set on a withheld entry (D-PG10-25), else the entry.
+ * a plugin-set field (ANAME-07), the marker's `withheld` for the `disabled`
+ * of an entry that this extension holds back, whatever option keeps its server
+ * from running (D-PG10-25, D-PO1-05), else the entry.
  */
 function carrySource(
   field: string,

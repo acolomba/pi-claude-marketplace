@@ -11,8 +11,9 @@
 // (D-PG9-03), `keptOverride`: the user override the entry replaced, which
 // an unstage writes back (AFILE-06, AFILE-01), `authLeftOut`: this extension,
 // and not the user, left the entry's `auth` out (D-PO1-06), and `withheld`:
-// the user's own `disabled` field, if any, of an entry the load disabled
-// because its record's options do not parse (D-PG10-25).
+// the user's own `disabled` field, if any, of an entry that this extension
+// holds back, because a plugin option keeps its server from running
+// (D-PG10-25, D-PO1-05).
 //
 // The marker key string is USER CONTRACT -- it must stay byte-stable so
 // existing `mcp-adapter.json` documents, and the marked entries earlier
@@ -55,11 +56,14 @@ export interface ClaudeMarketplaceMarker {
    */
   readonly authLeftOut?: true;
   /**
-   * D-PG10-25: present on an entry the load disabled because its record's
-   * stored options do not parse. It holds the entry's own `disabled` field
-   * from before, or nothing when the entry had none, so the load that finds
-   * the options readable again puts it back, and a restage or an unstage
-   * reads the user's choice from here rather than the withheld `disabled`.
+   * D-PG10-25 / D-PO1-05: present on an entry that this extension holds back,
+   * for any reason that a plugin option gives: it has no value, its saved
+   * value is refused or cannot be read, the plugin does not declare it, its
+   * text would become a path under the user's home, or the options of the
+   * install record do not parse. It holds the entry's own `disabled` field
+   * from before, or nothing when the entry had none. So a load puts that field
+   * back when the server can run, and a restage or an unstage reads the user's
+   * choice from here, not from the `disabled` of the held-back entry.
    */
   readonly withheld?: Readonly<Record<string, unknown>>;
 }
@@ -259,7 +263,11 @@ export function isAuthLeftOut(value: unknown): boolean {
   return readMarker(value)?.authLeftOut === true;
 }
 
-/** D-PG10-25: the user's own fields an entry's marker keeps while the load withholds it. */
+/**
+ * D-PG10-25 / D-PO1-05: the user's own `disabled` field, if any, that the
+ * marker of a held-back entry keeps, or undefined for an entry that this
+ * extension does not hold back.
+ */
 export function withheldOf(value: unknown): Readonly<Record<string, unknown>> | undefined {
   return readMarker(value)?.withheld;
 }

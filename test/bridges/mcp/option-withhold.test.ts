@@ -5,6 +5,10 @@ import path from "node:path";
 import test, { describe, type TestContext } from "node:test";
 
 import {
+  stampServers,
+  userCarriedFields,
+} from "../../../extensions/pi-claude-marketplace/bridges/mcp/adapter-entry.ts";
+import {
   syncWithheldOptionServers,
   withHeldBackState,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/option-withhold.ts";
@@ -12,6 +16,7 @@ import {
   commitPreparedMcp,
   prepareStageMcpServers,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/stage.ts";
+import { adapterFieldEncoder } from "../../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
@@ -134,6 +139,66 @@ function remoteEntry({
   };
 }
 
+/** The running entry that a stage writes for a server of `demo` in place of `previous`. */
+function stagedInPlaceOf(previous: unknown): Record<string, unknown> {
+  const { stamped } = stampServers({
+    servers: { keyed: { type: "http", url: "https://acme.example/mcp" } },
+    pluginName: "demo",
+    marketplaceName: "mp",
+    substitution: {
+      pluginRoot: "/plugin",
+      pluginData: "/data",
+      projectDir: undefined,
+      env: {},
+      options: undefined,
+    },
+    encoder: adapterFieldEncoder(new Map()),
+    previous: { keyed: previous },
+    keptOverrides: {},
+  });
+  return stamped.keyed as Record<string, unknown>;
+}
+
+/** The staged entry with this `disabled` field and this `withheld` marker member, or without. */
+function keyedEntry(state: {
+  readonly disabled?: boolean;
+  readonly withheld?: Readonly<Record<string, unknown>>;
+}): Record<string, unknown> {
+  const { disabled, withheld } = state;
+  return {
+    url: "https://acme.example/mcp",
+    directTools: "search",
+    toolPrefix: "mcp",
+    requestTimeoutMs: 300_000,
+    openUi: false,
+    ...(disabled !== undefined && { disabled }),
+    _piClaudeMarketplace: {
+      ...MARKER,
+      defaultFields: { requestTimeoutMs: 300_000, openUi: false },
+      ...(withheld !== undefined && { withheld }),
+    },
+  };
+}
+
+// What the user, a load, and a command that writes the entry again do to it.
+// "update" stands for update and reinstall, and "toggle" for a disable and
+// enable of the plugin, which keeps only the user's own fields in between.
+const ENTRY_STEPS = {
+  "user disables": (previous) => ({ ...previous, disabled: true }),
+  "user enables": ({ disabled: _disabled, ...previous }) => previous,
+  "user writes disabled false": (previous) => ({ ...previous, disabled: false }),
+  "load holds back": (previous) => withHeldBackState(previous, true),
+  "load releases": (previous) => withHeldBackState(previous, false),
+  "held-back update": (previous) => withHeldBackState(stagedInPlaceOf(previous), true),
+  "running update": (previous) => withHeldBackState(stagedInPlaceOf(previous), false),
+  "held-back toggle": (previous) =>
+    withHeldBackState(stagedInPlaceOf(userCarriedFields(previous)), true),
+  "running toggle": (previous) =>
+    withHeldBackState(stagedInPlaceOf(userCarriedFields(previous)), false),
+} satisfies Readonly<Record<string, (previous: Readonly<Record<string, unknown>>) => unknown>>;
+
+const HELD_BACK = { disabled: true, withheld: {} };
+
 describe("withHeldBackState", () => {
   for (const { title, entry, heldBack, state } of [
     {
@@ -222,6 +287,124 @@ describe("withHeldBackState", () => {
 
       // assert
       assert.strictEqual(JSON.stringify(next), expectedText);
+    });
+  }
+
+  for (const { title, steps } of [
+    {
+      title: "a held-back server that the user enables is held back again and then runs",
+      steps: [
+        ["load holds back", HELD_BACK],
+        ["user enables", { withheld: {} }],
+        ["load holds back", HELD_BACK],
+        ["load releases", {}],
+      ],
+    },
+    {
+      title: "a held-back server that the user enables runs when its option has a value by then",
+      steps: [
+        ["load holds back", HELD_BACK],
+        ["user enables", { withheld: {} }],
+        ["load releases", {}],
+      ],
+    },
+    {
+      title: "a server that the user disabled before the hold stays disabled",
+      steps: [
+        ["user disables", { disabled: true }],
+        ["load holds back", { disabled: true }],
+        ["load releases", { disabled: true }],
+      ],
+    },
+    {
+      title: "a server that the user disabled and then enabled runs after the hold",
+      steps: [
+        ["user disables", { disabled: true }],
+        ["load holds back", { disabled: true }],
+        ["user enables", {}],
+        ["load holds back", HELD_BACK],
+        ["load releases", {}],
+      ],
+    },
+    {
+      title: "a disabled false of the user comes back",
+      steps: [
+        ["user writes disabled false", { disabled: false }],
+        ["load holds back", { disabled: true, withheld: { disabled: false } }],
+        ["load releases", { disabled: false }],
+      ],
+    },
+    {
+      title: "an update after the user enabled a held-back server leaves it enabled",
+      steps: [
+        ["load holds back", HELD_BACK],
+        ["user enables", { withheld: {} }],
+        ["held-back update", HELD_BACK],
+        ["running update", {}],
+      ],
+    },
+    {
+      title: "an update of a held-back server that nobody disabled leaves it enabled",
+      steps: [
+        ["load holds back", HELD_BACK],
+        ["running update", {}],
+      ],
+    },
+    {
+      title: "an update of a server that the user disabled leaves it disabled",
+      steps: [
+        ["user disables", { disabled: true }],
+        ["load holds back", { disabled: true }],
+        ["held-back update", { disabled: true }],
+        ["running update", { disabled: true }],
+      ],
+    },
+    {
+      title: "an update keeps the disabled false that a hold covers",
+      steps: [
+        ["user writes disabled false", { disabled: false }],
+        ["load holds back", { disabled: true, withheld: { disabled: false } }],
+        ["held-back update", { disabled: true, withheld: { disabled: false } }],
+        ["running update", { disabled: false }],
+      ],
+    },
+    {
+      title: "a toggle after the user enabled a held-back server leaves it enabled",
+      steps: [
+        ["load holds back", HELD_BACK],
+        ["user enables", { withheld: {} }],
+        ["held-back toggle", HELD_BACK],
+        ["running toggle", {}],
+      ],
+    },
+    {
+      title: "a toggle of a server that the user disabled leaves it disabled",
+      steps: [
+        ["user disables", { disabled: true }],
+        ["load holds back", { disabled: true }],
+        ["held-back toggle", { disabled: true }],
+        ["running toggle", { disabled: true }],
+      ],
+    },
+  ] satisfies ReadonlyArray<{
+    title: string;
+    steps: ReadonlyArray<
+      readonly [step: keyof typeof ENTRY_STEPS, state: Parameters<typeof keyedEntry>[0]]
+    >;
+  }>) {
+    test(`D-PO1-05: ${title}`, () => {
+      // arrange
+      const expectedEntries = steps.map(([, state]) => keyedEntry(state));
+
+      // act
+      const entries: Record<string, unknown>[] = [];
+      for (const [step] of steps) {
+        const previous = entries.at(-1) ?? stagedInPlaceOf(undefined);
+        entries.push(ENTRY_STEPS[step](previous) as Record<string, unknown>);
+      }
+
+      // assert
+      assert.deepStrictEqual(entries, expectedEntries);
     });
   }
 });
@@ -632,6 +815,44 @@ describe("syncWithheldOptionServers", () => {
       );
     });
   }
+
+  test("D-PO1-06 / D-PG9-14: the user's caFile stays through a hold, a release, and a new address", async (t) => {
+    // arrange
+    const config = { type: "http", url: "https://${user_config.token}/mcp" };
+    const facts = (token?: string): OwnerServerFacts => ({
+      servers: { kind: "recorded", servers: [{ name: "web", config }], bundle: false },
+      options: tokenOptions(token),
+    });
+    const text = configText({
+      plugin_demo_web_: {
+        url: `https://${OPTION}/mcp`,
+        caFile: "/etc/ca.pem",
+        _piClaudeMarketplace: MARKER,
+      },
+    });
+    const filePath = await adapterFile(t, text);
+
+    // act
+    await syncWithheldOptionServers(userScope(filePath, facts()));
+    const heldBack = await readFile(filePath, "utf8");
+    await syncWithheldOptionServers(userScope(filePath, facts("new.example")));
+
+    // assert
+    assert.deepStrictEqual(
+      { heldBack, released: await readFile(filePath, "utf8") },
+      {
+        heldBack: configText({
+          plugin_demo_web_: {
+            url: `https://${OPTION}/mcp`,
+            caFile: "/etc/ca.pem",
+            disabled: true,
+            _piClaudeMarketplace: HELD,
+          },
+        }),
+        released: text,
+      },
+    );
+  });
 
   test("D-PO1-06: a remote server's entry has the bytes of a fresh stage after it is held back and after it is released", async (t) => {
     // arrange

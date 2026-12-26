@@ -2585,6 +2585,21 @@ describe("userCarriedFields", () => {
     assert.deepStrictEqual(fields, {});
   });
 
+  test("D-PO1-05: carries no disabled for a held-back entry that the user enabled", () => {
+    // arrange
+    const entry = {
+      command: "plugin-command",
+      trace: true,
+      _piClaudeMarketplace: { ...MARKER, withheld: {} },
+    };
+
+    // act
+    const fields = userCarriedFields(entry);
+
+    // assert
+    assert.deepStrictEqual(fields, { trace: true });
+  });
+
   test("D-PG1-13: excludes a recorded default from the user's saved choices", () => {
     // arrange
     const entry = {
