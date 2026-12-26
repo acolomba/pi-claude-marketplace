@@ -1,0 +1,50 @@
+name: Canary (Claude Code release)
+
+# Compares the parity ledger with the newest Claude Code release. It reads the
+# types of the Agent SDK and the reference tables of the documentation, in
+# both directions. A red run is the signal, and its summary names each
+# finding: it gates no pull request and no release, and it opens no issue
+# (D-CPL3-01). It runs nothing of the packages that it downloads (D-CPL3-08).
+
+on:
+  schedule:
+    - cron: "29 5 * * 3"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/canary-claude-code.yml"
+      - "scripts/check-claude-code-release.mjs"
+      - "scripts/claude-code-*"
+      - "scripts/parity-ledger.mjs"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  canary:
+    name: newest Claude Code release (Node 24)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Node 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Compare the ledger with the newest release
+        run: npm run check:claude-code-release
