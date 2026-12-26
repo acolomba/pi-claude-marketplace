@@ -3,16 +3,117 @@
   "about": "Each row is a component that a plugin can hold, a rule for its dependencies, or a field of an option that the plugin asks the user for. The fields of plugin.json itself stand in the manifest area.",
   "rows": [
     {
+      "id": "frontmatter.style.force-for-plugin",
+      "capability": "Applies an output style of a plugin for as long as the plugin is enabled, in place of the style that the user chose.",
+      "state": "open",
+      "requirement": "PKND-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/output-styles#frontmatter-reference"
+    },
+    {
+      "id": "frontmatter.style.keep-coding-instructions",
+      "capability": "Keeps Claude Code's own instructions for writing software beside an output style, which replaces them otherwise.",
+      "state": "open",
+      "requirement": "PKND-01",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/output-styles#frontmatter-reference"
+    },
+    {
       "id": "manifest.userConfig.default",
-      "capability": "Gives an option the value that hooks, skills, and MCP servers read while the user has set none.",
+      "capability": "Gives the value of an option for a user who provides none: a string, a number, a boolean, or a list of strings.",
       "state": "shipped",
       "scenarios": [
-        "features/hook/process.feature :: A hook receives each plugin option that has a default as CLAUDE_PLUGIN_OPTION_KEY (PG-CORE-03)",
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
         "features/skill/options.feature :: A typed skill shows a plugin option by what the manifest declares for it (PG-CORE-03)",
         "features/mcp-server/options.feature :: A plugin option reaches an argument of a stdio server (PG-CORE-03)"
       ],
+      "note": "Hooks, skills, commands, and agents read the default here too. Claude Code gives them only the values that the user saved (D-PG10-19).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.description",
+      "capability": "Explains an option below its field in the dialog; a plugin whose option has none does not load.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+      ],
+      "limits": [
+        {
+          "text": "No dialog exists yet, so the description is checked and shown nowhere.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.max",
+      "capability": "Sets the highest number that the user can give for an option of the type `number`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so no value is compared with the bound. Only its form is checked.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.min",
+      "capability": "Sets the lowest number that the user can give for an option of the type `number`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so no value is compared with the bound. Only its form is checked.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.multiple",
+      "capability": "Lets the user give a list of strings, and not only one, for an option of the type `string`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a list yet, so a component reads only the default list, with commas between the values.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.options",
+      "capability": "Limits an option of the type `string` to a fixed list of values, from which the user picks one.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+      ],
+      "limits": [
+        {
+          "text": "No picker exists yet, so a component reads only the default, which has to be a value of the list.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#limit-a-field-to-fixed-options"
     },
     {
       "id": "manifest.userConfig.required",
@@ -41,12 +142,349 @@
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
     },
     {
+      "id": "manifest.userConfig.title",
+      "capability": "Names an option in the dialog that asks the user for its value; a plugin whose option has none does not load.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A plugin whose option has no title is unavailable (PG-CORE-03, D-PG10-20)"
+      ],
+      "limits": [
+        {
+          "text": "No dialog exists yet, so the title is checked and shown nowhere.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.type",
+      "capability": "Says what kind of value an option holds: `string`, `number`, `boolean`, `directory`, or `file`. A plugin with another type does not load.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>",
+        "features/plugin/options.feature :: Info shows a plugin as unavailable when its option declares <fault>"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.type.boolean",
+      "capability": "Asks the user for a yes or a no.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.type.directory",
+      "capability": "Asks the user for the path of a folder.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.type.file",
+      "capability": "Asks the user for the path of a file.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.type.number",
+      "capability": "Asks the user for a number.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "manifest.userConfig.type.string",
+      "capability": "Asks the user for a text.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/options.feature :: A hook receives the declared default of an option of <declaration>"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "plugin.behavior.bin-folder-on-the-path",
+      "capability": "Puts the `bin/` folder of each enabled plugin on the `PATH` of the shell that runs the model's commands, so the model can call an executable by its name.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/executables.feature :: The bash tool finds the executable of an enabled project plugin in a trusted project"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#executables"
+    },
+    {
+      "id": "plugin.behavior.channel-answers-a-permission-question",
+      "capability": "Sends a permission question also to a channel, so the user can answer it from a chat on another device.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. It needs the channels of PKND-04 first, and Pi asks few permission questions that a channel could answer.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/channels-reference#relay-permission-prompts"
+    },
+    {
+      "id": "plugin.behavior.dependency-in-another-marketplace",
+      "capability": "Installs a dependency from another marketplace only when the marketplace of the plugin names that one in `allowCrossMarketplaceDependenciesOn`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/cross-scope-install.feature :: Installing a plugin into the project scope declares the user-scope marketplace of its dependency in the project's base config",
+        "features/plugin/install-dependencies.feature :: Installing a plugin whose disabled dependency comes from a marketplace its own marketplace does not allow fails as cross-marketplace and keeps the dependency disabled"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/dependencies#depend-on-a-plugin-from-another-marketplace"
+    },
+    {
+      "id": "plugin.behavior.dependency-starts-enabled",
+      "capability": "Enables the dependencies of a plugin that starts enabled, also a dependency that sets `defaultEnabled` to `false`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install-dependencies.feature :: Installing a plugin starts its dependency enabled although the dependency sets defaultEnabled to false"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#defaultenabled"
+    },
+    {
+      "id": "plugin.behavior.dependency-with-a-command-source",
+      "capability": "Never installs a dependency by itself when its source is a `command` or its entry has a `headersHelper`; the user installs such a plugin first.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. A plugin with either one does not install here at all today, so there is nothing to hold back. The work that adds one of them has to bring this rule with it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/dependencies#constrain-a-dependency-that-has-a-non-git-source"
+    },
+    {
+      "id": "plugin.behavior.lsp-server-limit-fields",
+      "capability": "Takes the fields that say how long to wait for a language server and when to start it again, such as `startupTimeout`, `requestTimeout`, and `maxRestarts`.",
+      "state": "declined",
+      "decision": "D-CPL-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#lspservers"
+    },
+    {
+      "id": "plugin.behavior.lsp-server-start-fields",
+      "capability": "Takes the fields that say how to start a language server and which files it serves, such as `command`, `args`, `env`, and `extensionToLanguage`.",
+      "state": "declined",
+      "decision": "D-CPL-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#lspservers"
+    },
+    {
+      "id": "plugin.behavior.lsp-tool",
+      "capability": "Gives the model a tool that asks a language server for definitions, references, and types, and reports the server's errors after each edit.",
+      "state": "declined",
+      "decision": "D-CPL-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/tools-reference#lsp-tool-behavior"
+    },
+    {
+      "id": "plugin.behavior.missing-dependencies-are-installed",
+      "capability": "Installs the dependencies that a plugin declares and that are missing: with the plugin, when its marketplace is added or updated by itself, and when the plugins are reloaded.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/plugin/install-dependencies.feature :: Installing a plugin installs every plugin of its dependency chain",
+        "features/plugin/update-dependencies.feature :: Autoupdating a marketplace installs a missing dependency an unchanged plugin now declares",
+        "features/marketplace/add.feature :: Adding a marketplace installs the missing dependency of an installed plugin that it offers"
+      ],
+      "limits": [
+        {
+          "text": "A reload installs nothing unless `autoapply` is on. It says what is missing, and `/claude:plugin apply` installs it.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/dependencies#when-a-dependency-installs-automatically"
+    },
+    {
       "id": "plugin.behavior.mods",
       "capability": "Runs a plugin's own JavaScript or TypeScript handlers inside Claude Code, where they can change its interface and its behavior.",
       "state": "declined",
       "decision": "D-CPL-02",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/mods/overview"
+    },
+    {
+      "id": "plugin.behavior.monitor-that-always-runs",
+      "capability": "Starts a monitor of a plugin with the session, and again when the plugins are reloaded.",
+      "state": "open",
+      "requirement": "PKND-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#monitors"
+    },
+    {
+      "id": "plugin.behavior.monitor-that-starts-with-a-skill",
+      "capability": "Starts a monitor the first time that the skill runs that its `when` field names, as in `on-skill-invoke:deploy`.",
+      "state": "open",
+      "requirement": "PKND-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#monitors"
+    },
+    {
+      "id": "plugin.behavior.node-and-bun-packages",
+      "capability": "Installs the npm or Bun packages that a plugin's lockfile lists into the plugin's copy, so its hooks and MCP servers can load them.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/package-dependencies.feature :: Installing a plugin whose lockfile lists an npm package installs the package into the plugin",
+        "features/plugin/package-dependencies.feature :: A session start hook of an installed plugin loads the npm package its lockfile lists"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/loading#node-js-package-dependencies"
+    },
+    {
+      "id": "plugin.behavior.option-dialog",
+      "capability": "Asks for the options of a plugin in a dialog: at the install, when a required one has no value and no default, and when the user enables a plugin with an option that is not set.",
+      "state": "open",
+      "requirement": "POPT-01",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#when-the-configuration-dialog-appears"
+    },
+    {
+      "id": "plugin.behavior.option-values-are-kept",
+      "capability": "Keeps the values that the user gives for the options of a plugin in the user's `settings.json`, under `pluginConfigs`, and a sensitive one in the credential store.",
+      "state": "open",
+      "requirement": "POPT-01",
+      "note": "The credential store of a sensitive value belongs to POPT-02.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#where-values-are-stored"
+    },
+    {
+      "id": "plugin.behavior.options-in-hook-arguments",
+      "capability": "Replaces `${user_config.<key>}` in the `args` of a command hook with the value of the option.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives plugin options in its arguments (PG-CORE-03)",
+        "features/hook/failures.feature :: An exec-form hook that names a plugin option with no value fails with Claude Code's message (D-PG10-08)"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value"
+    },
+    {
+      "id": "plugin.behavior.options-in-lsp-servers",
+      "capability": "Replaces `${user_config.<key>}` in the settings of a language server with the value of the option.",
+      "state": "declined",
+      "decision": "D-CPL-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value"
+    },
+    {
+      "id": "plugin.behavior.options-in-mcp-servers",
+      "capability": "Replaces `${user_config.<key>}` in the command, the arguments, the environment, the address, and the headers of an MCP server with the value of the option.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/mcp-server/options.feature :: A plugin option reaches an argument of a stdio server (PG-CORE-03)",
+        "features/mcp-server/options.feature :: A plugin option reaches the command and the environment of a stdio server (PG-CORE-03)",
+        "features/mcp-server/options.feature :: A plugin option reaches the url and a header of a remote server (PG-CORE-03)",
+        "features/mcp-server/options.feature :: A plugin option reaches the command and the environment of a stdio server under Pi's built-in MCP (PG-CORE-03, D-PG10-12)",
+        "features/mcp-server/options.feature :: A plugin option reaches the url and a header of a remote server under Pi's built-in MCP (PG-CORE-03, D-PG10-12)"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "requirement": "POPT-01"
+        },
+        {
+          "text": "A server whose command or argument would start with `~` because of an option is left out, and the install says so.",
+          "requirement": "PMCP-02"
+        },
+        {
+          "text": "An option inside the default of a variable, as in `${NAME:-${user_config.<key>}}`, is not replaced.",
+          "requirement": "PLDG-07"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value"
+    },
+    {
+      "id": "plugin.behavior.options-in-skill-command-and-agent-text",
+      "capability": "Replaces `${user_config.<key>}` in the text of a skill, a command, or an agent with the value of the option, and shows a placeholder for a sensitive one.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/skill/options.feature :: A typed skill shows a plugin option by what the manifest declares for it (PG-CORE-03)",
+        "features/slash-command/options.feature :: A typed command shows a plugin option's default and hides a sensitive one (PG-CORE-03, D-PG10-09)",
+        "features/agent/options.feature :: An agent's staged body shows a plugin option's default and hides a sensitive one (PG-CORE-03, D-PG10-09)"
+      ],
+      "limits": [
+        {
+          "text": "Nobody can enter a value yet, so a component reads only the default that the plugin declares.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value"
+    },
+    {
+      "id": "plugin.behavior.options-of-an-mcp-bundle",
+      "capability": "Asks for the settings that a bundled MCP server declares in its own `user_config`, and does not start the server while a required one has no value.",
+      "state": "open",
+      "requirement": "PMCP-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/components#include-a-packaged-mcpb-server"
+    },
+    {
+      "id": "plugin.behavior.options-refused-in-a-shell-hook",
+      "capability": "Refuses to run a hook whose shell command names `${user_config.<key>}`, because the shell would read the value as code, and says how to pass the value.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/failures.feature :: A shell-form hook that names a plugin option is not run, with Claude Code's message (D-PG10-10)"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields-that-run-through-a-shell"
     },
     {
       "id": "plugin.behavior.plugin-in-a-skills-folder",
@@ -58,6 +496,27 @@
       "source": "https://code.claude.com/docs/en/plugins/loading#find-where-a-plugin-came-from"
     },
     {
+      "id": "plugin.behavior.pre-releases",
+      "capability": "Passes over a pre-release such as `2.0.0-beta.1` unless the version range itself names a pre-release, such as `^2.0.0-0`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install-dependencies.feature :: Installing a plugin with the dependency <dependency> takes the release <release>, because only a range that names a pre-release admits one"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/dependencies#declare-a-dependency-with-a-version-constraint"
+    },
+    {
+      "id": "plugin.behavior.prune-an-unneeded-dependency",
+      "capability": "Removes, when the user asks for it, each dependency that came with a plugin and that no installed plugin needs any more.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/prune.feature :: Pruning a scope uninstalls a dependency that no installed plugin needs and releases the state lock",
+        "features/plugin/prune.feature :: Pruning keeps a dependency that an installed plugin still needs"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/cli-reference#plugin-prune"
+    },
+    {
       "id": "plugin.behavior.ranges-that-do-not-meet",
       "capability": "Refuses an install when two plugins ask for versions of one dependency that no single version can satisfy, and names the ranges.",
       "state": "shipped",
@@ -67,6 +526,42 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/dependencies#combine-constraints-from-several-plugins"
+    },
+    {
+      "id": "plugin.behavior.release-tags",
+      "capability": "Finds the releases of a dependency by the git tags `<plugin>--v<version>` of its repository, and installs the highest one that the version range allows.",
+      "state": "shipped",
+      "scenarios": [
+        "features/plugin/install-dependencies.feature :: Installing a plugin installs its path-source dependency from the marketplace tag that its version constraint selects, not from a later marketplace commit (TAGS-01, TAGS-03)",
+        "features/plugin/install-dependencies.feature :: Installing a plugin records a git-source dependency installed at a release tag with the tag's commit"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/dependencies#how-a-constraint-resolves-against-tags"
+    },
+    {
+      "id": "plugin.behavior.release-whose-engines-do-not-fit",
+      "capability": "Passes over a release whose `engines` range leaves out the user's version of Claude Code, and installs an earlier release that fits.",
+      "state": "open",
+      "requirement": "PMNF-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/publish#offer-an-earlier-compatible-release"
+    },
+    {
+      "id": "plugin.behavior.unknown-component-kind",
+      "capability": "Loads a plugin whose `plugin.json` has a top-level field that Claude Code does not know, and names the field in a warning of `claude plugin validate`.",
+      "state": "open",
+      "requirement": "PMNF-05",
+      "note": "A part works today: such a plugin installs. Nothing names the field.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#unrecognized-fields"
+    },
+    {
+      "id": "plugin.behavior.user-turns-a-channel-on",
+      "capability": "Keeps each channel of a plugin silent until the user names it with `--channels` at the start of a session.",
+      "state": "open",
+      "requirement": "PKND-04",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/channels#security"
     }
   ]
 }

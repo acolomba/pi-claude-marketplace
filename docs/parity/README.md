@@ -21,4 +21,4 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | [Hook events](hook-events.md) | 18 | 1 | 0 | 2 | 0 | 0 | 14 |
-| [Components and options of a plugin](plugin-components.md) | 2 | 1 | 0 | 0 | 1 | 0 | 2 |
+| [Components and options of a plugin](plugin-components.md) | 14 | 17 | 0 | 0 | 5 | 0 | 10 |
