@@ -9,7 +9,7 @@ last_mapped_at: 2026-10-05
 ## Tech Debt
 
 **`.planning/` markdown has no automated formatting or lint gate:**
-- Issue: `.pre-commit-config.yaml` excludes `.planning/` from `mdformat` and `markdownlint-cli2` (`exclude: ^(test/fixtures/|test/bridges/_fixtures/|\.planning/)`), and also from the smartquote/dash/ligature fixers. `npm run format:check` globs only `{extensions,features,rule-packs,test}/**/*.{js,json,ts}`, `scripts/**/*.mjs`, and a few root files, so Prettier never touches `.planning/`.
+- Issue: `.pre-commit-config.yaml` excludes `.planning/` from `mdformat` and `markdownlint-cli2` (`exclude: ^(test/fixtures/|test/bridges/_fixtures/|docs/parity/|\.planning/)`), and also from the smartquote/dash/ligature fixers. `npm run format:check` globs only `{extensions,features,parity,rule-packs,test}/**/*.{js,json,ts}`, `scripts/**/*.mjs`, and a few root files, so Prettier never touches `.planning/`.
 - Files: `.pre-commit-config.yaml`, `.planning/codebase/*.md`, `.planning/BACKLOG.md`, all phase/plan artifacts under `.planning/`
 - Impact: generated docs are point-in-time snapshots with no verification loop. They drift silently as code lands.
 - Fix approach: none proposed; a periodic `/gsd-map-codebase` re-run is the only refresh.
@@ -75,7 +75,12 @@ last_mapped_at: 2026-10-05
 **Staged deletions of build inputs do not trigger the commit hook (accepted):**
 - Issue: the `npm-check` hook in `.pre-commit-config.yaml` runs only when a staged file matches its `files:` pattern; a pure deletion of a build input (for example a file under `extensions/` or `rule-packs/`) does not run `npm run check:commit`.
 - Impact: a deletion that breaks an import or a pair is caught only by PR CI. Accepted by the operator.
-- Note: `docs/output-catalog.md` and `docs/json-output.md` are listed in both the CI `paths` build inputs (`.github/workflows/ci.yml`) and the hook pattern, because tests under `test/architecture/` read them. An edit to either one runs the checks. Other `docs/**` files remain outside the build inputs.
+- Note: `docs/output-catalog.md` and `docs/json-output.md` are listed in both the CI `paths` build inputs (`.github/workflows/ci.yml`) and the hook pattern, because tests under `test/architecture/` read them. An edit to either one runs the checks. `parity/**` and `docs/parity/**` are in both lists too, because `npm run check:parity` reads them. The other files under `docs/` are no build inputs.
+
+**A merge that changes only a planning file does not run the parity gate (accepted, D-CPL1-07):**
+- Issue: `npm run check:parity` reads `.planning/PROJECT.md` and `.planning/REQUIREMENTS.md`. A commit that changes one of them runs the gate through the `parity` hook. A merge runs no pre-commit hook, the two files are no build inputs of CI, and the Lint workflow skips the `parity` hook. So a merge that changes only these two files does not run the gate.
+- Impact: a row of the ledger can be untrue on the branch, for example when the merge checks off the requirement of an `open` row. The next commit or pull request that runs the gate finds the fault.
+- Note: the two files stay out of the build inputs, because every planning commit would then run the whole commit check. Run `npm run check:parity` after such a merge.
 
 ## Open Backlog Items (from `.planning/BACKLOG.md`)
 

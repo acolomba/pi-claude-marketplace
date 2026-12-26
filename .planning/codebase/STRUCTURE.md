@@ -37,13 +37,15 @@ pi-claude-marketplace/
 │   ├── shared/
 │   └── transaction/
 ├── features/                           # cucumber behavioral tests: one directory per component kind, plus lib/, step_definitions/, support/
+├── parity/                             # the parity ledger: one JSON file per area, one row per Claude Code capability
 ├── docs/                               # ADRs, PRDs, research, plans, style guides
 │   ├── adr/
 │   ├── prd/
 │   ├── research/
 │   ├── plans/
+│   ├── parity/                         # generated pages of the parity ledger
 │   └── competitive-analysis/
-├── scripts/                            # pi.sh launcher, run-parallel.mjs, test-coverage-direct.mjs, isolated-pi-home.mjs (the test-run Pi home), check-corresponding-tests.mjs, check-workflow-install-scripts.mjs, build-package.mjs (the npm package in `dist/package`, D-BND-01), init*.sh, codegraph hooks
+├── scripts/                            # pi.sh launcher, run-parallel.mjs, test-coverage-direct.mjs, isolated-pi-home.mjs (the test-run Pi home), check-corresponding-tests.mjs, check-workflow-install-scripts.mjs, check-parity-ledger.mjs (the parity gate) and render-parity-ledger.mjs (its pages) with their modules parity-ledger.mjs, parity-evidence.mjs, and parity-pages.mjs, build-package.mjs (the npm package in `dist/package`, D-BND-01), init*.sh, codegraph hooks
 ├── .planning/                          # GSD planning artifacts (codebase docs, milestones, seeds)
 ├── .fallowrc.json                      # fallow zone/boundary/health config
 ├── rule-packs/architecture.json        # fallow rule pack: call and import bans for the extension
@@ -143,6 +145,11 @@ pi-claude-marketplace/
 - Wire into the install ledger: `orchestrators/plugin/install-outcome.ts` (add a phase to the literal `Phase<C>[]` array passed to `transaction.runPhases`); mirror it in `install-cascade.ts` and `enable-disable.ts` as needed
 - Add a `.fallowrc.json` zone entry (`bridges-<kind>`) and a `rule-packs/architecture.json` exemption if it must own a chokepoint dependency; BLOCK C in `eslint.config.js` treats `bridges/` as one zone
 
+**New row or new area of the parity ledger:**
+- Edit `parity/<area>.json`, or add a file for a new area directly in `parity/`. Its name has only lower-case letters, digits, and dashes, and it holds `title`, `about`, and `rows`. `scripts/parity-ledger.mjs` defines the states and the evidence that each state needs (D-CPL1-01)
+- Keep the rows sorted by `id`. An `id` stands only once in the whole ledger
+- Run `npm run parity:render`, then `npm run check:parity`, and commit the ledger and the pages together
+
 **Utilities:**
 - Cross-cutting, no-dependency helpers: `extensions/pi-claude-marketplace/shared/`
 - Pure validation/resolution logic: `extensions/pi-claude-marketplace/domain/`
@@ -169,9 +176,19 @@ pi-claude-marketplace/
 - Purpose: standalone `.mjs` UAT drivers, excluded from the typed TypeScript tree (see the `eslint.config.js` ignored paths) and containing no `.test.ts` suites
 - Committed: Yes
 
+**`parity/`:**
+- Purpose: the parity ledger, with the state of each listed Claude Code capability and the evidence for it. `npm run check:parity` checks it (D-CPL1-06)
+- Generated: No
+- Committed: Yes
+
+**`docs/parity/`:**
+- Purpose: the pages of the parity ledger, one for each area, and the index `README.md`
+- Generated: Yes, by `npm run parity:render`. Do not edit a page or add a file by hand, because the gate refuses both
+- Committed: Yes
+
 **`docs/`:**
 - Purpose: ADRs (`docs/adr/`), PRDs (`docs/prd/`), research notes (`docs/research/`), execution plans (`docs/plans/`), competitive analysis, plus root-level `env-vars.md`, `hooks-compatibility.md`, `messaging-style-guide.md`, `output-catalog.md`
-- Generated: No
+- Generated: No, except `docs/parity/`
 - Committed: Yes
 - Note: there is no `test/docs` directory in this tree
 
