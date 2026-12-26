@@ -1,0 +1,359 @@
+{
+  "area": "workflows",
+  "files": [
+    "parity/workflows.json"
+  ],
+  "rows": {
+    "workflow.agent.agentType": {
+      "research": [
+        "W-16"
+      ]
+    },
+    "workflow.agent.bashCommandClamp": {
+      "research": [
+        "W-19"
+      ]
+    },
+    "workflow.agent.disallowedTools": {
+      "research": [
+        "W-18"
+      ]
+    },
+    "workflow.agent.effort": {
+      "research": [
+        "W-14"
+      ]
+    },
+    "workflow.agent.isolation": {
+      "research": [
+        "W-15"
+      ]
+    },
+    "workflow.agent.label": {
+      "research": [
+        "W-09"
+      ],
+      "thin": "The scenario shows the label in the prompt of the agent. The progress view itself is read in the engine's code, and shown by no scenario."
+    },
+    "workflow.agent.model": {
+      "research": [
+        "W-13"
+      ],
+      "settled": "The limits are about the default model and about the search for a name. Both are part of the model of an agent, which PWFL-05 names. The new scenario stands in the feature file of the listing, because the background of the other file starts Pi with one model."
+    },
+    "workflow.agent.phase": {
+      "research": [
+        "W-10"
+      ],
+      "thin": "As the label: the scenario shows the phase in the prompt, not in the progress view."
+    },
+    "workflow.agent.schema": {
+      "research": [
+        "W-11"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The page says that Claude Code ends the call after five answers that do not fit. A trial of the review showed that the engine lets a model send wrong objects again and again. The variable for the number of tries waits for the same decision."
+    },
+    "workflow.agent.stallMs": {
+      "research": [
+        "W-12"
+      ]
+    },
+    "workflow.behavior.agents-at-once": {
+      "research": [
+        "W-36"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "A scenario that holds more than 16 agents open at once is not practical. The engine's code holds the limit, and it never lowers it for a small computer."
+    },
+    "workflow.behavior.agents-in-a-run": {
+      "research": [
+        "W-37"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "A scenario that answers 1,000 agents is not practical. The engine's code holds the limit."
+    },
+    "workflow.behavior.approval-of-a-start-by-the-model": {
+      "research": [
+        "W-44"
+      ]
+    },
+    "workflow.behavior.approval-of-a-typed-start": {
+      "research": [
+        "W-45"
+      ]
+    },
+    "workflow.behavior.args-from-a-typed-command": {
+      "research": [
+        "W-30"
+      ]
+    },
+    "workflow.behavior.clock-and-random-numbers": {
+      "research": [
+        "W-07"
+      ]
+    },
+    "workflow.behavior.command-name": {
+      "research": [
+        "W-50"
+      ],
+      "settled": "D-PG8-18 is a decision of the maintainer."
+    },
+    "workflow.behavior.context-file-in-agents": {
+      "research": [
+        "W-49"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "A trial showed the text of a CLAUDE.md of the project in the system prompt of a workflow's agent. No step can state it: the one that reads a system prompt is about the memory of an agent."
+    },
+    "workflow.behavior.dot-named-script": {
+      "research": [
+        "W-52"
+      ]
+    },
+    "workflow.behavior.failed-agent-gives-null": {
+      "research": [
+        "W-22"
+      ],
+      "settled": "The page gives null for an agent that was stopped or got an error that cannot be repaired. It does not say what a wrong name of a model gives."
+    },
+    "workflow.behavior.items-in-one-call": {
+      "research": [
+        "W-38"
+      ]
+    },
+    "workflow.behavior.linked-script": {
+      "research": [
+        "W-53"
+      ]
+    },
+    "workflow.behavior.long-script": {
+      "research": [
+        "W-39"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "No step makes a file of more than 524,288 bytes, and a feature file cannot hold the text. The bridge's code leaves the file out and names its size."
+    },
+    "workflow.behavior.mcp-tools-in-agents": {
+      "research": [
+        "W-46"
+      ],
+      "seed": "shipped-with-limit PWFL-02",
+      "now": "open PWFL-02",
+      "reason": "By default an agent of a workflow gets no MCP tool, so nothing works until the user changes the engine's settings. That is an open row and no limit. The requirement is the same."
+    },
+    "workflow.behavior.meta-that-breaks-a-rule": {
+      "research": [
+        "W-06"
+      ]
+    },
+    "workflow.behavior.nested-workflows": {
+      "research": [
+        "W-34"
+      ],
+      "thin": "That Claude Code stops at one level comes from a reading of version 2.1.322. The page does not say it."
+    },
+    "workflow.behavior.no-import-and-no-files": {
+      "research": [
+        "W-35"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The page says that a script with import() fails before the run starts. The new scenario shows that here the run starts and then fails.",
+      "thin": "The scenario tries the three plain ways: import(), require(), and process. It does not try to break out of the engine's sandbox."
+    },
+    "workflow.behavior.note-for-an-ignored-option": {
+      "research": [
+        "W-20"
+      ]
+    },
+    "workflow.behavior.plugin-hooks-in-agents": {
+      "research": [
+        "EV-36",
+        "W-47"
+      ]
+    },
+    "workflow.behavior.plugin-skills-in-agents": {
+      "research": [
+        "W-48"
+      ]
+    },
+    "workflow.behavior.tool-list-of-the-agent-type": {
+      "research": [
+        "W-17"
+      ]
+    },
+    "workflow.behavior.two-scripts-with-one-name": {
+      "research": [
+        "W-51"
+      ],
+      "thin": "That the last script wins in Claude Code comes from a reading of version 2.1.322. The page does not say it."
+    },
+    "workflow.behavior.unknown-agent-type": {
+      "research": [
+        "W-21"
+      ],
+      "thin": "The scenario shows the opposite of the sentence: the call does not fail. The state is that of the seed."
+    },
+    "workflow.behavior.wait-at-a-usage-limit": {
+      "research": [
+        "W-40"
+      ],
+      "seed": "shipped-with-limit PLDG-09",
+      "now": "open PLDG-10",
+      "reason": "No scenario exists, and one would have to wait at least a minute. The engine's code pauses the run, arms a timer, and starts the run again."
+    },
+    "workflow.global.agent": {
+      "research": [
+        "W-08"
+      ]
+    },
+    "workflow.global.args": {
+      "research": [
+        "W-29"
+      ]
+    },
+    "workflow.global.budget": {
+      "research": [
+        "W-31"
+      ],
+      "thin": "The scenario reads the three values with no target. That tokenBudget in the call of the tool sets one is read in the engine's code."
+    },
+    "workflow.global.clearTimeout": {
+      "research": [
+        "W-28"
+      ]
+    },
+    "workflow.global.console": {
+      "research": [
+        "W-27"
+      ],
+      "seed": "shipped-with-limit PWFL-05",
+      "now": "shipped-with-limit PLDG-07 PWFL-05",
+      "reason": "The seed has only the missing console.debug, which a trial confirmed. The lines of the other calls go to the log file only, which is a second difference."
+    },
+    "workflow.global.log": {
+      "research": [
+        "W-26"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The new scenario finds the message in the log file of the run. No view of the engine reads the list of the messages, and Claude Code shows them above the phases."
+    },
+    "workflow.global.parallel": {
+      "research": [
+        "W-23"
+      ]
+    },
+    "workflow.global.phase": {
+      "research": [
+        "W-25"
+      ],
+      "thin": "As the label: the scenario shows the phase in the prompt, not in the progress view."
+    },
+    "workflow.global.pipeline": {
+      "research": [
+        "W-24"
+      ],
+      "thin": "That Claude Code leaves out the next stages after null comes from a reading of version 2.1.322. The page does not say it."
+    },
+    "workflow.global.setTimeout": {
+      "research": [
+        "W-28"
+      ],
+      "settled": "A trial read typeof in a script: both timers are undefined."
+    },
+    "workflow.global.workflow": {
+      "research": [
+        "W-32"
+      ]
+    },
+    "workflow.global.workflow.scriptPath": {
+      "research": [
+        "W-33"
+      ]
+    },
+    "workflow.meta.description": {
+      "research": [
+        "W-01"
+      ]
+    },
+    "workflow.meta.model": {
+      "research": [
+        "W-05"
+      ],
+      "seed": "shipped-with-limit PLDG-09",
+      "now": "open PLDG-09",
+      "reason": "Split from the title. Claude Code has no such key: a reading of its program found a closed list of keys without it, and the program of this version names a model only for an entry of the phases."
+    },
+    "workflow.meta.name": {
+      "research": [
+        "W-01"
+      ]
+    },
+    "workflow.meta.phases": {
+      "research": [
+        "W-03"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "The engine keeps the title of a phase and never reads its detail.",
+      "thin": "The scenario shows that the first listed phase holds the first agent. The list in the progress view is read in the engine's code."
+    },
+    "workflow.meta.phases.model": {
+      "research": [
+        "W-04"
+      ]
+    },
+    "workflow.meta.title": {
+      "research": [
+        "W-05"
+      ],
+      "seed": "shipped-with-limit PLDG-09",
+      "now": "open PLDG-09",
+      "reason": "Split from the model. The engine does not read the title, so it has no effect at all and does not work in part."
+    },
+    "workflow.meta.whenToUse": {
+      "research": [
+        "W-02"
+      ]
+    },
+    "workflow.tool.args": {
+      "research": [
+        "W-41"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "A trial called the tool with a list for args, and no run started. The engine declares args as an object."
+    },
+    "workflow.tool.name": {
+      "research": [
+        "W-41"
+      ]
+    },
+    "workflow.tool.resumeFromRunId": {
+      "research": [
+        "W-41"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "The id of a run is new each time, and the steps of the scripted model are fixed before the run. The engine's code refuses a run that was stopped."
+    },
+    "workflow.tool.script": {
+      "research": [
+        "W-41"
+      ]
+    },
+    "workflow.tool.scriptPath": {
+      "research": [
+        "W-42"
+      ]
+    }
+  },
+  "noRow": {}
+}

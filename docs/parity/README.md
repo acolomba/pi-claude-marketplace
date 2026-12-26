@@ -34,3 +34,4 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Components and options of a plugin](plugin-components.md) | 15 | 18 | 0 | 0 | 5 | 0 | 9 |
 | [Fields of skills and commands](skill-and-command-fields.md) | 24 | 8 | 0 | 0 | 0 | 0 | 34 |
 | [Skills](skills.md) | 28 | 6 | 0 | 2 | 1 | 0 | 25 |
+| [Workflows](workflows.md) | 30 | 14 | 0 | 0 | 0 | 0 | 14 |
