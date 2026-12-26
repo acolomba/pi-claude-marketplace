@@ -1,6 +1,7 @@
 /** @fileoverview Installs several plugins, each with its own typed install (PBL-05). */
 
 import assert from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 
 import { caption, clean } from "./browser-text.ts";
 import { chosenOptions, type InstallOptions, needsPartial } from "./install-form.ts";
@@ -190,6 +191,28 @@ export function repeatBatch(
       isMoved: !hasSameSource(seen, now, scope),
     };
   });
+}
+
+/** Whether a step carries a consent to leave something out. */
+export function hasOmissions({ command, seen }: MemberInstall): boolean {
+  return command.partial === true && seen.status !== undefined && needsPartial(seen.status);
+}
+
+/** Notes for a new attempt what the user could read of the omissions before the first one. */
+export function noteOmissions(step: BatchStep, omits: SeenOffer["omits"]): BatchStep {
+  return { ...step, seen: { ...step.seen, omits } };
+}
+
+/** Whether a new attempt leaves out what the user could read before the first one (PBL-03). */
+export function hasSameOmissions(seen: SeenOffer, omits: SeenOffer["omits"]): boolean {
+  return omits !== undefined && isDeepStrictEqual(seen.omits, omits);
+}
+
+/** Takes the consent from a step that would leave out something else than before. */
+export function checkOmissions(step: BatchStep, omits: SeenOffer["omits"]): BatchStep {
+  const { partial, ...command } = step.command;
+  const isCovered = !partial || hasSameOmissions(step.seen, omits);
+  return isCovered ? step : { ...step, command, lacksPartial: true };
 }
 
 /** How the install of one member ended. */

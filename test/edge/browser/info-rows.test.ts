@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 import {
   componentSummary,
   infoRows,
+  omissionsOf,
   pageNote,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/info-rows.ts";
 
@@ -668,6 +669,35 @@ describe("pageNote", () => {
 
       // assert
       assert.equal(actual, note);
+    });
+  }
+});
+
+describe("omissionsOf", () => {
+  for (const [title, info, expected] of [
+    [
+      "the parts and the reasons",
+      resolved(
+        { hooks: [lenient("ConfigChange", false)], skills: ["check"] },
+        { reasons: ["unsupported hooks"] },
+      ),
+      ["⊖ Hook: ConfigChange · unsupported", "unsupported hooks"],
+    ],
+    [
+      "nothing of what the scope says",
+      resolved({ skills: ["check"] }, { reasons: ["installs disabled"] }),
+      [],
+    ],
+    ["nothing without a part or a reason", resolved({ skills: ["check"] }), []],
+    ["no answer after a failed read", unresolved({ status: "failed" }), undefined],
+    ["no answer without a read", undefined, undefined],
+  ] as const) {
+    test("PBL-03: tells what Partial leaves out: " + title, () => {
+      // act
+      const omits = omissionsOf(info);
+
+      // assert
+      assert.deepStrictEqual(omits, expected);
     });
   }
 });

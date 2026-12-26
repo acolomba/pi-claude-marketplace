@@ -9598,6 +9598,171 @@ describe("Retry of several plugins", () => {
     });
   }
 
+  /** Installs these plugins with Partial, which fails. Then each read of `kit` gives the next omissions. */
+  async function failedInPart(members: readonly string[], omissions: (string[] | undefined)[]) {
+    const all = [market(members.map((name) => plugin({ name, status: "partially-available" })))];
+    let isFirst = true;
+    const view = setup(all, {
+      refresh: () => Promise.resolve(all),
+      perform: ({ action, plugin: name = "" }) => {
+        if (action !== "info") {
+          return Promise.resolve(outcome(isFirst ? lockHeld : { outcome: { kind: "installed" } }));
+        }
+
+        const servers = name === "kit" ? omissions.shift() : ["live"];
+        return servers
+          ? Promise.resolve(
+              outcome({
+                info: {
+                  name,
+                  status: "partially-available",
+                  componentsResolved: true,
+                  components: {
+                    mcp: servers.map((server) => ({
+                      name: `plugin:${name}:${server}`,
+                      unsupportedFeature: "ws",
+                    })),
+                  },
+                  reasons: ["unsupported mcp"],
+                },
+              }),
+            )
+          : Promise.reject(new Error("private"));
+      },
+    });
+    const checks = members.flatMap((_, index) => (index ? [down, " "] : [" "]));
+    await view.press(...checks, "i", down, " ", end, enter);
+    await setImmediate();
+    isFirst = false;
+    const first = commandsOf(view).length;
+    await view.press(escape, right, right, right, enter);
+    return { view, later: () => commandsOf(view).slice(first) };
+  }
+
+  const inPartOf = (name: string) => ({
+    action: "install",
+    plugin: name,
+    marketplace: "tools",
+    scope: "project",
+    local: false,
+    partial: true,
+  });
+
+  test("PBL-03: Retry keeps the consent to Partial while it covers the same", async () => {
+    // arrange
+    const { view, later } = await failedInPart(["app", "kit"], [["live"], ["live"]]);
+
+    // act
+    const list = await view.press(enter);
+
+    // assert
+    assert.deepStrictEqual(later(), [inPartOf("app"), inPartOf("kit")]);
+    assert.match(list, /✓ Installed 2 plugins\./u);
+  });
+
+  for (const [title, omissions] of [
+    ["leaves out more", [["live"], ["live", "more"]]],
+    ["cannot be read again", [["live"], undefined]],
+    ["could not be read before", [undefined, ["live"]]],
+  ] as const) {
+    test("PBL-03: Retry installs no plugin in part that " + title, async () => {
+      // arrange
+      const { view, later } = await failedInPart(
+        ["app", "kit"],
+        omissions.map((servers) => servers && [...servers]),
+      );
+
+      // act
+      const list = await view.press(enter);
+
+      // assert
+      assert.deepStrictEqual(later(), [inPartOf("app")]);
+      assert.match(list, /Installed app\. Needs Partial: kit\./u);
+      assert.match(await view.press(left, left, left), /\[x\] ⊖ kit/u);
+    });
+  }
+
+  for (const [title, omits, isAsked] of [
+    ["the same", ["⊖ MCP server: live · unsupported \u2014 ws", "unsupported mcp"], false],
+    ["something else", ["unsupported hooks"], true],
+    ["what nobody read before", undefined, true],
+  ] as const) {
+    test("PBL-03: the last plugin leaves out " + title + " and asks only if it must", async () => {
+      // arrange
+      const kit = {
+        command: { ...command("kit"), partial: true },
+        seen: { ...seen, status: "partially-available" as const, omits },
+      };
+      const { view } = failedView(
+        failedTo(
+          { action: "install", scope: "project", installs: [kit] },
+          { unfinished: [{ scope: "project", marketplace: "tools", plugin: "kit" }] },
+        ),
+        [market([plugin({ name: "kit", status: "partially-available" })])],
+        ({ action }) => {
+          const { info } = inPart("partially-available");
+          assert.ok(info?.componentsResolved);
+          const components = { mcp: [{ name: "plugin:kit:live", unsupportedFeature: "ws" }] };
+          return Promise.resolve(
+            outcome(action === "info" ? { info: { ...info, name: "kit", components } } : {}),
+          );
+        },
+      );
+      await view.press(...toFirstMessage);
+
+      // act
+      const screen = await view.press(enter);
+
+      // assert
+      assert.equal(screen.includes("⊘ The offer changed. Check it again."), isAsked);
+      assert.equal(commandsOf(view).length, isAsked ? 0 : 1);
+    });
+  }
+
+  test("PBL-05: a batch reads only the plugins that Partial changes, before its first install", async () => {
+    // arrange
+    const view = setup(
+      [market([plugin({ name: "app" }), plugin({ name: "kit", status: "partially-available" })])],
+      { perform: answerAll({ outcome: { kind: "installed" } }) },
+    );
+
+    // act
+    await view.press(" ", down, " ", "i", down, " ", end, enter);
+
+    // assert
+    assert.deepStrictEqual(
+      view.calls.map(({ action, plugin: name }) => [action, name]),
+      [
+        ["info", "kit"],
+        ["install", "app"],
+        ["install", "kit"],
+      ],
+    );
+  });
+
+  test("PBL-05: closing the browser while a batch reads its plugins starts none", async () => {
+    // arrange
+    const go = delayedCommand();
+    const view = setup(
+      [market(["app", "kit"].map((name) => plugin({ name, status: "partially-available" })))],
+      { perform: () => go.promise },
+    );
+    await view.press(" ", down, " ", "i", down, " ", end, enter);
+
+    // act
+    await view.press("\x03");
+    go.resolve(outcome());
+    await view.browser.settle();
+
+    // assert
+    assert.deepStrictEqual(commandsOf(view), []);
+    assert.deepStrictEqual(view.session.messages[0]?.lines, [
+      "Canceled. Not started: app, kit.",
+      "app@tools: not started.",
+      "kit@tools: not started.",
+    ]);
+  });
+
   test("PBO-05: downloads the last plugin with a Cancel before it installs", async () => {
     // arrange
     const far = plugin({ name: "kit", status: "remote", fetchable: true });

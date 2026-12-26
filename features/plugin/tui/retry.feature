@@ -835,6 +835,57 @@ Feature: Plugin TUI retry
       | app@tools | 1.0.0   | true    |
       | kit@tools | 1.0.0   | true    |
 
+  Scenario: Retry asks again when Partial would leave out more
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the marketplace "tools" is added to the project scope
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Down Space End Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Install failed: lock held. See Messages."
+    When the user presses "Escape Right Right Right Enter" in the plugin browser
+    When the other process releases the state lock of the project scope
+    When the user runs "/claude:plugin install kit@tools --scope project"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id | name | status | reasons | scope | version |
+      | tools | project | kit@tools | kit | installed | | project | 1.0.0 |
+    When the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+      | moved  | CwdChanged   |         |
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Install · app
+      ⊖ app@tools
+      Status: partially available · Version: 1.0.0
+      ⊖ Hook: ConfigChange · unsupported
+      ⊖ Hook: CwdChanged · unsupported
+      Skills · supported
+      ⊘ unsupported hooks
+      No description provided.
+      ⚠ Plugins can run code on your computer.
+      Install only plugins that you trust.
+      Scope: Project (this repository)
+      ❯ Configuration: (x) Base  ( ) Local
+      [x] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Install
+      ⊘ The offer changed. Check it again.
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser waits until it says "✓ Installed app. Omitted: unsupported hooks."
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | kit@tools | 1.0.0   | true    |
+
   Scenario: A plugin that is declared but not installed can be tried again
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

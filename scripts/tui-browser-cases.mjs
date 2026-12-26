@@ -1315,6 +1315,15 @@ cases.push(
     "Only Pi has a second process that installs one of the plugins.",
   ),
   route(
+    "V6-more",
+    {
+      ...catalog([tools(project)], [withoutHooks(["ConfigChange"]), kit]),
+      failure: lockHeld("Install", project),
+    },
+    ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter Back Exit"],
+    "Only Pi reads a plugin again for Retry. The comparison ends before it.",
+  ),
+  route(
     "V4-declared",
     { ...catalog([tools(project)], [app]), failure: lockHeld("Install", project) },
     [form, fails, "Back Right Right Right Enter Down Enter Exit"],
@@ -3132,6 +3141,11 @@ const branches = [
     "retry",
     "Retry leaves out what another Pi installed",
     [["V3-other", [], 14, "changed sibling"]],
+  ],
+  [
+    "retry",
+    "Retry asks again when Partial would leave out more",
+    [["V6-more", [], 15, "lost omission"]],
   ],
   [
     "retry",

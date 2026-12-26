@@ -12,10 +12,14 @@ import {
   batchPlace,
   batchScopes,
   batchText,
+  checkOmissions,
+  hasOmissions,
+  hasSameOmissions,
   installedBy,
   isLocalOnly,
   isSameOffer,
   marketChangedText,
+  noteOmissions,
   planBatch,
   repeatBatch,
   runBatch,
@@ -34,7 +38,15 @@ import {
 } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
 import { emptyHints, installHint, pluginHints } from "./footer-hints.ts";
-import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
+import {
+  componentSummary,
+  infoRows,
+  marks,
+  omissionsOf,
+  pageNote,
+  pluginId,
+  statusWords,
+} from "./info-rows.ts";
 import {
   afterDownload,
   chosenOptions,
@@ -160,6 +172,8 @@ export interface SeenOffer {
   /** Without one, the marketplace did not have the plugin. */
   readonly status: PluginEntry["status"] | undefined;
   readonly version: string | undefined;
+  /** What Partial leaves out, when the install uses it and Info could be read. */
+  readonly omits?: readonly string[] | undefined;
 }
 /** The install of one of several plugins, with what the user saw of it at the press. */
 export interface MemberInstall {
@@ -262,7 +276,7 @@ export interface Outcome
   /** What a failed read printed, for the page of the message. No command ran after it. */
   readonly details?: readonly string[];
   /** The command that ran, when it is not the one that the user submitted. */
-  readonly ran?: PluginChange;
+  readonly ran?: PluginChange | BulkInstall;
   /** How an install of several plugins ended, in words. */
   readonly end?: FetchEnd;
   /** The plugins of an install of several ones that are no longer checked after it. */
@@ -1555,13 +1569,28 @@ export class PluginBrowser {
     this.beginBatch(planBatch(this.markets, members, choice), scope, place);
   }
   /** Installs several plugins, each with its own command. */
-  private beginBatch(steps: readonly BatchStep[], scope: Scope, place: string): void {
-    const installs = steps.map(({ command: change, seen }) => ({ command: change, seen }));
-    const command: BulkInstall = { action: "install", scope, installs };
-    const subject = { target: countOf(steps), place, from: undefined };
+  private beginBatch(
+    planned: readonly BatchStep[],
+    scope: Scope,
+    place: string,
+    settle: typeof checkOmissions = noteOmissions,
+  ): void {
+    const commandOf = (steps: readonly BatchStep[]): BulkInstall => {
+      const installs = steps.map(({ command: change, seen }) => ({ command: change, seen }));
+      return { action: "install", scope, installs };
+    };
+
+    const command = commandOf(planned);
+    const subject = { target: countOf(planned), place, from: undefined };
     this.begin(command, subject, async (work) => {
       const control = new AbortController();
       work.isRunning = true;
+      let steps = planned;
+      if (planned.some(hasOmissions)) {
+        work.cancel = control;
+        steps = await this.settleOmissions(planned, settle);
+      }
+
       const ran = await runBatch(steps, {
         // The signal is for the run alone. A command with a control is a fetch.
         perform: (change, check) => this.options.perform(change, check),
@@ -1580,6 +1609,7 @@ export class PluginBrowser {
       return {
         ...end,
         end,
+        ran: commandOf(steps),
         success: !end.isError,
         reload,
         unchecked: uncheckedBy(ends),
@@ -1587,6 +1617,26 @@ export class PluginBrowser {
         unfinished: unfinishedBy(ends, scope),
       };
     });
+  }
+  /** Reads what each consent to Partial covers now, before any command runs. */
+  private settleOmissions(
+    steps: readonly BatchStep[],
+    settle: typeof checkOmissions,
+  ): Promise<readonly BatchStep[]> {
+    return Promise.all(
+      steps.map(async (step) => {
+        if (!hasOmissions(step)) {
+          return step;
+        }
+
+        const { plugin, marketplace } = step.command;
+        const { scope } = step.check.source;
+        const read = await this.options
+          .perform({ action: "info", plugin, marketplace, scope }, step.check)
+          .catch(() => undefined);
+        return settle(step, omissionsOf(read?.info));
+      }),
+    );
   }
   /**
    * Reads the lists for a result that nobody has yet, also after the browser closed.
@@ -1763,10 +1813,12 @@ export class PluginBrowser {
     const [only, ...others] = installs;
     if (only && !others.length) {
       const { command, seen } = only;
-      this.installAgain(command, ({ plugin }, source) => {
+      this.installAgain(command, ({ plugin, info }, source) => {
         // The user saw the version of the list, and Info can have another word for it.
         const version = this.find(plugin, plugin.scope)?.version;
-        return isSameOffer(seen, seenOffer(source, { status: plugin.status, version }), scope);
+        const now = seenOffer(source, { status: plugin.status, version });
+        const isCovered = !hasOmissions(only) || hasSameOmissions(seen, omissionsOf(info));
+        return isSameOffer(seen, now, scope) && isCovered;
       });
       return;
     }
@@ -1776,7 +1828,7 @@ export class PluginBrowser {
       marketplace,
     }));
     const place = batchPlace(this.markets, members, scope, undefined);
-    this.beginBatch(repeatBatch(this.markets, selection), scope, place);
+    this.beginBatch(repeatBatch(this.markets, selection), scope, place, checkOmissions);
   }
   /** Repeats an installation of the offer that the user confirmed. Another offer opens the form. */
   private installAgain(

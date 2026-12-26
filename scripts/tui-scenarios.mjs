@@ -1727,6 +1727,7 @@ const onlyInPi = new Set([
   "Print mode leaves both browser commands silent",
   "Reloading Pi after browser exit leaves one usable browser",
   "Retry after a cancellation fetches only the rest",
+  "Retry asks again when Partial would leave out more",
   "Retry changes a dependency that no configuration declares",
   "Retry installs only the rest, with the choices of the first attempt",
   "Retry leaves out what another Pi installed",

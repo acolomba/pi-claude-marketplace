@@ -7,9 +7,12 @@ import {
   batchPlace,
   batchScopes,
   batchText,
+  checkOmissions,
+  hasOmissions,
   installedBy,
   isLocalOnly,
   isSameOffer,
+  noteOmissions,
   planBatch,
   repeatBatch,
   runBatch,
@@ -348,6 +351,63 @@ describe("isSameOffer", () => {
       assert.equal(isSame, expected);
     });
   }
+});
+
+describe("the omissions of a batch", () => {
+  const omits = ["⊖ Hook: ConfigChange · unsupported", "unsupported hooks"];
+  const some = plugin("some", { status: "partially-available" });
+  const [step] = planBatch([market("project", [some])], [some], { ...chosen, partial: true });
+  assert.ok(step);
+
+  for (const [title, partial, status, expected] of [
+    ["Partial for a plugin in part", true, "partially-available", true],
+    ["Partial for a plugin that needs none", true, "available", false],
+    ["Partial for a plugin that nobody saw", true, undefined, false],
+    ["no Partial", false, "partially-available", false],
+  ] as const) {
+    test("PBL-03: a consent leaves something out: " + title, () => {
+      // act
+      const hasSome = hasOmissions({
+        command: change("some", { partial }),
+        seen: offer({ status }),
+      });
+
+      // assert
+      assert.equal(hasSome, expected);
+    });
+  }
+
+  for (const [title, before, now, isCovered] of [
+    ["the same omissions", omits, [...omits], true],
+    ["one more", omits, [...omits, "unsupported mcp"], false],
+    ["omissions that cannot be read now", omits, undefined, false],
+    ["omissions that nobody could read before", undefined, omits, false],
+    ["omissions that nobody can read", undefined, undefined, false],
+  ] as const) {
+    test("PBL-03: a new attempt with " + title, () => {
+      // arrange
+      const noted = noteOmissions(step, before);
+
+      // act
+      const again = checkOmissions(noted, now);
+
+      // assert
+      const barred = { ...noted, command: change("some"), lacksPartial: true };
+      assert.deepStrictEqual(again, isCovered ? noted : barred);
+    });
+  }
+
+  test("PBL-03: a new attempt without Partial has no consent to lose", () => {
+    // arrange
+    const [plain] = planBatch([market("project", [app])], [app], chosen);
+    assert.ok(plain);
+
+    // act
+    const again = checkOmissions(plain, undefined);
+
+    // assert
+    assert.equal(again, plain);
+  });
 });
 
 describe("repeatBatch", () => {
