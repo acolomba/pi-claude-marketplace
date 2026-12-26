@@ -1053,15 +1053,17 @@ parity/hook-events.json: hook.event.Notification: is not closed: it waits for PH
 | A2 | The placeholder is dropped as HTML by GitHub when it is not escaped | The generated pages | None: the escape does no harm |
 | A3 | `gsd-complete-milestone` is the only step that removes REQUIREMENTS.md | Requirements | A finding for each open row, with a clear text |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **Do the gap rows change?**
    - What we know: the shape, the rules, and the page take any split of open and gap rows.
    - What's unclear: the result of `01-GAP-REVIEW.md`.
    - Recommendation: write the gap rows last. Add a requirement and a ROADMAP phase first for each row that becomes `open`.
+   - RESOLVED: no row is a gap. D-CPL1-09 gives the split and the requirement of each open row.
 2. **Does a plain `✓ Good` prove an approval?**
    - What we know: D-CPL1-03 accepts it. No Phase 1 row depends on it: D-CPL-03 names the maintainer.
    - Recommendation: keep it, and say it in the script header.
+   - RESOLVED: D-CPL1-03 keeps it.
 
 ## Environment Availability
 
