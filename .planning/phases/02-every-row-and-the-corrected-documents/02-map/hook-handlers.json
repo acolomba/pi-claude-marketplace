@@ -153,6 +153,9 @@
       "research": [
         "EN-14"
       ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PENF-01",
+      "reason": "The hook gets the path, and no code reads the file afterwards, so the use of the variable does not work yet.",
       "thin": "The scenario compares the path. That a hook can write to it is not shown."
     },
     "hook.env.CLAUDE_ENV_FILE.Bash": {

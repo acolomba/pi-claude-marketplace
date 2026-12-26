@@ -288,11 +288,16 @@
     {
       "id": "hook.env.CLAUDE_ENV_FILE",
       "capability": "Gives a `SessionStart` hook the path of a file into which it can write variables for the session.",
-      "state": "shipped",
+      "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/configuration.feature :: A hook with an if condition on a session event does not run"
       ],
-      "note": "No later command reads the file yet. The rows of this variable for each shell say so.",
+      "limits": [
+        {
+          "text": "No later command reads the file, so a variable that a hook writes there has no effect.",
+          "requirement": "PENF-01"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#persist-environment-variables"
     },
