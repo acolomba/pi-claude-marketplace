@@ -1,0 +1,333 @@
+{
+  "area": "manifest",
+  "files": [
+    "parity/manifest.json"
+  ],
+  "rows": {
+    "manifest.channels.displayName": {
+      "research": [
+        "C-08"
+      ]
+    },
+    "manifest.channels.server": {
+      "research": [
+        "C-07"
+      ]
+    },
+    "manifest.channels.userConfig": {
+      "research": [
+        "C-08"
+      ]
+    },
+    "manifest.command.allowedTools": {
+      "research": [
+        "MF-08",
+        "M-25"
+      ]
+    },
+    "manifest.command.argumentHint": {
+      "research": [
+        "MF-07",
+        "M-25"
+      ]
+    },
+    "manifest.command.content": {
+      "research": [
+        "MF-06",
+        "M-25"
+      ]
+    },
+    "manifest.command.description": {
+      "research": [
+        "MF-07",
+        "M-25"
+      ]
+    },
+    "manifest.command.model": {
+      "research": [
+        "MF-07",
+        "M-25"
+      ],
+      "thin": "Shown for a command that the user types. When the model runs the command, the session's model stays, as rows CM-12 and SK-14 say."
+    },
+    "manifest.command.source": {
+      "research": [
+        "MF-05",
+        "M-25"
+      ]
+    },
+    "manifest.plugin.$schema": {
+      "research": [
+        "M-01"
+      ]
+    },
+    "manifest.plugin.agents": {
+      "research": [
+        "MF-09",
+        "M-26"
+      ],
+      "settled": "We also take a folder in this field, and Claude Code takes only files. A plugin that Claude Code loads loads here, so this is no limit."
+    },
+    "manifest.plugin.author": {
+      "research": [
+        "M-06"
+      ]
+    },
+    "manifest.plugin.binaries": {
+      "research": [
+        "C-21"
+      ]
+    },
+    "manifest.plugin.channels": {
+      "research": [
+        "C-07"
+      ]
+    },
+    "manifest.plugin.commands": {
+      "research": [
+        "MF-04",
+        "M-24"
+      ]
+    },
+    "manifest.plugin.defaultEnabled": {
+      "research": [
+        "M-17"
+      ]
+    },
+    "manifest.plugin.dependencies": {
+      "research": [
+        "M-19"
+      ]
+    },
+    "manifest.plugin.dependencies.name": {
+      "research": [
+        "Y-01"
+      ],
+      "thin": "Shown by the string form. The object form with a name and no range is not shown; the rows of the version show the object form with a range."
+    },
+    "manifest.plugin.dependencies.version": {
+      "research": [
+        "Y-03"
+      ],
+      "thin": "One example writes the range in an object with a version, the two others write it in the string form."
+    },
+    "manifest.plugin.description": {
+      "research": [
+        "M-05"
+      ],
+      "thin": "Shown under Pi's built-in MCP only, because no list and no info reads the field."
+    },
+    "manifest.plugin.displayName": {
+      "research": [
+        "M-03"
+      ]
+    },
+    "manifest.plugin.documentationUrl": {
+      "research": [
+        "M-13"
+      ]
+    },
+    "manifest.plugin.engines": {
+      "research": [
+        "M-18"
+      ]
+    },
+    "manifest.plugin.experimental": {
+      "research": []
+    },
+    "manifest.plugin.experimental.evals": {
+      "research": [
+        "C-22"
+      ]
+    },
+    "manifest.plugin.experimental.monitors": {
+      "research": [
+        "C-04"
+      ]
+    },
+    "manifest.plugin.experimental.themes": {
+      "research": [
+        "C-03"
+      ]
+    },
+    "manifest.plugin.homepage": {
+      "research": [
+        "M-07"
+      ]
+    },
+    "manifest.plugin.hooks": {
+      "research": [
+        "M-27"
+      ]
+    },
+    "manifest.plugin.hooks.inline": {
+      "research": [
+        "SRC-03"
+      ]
+    },
+    "manifest.plugin.hooks.list": {
+      "research": [
+        "SRC-04"
+      ]
+    },
+    "manifest.plugin.hooks.path": {
+      "research": [
+        "SRC-02"
+      ]
+    },
+    "manifest.plugin.icon": {
+      "research": [
+        "M-12"
+      ]
+    },
+    "manifest.plugin.keywords": {
+      "research": [
+        "M-10"
+      ]
+    },
+    "manifest.plugin.license": {
+      "research": [
+        "M-09"
+      ]
+    },
+    "manifest.plugin.lspServers": {
+      "research": [
+        "C-11"
+      ]
+    },
+    "manifest.plugin.mcpServers": {
+      "research": [
+        "M-28"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PMCP-02",
+      "reason": "Claude Code also takes a bundle in this field, and domain/mcp-resolution.ts reads none, so a plugin that names one is partial.",
+      "thin": "The partial plugin of a bundle is shown for a bundle in the plugin, and not for one at an address."
+    },
+    "manifest.plugin.metadata": {
+      "research": [
+        "M-11"
+      ]
+    },
+    "manifest.plugin.name": {
+      "research": [
+        "M-02"
+      ]
+    },
+    "manifest.plugin.network": {
+      "research": [
+        "M-21"
+      ]
+    },
+    "manifest.plugin.optionalDependencies": {
+      "research": [
+        "M-20"
+      ]
+    },
+    "manifest.plugin.outputStyles": {
+      "research": [
+        "C-15"
+      ]
+    },
+    "manifest.plugin.privacyPolicyUrl": {
+      "research": [
+        "M-15"
+      ]
+    },
+    "manifest.plugin.repository": {
+      "research": [
+        "M-08"
+      ]
+    },
+    "manifest.plugin.settings": {
+      "research": [
+        "C-23"
+      ]
+    },
+    "manifest.plugin.skills": {
+      "research": [
+        "MF-01",
+        "M-23"
+      ],
+      "thin": "Shown for one path. The skills folder's own copy of a repeated name is shown in features/skill/collisions.feature, with a list of one path."
+    },
+    "manifest.plugin.skills.root": {
+      "research": [
+        "MF-02"
+      ]
+    },
+    "manifest.plugin.supportUrl": {
+      "research": [
+        "M-14"
+      ]
+    },
+    "manifest.plugin.syntaxHighlighting": {
+      "research": [
+        "C-18"
+      ]
+    },
+    "manifest.plugin.termsOfServiceUrl": {
+      "research": [
+        "M-16"
+      ]
+    },
+    "manifest.plugin.types": {
+      "research": [
+        "C-20"
+      ]
+    },
+    "manifest.plugin.userConfig": {
+      "research": [
+        "M-22"
+      ]
+    },
+    "manifest.plugin.version": {
+      "research": [
+        "M-04"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07 PLDG-09",
+      "reason": "isSameRevision in orchestrators/plugin/shared.ts compares the commit too, so a git plugin moves at the same version, and a local plugin keeps its installed copy until the version changes.",
+      "settled": "Read orchestrators/plugin/shared.ts (isSameRevision), the sections on the version and on plugins that load in place, and ran a throwaway scenario in the harness: a skill added to a local plugin at the same version is skipped by update as up-to-date and is not offered after a reload.",
+      "thin": "No scenario shows that an edit of a local plugin at the same version changes nothing."
+    },
+    "manifest.plugin.workflows": {
+      "research": [
+        "M-29"
+      ]
+    },
+    "manifest.settings.agent": {
+      "research": [
+        "AR-15",
+        "T-01"
+      ]
+    },
+    "manifest.settings.subagentStatusLine": {
+      "research": [
+        "T-02"
+      ]
+    },
+    "manifest.variable.CLAUDE_PLUGIN_DATA": {
+      "research": [
+        "V-02"
+      ],
+      "thin": "That the folder stays is shown for a plugin of a local marketplace in the project scope. In the text of an agent the variable is not shown here."
+    },
+    "manifest.variable.CLAUDE_PLUGIN_ROOT": {
+      "research": [
+        "V-01"
+      ],
+      "thin": "Not shown for the text of an agent. Shown for hooks, skills, commands, and the arguments of an MCP server."
+    },
+    "manifest.variable.CLAUDE_PROJECT_DIR": {
+      "research": [
+        "V-03"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-PG10-16",
+      "reason": "The body of a user-scope agent keeps the variable as written, by D-PG10-16, and Claude Code fills it there.",
+      "thin": "For MCP servers it is shown under pi-mcp-adapter only."
+    }
+  },
+  "noRow": {}
+}
