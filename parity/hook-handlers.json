@@ -3,6 +3,379 @@
   "about": "Each row is a type of hook, a field of one type, or a variable that a hook gets. How hooks are found and run stands in the area of how hooks run.",
   "rows": [
     {
+      "id": "hook.behavior.agent-hook-tools",
+      "capability": "Gives the subagent of an agent hook tools, so it can read files and run commands that the user allowed before it answers.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/agent-isolation.feature :: A hook child has four inspection tools and a result tool",
+        "features/hook/agent-isolation.feature :: A hook child cannot run a command or delegate"
+      ],
+      "limits": [
+        {
+          "text": "The subagent gets only `read`, `grep`, `find`, and `ls`. In Claude Code it can also run Bash commands and change files when the rules of the user allow it.",
+          "decision": "D-RG13-01"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#how-agent-hooks-work"
+    },
+    {
+      "id": "hook.behavior.agent-hook-turn-limit",
+      "capability": "Ends an agent hook after at most 50 turns, so a check cannot go on without end.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/agent-limits.feature :: The fiftieth tool call can submit a verdict",
+        "features/hook/agent-limits.feature :: A check that exhausts its budget leaves the action unchecked"
+      ],
+      "limits": [
+        {
+          "text": "The limit is 50 tool calls and not 50 turns, so a check with several calls in one turn ends earlier.",
+          "decision": "D-RG13-02"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#how-agent-hooks-work"
+    },
+    {
+      "id": "hook.behavior.bash-tool-gets-the-session-variables",
+      "capability": "Sets `CLAUDE_EFFORT`, `CLAUDE_PID`, and `CLAUDE_CODE_CHILD_SESSION` also for the commands of the Bash tool, so a script that Claude runs can read them.",
+      "state": "open",
+      "requirement": "PENF-02",
+      "note": "Only the commands of hooks get them here.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.behavior.mcp-tool-error-text",
+      "capability": "Shows the error text of the MCP server when the tool of a hook fails, so the user can see what went wrong.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "pi-mcp-adapter does not pass the text on. The user reads a fixed sentence in its place.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#how-the-tools-result-is-read"
+    },
+    {
+      "id": "hook.behavior.mcp-tool-second-try",
+      "capability": "Calls the tool a second time when the session with the MCP server was lost, in place of blocking the action.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: declined. The first call may have run already, so a second one could do the same work twice.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/changelog#2-1-354"
+    },
+    {
+      "id": "hook.behavior.mcp-tool-stops-at-the-timeout",
+      "capability": "Cancels the call at the MCP server when the time of the hook is over, so the tool does not go on working.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "The hook ends in time here, and its answer is dropped. The call at the server goes on, because pi-mcp-adapter takes no signal to cancel it.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.behavior.no-env-file-for-a-powershell-hook",
+      "capability": "Gives a hook that runs in PowerShell no `CLAUDE_ENV_FILE`, because the lines of that file are read as shell code.",
+      "state": "open",
+      "requirement": "PENF-01",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#persisted-variables-in-powershell-commands"
+    },
+    {
+      "id": "hook.behavior.once-outside-a-skill-is-ignored",
+      "capability": "Ignores `once` on a hook that does not stand in a skill, so such a hook runs every time.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/configuration.feature :: A hook marked once runs on every matching tool call",
+        "features/hook/http.feature :: An HTTP hook ignores async and once on two tool calls"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#common-fields"
+    },
+    {
+      "id": "hook.behavior.option-variables",
+      "capability": "Gives a hook each option that the user set for the plugin as `CLAUDE_PLUGIN_OPTION_<KEY>`, so a script can read it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/process.feature :: A hook receives each plugin option that has a default as CLAUDE_PLUGIN_OPTION_KEY (PG-CORE-03)"
+      ],
+      "limits": [
+        {
+          "text": "Only the default of an option is used, because no value can be set yet.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "note": "Claude Code gives a hook only the values that the user saved. Here a default counts as saved (D-PG10-19).",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
+    },
+    {
+      "id": "hook.behavior.removed-telemetry-and-token-variables",
+      "capability": "Removes the `OTEL_*` variables and `CLAUDE_CODE_OAUTH_TOKEN` from the environment of a hook, so a script of a plugin does not read them.",
+      "state": "open",
+      "requirement": "PENF-03",
+      "note": "A hook gets the whole environment of Pi here.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#environment-variables-a-hook-inherits"
+    },
+    {
+      "id": "hook.behavior.types-for-each-event",
+      "capability": "Decides which types of hook can run on each event. For example, `SessionStart` takes only command and MCP tool hooks.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/handler-types.feature :: Installing a plugin with a prompt hook on SessionStart names the hook type mismatch without --partial",
+        "features/hook/handler-types.feature :: A plugin's command hook runs while its prompt hook on SessionStart is left out",
+        "features/hook/handler-types.feature :: Installing a plugin with a prompt hook on SubagentStart names the hook type mismatch without --partial",
+        "features/hook/agent-hooks.feature :: A SessionStart agent hook reports a mismatch without starting a child"
+      ],
+      "note": "An agent hook on `SubagentStop` does not run here. It has its own row.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#prompt-based-hooks"
+    },
+    {
+      "id": "hook.behavior.user-config-needs-args",
+      "capability": "Does not run a command hook that names an option of the plugin with no `args` set, because the shell would read the value as code.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/failures.feature :: A shell-form hook that names a plugin option is not run, with Claude Code's message (D-PG10-10)"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exec-form-and-shell-form"
+    },
+    {
+      "id": "hook.behavior.windows-default-shell",
+      "capability": "Runs a hook with no `shell` in Git Bash on Windows, and in PowerShell when Git Bash is not installed.",
+      "state": "open",
+      "requirement": "PHRN-08",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#exec-form-and-shell-form"
+    },
+    {
+      "id": "hook.behavior.windows-without-git-bash",
+      "capability": "Blocks the tool call when a `PreToolUse` hook with no `shell` fails on Windows without Git Bash, because a guard written for Bash cannot be trusted there.",
+      "state": "open",
+      "requirement": "PHRN-08",
+      "note": "The requirement covers the shell that runs the hook. That a failure blocks the call follows from the same choice.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#failed-hooks-on-windows-without-git-bash"
+    },
+    {
+      "id": "hook.env.CLAUDECODE",
+      "capability": "Is `1` in each command that the session starts, so a script knows that it does not run in a plain terminal.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_BRIDGE_SESSION_ID",
+      "capability": "Gives the id of the session on claude.ai while the user steers it with Remote Control, so a script can link to it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no Remote Control, so there is no such id.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_CHILD_SESSION",
+      "capability": "Is `1` in each command that the session starts itself, so a script knows that it runs as a hook or in a tool call.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "note": "The commands of tools do not get it yet. That has its own row.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_MESSAGING_SOCKET",
+      "capability": "Gives the address at which other Claude Code sessions on the computer leave messages for this one.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The messages go between sessions of Claude Code, and Pi has no such inbox.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_MESSAGING_TOKEN",
+      "capability": "Gives the secret with which a script proves to the inbox of the session that it belongs to it.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The inbox between sessions of Claude Code does not exist in Pi, so nothing asks for the secret.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_REMOTE",
+      "capability": "Is `true` in a session that runs in the cloud of Claude Code, so a hook can act in another way there.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no such cloud sessions, and a hook reads a missing variable as a local session, which is right.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS",
+      "capability": "Lets the user give the `SessionEnd` hooks more or less time than the usual 1.5 seconds.",
+      "state": "open",
+      "requirement": "PHRN-07",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_SESSION_ATTENDED",
+      "capability": "Is a name in the program of Claude Code for which the documentation gives no meaning and no value.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: declined. With no known meaning there is no right value to set. A value that Pi inherited reaches the hook as it is.",
+      "claudeCode": "2.1.358",
+      "source": "binary:CLAUDE_CODE_SESSION_ATTENDED"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_SESSION_ID",
+      "capability": "Tells the hook the id of the session, the same as `session_id` in its input.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_SHELL_PREFIX",
+      "capability": "Puts a command of the user before each shell command of a hook, for example to write a log of what ran.",
+      "state": "open",
+      "requirement": "PENF-03",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP",
+      "capability": "Lets the user choose how many times in a row a `Stop` hook can keep the session going. The usual number is 8, and `0` takes the limit away.",
+      "state": "open",
+      "requirement": "PHRN-07",
+      "note": "The number is always 8 here.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB",
+      "capability": "Lets the user keep credentials out of the environment of hooks, so a script of a plugin cannot read them.",
+      "state": "open",
+      "requirement": "PENF-03",
+      "note": "The requirement covers the hooks. For other commands the variable has no effect here either.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#what-the-subprocess-environment-scrub-removes"
+    },
+    {
+      "id": "hook.env.CLAUDE_EFFORT",
+      "capability": "Tells the hook how hard the model thinks: `low`, `medium`, `high`, `xhigh`, or `max`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: A hook command gets the session effort level and keeps an inherited attended flag",
+        "features/hook/process.feature :: A hook command under the thinking level minimal gets no effort variable"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_ENV_FILE",
+      "capability": "Gives a `SessionStart` hook the path of a file into which it can write variables for the session.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/configuration.feature :: A hook with an if condition on a session event does not run"
+      ],
+      "note": "No later command reads the file yet. The rows of this variable for each shell say so.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#persist-environment-variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_ENV_FILE.Bash",
+      "capability": "Runs the lines of the file before each Bash command of the session, so a hook can set a variable or the `PATH` for all of them.",
+      "state": "open",
+      "requirement": "PENF-01",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#persist-environment-variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_ENV_FILE.CwdChanged",
+      "capability": "Gives the file also to a `CwdChanged` hook, so the variables follow the working folder.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "It waits for the decision about the event.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#cwdchanged"
+    },
+    {
+      "id": "hook.env.CLAUDE_ENV_FILE.FileChanged",
+      "capability": "Gives the file also to a `FileChanged` hook, so the variables follow a changed file, such as `.envrc`.",
+      "state": "open",
+      "requirement": "PENF-01",
+      "note": "The event itself has its own row, in the area of the hook events.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#filechanged"
+    },
+    {
+      "id": "hook.env.CLAUDE_ENV_FILE.PowerShell",
+      "capability": "Gives the PowerShell commands of the session the variables of the file, when each line only sets a plain value.",
+      "state": "open",
+      "requirement": "PENF-01",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#persisted-variables-in-powershell-commands"
+    },
+    {
+      "id": "hook.env.CLAUDE_ENV_FILE.Setup",
+      "capability": "Gives the file also to a `Setup` hook, so a prepared tool is found by the later commands.",
+      "state": "open",
+      "requirement": "PENF-01",
+      "note": "The event itself has its own row, in the area of the hook events.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#setup"
+    },
+    {
+      "id": "hook.env.CLAUDE_PID",
+      "capability": "Tells the hook the process id of the session that started it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "note": "It is the id of the Pi process.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars#variables"
+    },
+    {
+      "id": "hook.env.CLAUDE_PLUGIN_DATA",
+      "capability": "Tells the hook a folder where the plugin can keep files that stay after an update.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "note": "A hook of a skill does not get it, as in Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#reference-scripts-by-path"
+    },
+    {
+      "id": "hook.env.CLAUDE_PLUGIN_ROOT",
+      "capability": "Tells the hook the folder of its plugin, so it finds the scripts that the plugin brings.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#reference-scripts-by-path"
+    },
+    {
+      "id": "hook.env.CLAUDE_PROJECT_DIR",
+      "capability": "Tells the hook the folder in which the session started, so it finds the files of the project from any place.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#reference-scripts-by-path"
+    },
+    {
       "id": "hook.group.hooks",
       "capability": "Lists the hooks of a matcher group, which all run when the event happens and the matcher selects it.",
       "state": "shipped",
@@ -668,6 +1041,58 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hook-handler-fields"
+    },
+    {
+      "id": "hook.variable.CLAUDE_PLUGIN_DATA",
+      "capability": "Stands for the folder where the plugin keeps its files, in the `command` and the `args` of a hook that has `args`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "note": "In a hook with no `args`, the shell reads the variable of the same name.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#reference-scripts-by-path"
+    },
+    {
+      "id": "hook.variable.CLAUDE_PLUGIN_ROOT",
+      "capability": "Stands for the folder of the plugin, in the `command` and the `args` of a hook that has `args`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook whose command names a script under the plugin root runs it",
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "note": "In a hook with no `args`, the shell reads the variable of the same name.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#reference-scripts-by-path"
+    },
+    {
+      "id": "hook.variable.CLAUDE_PROJECT_DIR",
+      "capability": "Stands for the folder in which the session started, in the `command` and the `args` of a hook that has `args`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in"
+      ],
+      "note": "In a hook with no `args`, the shell reads the variable of the same name.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#reference-scripts-by-path"
+    },
+    {
+      "id": "hook.variable.user_config",
+      "capability": "Stands for an option of the plugin, as `${user_config.<key>}` in the `command` and the `args` of a hook that has `args`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/process.feature :: An exec-form hook receives plugin options in its arguments (PG-CORE-03)",
+        "features/hook/failures.feature :: An exec-form hook that names a plugin option with no value fails with Claude Code's message (D-PG10-08)"
+      ],
+      "limits": [
+        {
+          "text": "The hook gets the default of the option and no other value, because a user cannot set one yet.",
+          "requirement": "POPT-01"
+        }
+      ],
+      "note": "A default counts as a saved value here, and in Claude Code it does not (D-PG10-19).",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration"
     }
   ]
 }

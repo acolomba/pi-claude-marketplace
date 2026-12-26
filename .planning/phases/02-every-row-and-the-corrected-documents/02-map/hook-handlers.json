@@ -4,6 +4,199 @@
     "parity/hook-handlers.json"
   ],
   "rows": {
+    "hook.behavior.agent-hook-tools": {
+      "research": [
+        "HF-55"
+      ]
+    },
+    "hook.behavior.agent-hook-turn-limit": {
+      "research": [
+        "HF-54"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-RG13-02",
+      "reason": "Claude Code counts turns, and the extension counts tool calls: the scenario ends the check at call 51. D-RG13-02 chose it, and the maintainer confirmed the limits.",
+      "thin": "The cited scenarios have one call in each turn, so they do not show the case of the limit."
+    },
+    "hook.behavior.bash-tool-gets-the-session-variables": {
+      "research": [
+        "EN-20"
+      ]
+    },
+    "hook.behavior.mcp-tool-error-text": {
+      "research": [
+        "HF-45"
+      ]
+    },
+    "hook.behavior.mcp-tool-second-try": {
+      "research": [
+        "HF-44"
+      ]
+    },
+    "hook.behavior.mcp-tool-stops-at-the-timeout": {
+      "research": [
+        "HF-46"
+      ]
+    },
+    "hook.behavior.no-env-file-for-a-powershell-hook": {
+      "research": [
+        "EN-19"
+      ]
+    },
+    "hook.behavior.once-outside-a-skill-is-ignored": {
+      "research": [
+        "HF-06"
+      ]
+    },
+    "hook.behavior.option-variables": {
+      "research": [
+        "EN-04",
+        "U-18"
+      ]
+    },
+    "hook.behavior.removed-telemetry-and-token-variables": {
+      "research": [
+        "EN-23"
+      ]
+    },
+    "hook.behavior.types-for-each-event": {
+      "research": [
+        "HT-08"
+      ],
+      "thin": "Shown for prompt hooks on `SessionStart` and `SubagentStart`, and for an agent hook on `SessionStart`. The other pairs stand in a table of the code only."
+    },
+    "hook.behavior.user-config-needs-args": {
+      "research": [
+        "EN-28"
+      ]
+    },
+    "hook.behavior.windows-default-shell": {
+      "research": [
+        "HF-14"
+      ]
+    },
+    "hook.behavior.windows-without-git-bash": {
+      "research": [
+        "HF-15"
+      ]
+    },
+    "hook.env.CLAUDECODE": {
+      "research": [
+        "EN-09"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_BRIDGE_SESSION_ID": {
+      "research": [
+        "EN-12"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_CHILD_SESSION": {
+      "research": [
+        "EN-06"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_MESSAGING_SOCKET": {
+      "research": [
+        "EN-13"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_MESSAGING_TOKEN": {
+      "research": [
+        "EN-13"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_REMOTE": {
+      "research": [
+        "EN-11"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS": {
+      "research": [
+        "AS-15"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_SESSION_ATTENDED": {
+      "research": [
+        "EN-10"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_SESSION_ID": {
+      "research": [
+        "EN-08"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_SHELL_PREFIX": {
+      "research": [
+        "EN-21"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_STOP_HOOK_BLOCK_CAP": {
+      "research": [
+        "EX-47"
+      ]
+    },
+    "hook.env.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB": {
+      "research": [
+        "EN-22"
+      ]
+    },
+    "hook.env.CLAUDE_EFFORT": {
+      "research": [
+        "EN-05"
+      ],
+      "thin": "The scenario shows one level."
+    },
+    "hook.env.CLAUDE_ENV_FILE": {
+      "research": [
+        "EN-14"
+      ],
+      "thin": "The scenario compares the path. That a hook can write to it is not shown."
+    },
+    "hook.env.CLAUDE_ENV_FILE.Bash": {
+      "research": [
+        "EN-15"
+      ]
+    },
+    "hook.env.CLAUDE_ENV_FILE.CwdChanged": {
+      "research": [
+        "EN-18"
+      ]
+    },
+    "hook.env.CLAUDE_ENV_FILE.FileChanged": {
+      "research": [
+        "EN-17"
+      ]
+    },
+    "hook.env.CLAUDE_ENV_FILE.PowerShell": {
+      "research": [
+        "EN-16"
+      ]
+    },
+    "hook.env.CLAUDE_ENV_FILE.Setup": {
+      "research": [
+        "EN-17"
+      ]
+    },
+    "hook.env.CLAUDE_PID": {
+      "research": [
+        "EN-07"
+      ]
+    },
+    "hook.env.CLAUDE_PLUGIN_DATA": {
+      "research": [
+        "EN-03"
+      ]
+    },
+    "hook.env.CLAUDE_PLUGIN_ROOT": {
+      "research": [
+        "EN-02"
+      ]
+    },
+    "hook.env.CLAUDE_PROJECT_DIR": {
+      "research": [
+        "EN-01"
+      ]
+    },
     "hook.group.hooks": {
       "research": [
         "SRC-01"
@@ -313,6 +506,29 @@
       "research": [
         "HT-05"
       ]
+    },
+    "hook.variable.CLAUDE_PLUGIN_DATA": {
+      "research": [
+        "EN-26"
+      ],
+      "thin": "Shown in `args`. `command` is shown for the folder of the plugin only."
+    },
+    "hook.variable.CLAUDE_PLUGIN_ROOT": {
+      "research": [
+        "EN-25"
+      ]
+    },
+    "hook.variable.CLAUDE_PROJECT_DIR": {
+      "research": [
+        "EN-24"
+      ],
+      "thin": "Shown in `args`. `command` is shown for the folder of the plugin only."
+    },
+    "hook.variable.user_config": {
+      "research": [
+        "EN-27"
+      ],
+      "thin": "Shown in `args` only."
     }
   },
   "noRow": {
