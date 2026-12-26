@@ -681,3 +681,72 @@ Feature: Hook additional context
       | role | text                                                                                                                                                                             |
       | user | The conversation history before this point was compacted into the following summary:\n\n<summary>\nSummary A.\n\n---\n\n**Turn Context (split turn):**\n\nSummary B.\n</summary> |
       | user | SessionStart hook additional context: compact-ctx                                                                                                                                |
+
+  Scenario: Plain output of SessionStart and UserPromptExpansion hooks reaches the model as additional context
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "cmd" with this command file:
+      """
+      ---
+      description: Runs the command.
+      ---
+
+      Command body: [$ARGUMENTS]
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event               | matcher | form   | output                   |
+      | primer | SessionStart        |         | script | plain from the start     |
+      | expand | UserPromptExpansion |         | script | plain from the expansion |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has started a new pi session
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "/demo:cmd first second"
+    Then the hooks record these runs:
+      | event               | session | expansion type | command name | command args | command source | prompt                 | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptExpansion | first   | slash_command  | demo:cmd     | first second | plugin         | /demo:cmd first second | {project dir} |                 | expand    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text                                                                  |
+      | 1    | user | SessionStart hook additional context: plain from the start            |
+      | 1    | user | Command body: [first second]                                          |
+      | 1    | user | UserPromptExpansion hook additional context: plain from the expansion |
+
+  Scenario Outline: Prompt and tool hooks that print only <output> change nothing and add nothing for the model
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event            | matcher | form   | output   |
+      | ask    | UserPromptSubmit |         | script | <output> |
+      | before | PreToolUse       | Bash    | script | <output> |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command": "echo from-model"} |
+      | Done. |      |                                |
+    When the user prompts "run the echo"
+    Then the hooks record these runs:
+      | event            | session | prompt       | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | run the echo |           |              |                               | {project dir} |                 | ask       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse       | first   |              | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role        | text                                         |
+      | 1    | user        | run the echo                                 |
+      | 2    | user        | run the echo                                 |
+      | 2    | assistant   | tool call bash {"command":"echo from-model"} |
+      | 2    | tool result | bash returned: from-model\n                  |
+
+    Examples:
+      | output                  |
+      | {"suppressOutput":true} |
+      | {"decision":"approve"}  |
+      | {"continue":true}       |
