@@ -12,7 +12,8 @@
  * a current release, so the next load finds no base config (D-NBC-06).
  * Every other step only reads, so this module writes nothing else and deletes
  * nothing else. `holds this text` compares the raw text of a
- * config, while the byte snapshot steps prove a no-op leaves both the base
+ * config, and `holds this member` the JSON of one top-level member, in the
+ * order of its keys and without its layout, while the byte snapshot steps prove a no-op leaves both the base
  * config and installation record untouched, or the installation record alone
  * when the command writes the base config, also of the home folder's project
  * while Pi runs in another project. The config byte steps remember both
@@ -325,6 +326,22 @@ Then(
     const file = configFilePath(this, fileName, scope);
     assert.ok(existsSync(file), `${file} does not exist`);
     assert.strictEqual(await readFile(file, "utf8"), text, `${file} does not hold the text`);
+  },
+);
+
+Then(
+  "the {string} file of the {word} scope holds this {string} member:",
+  async function (
+    this: ScenarioWorld,
+    fileName: string,
+    scope: string,
+    member: string,
+    text: string,
+  ) {
+    const { config, content } = await readConfigObject(configFilePath(this, fileName, scope));
+    assert.ok(Object.hasOwn(config, member), `${fileName} has no ${member}: ${content}`);
+    const stated: unknown = JSON.parse(text);
+    assert.strictEqual(JSON.stringify(Reflect.get(config, member)), JSON.stringify(stated));
   },
 );
 

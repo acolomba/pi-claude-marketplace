@@ -9,15 +9,32 @@
 // The project scope's record is read without its lock, as `list` reads it,
 // because nothing of the project changes.
 //
+// Both scopes can hold the plugin, in two versions. There is one set of values,
+// so a value must fit the option of each record that declares its key.
+//
 // No message repeats a value that the user typed or saved (D-PO1-09).
 //
 // NFR-5: offline. It names no git surface.
 
-import { typedOptionValue, type OptionValue } from "../../domain/option-values.ts";
-import { parseUserConfig, type UserConfigSchema } from "../../domain/user-config.ts";
+import {
+  savedOptionText,
+  typedOptionValue,
+  type OptionValue,
+  type TypedOptionValue,
+} from "../../domain/option-values.ts";
+import {
+  parseUserConfig,
+  type UserConfigOption,
+  type UserConfigSchema,
+} from "../../domain/user-config.ts";
 import { writePluginOptions } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
-import { loadState, type PluginInstallRecord } from "../../persistence/state-io.ts";
+import {
+  isRecordedButDisabled,
+  loadState,
+  type PluginInstallRecord,
+} from "../../persistence/state-io.ts";
+import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { CauseListError, errorMessage } from "../../shared/errors.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
 import { ownValue } from "../../shared/own-key.ts";
@@ -60,61 +77,121 @@ export interface ConfigurePluginOptions {
   readonly pairs: readonly TypedOption[];
 }
 
+/** One installation of the plugin, and the scope whose state records it. */
 interface InstalledPlugin {
   readonly scope: Scope;
   readonly record: PluginInstallRecord;
 }
 
-/** The row of the call, in the scope it stands under. */
+/** An installation whose recorded options parse. */
+interface DeclaringPlugin extends InstalledPlugin {
+  readonly options: UserConfigSchema;
+}
+
+/** A row, and the scope whose block it stands in. */
 interface ScopedRow {
   readonly scope: Scope;
   readonly row: ConfigureMsg;
 }
 
-/** The plugin's record, of the user scope before the project scope. */
-async function installedPlugin(
+/** The plugin's records, of the user scope before the project scope. */
+async function installedPlugins(
   { plugin, marketplace, cwd }: ConfigurePluginOptions,
   user: ScopedLocations,
-): Promise<InstalledPlugin | undefined> {
-  const recordIn = async (loc: ScopedLocations): Promise<InstalledPlugin | undefined> => {
-    const state = await loadState(loc.extensionRoot);
-    const record = ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin);
-    return record === undefined ? undefined : { scope: loc.scope, record };
-  };
-
-  return (await recordIn(user)) ?? (await recordIn(locationsFor("project", cwd)));
+): Promise<readonly InstalledPlugin[]> {
+  const found = await Promise.all(
+    [user, locationsFor("project", cwd)].map(async ({ scope, extensionRoot }) => {
+      const state = await loadState(extensionRoot);
+      const record = ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin);
+      return record === undefined ? [] : [{ scope, record }];
+    }),
+  );
+  return found.flat();
 }
 
-/** What the pairs save, or a sentence for every problem that they have. */
+/** The option of one record that a pair names, and what the pair's text gives for it. */
+interface JudgedOption {
+  readonly scope: Scope;
+  readonly option: UserConfigOption;
+  readonly typed: TypedOptionValue;
+}
+
+/** Judges one pair against each record that declares its key. */
+function judgePair(
+  installed: readonly DeclaringPlugin[],
+  { key, text }: TypedOption,
+): readonly JudgedOption[] {
+  return installed.flatMap(({ scope, options }) => {
+    const option = ownValue(options, key);
+    return option === undefined
+      ? []
+      : [{ scope, option, typed: typedOptionValue(key, option, text) }];
+  });
+}
+
+/**
+ * The JSON value to save for a text that fits every option of `judged`. It is
+ * `value`, unless its own text does not fit another record's option, as `true`
+ * for the typed `1` does not fit a number. Then it is the text as typed.
+ */
+function valueForEvery(
+  judged: readonly JudgedOption[],
+  { key, text }: TypedOption,
+  value: OptionValue,
+): OptionValue {
+  return judged.every(({ option }) => savedOptionText(key, option, value).ok) ? value : text.trim();
+}
+
+/** The keys that the records declare, of the first record before those that only the next has. */
+function knownKeys(installed: readonly DeclaringPlugin[]): readonly string[] {
+  return [...new Set(installed.flatMap(({ options }) => Object.keys(options)))];
+}
+
+/**
+ * What the pairs save, or a sentence for every problem that they have and the
+ * first scope whose record refuses a pair.
+ */
 type JudgedPairs =
   | { readonly ok: true; readonly values: ReadonlyMap<string, OptionValue> }
-  | { readonly ok: false; readonly reasons: readonly string[] };
+  | { readonly ok: false; readonly scope: Scope; readonly reasons: readonly string[] };
 
 /** Judges every pair: the undeclared keys first, in one sentence, and then each value. */
-function judgePairs(options: UserConfigSchema, pairs: readonly TypedOption[]): JudgedPairs {
+function judgePairs(
+  installed: readonly DeclaringPlugin[],
+  pairs: readonly TypedOption[],
+): JudgedPairs {
   const values = new Map<string, OptionValue>();
   const undeclared = new Set<string>();
   const reasons = new Set<string>();
-  for (const { key, text } of pairs) {
-    const option = ownValue(options, key);
-    if (option === undefined) {
-      undeclared.add(key);
+  const refusing = new Set<Scope>();
+  for (const pair of pairs) {
+    const judged = judgePair(installed, pair);
+    const [first] = judged;
+    if (first === undefined) {
+      undeclared.add(pair.key);
+      installed.forEach(({ scope }) => refusing.add(scope));
       continue;
     }
 
-    const typed = typedOptionValue(key, option, text);
-    if (typed.ok) {
-      values.set(key, typed.value);
-    } else {
-      reasons.add(typed.reason);
+    if (first.typed.ok) {
+      values.set(pair.key, valueForEvery(judged, pair, first.typed.value));
+    }
+
+    for (const { scope, typed } of judged) {
+      if (!typed.ok) {
+        reasons.add(typed.reason);
+        refusing.add(scope);
+      }
     }
   }
 
   const sentences =
     undeclared.size === 0
       ? [...reasons]
-      : [undeclaredKeysSentence([...undeclared], Object.keys(options)), ...reasons];
-  return sentences.length === 0 ? { ok: true, values } : { ok: false, reasons: sentences };
+      : [undeclaredKeysSentence([...undeclared], knownKeys(installed)), ...reasons];
+  return sentences.length === 0
+    ? { ok: true, values }
+    : { ok: false, scope: refusing.has("user") ? "user" : "project", reasons: sentences };
 }
 
 /** The failed row of a write that threw. */
@@ -127,31 +204,37 @@ function writeFailedRow(plugin: string, scope: Scope, err: unknown): PluginFaile
   );
 }
 
-/** Judges the pairs against the installed plugin and saves all of them or none. */
+/** Judges the pairs against every record of the plugin and saves all of them or none. */
 async function saveOptions(
   request: ConfigurePluginOptions,
   user: ScopedLocations,
   current: ScopeConfig,
-): Promise<ScopedRow> {
+): Promise<readonly ScopedRow[]> {
   const { plugin, marketplace, pairs } = request;
-  const installed = await installedPlugin(request, user);
-  if (installed === undefined) {
-    return { scope: "user", row: configureFailedRow(plugin, "user", "not installed") };
+  const installed = await installedPlugins(request, user);
+  const [first] = installed;
+  if (first === undefined) {
+    return [{ scope: "user", row: configureFailedRow(plugin, "user", "not installed") }];
   }
 
-  const { scope, record } = installed;
   const pluginId = `${plugin}@${marketplace}`;
-  // D-PG10-14: `null` records a plugin that declares no options.
-  const declared = parseUserConfig(record.userConfig ?? {});
-  if (declared.kind === "malformed") {
-    const cause = unreadableOptionsCause(pluginId, scope, declared.detail);
-    return { scope, row: configureFailedRow(plugin, scope, "unreadable", cause) };
+  const declaring: DeclaringPlugin[] = [];
+  for (const { scope, record } of installed) {
+    // D-PG10-14: `null` records a plugin that declares no options.
+    const declared = parseUserConfig(record.userConfig ?? {});
+    if (declared.kind === "malformed") {
+      const cause = unreadableOptionsCause(pluginId, scope, declared.detail);
+      return [{ scope, row: configureFailedRow(plugin, scope, "unreadable", cause) }];
+    }
+
+    declaring.push({ scope, record, options: declared.schema });
   }
 
-  const judged = judgePairs(declared.schema, pairs);
+  const judged = judgePairs(declaring, pairs);
   if (!judged.ok) {
-    const cause = new CauseListError(judged.reasons);
-    return { scope, row: configureFailedRow(plugin, scope, "invalid options", cause) };
+    const { scope, reasons } = judged;
+    const cause = new CauseListError(reasons);
+    return [{ scope, row: configureFailedRow(plugin, scope, "invalid options", cause) }];
   }
 
   try {
@@ -163,21 +246,25 @@ async function saveOptions(
       judged.values,
     );
   } catch (err) {
-    return { scope, row: writeFailedRow(plugin, scope, err) };
+    return [{ scope: first.scope, row: writeFailedRow(plugin, first.scope, err) }];
   }
 
-  return { scope, row: configuredRow(plugin, scope, record.version) };
+  return installed.map(({ scope, record }) => ({
+    scope,
+    row: configuredRow(plugin, scope, record.version, !isRecordedButDisabled(record)),
+  }));
 }
 
 /**
  * Saves the option values of `pairs` for one installed plugin, all of them or
- * none, and sends one row that says what happened. A plugin with no record and
- * a held lock have their row in the user scope, whose lock and file it is.
+ * none, and sends one row for each scope that has the plugin, or one row that
+ * says why nothing was saved. A plugin with no record and a held lock have
+ * their row in the user scope, whose lock and file it is.
  */
 export async function configurePlugin(request: ConfigurePluginOptions): Promise<void> {
   const { ctx, run, cwd, plugin, marketplace } = request;
   const user = locationsFor("user", cwd);
-  let answer: ScopedRow;
+  let answer: readonly ScopedRow[];
   try {
     const outcome = await writeConfigUnderLock(
       { cwd, loc: user, filePath: user.baseConfigJsonPath },
@@ -190,16 +277,12 @@ export async function configurePlugin(request: ConfigurePluginOptions): Promise<
 
     answer = outcome.written;
   } catch (err) {
-    answer = { scope: "user", row: writeFailedRow(plugin, "user", err) };
+    answer = [{ scope: "user", row: writeFailedRow(plugin, "user", err) }];
   }
 
-  const { scope, row } = answer;
-  notifyWithContext(
-    ctx,
-    run,
-    CONFIGURE_CONTEXT,
-    [{ name: marketplace, scope, plugins: [row] }],
-    undefined,
-    "single",
-  );
+  const blocks = answer
+    .map(({ scope, row }) => ({ name: marketplace, scope, plugins: [row] }))
+    .sort(compareByNameThenScope);
+  // One call is one operation, so two rows of one plugin get no tally.
+  notifyWithContext(ctx, run, CONFIGURE_CONTEXT, blocks, undefined, "single");
 }
