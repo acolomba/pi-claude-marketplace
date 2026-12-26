@@ -80,6 +80,92 @@
       "reason": "D-PG6-02 reads one hop, so a subagent of a background subagent does not name the main session (NESTEDCHILDROOT-01).",
       "thin": "Compared as the path of the session's file, for SessionStart and the tool events of a subagent. No scenario opens the file, so its form was read in 02-GAP-REVIEW-HOOKS.md. The limit of a subagent inside a background subagent was read and not run."
     },
+    "hook.input.PostCompact.compact_summary": {
+      "research": [
+        "IE-47"
+      ]
+    },
+    "hook.input.PostCompact.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PostCompact.trigger": {
+      "research": [
+        "IE-46"
+      ]
+    },
+    "hook.input.PostModelSwitch.cache_ttl": {
+      "research": [
+        "IE-50"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "D-RG3-03 leaves a field out when Pi has no value for it, and the documentation lists it for every switch. The decision waits for the maintainer's review, so the gate takes the requirement.",
+      "thin": "The scenarios give the lifetimes to the scripted models. Which models of Pi have one was read in the model data of Pi 1.11.0."
+    },
+    "hook.input.PostModelSwitch.context_tokens": {
+      "research": [
+        "IE-50"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "D-RG3-03 leaves a field out when Pi has no value for it, and the documentation lists it for every switch. The decision waits for the maintainer's review, so the gate takes the requirement.",
+      "thin": "The missing field after a compaction was read in the code and not run."
+    },
+    "hook.input.PostModelSwitch.estimated_cache_write_usd": {
+      "research": [
+        "IE-50"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "D-RG3-03 leaves a field out when Pi has no value for it, and the documentation lists it for every switch. The decision waits for the maintainer's review, so the gate takes the requirement.",
+      "thin": "The scenarios give the prices to the scripted models."
+    },
+    "hook.input.PostModelSwitch.from_model": {
+      "research": [
+        "IE-48"
+      ],
+      "thin": "The missing field when Pi reports no old model was read and not run."
+    },
+    "hook.input.PostModelSwitch.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PostModelSwitch.pricing": {
+      "research": [
+        "IE-51"
+      ]
+    },
+    "hook.input.PostModelSwitch.prompt_cache_warm": {
+      "research": [
+        "IE-50"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "D-RG3-03 leaves a field out when Pi has no value for it, and the documentation lists it for every switch. The decision waits for the maintainer's review, so the gate takes the requirement.",
+      "thin": "The scenarios give the lifetimes to the scripted models. Which models of Pi have one was read in the model data of Pi 1.11.0."
+    },
+    "hook.input.PostModelSwitch.requested_model": {
+      "research": [
+        "IE-48"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "The documentation gives the name that the user typed, such as `opus`. D-RG3-03 records that Pi passes only the model that it resolved.",
+      "thin": "The scenarios type the full id, so they do not show a short name. The limit was read in the code."
+    },
+    "hook.input.PostModelSwitch.source": {
+      "research": [
+        "IE-49"
+      ],
+      "seed": "shipped-with-limit PHEV-16",
+      "now": "shipped-with-limit PHEV-16 PLDG-09",
+      "reason": "D-RG3-04 records a second difference: Pi reports `set` for a choice in its model selector, so `picker` does not come there.",
+      "thin": "That a choice in the model selector gives `command` was read in D-RG3-04 and not run. The scenario types the name after `/model`."
+    },
+    "hook.input.PostModelSwitch.to_model": {
+      "research": [
+        "IE-48"
+      ]
+    },
     "hook.input.PostToolUse.duration_ms": {
       "research": [
         "IE-28"
@@ -210,6 +296,21 @@
       ],
       "thin": "Shown for a failed Read."
     },
+    "hook.input.PreCompact.custom_instructions": {
+      "research": [
+        "IE-45"
+      ],
+      "thin": "The `null` of an automatic compaction was read and not run."
+    },
+    "hook.input.PreCompact.hook_event_name": {
+      "research": []
+    },
+    "hook.input.PreCompact.trigger": {
+      "research": [
+        "IE-44"
+      ],
+      "thin": "Only `manual` is compared. `auto` was read in the code: the same function maps the trigger for both events, and the scenarios of PostCompact show it."
+    },
     "hook.input.PreToolUse.hook_event_name": {
       "research": []
     },
@@ -246,6 +347,61 @@
     "hook.input.PreToolUse.tool_use_id": {
       "research": [
         "IE-21"
+      ]
+    },
+    "hook.input.SessionEnd.hook_event_name": {
+      "research": []
+    },
+    "hook.input.SessionEnd.reason": {
+      "research": [
+        "IE-09"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-09",
+      "reason": "D-CF5-02 records that a signal gives another reason than in Claude Code, and `logout` is in the documentation. The gate refuses D-CF5-02, because nobody confirmed it.",
+      "thin": "The limit of a signal was read in the code and in D-CF5-02 and not run."
+    },
+    "hook.input.SessionStart.agent_type": {
+      "research": [
+        "IE-04"
+      ]
+    },
+    "hook.input.SessionStart.context_tokens": {
+      "research": [
+        "IE-06"
+      ]
+    },
+    "hook.input.SessionStart.estimated_cache_write_usd": {
+      "research": [
+        "IE-08"
+      ]
+    },
+    "hook.input.SessionStart.hook_event_name": {
+      "research": []
+    },
+    "hook.input.SessionStart.model": {
+      "research": [
+        "IE-02"
+      ]
+    },
+    "hook.input.SessionStart.prompt_cache_likely_expired": {
+      "research": [
+        "IE-07"
+      ]
+    },
+    "hook.input.SessionStart.seconds_since_last_response": {
+      "research": [
+        "IE-05"
+      ]
+    },
+    "hook.input.SessionStart.session_title": {
+      "research": [
+        "IE-03"
+      ]
+    },
+    "hook.input.SessionStart.source": {
+      "research": [
+        "IE-01"
       ]
     }
   },

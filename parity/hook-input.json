@@ -161,6 +161,193 @@
       "source": "https://code.claude.com/docs/en/hooks#common-input-fields"
     },
     {
+      "id": "hook.input.PostCompact.compact_summary",
+      "capability": "Holds the summary that the compaction made of the conversation.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A compaction runs SessionStart with source compact between PreCompact and PostCompact",
+        "features/hook/compaction.feature :: A turn that fills the context window runs PostCompact with trigger auto"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postcompact-input"
+    },
+    {
+      "id": "hook.input.PostCompact.hook_event_name",
+      "capability": "Names the event, `PostCompact`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/compaction.feature :: Each hook of a compaction reads its own event name in hook_event_name"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postcompact-input"
+    },
+    {
+      "id": "hook.input.PostCompact.trigger",
+      "capability": "Says whether the user asked for the compaction (`manual`) or the full context caused it (`auto`).",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A compaction trigger matcher selects the PreCompact and PostCompact runs",
+        "features/hook/compaction.feature :: A turn that fills the context window runs PostCompact with trigger auto",
+        "features/hook/compaction.feature :: A compaction after a context overflow runs PostCompact with trigger auto"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postcompact-input"
+    },
+    {
+      "id": "hook.input.PostModelSwitch.cache_ttl",
+      "capability": "Gives the lifetime of the prompt cache of the conversation, `5m` or `1h`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A switch to a model with a prompt cache sends the cache lifetime and the estimated cache write cost",
+        "features/hook/model-switch.feature :: With long cache retention a switch sends the one-hour cache lifetime and its write cost"
+      ],
+      "limits": [
+        {
+          "text": "The field is missing when Pi knows no cache lifetime of 5 minutes or 1 hour for the new model. Of the models that Pi 1.11.0 brings, only the Claude models of the providers `anthropic`, `github-copilot`, and `radius` have one.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+    },
+    {
+      "id": "hook.input.PostModelSwitch.context_tokens",
+      "capability": "Gives the number of tokens that the next request sends again to the new model, and 0 before the first answer.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A switch to a model with a prompt cache sends the cache lifetime and the estimated cache write cost",
+        "features/hook/model-switch.feature :: A model switch runs the PostModelSwitch hook with the switch in its input",
+        "features/hook/model-switch.feature :: Continuing a saved session on another model runs the PostModelSwitch hook with source resume after the SessionStart hook"
+      ],
+      "limits": [
+        {
+          "text": "After a compaction and before the next answer the field is missing, because Pi does not know the number then.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+    },
+    {
+      "id": "hook.input.PostModelSwitch.estimated_cache_write_usd",
+      "capability": "Estimates what it costs in US dollars to write the conversation to the prompt cache of the new model.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A switch to a model with a prompt cache sends the cache lifetime and the estimated cache write cost",
+        "features/hook/model-switch.feature :: With long cache retention a switch sends the one-hour cache lifetime and its write cost"
+      ],
+      "limits": [
+        {
+          "text": "The field is missing when `cache_ttl` or `context_tokens` is missing, or when Pi knows no price for the model.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "The estimate uses the prices that Pi knows for the model, and not the price list of Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+    },
+    {
+      "id": "hook.input.PostModelSwitch.from_model",
+      "capability": "Names the model that the session used before the switch.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A model switch runs the PostModelSwitch hook with the switch in its input",
+        "features/hook/model-switch.feature :: Continuing a saved session on another model runs the PostModelSwitch hook with source resume after the SessionStart hook",
+        "features/hook/model-switch.feature :: A switch from a model that answered within its cache lifetime reports a warm prompt cache"
+      ],
+      "note": "The field is missing when the session had no model before the switch.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+    },
+    {
+      "id": "hook.input.PostModelSwitch.hook_event_name",
+      "capability": "Names the event, `PostModelSwitch`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-sessions.feature :: Restoring the saved model runs the command hook and sends no second request"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+    },
+    {
+      "id": "hook.input.PostModelSwitch.pricing",
+      "capability": "Says which price the estimate uses: `configured`, `catalog`, or `default`.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+    },
+    {
+      "id": "hook.input.PostModelSwitch.prompt_cache_warm",
+      "capability": "Says whether the prompt cache of the old model is probably still warm, so that the switch loses it.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A switch from a model that answered within its cache lifetime reports a warm prompt cache",
+        "features/hook/model-switch.feature :: A switch from a model that has not answered reports a cold prompt cache"
+      ],
+      "limits": [
+        {
+          "text": "The field is missing when Pi knows no cache lifetime for the old model. Of the models that Pi 1.11.0 brings, only the Claude models of the providers `anthropic`, `github-copilot`, and `radius` have one.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+    },
+    {
+      "id": "hook.input.PostModelSwitch.requested_model",
+      "capability": "Gives the name with which the user asked for the model, such as `opus`, or `null` for the default model.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A model switch runs the PostModelSwitch hook with the switch in its input",
+        "features/hook/model-switch.feature :: Continuing a saved session on another model runs the PostModelSwitch hook with source resume after the SessionStart hook",
+        "features/hook/model-switch.feature :: Switching the model in the terminal runs the PostModelSwitch hook with source command and cycling runs it with source picker"
+      ],
+      "limits": [
+        {
+          "text": "The value is always the id of the new model, and never the short name that the user typed, because Pi does not give that name to an extension.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+    },
+    {
+      "id": "hook.input.PostModelSwitch.source",
+      "capability": "Says where the switch came from: `command`, `picker`, `sdk`, `auto`, or `resume`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/model-switch.feature :: Switching the model in the terminal runs the PostModelSwitch hook with source command and cycling runs it with source picker",
+        "features/hook/model-switch.feature :: A model switch runs the PostModelSwitch hook with the switch in its input",
+        "features/hook/model-switch.feature :: Continuing a saved session on another model runs the PostModelSwitch hook with source resume after the SessionStart hook"
+      ],
+      "limits": [
+        {
+          "text": "The value is never `auto`, because Pi does not change the model on its own.",
+          "requirement": "PHEV-16"
+        },
+        {
+          "text": "A choice in the list of Pi's `/model` command gives `command` and not `picker`, because Pi reports both in the same way. Only the keys that go to the next model give `picker`.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+    },
+    {
+      "id": "hook.input.PostModelSwitch.to_model",
+      "capability": "Names the model that the session uses after the switch.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A model switch runs the PostModelSwitch hook with the switch in its input",
+        "features/hook/model-switch.feature :: Continuing a saved session on another model runs the PostModelSwitch hook with source resume after the SessionStart hook",
+        "features/hook/model-switch.feature :: Switching the model in the terminal runs the PostModelSwitch hook with source command and cycling runs it with source picker"
+      ],
+      "note": "The value is the id that Pi gives the model, with no provider in front.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-input"
+    },
+    {
       "id": "hook.input.PostToolUse.duration_ms",
       "capability": "Gives the milliseconds that the tool ran, without the time of the hooks before the call.",
       "state": "shipped-with-limit",
@@ -477,6 +664,38 @@
       "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-input"
     },
     {
+      "id": "hook.input.PreCompact.custom_instructions",
+      "capability": "Holds what the user typed after `/compact`, or `null` when the user typed nothing or the compaction is automatic.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A compaction with instructions gives the PreCompact hook the instructions",
+        "features/hook/session.feature :: A compaction trigger matcher selects the PreCompact and PostCompact runs"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#precompact-input"
+    },
+    {
+      "id": "hook.input.PreCompact.hook_event_name",
+      "capability": "Names the event, `PreCompact`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/compaction.feature :: Each hook of a compaction reads its own event name in hook_event_name"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#precompact-input"
+    },
+    {
+      "id": "hook.input.PreCompact.trigger",
+      "capability": "Says whether the user asked for the compaction (`manual`) or the full context caused it (`auto`).",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A compaction trigger matcher selects the PreCompact and PostCompact runs",
+        "features/hook/session.feature :: A compaction with instructions gives the PreCompact hook the instructions"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#precompact-input"
+    },
+    {
       "id": "hook.input.PreToolUse.hook_event_name",
       "capability": "Is always `PreToolUse` for this event.",
       "state": "shipped",
@@ -573,6 +792,127 @@
       "note": "Pi's `edit` can change several places in one call. Each place then has its own id, such as `<id>#1`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse-input"
+    },
+    {
+      "id": "hook.input.SessionEnd.hook_event_name",
+      "capability": "Names the event, `SessionEnd`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/http-sessions.feature :: An ordinary session sends its final HTTP event"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionend-input"
+    },
+    {
+      "id": "hook.input.SessionEnd.reason",
+      "capability": "Says why the session ended: `clear`, `resume`, `logout`, `prompt_input_exit`, or `other`.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/session.feature :: A new session runs SessionEnd with reason clear and SessionStart with source clear",
+        "features/hook/session-end.feature :: Resuming a saved session runs SessionEnd with reason resume and SessionStart with source resume",
+        "features/hook/session.feature :: Quitting pi in the terminal runs SessionEnd with reason prompt_input_exit",
+        "features/hook/session.feature :: Stopping an RPC session runs SessionEnd with reason other"
+      ],
+      "limits": [
+        {
+          "text": "When a signal ends Pi in the terminal, the reason is `prompt_input_exit` and not `other`, because Pi does not report the signal.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "The reason `logout` never comes, because Pi's `/logout` removes a sign-in and the session goes on.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionend-input"
+    },
+    {
+      "id": "hook.input.SessionStart.agent_type",
+      "capability": "Names the agent when the user started the session with `claude --agent <name>`.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Pi has no option that starts a session as an agent, and the field is optional.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+    },
+    {
+      "id": "hook.input.SessionStart.context_tokens",
+      "capability": "Gives the number of tokens that the first request of a resumed or forked session sends again.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+    },
+    {
+      "id": "hook.input.SessionStart.estimated_cache_write_usd",
+      "capability": "Estimates what it costs in US dollars to write the conversation of a resumed or forked session to the prompt cache.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+    },
+    {
+      "id": "hook.input.SessionStart.hook_event_name",
+      "capability": "Names the event, `SessionStart`, so that one script can serve several events.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/compaction.feature :: Each hook of a compaction reads its own event name in hook_event_name"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+    },
+    {
+      "id": "hook.input.SessionStart.model",
+      "capability": "Names the model that the session uses.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A named session's SessionStart holds the session title and the model",
+        "features/hook/session.feature :: A continued session starts with source resume"
+      ],
+      "note": "The value is the id that Pi gives the model, with no provider in front.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+    },
+    {
+      "id": "hook.input.SessionStart.prompt_cache_likely_expired",
+      "capability": "Says for a resumed or forked session whether the prompt cache of the last answer is probably gone.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+    },
+    {
+      "id": "hook.input.SessionStart.seconds_since_last_response",
+      "capability": "Gives the seconds since the last answer when a session is resumed or forked.",
+      "state": "open",
+      "requirement": "PHIO-02",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+    },
+    {
+      "id": "hook.input.SessionStart.session_title",
+      "capability": "Gives the name of the session when the user gave it one, so that a hook does not replace it.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session.feature :: A named session's SessionStart holds the session title and the model",
+        "features/hook/session.feature :: A continued named session starts with its title"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
+    },
+    {
+      "id": "hook.input.SessionStart.source",
+      "capability": "Says how the session started: `startup`, `resume`, `clear`, `compact`, or `fork`.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/session-end.feature :: A command in pi's json mode runs SessionStart with source startup and SessionEnd with reason other",
+        "features/hook/session-end.feature :: Resuming a saved session runs SessionEnd with reason resume and SessionStart with source resume",
+        "features/hook/session.feature :: A new session runs SessionEnd with reason clear and SessionStart with source clear",
+        "features/hook/session.feature :: A compaction runs SessionStart with source compact between PreCompact and PostCompact",
+        "features/hook/session.feature :: Forking a session runs SessionEnd with reason resume and SessionStart with source fork"
+      ],
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
     }
   ]
 }
