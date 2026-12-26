@@ -199,9 +199,9 @@ const APPROVAL =
 // An amendment has a decision row of its own. Any other text after the status is unknown.
 const KNOWN_TAIL = /^(?:\.(?: Amended .*)?)?$/;
 const ENDED =
-  /\b(?:superseded|reversed|deferred|rejected|revoked|replaced by)\b|(?:^\W*|[,;] )withdrawn\b/i;
+  /\b(?:superseded|reversed|deferred|rejected|revoked|replaced by|no longer (?:applies|holds|stands)|not any ?more)\b|(?:^\W*|[,;] )withdrawn\b/i;
 const WAITS =
-  /\bpending\b|\bawait(?:s|ing)\b|\bun(?:confirmed|reviewed|approved)\b|\bnot (?:yet )?(?:been )?(?:confirmed|reviewed|approved)\b|\bto be (?:confirmed|reviewed|approved)\b|\bwithout (?:the )?(?:maintainer|user)\b/i;
+  /\bpending\b|\bawait(?:s|ing)\b|\bun(?:confirmed|reviewed|approved)\b|\bnot (?:yet )?(?:been )?(?:confirmed|reviewed|approved)\b|\bdid not (?:confirm|approve)\b|\bto be (?:confirmed|reviewed|approved)\b|\bwithout (?:the )?(?:maintainer|user)\b/i;
 // Agents are also a subject of the decisions, so the bare word names no author.
 const AGENT =
   /\bautonomous(?:ly)?\b|\borchestrator\b|\bdiscuss decision\b|\bproposed\b|\brecommended answer\b|\bby (?:an? |the )?(?:(?:sub)?agent|planner|executor|parent|Claude(?! Code))\b|\bagent(?:'s)? (?:decision|choice)\b/i;
@@ -212,6 +212,7 @@ const ENDED_WHOLE = "was superseded, reversed, rejected, or deferred";
 const ENDED_PART = "was superseded, reversed, rejected, or deferred in part";
 const WAITING = "waits for the maintainer's review";
 const UNCONFIRMED = "was made by an agent, and nobody confirmed it";
+const NO_AUTHOR = "does not say that the maintainer made or confirmed it";
 const unknownStatus = (status) =>
   `has a status that the gate does not know: "${status.slice(0, 60)}"`;
 
@@ -225,7 +226,11 @@ function originProblem(origin) {
     return WAITING;
   }
 
-  return AGENT.test(origin) && !isApproved(origin) ? UNCONFIRMED : undefined;
+  if (isApproved(origin)) {
+    return undefined;
+  }
+
+  return AGENT.test(origin) ? UNCONFIRMED : NO_AUTHOR;
 }
 
 /** Why a decision is no evidence, or undefined when the maintainer or the user stands behind it. */
@@ -299,7 +304,7 @@ export function readDecisions(projectRoot) {
 
     // A pipe in a code span also splits a cell, as on GitHub. Only the first and last cell count.
     const cells = lines[index].split(/(?<!\\)\|/).slice(1, -1);
-    const first = (cells[0] ?? "").trim().replace(/^[*`]+/, "");
+    const first = (cells[0] ?? "").trim().replace(/^[*_`]+/, "");
     const { ids, rest } = decisionIds(first);
     leads.push({ line: index + 1, ids, lead: leadOf(first) });
     const row = {

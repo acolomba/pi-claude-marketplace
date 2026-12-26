@@ -28,13 +28,13 @@ import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
  *   the code.
  * - The gate reads the status of a decision and the note after its ID, or the title when there is no
  *   note, and not the text of the decision (D-CPL1-03). So it accepts a decision that a later one
- *   replaced when these do not say so. It takes a plain `✓ Good` or `-- Locked` as approved when
- *   they name no author.
+ *   replaced when these do not say so.
  * - A gap can name a version that was never released, because the gate uses no network. A version that
  *   is too high also stays above each raised floor.
  *
- * A decision with evidence in place of a status, as D-SG-01 to D-SG-40 have, cannot be cited until
- * the maintainer gives it a status (D-CPL1-03).
+ * A decision that names nobody who made or confirmed it, with a plain `✓ Good` or `-- Locked`, cannot
+ * be cited until the maintainer confirms it. The same holds for a decision with evidence in place of
+ * a status, as D-SG-01 to D-SG-40 have (D-CPL1-03).
  */
 
 const DEFAULT_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
