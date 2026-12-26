@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- New `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` command sets the options of an installed plugin.
+
+  - Hooks and MCP servers use the saved values after `/reload`.
+  - The values are in the user scope's `claude-plugins.json`, also for a plugin that you installed in a project.
+  - A value that does not fit its option stops the hooks and MCP servers that name it. `list` and `info` say why.
+  - An MCP server that waits for an option stays disabled. It runs after you set the option and reload.
+  - If release 0.24.0 left out a server because of an option, run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data` once.
+
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 
 - Pi's `/` menu now suggests plugin skill and command aliases before you type a colon. Skill aliases replace the matching `/skill:` rows. Thanks to @rakesh-vs, who reported #389. (#392)
