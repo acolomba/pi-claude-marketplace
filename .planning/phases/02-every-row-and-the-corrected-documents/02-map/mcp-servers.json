@@ -1,0 +1,229 @@
+{
+  "area": "mcp-servers",
+  "files": [
+    "parity/mcp-servers.json"
+  ],
+  "rows": {
+    "mcp.behavior.apps": {
+      "research": [
+        "P-57"
+      ],
+      "thin": "Shown is the first message of each MCP program, which announces no screens. No server in a scenario has a screen to offer."
+    },
+    "mcp.behavior.both-mcp-implementations": {
+      "research": [
+        "P-31"
+      ],
+      "settled": "Read activeMcpImplementation in platform/pi-api.ts, HOOKPROXYBOTH-01 in the backlog, the entry about both programs in docs/research/parity-gaps/mcp.md, and docs/extension-api.md of pi-mcp-adapter. An installed adapter takes the command /mcp, and Pi then leaves its own program out. Only an adapter that another program starts with its own configuration leaves both running. A change of the choice closes that, and no requirement names it, so the limit names PLDG-07.",
+      "thin": "The last part of the scenario has both programs turned on and shows that the adapter serves and nothing is registered with Pi. The case of the limit, with both running, is in no scenario."
+    },
+    "mcp.behavior.changed-tool-list": {
+      "research": [
+        "P-37"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "Both programs listen for the message, but no scenario sends it, and the stub servers cannot: a step or a stub would have to change."
+    },
+    "mcp.behavior.credential-variables-for-remote-servers": {
+      "research": [
+        "P-26"
+      ]
+    },
+    "mcp.behavior.elicitation": {
+      "research": [
+        "P-43"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "open PLDG-10",
+      "reason": "No scenario has a server that asks for input, and the stub servers cannot ask. The first message to the server shows only that the adapter announces the form.",
+      "settled": "Read runtime.js of Pi, which announces only roots and has no handler for the request, and the adapter, which has one. PHEV-14 is about the hooks of this event and not about the dialog, so a limit would name PLDG-07. The row is open, so its note holds the limit."
+    },
+    "mcp.behavior.failed-server-is-named": {
+      "research": [
+        "P-59"
+      ],
+      "thin": "Shown is a local server that cannot start, when the model connects it. No scenario shows a remote server, or what the model reads with Pi's built-in MCP."
+    },
+    "mcp.behavior.instructions": {
+      "research": [
+        "P-55"
+      ],
+      "seed": "shipped",
+      "now": "open PLDG-10",
+      "reason": "Both programs pass the text on, but no stub server sends one, so no scenario can show it."
+    },
+    "mcp.behavior.long-result-goes-to-a-file": {
+      "research": [
+        "P-46"
+      ],
+      "seed": "shipped-with-limit PMCP-09",
+      "now": "open PLDG-10",
+      "reason": "The file gets a random name in a temporary folder, and the steps have no token for such a path, so a scenario cannot state the text that the model gets."
+    },
+    "mcp.behavior.long-tool-name": {
+      "research": [
+        "P-53"
+      ]
+    },
+    "mcp.behavior.lost-connection-is-made-again": {
+      "research": [
+        "P-34"
+      ],
+      "thin": "Shown is a local server whose process is killed. The stand-in for a remote server cannot drop its connection during a session."
+    },
+    "mcp.behavior.picture-in-a-result": {
+      "research": [
+        "P-50"
+      ],
+      "thin": "The scenario shows that a picture reaches the model. It does not compare the bytes."
+    },
+    "mcp.behavior.prompts-as-commands": {
+      "research": [
+        "P-40"
+      ],
+      "seed": "shipped-with-limit PMCP-12",
+      "now": "open PMCP-12",
+      "reason": "The command that Claude Code documents does not work here, and no scenario runs the longer one of the adapter. So nothing can be cited, and PMCP-12 covers what is missing."
+    },
+    "mcp.behavior.resources-as-tools": {
+      "research": [
+        "P-38"
+      ]
+    },
+    "mcp.behavior.roots": {
+      "research": [
+        "P-45"
+      ],
+      "seed": "shipped-with-limit PLDG-09",
+      "now": "open PLDG-10",
+      "reason": "Each program answers with the folder of the session, but no stub server asks for it. Only the announcement in the first message is shown. The limit in the note would name PLDG-09."
+    },
+    "mcp.behavior.sign-in-with-oauth": {
+      "research": [
+        "P-33"
+      ],
+      "seed": "shipped-with-limit PLDG-07",
+      "now": "open PLDG-10",
+      "reason": "Every scenario about OAuth shows values or a server that wants no sign-in. The stand-in for a remote server never refuses a call.",
+      "settled": "Read info-mcp-status.ts, which prints needs authentication and no command, and the adapter and Pi, which each have a command for the sign-in. One more sentence of ours closes it, and no requirement names it, so a limit would name PLDG-07. The row is open, so its note holds the limit."
+    },
+    "mcp.behavior.tasks": {
+      "research": [
+        "P-36"
+      ],
+      "seed": "shipped-with-limit PMCP-12",
+      "now": "open PMCP-12",
+      "reason": "The extension writes no protocolVersion, so no plugin server runs a task as it is installed. The scenario that the research cites shows only that a field of the user survives an update."
+    },
+    "mcp.behavior.tool-names": {
+      "research": [
+        "P-56"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit D-MB-13 D-PG1-07",
+      "reason": "The seed has no limit here, but two pairs of scenarios show names that differ: names over 64 characters under both programs, and a hyphen under Pi's built-in MCP."
+    },
+    "mcp.behavior.unknown-fields-are-ignored": {
+      "research": [
+        "P-24"
+      ],
+      "thin": "Shown for cwd, role, a made-up field, and four fields of Pi's own. No scenario has discoveryCache."
+    },
+    "mcp.behavior.variables-in-fields": {
+      "research": [
+        "P-25"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "docs/mcp-compatibility.md and the scenario about an unset variable in a header show that the adapter puts in an empty value. PMCP-11 names only a header, so the limit for the other fields names PLDG-07.",
+      "thin": "Shown in env and headers. command, args, and url are filled in the same way, and no scenario has a variable of the user in them that reaches a server."
+    },
+    "mcp.field.alwaysLoad": {
+      "research": [
+        "P-20"
+      ]
+    },
+    "mcp.field.args": {
+      "research": [
+        "P-07"
+      ]
+    },
+    "mcp.field.command": {
+      "research": [
+        "P-06"
+      ]
+    },
+    "mcp.field.env": {
+      "research": [
+        "P-09"
+      ]
+    },
+    "mcp.field.headers": {
+      "research": [
+        "P-11"
+      ]
+    },
+    "mcp.field.oauth.authServerMetadataUrl": {
+      "research": [
+        "P-15"
+      ],
+      "thin": "Shown is the value that each program gets from the extension. No scenario signs in with it."
+    },
+    "mcp.field.oauth.callbackPort": {
+      "research": [
+        "P-14"
+      ],
+      "thin": "Shown is the value that each program gets from the extension. No scenario signs in with it."
+    },
+    "mcp.field.oauth.clientId": {
+      "research": [
+        "P-13"
+      ],
+      "thin": "Shown is the value that each program gets from the extension. No scenario signs in with it."
+    },
+    "mcp.field.oauth.scopes": {
+      "research": [
+        "P-16"
+      ],
+      "thin": "Shown is the value that each program gets from the extension. No scenario signs in with it."
+    },
+    "mcp.field.request_timeout_ms": {
+      "research": [
+        "P-19"
+      ],
+      "thin": "Shown is the value that each program gets. No scenario waits until a call ends."
+    },
+    "mcp.field.timeout": {
+      "research": [
+        "P-18"
+      ],
+      "thin": "Shown is the value that each program gets. No scenario waits until a call ends."
+    },
+    "mcp.field.type.http": {
+      "research": [
+        "P-02"
+      ]
+    },
+    "mcp.field.type.sse": {
+      "research": [
+        "P-03"
+      ],
+      "seed": "shipped",
+      "now": "shipped-with-limit PLDG-07",
+      "reason": "Pi's built-in MCP refuses the type, as docs/mcp-compatibility.md and the scenarios of verdict-info.feature say. PMCP-02 lists the forms that it means, and sse is not among them, so the limit names PLDG-07.",
+      "thin": "Shown is the entry that pi-mcp-adapter gets, with httpTransport set to sse. No scenario connects to an SSE server."
+    },
+    "mcp.field.type.stdio": {
+      "research": [
+        "P-01"
+      ]
+    },
+    "mcp.field.url": {
+      "research": [
+        "P-10"
+      ]
+    }
+  },
+  "noRow": {}
+}

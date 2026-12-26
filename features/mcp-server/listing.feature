@@ -339,3 +339,32 @@ Feature: MCP server listing
       | request      | initialize                | {"protocolVersion":"2025-11-25","capabilities":{"roots":{}},"clientInfo":{"name":"pi","version":"{pi version}"}} |
       | notification | notifications/initialized |                                                                                                                  |
       | request      | tools/list                |                                                                                                                  |
+
+  @mcp
+  Scenario: A tool whose full name passes 128 characters stays callable, under a name that Pi can send (PG-MCP-02, D-MB-13)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "stub" for its hooks with tool "report_very_long_segment_01_very_long_segment_02_very_long_segment_03_very_long_segment_04_very_long_segment_05_very_long_segment_06"
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "demo"
+    Given the scripted model calls the tool "report_very_long_segment_01_very_long_segment_02_very_long_segment_03_very_long_segment_04_very_long_segment_05_very_long_segment_06" of the hooks' stub mcp server "stub" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the long tool"
+    Then the model receives these complete mcp calls:
+      | profile | call | role        | text                                                                                                                                                                                                                 |
+      | adapter | 1    | user        | call the long tool                                                                                                                                                                                                   |
+      | adapter | 2    | user        | call the long tool                                                                                                                                                                                                   |
+      | adapter | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_stub__report_very_long_segment_01_very_026d210a","args":{"text":"ping"}}                                                                                                     |
+      | adapter | 2    | tool result | mcp returned: report_very_long_segment_01_very_long_segment_02_very_long_segment_03_very_long_segment_04_very_long_segment_05_very_long_segment_06:ping                                                              |
+      | builtin | 1    | user        | call the long tool                                                                                                                                                                                                   |
+      | builtin | 2    | user        | call the long tool                                                                                                                                                                                                   |
+      | builtin | 2    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_stub__report_very_long_segment_01_very_e8457ce2","limit":1}                                                                                                         |
+      | builtin | 2    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_stub__report_very_long_segment_01_very_e8457ce2: Echoes the text it is given.                                       |
+      | builtin | 3    | user        | call the long tool                                                                                                                                                                                                   |
+      | builtin | 3    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_stub__report_very_long_segment_01_very_e8457ce2","limit":1}                                                                                                         |
+      | builtin | 3    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_stub__report_very_long_segment_01_very_e8457ce2: Echoes the text it is given.                                       |
+      | builtin | 3    | assistant   | tool call mcp__plugin_demo_stub__report_very_long_segment_01_very_e8457ce2 {"text":"ping"}                                                                                                                           |
+      | builtin | 3    | tool result | mcp__plugin_demo_stub__report_very_long_segment_01_very_e8457ce2 returned: report_very_long_segment_01_very_long_segment_02_very_long_segment_03_very_long_segment_04_very_long_segment_05_very_long_segment_06:ping |

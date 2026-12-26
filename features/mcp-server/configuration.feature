@@ -1018,3 +1018,118 @@ Feature: MCP server configuration
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  @mcp
+  Scenario: A remote server's request_timeout_ms is written to mcp-adapter.json as its time limit, and a timeout beside it wins (ANAME-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"own": {"type": "http", "url": "http://127.0.0.1:9/mcp", "request_timeout_ms": 45000}, "both": {"type": "http", "url": "http://127.0.0.1:9/mcp", "timeout": 60000, "request_timeout_ms": 45000}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "plugin_demo_own_": {
+            "url": "http://127.0.0.1:9/mcp",
+            "requestTimeoutMs": 45000,
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "openUi": false,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "pluginSetFields": [
+                "requestTimeoutMs"
+              ],
+              "defaultFields": {
+                "openUi": false
+              }
+            }
+          },
+          "plugin_demo_both_": {
+            "url": "http://127.0.0.1:9/mcp",
+            "requestTimeoutMs": 60000,
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "openUi": false,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "pluginSetFields": [
+                "requestTimeoutMs"
+              ],
+              "defaultFields": {
+                "openUi": false
+              }
+            }
+          }
+        }
+      }
+
+      """
+
+  @mcp
+  Scenario: A remote server's OAuth fields are written to mcp-adapter.json, and a field that Claude Code does not read is left out (D-MB-11)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with this text:
+      """
+      {
+        "mcpServers": {
+          "remote": {
+            "type": "http",
+            "url": "https://127.0.0.1:9/mcp",
+            "oauth": {
+              "clientId": "client",
+              "callbackPort": 8765,
+              "scopes": "read write",
+              "authServerMetadataUrl": "https://127.0.0.1:9/.well-known/oauth-authorization-server",
+              "clientSecret": "secret",
+              "clientName": "Demo client"
+            },
+            "cwd": "/pi-claude-marketplace-no-such-directory",
+            "role": "reviewer",
+            "madeUp": true
+          }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "plugin_demo_remote_": {
+            "url": "https://127.0.0.1:9/mcp",
+            "oauth": {
+              "clientId": "client",
+              "redirectUri": "http://localhost:8765/callback",
+              "authServerMetadataUrl": "https://127.0.0.1:9/.well-known/oauth-authorization-server",
+              "scope": "read write"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 300000,
+            "openUi": false,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 300000,
+                "openUi": false
+              }
+            }
+          }
+        }
+      }
+
+      """
