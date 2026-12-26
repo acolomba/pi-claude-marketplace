@@ -82,7 +82,7 @@
       "limits": [
         {
           "text": "A run that ends after one prompt refuses the command, and so does a session that is working. The command prints no count of the loaded parts.",
-          "requirement": "PLDG-09"
+          "decision": "RELOADCMD-D1"
         }
       ],
       "note": "The command here is `/claude:plugin reload`. In the terminal, Pi's own `/reload` does the same.",
@@ -513,7 +513,7 @@
       "limits": [
         {
           "text": "Without `--scope`, the command removes the marketplace from one scope, the project first. Claude Code removes it from every scope.",
-          "requirement": "PLDG-09"
+          "decision": "D-MF-05"
         }
       ],
       "claudeCode": "2.1.358",

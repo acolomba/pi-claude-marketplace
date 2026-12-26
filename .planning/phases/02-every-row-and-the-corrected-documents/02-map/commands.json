@@ -43,8 +43,8 @@
         "X-47"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09",
-      "reason": "The command refuses a one-shot run and a busy session, which Claude Code does not. The gate does not accept RELOADCMD-D1 as a decision of the maintainer."
+      "now": "shipped-with-limit RELOADCMD-D1",
+      "reason": "The maintainer decided when the command refuses and what it prints (RELOADCMD-D1)."
     },
     "cli.behavior.reload-plugins-force": {
       "research": [
@@ -268,8 +268,8 @@
         "X-39"
       ],
       "seed": "shipped",
-      "now": "shipped-with-limit PLDG-09",
-      "reason": "The command changes one scope when no scope is given. The gate does not accept D-MF-05 as a decision of the maintainer."
+      "now": "shipped-with-limit D-MF-05",
+      "reason": "The command changes one scope, and Claude Code changes every scope that holds the marketplace. The maintainer decided it (D-MF-05)."
     },
     "cli.plugin.marketplace.remove.json": {
       "research": [

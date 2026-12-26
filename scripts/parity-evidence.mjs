@@ -195,7 +195,7 @@ function originNote(rest) {
 const STATUS =
   /^(?<mark>✓ Good|✓ User (?:decided|accepted)|-- Locked)(?: \((?<detail>(?:[^()]|\([^()]*\))*)\))?(?<tail>[.;].*)?$/;
 const APPROVAL =
-  /^(?:(?:maintainer|user) (?:decision|review)(?: on)?|(?:confirmed|accepted|decided|approved) by the (?:maintainer|user)(?: review)?(?: on)?) \d{4}-\d{2}-\d{2}\b/;
+  /^(?:(?:maintainer|user) (?:decisions?(?: \d+ to \d+ of)?|review)(?: on)?|(?:confirmed|accepted|decided|approved) by the (?:maintainer|user)(?: review)?(?: on)?) \d{4}-\d{2}-\d{2}\b/;
 // An amendment has a decision row of its own. Any other text after the status is unknown.
 const KNOWN_TAIL = /^(?:\.(?: Amended .*)?)?$/;
 const ENDED =
