@@ -4389,7 +4389,7 @@ Some operations have failed.
 
 ⊘ claude-plugins.json [project] (failed) {invalid manifest}
   ⊘ claude-plugins.json (failed) {invalid manifest}
-    cause: JSON parse failed: Expected property name or '}' in JSON at position 1 (line 1 column 2)
+    cause: JSON parse failed at line 1, column 2
 ```
 
 ### A layer declares a plugin without its marketplace (LAYER-06)
