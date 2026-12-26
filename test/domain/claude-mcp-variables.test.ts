@@ -342,6 +342,18 @@ const ROWS: readonly ExpansionRow[] = [
       expanded: { segments: [{ kind: "text", text: raw }], missing: [], withheld: [] },
     }),
   ),
+  ...(["plain", "remote"] as const).flatMap((fieldClass) =>
+    ["${PI_CLAUDE_MARKETPLACE_OPTION_1f}", "${pi_claude_marketplace_option_1f:-x}"].map(
+      (raw): ExpansionRow => ({
+        title: `D-PO1-05: ${raw} in a ${fieldClass} field stays text and is never reported`,
+        raw,
+        fieldClass,
+        env: {},
+        builtins: PROJECT,
+        expanded: { segments: [{ kind: "text", text: raw }], missing: [], withheld: [] },
+      }),
+    ),
+  ),
   {
     title: "AVAR-02: the lookup is exact-case",
     raw: "${PI_CM_V}",

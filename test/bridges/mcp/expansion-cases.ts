@@ -68,6 +68,11 @@ const SPLIT = "{env:PI_CLAUDE_MARKETPLACE_EMPTY}";
 
 const SECRET_ENV = { PI_CM_SECRET: "secret-value" };
 
+// D-PO1-05: the process variable of an option of another plugin.
+const OTHER_OPTION = "PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152";
+
+const OTHER_OPTION_ENV = { [OTHER_OPTION]: "dummy-other" };
+
 export const EXPANSION_CASES: readonly ExpansionCase[] = [
   {
     title: "AVAR-01: command ${CLAUDE_PLUGIN_ROOT} becomes the plugin root",
@@ -599,6 +604,77 @@ export const EXPANSION_CASES: readonly ExpansionCase[] = [
     runtimeEnv: { PI_CM_HOST: "mcp.example.test" },
     claudeOutput: "https://mcp.example.test/mcp",
   },
+  {
+    title: "D-PO1-05: command never reads the variable of a plugin option",
+    field: "command",
+    raw: `\${${OTHER_OPTION}}/bin`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `$${SPLIT}{${OTHER_OPTION}}/bin`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `\${${OTHER_OPTION}}/bin`,
+  },
+  {
+    title: "D-PO1-05: args never reads the variable of a plugin option",
+    field: "args",
+    raw: `--word=\${${OTHER_OPTION}:-none}`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `--word=$${SPLIT}{${OTHER_OPTION}:-none}`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `--word=\${${OTHER_OPTION}:-none}`,
+  },
+  {
+    title: "D-PO1-05: an env value never reads the variable of a plugin option",
+    field: "env",
+    raw: `$env:${OTHER_OPTION} {env:${OTHER_OPTION}}`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `$env${SPLIT}:${OTHER_OPTION} {env:${SPLIT}${OTHER_OPTION}}`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `$env:${OTHER_OPTION} {env:${OTHER_OPTION}}`,
+  },
+  {
+    title: "D-PO1-05: url never reads the variable of a plugin option",
+    field: "url",
+    raw: `https://acme.example/\${${OTHER_OPTION}}`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `https://acme.example/$${SPLIT}{${OTHER_OPTION}}`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `https://acme.example/\${${OTHER_OPTION}}`,
+  },
+  {
+    title: "D-PO1-05: a header never reads the variable of a plugin option",
+    field: "headers",
+    raw: `Bearer \${${OTHER_OPTION}}`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `Bearer $${SPLIT}{${OTHER_OPTION}}`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `Bearer \${${OTHER_OPTION}}`,
+  },
+  {
+    title:
+      "D-PO1-05: a header with a default that names it never reads the variable of a plugin option",
+    field: "headers",
+    raw: `\${PI_CM_V:-\${${OTHER_OPTION}}}`,
+    installEnv: OTHER_OPTION_ENV,
+    written: `\${PI_CM_V:-\${${OTHER_OPTION}}${SPLIT}}`,
+    missing: [],
+    runtimeEnv: OTHER_OPTION_ENV,
+    claudeOutput: `\${${OTHER_OPTION}}`,
+  },
+  {
+    title: "D-PO1-05: the variable of a plugin option is not read in another letter case",
+    field: "headers",
+    raw: "${pi_claude_marketplace_option_dfe5a3203c6b2152}",
+    installEnv: { pi_claude_marketplace_option_dfe5a3203c6b2152: "dummy-other" },
+    written: `$${SPLIT}{pi_claude_marketplace_option_dfe5a3203c6b2152}`,
+    missing: [],
+    runtimeEnv: { pi_claude_marketplace_option_dfe5a3203c6b2152: "dummy-other" },
+    claudeOutput: "${pi_claude_marketplace_option_dfe5a3203c6b2152}",
+  },
 ];
 
 /**
@@ -798,6 +874,7 @@ export const SPLIT_MARKER_ENVIRONMENT: Readonly<Record<string, string>> = {
   PI_CM_START: "{env:",
   PI_CM_END: "PI_CM_SECRET}",
   PI_CM_HOST: "acme.example",
+  [OTHER_OPTION]: "dummy-other",
 };
 
 // AVAR-05: two texts side by side can hold the two halves of an adapter marker.
@@ -880,5 +957,23 @@ export const SPLIT_MARKER_CASES: readonly SplitMarkerCase[] = [
     raw: "${PI_CM_HOST}:${user_config.b}",
     values: { b: "8080" },
     claudeOutput: "acme.example:8080",
+  },
+  {
+    title: "an option that completes the name of another plugin's option variable",
+    raw: "${PI_CLAUDE_MARKETPLACE_OPTION_${user_config.a}}",
+    values: { a: "dfe5a3203c6b2152" },
+    claudeOutput: "${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}",
+  },
+  {
+    title: "two options that hold the halves of another plugin's option variable",
+    raw: "${user_config.a}${user_config.b}",
+    values: { a: "${PI_CLAUDE_MARKETPLACE_OPTION_", b: "dfe5a3203c6b2152}" },
+    claudeOutput: "${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}",
+  },
+  {
+    title: "a marker whose name an option completes to another plugin's option variable",
+    raw: "$env:PI_CLAUDE_MARKETPLACE_OPTION_${user_config.a}",
+    values: { a: "dfe5a3203c6b2152" },
+    claudeOutput: "$env:PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152",
   },
 ];

@@ -365,6 +365,44 @@ Feature: Hook HTTP settings
         | fixture-cargo      |
         | explicitly-allowed |
 
+    Scenario: The option of another plugin stays empty even when the hook lists its variable (D-PO1-05)
+      Given pi runs with the scripted model
+      Given the marketplace "extras" is published as a dir source
+      Given the marketplace "extras" offers these plugins:
+        | name  | version |
+        | other | 1.0.0   |
+      Given the published plugin "other" of the marketplace "extras" has the file ".claude-plugin/plugin.json" with this text:
+        """
+        {
+          "name": "other",
+          "version": "1.0.0",
+          "userConfig": {
+            "word": { "type": "string", "title": "Word", "description": "The word.", "default": "of-other" }
+          }
+        }
+        """
+      Given the marketplace "extras" is added to the user scope
+      Given the user has run "/claude:plugin install other@extras --scope user"
+      Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+        | name  | event      | matcher | type | url                            | headers                                                       | allowed env vars                                  |
+        | check | PreToolUse | Bash    | http | {http hook server}/Check?q=yes | {"X-Word":"[$PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152]"} | ["PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152"] |
+      Given the marketplace "fixtures" is added to the user scope
+      Given the user has run "/claude:plugin install demo@fixtures --scope user"
+      Given the user has reloaded pi
+      Given the scripted model plays these steps:
+        | reply | tool | arguments                  |
+        |       | bash | {"command":"touch marker"} |
+        | Done. |      |                            |
+      When the user prompts "create the file"
+      Then the hooks show the user no messages
+      Then the project has no file "marker"
+      Then the http hook server has received these requests:
+        | method | path and query | headers                                                                                                                                                                                   | body                                                                                                                                                                                            |
+        | POST   | /Check?q=yes   | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"x-word":["[]"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"PreToolUse","tool_name":"Bash","tool_input":{"command":"touch marker"},"tool_use_id":"{tool use 1}"} |
+      Then the http hook turn reveals none of these values:
+        | value    |
+        | of-other |
+
     Scenario: A hook cannot override its request length
       Given pi runs with the scripted model
       Given the published plugin "demo" of the marketplace "fixtures" has these http hooks with user "fixture" and password "private":

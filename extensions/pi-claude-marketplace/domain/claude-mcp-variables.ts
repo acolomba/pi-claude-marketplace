@@ -39,7 +39,7 @@ import {
   REMOTE_SINK_DENIED_NAMES,
   valueCarriesCredential,
 } from "./claude-credential-denylist.ts";
-import { replaceUserConfigReferences } from "./user-config.ts";
+import { OWNED_VARIABLE_PREFIX, replaceUserConfigReferences } from "./user-config.ts";
 
 import type { RefusedOption } from "./option-values.ts";
 import type { ResolvedOptions } from "./user-config.ts";
@@ -179,9 +179,19 @@ function leavesDefaultToAdapter(
   );
 }
 
+// D-PO1-05: the process variable of an option has a name that anyone can work
+// out, so the plugin's own text never reads one. Windows ignores letter case.
+function namesOptionVariable(name: string): boolean {
+  return name.toUpperCase().startsWith(OWNED_VARIABLE_PREFIX);
+}
+
 function segmentFor(inner: string, state: ScanState): Segment {
   const separator = inner.indexOf(DEFAULT_SEPARATOR);
   const name = separator === -1 ? inner : inner.slice(0, separator);
+  if (namesOptionVariable(name)) {
+    return { kind: "text", text: `\${${inner}}` };
+  }
+
   const defaultText =
     separator === -1 ? undefined : inner.slice(separator + DEFAULT_SEPARATOR.length);
   const ref: Segment = { kind: "ref", name };
@@ -335,7 +345,9 @@ function scannedSegments(text: string, state: ScanState): Segment[] {
  * with no default stays a reference and is reported missing. At user scope
  * `${CLAUDE_PROJECT_DIR}` stays a reference and is never reported missing. A
  * deny-listed reference follows Claude's deny arm for `fieldClass` (AVAR-05)
- * and is listed in `withheld` whenever it is written as `""`. `options` is the
+ * and is listed in `withheld` whenever it is written as `""`. A reference to
+ * the process variable of a plugin option stays text and is never reported, so
+ * no plugin reads the option of another one (D-PO1-05). `options` is the
  * option pass that runs between the path variables and the scan, or
  * `undefined` for none, so `${user_config.KEY}` stays text (D-PG10-11,
  * D-PG10-21).

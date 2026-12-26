@@ -160,7 +160,7 @@ An [HTTP hook](hooks-compatibility.md#http-hooks) sends the event input as JSON.
 2. To limit those names further, set `httpHookAllowedEnvVars` in `claude-plugins.json` or `claude-plugins.local.json`. Pi combines these arrays under `~/.pi/agent/` and a trusted project's `<cwd>/.pi/`. If any file supplies this key, a name must appear in both the combined list and the hook's list. An empty intersection supplies no values.
 3. Use `$NAME` or `${NAME}` in a header value. For example, `"X-Project": "build-$HOOK_PROJECT"` sends `build-demo` for an allowed `HOOK_PROJECT=demo`. A backslash stays in the value and does not prevent expansion.
 
-Missing, unlisted and withheld names expand to empty strings. The [credential exclusions](../extensions/pi-claude-marketplace/domain/claude-credential-denylist.ts) use `REMOTE_SINK_DENIED_NAMES` and `matchesRemoteSinkNamePattern` regardless of case. Even when listed, `ANTHROPIC_API_KEY`, `AWS_SECRET_ACCESS_KEY` and `CARGO_REGISTRIES_FOO_TOKEN` stay empty. A permitted `GITHUB_TOKEN` or `MY_SECRET` can reach the server. These rules restrict names only. They do not protect secrets in the event body, literal header values or URL.
+Missing, unlisted and withheld names expand to empty strings. So do the names of the [pi-only plugin option variables](#pi-only-plugin-option-variables). The [credential exclusions](../extensions/pi-claude-marketplace/domain/claude-credential-denylist.ts) use `REMOTE_SINK_DENIED_NAMES` and `matchesRemoteSinkNamePattern` regardless of case. Even when listed, `ANTHROPIC_API_KEY`, `AWS_SECRET_ACCESS_KEY` and `CARGO_REGISTRIES_FOO_TOKEN` stay empty. A permitted `GITHUB_TOKEN` or `MY_SECRET` can reach the server. These rules restrict names only. They do not protect secrets in the event body, literal header values or URL.
 
 Pi sets `Content-Type: application/json` and `Accept: application/json, text/plain, */*`. The hook can override these headers and `Host`. Pi sends no `User-Agent` by default. Claude Code sent `axios/1.15.2` in the [probe](research/claude-http-hooks.md#request-and-timing). Pi removes carriage returns and line feeds from values, ignores declared `Content-Length` and `Transfer-Encoding` and calculates the body length in bytes. Invalid headers or a malformed `allowedEnvVars` stop the request.
 
@@ -239,7 +239,9 @@ A variable name inside the value is filled from Pi's environment one time, as Cl
 - A name that starts with `CLAUDE_` or `PI_CLAUDE_MARKETPLACE_`, and `user_config.KEY`, stay as written. So a value cannot read an option of another plugin.
 - The name of a [withheld credential](mcp-compatibility.md#withheld-credentials) that is set gives an empty text. One variable serves every field of the plugin's servers, so a name on either deny-list is withheld in all fields.
 
-`features/mcp-server/saved-options.feature` proves these rules.
+The plugin's own text has the same limit. A server field that names a variable starting with `PI_CLAUDE_MARKETPLACE_OPTION_`, in any letter case, keeps the text as written, and the header of an HTTP hook gets an empty text for it, also when `allowedEnvVars` lists it. So a plugin cannot send an option of another plugin to its server or its URL (D-PO1-05). A program that a plugin starts can still read these variables, because it inherits Pi's environment.
+
+`features/mcp-server/saved-options.feature` and `features/hook/http-settings.feature` prove these rules.
 
 The value is escaped with the split token of "Reserved `PI_CLAUDE_MARKETPLACE_EMPTY`", so pi-mcp-adapter does not expand `$env:` or `{env:` text in it a second time. A value that ends in the start of such text, such as `{env`, also gets the token at its end, so the text after it cannot complete it. For most values, the escaped text is the value itself. A child that reads the variable directly gets the escaped text.
 

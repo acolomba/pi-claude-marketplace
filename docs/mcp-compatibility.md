@@ -585,6 +585,8 @@ For every other variable, this extension writes the entry so that pi-mcp-adapter
 - `${NAME}` stays `${NAME}`. pi-mcp-adapter expands it from the environment of Pi when it starts the server.
 - `${NAME:-default}` stays `${NAME:-default}`. When pi-mcp-adapter starts the server, it uses the value of `NAME` if `NAME` is set, also when the value is empty. If `NAME` is not set, it uses the default. Claude Code uses the same rule when it loads the server (D-CF1-13). So a variable that you set after the install takes effect the next time the server starts. You do not have to install the plugin again.
 
+A reference to a [plugin option variable](env-vars.md#pi-only-plugin-option-variables), whose name starts with `PI_CLAUDE_MARKETPLACE_OPTION_` in any letter case, stays as written, also with a default. So a server cannot read an option of another plugin (D-PO1-05).
+
 Some defaults resolve at install time instead (D-CF1-13):
 
 - A default that holds the text `$env:` or `{env:`. pi-mcp-adapter would expand that text again after it puts the default in the value. Claude Code does not.

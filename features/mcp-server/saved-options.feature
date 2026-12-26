@@ -368,6 +368,50 @@ Feature: MCP server saved options
       | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: [][${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}]:echo:ping                                      |
 
   @mcp
+  Scenario: A server field cannot read the option of another plugin (D-PO1-05)
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name  | version |
+      | other | 1.0.0   |
+    Given the published plugin "other" of the marketplace "extras" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "other",
+        "version": "1.0.0",
+        "userConfig": {
+          "word": { "type": "string", "title": "Word", "description": "The word.", "default": "of-other" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"env": {"STUB_TAG": "[${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}][${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152:-none}][$env:PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152][{env:PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}]"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "extras" is added to the user scope
+    Given the user has run "/claude:plugin install other@extras --scope user", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the model receives these complete mcp calls:
+      | profile | call | role        | text                                                                                                                                                                                                                                                                  |
+      | adapter | 1    | user        | call the stub                                                                                                                                                                                                                                                         |
+      | adapter | 2    | user        | call the stub                                                                                                                                                                                                                                                         |
+      | adapter | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                                                                                                                                                         |
+      | adapter | 2    | tool result | mcp returned: [${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}][${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152:-none}][$env:PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152][{env:PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}]:echo:ping                           |
+      | builtin | 1    | user        | call the stub                                                                                                                                                                                                                                                         |
+      | builtin | 2    | user        | call the stub                                                                                                                                                                                                                                                         |
+      | builtin | 2    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                                                                                                                                             |
+      | builtin | 2    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given.                                                                                                                           |
+      | builtin | 3    | user        | call the stub                                                                                                                                                                                                                                                         |
+      | builtin | 3    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                                                                                                                                             |
+      | builtin | 3    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given.                                                                                                                           |
+      | builtin | 3    | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                                                                                                                                               |
+      | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: [${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}][${PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152:-none}][$env:PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152][{env:PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152}]:echo:ping |
+
+  @mcp
   Scenario: Option values that stand side by side reach a server as the joined text (D-PO1-05, AVAR-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """

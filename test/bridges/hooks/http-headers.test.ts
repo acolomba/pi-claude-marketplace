@@ -28,6 +28,24 @@ test("expands adjacent references once and strips line breaks after substitution
 });
 
 for (const name of [
+  "PI_CLAUDE_MARKETPLACE_OPTION_dfe5a3203c6b2152",
+  "pi_claude_marketplace_option_dfe5a3203c6b2152",
+]) {
+  test(`D-PO1-05: never reads the plugin option variable ${name}`, (t) => {
+    // arrange
+    const decl = { type: "http", headers: { X: `[$${name}]` }, allowedEnvVars: [name] };
+    const diagnostics = captureDebugLog(t);
+
+    // act
+    const headers = httpHookHeaders(decl, undefined, { [name]: "dummy-other" });
+
+    // assert
+    assert.deepStrictEqual({ ...headers }, { x: "[]" });
+    assert.deepStrictEqual(diagnostics, [`[hooks] http: env var $${name} holds a plugin option`]);
+  });
+}
+
+for (const name of [
   "ANTHROPIC_API_KEY",
   "anthropic_api_key",
   "AWS_SECRET_ACCESS_KEY",
