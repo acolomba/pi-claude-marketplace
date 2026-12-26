@@ -2869,11 +2869,12 @@ describe("PostCompact runs (D-BG-503)", () => {
 function throwingSpawn(
   t: import("node:test").TestContext,
   message = "The argument 'file' must be a string without null bytes",
+  code?: string,
 ): typeof spawn {
   return t.mock.fn(
     new Proxy(spawn, {
       apply(): ChildProcess {
-        throw new TypeError(message);
+        throw Object.assign(new TypeError(message), code === undefined ? {} : { code });
       },
     }),
   );
@@ -3022,6 +3023,70 @@ for (const { name, claudeEvent, event, outcome } of [
     assert.deepStrictEqual(hookOutcome, outcome);
     assert.deepStrictEqual(debugLines(errorSpy), [
       `[hooks] exec: spawn error (dispatch-plugin/${claudeEvent}): ${EMITTED_START_TEXT}`,
+    ]);
+  });
+}
+
+const THROWN_START_TEXT = "spawn ${user_config.tool} ERR_INVALID_ARG_VALUE";
+
+const SAVED_PROGRAM_BLOCK = {
+  kind: "block",
+  reason: `[\${user_config.tool}]: ${ON_FAILURE_RUN}\n${THROWN_START_TEXT}`,
+  suppressOriginalPrompt: true,
+} satisfies HookExecResult;
+
+for (const { name, input, event, outcome } of [
+  {
+    name: "the failure",
+    input: { claudeEvent: "PreToolUse" },
+    event: { toolCallId: "call-1", toolName: "bash", input: {} },
+    outcome: { kind: "noop", failure: { kind: "run", error: THROWN_START_TEXT } },
+  },
+  {
+    name: "the onFailure block",
+    input: { claudeEvent: "PreToolUse", onFailure: "block" },
+    event: { toolCallId: "call-1", toolName: "bash", input: {} },
+    outcome: SAVED_PROGRAM_BLOCK,
+  },
+  {
+    name: "the PostCompact run",
+    input: { claudeEvent: "PostCompact", onFailure: "block" },
+    event: POST_COMPACT_EVENT,
+    outcome: {
+      ...SAVED_PROGRAM_BLOCK,
+      postCompactRun: { succeeded: false, output: `${ON_FAILURE_RUN}\n${THROWN_START_TEXT}` },
+    },
+  },
+] satisfies readonly {
+  name: string;
+  input: { claudeEvent: DispatchableEvent; onFailure?: string };
+  event: unknown;
+  outcome: HookExecResult;
+}[]) {
+  test(`D-PO1-09: names the option in ${name} when Node refuses a saved program`, async (t) => {
+    // arrange
+    const caseRoot = await makeCaseRoot(t, "dispatch-start-throw-");
+    const errorSpy = observeDebug(t);
+    const spawnImpl = throwingSpawn(
+      t,
+      `The argument 'file' is refused. Received '${SAVED_PROGRAM}'`,
+      "ERR_INVALID_ARG_VALUE",
+    );
+
+    // act
+    const hookOutcome = await dispatchHookExec(
+      makeEntry(caseRoot, { ...SAVED_PROGRAM_HOOK, ...input }),
+      event,
+      makeContext(caseRoot),
+      undefined,
+      createHooksRuntime(),
+      { spawnImpl },
+    );
+
+    // assert
+    assert.deepStrictEqual(hookOutcome, outcome);
+    assert.deepStrictEqual(debugLines(errorSpy), [
+      `[hooks] exec: caught (dispatch-plugin/${input.claudeEvent}): ${THROWN_START_TEXT}`,
     ]);
   });
 }

@@ -75,6 +75,7 @@ import {
   type AsyncSessionStartDetails,
 } from "../session-start-context.ts";
 import { planSpawn, serializeWithTruncation } from "../spawn-helpers.ts";
+import { startErrorText } from "../start-error.ts";
 import { ceilingBound, collectStreamText, type StreamTextBound } from "../stream-text.ts";
 import { resolveTimeoutSeconds } from "../timeout.ts";
 import {
@@ -372,7 +373,7 @@ export async function spawnAndRegister(
       });
     } catch (err) {
       hookDebugLog(
-        `async-rewake: spawn threw (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(err)}`,
+        `async-rewake: spawn threw (${entry.pluginId}/${entry.claudeEvent}): ${startErrorText(entry, err)}`,
       );
       return false;
     }
@@ -549,7 +550,7 @@ async function persistSpawnedChild(
 function stopPidlessChild(child: ChildProcess, entry: RoutingEntry): void {
   const onSpawnError = (error: Error): void => {
     hookDebugLog(
-      `async-rewake: spawn failed (${entry.pluginId}/${entry.claudeEvent}): ${errorMessage(error)}`,
+      `async-rewake: spawn failed (${entry.pluginId}/${entry.claudeEvent}): ${startErrorText(entry, error)}`,
     );
   };
 
