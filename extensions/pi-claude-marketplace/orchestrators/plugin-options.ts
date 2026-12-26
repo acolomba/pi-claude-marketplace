@@ -1,6 +1,6 @@
 /**
  * orchestrators/plugin-options.ts -- the plugin option variable I/O shell
- * (D-PG10-11, D-PG10-23).
+ * (D-PG10-11, D-PG10-23, D-PO1-06).
  *
  * pi-mcp-adapter reads only its config file and the process environment, so an
  * adapter entry references an option through a process variable this extension
@@ -11,10 +11,10 @@
  * Lives in `orchestrators/` (not `shared/`) because it imports `persistence/`,
  * which the D-v1.0-01-11 import-direction rule forbids `shared/` from importing.
  *
- * D-PG10-23: the user scope is applied without a trust answer; the project
- * scope is read only when the load's trust answer is true, and its names are
- * removed when it is false, so an untrusted project's `state.json` never feeds
- * the process environment. A scope whose state cannot be read keeps its names:
+ * D-PG10-23, amended by D-PO1-06: the user scope is applied without a trust
+ * answer. The project scope is read only when the trust answer of a session or
+ * a load is true, and its names are removed when it is false, so an untrusted
+ * project's `state.json` never feeds the process environment. A scope whose state cannot be read keeps its names:
  * a removed variable would turn a reference into the empty string.
  *
  * D-PO1-05: a variable holds the value that the user saved, else the option's
@@ -23,16 +23,21 @@
  * (D-PO1-01), are read once per apply, and are kept nowhere (D-PO1-03).
  *
  * D-PO1-06: the apply after a command leaves the variable of an option that
- * has no usable value now. pi-mcp-adapter still holds the enabled entry of its
- * server until the next load, so a server that starts before then gets the
- * value it had and not the empty string. The factory start and a load remove
- * such a variable. The variables of a disabled or uninstalled plugin go at
- * once, and so do those of a record whose options do not parse, which names no
- * option; the load holds back its servers (D-PG10-25).
+ * has no usable value now, or whose new value pi-mcp-adapter would expand to a
+ * path under the user's home (D-PG10-11). pi-mcp-adapter still holds the
+ * enabled entry of its server until the session ends, so a server that starts
+ * before then gets the value it had, and not the empty string or the home path.
+ * Every other apply removes the variable of the first and sets that of the
+ * second, which another server of the plugin can use in a field that is not
+ * expanded; the step that sets both holds back the server that must not start
+ * (`orchestrators/option-sync.ts`). The variables of a disabled or uninstalled
+ * plugin go at once, and so do those of a record whose options do not parse,
+ * which names no option; its servers are held back (D-PG10-25).
  */
 import { homedir } from "node:os";
 
 import { adapterOptionValues, ownedOptionVariables } from "../bridges/mcp/adapter-escape.ts";
+import { mcpOptionBlock, serverOptionKeys } from "../domain/claude-mcp-variables.ts";
 import { OWNED_VARIABLE_PREFIX, ownedOptionVariableName } from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { isRecordedButDisabled, recordedOptionsOf } from "../persistence/state-io.ts";
@@ -40,11 +45,14 @@ import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
 import { applyOptionLedger, OPTION_LEDGER_ENV, planOptionLedger } from "../shared/session-env.ts";
 
+import { recordedMcpServers, recordedServersSourceFor } from "./mcp/recorded-servers.ts";
+
 import type { ScopedLocations } from "../persistence/locations.ts";
 import type { SavedOptions } from "../persistence/saved-options.ts";
 import type { ExtensionState } from "../persistence/state-io.ts";
 import type { OptionScopeOutcome } from "../shared/session-env.ts";
 import type { Scope } from "../shared/types.ts";
+import type { RecordedServersSource } from "./mcp/recorded-servers.ts";
 
 /** What the option variables read and write. */
 export interface PluginOptionDeps {
@@ -60,61 +68,96 @@ export interface PluginOptionDeps {
 export interface PluginOptionVariables {
   /** Applies the user scope and keeps the project's names (the factory has no trust answer). */
   readonly applyUserScope: () => Promise<void>;
-  /** Applies both scopes for a load, the project scope only when `projectTrusted` is true. */
+  /**
+   * Applies both scopes for a load, and for the start or the end of a session
+   * (D-PO1-06), the project scope only when `projectTrusted` is true. It keeps
+   * both arguments for `applyAgain`.
+   */
   readonly applyForLoad: (cwd: string, projectTrusted: boolean) => Promise<void>;
   /**
-   * D-PG10-11: applies again with the working directory and the trust answer
-   * of the last load, or the user scope only before any load. It reads no trust.
-   * It leaves the variable of an option with no usable value (D-PO1-06).
+   * D-PG10-11: applies again with the arguments of the last `applyForLoad`, or
+   * the user scope only before any. It reads no trust. It leaves the variable of
+   * an option with no usable value, and of one that would start a program
+   * under the user's home (D-PO1-06).
    */
   readonly applyAgain: () => Promise<void>;
 }
 
-// D-PO1-06: what an apply does with the variable of an option that has no
-// usable value.
-type UnusableOptions = "remove" | "leave";
+// D-PO1-06: whether a running pi-mcp-adapter can still start a server with the
+// variables of an apply, so that it leaves those that the server must not get.
+type AdapterEntries = "to be read" | "in use";
 
 interface LastLoad {
   readonly cwd: string;
   readonly projectTrusted: boolean;
 }
 
-/** One scope's option variables, and the names of the options with no usable value. */
+/** One scope's option variables, and the names of those that a server in use must not get. */
 interface StateVariables {
   readonly variables: readonly (readonly [string, string])[];
   readonly unusable: readonly string[];
 }
 
+/**
+ * D-PG10-11: the option keys whose value in `values` pi-mcp-adapter would
+ * expand to a path under the user's home, in a server that the record of
+ * `source` declares.
+ */
+async function homePathKeys(
+  source: RecordedServersSource,
+  values: ReadonlyMap<string, string>,
+): Promise<ReadonlySet<string>> {
+  const recorded = await recordedMcpServers(source);
+  const servers = recorded.kind === "recorded" ? recorded.servers : [];
+  return new Set(
+    servers.flatMap(({ config }) => {
+      // A block has one reason, and the home path is the last. With a value for
+      // each key that the server names, no other reason is left.
+      const named = serverOptionKeys(config).map((key) => [key, ""] as const);
+      return mcpOptionBlock(config, { mcpValues: new Map([...named, ...values]) })?.keys ?? [];
+    }),
+  );
+}
+
 // One pair per option of the MCP value map of each enabled record, and one
 // name per option that is refused or required with no value (D-PO1-06), both
-// in marketplace then plugin order.
-function stateVariables(
-  scope: Scope,
+// in marketplace then plugin order. While the entries are in use, an option
+// with a home path gives a name and no pair.
+async function stateVariables(
+  locations: ScopedLocations,
   state: ExtensionState,
   saved: SavedOptions,
-  env: NodeJS.ProcessEnv,
-): StateVariables {
-  const variables: (readonly [string, string])[] = [];
-  const unusable: string[] = [];
-  for (const [marketplace, mp] of Object.entries(state.marketplaces)) {
-    for (const [plugin, record] of Object.entries(mp.plugins)) {
-      if (isRecordedButDisabled(record)) {
-        continue;
-      }
-
-      const address = { scope, marketplace, plugin };
+  { env, entries }: { readonly env: NodeJS.ProcessEnv; readonly entries: AdapterEntries },
+): Promise<StateVariables> {
+  const enabled = Object.entries(state.marketplaces).flatMap(([marketplace, mp]) =>
+    Object.entries(mp.plugins)
+      .filter(([, record]) => !isRecordedButDisabled(record))
+      .map(([plugin, record]) => ({ marketplace, mp, plugin, record })),
+  );
+  const found = await Promise.all(
+    enabled.map(async ({ marketplace, mp, plugin, record }): Promise<StateVariables> => {
+      const address = { scope: locations.scope, marketplace, plugin };
       const options = recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`));
-      const owned = ownedOptionVariables(address, adapterOptionValues(options.mcpValues, env));
-      variables.push(...[...owned.values()].map(({ name, value }) => [name, value] as const));
-      unusable.push(
-        ...[...(options.refused?.keys() ?? []), ...options.unsetRequired].map((key) =>
-          ownedOptionVariableName({ ...address, key }),
+      const values = adapterOptionValues(options.mcpValues, env);
+      const left =
+        entries === "in use"
+          ? await homePathKeys(recordedServersSourceFor(locations, mp, plugin), values)
+          : new Set<string>();
+      const usable = new Map([...values].filter(([key]) => !left.has(key)));
+      return {
+        variables: [...ownedOptionVariables(address, usable).values()].map(
+          ({ name, value }) => [name, value] as const,
         ),
-      );
-    }
-  }
-
-  return { variables, unusable };
+        unusable: [...(options.refused?.keys() ?? []), ...options.unsetRequired, ...left].map(
+          (key) => ownedOptionVariableName({ ...address, key }),
+        ),
+      };
+    }),
+  );
+  return {
+    variables: found.flatMap(({ variables }) => variables),
+    unusable: found.flatMap(({ unusable }) => unusable),
+  };
 }
 
 /** Creates the option variable applies over the readers and one environment. */
@@ -129,15 +172,16 @@ export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptio
     scope: Scope,
     cwd: string,
     saved: SavedOptions,
-    unusable: UnusableOptions,
+    entries: AdapterEntries,
   ): Promise<OptionScopeOutcome> {
     try {
-      const state = await deps.loadState(locationsFor(scope, cwd).extensionRoot);
-      const found = stateVariables(scope, state, saved, deps.env);
+      const locations = locationsFor(scope, cwd);
+      const state = await deps.loadState(locations.extensionRoot);
+      const found = await stateVariables(locations, state, saved, { env: deps.env, entries });
       return {
         kind: "fresh",
         variables: found.variables,
-        leave: unusable === "leave" ? found.unusable : [],
+        leave: entries === "in use" ? found.unusable : [],
       };
     } catch (err) {
       hookDebugLog(
@@ -156,28 +200,28 @@ export function createPluginOptionVariables(deps: PluginOptionDeps): PluginOptio
     applyOptionLedger(deps.env, change);
   }
 
-  async function applyUserScope(unusable: UnusableOptions): Promise<void> {
-    apply(await scopeOutcome("user", homedir(), await readSaved(), unusable), { kind: "keep" });
+  async function applyUserScope(entries: AdapterEntries): Promise<void> {
+    apply(await scopeOutcome("user", homedir(), await readSaved(), entries), { kind: "keep" });
   }
 
-  async function applyLoaded(load: LastLoad, unusable: UnusableOptions): Promise<void> {
+  async function applyLoaded(load: LastLoad, entries: AdapterEntries): Promise<void> {
     const saved = await readSaved();
-    const user = await scopeOutcome("user", homedir(), saved, unusable);
+    const user = await scopeOutcome("user", homedir(), saved, entries);
     const project: OptionScopeOutcome = load.projectTrusted
-      ? await scopeOutcome("project", load.cwd, saved, unusable)
+      ? await scopeOutcome("project", load.cwd, saved, entries)
       : { kind: "remove" };
     apply(user, project);
   }
 
   let lastLoad: LastLoad | undefined;
   return {
-    applyUserScope: () => applyUserScope("remove"),
+    applyUserScope: () => applyUserScope("to be read"),
     applyForLoad: async (cwd, projectTrusted) => {
       lastLoad = { cwd, projectTrusted };
-      await applyLoaded(lastLoad, "remove");
+      await applyLoaded(lastLoad, "to be read");
     },
     applyAgain: async () => {
-      await (lastLoad === undefined ? applyUserScope("leave") : applyLoaded(lastLoad, "leave"));
+      await (lastLoad === undefined ? applyUserScope("in use") : applyLoaded(lastLoad, "in use"));
     },
   };
 }

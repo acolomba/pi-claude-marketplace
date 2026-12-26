@@ -922,3 +922,122 @@ Feature: MCP server saved options
       }
 
       """
+
+  @adapter-only
+  Scenario: A project plugin's server gets the saved value at a fresh start of pi (D-PO1-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has run "/claude:plugin configure demo@fixtures team=blue", which did not fail
+    Given the project holds a pi settings file
+    Given pi-mcp-adapter allows project mcp servers for the user
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                           |
+      |       | mcp  | {"tool": "mcp__plugin_demo_tagged__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                     |
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                          |
+      | 1    | user        | call the stub                                                                 |
+      | 2    | user        | call the stub                                                                 |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: blue:echo:ping                                                  |
+    Then the stub mcp server "tagged" starts with these plugin arguments, one after the other:
+      | plugin argument |
+      | blue/demo       |
+
+  @adapter-only
+  Scenario: A held-back server of a project plugin runs after a hand edit and one reload when pi-mcp-adapter loads first (D-PO1-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial", which did not fail
+    Given the project holds a pi settings file
+    Given pi-mcp-adapter allows project mcp servers for the user
+    Given pi runs with the scripted model and loads pi-mcp-adapter first
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@fixtures": { "options": { "team": "blue" } } } }
+      """
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                           |
+      |       | mcp  | {"tool": "mcp__plugin_demo_tagged__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                     |
+    When the user reloads pi
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                          |
+      | 1    | user        | call the stub                                                                 |
+      | 2    | user        | call the stub                                                                 |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: blue:echo:ping                                                  |
+    Then the stub mcp server "tagged" starts with these plugin arguments, one after the other:
+      | plugin argument |
+      | blue/demo       |
+
+  @adapter-only
+  Scenario: A server keeps the old option value until the reload when the new one is a home path (D-PG10-11, D-PO1-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and these companions:
+      | companion      |
+      | pi-mcp-adapter |
+    Given pi-mcp-adapter has listed the tools of the stub mcp server "tagged" of the plugin "core/demo"
+    Given the user has reloaded pi
+    Given the user has run "/claude:plugin configure demo@fixtures team=~/tools", which did not fail
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                           |
+      |       | mcp  | {"tool": "mcp__plugin_demo_tagged__echo", "args": {"text": "ping"}} |
+      | Done. |      |                                                                     |
+    When the user prompts "call the stub"
+    Then the model receives these calls:
+      | call | role        | text                                                                          |
+      | 1    | user        | call the stub                                                                 |
+      | 2    | user        | call the stub                                                                 |
+      | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
+      | 2    | tool result | mcp returned: core:echo:ping                                                  |
+    Then the stub mcp server "tagged" starts with these plugin arguments, one after the other:
+      | plugin argument |
+      | core/demo       |

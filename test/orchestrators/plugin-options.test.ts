@@ -627,3 +627,117 @@ test("D-PO1-06: the apply after a command removes the variables of a disabled pl
   // assert
   assert.deepStrictEqual(scope.env, {});
 });
+
+/**
+ * `alpha` in both scopes, whose server names the option `team` in an argument
+ * and the required option `token` in its environment. pi-mcp-adapter expands a
+ * leading `~` in an argument to the user's home.
+ */
+async function seedPathServer(scope: OptionScope): Promise<void> {
+  const source = path.join(scope.cwd, "catalog");
+  const pluginRoot = path.join(source, "alpha");
+  await mkdir(pluginRoot, { recursive: true });
+  const alpha: PluginInstallRecord = {
+    ...optionsRecord(pluginRoot, true, {
+      note: option({}),
+      team: option({}),
+      token: option({ required: true }),
+    }),
+    mcpServerConfigs: [
+      {
+        name: "tagged",
+        config: {
+          command: "srv",
+          args: ["${user_config.team}"],
+          env: { TOKEN: "${user_config.token}" },
+        },
+      },
+    ],
+  };
+  await seedState(scope.userRoot, stateFor("user", source, { alpha }));
+  await seedState(scope.projectRoot, stateFor("project", source, { alpha }));
+}
+
+test("D-PG10-11 / D-PO1-06: the apply after a command keeps the old value of an option whose new value is a path under the user's home for its server, and the next session point sets the new one", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "home-path");
+  await seedPathServer(scope);
+  await seedSavedOptions(scope, { "alpha@catalog": { note: "old", team: "blue" } });
+  const optionVariables = createPluginOptionVariables(scope.deps);
+  await optionVariables.applyForLoad(scope.cwd, true);
+  await seedSavedOptions(scope, { "alpha@catalog": { note: "~/new", team: "~/tool" } });
+  const names = (["user", "project"] as const).flatMap((of) =>
+    ["note", "team"].map((key) => ownedName(of, "catalog", "alpha", key)),
+  );
+
+  // act
+  await optionVariables.applyAgain();
+  const afterCommand = names.map((name) => scope.env[name]);
+  await optionVariables.applyForLoad(scope.cwd, true);
+
+  // assert
+  assert.deepStrictEqual(afterCommand, ["~/new", "blue", "~/new", "blue"]);
+  assert.deepStrictEqual(
+    names.map((name) => scope.env[name]),
+    ["~/new", "~/tool", "~/new", "~/tool"],
+  );
+});
+
+test("D-PG10-11 / D-PO1-06: the apply after a command keeps the old value when a variable inside the new one is set to a path under the user's home", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "home-path-filled");
+  await seedPathServer(scope);
+  await seedSavedOptions(scope, { "alpha@catalog": { team: "blue" } });
+  scope.env.PI_CM_TOOLS = "~";
+  const optionVariables = createPluginOptionVariables(scope.deps);
+  await optionVariables.applyUserScope();
+  await seedSavedOptions(scope, { "alpha@catalog": { team: "${PI_CM_TOOLS}/tool" } });
+
+  // act
+  await optionVariables.applyAgain();
+
+  // assert
+  assert.strictEqual(scope.env[ownedName("user", "catalog", "alpha", "team")], "blue");
+});
+
+test("UF-1 / D-PO1-06: the apply after a command sets every value of a record whose plugin root is outside its marketplace", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "home-path-uncontained");
+  const source = path.join(scope.cwd, "catalog");
+  await mkdir(source, { recursive: true });
+  await seedState(
+    scope.userRoot,
+    stateFor("user", source, {
+      alpha: {
+        ...optionsRecord(path.join(scope.cwd, "elsewhere"), true, { team: option({}) }),
+        mcpServerConfigs: [
+          { name: "tagged", config: { command: "srv", args: ["${user_config.team}"] } },
+        ],
+      },
+    }),
+  );
+  await seedSavedOptions(scope, { "alpha@catalog": { team: "~/tool" } });
+  const optionVariables = createPluginOptionVariables(scope.deps);
+
+  // act
+  await optionVariables.applyAgain();
+
+  // assert
+  assert.strictEqual(scope.env[ownedName("user", "catalog", "alpha", "team")], "~/tool");
+});
+
+test("D-PG10-11: the apply after a command sets the new value of an option that its server can start with", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "usable-again");
+  await seedPathServer(scope);
+  await seedSavedOptions(scope, { "alpha@catalog": { team: "blue" } });
+  const optionVariables = createPluginOptionVariables(scope.deps);
+  await optionVariables.applyUserScope();
+  await seedSavedOptions(scope, { "alpha@catalog": { team: "/opt/~/tool" } });
+
+  // act
+  await optionVariables.applyAgain();
+
+  // assert
+  assert.strictEqual(scope.env[ownedName("user", "catalog", "alpha", "team")], "/opt/~/tool");
+});

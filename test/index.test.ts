@@ -19,7 +19,8 @@
 // The same holds for the background update's two listeners: its `input`
 // listener is the SEVENTH `input` expectation and its `session_shutdown`
 // listener is the THIRD `session_shutdown` one, both declared where `index.ts`
-// registers them, after the session-environment listener. The idle clock's
+// registers them, after the session-environment listener. The option step's
+// `session_shutdown` listener is the next one (D-PO1-06). The idle clock's
 // four listeners come right after the bridge's `session_start` one, because
 // the bridge registers them there (D-RG9-01). In a pi-subagents background
 // child the factory gives the bridge no idle clock, so these four are not
@@ -185,6 +186,9 @@ type TypedRefusalInputListener = (
 /** The background update's shutdown listener, which may wait for a step in flight. */
 type BackgroundShutdownListener = (event: SessionShutdownEvent) => Promise<void>;
 
+/** The option step's `session_shutdown` listener, which also reads the session (D-PO1-06). */
+type OptionShutdownListener = (event: SessionShutdownEvent, ctx: ExtensionContext) => Promise<void>;
+
 /** The options bag `registerCommand` receives, derived from the Pi surface. */
 type CommandRegistration = Parameters<ExtensionAPI["registerCommand"]>[1];
 
@@ -208,6 +212,7 @@ interface LoadedExtension {
   readonly sessionEnv: SessionStartListener;
   readonly backgroundInput: BackgroundInputListener;
   readonly backgroundShutdown: BackgroundShutdownListener;
+  readonly optionShutdown: OptionShutdownListener;
   readonly toolCall: ToolCallListener;
   /** The capture of the `input` listener registered first, the typed refusal's. */
   readonly typedRefusalInput: { readonly value: TypedRefusalInputListener | undefined };
@@ -273,6 +278,13 @@ const PROBES_PER_DISCOVER = 1;
  * the built-in MCP resync included (D-MB-10).
  */
 const MODE_READS_PER_DISCOVER = 4;
+
+/**
+ * `session_start` reads the working directory for pi-mcp-adapter's variables,
+ * and then once more, with Pi's trust answer, for the option step (D-PO1-06).
+ */
+const CWD_READS_PER_SESSION_START = 2;
+const TRUST_READS_PER_SESSION_START = 1;
 
 /**
  * Soft-dependency probes per `session_start`: the MCP session steps share one
@@ -472,6 +484,15 @@ function expectChildHooksListeners(
   })
     .thenReturn()
     .times(1);
+}
+
+/** The listener that the factory registered at the position of `matcher`. */
+function captured<T>(matcher: { readonly value: T | undefined }): T {
+  if (matcher.value === undefined) {
+    throw new Error("the extension factory registered no such listener");
+  }
+
+  return matcher.value;
 }
 
 /**
@@ -737,6 +758,12 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  const optionShutdownListener = It.willCapture<OptionShutdownListener>("option sync shutdown");
+  when(() => {
+    pi.on("session_shutdown", optionShutdownListener);
+  })
+    .thenReturn()
+    .times(1);
   const commandRegistration = It.willCapture<CommandRegistration>("claude:plugin registration");
   when(() => {
     pi.registerCommand("claude:plugin", commandRegistration);
@@ -889,6 +916,7 @@ async function loadExtension(
     sessionEnv,
     backgroundInput,
     backgroundShutdown,
+    optionShutdown: captured(optionShutdownListener),
     toolCall,
     typedRefusalInput: typedRefusalInputListener,
     runSettingsToolCalls: [earlyLimits, lateLimits],
@@ -2930,10 +2958,10 @@ test("applies the three Claude-Code session variables from the session id (SENV-
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_SESSION_START,
-    { value: scope.cwd, reads: 1 },
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START },
     MODE_READS_PER_SESSION_START,
     undefined,
-    0,
+    TRUST_READS_PER_SESSION_START,
   );
   const sessionCtx = contextWithSessionId(ctx, () => "session-1");
   const expectedSessionEnv = ["1", "session-1", "session-1"];
@@ -2955,10 +2983,10 @@ test("leaves the session variables alone when the session id cannot be read (WR-
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_SESSION_START,
-    { value: scope.cwd, reads: 1 },
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START },
     MODE_READS_PER_SESSION_START,
     undefined,
-    0,
+    TRUST_READS_PER_SESSION_START,
   );
   const sessionCtx = contextWithSessionId(ctx, () => {
     throw new Error("session id refused");
@@ -2986,10 +3014,10 @@ test("leaves the session variables alone when there is no session manager (WR-02
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_SESSION_START,
-    { value: scope.cwd, reads: 1 },
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START },
     MODE_READS_PER_SESSION_START,
     undefined,
-    0,
+    TRUST_READS_PER_SESSION_START,
   );
   const sessionCtx = contextWithoutSessionManager(ctx);
   for (const key of SESSION_ENV_KEYS) {
@@ -3257,16 +3285,102 @@ test("still answers when the plugin option apply fails (NFR-2)", async (t) => {
   verifyBoundary();
 });
 
+test("D-PO1-06: session_start in a trusted project sets the project's option variables before the load", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "options-session-start");
+  await seedEnabledPlugin(scope.cwd, path.join(scope.cwd, "vendored-plugin"), MODE_OPTION);
+  const name = ownedOptionName("project", "mp", "plug", "mode");
+  const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_SESSION_START,
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START },
+    MODE_READS_PER_SESSION_START,
+    undefined,
+    TRUST_READS_PER_SESSION_START,
+  );
+  const sessionCtx = contextWithSessionId(ctx, () => "session-1");
+
+  // act
+  await sessionEnv({ type: "session_start", reason: "startup" }, sessionCtx);
+
+  // assert
+  assert.deepStrictEqual(
+    [process.env[name], process.env.PI_CLAUDE_MARKETPLACE_OPTIONS],
+    ["fast", `project:${name}`],
+  );
+  verifyBoundary();
+});
+
+for (const reason of ["reload", "new", "resume", "fork"] as const) {
+  test(`D-PO1-06: the end of a session for ${reason} sets the option variables of a trusted project`, async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, `options-end-${reason}`);
+    await seedEnabledPlugin(scope.cwd, path.join(scope.cwd, "vendored-plugin"), MODE_OPTION);
+    const name = ownedOptionName("project", "mp", "plug", "mode");
+    const { optionShutdown, ctx, verifyBoundary } = await loadExtension(
+      0,
+      0,
+      { value: scope.cwd, reads: 1 },
+      undefined,
+      undefined,
+      1,
+    );
+
+    // act
+    await optionShutdown({ type: "session_shutdown", reason }, ctx);
+
+    // assert
+    assert.deepStrictEqual(
+      [process.env[name], process.env.PI_CLAUDE_MARKETPLACE_OPTIONS],
+      ["fast", `project:${name}`],
+    );
+    verifyBoundary();
+  });
+}
+
+test("D-PO1-06: the end of the process reads neither the project nor its trust and sets no option variable", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "options-end-quit");
+  await seedEnabledPlugin(scope.cwd, path.join(scope.cwd, "vendored-plugin"), MODE_OPTION);
+  const { optionShutdown, ctx, verifyBoundary } = await loadExtension(0, 0);
+
+  // act
+  await optionShutdown({ type: "session_shutdown", reason: "quit" }, ctx);
+
+  // assert
+  assert.strictEqual(process.env.PI_CLAUDE_MARKETPLACE_OPTIONS, undefined);
+  verifyBoundary();
+});
+
+test("NFR-2 / D-PO1-06: a session end whose working directory cannot be read keeps the option variables and does not throw", async (t) => {
+  // arrange
+  await createHermeticScope(t, "options-end-refused");
+  const name = ownedOptionName("project", "mp", "plug", "mode");
+  const { optionShutdown, ctx, verifyBoundary } = await loadExtension(0, 0);
+  process.env[name] = "kept";
+  process.env.PI_CLAUDE_MARKETPLACE_OPTIONS = `project:${name}`;
+
+  // act
+  await optionShutdown({ type: "session_shutdown", reason: "reload" }, contextRefusingCwdRead(ctx));
+
+  // assert
+  assert.deepStrictEqual(
+    [process.env[name], process.env.PI_CLAUDE_MARKETPLACE_OPTIONS],
+    ["kept", `project:${name}`],
+  );
+  verifyBoundary();
+});
+
 test("AVAR-01: session_start refreshes CLAUDE_PROJECT_DIR from the session's cwd", async (t) => {
   // arrange
   const scope = await createHermeticScope(t, "adapter-env-session");
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_SESSION_START,
-    { value: scope.cwd, reads: 1 },
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START },
     MODE_READS_PER_SESSION_START,
     undefined,
-    0,
+    TRUST_READS_PER_SESSION_START,
   );
   const sessionCtx = contextWithSessionId(ctx, () => "session-1");
   process.env.PI_CLAUDE_MARKETPLACE_EMPTY = "stale";
@@ -3289,10 +3403,10 @@ test("AVAR-01: session_start removes CLAUDE_PROJECT_DIR for a working directory 
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
     PROBES_PER_SESSION_START,
-    { value: "/work/{env:SECRET}", reads: 1 },
+    { value: "/work/{env:SECRET}", reads: CWD_READS_PER_SESSION_START },
     MODE_READS_PER_SESSION_START,
     undefined,
-    0,
+    TRUST_READS_PER_SESSION_START,
   );
   const sessionCtx = contextWithSessionId(ctx, () => "session-1");
   process.env.PI_CLAUDE_MARKETPLACE_EMPTY = "stale";
