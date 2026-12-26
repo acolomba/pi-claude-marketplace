@@ -270,6 +270,7 @@ test("TC-1 offers the whole top-level vocabulary at an empty prefix, in declarat
     { label: "autoapply", value: "autoapply " },
     { label: "enable", value: "enable " },
     { label: "disable", value: "disable " },
+    { label: "configure", value: "configure " },
     { label: "import", value: "import " },
     { label: "browse", value: "browse " },
     { label: "reload", value: "reload " },

@@ -1269,7 +1269,8 @@ function composeRowTailLines(p: ResolvedRow): string[] {
 
 /**
  * D-11 / PMOD-03: the failure lines of a failed or manual-recovery row, or of a
- * realized row carrying a remedy cause, in order: the 4-space cause line, one
+ * realized row carrying a remedy cause, in order: the 4-space cause line (one
+ * for each cause of a list, D-PO1-07), one
  * `    leaked: <path>` line per AS-7 leak, then each rollback phase as a 4-space
  * `[<phase>] (rollback failed)` row with its optional 6-space cause line.
  */
@@ -1293,9 +1294,16 @@ function pushCauseLine(
   chain: SerializedCauseChain | undefined,
   indent: string,
 ): void {
-  if (chain !== undefined) {
-    lines.push(`${indent}${formatCauseChain(chain)}`);
+  if (chain === undefined) {
+    return;
   }
+
+  // D-PO1-07: the causes of a list stand side by side, so each has its line.
+  const chains =
+    chain.list === true
+      ? chain.causeChain.map((cause) => ({ causeChain: [cause], truncated: false }))
+      : [chain];
+  lines.push(...chains.map((one) => `${indent}${formatCauseChain(one)}`));
 }
 
 // ---------------------------------------------------------------------------

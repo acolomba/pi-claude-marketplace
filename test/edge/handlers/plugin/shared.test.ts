@@ -39,6 +39,7 @@ import {
   parseRequiredPluginMarketplaceRef,
   rejectArguments,
   rejectUnknownFlag,
+  splitPluginMarketplaceRef,
   statusFilterOptions,
   withParsedArgs,
   withScopeOnlyArgs,
@@ -546,6 +547,26 @@ describe("parseRequiredPluginMarketplaceRef", () => {
         },
       ]);
       verifyBoundary();
+    });
+  }
+});
+
+describe("splitPluginMarketplaceRef", () => {
+  test("splits a reference at its first separator", () => {
+    // act
+    const ref = splitPluginMarketplaceRef("alpha@official@mirror");
+
+    // assert
+    assert.deepStrictEqual(ref, { marketplace: "official@mirror", plugin: "alpha" });
+  });
+
+  for (const rejectedRef of ["alpha", " @official", "alpha@ "]) {
+    test(`answers nothing for the reference "${rejectedRef}"`, () => {
+      // act
+      const ref = splitPluginMarketplaceRef(rejectedRef);
+
+      // assert
+      assert.strictEqual(ref, undefined);
     });
   }
 });

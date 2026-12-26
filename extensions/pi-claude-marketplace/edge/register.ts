@@ -75,6 +75,7 @@ import { makeApplyHandler } from "./handlers/plugin/apply.ts";
 import { makeAutoapplyHandler } from "./handlers/plugin/autoapply.ts";
 import { makeBootstrapHandler } from "./handlers/plugin/bootstrap.ts";
 import { makeBrowseHandler } from "./handlers/plugin/browse.ts";
+import { makeConfigureHandler } from "./handlers/plugin/configure.ts";
 import { makeEnableDisableHandler } from "./handlers/plugin/enable-disable.ts";
 import { makeFetchHandler } from "./handlers/plugin/fetch.ts";
 import { makeHelpHandler } from "./handlers/plugin/help.ts";
@@ -224,6 +225,7 @@ export function registerClaudePluginCommand(
     autoapply: makeAutoapplyHandler(),
     enable,
     disable,
+    configure: makeConfigureHandler(),
     import: makeImportHandler(deps, hooksRouting),
     marketplaceAdd: makeAddHandler(deps),
     marketplaceRemove: makeRemoveHandler(deps, hooksRouting),

@@ -47,6 +47,7 @@ const GATED_COMMAND_IDS: readonly CommandId[] = [
   "plugin autoapply",
   "plugin enable",
   "plugin disable",
+  "plugin configure",
   "plugin import",
   "plugin browse",
   "marketplace add",

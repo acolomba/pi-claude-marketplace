@@ -11,16 +11,11 @@ import { test } from "node:test";
 
 import lockfile from "proper-lockfile";
 
-import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   setAutoapply,
   showAutoapply,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/autoapply-setting.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import {
-  saveState,
-  STATE_SCHEMA_VERSION,
-} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { errorMessage } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { redactAbsolutePaths } from "../../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
@@ -261,33 +256,10 @@ test("AAP-04: set into the project local config shows the value a more specific 
   verifyBoundary();
 });
 
-/** Records the path marketplace `mp`, with no plugin, in the project scope. */
-async function seedProjectMarketplace(tree: AutoapplyTree): Promise<string> {
-  const marketplaceRoot = path.join(tree.cwd, "mp-src");
-  await mkdir(tree.project.extensionRoot, { recursive: true });
-  await saveState(tree.project.extensionRoot, {
-    schemaVersion: STATE_SCHEMA_VERSION,
-    marketplaces: {
-      mp: {
-        name: "mp",
-        scope: "project",
-        source: pathSource(marketplaceRoot),
-        addedFromCwd: tree.cwd,
-        manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-        marketplaceRoot,
-        plugins: {},
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
-      },
-    },
-  });
-  return marketplaceRoot;
-}
-
-test("AAP-04 / D-NBC-06: set into an absent base config refuses with the not-found block when the next apply would remove a record", async (t) => {
+test("AAP-04 / D-03: set in a project Pi does not trust reports the project's invalid config that stopped the write", async (t) => {
   // arrange
-  const tree = await createTree(t, "set-missing-base");
-  await seedProjectMarketplace(tree);
-  const stateBytes = await readFile(tree.project.stateJsonPath, "utf8");
+  const tree = await createTree(t, "set-untrusted-invalid");
+  await writeUnder(tree.project.baseConfigJsonPath, "{");
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
 
   // act
@@ -295,8 +267,7 @@ test("AAP-04 / D-NBC-06: set into an absent base config refuses with the not-fou
     ctx,
     run: runWithNothingLoaded(),
     cwd: tree.cwd,
-    projectTrusted: true,
-    scope: "project",
+    projectTrusted: false,
     enabled: true,
   });
 
@@ -305,204 +276,14 @@ test("AAP-04 / D-NBC-06: set into an absent base config refuses with the not-fou
     {
       message:
         "Some operations have failed.\n\n" +
-        "⊘ claude-plugins.json [project] (failed) {not found}\n" +
-        "  ⊘ claude-plugins.json (failed) {not found}\n" +
-        "    cause: The base config (claude-plugins.json) is missing, so applying the configs would remove plugins or marketplaces that state.json records. Nothing was changed. Restore claude-plugins.json, or run /claude:plugin reset --scope project --keep-data to write it from state.json.\n\n" +
-        "Reconcile pending: 2 failures",
-      severity: "error",
-    },
-  ]);
-  await assert.rejects(readFile(tree.project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
-  assert.equal(await readFile(tree.project.stateJsonPath, "utf8"), stateBytes);
-  verifyBoundary();
-});
-
-test("AAP-04 / D-NBC-06: set into an absent base config writes it when the local config declares every record", async (t) => {
-  // arrange
-  const tree = await createTree(t, "set-local-declares");
-  const marketplaceRoot = await seedProjectMarketplace(tree);
-  await writeUnder(
-    tree.project.localConfigJsonPath,
-    JSON.stringify({ marketplaces: { mp: { source: marketplaceRoot } } }),
-  );
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-
-  // act
-  await setAutoapply({
-    ctx,
-    run: runWithNothingLoaded(),
-    cwd: tree.cwd,
-    projectTrusted: true,
-    scope: "project",
-    enabled: true,
-  });
-
-  // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message:
-        "Set autoapply to on in claude-plugins.json [project].\n\n" +
-        "Autoapply: on (claude-plugins.json [project])\n\n" +
-        "claude-plugins.json [project]: on",
-      severity: "info",
-    },
-  ]);
-  assert.deepStrictEqual(JSON.parse(await readFile(tree.project.baseConfigJsonPath, "utf8")), {
-    schemaVersion: 1,
-    autoapply: true,
-  });
-  verifyBoundary();
-});
-
-test("AAP-04 / D-03: set refuses to write an invalid target config and reports it as the load does", async (t) => {
-  // arrange
-  const tree = await createTree(t, "set-invalid-target");
-  const bytes = JSON.stringify({ autoapply: "yes" });
-  await writeUnder(tree.user.baseConfigJsonPath, bytes);
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-
-  // act
-  await setAutoapply({
-    ctx,
-    run: runWithNothingLoaded(),
-    cwd: tree.cwd,
-    projectTrusted: true,
-    enabled: true,
-  });
-
-  // assert
-  assert.deepStrictEqual(notifications, [{ message: INVALID_USER_BASE, severity: "error" }]);
-  assert.equal(await readFile(tree.user.baseConfigJsonPath, "utf8"), bytes);
-  verifyBoundary();
-});
-
-test("AAP-04 / D-03: set writes nothing when another config is invalid and reports that config", async (t) => {
-  // arrange
-  const tree = await createTree(t, "set-other-invalid");
-  await writeUnder(tree.user.baseConfigJsonPath, JSON.stringify({ autoapply: "yes" }));
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-
-  // act
-  await setAutoapply({
-    ctx,
-    run: runWithNothingLoaded(),
-    cwd: tree.cwd,
-    projectTrusted: true,
-    scope: "project",
-    enabled: true,
-  });
-
-  // assert
-  assert.deepStrictEqual(notifications, [{ message: INVALID_USER_BASE, severity: "error" }]);
-  await assert.rejects(readFile(tree.project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
-  verifyBoundary();
-});
-
-test("AAP-04 / D-03: set into an absent base config beside an invalid local config reports that config and writes nothing", async (t) => {
-  // arrange
-  const tree = await createTree(t, "set-local-invalid");
-  await writeUnder(tree.project.localConfigJsonPath, "{");
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-
-  // act
-  await setAutoapply({
-    ctx,
-    run: runWithNothingLoaded(),
-    cwd: tree.cwd,
-    projectTrusted: true,
-    scope: "project",
-    enabled: true,
-  });
-
-  // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message:
-        "Some operations have failed.\n\n" +
-        "⊘ claude-plugins.local.json [project] (failed) {invalid manifest}\n" +
-        "  ⊘ claude-plugins.local.json (failed) {invalid manifest}\n" +
+        "⊘ claude-plugins.json [project] (failed) {invalid manifest}\n" +
+        "  ⊘ claude-plugins.json (failed) {invalid manifest}\n" +
         "    cause: JSON parse failed at line 1, column 2\n\n" +
         "Reconcile pending: 2 failures",
       severity: "error",
     },
   ]);
-  await assert.rejects(readFile(tree.project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
-  verifyBoundary();
-});
-
-for (const { name, bytes, reason, cause } of [
-  {
-    name: "not valid JSON",
-    bytes: "{",
-    reason: "unparseable",
-    cause:
-      "state.json at state.json is not valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
-  },
-  {
-    name: "of an unsupported schema version",
-    bytes: '{"schemaVersion":99,"marketplaces":{}}',
-    reason: "unreadable",
-    cause:
-      "state.json at state.json has an unsupported schema version. A newer or unknown release wrote it: move state.json aside, then run /claude:plugin reset --keep-data to rebuild it.",
-  },
-]) {
-  test(`AAP-04: set into the base config of a scope whose state.json is ${name} fails on state.json and writes nothing`, async (t) => {
-    // arrange
-    const tree = await createTree(t, "set-state-unreadable");
-    await writeUnder(tree.user.stateJsonPath, bytes);
-    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-
-    // act
-    await setAutoapply({
-      ctx,
-      run: runWithNothingLoaded(),
-      cwd: tree.cwd,
-      projectTrusted: true,
-      enabled: true,
-    });
-
-    // assert
-    assert.deepStrictEqual(notifications, [
-      {
-        message:
-          "A plugin operation has failed.\n\n" +
-          "● state.json [user]\n" +
-          `  ⊘ state.json (failed) {${reason}}\n` +
-          `    cause: ${cause}`,
-        severity: "error",
-      },
-    ]);
-    await assert.rejects(readFile(tree.user.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
-    verifyBoundary();
-  });
-}
-
-test("AAP-04: set into a local config reads no state, so an unreadable state.json does not stop it", async (t) => {
-  // arrange
-  const tree = await createTree(t, "set-local-no-state");
-  await writeUnder(tree.user.stateJsonPath, "{");
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
-
-  // act
-  await setAutoapply({
-    ctx,
-    run: runWithNothingLoaded(),
-    cwd: tree.cwd,
-    projectTrusted: true,
-    local: true,
-    enabled: true,
-  });
-
-  // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message:
-        "Set autoapply to on in claude-plugins.local.json [user].\n\n" +
-        "Autoapply: on (claude-plugins.local.json [user])\n\n" +
-        "claude-plugins.local.json [user]: on",
-      severity: "info",
-    },
-  ]);
+  await assert.rejects(readFile(tree.user.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
   verifyBoundary();
 });
 

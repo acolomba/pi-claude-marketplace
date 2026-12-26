@@ -16,6 +16,7 @@ import {
   writeBatchedConfigEntries,
   writeMarketplaceConfigEntry,
   writePluginConfigEntry,
+  writePluginOptions,
 } from "../../extensions/pi-claude-marketplace/persistence/config-write-back.ts";
 
 import type { ScopeConfig } from "../../extensions/pi-claude-marketplace/persistence/config-io.ts";
@@ -185,6 +186,165 @@ describe("writeAutoapplyConfig", () => {
     // assert
     assert.strictEqual(configBytes, expectedBytes);
   });
+});
+
+describe("writePluginOptions", () => {
+  test("D-PO1-01: sets the given options and keeps every other member at each depth in its place", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+    const current = JSON.parse(
+      '{"future":{"kept":true},"pluginConfigs":{"other@tools":{"options":{"mode":"other"}},' +
+        '"demo@tools":{"options":{"dropped":"kept","mode":"fast","region":"eu"},"future":[1]},' +
+        '"future":"kept"},"plugins":{"demo@tools":{}}}',
+    ) as ScopeConfig;
+    const expectedBytes = `{
+  "future": {
+    "kept": true
+  },
+  "pluginConfigs": {
+    "other@tools": {
+      "options": {
+        "mode": "other"
+      }
+    },
+    "demo@tools": {
+      "options": {
+        "dropped": "kept",
+        "mode": "slow",
+        "region": "eu",
+        "count": 3,
+        "loud": false
+      },
+      "future": [
+        1
+      ]
+    },
+    "future": "kept"
+  },
+  "plugins": {
+    "demo@tools": {}
+  },
+  "schemaVersion": 1
+}
+`;
+
+    // act
+    await writePluginOptions(
+      current,
+      filePath,
+      scopeRoot,
+      "demo@tools",
+      new Map<string, string | number | boolean>([
+        ["count", 3],
+        ["mode", "slow"],
+        ["loud", false],
+      ]),
+    );
+    const configBytes = await readFile(filePath, "utf8");
+
+    // assert
+    assert.strictEqual(configBytes, expectedBytes);
+  });
+
+  test("D-PO1-01: writes each level that the config lacks", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-new-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+
+    // act
+    await writePluginOptions({}, filePath, scopeRoot, "demo@tools", new Map([["mode", "slow"]]));
+    const written: unknown = JSON.parse(await readFile(filePath, "utf8"));
+
+    // assert
+    assert.deepStrictEqual(written, {
+      schemaVersion: 1,
+      pluginConfigs: { "demo@tools": { options: { mode: "slow" } } },
+    });
+  });
+
+  test("D-PO1-01: writes the names __proto__ and constructor as own members at each level", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-proto-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+    const current = JSON.parse('{"pluginConfigs":{"__proto__":{"__proto__":1}}}') as ScopeConfig;
+    const expectedBytes = `{
+  "pluginConfigs": {
+    "__proto__": {
+      "__proto__": 1,
+      "options": {
+        "__proto__": "slow",
+        "constructor": "fast"
+      }
+    }
+  },
+  "schemaVersion": 1
+}
+`;
+
+    // act
+    await writePluginOptions(
+      current,
+      filePath,
+      scopeRoot,
+      "__proto__",
+      new Map([
+        ["__proto__", "slow"],
+        ["constructor", "fast"],
+      ]),
+    );
+    const configBytes = await readFile(filePath, "utf8");
+
+    // assert
+    assert.strictEqual(configBytes, expectedBytes);
+  });
+
+  for (const { level, config, message } of [
+    {
+      level: "a list of plugin entries",
+      config: '{"pluginConfigs":["marked-value"]}',
+      message: '"pluginConfigs" in claude-plugins.json is not an object',
+    },
+    {
+      level: "null in place of the plugin entries",
+      config: '{"pluginConfigs":null}',
+      message: '"pluginConfigs" in claude-plugins.json is not an object',
+    },
+    {
+      level: "a text in place of the plugin's entry",
+      config: '{"pluginConfigs":{"demo@tools":"marked-value"}}',
+      message: 'the entry "demo@tools" of "pluginConfigs" in claude-plugins.json is not an object',
+    },
+    {
+      level: "a list in place of the plugin's options",
+      config: '{"pluginConfigs":{"demo@tools":{"options":["marked-value"]}}}',
+      message: '"options" of "demo@tools" in claude-plugins.json is not an object',
+    },
+  ]) {
+    test(`D-PO1-09: refuses ${level}, repeats no value, and writes nothing`, async (t) => {
+      // arrange
+      const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-bad-"));
+      t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+      const filePath = path.join(scopeRoot, "claude-plugins.json");
+      const current = JSON.parse(config) as ScopeConfig;
+
+      // act
+      const attempt = writePluginOptions(
+        current,
+        filePath,
+        scopeRoot,
+        "demo@tools",
+        new Map([["mode", "slow"]]),
+      );
+
+      // assert
+      await assert.rejects(attempt, new TypeError(message));
+      assert.deepStrictEqual(await readdir(scopeRoot), []);
+    });
+  }
 });
 
 describe("deleteMarketplaceConfigEntryWithCascade", () => {

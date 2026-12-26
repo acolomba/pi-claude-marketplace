@@ -133,7 +133,7 @@ test("ISO-01: passes no fourth argument to the handler when the command has no v
 
 // RELOADCMD-D1: the usage of a host that takes later commands lists reload.
 const EXPECTED_SESSIONFUL_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|reload|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|reload|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -150,6 +150,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
@@ -159,7 +160,7 @@ const EXPECTED_SESSIONFUL_USAGE =
 // RELOADCMD-D1: the usage of a host that takes no later commands, the bytes of
 // the usage before the reload subcommand existed.
 const EXPECTED_ONE_SHOT_USAGE =
-  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|import|browse|marketplace|market|help> ...\n" +
+  "Usage: /claude:plugin <bootstrap|install|uninstall|prune|update|fetch|reinstall|list|ls|info|search|pending|apply|reset|autoapply|enable|disable|configure|import|browse|marketplace|market|help> ...\n" +
   "  bootstrap                                          add anthropics/claude-plugins-official to user scope\n" +
   "  install <plugin>@<marketplace> [--scope user|project]\n" +
   "  uninstall <plugin>@<marketplace> [--scope user|project] [--keep-data] [--local] [--prune]\n" +
@@ -176,6 +177,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
+  "  configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
@@ -340,6 +342,7 @@ const TOP_LEVEL_DISPATCH: readonly DispatchRow[] = [
   { subcommand: "autoapply", handler: "autoapply", commandId: "plugin autoapply" },
   { subcommand: "enable", handler: "enable", commandId: "plugin enable" },
   { subcommand: "disable", handler: "disable", commandId: "plugin disable" },
+  { subcommand: "configure", handler: "configure", commandId: "plugin configure" },
   { subcommand: "import", handler: "import", commandId: "plugin import" },
   { subcommand: "browse", handler: "browse", commandId: "plugin browse" },
   { subcommand: "reload", handler: "reload", commandId: "plugin reload" },

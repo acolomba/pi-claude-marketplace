@@ -73,7 +73,7 @@ The planner and the apply path coordinate via one structural sentinel, plus two 
    - `loadMergedScopeConfig` produces the merged view + the per-file `ConfigLoadResult`s. The read pass writes no config.
    - CFG-03 invalid-config arms surface as structured `(failed) {invalid manifest}` rows with the file BASENAME (paths redacted per T-55-02-01) -- the planner is SKIPPED for that scope (invalid input is never coerced to an empty desired-state diff).
    - Otherwise the pure `planReconcile` runs.
-   - D-NBC-06: when `claude-plugins.json` is absent and that plan would uninstall a plugin or remove a marketplace (`plan.ts::plansRemovalWithoutBaseConfig`), the scope stops on one `claude-plugins.json (failed) {not found}` row and plans nothing. A plan with no removal runs as before. The load, the autoapply load, `pending`, and `autoapply on|off` stop on the same check.
+   - D-NBC-06: when `claude-plugins.json` is absent and that plan would uninstall a plugin or remove a marketplace (`plan.ts::plansRemovalWithoutBaseConfig`), the scope stops on one `claude-plugins.json (failed) {not found}` row and plans nothing. A plan with no removal runs as before. The load, the autoapply load, `pending`, `autoapply on|off`, and `configure` stop on the same check.
 
 2. **Apply pass** with NO outer lock (each driven orchestrator owns its own per-scope critical section -- CR-01 / `proper-lockfile` is not re-entrant). Buckets are driven in fixed order so each step's precondition is established by the previous step:
 

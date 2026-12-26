@@ -1,9 +1,10 @@
 // domain/option-values.ts
 //
 // The rules for the value of a plugin option (D-PO1-02): when a value fits
-// its option, and which text a component then gets. A value that does not fit
-// has a sentence that says why. The sentence names the key and the declared
-// rule and never the value (D-PO1-09).
+// its option, which text a component then gets for a saved value, and which
+// value a typed text saves. A value that does not fit has a sentence that says
+// why. The sentence names the key and the declared rule and never the value
+// (D-PO1-09).
 //
 // The module is in `domain/` because it is pure. It imports nothing from
 // `user-config.ts`, whose resolver asks it for the text of each saved value.
@@ -41,20 +42,35 @@ export interface RefusedOption {
 export type SavedOptionText =
   { readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: string };
 
+/** A value that `configure` saves, in the JSON type of its option. */
+export type OptionValue = string | number | boolean;
+
+/** The value that a typed text saves, or why the text does not fit. */
+export type TypedOptionValue =
+  | { readonly ok: true; readonly value: OptionValue }
+  | { readonly ok: false; readonly reason: string };
+
 /** The longest text of a value, in UTF-16 code units, as in Claude Code. */
 const TEXT_LIMIT = 65_536;
 
 /** The words of a boolean value, compared in lower case, as in Claude Code. */
-const BOOLEAN_WORDS: ReadonlySet<string> = new Set([
-  "true",
-  "1",
-  "yes",
-  "on",
-  "false",
-  "0",
-  "no",
-  "off",
+const BOOLEAN_WORDS: ReadonlyMap<string, boolean> = new Map([
+  ["true", true],
+  ["1", true],
+  ["yes", true],
+  ["on", true],
+  ["false", false],
+  ["0", false],
+  ["no", false],
+  ["off", false],
 ]);
+
+/** Says why a sensitive option takes no value, or nothing for another option. */
+function sensitiveRefusal(key: string, option: OptionRule): string | undefined {
+  return option.sensitive === true
+    ? `${key} is sensitive, and claude-plugins.json cannot hold its value.`
+    : undefined;
+}
 
 /** The limits that hold for the text of every option. */
 function textRefusal(key: string, text: string): string | undefined {
@@ -146,14 +162,49 @@ function savedListText(
  * fit. A list fits only an option with `multiple: true`, when each item fits.
  */
 export function savedOptionText(key: string, option: OptionRule, value: unknown): SavedOptionText {
-  if (option.sensitive === true) {
-    return {
-      ok: false,
-      reason: `${key} is sensitive, and claude-plugins.json cannot hold its value.`,
-    };
+  const reason = sensitiveRefusal(key, option);
+  if (reason !== undefined) {
+    return { ok: false, reason };
   }
 
   return Array.isArray(value)
     ? savedListText(key, option, value)
     : savedScalarText(key, option, value);
+}
+
+/** Says why a typed text gives no value, or nothing for a text that fits. */
+function typedTextRefusal(key: string, option: OptionRule, text: string): string | undefined {
+  // The limits hold for the text as typed: a line end is refused at its end too.
+  const refusal = sensitiveRefusal(key, option) ?? textRefusal(key, text);
+  if (refusal !== undefined) {
+    return refusal;
+  }
+
+  const trimmed = text.trim();
+  return trimmed === ""
+    ? `${key} must not be empty. To remove a saved value, delete its key from the entry of the ` +
+        `plugin in "pluginConfigs" in claude-plugins.json.`
+    : optionTextRefusal(key, option, trimmed);
+}
+
+/**
+ * Gives the value that the typed `text` saves for the option, without the
+ * spaces around it and in the JSON type of the option, or why the text does
+ * not fit.
+ */
+export function typedOptionValue(key: string, option: OptionRule, text: string): TypedOptionValue {
+  const reason = typedTextRefusal(key, option, text);
+  if (reason !== undefined) {
+    return { ok: false, reason };
+  }
+
+  const trimmed = text.trim();
+  if (option.type === "number") {
+    return { ok: true, value: Number(trimmed) };
+  }
+
+  return {
+    ok: true,
+    value: option.type === "boolean" ? BOOLEAN_WORDS.get(trimmed.toLowerCase()) === true : trimmed,
+  };
 }

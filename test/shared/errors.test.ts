@@ -6,6 +6,7 @@ import {
   appendLeakToError,
   appendLeaks,
   causeChainTrailer,
+  CauseListError,
   CleanupContextError,
   cleanupFailuresFromError,
   composeErrorWithCauseChain,
@@ -72,6 +73,18 @@ import {
   WorkflowFolderSharedError,
   WorkflowPlacementRefusedError,
 } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
+
+describe("CauseListError", () => {
+  test("holds each cause and joins them in its message (D-PO1-07)", () => {
+    // act
+    const error = new CauseListError(["First.", "Second."]);
+
+    // assert
+    assert.strictEqual(error.name, "CauseListError");
+    assert.strictEqual(error.message, "First. Second.");
+    assert.deepStrictEqual(error.causes, ["First.", "Second."]);
+  });
+});
 
 describe("UnsupportedModeError", () => {
   test("preserves the unsupported runtime mode as structured data", () => {
@@ -402,6 +415,32 @@ describe("serializeCauseChain", () => {
 
     // assert
     assert.deepStrictEqual(chain, { causeChain: ["outer"], truncated: false });
+  });
+
+  test("gives one entry for each cause of a list, marks the list, and redacts each entry (D-PO1-07)", () => {
+    // arrange
+    const error = new CauseListError(["First.", "See https://user:dummy@host.example/."]);
+
+    // act
+    const chain = serializeCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(chain, {
+      causeChain: ["First.", "See https://***@host.example/."],
+      truncated: false,
+      list: true,
+    });
+  });
+
+  test("puts the causes of a list under another error into its chain without the mark", () => {
+    // arrange
+    const error = new Error("outer", { cause: new CauseListError(["First.", "Second."]) });
+
+    // act
+    const chain = serializeCauseChain(error);
+
+    // assert
+    assert.deepStrictEqual(chain, { causeChain: ["outer", "First.", "Second."], truncated: false });
   });
 
   test("keeps five links of a six-deep chain and marks it truncated", () => {

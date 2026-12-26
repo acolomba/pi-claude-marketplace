@@ -1,0 +1,104 @@
+// Owner for edge/handlers/plugin/configure.ts (D-PO1-07).
+//
+// The handler reads the line, refuses what it cannot read before it reads the
+// context's `cwd`, and hands the pairs to the save. The save itself is proved
+// in test/orchestrators/plugin/configure.test.ts.
+
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { test } from "node:test";
+
+import { makeConfigureHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/configure.ts";
+import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { pluginRecord, seedState, stateFor } from "../../../orchestrators/scope-state-seeds.ts";
+import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
+import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
+import { createNotificationBoundary } from "../../notification-boundary.ts";
+
+const USAGE = "Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]";
+
+const FLAG_SENTENCE =
+  "configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.";
+const REF_SENTENCE = "The first argument must be a <plugin>@<marketplace> reference.";
+const PAIR_SENTENCE =
+  "Each argument after the plugin reference must be a KEY=VALUE pair. " +
+  "Put quotes around a value with spaces.";
+
+test("ends each key at its first = and keeps the quoted spaces of a value", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "configure-handler-");
+  const project = locationsFor("project", cwd);
+  const text = { type: "string", title: "Text", description: "A text." };
+  const record = {
+    ...pluginRecord("/sources/catalog/demo", true),
+    userConfig: { url: text, label: text },
+  };
+  await seedState(project.extensionRoot, stateFor("project", "/sources/catalog", { demo: record }));
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+    value: cwd,
+    reads: 1,
+  });
+
+  // act
+  await makeConfigureHandler()(
+    'demo@catalog url=https://a.example/?q=1 label="two words"',
+    ctx,
+    runWithNothingLoaded(),
+  );
+  const written: unknown = JSON.parse(
+    await readFile(locationsFor("user", cwd).baseConfigJsonPath, "utf8"),
+  );
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: "● catalog [project]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes",
+    },
+  ]);
+  assert.deepStrictEqual(written, {
+    schemaVersion: 1,
+    pluginConfigs: {
+      "demo@catalog": { options: { url: "https://a.example/?q=1", label: "two words" } },
+    },
+  });
+  verifyBoundary();
+});
+
+for (const { label, args, sentence } of [
+  {
+    label: "an empty line",
+    args: "",
+    sentence: "A <plugin>@<marketplace> reference is required.",
+  },
+  { label: "a reference that does not split", args: "marked mode=slow", sentence: REF_SENTENCE },
+  { label: "a reference with a blank half", args: "marked@ mode=slow", sentence: REF_SENTENCE },
+  {
+    label: "a pair in the place of the reference",
+    args: "token=marked@tools mode=slow",
+    sentence: REF_SENTENCE,
+  },
+  {
+    label: "a reference with no pair",
+    args: "marked@tools",
+    sentence: "At least one KEY=VALUE pair is required.",
+  },
+  { label: "an argument with no =", args: "demo@tools a=b marked", sentence: PAIR_SENTENCE },
+  { label: "a pair with no key", args: "demo@tools =marked", sentence: PAIR_SENTENCE },
+  { label: "a flag before the pairs", args: "demo@tools --marked a=b", sentence: FLAG_SENTENCE },
+  { label: "a flag with a value", args: "demo@tools a=b --marked=x", sentence: FLAG_SENTENCE },
+  { label: "a flag as the reference", args: "--marked demo@tools a=b", sentence: FLAG_SENTENCE },
+]) {
+  test(`D-PO1-09: rejects ${label} with a sentence that repeats no argument`, async () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+
+    // act
+    await makeConfigureHandler()(args, ctx, runWithNothingLoaded());
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      { message: `${sentence}\n\n${USAGE}`, severity: "error" },
+    ]);
+    verifyBoundary();
+  });
+}

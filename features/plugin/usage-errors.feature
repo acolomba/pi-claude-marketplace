@@ -217,3 +217,22 @@ Feature: Plugin usage errors
       | enable notes@tools --scope    | Usage: /claude:plugin enable <plugin>@<marketplace> [--scope user\|project] [--local]                                                 |
       | disable notes@tools --scope   | Usage: /claude:plugin disable <plugin>@<marketplace> [--scope user\|project] [--local]                                                |
       | import --scope                | Usage: /claude:plugin import [--scope user\|project]                                                                                  |
+
+  Scenario Outline: Configure rejects a line that it cannot read and repeats nothing from it (D-PO1-09)
+    When the user runs "/claude:plugin <arguments>"
+    Then the result has these fields:
+      | kind         | usage-error                                                                      |
+      | severity     | error                                                                            |
+      | needs reload | false                                                                            |
+      | message      | <message>                                                                        |
+      | usage        | Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...] |
+
+    Examples:
+      | arguments                                      | message                                                                                                   |
+      | configure                                      | A <plugin>@<marketplace> reference is required.                                                           |
+      | configure demo mode=slow                       | The first argument must be a <plugin>@<marketplace> reference.                                            |
+      | configure mode=slow@fixtures mode=slow         | The first argument must be a <plugin>@<marketplace> reference.                                            |
+      | configure demo@fixtures                        | At least one KEY=VALUE pair is required.                                                                  |
+      | configure demo@fixtures mode                   | Each argument after the plugin reference must be a KEY=VALUE pair. Put quotes around a value with spaces. |
+      | configure demo@fixtures =slow                  | Each argument after the plugin reference must be a KEY=VALUE pair. Put quotes around a value with spaces. |
+      | configure demo@fixtures --scope user mode=slow | configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.               |

@@ -278,6 +278,18 @@ export async function reportDelistedPlugins(
 }
 
 /**
+ * D-PG10-25: the cause of a record whose stored `userConfig` does not parse.
+ * It holds the parse failure and the remedy, as `configure` shows it too.
+ */
+export function unreadableOptionsCause(id: string, scope: Scope, detail: string): Error {
+  return new Error(
+    `The plugin options in the install record of ${id} do not parse (${detail}). ` +
+      `Run /claude:plugin disable ${id} --scope ${scope} and then ` +
+      `/claude:plugin enable ${id} --scope ${scope} to restore them.`,
+  );
+}
+
+/**
  * D-PG10-25: pushes one `{unreadable}` warning for every enabled record in
  * `state` (the read-pass snapshot) whose stored `userConfig` does not parse,
  * unless this pass already reported, uninstalled, or disabled that plugin. The
@@ -296,18 +308,13 @@ export function reportUnreadableOptions(
         detail !== undefined &&
         !hasRowOfKinds(DELISTED_SUPPRESSING_KINDS, outcomes, scope, marketplace.name, plugin)
       ) {
-        const id = `${plugin}@${marketplace.name}`;
         outcomes.push({
           kind: "plugin-declarer-unreadable",
           scope,
           marketplace: marketplace.name,
           plugin,
           reason: "unreadable",
-          cause: new Error(
-            `The plugin options in the install record of ${id} do not parse (${detail}). ` +
-              `Run /claude:plugin disable ${id} --scope ${scope} and then ` +
-              `/claude:plugin enable ${id} --scope ${scope} to restore them.`,
-          ),
+          cause: unreadableOptionsCause(`${plugin}@${marketplace.name}`, scope, detail),
         });
       }
     }

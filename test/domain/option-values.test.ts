@@ -3,7 +3,9 @@ import { test } from "node:test";
 
 import {
   savedOptionText,
+  typedOptionValue,
   type OptionRule,
+  type OptionValue,
   type RefusedOption,
   type SavedPluginOptions,
 } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
@@ -461,5 +463,135 @@ for (const { label, option, value } of [
     // assert
     assert.ok(!saved.ok);
     assert.strictEqual(saved.reason.includes(MARKED), false);
+  });
+}
+
+const EMPTY_SENTENCE =
+  "mode must not be empty. To remove a saved value, delete its key from the entry of the " +
+  'plugin in "pluginConfigs" in claude-plugins.json.';
+
+for (const { label, option, text, value } of [
+  { label: "the text without the spaces around it", option: {}, text: " x ", value: "x" },
+  { label: "a text with spaces inside", option: {}, text: "a  b", value: "a  b" },
+  { label: "a text that reads as a boolean", option: {}, text: "on", value: "on" },
+  { label: "a text that reads as a number", option: {}, text: "3.0", value: "3.0" },
+  { label: "a path with a tilde", option: { type: "directory" }, text: "~/x", value: "~/x" },
+  { label: "a file path", option: { type: "file" }, text: "/a/b.txt", value: "/a/b.txt" },
+  {
+    label: "a list with commas as one text",
+    option: { multiple: true },
+    text: "a,b",
+    value: "a,b",
+  },
+  { label: "a choice", option: CHOICES, text: " slow", value: "slow" },
+  { label: "a text of the longest length", option: {}, text: LONGEST_TEXT, value: LONGEST_TEXT },
+  { label: "a decimal number", option: { type: "number" }, text: "3.0", value: 3 },
+  { label: "a hexadecimal number", option: { type: "number" }, text: "0x10", value: 16 },
+  { label: "a number with an exponent", option: { type: "number" }, text: "1e3", value: 1000 },
+  { label: "a negative number", option: { type: "number" }, text: " -2.5 ", value: -2.5 },
+  { label: "the lowest number of the limits", option: LIMITED, text: "1", value: 1 },
+  { label: "the highest number of the limits", option: LIMITED, text: "5", value: 5 },
+  ...["true", "1", "YES", " on "].map((text) => ({
+    label: `the boolean word "${text}"`,
+    option: { type: "boolean" as const },
+    text,
+    value: true,
+  })),
+  ...["false", "0", "No", "Off"].map((text) => ({
+    label: `the boolean word "${text}"`,
+    option: { type: "boolean" as const },
+    text,
+    value: false,
+  })),
+] satisfies ReadonlyArray<{
+  readonly label: string;
+  readonly option: Partial<OptionRule>;
+  readonly text: string;
+  readonly value: OptionValue;
+}>) {
+  test(`gives ${label} in the JSON type of the option (D-PO1-02)`, () => {
+    // act
+    const typed = typedOptionValue("mode", { type: "string", ...option }, text);
+
+    // assert
+    assert.deepStrictEqual(typed, { ok: true, value });
+  });
+}
+
+for (const { label, option, text, reason } of [
+  { label: "a line end inside", option: {}, text: "a\nb", reason: LINE_SENTENCE },
+  { label: "a line end after it", option: {}, text: "a\n", reason: LINE_SENTENCE },
+  { label: "a carriage return before it", option: {}, text: "\ra", reason: LINE_SENTENCE },
+  { label: "a null character", option: {}, text: "a\0", reason: NULL_CHARACTER_SENTENCE },
+  { label: "too many characters", option: {}, text: `${LONGEST_TEXT}x`, reason: LENGTH_SENTENCE },
+  {
+    label: "too many characters before the spaces go",
+    option: {},
+    text: `${LONGEST_TEXT} `,
+    reason: LENGTH_SENTENCE,
+  },
+  { label: "no characters", option: {}, text: "", reason: EMPTY_SENTENCE },
+  { label: "only spaces", option: { type: "number" }, text: "  ", reason: EMPTY_SENTENCE },
+  { label: "a word outside the choices", option: CHOICES, text: "Slow", reason: CHOICE_SENTENCE },
+  {
+    label: "a word for a number",
+    option: { type: "number" },
+    text: "abc",
+    reason: "mode: It takes a number.",
+  },
+  {
+    label: "a number under the limits",
+    option: LIMITED,
+    text: "0",
+    reason: "mode: It takes a number between 1 and 5.",
+  },
+  {
+    label: "a number over the limits",
+    option: LIMITED,
+    text: "6",
+    reason: "mode: It takes a number between 1 and 5.",
+  },
+  {
+    label: "a word that is no boolean",
+    option: { type: "boolean" },
+    text: "maybe",
+    reason: "mode must be true or false (or 1/0, yes/no, on/off).",
+  },
+  {
+    label: "a value of a sensitive option",
+    option: { sensitive: true },
+    text: "abc",
+    reason: "mode is sensitive, and claude-plugins.json cannot hold its value.",
+  },
+] satisfies ReadonlyArray<{
+  readonly label: string;
+  readonly option: Partial<OptionRule>;
+  readonly text: string;
+  readonly reason: string;
+}>) {
+  test(`refuses a typed text with ${label} and says why (D-PO1-02)`, () => {
+    // act
+    const typed = typedOptionValue("mode", { type: "string", ...option }, text);
+
+    // assert
+    assert.deepStrictEqual(typed, { ok: false, reason });
+  });
+}
+
+for (const { label, option, text } of [
+  { label: "a number option", option: { type: "number" }, text: MARKED },
+  { label: "a boolean option", option: { type: "boolean" }, text: MARKED },
+  { label: "an option with choices", option: CHOICES, text: MARKED },
+  { label: "a text with a line end", option: { type: "string" }, text: `${MARKED}\n` },
+  { label: "a text that is too long", option: { type: "string" }, text: MARKED.repeat(6000) },
+  { label: "a sensitive option", option: { type: "string", sensitive: true }, text: MARKED },
+] as const) {
+  test(`does not repeat the typed value in the reason for ${label} (D-PO1-09)`, () => {
+    // act
+    const typed = typedOptionValue("mode", option, text);
+
+    // assert
+    assert.ok(!typed.ok);
+    assert.strictEqual(typed.reason.includes(MARKED), false);
   });
 }
