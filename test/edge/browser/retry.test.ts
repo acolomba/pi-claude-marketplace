@@ -36,6 +36,7 @@ function plugin(changes: Partial<PluginEntry> = {}): PluginEntry {
     scope: "project",
     layer: "none",
     toggleLocal: false,
+    isDependency: false,
     fetchable: false,
     ...changes,
   };
@@ -185,10 +186,17 @@ describe("isSameOffer", () => {
 
 describe("isDependencyIn", () => {
   for (const [title, entry, scope, expected] of [
-    ["what nothing declares", installed({ layer: "none" }), "project", true],
-    ["what a configuration declares", installed(), "project", false],
+    ["what nothing declares", installed({ layer: "none", isDependency: true }), "project", true],
+    ["a declared one", installed({ isDependency: true }), "project", true],
+    ["what the user installed", installed(), "project", false],
+    ["what is installed and nothing declares", installed({ layer: "none" }), "project", false],
     ["what is not installed", plugin(), "project", false],
-    ["a dependency of the other scope", installed({ layer: "none" }), "user", false],
+    [
+      "a dependency of the other scope",
+      installed({ layer: "none", isDependency: true }),
+      "user",
+      false,
+    ],
   ] as const) {
     test("PBO-05: tells a dependency from " + title, () => {
       // act
@@ -231,7 +239,7 @@ describe("retrySelection", () => {
     [
       "an install of a dependency, which makes it explicit",
       change("install"),
-      [market([installed({ layer: "none" })])],
+      [market([installed({ layer: "none", isDependency: true })])],
     ],
     ["an enable of a disabled plugin", change("enable"), [market([disabled()])]],
     [
@@ -245,12 +253,12 @@ describe("retrySelection", () => {
     [
       "a disable of an installed dependency that nothing declares",
       change("disable"),
-      [market([installed({ layer: "none" })])],
+      [market([installed({ layer: "none", isDependency: true })])],
     ],
     [
       "a removal of an installed dependency that nothing declares",
       change("uninstall"),
-      [market([installed({ layer: "none" })])],
+      [market([installed({ layer: "none", isDependency: true })])],
     ],
     ["a removal in User", change("uninstall", "user"), [market([plugin()]), inUser([installed()])]],
     ["a change while the catalog cannot be read", change("enable"), [unread]],
@@ -312,7 +320,7 @@ describe("retrySelection", () => {
     [
       "an install in User of a dependency of Project",
       change("install", "user"),
-      [market([installed({ layer: "none" })])],
+      [market([installed({ layer: "none", isDependency: true })])],
     ],
     ["an unavailable install", change("install"), [market([plugin({ status: "unavailable" })])]],
     ["an enable of an enabled plugin", change("enable"), [market([installed()])]],
@@ -326,12 +334,12 @@ describe("retrySelection", () => {
     [
       "a disable in Local of what nothing declares any more",
       change("disable", "project", true),
-      [market([installed({ layer: "none" })])],
+      [market([installed({ layer: "none", isDependency: true })])],
     ],
     [
       "an enable of what nothing declares",
       change("enable"),
-      [market([disabled({ layer: "none" })])],
+      [market([disabled({ layer: "none", isDependency: true })])],
     ],
     ["a removal that is done", change("uninstall"), [market([plugin()])]],
     [

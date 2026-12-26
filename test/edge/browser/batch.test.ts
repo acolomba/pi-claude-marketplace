@@ -11,8 +11,10 @@ import {
   firstProgress,
   installedBy,
   isLocalOnly,
+  needingBy,
   noteOffers,
   planBatch,
+  promotionOf,
   repeatBatch,
   runBatch,
   startScope,
@@ -47,6 +49,7 @@ function plugin(name: string, changes: Partial<PluginEntry> = {}): PluginEntry {
     scope: "project",
     layer: "none",
     toggleLocal: false,
+    isDependency: false,
     fetchable: false,
     ...changes,
   };
@@ -408,6 +411,51 @@ describe("repeatBatch", () => {
   }
 });
 
+describe("promotionOf", () => {
+  const dependency = { ...held, isDependency: true } as const;
+  for (const partial of [false, true]) {
+    const title = partial ? "with" : "without";
+    for (const [status, isInPart] of [
+      ["installed", false],
+      ["upgradable", false],
+      ["partially-upgradable", false],
+      ["partially-installed", true],
+    ] as const) {
+      test(`PBO-05: a dependency that is ${status} follows its copy after an attempt ${title} Partial`, () => {
+        // arrange
+        const promoted = plugin("app", { ...dependency, status });
+        const source = market("project", [promoted]);
+
+        // act
+        const step = promotionOf([market("user", [app]), source], change("app", { partial }));
+
+        // assert
+        assert.deepStrictEqual(step, {
+          command: change("app", isInPart ? { partial: true } : {}),
+          seen: offer(),
+          check: { target: "project", source, promoted },
+          lacksPartial: false,
+        });
+      });
+    }
+  }
+
+  for (const [title, scope, changes] of [
+    ["is disabled", "project", { ...dependency, status: "disabled" }],
+    ["is explicit", "project", held],
+    ["is not installed", "project", {}],
+    ["the other scope has", "user", dependency],
+  ] as const) {
+    test("PBO-05: installs the offer of a plugin that " + title, () => {
+      // act
+      const step = promotionOf([market(scope, [plugin("app", changes)])], change("app"));
+
+      // assert
+      assert.equal(step, undefined);
+    });
+  }
+});
+
 describe("checkConsent", () => {
   /** A new attempt with Partial for plugins that offered these. */
   const again = (...offers: readonly (PluginInfoRow | undefined)[]) => {
@@ -457,10 +505,22 @@ describe("checkConsent", () => {
       ["asks", "whole"],
     ],
     [
-      "one that is whole got other content",
+      "one that is whole stays the same",
+      [inPart, infoOf("kit")],
+      [inPart, infoOf("kit")],
+      ["in part", "in part"],
+    ],
+    [
+      "one that is whole has another version",
       [inPart, infoOf("kit")],
       [inPart, { ...infoOf("kit"), version: "2.0.0" }],
-      ["in part", "in part"],
+      ["asks", "whole"],
+    ],
+    [
+      "one that is whole has another dependency",
+      [inPart, infoOf("kit")],
+      [inPart, { ...infoOf("kit"), dependencies: ["lib"] }],
+      ["asks", "whole"],
     ],
   ] as const) {
     test("PBL-03: one consent holds for all when " + title + ", or for none", () => {
@@ -468,10 +528,39 @@ describe("checkConsent", () => {
       const steps = again(...before);
 
       // act
-      const checked = checkConsent(steps, now);
+      const checked = checkConsent(steps, now, false);
 
       // assert
       assert.deepStrictEqual(summaryOf(checked), expected);
+    });
+  }
+
+  test("PBL-03: no plugin gets Partial while one of the first attempt waits for it", () => {
+    // arrange
+    const steps = again(inPart, infoOf("kit"));
+
+    // act
+    const checked = checkConsent(steps, [inPart, infoOf("kit")], true);
+
+    // assert
+    assert.deepStrictEqual(summaryOf(checked), ["asks", "whole"]);
+  });
+
+  for (const isBarred of [false, true]) {
+    const title = isBarred ? "without a consent" : "without an offer to compare";
+    test("PBO-05: an enabled dependency in part becomes explicit " + title, () => {
+      // arrange
+      const [first] = again(inPart);
+      const command = change("kit", { partial: true, mapModel: true });
+      const copy = plugin("kit", { ...held, isDependency: true, status: "partially-installed" });
+      const promotion = promotionOf([market("project", [copy])], command);
+      assert.ok(first && promotion);
+
+      // act
+      const checked = checkConsent([first, promotion], [inPart, undefined], isBarred);
+
+      // assert
+      assert.deepStrictEqual(summaryOf(checked), [isBarred ? "asks" : "in part", "in part"]);
     });
   }
 
@@ -483,7 +572,7 @@ describe("checkConsent", () => {
     }));
 
     // act
-    const checked = checkConsent(steps, [inPart, kitInPart]);
+    const checked = checkConsent(steps, [inPart, kitInPart], false);
 
     // assert
     assert.deepStrictEqual(summaryOf(checked), ["asks", "asks"]);
@@ -497,7 +586,7 @@ describe("checkConsent", () => {
     }));
 
     // act
-    const checked = checkConsent(steps, [undefined, undefined]);
+    const checked = checkConsent(steps, [undefined, undefined], false);
 
     // assert
     assert.deepStrictEqual(summaryOf(checked), ["whole", "whole"]);
@@ -524,7 +613,8 @@ function runAll(
   changes: Partial<BatchRun> = {},
 ): Promise<readonly BatchEnd[]> {
   const { signal } = new AbortController();
-  return runBatch(steps, { perform, signal, onStart: () => undefined, ...changes });
+  const run = { perform, signal, onStart: () => undefined, ...changes };
+  return runBatch(steps, run).then(({ ends }) => ends);
 }
 
 describe("runBatch", () => {
@@ -804,6 +894,50 @@ describe("runBatch", () => {
     );
   });
 
+  const needy = { ...infoOf("kit", hooks), dependencies: ["far"] };
+  for (const [title, ending, info, isPromoted, expected] of [
+    ["needs none", "needs-partial", { ...infoOf("kit"), dependencies: ["far"] }, false, "whole"],
+    ["needs it too", "needs-partial", needy, false, undefined],
+    ["nobody could read", "needs-partial", undefined, false, undefined],
+    ["has no dependencies", "needs-partial", infoOf("kit", hooks), false, "in part"],
+    ["only becomes explicit", "needs-partial", undefined, true, "in part"],
+    ["comes after a failure", "failed", needy, false, "in part"],
+  ] as const) {
+    test("PBL-03: one that turns out to need Partial, before one that " + title, async () => {
+      // arrange
+      const far = plugin("far", { status: "remote" });
+      const source = market("project", [far, plugin("kit", { status: "partially-available" })]);
+      const [first, second] = planBatch([source], source.plugins, { ...chosen, partial: true });
+      assert.ok(first && second);
+      const check = { ...second.check, ...(isPromoted && { promoted: kit }) };
+      const ran: string[] = [];
+      const failure = result({ success: false, reload: false, outcome: { kind: ending } });
+
+      // act
+      const { ends, steps } = await runBatch([first, { ...second, seen: offer(info), check }], {
+        perform: ({ plugin: name, partial = false }) => {
+          if (name === "far") {
+            return Promise.resolve(failure);
+          }
+
+          ran.push(partial ? "in part" : "whole");
+          return Promise.resolve(result());
+        },
+        signal: new AbortController().signal,
+        onStart: () => undefined,
+      });
+
+      // assert
+      const command = change("kit", expected === "in part" ? { partial: true } : {});
+      assert.deepStrictEqual(ran, expected ? [expected] : []);
+      assert.deepStrictEqual(
+        ends.map(({ kind }) => kind),
+        [ending, expected ? "installed" : "needs-partial"],
+      );
+      assert.deepStrictEqual(steps[1]?.command, command);
+    });
+  }
+
   test("PBL-05: counts the members that are done, and leaves out one that needs Partial", async () => {
     // arrange
     const part = plugin("part", { status: "partially-available" });
@@ -927,7 +1061,12 @@ describe("afterRun", () => {
   for (const { title, kind = "not-started", entry, scope = "project", expected } of [
     {
       title: "a dependency that came in",
-      entry: held,
+      entry: { ...held, isDependency: true },
+      expected: ["dependency", "lib@tools: installed as a dependency of another plugin."],
+    },
+    {
+      title: "a declared plugin that came in as a dependency",
+      entry: { ...held, layer: "base", isDependency: true },
       expected: ["dependency", "lib@tools: installed as a dependency of another plugin."],
     },
     {
@@ -945,7 +1084,7 @@ describe("afterRun", () => {
     {
       title: "a dependency whose own install failed",
       kind: "failed",
-      entry: held,
+      entry: { ...held, isDependency: true },
       expected: [
         "dependency",
         "lib@tools: installed as a dependency of another plugin.",
@@ -961,7 +1100,7 @@ describe("afterRun", () => {
     {
       title: "a dependency that lacks Partial for an install of its own",
       kind: "needs-partial",
-      entry: { ...held, status: "partially-installed" },
+      entry: { ...held, isDependency: true, status: "partially-installed" },
       expected: [
         "dependency",
         "lib@tools: installed as a dependency of another plugin.",
@@ -1032,6 +1171,26 @@ describe("unfinishedBy", () => {
     assert.deepStrictEqual(
       left,
       ["kit", "lib", "util"].map((name) => ({ scope: "user", marketplace: "tools", plugin: name })),
+    );
+  });
+});
+
+describe("needingBy", () => {
+  test("PBL-03: names what needs Partial, and no dependency that the scope has", () => {
+    // arrange
+    const ends = [
+      ...ended("needs-partial", "app", "kit"),
+      ...ended("dependency", "lib"),
+      ...ended("failed", "lint"),
+    ];
+
+    // act
+    const needing = needingBy(ends);
+
+    // assert
+    assert.deepStrictEqual(
+      needing.map(({ name }) => name),
+      ["app", "kit"],
     );
   });
 });

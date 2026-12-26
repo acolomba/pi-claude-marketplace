@@ -2954,11 +2954,127 @@ for (const { title, row, partial = [], isChanged = false, message, lines } of [
   });
 }
 
+/** Fails to install both plugins, brings both in as dependencies, and retries. */
+async function retryDependencies(
+  t: TestContext,
+  offered: string,
+  settle: (name: string, plugins: MarketplaceRecord["plugins"]) => MarketplaceRecord["plugins"],
+) {
+  const cwd = await seedOffer(t);
+  await mkdir(path.join(cwd, "marketplaces", "official", "plugins", "beta"));
+  await writeCatalog(cwd, twoEntryCatalog("official"));
+  const { alpha: held } = dependencyPlugin();
+  assert.ok(held);
+  let plugins: MarketplaceRecord["plugins"] = { alpha: held, beta: held };
+  const commands: string[] = [];
+  const install: SubcommandHandler = async (args, ctx, run) => {
+    const name = args.slice(0, args.indexOf("@"));
+    const isFirst = commands.push(args) <= 2;
+    const row = isFirst
+      ? ({ ...refusedRow, name, reasons: ["lock held"] } as const)
+      : ({
+          name,
+          status: "installed",
+          reasons: ["already installed", "dependency promoted"],
+          dependencies: [],
+          severity: "info",
+          needsReload: false,
+        } as const);
+    if (!isFirst) {
+      plugins = settle(name, plugins);
+    }
+
+    if (commands.length >= 2) {
+      await seedMarketplace(cwd, "official", plugins);
+      await writeCatalog(cwd, twoEntryCatalog("official").replaceAll("1.0.0", offered));
+    }
+
+    notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: [row] }] });
+  };
+
+  const reads: string[] = [];
+  const session = createBrowserSession();
+  const actions = { pluginInfo: inspectAny(reads), install };
+  const browser = await mount(cwd, actions, undefined, undefined, session);
+  browser.press(" ", down, " ", "i", end);
+  await browser.choose();
+  browser.press(right, right, right);
+  const message = await browser.choose();
+  assert.ok(message.includes("❯ Retry"), message.join("\n"));
+  const before = reads.length;
+  await browser.choose();
+  await browser.close();
+  return {
+    lines: session.messages[0]?.lines,
+    commands: commands.slice(2),
+    reads: reads.slice(before),
+  };
+}
+
+for (const [offered, lines] of [
+  ["1.0.0", ["Installed 2 plugins."]],
+  [
+    "2.0.0",
+    [
+      "Installed 2 plugins.",
+      "alpha@official: It stays at version 1.0.0.",
+      "beta@official: It stays at version 1.0.0.",
+    ],
+  ],
+] as const) {
+  test(`PBO-05: Retry makes dependencies explicit while their source has ${offered}`, async (t) => {
+    // act
+    const shown = await retryDependencies(t, offered, (_name, plugins) => plugins);
+
+    // assert
+    const commands = ["alpha@official --scope project", "beta@official --scope project"];
+    assert.deepStrictEqual(shown, { lines, commands, reads: [] });
+  });
+}
+
+for (const [title, beta, lines] of [
+  [
+    "gone",
+    undefined,
+    ["Installed alpha. Failed: beta.", "beta@official: The installation changed. Check it again."],
+  ],
+  [
+    "disabled",
+    { ...dependencyPlugin()["alpha"], enabled: false },
+    [
+      "Installed alpha. Installed as a dependency: beta.",
+      "beta@official: installed as a dependency of another plugin.",
+      "beta@official: The installation changed. Check it again.",
+    ],
+  ],
+  [
+    "explicit",
+    oneInstalledPlugin()["alpha"],
+    ["Installed alpha. Already installed: beta.", "beta@official: already installed."],
+  ],
+] as const) {
+  test(`PBO-05: Retry runs no command for a dependency that is ${title} when its turn comes`, async (t) => {
+    // act
+    const shown = await retryDependencies(
+      t,
+      "1.0.0",
+      (_name, { alpha }) => ({ alpha, ...(beta && { beta }) }) as MarketplaceRecord["plugins"],
+    );
+
+    // assert
+    assert.deepStrictEqual(shown, {
+      lines,
+      commands: ["alpha@official --scope project"],
+      reads: [],
+    });
+  });
+}
+
 for (const { title, row, isUnreadable = false, message } of [
   {
     title: "in the same configuration",
     row: refusedRow,
-    message: "⊘ Install failed for alpha: already installed. See Messages.",
+    message: "⊘ Install failed for alpha: already installed.",
   },
   {
     title: "in the other configuration",
@@ -3125,7 +3241,9 @@ for (const [fault, commands, message] of [
     // assert
     assert.ok(screen.includes(message), screen.join("\n"));
     const installs = ["alpha@official --scope project", "beta@official --scope project"];
-    assert.deepStrictEqual(events, ["read alpha", "read beta", ...installs.slice(2 - commands)]);
+    // The reads run side by side, so either one can come first.
+    assert.deepStrictEqual(new Set(events.slice(0, 2)), new Set(["read alpha", "read beta"]));
+    assert.deepStrictEqual(events.slice(2), installs.slice(2 - commands));
     await browser.close();
   });
 }

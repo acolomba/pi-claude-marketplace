@@ -17,8 +17,10 @@ import {
   installedBy,
   isLocalOnly,
   marketChangedText,
+  needingBy,
   noteOffers,
   planBatch,
+  promotionOf,
   repeatBatch,
   runBatch,
   runs,
@@ -189,6 +191,8 @@ export interface PluginEntry {
   readonly description: string | undefined;
   readonly status: keyof typeof marks;
   readonly installed: boolean;
+  /** Whether its scope has it only because another plugin needs it. */
+  readonly isDependency: boolean;
   /** Whether a fetch can get something that is not here yet (PBC-05). */
   readonly fetchable: boolean;
 }
@@ -231,6 +235,12 @@ export interface OfferCheck {
   readonly target: Scope;
   readonly source: MarketplaceEntry;
   readonly confirmed?: PluginInfoRow;
+  /**
+   * The enabled dependency of the target scope that the command makes explicit. That
+   * changes no file, so the command must not run when the scope has no such dependency
+   * any more. It would install an offer that nobody read.
+   */
+  readonly promoted?: PluginEntry;
   /** Whether the same batch already ran an install, which can have added or declared this source. */
   readonly isAdded?: boolean;
 }
@@ -262,7 +272,9 @@ type TypedCommand = Exclude<Command, BulkInstall>;
 type Subject = Pick<Work, "target" | "place" | "from">;
 /** How an operation ended. */
 export interface Outcome
-  extends Omit<BrowserResult, "info">, Partial<Pick<Message, "unfinished" | "confirmed">> {
+  extends
+    Omit<BrowserResult, "info">,
+    Partial<Pick<Message, "unfinished" | "needing" | "confirmed">> {
   /** What a failed read printed, for the page of the message. No command ran after it. */
   readonly details?: readonly string[];
   /** The command that ran, when it is not the one that the user submitted. */
@@ -1369,11 +1381,11 @@ export class PluginBrowser {
     }
 
     const plugins = this.pluginsOf(form);
-    // Only a new attempt has a form for a dependency in the scope that has it. An
-    // installation of its own is possible there alone.
-    const isPromotion =
+    // Only a new attempt has a form for a disabled dependency in the scope that has it.
+    // An installation of its own is possible there alone.
+    const isHeld =
       form.kind === "form" && isDependencyIn(this.markets, form.detail.plugin, form.scope);
-    const permitted = isPromotion ? [form.scope] : batchScopes(this.markets, plugins);
+    const permitted = isHeld ? [form.scope] : batchScopes(this.markets, plugins);
     // TUI-S66: the choice of the user counts again when its scope is permitted again.
     const [first = form.scope] = permitted;
     const scope = permitted.includes(form.scope) ? form.scope : first;
@@ -1587,7 +1599,7 @@ export class PluginBrowser {
         steps = await Promise.race([prepare(), stop]);
       }
 
-      const ran = await runBatch(steps, {
+      const { ends: ran, steps: taken } = await runBatch(steps, {
         // The signal is for the run alone. A command with a control is a fetch.
         perform: (change, check) => this.options.perform(change, check),
         signal: control.signal,
@@ -1605,19 +1617,27 @@ export class PluginBrowser {
       return {
         ...end,
         end,
-        ran: commandOf(steps),
+        ran: commandOf(taken),
         success: !end.isError,
         reload,
         unchecked: uncheckedBy(ends),
         installed: installedBy(ends),
         unfinished: unfinishedBy(ends, scope),
+        needing: needingBy(ends),
       };
     });
   }
-  /** Reads what each plugin of a batch offers now. One that cannot be read gives nothing. */
+  /**
+   * Reads what each plugin of a batch offers now. One that cannot be read gives nothing,
+   * and so does a dependency whose offer has no say.
+   */
   private readOffers(steps: readonly BatchStep[]): Promise<readonly (PluginInfoRow | undefined)[]> {
     return Promise.all(
       steps.map(async ({ command: { plugin, marketplace }, check }) => {
+        if (check.promoted) {
+          return undefined;
+        }
+
         const { scope } = check.source;
         const read = await this.options
           .perform({ action: "info", plugin, marketplace, scope }, check)
@@ -1764,9 +1784,9 @@ export class PluginBrowser {
     this.notice = { text, isError, pointer: false, waits: false, presented: false };
   }
   /** Starts an operation from the list of messages, on the plugin that the lists have now. */
-  private startAgain(selection: Selection, { confirmed }: Message): void {
+  private startAgain(selection: Selection, { confirmed, needing = [] }: Message): void {
     if (isBatch(selection)) {
-      void this.installRest(selection);
+      void this.installRest(selection, needing);
       return;
     }
 
@@ -1793,12 +1813,18 @@ export class PluginBrowser {
       this.change(selection, plugin);
     }
   }
-  /** Installs what is left of several plugins. The last one installs as a single plugin does. */
-  private async installRest(selection: BulkInstall): Promise<void> {
+  /**
+   * Installs what is left of several plugins. The last one installs as a single plugin
+   * does. `needing` has the plugins that need Partial. While the scope does not have one
+   * of them, no other plugin may bring it in, so none gets Partial (PBL-03).
+   */
+  private async installRest(selection: BulkInstall, needing: readonly PluginName[]): Promise<void> {
     const { scope, installs } = selection;
+    const isWaiting = needing.some((plugin) => !this.find(plugin, scope)?.installed);
     const [only, ...others] = installs;
     if (only && !others.length) {
-      this.installAgain(only.command, only.seen);
+      const { partial, ...command } = only.command;
+      this.installAgain({ ...command, ...(partial && !isWaiting && { partial }) }, only.seen);
       return;
     }
 
@@ -1806,13 +1832,14 @@ export class PluginBrowser {
     this.push({ kind: "document", lines: [] });
     const epoch = ++this.epoch;
     this.reading = true;
-    const steps = checkConsent(repeated, await this.readOffers(repeated));
+    const steps = checkConsent(repeated, await this.readOffers(repeated), isWaiting);
     if (epoch !== this.epoch) {
       return;
     }
 
     this.back();
-    // A dependency has no box, so only its form can ask for the consent again. One at a time.
+    // A disabled dependency has no box, so only its form can ask for the consent again.
+    // One at a time. An enabled one always runs.
     const stuck = steps.some(runs)
       ? undefined
       : steps.find(({ command: { plugin: name, marketplace } }) =>
@@ -1832,9 +1859,19 @@ export class PluginBrowser {
   }
   /**
    * Repeats an installation of the offer that the user confirmed, in its scope.
-   * Another offer opens the form, and so does one that still needs a consent.
+   * Another offer opens the form, and so does one that still needs a consent. An enabled
+   * dependency becomes explicit, whatever its source offers now.
    */
   private installAgain(selection: PluginChange, seen: ConfirmedOffer | undefined): void {
+    const promotion = promotionOf(this.markets, selection);
+    if (promotion?.check.promoted) {
+      const { command, check } = promotion;
+      this.begin(command, this.subject(command, promotion.check.promoted), (work) =>
+        this.execute(command, work, check),
+      );
+      return;
+    }
+
     const { partial = false, ...plain } = selection;
     const { plugin: name, marketplace, scope, local = false, mapModel = false } = plain;
     const key = { name, marketplace };
@@ -2341,6 +2378,7 @@ export class PluginBrowser {
         (!outcome.end || !!outcome.unfinished?.length) &&
         isTypable(command),
       unfinished: outcome.unfinished,
+      needing: outcome.needing,
       confirmed: outcome.confirmed,
       ...(only && !others.length && { installed: only }),
     };

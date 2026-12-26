@@ -159,6 +159,32 @@ export function noteOffers(
   return steps.map((step, index) => ({ ...step, seen: { ...step.seen, info: offers[index] } }));
 }
 
+/**
+ * What a new attempt runs for an enabled dependency of the target scope, or nothing for
+ * any other plugin. Its install changes the record and the configuration and no file
+ * (D-04-07). So its offer has no say, and Partial follows the installed copy. A later
+ * attempt that would install files finds no offer that the user confirmed, and asks.
+ */
+export function promotionOf(
+  markets: readonly MarketplaceEntry[],
+  { partial: _, ...command }: PluginChange,
+): BatchStep | undefined {
+  const { plugin: name, marketplace, scope } = command;
+  const promoted = entryIn(markets, { name, marketplace }, scope);
+  if (!promoted?.isDependency || promoted.status === "disabled") {
+    return undefined;
+  }
+
+  const source = sourceFor(markets, marketplace, scope);
+  const partial = promoted.status === "partially-installed";
+  return {
+    command: { ...command, ...(partial && { partial }) },
+    seen: confirmedOffer(undefined, source),
+    check: { target: scope, source, promoted },
+    lacksPartial: false,
+  };
+}
+
 /** Fixes what a new attempt runs for the members that are left, before anybody reads them again. */
 export function repeatBatch(
   markets: readonly MarketplaceEntry[],
@@ -168,41 +194,44 @@ export function repeatBatch(
     const { marketplace, scope } = install.command;
     const source = sourceFor(markets, marketplace, scope);
     const isMoved = !hasSameSource(install.seen, source, scope);
-    return { ...install, check: { target: scope, source }, lacksPartial: false, isMoved };
+    const step = { ...install, check: { target: scope, source }, lacksPartial: false, isMoved };
+    return promotionOf(markets, install.command) ?? step;
   });
 }
 
+/** A step that lost its consent to Partial. It runs only when its plugin needs none. */
+function withoutPartial(
+  { command: { partial: _, ...command }, ...step }: BatchStep,
+  info: PluginInfoRow | undefined,
+): BatchStep {
+  const key = { name: command.plugin, marketplace: command.marketplace };
+  const status = info?.status ?? step.check.source.plugins.find((p) => same(p, key))?.status;
+  return { ...step, command, lacksPartial: status !== undefined && needsPartial(status) };
+}
+
 /**
- * Takes Partial from every member of a new attempt, unless it still leaves out only
- * what the user agreed to (PBL-03). One box gave the consent for all of them, and
+ * Takes Partial from every member of a new attempt, unless each one still has the offer
+ * that the user agreed to (PBL-03). One box gave the consent for all of them, and
  * `--partial` covers the dependencies of a plugin too. So one member could bring in
- * another one that lost its consent.
+ * another one that has no consent. `isBarred` says that a plugin of the first attempt
+ * still waits for one. A member that only becomes explicit brings nothing in.
  */
 export function checkConsent(
   steps: readonly BatchStep[],
   offers: readonly (PluginInfoRow | undefined)[],
+  isBarred: boolean,
 ): readonly BatchStep[] {
-  const isCovered = steps.every(({ seen, check: { source, target } }, index) => {
-    const info = offers[index];
-    // A plugin that lost nothing before and loses nothing now needs no comparison.
-    if (seen.info && !needsPartial(seen.info.status) && info?.status === "available") {
-      return true;
-    }
-
-    return isSameOffer(seen, confirmedOffer(info, source), target);
-  });
-  return steps.map((step, index) => {
-    const { partial, ...command } = step.command;
-    const key = { name: command.plugin, marketplace: command.marketplace };
-    const status =
-      offers[index]?.status ?? step.check.source.plugins.find((p) => same(p, key))?.status;
-    const hasConsent = partial === true && isCovered;
-    return {
-      ...step,
-      command: hasConsent ? step.command : command,
-      lacksPartial: !hasConsent && status !== undefined && needsPartial(status),
-    };
-  });
+  const isCovered =
+    !isBarred &&
+    steps.every(
+      ({ seen, check: { source, target, promoted } }, index) =>
+        promoted !== undefined || isSameOffer(seen, confirmedOffer(offers[index], source), target),
+    );
+  return steps.map((step, index) =>
+    step.check.promoted || (step.command.partial && isCovered)
+      ? step
+      : withoutPartial(step, offers[index]),
+  );
 }
 
 /** How the install of one member ended. */
@@ -303,20 +332,32 @@ export function firstProgress(steps: readonly BatchStep[]): Progress | undefined
 
 /**
  * Runs the installs one after the other, because two would compete for the lock
- * of one state file. One that fails stops no other and undoes none.
+ * of one state file. One that fails stops no other and undoes none. Returns the
+ * steps as they ran, too.
  */
 export async function runBatch(
   steps: readonly BatchStep[],
   { perform, signal, onStart }: BatchRun,
-): Promise<readonly BatchEnd[]> {
+): Promise<{ readonly ends: readonly BatchEnd[]; readonly steps: readonly BatchStep[] }> {
   const ends: BatchEnd[] = [];
+  const taken: BatchStep[] = [];
   const total = steps.filter(runs).length;
   let done = 0;
   // An install declares its marketplace in its own configuration, and one into Project
   // takes the marketplaces of User along, also those of its dependencies (D-MF-04).
   // One that failed can have done so too. The check still compares each source.
   let hasRun = false;
-  for (const step of steps) {
+  for (const planned of steps) {
+    // A plugin that turned out to need Partial has no consent, and `--partial` of a later
+    // one could bring it in all the same. One without dependencies brings nothing in.
+    const { info } = planned.seen;
+    const isBarred =
+      planned.command.partial === true &&
+      !planned.check.promoted &&
+      (!info || !!info.dependencies?.length) &&
+      ends.some(({ kind }) => kind === "needs-partial");
+    const step = isBarred ? withoutPartial(planned, info) : planned;
+    taken.push(step);
     const { command, check, lacksPartial } = step;
     const plugin = { name: command.plugin, marketplace: command.marketplace };
     if (step.isMoved) {
@@ -346,7 +387,7 @@ export async function runBatch(
     hasRun ||= result.problem === undefined;
   }
 
-  return ends;
+  return { ends, steps: taken };
 }
 
 /** Whether a member has no install of its own, so that only the lists say whether its scope has it. */
@@ -387,6 +428,11 @@ export async function afterRun(
 
 function pluginsOf(ends: readonly BatchEnd[], wanted: BatchEnd["kind"]): readonly PluginName[] {
   return ends.filter(({ kind }) => kind === wanted).map(({ plugin }) => plugin);
+}
+
+/** The plugins that need Partial and that the target scope did not have after the batch. */
+export function needingBy(ends: readonly BatchEnd[]): readonly PluginName[] {
+  return pluginsOf(ends, "needs-partial");
 }
 
 /** The plugins that a batch installed. */

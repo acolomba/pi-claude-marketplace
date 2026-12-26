@@ -210,6 +210,7 @@ const retain = "X I Enter End Up Enter Down Enter";
 const race =
   "A second Pi changes Local. Refuse stale confirmation, refresh and cancel the new preview.";
 const lib = { ...app, name: "lib" };
+const util = { ...app, name: "util" };
 const scopedMarkets = [tools(project), { name: "extras", scope: user, local: false }];
 const scopedOffers = [app, lib, { name: "lint", market: "extras", version: "2.0.0" }];
 const scopedCatalog = catalog(scopedMarkets, scopedOffers);
@@ -281,6 +282,7 @@ const remotely = ({ version, ...plugin }) => ({
   components: [],
   fetchedSupport: { version, components: [{ kind: "Skills", state: "supported" }] },
 });
+const zed = remotely({ ...app, name: "zed" });
 /** The fetch finds a server that Pi leaves out. */
 const ghpInPart = remotely(ghp);
 Object.assign(ghpInPart.fetchedSupport, {
@@ -1296,6 +1298,15 @@ cases.push(
     "U25-late",
     catalog(
       [tools(project)],
+      [{ ...app, dependencies: ["fan"] }, remotely({ ...app, name: "fan" })],
+    ),
+    "X Space Down Space i Up Up Up Space End Back Exit",
+    "The pin has no download that finds a part to leave out after another plugin.",
+  ),
+  route(
+    "U26-held",
+    catalog(
+      [tools(project)],
       [remotely({ ...app, name: "fan" }), { ...kit, dependencies: ["fan"] }],
     ),
     "X Space Down Space i Up Up Up Space End Back Exit",
@@ -1358,7 +1369,19 @@ cases.push(
     "Only Pi can stop a batch. The comparison ends before it.",
   ),
   route(
-    "V9-scope",
+    "V9-user",
+    catalog([tools(user)], [remotely({ ...app, dependencies: ["lib"] }), lib]),
+    "X Space Down Space i Up End Back Exit",
+    "Only Pi can stop a batch. The comparison ends before it.",
+  ),
+  route(
+    "V9-project",
+    catalog([tools(user)], [remotely({ ...app, dependencies: ["lib"] }), lib]),
+    "X Space Down Space i Home Left End Back Exit",
+    "Only Pi can stop a batch. The comparison ends before it.",
+  ),
+  route(
+    "V12-off",
     catalog([tools(user)], [remotely({ ...app, dependencies: ["lib"] }), lib]),
     "X Space Down Space i Up End Back Exit",
     "Only Pi can stop a batch. The comparison ends before it.",
@@ -1385,6 +1408,44 @@ cases.push(
     },
     ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter Back Exit"],
     "Only Pi reads a plugin again for Retry. The comparison ends before it.",
+  ),
+  route(
+    "V13-version",
+    {
+      ...catalog([tools(project)], [withoutHooks(["ConfigChange"]), kit]),
+      failure: lockHeld("Install", project),
+    },
+    ["X Space Down Space i Down Space End", fails, "Back Right Right Right Enter Back Exit"],
+    "Only Pi reads a plugin again for Retry. The comparison ends before it.",
+  ),
+  route(
+    "V14-open",
+    catalog(
+      [tools(project)],
+      [{ ...withoutHooks(["ConfigChange"]), dependencies: ["util"] }, util, zed],
+    ),
+    "X Space Down Down Space i Down Space End Back Exit",
+    "The pin has no download that finds a part to leave out. The comparison ends before it.",
+  ),
+  route(
+    "V15-others",
+    catalog(
+      [tools(project)],
+      [
+        { ...withoutHooks(["ConfigChange"]), dependencies: ["util"] },
+        { ...kit, dependencies: ["util", "zed"] },
+        util,
+        zed,
+      ],
+    ),
+    "X Space Down Space Down Down Space i Down Space End Back Exit",
+    "The pin has no download that finds a part to leave out. The comparison ends before it.",
+  ),
+  route(
+    "V16-declared",
+    catalog([tools(project)], [remotely({ ...app, dependencies: ["lib"] }), lib]),
+    "X Space Down Space i Up End Back Exit",
+    "Only Pi can stop a batch. The comparison ends before it.",
   ),
   route(
     "V4-declared",
@@ -3197,6 +3258,11 @@ const branches = [
   ],
   [
     "install-many",
+    "A plugin that turns out to need Partial is not brought in by the next one",
+    [["U26-held", [], 9, "lost names"]],
+  ],
+  [
+    "install-many",
     "Closing the browser lets the running plugin finish and starts no other",
     [["U17-closed", [], 20, "lost retry"]],
   ],
@@ -3240,8 +3306,21 @@ const branches = [
   ],
   [
     "retry",
-    "Retry asks about a changed dependency in the scope that the user chose",
-    [["V9-scope", [], 17, "wrong scope"]],
+    "Retry keeps the version of a dependency whose source has a newer one",
+    [
+      ["V9-user", ["user", "Up End", "Installed app"], 21, "newer version"],
+      [
+        "V9-project",
+        ["project", "Home Left End", "Installed app in Project scope"],
+        21,
+        "newer version",
+      ],
+    ],
+  ],
+  [
+    "retry",
+    "Retry asks about a changed dependency that is disabled in the scope that the user chose",
+    [["V12-off", [], 19, "wrong scope"]],
   ],
   [
     "retry",
@@ -3252,6 +3331,26 @@ const branches = [
     "retry",
     "Retry installs nothing in part when one plugin would lose more",
     [["V11-option", [], 14, "false success"]],
+  ],
+  [
+    "retry",
+    "A new version of one plugin takes the consent to Partial from the others",
+    [["V13-version", [], 13, "lost names"]],
+  ],
+  [
+    "retry",
+    "Retry asks again while another plugin of the attempt still needs Partial",
+    [["V14-open", [], 15, "wrong check"]],
+  ],
+  [
+    "retry",
+    "Retry brings in no plugin that still needs Partial",
+    [["V15-others", [], 15, "lost names"]],
+  ],
+  [
+    "retry",
+    "A declared plugin that comes in as a dependency can still be made explicit",
+    [["V16-declared", [], 18, "lost retry"]],
   ],
   [
     "retry",

@@ -161,6 +161,9 @@ async function changeRecord(root, fault) {
       path.join(root, "pi-claude-marketplace", "resources", "skills", "lib-skill"),
       path.join(root, "pruned-skill"),
     );
+  } else if (fault === "newer version") {
+    assert.strictEqual(plugins.lib.version, "1.0.0");
+    plugins.lib.version = "2.0.0";
   } else {
     plugins.app.enabled = fault === "unchanged enabled";
   }
@@ -224,10 +227,13 @@ const rowFaults = {
     return lines.toSpliced(row, 1);
   },
   "lost names": (lines) => {
-    const names = /[✓⊘].* (?:and \d+ more|Unavailable: [^.]+\.)/u;
+    const names = /[✓⊘].* (?:and \d+ more|(?:Unavailable|Needs Partial): [^.]+\.)/u;
     const row = lines.findIndex((line) => names.test(line));
     assert.ok(row >= 0, "no result names a plugin that was left out");
-    return lines.with(row, lines[row].replace(/ and \d+ more| Unavailable: [^.]+\./u, ""));
+    return lines.with(
+      row,
+      lines[row].replace(/ and \d+ more| (?:Unavailable|Needs Partial): [^.]+\./u, ""),
+    );
   },
   "lost hidden count": (lines) => {
     const count = / \(\d+ hidden\)/u;
@@ -636,6 +642,7 @@ const recordFaults = new Set([
   "pruned dependency",
   "started member",
   "kept dependency",
+  "newer version",
 ]);
 
 async function inject(world, fault, text) {

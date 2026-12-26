@@ -63,14 +63,13 @@ export function installScopes(
   });
 }
 
-/** Whether a scope has a plugin only because another one needs it. Nothing declares such a plugin. */
+/** Whether a scope has a plugin only because another one needs it. */
 export function isDependencyIn(
   markets: readonly MarketplaceEntry[],
   { name, marketplace }: Pick<PluginEntry, "name" | "marketplace">,
   scope: Scope,
 ): boolean {
-  const entry = entryOf(marketIn(markets, marketplace, scope), name);
-  return entry?.installed === true && entry.layer === "none";
+  return entryOf(marketIn(markets, marketplace, scope), name)?.isDependency === true;
 }
 
 export function confirmedOffer(
@@ -102,7 +101,7 @@ function contentOf({ scope: _, reasons = [], ...content }: PluginInfoRow, isMove
 /**
  * Whether what a new attempt would install is still what the user agreed to for a
  * scope (PBO-05, PBL-03). Info answers, and never a list: it reads an offer without
- * regard to what is installed, so a plugin that came in as a dependency is the same.
+ * regard to what is installed, so a disabled dependency is the same.
  * An offer that nobody could read is not. Who installs a remote plugin agrees to a
  * download that leaves nothing out, so such a download is no change either.
  */
@@ -128,8 +127,7 @@ function isDeclared({ layer }: PluginEntry, local: boolean | undefined): boolean
 
 /**
  * Whether an install can still put its plugin into its scope. A declaration alone
- * does not stop it. An installed plugin that nothing declares came in as a
- * dependency, and an install makes it explicit.
+ * does not stop it, and neither does a dependency, which an install makes explicit.
  */
 function canInstall(markets: readonly MarketplaceEntry[], selection: PluginChange): boolean {
   const { plugin: name, marketplace, scope, local } = selection;

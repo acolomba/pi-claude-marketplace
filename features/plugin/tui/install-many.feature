@@ -1120,6 +1120,45 @@ Feature: Plugin TUI install many
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:
       | name | version | dependencies |
+      | app  | 1.0.0   | fan          |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | fan  | github      | fan        | false  |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Space Down Space i Up Up Up Space End Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Installed app. Installed as a dependency: fan. See Messages."
+    When the user presses "Left Left Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Installed app. Installed as a dependency: fan.
+      app@tools: fan@tools: Omitted: unsupported hooks.
+      fan@tools: installed as a dependency of another plugin.
+      fan@tools: needs Partial.
+      Scope: [project]
+      /claude:plugin install app@tools --scope project --partial
+      /claude:plugin install fan@tools --scope project
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser waits until it says "✓ Installed fan. It stays at version 1.0.0."
+    Then the installation record of the project scope gives "fan@tools" the provenance "explicit"
+
+  Scenario: A plugin that turns out to need Partial is not brought in by the next one
+    Given the git repository "fan" holds these plugins:
+      | name | version | path |
+      | fan  | 1.0.0   |      |
+    Given the git repository "fan" adds this file "hooks/hooks.json" to the plugin "fan":
+      """
+      { "hooks": { "ConfigChange": [{ "hooks": [{ "type": "command", "command": "true" }] }] } }
+      """
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
       | kit  | 1.0.0   | fan          |
     Given the marketplace "tools" offers these plugins from git repositories:
       | name | source kind | repository | pinned |
@@ -1127,46 +1166,26 @@ Feature: Plugin TUI install many
     Given the marketplace "tools" is added to the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Space Down Space i Up Up Up Space End Enter" in the plugin browser
-    Then the plugin browser waits until it says "⊘ Installed kit. Installed as a dependency: fan. See Messages."
-    When the user presses "Left Left Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
-      ‹ Message
-      Installed kit. Installed as a dependency: fan.
-      fan@tools: installed as a dependency of another plugin.
-      fan@tools: needs Partial (unsupported hooks).
-      kit@tools: fan@tools: Omitted: unsupported hooks.
-      Scope: [project]
-      /claude:plugin install fan@tools --scope project
-      /claude:plugin install kit@tools --scope project --partial
-      ❯ Open plugin
-      Retry
-      Dismiss message
-      Changes applied. Reload now ^R
-      """
-    When the user presses "Down Enter" in the plugin browser
-    Then the plugin browser shows these rows:
-      """
-      ‹ Install · fan
-      ⊖ fan@tools
-      Status: partially available · Version: 1.0.0
-      ⊖ Hook: ConfigChange · unsupported
-      Skills · supported
-      ⊘ unsupported hooks
-      No description provided.
+      ‹ Install · 2 plugins
       ⚠ Plugins can run code on your computer.
       Install only plugins that you trust.
       Scope: Project (this repository)
-      ❯ Configuration: (x) Base  ( ) Local
-      [ ] Partial (omit unsupported components)
+      Configuration: (x) Base  ( ) Local
+      [x] Partial (omit unsupported components)
       [ ] Map model (Claude to Pi)
-      Install
-      ⊘ The offer changed. Check it again.
-      Changes applied. Reload now ^R
+      Selected plugins (2)
+      ❯ Install 2 plugins
+      ⊘ Nothing installed. Failed: kit. Needs Partial: fan. See Messages.
       """
-    When the user presses "Down Space End Enter" in the plugin browser
-    Then the plugin browser waits until it says "✓ Installed fan."
-    Then the installation record of the project scope gives "fan@tools" the provenance "explicit"
+    Then the project scope has no installed plugins
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser waits until it says "✓ Installed 2 plugins."
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | fan@tools | 1.0.0   | true    |
+      | kit@tools | 1.0.0   | true    |
 
   Scenario: Closing the browser lets the running plugin finish and starts no other
     Given the git repository "one" holds these plugins:

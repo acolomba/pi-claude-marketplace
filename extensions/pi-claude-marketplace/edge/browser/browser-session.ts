@@ -38,6 +38,8 @@ export interface Message {
    * none. Of an install of several plugins, those that failed or did not start.
    */
   readonly unfinished: readonly FetchedSource[] | undefined;
+  /** The plugins of a batch that need Partial. Nobody agreed to what each one leaves out. */
+  readonly needing?: readonly PluginName[] | undefined;
   /** Only an install has one. */
   readonly confirmed?: ConfirmedOffer | undefined;
   /** The only plugin that an install of several ones installed. */

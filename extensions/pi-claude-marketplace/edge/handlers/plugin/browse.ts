@@ -167,6 +167,7 @@ async function readScope(
             version: row.version,
             description: row.description,
             installed: Object.hasOwn(record.plugins, row.name),
+            isDependency: ownValue(record.plugins, row.name)?.provenance === "dependency",
             fetchable: row.status === "remote" || offer?.fetchable === true,
             ...pluginLayer(layers, row.name + "@" + name),
           };
@@ -646,8 +647,8 @@ interface TargetProblem {
 /** What the check before an installation found. */
 interface TargetCheck {
   readonly problem?: TargetProblem;
-  /** Whether the target scope has the plugin as a dependency, which an install makes explicit. */
-  readonly isDependency?: boolean;
+  /** The version of the dependency that the target scope has, which an install makes explicit. */
+  readonly dependency?: string | undefined;
 }
 
 async function checkTarget(
@@ -656,7 +657,7 @@ async function checkTarget(
   check: OfferCheck,
 ): Promise<TargetCheck> {
   const { marketplace, plugin } = selection;
-  const { source, target, isAdded } = check;
+  const { source, target, promoted, isAdded } = check;
   const [records, layers] = await Promise.all([
     loadVisibleMarketplaces({ cwd }),
     loadTargetLayers({ cwd, scope: target, local: false }),
@@ -670,10 +671,13 @@ async function checkTarget(
   const resolved = own ?? records.find((m) => m.scope === "user" && m.record.name === marketplace);
   const record =
     own && Object.hasOwn(own.record.plugins, plugin) ? own.record.plugins[plugin] : undefined;
-  const isDependency = record?.provenance === "dependency";
-  if (record && !isDependency) {
+  if (record && record.provenance !== "dependency") {
     const text = "Already installed in " + target + " scope: " + plugin + ".";
     return { problem: { kind: "installed", text } };
+  }
+
+  if (promoted && !record?.enabled) {
+    return { problem: { kind: "changed", text: "The installation changed. Check it again." } };
   }
 
   const current = layer(layers.current.marketplaces, layers.other.marketplaces, marketplace);
@@ -693,7 +697,7 @@ async function checkTarget(
     return { problem: { kind: "changed", text } };
   }
 
-  return { isDependency };
+  return { dependency: record?.version };
 }
 
 /** Runs a fetch and keeps its events, because the rows leave out what a stop ended. */
@@ -780,7 +784,7 @@ export function makeBrowseHandler(
     async function checkOffer(
       selection: PluginSelection,
       check: OfferCheck,
-    ): Promise<{ readonly result?: BrowserResult; readonly isDependency?: boolean | undefined }> {
+    ): Promise<Pick<TargetCheck, "dependency"> & { readonly result?: BrowserResult }> {
       const { source, confirmed } = check;
       const isRead = selection.action === "info";
       const { plugin, marketplace } = selection;
@@ -794,7 +798,7 @@ export function makeBrowseHandler(
         return { result: read };
       }
 
-      const { problem, isDependency } = await checkTarget(cwd, selection, check);
+      const { problem, dependency } = await checkTarget(cwd, selection, check);
       if (problem) {
         const { kind, text } = problem;
         const ended = { success: false, reload: false, ...read, info: undefined };
@@ -806,11 +810,15 @@ export function makeBrowseHandler(
       }
 
       return !read || isDeepStrictEqual(confirmed, read.info)
-        ? { isDependency }
+        ? { dependency }
         : { result: { ...read, info: undefined, text: "The offer changed. Check it again." } };
     }
 
     /**
+     * An enabled dependency that becomes explicit keeps its files, so the result names the
+     * version when its source can have a newer one. A hash stands for a plugin without a
+     * version, and nobody read it.
+     *
      * An install without Partial makes a dependency explicit, unless the dependency itself
      * lacks some parts. Its row says only that the plugin is installed. The row is the same
      * when another Pi made the dependency explicit after the check, and then Partial would
@@ -820,15 +828,22 @@ export function makeBrowseHandler(
       selection: PluginSelection,
       check: OfferCheck,
       result: BrowserResult,
+      version: string,
     ): Promise<BrowserResult> {
-      if (result.outcome?.kind !== "already installed") {
+      const { notes = [] } = result;
+      const mayDiffer = check.promoted && check.promoted.status !== "installed";
+      if (result.success && mayDiffer && !version.startsWith("hash-")) {
+        return { ...result, notes: [...notes, "It stays at version " + version + "."] };
+      }
+
+      if (selection.partial || result.outcome?.kind !== "already installed") {
         return result;
       }
 
-      const { isDependency } = await checkTarget(cwd, selection, check).catch(() => ({
-        isDependency: false,
-      }));
-      return isDependency === true
+      const { dependency } = await checkTarget(cwd, selection, check).catch(
+        (): TargetCheck => ({}),
+      );
+      return dependency !== undefined
         ? { ...result, outcome: { kind: "needs-partial" }, failure: { reason: "", causes: [] } }
         : result;
     }
@@ -858,8 +873,8 @@ export function makeBrowseHandler(
 
               const items = await runSelection(handlers, selection, ctx, run);
               const result = resultFor(selection, items);
-              return check && checked?.isDependency === true && !selection.partial
-                ? dependencyResult(selection, check, result)
+              return check && checked?.dependency !== undefined
+                ? dependencyResult(selection, check, result, checked.dependency)
                 : result;
             },
             session,
