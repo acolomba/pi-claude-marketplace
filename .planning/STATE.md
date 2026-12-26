@@ -1,21 +1,16 @@
 ---
 gsd_state_version: "1.0"
-milestone: foreground-child-hooks
-milestone_name: Foreground Child Hooks
-status: completed
-stopped_at: Milestone foreground-child-hooks complete — PR #391 merged 2026-12-25
-last_updated: "2026-12-26T02:23:19.000Z"
+milestone: plugin-options
+milestone_name: Plugin Options
+status: planning
+last_updated: "2026-12-26T02:55:22.817Z"
 last_activity: 2026-12-26
-last_activity_desc: Recorded the decisions of PRs 392 to 394 and archived closed milestone records
-state_head: 79954da0b6ef796adbb1a679ed7adffdce3b38e4
 progress:
-  total_phases: 1
-  completed_phases: 1
-  total_plans: 9
-  completed_plans: 9
-  percent: 100
-current_phase: 01
-current_phase_name: hooks-in-foreground-children
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -27,14 +22,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** None. PR #391 merged on 2026-12-25, and no milestone is active.
+**Current focus:** Milestone plugin-options: option values that a user sets.
 
 ## Current Position
 
-Phase: Milestone foreground-child-hooks complete
+Phase: Not started (defining requirements)
 Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-26 — Recorded the decisions of PRs #392 to #394 and archived closed milestone records
+Status: Defining requirements
+Last activity: 2026-12-26 — Milestone plugin-options started
 
 ## Known Snags for the Next Close
 
