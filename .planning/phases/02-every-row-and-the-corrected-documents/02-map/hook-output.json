@@ -9,8 +9,20 @@
       "reason": "Claude Code 2.1.358 also saves a long systemMessage to a file, by its documentation and by a run without a network. The extension limits the context and the plain output only (withCappedContext in dispatch-exec.ts).",
       "thin": "The size of the preview is compared for a prompt hook only. A long plain output is not shown."
     },
+    "hook.behavior.output-that-breaks-the-schema": {
+      "research": ["OU-15"]
+    },
     "hook.behavior.plain-stdout-is-context": {
       "research": ["OU-18"]
+    },
+    "hook.behavior.pre-compact-stdout-is-an-instruction": {
+      "research": ["OH-49"]
+    },
+    "hook.behavior.several-json-lines-are-a-failure": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PHIO-07",
+      "reason": "Stands in for the row of the seed whose name says that the lines are text, which a run of Claude Code 2.1.358 disproved. The state and the requirement are those of the seed."
     },
     "hook.behavior.top-level-additional-context-is-ignored": {
       "research": ["OU-13"],
@@ -35,6 +47,9 @@
       "research": [],
       "thin": "Shown for PreToolUse and PostToolUse. The rows of the other events show it for theirs."
     },
+    "hook.output.*.hookSpecificOutput.hookEventName": {
+      "research": ["OU-14"]
+    },
     "hook.output.*.reason": {
       "research": ["OU-08"],
       "thin": "Shown for Stop, UserPromptSubmit, and PostToolUse."
@@ -52,11 +67,83 @@
     },
     "hook.output.*.systemMessage": {
       "research": ["OU-05"],
-      "thin": "Shown for UserPromptSubmit, PreToolUse or PostToolUse, and SessionStart. What Claude Code does with the field on SubagentStart is not known, and the extension drops it there."
+      "thin": "Shown for UserPromptSubmit, PreToolUse, and SessionStart. What Claude Code does with the field on SubagentStart is not known, and the extension drops it there."
+    },
+    "hook.output.*.terminalSequence": {
+      "research": ["OU-09"]
+    },
+    "hook.output.*.terminalSequence.notifications": {
+      "research": ["OU-10"]
+    },
+    "hook.output.CwdChanged.hookEventName": {
+      "research": []
+    },
+    "hook.output.CwdChanged.watchPaths": {
+      "research": ["OH-43"]
+    },
+    "hook.output.Elicitation.action": {
+      "research": ["OH-47"]
+    },
+    "hook.output.Elicitation.content": {
+      "research": ["OH-47"]
+    },
+    "hook.output.Elicitation.hookEventName": {
+      "research": []
+    },
+    "hook.output.ElicitationResult.action": {
+      "research": ["OH-48"]
+    },
+    "hook.output.ElicitationResult.content": {
+      "research": ["OH-48"]
+    },
+    "hook.output.ElicitationResult.hookEventName": {
+      "research": []
+    },
+    "hook.output.FileChanged.hookEventName": {
+      "research": []
+    },
+    "hook.output.FileChanged.watchPaths": {
+      "research": ["OH-44"]
+    },
+    "hook.output.MessageDisplay.displayContent": {
+      "research": ["OH-46"]
+    },
+    "hook.output.MessageDisplay.hookEventName": {
+      "research": []
+    },
+    "hook.output.Notification.additionalContext": {
+      "research": ["OH-27"]
     },
     "hook.output.Notification.hookEventName": {
       "research": [],
       "thin": "The scenario shows that the answer is accepted and changes nothing. The field has no effect that a step could compare."
+    },
+    "hook.output.PermissionDenied.hookEventName": {
+      "research": []
+    },
+    "hook.output.PermissionDenied.retry": {
+      "research": ["OH-42"]
+    },
+    "hook.output.PermissionRequest.decision": {
+      "research": ["OH-37"]
+    },
+    "hook.output.PermissionRequest.decision.behavior": {
+      "research": ["OH-37"]
+    },
+    "hook.output.PermissionRequest.decision.interrupt": {
+      "research": ["OH-40"]
+    },
+    "hook.output.PermissionRequest.decision.message": {
+      "research": ["OH-39"]
+    },
+    "hook.output.PermissionRequest.decision.updatedInput": {
+      "research": ["OH-38"]
+    },
+    "hook.output.PermissionRequest.decision.updatedPermissions": {
+      "research": ["OH-41"]
+    },
+    "hook.output.PermissionRequest.hookEventName": {
+      "research": []
     },
     "hook.output.PostModelSwitch.additionalContext": {
       "research": ["OH-31"]
@@ -65,8 +152,20 @@
       "research": [],
       "thin": "A step compares the additionalContext beside the name. It would not see a wrong name, which is a row of its own."
     },
+    "hook.output.PostToolBatch.additionalContext": {
+      "research": ["OH-26"]
+    },
+    "hook.output.PostToolBatch.hookEventName": {
+      "research": []
+    },
     "hook.output.PostToolUse.additionalContext": {
       "research": ["OH-21"]
+    },
+    "hook.output.PostToolUse.classifierContext": {
+      "research": ["OH-24"]
+    },
+    "hook.output.PostToolUse.continue": {
+      "research": ["OU-02"]
     },
     "hook.output.PostToolUse.hookEventName": {
       "research": [],
@@ -82,9 +181,33 @@
     "hook.output.PostToolUseFailure.additionalContext": {
       "research": ["OH-25"]
     },
+    "hook.output.PostToolUseFailure.continue": {
+      "research": ["OU-02"]
+    },
     "hook.output.PostToolUseFailure.hookEventName": {
       "research": [],
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
+    },
+    "hook.output.PreModelSwitch.hookEventName": {
+      "research": []
+    },
+    "hook.output.PreModelSwitch.permissionDecision": {
+      "research": ["OH-32"]
+    },
+    "hook.output.PreModelSwitch.permissionDecisionReason": {
+      "research": ["OH-33"]
+    },
+    "hook.output.PreSkillShellCommand.hookEventName": {
+      "research": []
+    },
+    "hook.output.PreSkillShellCommand.permissionDecision": {
+      "research": ["OH-34"]
+    },
+    "hook.output.PreSkillShellCommand.permissionDecisionReason": {
+      "research": ["OH-35"]
+    },
+    "hook.output.PreSkillShellCommand.updatedInput": {
+      "research": ["OH-36"]
     },
     "hook.output.PreToolUse.additionalContext": {
       "research": ["OH-19"]
@@ -97,14 +220,23 @@
       "research": ["OH-12"],
       "thin": "Shown together with updatedInput. Pi has no permission question that allow could skip."
     },
+    "hook.output.PreToolUse.permissionDecision.allow-mcp-approval": {
+      "research": ["OH-13"]
+    },
     "hook.output.PreToolUse.permissionDecision.ask": {
       "research": ["OH-15"]
+    },
+    "hook.output.PreToolUse.permissionDecision.defer": {
+      "research": ["OH-16"]
     },
     "hook.output.PreToolUse.permissionDecision.deny": {
       "research": ["OH-14"]
     },
     "hook.output.PreToolUse.permissionDecisionReason": {
       "research": ["OH-17"]
+    },
+    "hook.output.PreToolUse.permissionDisplay": {
+      "research": ["OH-20"]
     },
     "hook.output.PreToolUse.updatedInput": {
       "research": ["OH-18"],
@@ -118,6 +250,24 @@
     "hook.output.SessionStart.hookEventName": {
       "research": [],
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
+    },
+    "hook.output.SessionStart.initialUserMessage": {
+      "research": ["OH-02"]
+    },
+    "hook.output.SessionStart.reloadSkills": {
+      "research": ["OH-05"]
+    },
+    "hook.output.SessionStart.sessionTitle": {
+      "research": ["OH-03"]
+    },
+    "hook.output.SessionStart.watchPaths": {
+      "research": ["OH-04"]
+    },
+    "hook.output.Setup.additionalContext": {
+      "research": ["OH-06"]
+    },
+    "hook.output.Setup.hookEventName": {
+      "research": []
     },
     "hook.output.Stop.additionalContext": {
       "research": ["OH-30"]
@@ -168,12 +318,33 @@
       "research": [],
       "thin": "A step compares the effect of the field beside the name. It would not see a wrong name, which is a row of its own."
     },
+    "hook.output.UserPromptSubmit.sessionTitle": {
+      "research": ["OH-08"]
+    },
     "hook.output.UserPromptSubmit.suppressOriginalPrompt": {
       "research": ["OH-09"],
       "seed": "shipped",
       "now": "shipped-with-limit PLDG-07",
       "reason": "Claude Code 2.1.358 also reads the field when the hook exits with code 2, by its documentation and by a run without a network. The extension reads it only beside a JSON block (wire-protocol.ts)."
+    },
+    "hook.output.WorktreeCreate.hookEventName": {
+      "research": []
+    },
+    "hook.output.WorktreeCreate.worktreePath": {
+      "research": ["OH-45"]
+    },
+    "hook.output.async.async": {
+      "research": ["OU-11"]
+    },
+    "hook.output.async.asyncTimeout": {
+      "research": ["OU-12"]
     }
   },
-  "noRow": {}
+  "noRow": {
+    "hook.behavior.several-json-lines-are-text": {
+      "research": ["OU-16"],
+      "standsIn": ["hook.behavior.several-json-lines-are-a-failure"],
+      "reason": "Its name is wrong. Claude Code 2.1.358 does not read several JSON objects as text: in a run without a network, a UserPromptSubmit hook that printed two of them was reported as failed, and with onFailure block it blocked the prompt."
+    }
+  }
 }

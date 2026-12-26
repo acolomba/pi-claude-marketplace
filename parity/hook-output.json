@@ -20,6 +20,15 @@
       "source": "https://code.claude.com/docs/en/hooks#json-output"
     },
     {
+      "id": "hook.behavior.output-that-breaks-the-schema",
+      "capability": "Counts an answer whose JSON has a field of the wrong type as a failure of the hook, so `onFailure` with `block` then blocks the action.",
+      "state": "open",
+      "requirement": "PHIO-07",
+      "note": "The extension checks the shape for `mcp_tool` hooks only. From another hook, it skips the wrong field and lets the action go on.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails"
+    },
+    {
       "id": "hook.behavior.plain-stdout-is-context",
       "capability": "Gives Claude what a hook prints as plain text, when the hook exits with 0 on `SessionStart`, `UserPromptSubmit`, `UserPromptExpansion`, or `PostModelSwitch`.",
       "state": "shipped",
@@ -30,6 +39,24 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-0"
+    },
+    {
+      "id": "hook.behavior.pre-compact-stdout-is-an-instruction",
+      "capability": "Uses what a `PreCompact` hook prints as an instruction for the summary of that compaction.",
+      "state": "open",
+      "requirement": "PHIO-10",
+      "note": "The extension ignores what the hook prints. Pi lets an extension give a finished summary in place of its own, so a way exists.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#precompact-output"
+    },
+    {
+      "id": "hook.behavior.several-json-lines-are-a-failure",
+      "capability": "Counts an output of several JSON objects, one on each line, as a failure of the hook: it is no answer, and Claude does not read it as text.",
+      "state": "open",
+      "requirement": "PHIO-07",
+      "note": "The extension gives such an output to nobody and lets the action go on, but it reports no failure, also not under `onFailure`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#json-output"
     },
     {
       "id": "hook.behavior.top-level-additional-context-is-ignored",
@@ -105,6 +132,15 @@
       "source": "https://code.claude.com/docs/en/hooks#json-output"
     },
     {
+      "id": "hook.output.*.hookSpecificOutput.hookEventName",
+      "capability": "Must name the event for which the hook runs. With another name, the hook counts as failed, and Claude Code uses nothing of the answer but a top-level `decision` of `block`.",
+      "state": "open",
+      "requirement": "PHIO-07",
+      "note": "The extension does not compare the name: it reads the other fields of such an answer, and only `suppressOriginalPrompt` needs the right name.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#json-output"
+    },
+    {
       "id": "hook.output.*.reason",
       "capability": "Explains a `decision` of `block`: the user reads the reason for a stopped prompt, and Claude reads it for a tool or at the end of a turn.",
       "state": "shipped",
@@ -159,6 +195,141 @@
       "source": "https://code.claude.com/docs/en/hooks#json-output"
     },
     {
+      "id": "hook.output.*.terminalSequence",
+      "capability": "Sets the title of the window or of the icon through an escape sequence that Claude Code writes to the terminal for the hook.",
+      "state": "open",
+      "requirement": "PHIO-06",
+      "note": "The extension does not read the field.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#emit-terminal-notifications"
+    },
+    {
+      "id": "hook.output.*.terminalSequence.notifications",
+      "capability": "Sends a notification of the desktop, a progress display, or the bell to the terminal, in the forms that iTerm2, Kitty, Ghostty, and others read.",
+      "state": "open",
+      "requirement": "PHIO-06",
+      "note": "The extension does not read the field.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#emit-terminal-notifications"
+    },
+    {
+      "id": "hook.output.CwdChanged.hookEventName",
+      "capability": "Names `CwdChanged` as the event that the answer is for, beside its `watchPaths`.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#cwdchanged-output"
+    },
+    {
+      "id": "hook.output.CwdChanged.watchPaths",
+      "capability": "Replaces the list of files that the `FileChanged` hooks watch, after the working folder has changed.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "The event does not run: the working folder of a Pi session does not change.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#cwdchanged-output"
+    },
+    {
+      "id": "hook.output.Elicitation.action",
+      "capability": "Answers the question of an MCP server for the user: `accept`, `decline`, or `cancel`. No dialog opens then.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#elicitation-output"
+    },
+    {
+      "id": "hook.output.Elicitation.content",
+      "capability": "Holds the values of the form that the MCP server gets with `accept`.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#elicitation-output"
+    },
+    {
+      "id": "hook.output.Elicitation.hookEventName",
+      "capability": "Names `Elicitation` as the event that the answer is for, beside its `action`.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#elicitation-output"
+    },
+    {
+      "id": "hook.output.ElicitationResult.action",
+      "capability": "Changes what the MCP server gets after the user has answered: `accept` with other values, `decline`, or `cancel`.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#elicitationresult-output"
+    },
+    {
+      "id": "hook.output.ElicitationResult.content",
+      "capability": "Holds the values that the MCP server gets in place of the ones that the user gave.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#elicitationresult-output"
+    },
+    {
+      "id": "hook.output.ElicitationResult.hookEventName",
+      "capability": "Names `ElicitationResult` as the event that the answer is for, beside its `action`.",
+      "state": "open",
+      "requirement": "PHEV-14",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#elicitationresult-output"
+    },
+    {
+      "id": "hook.output.FileChanged.hookEventName",
+      "capability": "Names `FileChanged` as the event that the answer is for, beside its `watchPaths`.",
+      "state": "open",
+      "requirement": "PHEV-04",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#filechanged-output"
+    },
+    {
+      "id": "hook.output.FileChanged.watchPaths",
+      "capability": "Replaces the list of files to watch, for example with files that the changed file names.",
+      "state": "open",
+      "requirement": "PHEV-04",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#filechanged-output"
+    },
+    {
+      "id": "hook.output.MessageDisplay.displayContent",
+      "capability": "Shows the user another text in place of the part of the message that the hook got.",
+      "state": "open",
+      "requirement": "PHEV-08",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-output"
+    },
+    {
+      "id": "hook.output.MessageDisplay.hookEventName",
+      "capability": "Names `MessageDisplay` as the event that the answer is for, beside its `displayContent`.",
+      "state": "open",
+      "requirement": "PHEV-08",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#messagedisplay-output"
+    },
+    {
+      "id": "hook.output.Notification.additionalContext",
+      "capability": "Is accepted from a `Notification` hook, and Claude Code throws the text away.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The field does nothing in Claude Code, and the extension throws the text away too.",
+      "claudeCode": "2.1.358",
+      "source": "sdk.d.ts#NotificationHookSpecificOutput"
+    },
+    {
       "id": "hook.output.Notification.hookEventName",
       "capability": "Names `Notification` in the answer of such a hook. The answer cannot block or change the notification.",
       "state": "shipped",
@@ -167,6 +338,87 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification-input"
+    },
+    {
+      "id": "hook.output.PermissionDenied.hookEventName",
+      "capability": "Names `PermissionDenied` as the event that the answer is for, beside its `retry`.",
+      "state": "open",
+      "requirement": "PHEV-15",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissiondenied-decision-control"
+    },
+    {
+      "id": "hook.output.PermissionDenied.retry",
+      "capability": "Tells Claude that it may try the denied tool call again. The denial itself stands.",
+      "state": "open",
+      "requirement": "PHEV-15",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissiondenied-decision-control"
+    },
+    {
+      "id": "hook.output.PermissionRequest.decision",
+      "capability": "Holds the answer of the hook to a permission question, in place of the answer of the user.",
+      "state": "open",
+      "requirement": "PHEV-02",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
+    },
+    {
+      "id": "hook.output.PermissionRequest.decision.behavior",
+      "capability": "Grants the permission with `allow`, or refuses it with `deny`.",
+      "state": "open",
+      "requirement": "PHEV-02",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
+    },
+    {
+      "id": "hook.output.PermissionRequest.decision.interrupt",
+      "capability": "Stops Claude after a `deny`, when it is `true`.",
+      "state": "open",
+      "requirement": "PHEV-02",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
+    },
+    {
+      "id": "hook.output.PermissionRequest.decision.message",
+      "capability": "Tells Claude why the permission was denied.",
+      "state": "open",
+      "requirement": "PHEV-02",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
+    },
+    {
+      "id": "hook.output.PermissionRequest.decision.updatedInput",
+      "capability": "Replaces the whole input of the tool call that the hook allows.",
+      "state": "open",
+      "requirement": "PHEV-02",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
+    },
+    {
+      "id": "hook.output.PermissionRequest.decision.updatedPermissions",
+      "capability": "Changes the permission rules or the permission mode with an `allow`, so that Claude Code does not ask again.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Advice: defer. The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permission-update-entries"
+    },
+    {
+      "id": "hook.output.PermissionRequest.hookEventName",
+      "capability": "Names `PermissionRequest` as the event that the answer is for, beside its `decision`.",
+      "state": "open",
+      "requirement": "PHEV-02",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#permissionrequest-decision-control"
     },
     {
       "id": "hook.output.PostModelSwitch.additionalContext",
@@ -189,6 +441,24 @@
       "source": "https://code.claude.com/docs/en/hooks#postmodelswitch-decision-control"
     },
     {
+      "id": "hook.output.PostToolBatch.additionalContext",
+      "capability": "Gives Claude one text after all tool calls of a message, before the next model call.",
+      "state": "open",
+      "requirement": "PHEV-01",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-decision-control"
+    },
+    {
+      "id": "hook.output.PostToolBatch.hookEventName",
+      "capability": "Names `PostToolBatch` as the event that the answer is for, beside its `additionalContext`.",
+      "state": "open",
+      "requirement": "PHEV-01",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#posttoolbatch-decision-control"
+    },
+    {
       "id": "hook.output.PostToolUse.additionalContext",
       "capability": "Gives Claude a text beside the result of the tool.",
       "state": "shipped",
@@ -197,6 +467,24 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PostToolUse.classifierContext",
+      "capability": "Gives the model that judges tool calls in auto mode a note about the result of this call. Claude does not read it.",
+      "state": "open",
+      "requirement": "PHEV-16",
+      "note": "Advice: decline. The note does nothing without auto mode, which Pi does not have, so the decision about auto mode comes first.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#annotate-a-result-for-the-auto-mode-classifier"
+    },
+    {
+      "id": "hook.output.PostToolUse.continue",
+      "capability": "Ends the turn after the tool has run, when it is `false`.",
+      "state": "open",
+      "requirement": "PHIO-05",
+      "note": "The extension reads the field here and only writes a line to the debug log. The turn goes on.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#json-output"
     },
     {
       "id": "hook.output.PostToolUse.hookEventName",
@@ -243,6 +531,15 @@
       "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-decision-control"
     },
     {
+      "id": "hook.output.PostToolUseFailure.continue",
+      "capability": "Ends the turn after a tool has failed, when it is `false`.",
+      "state": "open",
+      "requirement": "PHIO-05",
+      "note": "The extension reads the field here and only writes a line to the debug log. The turn goes on.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#json-output"
+    },
+    {
       "id": "hook.output.PostToolUseFailure.hookEventName",
       "capability": "Names `PostToolUseFailure` as the event that the answer is for, beside its `additionalContext`.",
       "state": "shipped",
@@ -251,6 +548,69 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#posttoolusefailure-decision-control"
+    },
+    {
+      "id": "hook.output.PreModelSwitch.hookEventName",
+      "capability": "Names `PreModelSwitch` as the event that the answer is for, beside its `permissionDecision`.",
+      "state": "open",
+      "requirement": "PHEV-06",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-decision-control"
+    },
+    {
+      "id": "hook.output.PreModelSwitch.permissionDecision",
+      "capability": "Decides about a switch of the model: `allow` skips the question about the warm prompt cache, `deny` cancels the switch, and `ask` asks the user.",
+      "state": "open",
+      "requirement": "PHEV-06",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-decision-control"
+    },
+    {
+      "id": "hook.output.PreModelSwitch.permissionDecisionReason",
+      "capability": "Tells the user why the switch was refused, or stands in the question of an `ask`.",
+      "state": "open",
+      "requirement": "PHEV-06",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#premodelswitch-decision-control"
+    },
+    {
+      "id": "hook.output.PreSkillShellCommand.hookEventName",
+      "capability": "Names `PreSkillShellCommand` or `PreToolUse` as the event that the answer is for, so that one script can serve both.",
+      "state": "open",
+      "requirement": "PHEV-07",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control"
+    },
+    {
+      "id": "hook.output.PreSkillShellCommand.permissionDecision",
+      "capability": "Blocks a `!` command of a skill with `deny`, `ask`, or `defer`. The skill still loads, without the output of the command.",
+      "state": "open",
+      "requirement": "PHEV-07",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control"
+    },
+    {
+      "id": "hook.output.PreSkillShellCommand.permissionDecisionReason",
+      "capability": "Tells Claude why the command did not run, in the place of its output.",
+      "state": "open",
+      "requirement": "PHEV-07",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control"
+    },
+    {
+      "id": "hook.output.PreSkillShellCommand.updatedInput",
+      "capability": "Blocks the command, because a hook of this event cannot change it.",
+      "state": "open",
+      "requirement": "PHEV-07",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#preskillshellcommand-decision-control"
     },
     {
       "id": "hook.output.PreToolUse.additionalContext",
@@ -284,6 +644,15 @@
       "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
     },
     {
+      "id": "hook.output.PreToolUse.permissionDecision.allow-mcp-approval",
+      "capability": "Skips the question whether a tool of an MCP server may run, when the hook answers `allow`.",
+      "state": "open",
+      "requirement": "PHIO-08",
+      "note": "pi-mcp-adapter has such a question of its own, and it still asks the user after an `allow`.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
       "id": "hook.output.PreToolUse.permissionDecision.ask",
       "capability": "Asks the user whether the tool call may run. Without a terminal nobody can answer, and the call does not run.",
       "state": "shipped",
@@ -293,6 +662,15 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PreToolUse.permissionDecision.defer",
+      "capability": "Puts a tool call off in a run with `-p`: the run ends at the call, and a resumed session asks the hook again.",
+      "state": "open",
+      "requirement": "PHRN-11",
+      "note": "The extension ignores the value and writes a line to the debug log, so the call runs.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#defer-a-tool-call-for-later"
     },
     {
       "id": "hook.output.PreToolUse.permissionDecision.deny",
@@ -316,6 +694,15 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#pretooluse-decision-control"
+    },
+    {
+      "id": "hook.output.PreToolUse.permissionDisplay",
+      "capability": "Gives the words that a desktop program shows on its permission card for the call.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. Claude Code keeps the field for its own desktop program, and no documentation offers it to a plugin.",
+      "claudeCode": "2.1.358",
+      "source": "binary:permissionDisplay"
     },
     {
       "id": "hook.output.PreToolUse.updatedInput",
@@ -354,6 +741,60 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"
+    },
+    {
+      "id": "hook.output.SessionStart.initialUserMessage",
+      "capability": "Gives the first message of the user in a run without a terminal. A prompt of the user follows as the next turn.",
+      "state": "open",
+      "requirement": "PHIO-04",
+      "note": "The extension does not read the field.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"
+    },
+    {
+      "id": "hook.output.SessionStart.reloadSkills",
+      "capability": "Reads the folders of the skills and commands again after the hooks have ended, so that a hook can install a skill for the same session.",
+      "state": "open",
+      "requirement": "PHIO-04",
+      "note": "The extension does not read the field.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#reload-skills-that-a-hook-installs"
+    },
+    {
+      "id": "hook.output.SessionStart.sessionTitle",
+      "capability": "Names the session, as `/rename` does.",
+      "state": "open",
+      "requirement": "PHIO-04",
+      "note": "The extension does not read the field.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"
+    },
+    {
+      "id": "hook.output.SessionStart.watchPaths",
+      "capability": "Names the files that the `FileChanged` hooks watch in this session.",
+      "state": "open",
+      "requirement": "PHEV-04",
+      "note": "The extension does not read the field, and the event `FileChanged` does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#sessionstart-decision-control"
+    },
+    {
+      "id": "hook.output.Setup.additionalContext",
+      "capability": "Is accepted from a `Setup` hook, and Claude Code throws the text away.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. The field does nothing in Claude Code.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#setup-decision-control"
+    },
+    {
+      "id": "hook.output.Setup.hookEventName",
+      "capability": "Names `Setup` in the answer of such a hook. Claude Code throws the whole answer away.",
+      "state": "open",
+      "requirement": "PHEV-10",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#setup-decision-control"
     },
     {
       "id": "hook.output.Stop.additionalContext",
@@ -494,6 +935,15 @@
       "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control"
     },
     {
+      "id": "hook.output.UserPromptSubmit.sessionTitle",
+      "capability": "Names the session, for example after the content of the prompt.",
+      "state": "open",
+      "requirement": "PHIO-04",
+      "note": "The extension does not read the field.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control"
+    },
+    {
       "id": "hook.output.UserPromptSubmit.suppressOriginalPrompt",
       "capability": "Leaves the prompt out of the message that tells the user about a block.",
       "state": "shipped-with-limit",
@@ -508,6 +958,42 @@
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#userpromptsubmit-decision-control"
+    },
+    {
+      "id": "hook.output.WorktreeCreate.hookEventName",
+      "capability": "Names `WorktreeCreate` as the event that the answer is for, beside its `worktreePath`.",
+      "state": "open",
+      "requirement": "PHEV-11",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate-output"
+    },
+    {
+      "id": "hook.output.WorktreeCreate.worktreePath",
+      "capability": "Names the folder of the worktree that the hook has made. A command hook prints the path in place of this field.",
+      "state": "open",
+      "requirement": "PHEV-11",
+      "note": "The event does not run yet.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/hooks#worktreecreate-output"
+    },
+    {
+      "id": "hook.output.async.async",
+      "capability": "Moves a running hook to the background, when the hook prints `{\"async\": true}` as its first line. Claude goes on without waiting for it.",
+      "state": "open",
+      "requirement": "PHIO-07",
+      "note": "The extension waits for such a hook until it ends. The field `async` of the hook in the configuration works and has a row of its own.",
+      "claudeCode": "2.1.358",
+      "source": "sdk.d.ts#AsyncHookJSONOutput"
+    },
+    {
+      "id": "hook.output.async.asyncTimeout",
+      "capability": "Limits the time of a hook that moved itself to the background.",
+      "state": "open",
+      "requirement": "PHIO-07",
+      "note": "The extension does not read the field.",
+      "claudeCode": "2.1.358",
+      "source": "sdk.d.ts#AsyncHookJSONOutput"
     }
   ]
 }
