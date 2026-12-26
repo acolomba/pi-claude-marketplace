@@ -3,13 +3,32 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { readCodeTable } from "./parity-evidence.mjs";
+import {
+  decisionProblem,
+  readCodeTable,
+  readDecisions,
+  readRequirements,
+  readScenarios,
+  REQUIREMENTS_FILE,
+} from "./parity-evidence.mjs";
 import { readLedger, rowProblems } from "./parity-ledger.mjs";
 import { PAGE_ROOT, renderPages } from "./parity-pages.mjs";
 
 /**
- * The gate of the parity ledger (PLDG-02): each row has a valid state, the tables of the code agree
- * with it, and the pages are current. It only reads files of the repository and uses no network.
+ * The gate of the parity ledger (PLDG-02): each row has a valid state, its evidence exists, the
+ * tables of the code agree with it, and the pages are current. It only reads files of the
+ * repository and uses no network. `--closed` also refuses each open row and each limit that waits
+ * for a requirement, for the audit of a milestone (D-CPL1-04).
+ *
+ * What a pass does not prove:
+ * - The name check catches a citation of an unrelated scenario. It does not prove that the cited
+ *   scenario tests the capability (D-CPL1-05).
+ * - The gate reads the status of a decision and the note after its ID, and not the text of the
+ *   decision (D-CPL1-03). So it accepts a decision that a later one replaced when these two do not
+ *   say so. It takes a plain `✓ Good` or `-- Locked` as approved when neither names an author.
+ *
+ * A decision with evidence in place of a status, as D-SG-01 to D-SG-40 have, cannot be cited until
+ * the maintainer gives it a status (D-CPL1-03).
  */
 
 const DEFAULT_ROOT = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -26,6 +45,110 @@ const ADMITTED_EVENTS = [`${CODE}/domain/components/hook-events.ts`, "ADMITTED_E
 const isShipped = ({ state }) => state === "shipped" || state === "shipped-with-limit";
 
 const rowId = (row) => (typeof row?.id === "string" ? row.id : undefined);
+
+const splitWords = (name) =>
+  name
+    .replaceAll(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replaceAll(/[_-]/g, " ")
+    .toLowerCase();
+
+// Whole words only, so that a scenario of `StopFailure` does not count for `Stop`. A name of one word
+// has no split form, because its lower case, such as `stop`, is an ordinary word of many scenarios.
+function holdsName(text, name) {
+  const words = splitWords(name);
+  const forms = [name, ...(words.includes(" ") ? [words] : [])].map((form) =>
+    form.replaceAll(/[$()*+.?[\\\]^{|}]/g, String.raw`\$&`),
+  );
+
+  return new RegExp(String.raw`(?<!\w)(?:${forms.join("|")})(?!\w)`).test(text);
+}
+
+function scenarioProblems({ id, scenarios = [] }, evidence) {
+  const cited = scenarios.map((citation) => [citation, evidence.scenarios.get(citation) ?? []]);
+  const problems = cited
+    .filter(([, texts]) => texts.length !== 1)
+    .map(([citation, texts]) =>
+      texts.length === 0
+        ? `cites a scenario that does not exist: ${citation}`
+        : `cites a title that ${texts.length} scenarios of the file have: ${citation}`,
+    );
+
+  if (problems.length > 0 || cited.length === 0) {
+    return problems;
+  }
+
+  const name = id.split(".").at(-1);
+  const isNamed = cited.some(([, [text]]) => holdsName(text, name));
+
+  return isNamed ? [] : [`cites no scenario that names ${name}`];
+}
+
+function decisionProblems(id, evidence) {
+  const rows = evidence.decisions.get(id) ?? [];
+
+  if (rows.length === 0) {
+    return [`names the decision ${id}, which .planning/PROJECT.md does not hold`];
+  }
+
+  if (rows.length > 1) {
+    const lines = rows.map(({ line }) => line).join(", ");
+
+    return [
+      `names the decision ${id}, which ${rows.length} rows of .planning/PROJECT.md hold (lines ${lines})`,
+    ];
+  }
+
+  const problem = decisionProblem(rows[0]);
+
+  return problem === undefined
+    ? []
+    : [`names the decision ${id}, which ${problem} (.planning/PROJECT.md:${rows[0].line})`];
+}
+
+function requirementProblems(id, evidence) {
+  if (evidence.isClosed) {
+    return [`is not closed: it waits for ${id}`];
+  }
+
+  const isDone = evidence.requirements.get(id);
+
+  if (isDone === undefined) {
+    return [`names the requirement ${id}, which ${REQUIREMENTS_FILE} does not hold`];
+  }
+
+  return isDone ? [`waits for ${id}, which is checked off in ${REQUIREMENTS_FILE}`] : [];
+}
+
+function isBelow(version, floor) {
+  const [left, right] = [version, floor].map((text) => text.split(".").map(Number));
+  const index = left.findIndex((part, place) => part !== right[place]);
+
+  return index !== -1 && left[index] < right[index];
+}
+
+function gapProblems({ package: name, version }, evidence) {
+  const floor = /^>=(\d+\.\d+\.\d+)$/.exec(evidence.peers[name] ?? "")?.[1];
+
+  if (floor === undefined) {
+    return [`names a gap of ${name}, for which package.json has no floor of the form ">=1.2.3"`];
+  }
+
+  return isBelow(version, floor)
+    ? [`has a gap that was read at ${name} ${version}, below the floor ${floor}. Read it again`]
+    : [];
+}
+
+function evidenceProblems(row, evidence) {
+  const claims = [row, ...(row.limits ?? [])];
+  const named = (field) => claims.flatMap((claim) => claim[field] ?? []);
+
+  return [
+    ...scenarioProblems(row, evidence),
+    ...named("decision").flatMap((id) => decisionProblems(id, evidence)),
+    ...named("requirement").flatMap((id) => requirementProblems(id, evidence)),
+    ...[...named("gaps"), ...named("gap")].flatMap((gap) => gapProblems(gap, evidence)),
+  ];
+}
 
 function orderProblems(rows) {
   const ids = rows.map(rowId).filter((id) => id !== undefined);
@@ -53,11 +176,13 @@ function duplicateProblems(areas) {
     );
 }
 
-function areaProblems({ file, rows }) {
+function areaProblems({ file, rows }, evidence) {
   const findings = rows.flatMap((row, index) => {
     const name = rowId(row) ?? `row ${index + 1}`;
+    const shape = rowProblems(row);
+    const problems = shape.length > 0 ? shape : evidenceProblems(row, evidence);
 
-    return rowProblems(row).map((problem) => `${name}: ${problem}`);
+    return problems.map((problem) => `${name}: ${problem}`);
   });
 
   return [...findings, ...orderProblems(rows)].map((finding) => `${file}: ${finding}`);
@@ -117,11 +242,19 @@ function pageProblems(projectRoot, areas) {
   ];
 }
 
-function check(projectRoot) {
+function check(projectRoot, isClosed) {
   const areas = readLedger(projectRoot);
+  const manifest = JSON.parse(readFileSync(path.join(projectRoot, "package.json"), "utf8"));
+  const evidence = {
+    isClosed,
+    scenarios: readScenarios(projectRoot),
+    decisions: readDecisions(projectRoot),
+    requirements: readRequirements(projectRoot),
+    peers: manifest.peerDependencies ?? {},
+  };
   const rows = areas.flatMap((area) => area.rows);
   const findings = [
-    ...areas.flatMap(areaProblems),
+    ...areas.flatMap((area) => areaProblems(area, evidence)),
     ...duplicateProblems(areas),
     ...eventProblems(projectRoot, rows),
   ];
@@ -131,8 +264,13 @@ function check(projectRoot) {
 }
 
 function main() {
-  const { values } = parseArgs({ options: { root: { type: "string", default: DEFAULT_ROOT } } });
-  const findings = check(path.resolve(values.root));
+  const { values } = parseArgs({
+    options: {
+      root: { type: "string", default: DEFAULT_ROOT },
+      closed: { type: "boolean", default: false },
+    },
+  });
+  const findings = check(path.resolve(values.root), values.closed);
 
   if (findings.length > 0) {
     process.stderr.write(
