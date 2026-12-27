@@ -268,14 +268,56 @@ Plans:
 **Decision first**: Made on 2026-12-26 (D-PO-04). A secret in `env` or `headers` goes through a `!<command>` in the server's entry of `mcp-adapter.json`. A server with a secret in `args` or `url` is registered in memory. Spike 030 answers the questions above, in `.planning/spikes/030-adapter-runtime-registration/README.md`, with the points that a design must handle for each route.
 **Notes**: The spike's result goes into `.planning/spikes/`. A test against the installed release then holds the event's shape, as for the other adapter events. Servers that name no sensitive option keep their entries in `mcp-adapter.json`. A server whose required secret is not set stays refused, as Phase 3 reports it.
 **Success Criteria** (what must be TRUE):
-  1. Under pi-mcp-adapter, a server that names a sensitive option connects with the saved secret. With the secret in `env` or `headers`, the model calls its tools as it calls the plugin's other tools. With the secret in `args` or `url`, it calls them through the proxy tool (OPTSEC-01, D-PO-04).
+  1. Under pi-mcp-adapter, a server that names a sensitive option connects with the saved secret. With the secret in `env` or `headers`, the model calls its tools as it calls the plugin's other tools. With the secret in `command`, `args`, or `url`, it calls them through the proxy tool (OPTSEC-01, D-PO-04).
   2. Under Pi's built-in MCP, such a server connects with the saved secret, and the model calls its tool (OPTSEC-03).
   3. While the server runs, the bash tool, another plugin's hook, and another MCP server do not find the secret in their environment. Of the files that the extension writes, only the secrets file holds it (OPTSEC-02).
   4. `list`, `info`, `disable`, `enable`, `update`, and `uninstall` treat the server as they treat the plugin's other servers. An agent or a hook that names one of its tools either works or is reported (OPTSEC-04).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
   6. A plugin whose marketplace has the same name but another source gets no saved value and no secret, in hooks, content, and MCP servers. One source written in two ways gives the same values (OPTST-06, D-PO-06). This is built before a server gets a secret.
 
-**Plans**: TBD
+**Plans**: 13 plans
+
+Plans:
+
+**Wave 1**
+
+- [ ] 05-01-PLAN.md — Saved option values are found by the plugin and the source of its marketplace
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 05-02-PLAN.md — Secrets are found in the same way, with the documents and the decision rows
+- [ ] 05-03-PLAN.md — Known secrets are replaced in the results of MCP tools
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 05-04-PLAN.md — A server gets a secret that its `env` names, through a small program that prints it
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 05-05-PLAN.md — A server gets a secret that its `headers` name, and the advice to save a value again goes away
+- [ ] 05-06-PLAN.md — Tool limits, hooks, and an agent's denied tools know a server that is registered in memory, and NFR-5 names the wake call
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 05-07-PLAN.md — A server is registered in pi-mcp-adapter's memory and woken at each load
+- [ ] 05-08-PLAN.md — Three new notices on MCP servers, and a failed removal keeps no server without an entry in the record
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 05-09-PLAN.md — A server gets a secret that its command, arguments, or address name
+
+**Wave 7** *(blocked on Wave 6 completion)*
+
+- [ ] 05-10-PLAN.md — A load reports a taken name, and scenarios prove load order, first turn, trust, and autoapply
+
+**Wave 8** *(blocked on Wave 7 completion)*
+
+- [ ] 05-11-PLAN.md — Agents get the tools of a server in memory, and a grant that is left out is reported
+- [ ] 05-12-PLAN.md — Scenarios prove the life of such a server, its hooks, and its limits
+
+**Wave 9** *(blocked on Wave 8 completion)*
+
+- [ ] 05-13-PLAN.md — The documents, the decision rows, the codebase maps, and the changelog say how a server gets a secret
 
 #### Phase 6: Documents
 
