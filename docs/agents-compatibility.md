@@ -79,7 +79,12 @@ An agent of a project-scope plugin has its file in the project, under `.pi/agent
 
 ### When an option has no usable value
 
-The agent keeps `${user_config.KEY}` in its text and still runs, because nothing in Pi lets this extension stop it (D-PO2-07, `features/agent/options.feature`). Each load shows a warning for the plugin, and `/claude:plugin info` names the option. A skill or a command does not start in this case. See [When a value cannot be used](env-vars.md#when-a-value-cannot-be-used).
+The agent keeps `${user_config.KEY}` in its text and still runs, because nothing in Pi lets this extension stop it. There are two cases:
+
+- The option has no saved value and no default. No load warns about it. `/claude:plugin info` and `/claude:plugin configure <plugin>@<marketplace>` show it as `not set` (D-PO3-04, `features/plugin/options.feature`). See [When an option is not set](env-vars.md#when-an-option-is-not-set).
+- The saved value cannot be used. Each load shows a warning for the plugin, and `/claude:plugin info` names the option (D-PO2-07, `features/agent/options.feature`). See [When a value cannot be used](env-vars.md#when-a-value-cannot-be-used).
+
+A skill or a command that names a refused option does not start, and neither does one that names a `required` option with no value.
 
 ## Tools that an agent cannot use
 

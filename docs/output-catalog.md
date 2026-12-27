@@ -6307,19 +6307,32 @@ Plugin option "count" has no usable value. count: It takes a number between 1 an
 Plugin option "note" has no usable value. "pluginConfigs" in claude-plugins.json is not an object. Correct the user's claude-plugins.json, and then run /reload.
 ```
 
+A `required` option with no saved value and no default stops the start too (D-PO3-04, `features/skill/options.feature`, `features/slash-command/options.feature`). An optional option with no value does not stop it. A hook that needs a required option shows this text after the words `Failed to run:`.
+
+```text
+Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload.
+```
+
 A `!` command of the author that holds an option takes no value with `$(`, a backtick, or a line break (D-PO2-03, `features/skill/options.feature`).
 
 ```text
 Plugin option "dir" can't go into a shell command, because its value holds "$(", a backtick, or a line break.
 ```
 
-No text repeats the saved value (D-PO1-09). When the model reads the skill or runs the command, it gets the first or the second text as an error.
+No text repeats the saved value (D-PO1-09). When the model reads the skill or runs the command, it gets the same reason as an error, for each of the first three texts.
 
-`help`, `import`, `bootstrap`, `browse`, `reload`, `pending`, `apply`, and `search` print `Unknown flag` through the shared helper `rejectUnknownFlag` (`edge/handlers/plugin/shared.ts`). The other commands check their flags in other code, such as the flag scan of `list` or `parseCommandArgs` (`edge/args-schema.ts`). Every command prints `Too many arguments.` for a surplus argument, except these: `search` takes any number of terms, and `import`, `bootstrap`, `browse`, `reload`, and `marketplace help` print their own message, such as `bootstrap takes no arguments.`. `configure` takes any number of pairs, and its own sentences repeat no argument (D-PO1-09). The two `--scope` errors come from `parseArgs` (`edge/args.ts`), which throws them. The handler then prints the thrown message as a usage error. `search` runs `parseArgs` through `withParsedArgs` before its other checks, so a `--scope` error comes first. The [search section](#claudeplugin-search-term) shows all eight of its usage errors. The renderer emits the message and usage blocks with one blank line between them.
+`help`, `import`, `bootstrap`, `browse`, `reload`, `pending`, `apply`, and `search` print `Unknown flag` through the shared helper `rejectUnknownFlag` (`edge/handlers/plugin/shared.ts`). The other commands check their flags in other code, such as the flag scan of `list` or `parseCommandArgs` (`edge/args-schema.ts`). Every command prints `Too many arguments.` for a surplus argument, except these: `search` takes any number of terms, and `import`, `bootstrap`, `browse`, `reload`, and `marketplace help` print their own message, such as `bootstrap takes no arguments.`. `configure` takes any number of pairs, and its own sentences repeat no argument (D-PO1-09). An `install` line with `--config` has sentences of its own too, which repeat nothing from the line. Every other command refuses `--config` as an unknown flag and shows nothing that stands after it (D-PO3-03, `features/plugin/install-options.feature`, `features/plugin/usage-errors.feature`). The two `--scope` errors come from `parseArgs` (`edge/args.ts`), which throws them. The handler then prints the thrown message as a usage error. `search` runs `parseArgs` through `withParsedArgs` before its other checks, so a `--scope` error comes first. The [search section](#claudeplugin-search-term) shows all eight of its usage errors. The renderer emits the message and usage blocks with one blank line between them.
 
 ## State lock failures
 
-`install`, `enable`, `disable`, `configure`, `update`, `reinstall`, `marketplace add`, `marketplace remove`, and `reset` report a held scope lock as `{lock held}`. The cause names the scope and lock path, then asks the user to retry after the other operation completes. The command changes nothing. The prune and import sections above show the same byte shape. Reset changes nothing in the locked scope and still resets the other one; its `refused-lock-held` state shows the row.
+`install`, `enable`, `disable`, `configure`, `update`, `reinstall`, `marketplace add`, `marketplace remove`, and `reset` report a held scope lock as `{lock held}`. The cause names the scope and lock path, then asks the user to retry after the other operation completes. The command changes nothing. `configure` reports it only when it saves a value, because the list of options takes no lock (D-PO3-05). The prune and import sections above show the same byte shape. Reset changes nothing in the locked scope and still resets the other one; its `refused-lock-held` state shows the row.
+
+`install --config` saves the values under the lock of the user scope, after the plugin is installed. When another process holds that lock, the plugin stays installed, its row gets `{lock held}` with the severity `warning`, and no value is saved (D-PO3-03, `features/plugin/install-options.feature`). These lines stand under the row, above the line on options that are not set:
+
+```text
+--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE.
+Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes.
+```
 
 ______________________________________________________________________
 

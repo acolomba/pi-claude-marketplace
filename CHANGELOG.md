@@ -4,6 +4,10 @@
 
 - New `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` command sets the options of an installed plugin.
 
+  - `install --config KEY=VALUE` sets options while a plugin installs. A refused value does not stop the install.
+  - A plugin with a required option that is not set now installs without `--partial`. The result says how many options are not set, also when the plugin was already installed.
+  - `configure` with only a plugin lists its options, and `info` shows which ones are set. Tab offers the option names.
+  - A hook, MCP server, skill, or command that needs a required option does not run until you set the option and reload. The message names the option and the command to run.
   - Hooks, MCP servers, skills, commands, and agents use the saved values after `/reload`.
   - The values are in the user scope's `claude-plugins.json`, also for a plugin that you installed in a project.
   - A value that does not fit its option stops the hooks, MCP servers, skills, and commands that name it. `list` and `info` say why.
@@ -12,7 +16,6 @@
   - A frontmatter field, such as `description` or `disallowed-tools`, keeps an option reference as written and gets no value.
   - The file of a project plugin's agent holds your value as text. Keep that file out of a shared repository if the value is private.
   - Skills that a waiting subagent reads now have their variables and option values filled in.
-  - An MCP server that waits for an option stays disabled. It runs after you set the option and reload.
   - Security fix: values that stand side by side in a field of an MCP server no longer make the server get another environment variable.
   - Security fix: a plugin's MCP server fields and HTTP hook headers no longer read the options of another plugin.
   - Plugins installed by 0.24.0 need one reinstall for the security fixes, left-out MCP servers, and saved values in skills, commands, and agents. Run `/claude:plugin reinstall --keep-data` once, then `/reload`. An `update` without a new version is not enough.
