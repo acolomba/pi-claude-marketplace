@@ -628,9 +628,12 @@
     {
       "id": "hook.matcher.PostModelSwitch",
       "capability": "Selects by the name of the model that the session switches to, such as `claude-opus-5` or `.*opus.*`.",
-      "state": "open",
-      "requirement": "PMDL-02",
-      "note": "This works for the models of Claude Code 2.1.346. The names `claude-opus-5-6` and `claude-sonnet-5-6` are newer, and a switch to one of these models runs each hook, whatever its matcher.",
+      "state": "shipped",
+      "scenarios": [
+        "features/hook/model-switch.feature :: A PostModelSwitch hook that names a 5.6 model runs on a switch to that model and one that names the 5.5 model does not",
+        "features/hook/model-switch.feature :: A PostModelSwitch regular expression runs its hook on a switch to a model whose name it matches",
+        "features/hook/model-switch.feature :: A plugin whose PostModelSwitch matchers name the 5.6 models installs with no hook matcher mismatch"
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },

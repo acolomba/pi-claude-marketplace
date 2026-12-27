@@ -235,7 +235,7 @@ One text of the program is still wrong, and this phase did not change it. When a
 | hook-input-other-events | 97 | 0 | 0 |
 | hook-input-prompts | 35 | 27 | 8 |
 | hook-input | 65 | 49 | 23 |
-| hook-matchers | 61 | 31 | 5 |
+| hook-matchers | 61 | 32 | 5 |
 | hook-output | 95 | 41 | 25 |
 | hook-running | 76 | 34 | 13 |
 | hook-tool-names | 87 | 11 | 2 |
@@ -244,23 +244,23 @@ One text of the program is still wrong, and this phase did not change it. When a
 | mcp-servers | 63 | 27 | 14 |
 | plugin-components | 49 | 27 | 6 |
 | settings-and-variables | 113 | 13 | 6 |
-| skill-and-command-fields | 66 | 42 | 17 |
+| skill-and-command-fields | 66 | 43 | 17 |
 | skills | 62 | 31 | 8 |
 | workflows | 58 | 27 | 8 |
-| **Total** | 1379 | 569 | 186 |
+| **Total** | 1379 | 571 | 186 |
 
 26 more rows are `open` with PLDG-10. Most of them work today, and no scenario proves it.
 
 ## What waits
 
-**To do:** nothing. The closed form of the gate refuses 1053 rows and limits today. The milestone can close when it refuses none.
+**To do:** nothing. The closed form of the gate refuses 1051 rows and limits today. The milestone can close when it refuses none.
 
 | What they wait for | Rows | Limits | Together |
 | --- | ---: | ---: | ---: |
 | An answer of yours (PLDG-09) | 170 | 80 | 250 |
-| A requirement of an area, built in its phase | 527 | 104 | 631 |
+| A requirement of an area, built in its phase | 525 | 104 | 629 |
 | A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 146 | 146 |
 | A scenario, in Phase 24 (PLDG-10) | 26 | 0 | 26 |
-| **Together** | 723 | 330 | 1053 |
+| **Together** | 721 | 330 | 1051 |
 
 `waits` in `02-MAP.json` has the number for each requirement. 41 rows came later, when the check of new releases was built, and `02-MAP.json` does not count them.

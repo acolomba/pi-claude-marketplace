@@ -27,7 +27,7 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [Hook input of the other events](hook-input-other-events.md) | 85 | 0 | 0 | 12 | 0 | 0 | 0 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 4 | 0 | 0 | 0 | 0 | 23 |
 | [Hook input](hook-input.md) | 15 | 27 | 0 | 0 | 1 | 0 | 22 |
-| [Hook matchers and conditions](hook-matchers.md) | 26 | 20 | 0 | 4 | 0 | 0 | 11 |
+| [Hook matchers and conditions](hook-matchers.md) | 25 | 20 | 0 | 4 | 0 | 0 | 12 |
 | [Hook output](hook-output.md) | 54 | 25 | 0 | 0 | 0 | 0 | 16 |
 | [How hooks run](hook-running.md) | 39 | 5 | 0 | 2 | 1 | 0 | 29 |
 | [Tool names and notification types in hooks](hook-tool-names.md) | 46 | 2 | 0 | 28 | 2 | 0 | 9 |
@@ -36,6 +36,6 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 | [MCP servers](mcp-servers.md) | 34 | 12 | 0 | 1 | 1 | 0 | 15 |
 | [Components and options of a plugin](plugin-components.md) | 17 | 18 | 0 | 0 | 5 | 0 | 9 |
 | [Settings and environment variables](settings-and-variables.md) | 83 | 6 | 0 | 1 | 16 | 0 | 7 |
-| [Fields of skills and commands](skill-and-command-fields.md) | 24 | 12 | 0 | 0 | 0 | 0 | 30 |
+| [Fields of skills and commands](skill-and-command-fields.md) | 23 | 12 | 0 | 0 | 0 | 0 | 31 |
 | [Skills](skills.md) | 28 | 8 | 0 | 2 | 1 | 0 | 23 |
 | [Workflows](workflows.md) | 31 | 13 | 0 | 0 | 0 | 0 | 14 |
