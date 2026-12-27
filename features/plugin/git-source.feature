@@ -142,6 +142,94 @@ Feature: Plugin git source
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
       | POST   | /acme/ghp.git/git-upload-pack                   | 200    |
 
+  Scenario Outline: Installing a plugin whose source is a text without a leading ./ is refused and asks no git host
+    Given the git repository "widgets" holds these plugins:
+      | name    | version | path |
+      | widgets | 1.0.0   |      |
+    Given the user's ssh is denied for "github.com"
+    Given pi runs with github's requests routed to the git host
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[{"name":"widgets","source":"<entry source>","version":"1.0.0"}]}
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin install widgets@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name    | status      | reasons            |
+      | tools            | project           | widgets@tools | widgets | unavailable | unsupported source |
+    Then the project scope has no installed plugins
+    Then the "claude-plugins.json" file of the project scope declares no plugins
+    Then the user's ssh receives no launch
+    Then the git host receives no request
+
+    Examples:
+      | entry source                             |
+      | acme/widgets                             |
+      | https://github.com/acme/widgets          |
+      | https://github.com/acme/widgets.git#main |
+
+  Scenario: The plugin list shows a plugin whose source lacks its leading ./ as unavailable beside the other plugins of the catalog
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[{"name":"bare","source":"plugins/demo","version":"1.0.0"},{"name":"demo","source":"./plugins/demo","version":"1.0.0"}]}
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin list --scope project"
+    Then the result has these fields:
+      | kind                | cascade     |
+      | severity            | info        |
+      | needs reload        | false       |
+      | tally label         | Plugin list |
+      | tally failures      | 0           |
+      | tally warnings      | 0           |
+      | tally success count | 2           |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id         | name | status      | reasons            | version |
+      | tools            | project           | bare@tools | bare | unavailable | unsupported source | 1.0.0   |
+      | tools            | project           | demo@tools | demo | available   |                    | 1.0.0   |
+    Then the git host receives no request
+
+  Scenario: Updating a plugin whose entry now has a source without a leading ./ clones nothing and keeps the installed version
+    Given the git repository "widgets" holds these plugins:
+      | name    | version | path |
+      | widgets | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name    | source kind | repository | pinned |
+      | widgets | github      | widgets    | false  |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install widgets@tools --scope project"
+    Given the git repository "widgets" holds these plugins:
+      | name    | version | path |
+      | widgets | 2.0.0   |      |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[{"name":"widgets","source":"acme/widgets"}]}
+      """
+    When the user runs "/claude:plugin update widgets@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade                             |
+      | severity     | warning                             |
+      | needs reload | false                               |
+      | summary      | A plugin operation needs attention. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name    | status  | reasons               | scope   | version |
+      | tools            | project           | widgets@tools | widgets | skipped | no longer installable | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | widgets@tools | 1.0.0   | true    |
+    Then the git host receives no request
+
   Scenario: Installing a github plugin whose entry installs it disabled names its clone on the disabled row
     Given the git repository "ghp" holds these plugins:
       | name | version | path |

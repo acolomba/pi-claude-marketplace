@@ -157,7 +157,7 @@ async function seedScope(
     owner: { name: "seed-owner" },
     plugins: [
       { name: "alpha", source: "./alpha", version: alphaVersion },
-      { name: "gitp", source: GIT_SOURCE, version: "3.0.0" },
+      { name: "gitp", source: { source: "url", url: GIT_SOURCE }, version: "3.0.0" },
     ],
   });
   await writeFile(manifestPath, catalog, "utf8");

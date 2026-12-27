@@ -128,7 +128,7 @@ interface SeededPlugin {
    * list orchestrator classifies as the cold `(remote)` bucket, from the
    * filesystem alone -- no network (RSTA-01 / NFR-5).
    */
-  readonly source?: string;
+  readonly source?: unknown;
   /**
    * Write `defaultEnabled: false` on the manifest entry, which is what makes a
    * not-installed candidate row claim `{installs disabled}` (OUT-02).
@@ -911,7 +911,7 @@ const versionCases = [
     plugin: {
       name: "alpha",
       manifestVersion: "4.0.0",
-      source: "https://127.0.0.1:9/alpha.git",
+      source: { source: "url", url: "https://127.0.0.1:9/alpha.git" },
       pluginTree: false,
     },
     line: "  [available] alpha  4.0.0",
@@ -985,7 +985,7 @@ const mixedMarketplace = {
     {
       name: "delta",
       manifestVersion: "4.0.0",
-      source: "https://127.0.0.1:9/delta.git",
+      source: { source: "url", url: "https://127.0.0.1:9/delta.git" },
       pluginTree: false,
     },
     { name: "echo", manifestVersion: "5.0.0", declaresUnsupported: true },
@@ -1143,14 +1143,14 @@ const installDisabledCases = [
   {
     marketplace: "installs-disabled-remote-mp",
     title: "forwards the install-time claim of a cold git-source row that declares it",
-    source: "https://127.0.0.1:9/alpha.git",
+    source: { source: "url", url: "https://127.0.0.1:9/alpha.git" },
     status: "remote",
     line: "  [available] alpha  1.0.0  (installs disabled)",
   },
 ] as const satisfies readonly {
   marketplace: string;
   title: string;
-  source: string | undefined;
+  source: { source: "url"; url: string } | undefined;
   status: "available" | "remote";
   line: string;
 }[];

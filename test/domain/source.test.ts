@@ -6,6 +6,7 @@ import {
   gitHubRepositoryOf,
   githubSource,
   isGitHubOwnerRepo,
+  parseEntrySource,
   parsePluginSource,
   pathSource,
   samePlannedSource,
@@ -1793,6 +1794,88 @@ describe("parsePluginSource", () => {
 
     // assert
     assert.strictEqual(reparsedSource.raw, expectedRaw);
+  });
+});
+
+describe("parseEntrySource", () => {
+  for (const { raw, logical } of [
+    { raw: "./p", logical: "./p" },
+    { raw: "./p/", logical: "./p/" },
+    { raw: ".//p", logical: ".//p" },
+    { raw: "./", logical: "./" },
+    { raw: ".", logical: "./" },
+    { raw: "./../p", logical: "./../p" },
+    { raw: "./a/../p", logical: "./a/../p" },
+  ]) {
+    test(`D-CPL4-08: reads the entry source ${raw} as the path ${logical}`, () => {
+      // arrange
+      const expectedSource = { kind: "path", raw: logical, logical } satisfies ParsedSource;
+
+      // act
+      const source = parseEntrySource(raw);
+
+      // assert
+      assert.deepStrictEqual(source, expectedSource);
+    });
+  }
+
+  for (const raw of [
+    "p",
+    "plugins/p",
+    "owner/repo",
+    "../p",
+    "..",
+    "/abs/p",
+    "~/p",
+    String.raw`.\p`,
+    String.raw`C:\x`,
+    "https://h/x",
+    "git@h:o/r",
+    "file:///x",
+    "npm:foo",
+    "",
+    " ./p",
+  ]) {
+    test(`BAREPLUGINSRC-01: refuses the entry source ${JSON.stringify(raw)}`, () => {
+      // arrange
+      const expectedSource = {
+        kind: "unknown",
+        raw,
+        reason: 'Invalid string: must start with "./"',
+      } satisfies ParsedSource;
+
+      // act
+      const source = parseEntrySource(raw);
+
+      // assert
+      assert.deepStrictEqual(source, expectedSource);
+    });
+  }
+
+  test("D-CPL4-08: reads an object source as parsePluginSource does", () => {
+    // act
+    const source = parseEntrySource({ source: "github", repo: "acme/widgets" });
+
+    // assert
+    assert.deepStrictEqual(source, {
+      kind: "github",
+      raw: "acme/widgets",
+      owner: "acme",
+      repo: "widgets",
+      repository: "acme/widgets",
+    } satisfies ParsedSource);
+  });
+
+  test("D-CPL4-08: refuses a source that is neither a text nor an object", () => {
+    // act
+    const source = parseEntrySource(5);
+
+    // assert
+    assert.deepStrictEqual(source, {
+      kind: "unknown",
+      raw: "5",
+      reason: "source must be a string or object",
+    } satisfies ParsedSource);
   });
 });
 

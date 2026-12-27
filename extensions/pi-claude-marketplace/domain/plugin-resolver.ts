@@ -63,6 +63,7 @@ import { resolveStrictMcp, type McpResolution } from "./mcp-resolution.ts";
 import { assertSafeName, isReservedRecordKey } from "./name.ts";
 import { resolveSkillHooks } from "./skill-hooks-resolution.ts";
 import {
+  parseEntrySource,
   parsePluginSource,
   type GitHubSource,
   type GitSubdirSource,
@@ -685,7 +686,7 @@ async function preflightStages(
   }
 
   // Classify source. PluginEntry.source is Type.Unknown() per MM-3.
-  const parsedSource: ParsedSource = parsePluginSource(entry.source);
+  const parsedSource: ParsedSource = parseEntrySource(entry.source);
 
   // PR-2 case 1 / PURL-01: url / git-subdir / github / path are installable;
   // npm and unknown reject here.

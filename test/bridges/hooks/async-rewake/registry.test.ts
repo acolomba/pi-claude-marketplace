@@ -29,6 +29,7 @@ import { buildTranslationContext } from "../../../../extensions/pi-claude-market
 import { asAbsolutePluginRoot } from "../../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { withoutRemovedVariables } from "../../../../extensions/pi-claude-marketplace/shared/subprocess-env.ts";
 import { createJsonCapture } from "../../../edge/json-capture.ts";
 import { captureDebugLog } from "../../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
@@ -2926,7 +2927,9 @@ test(
     const stdinEnd = child.stdin === null ? Promise.resolve([]) : once(child.stdin, "end");
     const stdoutEnd = once(child.stdout, "end");
     const stderrEnd = once(child.stderr, "end");
-    const { CLAUDE_EFFORT: _inheritedEffort, ...processEnvironment } = process.env;
+    const { CLAUDE_EFFORT: _inheritedEffort, ...processEnvironment } = withoutRemovedVariables(
+      process.env,
+    );
     const expectedEnvironment = {
       ...processEnvironment,
       CLAUDE_PROJECT_DIR: root,

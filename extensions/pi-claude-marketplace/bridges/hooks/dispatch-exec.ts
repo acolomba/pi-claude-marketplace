@@ -10,7 +10,8 @@
 //      (`./hook-payload.ts`, PAYL-01 / D-60-04, HTYP-01).
 //   2. Serialize the translated payload to JSON, truncating at 256 KB with a
 //      top-level `_truncated: true` marker (EXEC-02 stdin cap).
-//   3. Prepare the env: `process.env` + `CLAUDE_PROJECT_DIR`,
+//   3. Prepare the env: `process.env` without the token and telemetry
+//      variables (D-CPL4-08) + `CLAUDE_PROJECT_DIR`,
 //      `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA` (HOOK-05; containment-
 //      guarded via `assertPathInside` per NFR-10) + (SessionStart only)
 //      `CLAUDE_ENV_FILE = <dataRoot>/_shared/claude-env-<sessionId>.env`

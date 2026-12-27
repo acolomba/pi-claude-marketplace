@@ -94,19 +94,13 @@
       "scenarios": [
         "features/marketplace/submodules.feature :: Adding a marketplace fetches only the submodule that holds its plugin",
         "features/marketplace/submodules.feature :: A root plugin whose files name no path inside a submodule fetches none",
-        "features/plugin/install-dependencies.feature :: Installing a plugin installs its path-source dependency from the marketplace tag that its version constraint selects, not from a later marketplace commit (TAGS-01, TAGS-03)"
+        "features/plugin/install-dependencies.feature :: Installing a plugin installs its path-source dependency from the marketplace tag that its version constraint selects, not from a later marketplace commit (TAGS-01, TAGS-03)",
+        "features/plugin/git-source.feature :: Installing a plugin whose source is a text without a leading ./ is refused and asks no git host",
+        "features/skill/root-source-entries.feature :: Installing an entry whose source is a single dot installs the plugin at the root of the marketplace"
       ],
       "limits": [
         {
           "text": "For a marketplace from a git repository, Claude Code keeps a copy of the plugin for each version. Here the plugin runs from the clone of the marketplace, so an update of the marketplace changes the scripts and the other files that the plugin's components call, before anybody updates the plugin.",
-          "requirement": "PLDG-07"
-        },
-        {
-          "text": "A source of `\".\"` alone is refused as an unsupported source. `\"./\"` works.",
-          "requirement": "PLDG-07"
-        },
-        {
-          "text": "A source such as `plugins/formatter`, with no `./`, is taken as a repository on GitHub. Claude Code refuses it.",
           "requirement": "PLDG-07"
         }
       ],

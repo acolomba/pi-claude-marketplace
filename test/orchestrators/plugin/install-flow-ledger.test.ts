@@ -8446,7 +8446,7 @@ test("Orchestrated-PI-4: non-installable plugin -> outcome.status 'uninstallable
         marketplaceRoot: path.join(cwd, "mp-src"),
         marketplaceName: "mp",
         pluginName: "hello",
-        rawSourceOverride: "github:anthropics/some-repo",
+        rawSourceOverride: { source: "github", repo: "anthropics/some-repo" },
       });
 
       const { ctx, run, notifications } = makeCtx();

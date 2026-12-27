@@ -175,7 +175,7 @@ async function seedPlugin(
 async function writeMarketplaceManifest(
   marketplaceRoot: string,
   name: string,
-  plugins: readonly Record<string, string>[],
+  plugins: readonly Record<string, unknown>[],
 ): Promise<string> {
   const manifestPath = path.join(marketplaceRoot, ".claude-plugin", "marketplace.json");
   await mkdir(path.dirname(manifestPath), { recursive: true });
@@ -250,7 +250,7 @@ async function seedScope(
   const mpManifest = await writeMarketplaceManifest(mpRoot, "mp", [
     { name: "alpha", source: "./alpha" },
     { name: "degraded", source: "./degraded" },
-    { name: "far", source: "https://127.0.0.1:9/far.git" },
+    { name: "far", source: { source: "url", url: "https://127.0.0.1:9/far.git" } },
     { name: "missing", source: "./missing" },
     { name: "spare", source: "./spare" },
   ]);

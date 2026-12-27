@@ -51,7 +51,7 @@ test("reports a git source with no mirror as cold", async (testContext) => {
   const environment = await candidateEnvironment(testContext);
   const entry: ManifestPluginEntry = {
     name: "cold-plugin",
-    source: "https://example.com/cold-plugin.git",
+    source: { source: "url", url: "https://example.com/cold-plugin.git" },
     version: "1.0.0",
   };
 
@@ -186,7 +186,7 @@ test("VER-01: a warm git tree takes the version its plugin.json declares over th
   });
   const entry: ManifestPluginEntry = {
     name: "warm-plugin",
-    source: canonicalUrl,
+    source: { source: "url", url: canonicalUrl },
     version: "1.0.0",
   };
 
@@ -219,7 +219,7 @@ test("VER-01: a warm git tree whose plugin.json declares no version takes the en
   });
   const entry: ManifestPluginEntry = {
     name: "warm-plugin",
-    source: canonicalUrl,
+    source: { source: "url", url: canonicalUrl },
     version: "1.0.0",
   };
 
@@ -250,7 +250,10 @@ test("VER-01: a warm git tree that declares no version anywhere takes its 12-hex
   const { mirrorDirectory, head } = await seedWarmMirror(environment.locations, canonicalUrl, {
     name: "warm-plugin",
   });
-  const entry: ManifestPluginEntry = { name: "warm-plugin", source: canonicalUrl };
+  const entry: ManifestPluginEntry = {
+    name: "warm-plugin",
+    source: { source: "url", url: canonicalUrl },
+  };
 
   // act
   const candidate = await resolveListCandidate(

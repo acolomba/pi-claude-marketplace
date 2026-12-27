@@ -13,7 +13,7 @@ import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-nee
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -325,7 +325,7 @@ async function needsRootDeclarationPreview(
     return false;
   }
 
-  const source = parsePluginSource(declared.entry.source);
+  const source = parseEntrySource(declared.entry.source);
   if (source.kind !== "url" && source.kind !== "git-subdir" && source.kind !== "github") {
     return false;
   }

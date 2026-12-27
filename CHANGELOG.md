@@ -12,6 +12,10 @@
   - Path rules in a hook's `if` and in `disallowed-tools` now also select files in the project folder and below a named folder, such as `server.key` for `**/*.key`.
   - `disallowed-tools: Read(<path>)` now also refuses edits and writes of the file.
   - A hook with `if: Edit(...)` no longer runs on a write, and one with `Read(...)` no longer on a search. Add a hook with `Write(...)`, or one for searches without `if`.
+  - A plugin source such as `plugins/formatter` no longer installs the GitHub repository of that name. Marketplace authors must write `./plugins/formatter`.
+  - A plugin that you installed through such a source keeps the files of that repository. `/claude:plugin update` shows it as `{no longer installable}`. Read its files, and uninstall it if you do not trust them.
+  - A plugin whose source is `"."` now installs from the root of its marketplace.
+  - Hooks and `!` commands no longer get the login token and the telemetry variables of Claude Code.
 
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 

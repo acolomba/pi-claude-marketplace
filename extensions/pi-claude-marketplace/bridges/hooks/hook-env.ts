@@ -14,6 +14,7 @@ import path from "node:path";
 import { hookOptionVariableName } from "../../domain/user-config.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import { claudeSessionEnvFor } from "../../shared/session-env.ts";
+import { withoutRemovedVariables } from "../../shared/subprocess-env.ts";
 
 import type { ClaudeEffort } from "../../domain/argument-substitution.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -67,9 +68,13 @@ export function hookPathVars(
  * on it. `CLAUDE_PLUGIN_DATA` IS contained, and asserted.
  *
  * HENV-01 / HENV-02 / D-91-02: the session env comes from the shared producer
- * and is spread AFTER `...process.env`, so the authoritative per-dispatch
+ * and is spread AFTER the inherited environment, so the authoritative per-dispatch
  * snapshot wins over whatever was last written to the live `process.env`.
  * That ordering is the race-window safety property.
+ *
+ * D-CPL4-08 / PENF-03: the inherited environment comes without the token and
+ * telemetry variables that Claude Code keeps from a hook. The filter reads
+ * only `process.env`, so a value that the extension itself adds stays.
  *
  * D-60-06: a `SessionStart` dispatch also gets `CLAUDE_ENV_FILE` under
  * `_shared/`, which is likewise containment-checked. Its name holds the own
@@ -114,7 +119,7 @@ export async function prepareHookEnv(
   const pluginData = await pluginDataOf(entry, vars, loc);
 
   const env: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...withoutRemovedVariables(process.env),
     CLAUDE_PROJECT_DIR: vars.projectDir,
     CLAUDE_PLUGIN_ROOT: vars.pluginRoot,
     CLAUDE_PLUGIN_DATA: pluginData,

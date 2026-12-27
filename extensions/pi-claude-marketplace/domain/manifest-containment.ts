@@ -29,7 +29,7 @@ import { realpath } from "node:fs/promises";
 import { isErrnoException } from "../shared/errors.ts";
 import { assertPathInside, PathContainmentError } from "../shared/path-safety.ts";
 
-import { parsePluginSource } from "./source.ts";
+import { parseEntrySource } from "./source.ts";
 
 /** The directories a plugin's manifest may resolve into, and their name. */
 export interface ManifestBoundary {
@@ -84,7 +84,7 @@ export function sourceManifestBoundary(
   marketplaceRoot: string,
   pin: string | undefined,
 ): ManifestBoundary {
-  return pin === undefined && parsePluginSource(source).kind === "path"
+  return pin === undefined && parseEntrySource(source).kind === "path"
     ? inPlaceManifestBoundary(pluginRoot, marketplaceRoot)
     : copyManifestBoundary(pluginRoot);
 }

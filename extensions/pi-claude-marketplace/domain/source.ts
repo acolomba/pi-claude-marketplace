@@ -601,6 +601,29 @@ export function parsePluginSource(raw: unknown): ParsedSource {
 }
 
 /**
+ * BAREPLUGINSRC-01 / D-CPL4-08: parses the `source` of a catalog entry; never
+ * throws. A text names a folder of the marketplace, so it is `.`, the
+ * marketplace root, or starts with `./`, as in Claude Code. Every other text is
+ * unknown, with Claude Code's words as the reason. So `plugins/formatter`, a
+ * path that lost its `./`, never becomes the GitHub repository of that name.
+ * A git repository takes an object source.
+ *
+ * `parsePluginSource` keeps its wider rule, because it also reads what a user
+ * types after `marketplace add`, the recorded source of a marketplace, and the
+ * origin of a clone. Every reader of an entry's source uses this function, so
+ * none reaches the network for a text that the resolver refuses.
+ */
+export function parseEntrySource(raw: unknown): ParsedSource {
+  if (typeof raw !== "string" || raw.startsWith("./")) {
+    return parsePluginSource(raw);
+  }
+
+  return raw === "."
+    ? parsePluginSource("./")
+    : { kind: "unknown", raw, reason: 'Invalid string: must start with "./"' };
+}
+
+/**
  * D-PL5-13: parse a bare `owner/repo` candidate into a `GitHubSource`, echoing
  * `raw` (which may carry an `@ref` or `#ref` suffix the caller strips) as the
  * verbatim input. Returns `unknown` when the candidate is not exactly one

@@ -47,7 +47,7 @@ Legend: **S** = install-time substitution · **E** = runtime env injection · **
 - **‖** -- In the content of a skill that an agent preloads only. The agent body keeps it literal. See "Agents content".
 - **¶** -- Pi sets `AI_AGENT` on its own process at start, before any extension code runs. It has no spawn-order caveat. See [`AI_AGENT`](#ai_agent).
 - **♦** -- Claude Code puts a plugin's `bin` on the `PATH` of the Bash and PowerShell tools only, read in its binary and not run. Hooks and MCP servers do not get it there. Pi appends it to the process `PATH`, so hooks and MCP servers inherit it, which is more than Claude Code does. This is a recorded divergence, and its behavior change is deferred (D-PG11-10). See "Hooks" and "MCP spawn env".
-- **°** -- Claude Code also sets `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` in Bash tool commands. Here only hook commands get them. Not built yet (`hook.behavior.bash-tool-gets-the-session-variables`). See "Hook variables that Bash tool commands do not get". The extension never sets `CLAUDE_CODE_SESSION_ATTENDED`, and a value that Pi inherited passes through (D-RG1-01). See "Inherited `CLAUDE_CODE_*` / `ANTHROPIC_*` vars are not scrubbed".
+- **°** -- Claude Code also sets `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` in Bash tool commands. Here only hook commands get them. Not built yet (`hook.behavior.bash-tool-gets-the-session-variables`). See "Hook variables that Bash tool commands do not get". The extension never sets `CLAUDE_CODE_SESSION_ATTENDED`, and a value that Pi inherited passes through (D-RG1-01). See "Inherited variables that hooks and `!` commands do not get".
 - **◊** -- From the plugin's `userConfig` options. Content is filled at staging. A hook gets `CLAUDE_PLUGIN_OPTION_<KEY>`, and an exec-form hook gets the reference filled in `command` and `args`. A shell-form hook that names it does not run. For MCP fields, see [Plugin options](mcp-compatibility.md#plugin-options). Bash and every other child of Pi inherit the two pi-only option names. See "Plugin options" and "Pi-only plugin option variables".
 - **※** -- A skill's command hooks get `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` but no `CLAUDE_PLUGIN_DATA`. If `command` or `args` names `${CLAUDE_PLUGIN_DATA}`, the hook does not run (D-RG10-03).
 
@@ -148,7 +148,7 @@ A skill's command hooks get `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` but no
 | `CLAUDE_CODE_SESSION_ATTENDED`                  | ✓           | --  | Never set. A value that Pi inherited from its own parent passes through unchanged (D-RG1-01).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `CLAUDE_CODE_REMOTE`                            | ✓           | ✗   | Never set, because Pi runs locally. Not decided yet (`hook.env.CLAUDE_CODE_REMOTE`).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 
-Inherited parent `CLAUDE_CODE_*` / `ANTHROPIC_*` vars also ride the `...process.env` spread; see "Inherited `CLAUDE_CODE_*` / `ANTHROPIC_*` vars are not scrubbed".
+A hook also inherits the environment of Pi, without the token and telemetry variables that Claude Code removes. See "Inherited variables that hooks and `!` commands do not get".
 
 An [MCP tool hook](hooks-compatibility.md#mcp-tool-hooks) starts no process, so it gets none of these variables. Its `input` can refer to values of the event JSON only. `${CLAUDE_PLUGIN_ROOT}` and the other variables in this table give an empty string there (D-RG14-02).
 
@@ -210,11 +210,18 @@ Env injection targets stdio-shaped entries (those with a string `command`) only;
 
 The sections below describe where the delivery differs from Claude Code, by a project decision or because a part is not built or not decided yet. Each is the single citable home for a caveat that the overview matrix and per-surface tables mark with a footnote -- the caveat text is not duplicated elsewhere.
 
-### Inherited `CLAUDE_CODE_*` / `ANTHROPIC_*` vars are not scrubbed
+### Inherited variables that hooks and `!` commands do not get
 
-Both hook lanes spread `...process.env` before adding the parity keys. When Pi itself runs nested inside a Claude Code session -- or under any parent that exported `CLAUDE_CODE_*` / `ANTHROPIC_*` -- those inherited vars ride the spread into every hook child. The bridge removes none of them. Claude Code removes the `OTEL_*` exporter variables and `CLAUDE_CODE_OAUTH_TOKEN` from the environment of a hook. Not built yet (`hook.behavior.removed-telemetry-and-token-variables`). So a hook here can read such a token. For an inherited session id, the threat is accepted (code-review finding WR-02; T-91-01 / AR-91-01), because the id is an internal identifier and not a credential.
+A command hook and a `!` command of a skill or command inherit the environment of Pi. As in Claude Code, they do not get these variables (D-CPL4-08):
 
-`CLAUDE_CODE_SESSION_ATTENDED` follows this rule. The extension never sets it, and a value that Pi inherited reaches every command hook unchanged (D-RG1-01). Claude Code 2.1.346 documents no contract for it.
+- Every variable whose name begins with `OTEL_`, in any letter case. The headers of the telemetry exporter can hold a key.
+- `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, `CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR`, `CCR_AGENT_PROXY_TOKEN_FILE_DESCRIPTOR`, and `CLAUDE_TRUSTED_DEVICE_TOKEN`. Each holds a login token, or the number of an open file that holds a secret. On Windows, the letter case of these names does not matter.
+
+`withoutRemovedVariables` (`shared/subprocess-env.ts`) leaves them out of the environment of the new process. Pi's own environment does not change, so Pi's Bash tool and the programs that the model starts with it still get all of them. Not built yet (`hook.behavior.removed-telemetry-and-token-variables`).
+
+Every other inherited variable reaches a hook and a `!` command. When Pi runs inside a Claude Code session, that includes the other `CLAUDE_CODE_*` and `ANTHROPIC_*` variables, such as `ANTHROPIC_API_KEY`, which Claude Code passes on too. It also includes `ANTHROPIC_OAUTH_TOKEN`, a login token that Pi reads and Claude Code does not know. A script of a plugin can read each of them. For an inherited session id, the threat is accepted (code-review finding WR-02; T-91-01 / AR-91-01), because the id is an internal identifier and not a credential.
+
+`CLAUDE_CODE_SESSION_ATTENDED` is one of the variables that pass through. The extension never sets it, and a value that Pi inherited reaches every command hook unchanged (D-RG1-01). Claude Code 2.1.346 documents no contract for it.
 
 ### Hook variables that Bash tool commands do not get
 
