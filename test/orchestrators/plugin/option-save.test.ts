@@ -1358,6 +1358,68 @@ test("D-PO4-03: one refused pair saves neither the secret nor the other value", 
   assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), secrets);
 });
 
+for (const { label, key, options, secrets, places } of [
+  {
+    label: "the secrets file alone for an option that is not sensitive",
+    key: "mode",
+    options: { count: 3 },
+    secrets: { mode: "dummy-value-6" },
+    places: 'in "pluginSecrets" in claude-plugins.secrets.json',
+  },
+  {
+    label: "claude-plugins.json alone for a sensitive option",
+    key: "token",
+    options: { token: "dummy-value-6" },
+    secrets: { mode: "dummy-value-7" },
+    places: 'in "pluginConfigs" in claude-plugins.json',
+  },
+  {
+    label: "both files",
+    key: "token",
+    options: { token: "dummy-value-6" },
+    secrets: { token: "dummy-value-7" },
+    places:
+      'in "pluginConfigs" in claude-plugins.json and in "pluginSecrets" in ' +
+      "claude-plugins.secrets.json",
+  },
+  {
+    label: "no file for an option that is not sensitive",
+    key: "mode",
+    options: { count: 3 },
+    secrets: { token: "dummy-value-7" },
+    places: 'in "pluginConfigs" in claude-plugins.json',
+  },
+  {
+    label: "no file for a sensitive option",
+    key: "token",
+    options: { mode: "slow" },
+    secrets: { mode: "dummy-value-7" },
+    places: 'in "pluginSecrets" in claude-plugins.secrets.json',
+  },
+]) {
+  test(`D-PO4-02: the refusal of an empty text names the place of the old value, with a value in ${label}`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "empty-text");
+    await seedDemo(tree.user, OPTIONS);
+    await writeUserConfig(tree, { ...DECLARED, pluginConfigs: { "demo@catalog": { options } } });
+    await writeSecrets(tree, secrets);
+
+    // act
+    const answer = await save(tree, [{ key, text: "" }]);
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      kind: "refused",
+      scope: "user",
+      reason: "invalid options",
+      sentences: [
+        `${key} must not be empty. To remove a saved value, delete its key from the entry of ` +
+          `the plugin ${places}.`,
+      ],
+    });
+  });
+}
+
 test("D-PO4-03: a write of the secrets that fails changes no file and gives only its error", async (t) => {
   // arrange
   const tree = await createTree(t, "secret-link");

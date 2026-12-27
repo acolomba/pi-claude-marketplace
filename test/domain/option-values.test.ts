@@ -618,7 +618,9 @@ for (const { label, option, text, value } of [
 }>) {
   test(`gives ${label} in the JSON type of the option (D-PO1-02)`, () => {
     // act
-    const typed = typedOptionValue("mode", { type: "string", ...option }, text);
+    const typed = typedOptionValue("mode", { type: "string", ...option }, text, [
+      "claude-plugins.json",
+    ]);
 
     // assert
     assert.deepStrictEqual(typed, { ok: true, value });
@@ -626,7 +628,9 @@ for (const { label, option, text, value } of [
 
   test(`gives ${label} for a sensitive option too (D-PO4-03)`, () => {
     // act
-    const typed = typedOptionValue("mode", { type: "string", ...option, sensitive: true }, text);
+    const typed = typedOptionValue("mode", { type: "string", ...option, sensitive: true }, text, [
+      "claude-plugins.secrets.json",
+    ]);
 
     // assert
     assert.deepStrictEqual(typed, { ok: true, value });
@@ -680,7 +684,9 @@ for (const { label, option, text, reason } of [
 }>) {
   test(`refuses a typed text with ${label} and says why (D-PO1-02)`, () => {
     // act
-    const typed = typedOptionValue("mode", { type: "string", ...option }, text);
+    const typed = typedOptionValue("mode", { type: "string", ...option }, text, [
+      "claude-plugins.json",
+    ]);
 
     // assert
     assert.deepStrictEqual(typed, { ok: false, reason });
@@ -691,10 +697,44 @@ for (const { label, option, text, reason } of [
     const secretReason = reason === EMPTY_SENTENCE ? EMPTY_SECRET_SENTENCE : reason;
 
     // act
-    const typed = typedOptionValue("mode", { type: "string", ...option, sensitive: true }, text);
+    const typed = typedOptionValue("mode", { type: "string", ...option, sensitive: true }, text, [
+      "claude-plugins.secrets.json",
+    ]);
 
     // assert
     assert.deepStrictEqual(typed, { ok: false, reason: secretReason });
+  });
+}
+
+for (const { label, sensitive, files, reason } of [
+  {
+    label: "the secrets file for an option that is not sensitive",
+    sensitive: false,
+    files: ["claude-plugins.secrets.json"],
+    reason: EMPTY_SECRET_SENTENCE,
+  },
+  {
+    label: "claude-plugins.json for a sensitive option",
+    sensitive: true,
+    files: ["claude-plugins.json"],
+    reason: EMPTY_SENTENCE,
+  },
+  {
+    label: "both files",
+    sensitive: false,
+    files: ["claude-plugins.json", "claude-plugins.secrets.json"],
+    reason:
+      "mode must not be empty. To remove a saved value, delete its key from the entry of the " +
+      'plugin in "pluginConfigs" in claude-plugins.json and in "pluginSecrets" in ' +
+      "claude-plugins.secrets.json.",
+  },
+] as const) {
+  test(`sends the user with an empty text to ${label} when the value stands there (D-PO4-02)`, () => {
+    // act
+    const typed = typedOptionValue("mode", { type: "string", sensitive }, "", files);
+
+    // assert
+    assert.deepStrictEqual(typed, { ok: false, reason });
   });
 }
 
@@ -712,7 +752,7 @@ for (const { label, option, text } of [
 ] as const) {
   test(`does not repeat the typed value in the reason for ${label} (D-PO1-09)`, () => {
     // act
-    const typed = typedOptionValue("mode", option, text);
+    const typed = typedOptionValue("mode", option, text, ["claude-plugins.json"]);
 
     // assert
     assert.ok(!typed.ok);

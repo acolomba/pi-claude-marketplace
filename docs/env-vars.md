@@ -481,7 +481,7 @@ Both commands remove blanks at the ends of a value. They refuse an empty value, 
 
 - To type a value with a blank, put quotes around it: `title='two words'`.
 - To type a value that holds a quote, put the other kind of quotes around it: `name="O'Brien"`. The commands refuse quotes that do not enclose a whole value or a whole pair. A value that holds both kinds needs an edit of the file (`features/plugin/configure.feature`).
-- To remove a saved value, delete its key by hand from the file that holds it. An empty value does not remove it: both commands refuse one, and the message names the file.
+- To remove a saved value, delete its key by hand from the file that holds it. An empty value does not remove it: both commands refuse one, and the message names each file that holds a value of the option (`features/plugin/secrets.feature`).
 - If you name one key two times, the last pair counts.
 - If one pair is refused, the command saves none of them.
 

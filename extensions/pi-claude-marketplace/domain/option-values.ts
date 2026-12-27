@@ -9,7 +9,7 @@
 // The module is in `domain/` because it is pure. It imports nothing from
 // `user-config.ts`, whose resolver asks it for the text of each saved value.
 
-import type { OptionStoreFile } from "../shared/option-remedies.ts";
+import { optionStoreMember, type OptionStoreFile } from "../shared/option-remedies.ts";
 
 /** The fields of a declared option that its value rules read. */
 export interface OptionRule {
@@ -203,20 +203,22 @@ export function savedSecretText(key: string, option: OptionRule, value: unknown)
     : { ok: false, reason: `${key} must be a text in claude-plugins.secrets.json.` };
 }
 
-/** The refusal of an empty text, with the place where the user removes a saved value (D-PO4-03). */
-function emptyTextSentence(key: string, option: OptionRule): string {
-  const place =
-    option.sensitive === true
-      ? '"pluginSecrets" in claude-plugins.secrets.json'
-      : '"pluginConfigs" in claude-plugins.json';
+/** The refusal of an empty text, with each place where the user removes a saved value (D-PO4-03). */
+function emptyTextSentence(key: string, files: readonly OptionStoreFile[]): string {
+  const places = files.map((file) => `in "${optionStoreMember(file)}" in ${file}`);
   return (
     `${key} must not be empty. To remove a saved value, delete its key from the entry of the ` +
-    `plugin in ${place}.`
+    `plugin ${places.join(" and ")}.`
   );
 }
 
 /** Says why a typed text gives no value, or nothing for a text that fits. */
-function typedTextRefusal(key: string, option: OptionRule, text: string): string | undefined {
+function typedTextRefusal(
+  key: string,
+  option: OptionRule,
+  text: string,
+  files: readonly OptionStoreFile[],
+): string | undefined {
   // The limits hold for the text as typed: a line end is refused at its end too.
   const refusal = textRefusal(key, text);
   if (refusal !== undefined) {
@@ -224,16 +226,23 @@ function typedTextRefusal(key: string, option: OptionRule, text: string): string
   }
 
   const trimmed = text.trim();
-  return trimmed === "" ? emptyTextSentence(key, option) : optionTextRefusal(key, option, trimmed);
+  return trimmed === "" ? emptyTextSentence(key, files) : optionTextRefusal(key, option, trimmed);
 }
 
 /**
  * Gives the value that the typed `text` saves for the option, without the
  * spaces around it and in the JSON type of the option, or why the text does
- * not fit.
+ * not fit. `files` holds each file that has a saved value of the option, or the
+ * one that a new value goes into when neither has one: the refusal of an empty
+ * text sends the user there (D-PO4-02).
  */
-export function typedOptionValue(key: string, option: OptionRule, text: string): TypedOptionValue {
-  const reason = typedTextRefusal(key, option, text);
+export function typedOptionValue(
+  key: string,
+  option: OptionRule,
+  text: string,
+  files: readonly OptionStoreFile[],
+): TypedOptionValue {
+  const reason = typedTextRefusal(key, option, text, files);
   if (reason !== undefined) {
     return { ok: false, reason };
   }

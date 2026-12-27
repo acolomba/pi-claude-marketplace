@@ -32,10 +32,14 @@ export interface UnusableOptions {
   readonly undeclaredSecrets?: readonly string[];
 }
 
-/** The member of `file` that holds the saved values of the plugin `id`. */
+/** The member of `file` that holds the saved values of each plugin. */
+export function optionStoreMember(file: OptionStoreFile): string {
+  return file === "claude-plugins.json" ? "pluginConfigs" : "pluginSecrets";
+}
+
+/** The place in `file` that holds the saved values of the plugin `id`. */
 function savedEntry(id: string, file: OptionStoreFile): string {
-  const member = file === "claude-plugins.json" ? "pluginConfigs" : "pluginSecrets";
-  return `the entry of ${id} in "${member}" in the user's ${file}`;
+  return `the entry of ${id} in "${optionStoreMember(file)}" in the user's ${file}`;
 }
 
 /**

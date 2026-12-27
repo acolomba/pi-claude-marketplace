@@ -26,7 +26,7 @@ const LOUD_RULE: OptionRule = { type: "boolean" };
 
 /** The sentence of a typed text that does not fit its option. */
 function refusal(key: string, option: OptionRule, text: string): string {
-  const typed = typedOptionValue(key, option, text);
+  const typed = typedOptionValue(key, option, text, ["claude-plugins.json"]);
   if (typed.ok) {
     throw new Error(`the option ${key} takes the text of the fixture`);
   }

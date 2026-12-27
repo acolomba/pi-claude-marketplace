@@ -453,6 +453,39 @@ Feature: Plugin secrets
       | call | role | text     |
       | 1    | user | say done |
 
+  Scenario Outline: The refusal of an empty value names the file that holds the saved value: <case> (D-PO4-02)
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": <options> } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": <secrets> } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures <key>="
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | <key> must not be empty. To remove a saved value, delete its key from the entry of the plugin in <place>. | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": <secrets> } }
+      """
+
+    Examples:
+      | case                                              | key   | options                   | secrets                   | place                                                                                        |
+      | a secret of an option that is not sensitive now   | mode  | {}                        | {"mode":"dummy-value-7"}  | "pluginSecrets" in claude-plugins.secrets.json                                               |
+      | a value of an option that is sensitive now        | token | {"token":"dummy-value-7"} | {}                        | "pluginConfigs" in claude-plugins.json                                                       |
+      | a value in each file                              | mode  | {"mode":"slow"}           | {"mode":"dummy-value-7"}  | "pluginConfigs" in claude-plugins.json and in "pluginSecrets" in claude-plugins.secrets.json |
+      | no saved value of an option that is not sensitive | mode  | {}                        | {"token":"dummy-value-7"} | "pluginConfigs" in claude-plugins.json                                                       |
+      | no saved value of a sensitive option              | token | {"mode":"slow"}           | {}                        | "pluginSecrets" in claude-plugins.secrets.json                                               |
+
   Scenario: A save that stops halfway says which values are saved, and the same command completes it (D-PO4-03)
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """

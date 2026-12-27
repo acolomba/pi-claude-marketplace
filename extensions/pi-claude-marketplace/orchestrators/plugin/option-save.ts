@@ -74,6 +74,7 @@ import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { SecretsFile } from "../../persistence/secrets-io.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
+import type { OptionStoreFile } from "../../shared/option-remedies.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ConfigWriteRefusal } from "../reconcile/config-setting.ts";
 
@@ -203,25 +204,47 @@ interface JudgedOption {
   readonly typed: TypedOptionValue;
 }
 
+/** Gives, for one option key, the files that hold a saved value, `claude-plugins.json` first. */
+type SavedFiles = (key: string) => readonly OptionStoreFile[];
+
 /**
  * Judges one text against one option. A value that the resolver refuses,
  * because no environment variable can hold it, is not saved (D-PO1-02).
  */
-function judgeText({ key, text }: TypedOption, option: OptionRule): TypedOptionValue {
-  const typed = typedOptionValue(key, option, text);
+function judgeText(
+  { key, text }: TypedOption,
+  option: OptionRule,
+  files: readonly OptionStoreFile[],
+): TypedOptionValue {
+  const typed = typedOptionValue(key, option, text, files);
   return typed.ok && !fitsHookVariable(key, String(typed.value))
     ? { ok: false, reason: longTextRefusal(key).reason }
     : typed;
+}
+
+/**
+ * The file that a new value of an option goes into. Two installed versions can
+ * disagree on whether an option is sensitive, and the mark of one is enough:
+ * users copy and share `claude-plugins.json`, so a value that can be a secret
+ * stays out of it (D-PO4-02).
+ */
+function fileOf(installed: readonly DeclaringPlugin[], key: string): OptionStoreFile {
+  return installed.some(({ options }) => ownValue(options, key)?.sensitive === true)
+    ? "claude-plugins.secrets.json"
+    : "claude-plugins.json";
 }
 
 /** Judges one pair against each record that declares its key. */
 function judgePair(
   installed: readonly DeclaringPlugin[],
   pair: TypedOption,
+  savedFiles: SavedFiles,
 ): readonly JudgedOption[] {
+  const holding = savedFiles(pair.key);
+  const files = holding.length === 0 ? [fileOf(installed, pair.key)] : holding;
   return installed.flatMap(({ scope, options }) => {
     const option = ownValue(options, pair.key);
-    return option === undefined ? [] : [{ scope, typed: judgeText(pair, option) }];
+    return option === undefined ? [] : [{ scope, typed: judgeText(pair, option, files) }];
   });
 }
 
@@ -255,18 +278,13 @@ interface JudgedValues {
   readonly secrets: ReadonlyMap<string, string>;
 }
 
-/**
- * Gives each value its file. Two installed versions can disagree on whether an
- * option is sensitive, and the mark of one is enough: users copy and share
- * `claude-plugins.json`, so a value that can be a secret stays out of it
- * (D-PO4-02).
- */
+/** Gives each value its file. */
 function valuesByFile(
   installed: readonly DeclaringPlugin[],
   judged: ReadonlyMap<string, OptionValue>,
 ): JudgedValues {
   const isSecret = (key: string): boolean =>
-    installed.some(({ options }) => ownValue(options, key)?.sensitive === true);
+    fileOf(installed, key) === "claude-plugins.secrets.json";
   const entries = [...judged];
   return {
     values: new Map(entries.filter(([key]) => !isSecret(key))),
@@ -291,6 +309,7 @@ type JudgedPairs =
 function judgePairs(
   installed: readonly DeclaringPlugin[],
   { pairs, faults = [] }: OptionSaveRequest,
+  savedFiles: SavedFiles,
 ): JudgedPairs {
   const values = new Map<string, OptionValue>();
   const undeclared = new Set<string>();
@@ -298,7 +317,7 @@ function judgePairs(
   // A fault names no key, so it refuses in every scope that has the plugin.
   const refusing = new Set<Scope>(faults.length === 0 ? [] : installed.map(({ scope }) => scope));
   for (const pair of pairs) {
-    const judged = judgePair(installed, pair);
+    const judged = judgePair(installed, pair, savedFiles);
     const [first] = judged;
     if (first === undefined) {
       undeclared.add(pair.key);
@@ -339,6 +358,22 @@ function unreadableReasons(
   return [savedOptionsIn(current).of(pluginId), secretsOf(secretsFile, pluginId)].flatMap(
     (values) => (values?.kind === "unreadable" ? [values.reason] : []),
   );
+}
+
+/** Finds the files that hold a value of an option of the plugin (D-PO4-02). */
+function savedFilesOf(
+  current: ScopeConfig,
+  secretsFile: SecretsFile,
+  pluginId: string,
+): SavedFiles {
+  const stores = [
+    { file: "claude-plugins.json", saved: savedOptionsIn(current).of(pluginId) },
+    { file: "claude-plugins.secrets.json", saved: secretsOf(secretsFile, pluginId) },
+  ] as const;
+  return (key) =>
+    stores.flatMap(({ file, saved }) =>
+      saved?.kind === "values" && saved.values.has(key) ? [file] : [],
+    );
 }
 
 /** The two files that a save changes, as it found them under its lock, and the check of that lock. */
@@ -464,7 +499,8 @@ async function saveOptions(
     declaring.push({ scope, record, options: declared.schema });
   }
 
-  const judged = judgePairs(declaring, request);
+  const savedFiles = savedFilesOf(current, secretsFile, pluginId);
+  const judged = judgePairs(declaring, request, savedFiles);
   if (!judged.ok) {
     return refusedIn(judged.scope, "invalid options", judged.reasons);
   }
