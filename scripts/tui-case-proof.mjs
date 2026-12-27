@@ -301,6 +301,7 @@ const rowFaults = {
       ],
       ["Update failed for app: marketplace not added.", "A marketplace operation has failed."],
       ["Install failed for app: marketplace not added.", "A marketplace operation has failed."],
+      ["Install failed for app: not in manifest.", "A plugin operation has failed."],
       ["Fetch failed for ghp: its marketplace does not offer it now.", "(no marketplaces)"],
       ["Disable failed for app: not installed", "No change. A plugin operation has failed"],
       [" Already updated: app@tools.", ""],
@@ -333,6 +334,13 @@ const rowFaults = {
     const above = lines.findLast((line, index) => index < row && line.includes("⊘ "));
     assert.ok(above, "nothing is named above");
     return lines.toSpliced(row + 1, 0, above);
+  },
+  "hidden omission": (lines) => {
+    const row = lines.findLastIndex(
+      (line, index) => lines.indexOf(line) < index && /⊖ /u.test(line),
+    );
+    assert.ok(row >= 0, "no omission has the words of a row above");
+    return lines.toSpliced(row, 1);
   },
   "false loss": (lines) => {
     const row = lines.findIndex((line) => line.includes("so it is not set"));

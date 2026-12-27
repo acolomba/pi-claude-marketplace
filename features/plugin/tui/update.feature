@@ -259,6 +259,49 @@ Feature: Plugin TUI update
       Changes applied. Reload now ^R
       """
 
+  @mcp
+  Scenario: A description with the words of a lost part hides no lost part in Info
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {
+        "name": "tools",
+        "owner": { "name": "tools" },
+        "plugins": [
+          { "name": "app", "source": "./plugins/app", "version": "1.0.0", "description": "⊖ MCP server: live · unsupported \u2014 ws" }
+        ]
+      }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the published plugin "app" of the marketplace "tools" has the file "hooks/hooks.json" with this text:
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the published plugin "app" of the marketplace "tools" has the file ".mcp.json" with this text:
+      """
+      {"mcpServers": {"live": {"type": "ws", "url": "ws://127.0.0.1:9/"}}}
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● app@tools [project]
+      Version: 1.0.0
+      Status: installed
+      ⊖ MCP server: live · unsupported \u2014 ws
+      Skills · supported
+      The offered version leaves out:
+      ⊖ Hook: ConfigChange · unsupported
+      ⊖ MCP server: live · unsupported \u2014 ws
+      """
+    When the user presses "Escape Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Info announces no unsupported content for an update that changes nothing
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -573,6 +616,45 @@ Feature: Plugin TUI update
       ✓ app is already up to date.
       """
     Then both scopes' declarations and staged files are unchanged
+
+  Scenario: Info behind the form names what a refused update of the same version leaves out
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    Given the git repository "app" adds this file "hooks/hooks.json" to the plugin "app":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the git host holds its answer for the plugin "app"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Updating app…"
+    Then the git host is holding a request for "app"
+    When the user presses "Escape" while the browser works and sees "‹ app"
+    When the git host gives its answer for the plugin "app"
+    Then the plugin browser waits until it says "⊘ app needs Partial. Info lists what it omits."
+    When the user presses "End Enter" in the plugin browser
+    Then the open page of the plugin browser gets the row "⊖ Hook: ConfigChange · unsupported"
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● app@gits [project]
+      Version: 1.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      The offered version leaves out:
+      ⊖ Hook: ConfigChange · unsupported
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | app@gits | 1.0.0   | true    |
 
   Scenario: An update that leaves parts out needs Partial
     Given the marketplace "tools" is published as a dir source

@@ -149,6 +149,7 @@
   ["R14-long","adapter","0164afd8b8ac55ad37604c1fde3fdadcf622fdf8d5aa9390b80ef430f33d3adf",52,"the last warning about \"agent source\" completes this message:","lost final warning","plugin/messages.steps.ts:74",75],
   ["U14-omits","adapter","54287be6ada0e4db4b28a8939be93b464bafad111fa5a038669b3987a23ef07e",13,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",16],
   ["R15-gone","adapter","c3ec1265294fc7a2bf91ee51961fd6ae4897de1b86c9cf0c5d620cf24b1b621a",8,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",10],
+  ["R16-lost","adapter","3ab0ad477dab10c891f0c55f703934106c3f84acccd45583122279151bfed7cc",8,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",10],
   ["I3","adapter","7b4a01df3fd03989964ccc3b3f12e1102bc87a3130c37eefce40949181f406ac",16,"the installation record of the project scope holds these plugins:","disabled","plugin/installation.steps.ts:561",17],
   ["I4","adapter","26cb7b729450dfb6373eae34d43ddbc2e53820973f0699d2009d62d653ec07ec",13,"the plugin browser shows these rows:","stale offer","plugin/picker.steps.ts:352",19],
   ["I5","adapter","115d9df5eb9bfe036a4ff3d4d00b84f32fd045c90c248b36cce199e5080f9e15",9,"the plugin browser shows these rows:","wrong scope","plugin/picker.steps.ts:352",16],
@@ -366,6 +367,7 @@
   ["U32-unknown","adapter","f440ae54b3a51346b8cb65245a36c275fcf7e433003cb9443e418128a77e7c3e",15,"the git host receives no request","unexpected request","git-host.steps.ts:672",18],
   ["U33-info","adapter","ac5ac832e0b951b3d981c38f6b5990928a7559023fa7814d8e8b2d1dc8b6bc9d",11,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",13],
   ["U41-same","adapter","f3651e92a9821040f4a756a25b88040ce780a053791e070bdcd1a6dddfcc1da1",12,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",14],
+  ["U47-words","adapter","ee9590b60b40b3f43c7719a73d8582e7feb03edc82da8b4a08e1662a79607b65",10,"the plugin browser shows these rows:","hidden omission","plugin/picker.steps.ts:352",12],
   ["U44-path","adapter","e9e06f155ccb74e2693daa90bedef8c7788e62972bfa19b91a42dff75bc6f262",8,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",12],
   ["U45-named","adapter","f1a69037f9c05020f720555b1c48e8be81a7cc1ed23958000e83cb309c8dac29",9,"the plugin browser shows these rows:","repeated omission","plugin/picker.steps.ts:352",11],
   ["U46-option","adapter","914c685f3c70c31b0a8ef2679d58bfe3e8fc5ae1b53ff17e1db8ac76d573fc25",9,"the plugin browser shows these rows:","false loss","plugin/picker.steps.ts:352",11],
@@ -373,6 +375,7 @@
   ["U34-plain","adapter","7a2c7ab6ec9dfa920d5cffbb354bea114226d90411521de235a213dd6fd1dc01",8,"the plugin browser shows these rows:","lost versions","plugin/picker.steps.ts:352",14],
   ["U34-same","adapter","ea7e5a3218c2a8781bbfd23c9550bbbdb2daa0f1d6b40fd0a0f781055da02c76",12,"the staged skills directory of the project scope holds these files:","missing skill","plugin/installation.steps.ts:644",12],
   ["U35-current","adapter","2ff853e3c481bf1eea01599b41be8e632b96d0b6b085abaa6560664e35df68b1",10,"the plugin browser shows these rows:","false reload","plugin/picker.steps.ts:352",11],
+  ["U48-left","adapter","ee51af0f804c6c18ebe90e46187a83bf5b3df4a58f616abc966f99f8a880771c",17,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",18],
   ["U36-partial","adapter","ed79183d234306547b792d030798bbc55f0510c3fbbdc5d8314e37ec05f61dbb",13,"the installation record of the project scope holds these plugins:","newer version","plugin/installation.steps.ts:561",13],
   ["U37-omits","adapter","2816ac539b6b498bf563df37a50b7b9f95ff759cb9af8aff03c736eacf8c830a",10,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",11],
   ["U38-moved","adapter","4a486ba8562b5645af82f8471905878940c662aacea316af8fdc66caad9dd327",17,"both scopes' declarations and staged files are unchanged","newer version","plugin/picker.steps.ts:602",20],
@@ -407,5 +410,6 @@
   ["D9-state","builtin","645ca1a50b66d9947ac10ed6c10ec515dd2cfc66bc1b8cc21ec6419a8c90b212",9,"the plugin browser shows these rows:","missing fact","plugin/picker.steps.ts:352",14],
   ["D9-disable","builtin","e84a166890260227ab4317066224d5e77356c7c62d903027cac70b28d0fae8f3",13,"the plugin browser shows these rows:","stale state","plugin/picker.steps.ts:352",18],
   ["Q6-ends","builtin","382b46dd1687d120e16976b3e6e242d8ca769933b35c85e24c0346940d7838b6",15,"the plugin browser shows these hints:","wrong selection count","plugin/picker-input.steps.ts:196",19],
+  ["U47-words","builtin","ee9590b60b40b3f43c7719a73d8582e7feb03edc82da8b4a08e1662a79607b65",10,"the plugin browser shows these rows:","hidden omission","plugin/picker.steps.ts:352",12],
   ["U38-moved","builtin","4a486ba8562b5645af82f8471905878940c662aacea316af8fdc66caad9dd327",17,"both scopes' declarations and staged files are unchanged","newer version","plugin/picker.steps.ts:602",20]
 ]

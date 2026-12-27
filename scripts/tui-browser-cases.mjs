@@ -957,6 +957,12 @@ cases.push(
     "Only Pi has another process that removes the marketplace. The comparison ends in the form.",
   ),
   route(
+    "R16-lost",
+    catalog([tools(project)], [app]),
+    "X Enter Enter Back Back Exit",
+    "Only Pi has a catalog that changes while the form is open. The comparison ends in the form.",
+  ),
+  route(
     "R14-short",
     catalog(resultMarkets, [withAgent]),
     scopedDetail + " Enter Enter Back Back Back Exit",
@@ -1152,6 +1158,18 @@ cases.push(
     catalog([tools(project)], [app], [{ ...held(project), ...newer }]),
     "X Right Enter Down Enter Up Enter Back Back Back Exit",
     "The pin has no plugin with options. The comparison updates one without any.",
+  ),
+  route(
+    "U47-words",
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
+    "X Right Enter Down Enter End Up Enter Back Back Back Exit",
+    "Only Pi can offer other content under the installed version. The comparison has a newer one.",
+  ),
+  route(
+    "U48-left",
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
+    "X Right Enter Down Enter Back End Enter Back Back Exit",
+    "Only Pi has a source that answers late. The comparison leaves the form and reads Info.",
   ),
   route(
     "R31-form",
@@ -4389,6 +4407,21 @@ const branches = [
     "Disabling a plugin whose marketplace is gone names the plugin and the reason",
     [["E38-gone", [], 10, "wrong reason"]],
   ],
+  [
+    "update",
+    "A description with the words of a lost part hides no lost part in Info",
+    [["U47-words", [], 10, "hidden omission"]],
+  ],
+  [
+    "update",
+    "Info behind the form names what a refused update of the same version leaves out",
+    [["U48-left", [], 17, "lost omission"]],
+  ],
+  [
+    "install-results",
+    "An install after the catalog lost the plugin names the plugin and the reason",
+    [["R16-lost", [], 8, "wrong reason"]],
+  ],
   ["update", "Info shows what an update brings", [["U33-info", [], 11, "lost omission"]]],
   [
     "update",
@@ -4940,6 +4973,7 @@ const builtinToo = new Set([
   "U11-known",
   "U18-one",
   "U38-moved",
+  "U47-words",
 ]);
 
 function profilesOf(id) {
