@@ -1310,3 +1310,21 @@ Feature: Plugin TUI install results
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: An install after the catalog lost the plugin names the plugin and the reason
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    When the marketplace "tools" stops offering the plugin "app"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No plugins in your marketplaces. See Installed.
+      ⊘ Install failed for app: not in manifest.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

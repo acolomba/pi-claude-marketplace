@@ -543,7 +543,10 @@ function memberCauses(member: CommandRow): string[] {
   return [memberName(member) + ": " + first, ...rest];
 }
 
-/** The failure of an install, an enable, a disable or a removal, whose row says why. */
+/**
+ * The failure of an install, an enable, a disable or a removal, whose row says why. The first
+ * cause stands in for a missing reason, as when the catalog lost a plugin that the user enables.
+ */
 function changeFailure(
   target: CommandRow,
   facts: readonly (CommandRow | string)[],
@@ -559,7 +562,11 @@ function changeFailure(
     !fact.row.reasons.length;
   const causes = [...failure.causes, ...facts.filter(isFailed).flatMap(memberCauses)];
   const others = facts.filter((fact) => !isFailed(fact));
-  return { ...fallback, notes: otherNotes(target, others), failure: { ...failure, causes } };
+  const [first = "", ...rest] = causes;
+  const named = failure.reason
+    ? { ...failure, causes }
+    : { reason: first.replace(/\.$/u, ""), causes: rest };
+  return { ...fallback, notes: otherNotes(target, others), failure: named };
 }
 
 /** The notes of a plugin that is there now. What Pi left out comes first. */
@@ -673,7 +680,9 @@ function refusedResult(
     return { ...fallback, failure, notes: otherNotes(target, facts) };
   }
 
-  return isChange && row.status === "failed" && row.reasons.length > 0
+  const saysWhy =
+    row.reasons.length > 0 || (action === "enable" && row.failure?.cause !== undefined);
+  return isChange && row.status === "failed" && saysWhy
     ? changeFailure(target, facts, fallback)
     : undefined;
 }
@@ -1086,7 +1095,8 @@ export function makeBrowseHandler(
           ? resultFor(lookup, await runSelection(handlers, lookup, ctx, run, { offerOnly: true }))
           : undefined;
       if (read && (!read.info || read.info.status === "failed")) {
-        return { result: read };
+        const reason = read.info?.reasons?.join(", ");
+        return { result: reason ? { ...read, failure: { reason, causes: [] } } : read };
       }
 
       const { problem, dependency } = await checkTarget(cwd, selection, check);

@@ -1389,6 +1389,38 @@ for (const [action, reasons, expected] of [
   );
 }
 
+test("PBL-06: an enable that fails without a reason gives its first cause", async (t) => {
+  // act
+  const shown = await changeOfAlpha(t, "enable", [
+    {
+      name: "alpha",
+      status: "failed",
+      reasons: [],
+      cause: new Error('Plugin "alpha" not found in marketplace "official".', {
+        cause: new Error("More"),
+      }),
+      severity: "error",
+      needsReload: false,
+    },
+  ]);
+
+  // assert
+  assert.match(
+    shown,
+    /⊘ Enable failed for alpha: Plugin "alpha" not found in marketplace "official"\.$/u,
+  );
+});
+
+test("PBL-06: an enable that fails without a reason or a cause keeps the text of its command", async (t) => {
+  // act
+  const shown = await changeOfAlpha(t, "enable", [
+    { name: "alpha", status: "failed", reasons: [], severity: "error", needsReload: false },
+  ]);
+
+  // assert
+  assert.match(shown, /⊘ A plugin operation has failed\./u);
+});
+
 test("PBL-06: a disable that another plugin blocks names it once and offers Retry", async (t) => {
   // act
   const shown = await changeOfAlpha(t, "disable", [
@@ -3055,6 +3087,46 @@ test("PBL-03: an install after its marketplace is gone names the plugin and the 
   await browser.close();
   assert.equal(rows.at(-1), "⊘ Install failed for alpha: marketplace not added. See Messages.");
 });
+
+for (const { title, reasons, expected } of [
+  {
+    title: "whose catalog lost the plugin gives the reason",
+    reasons: ["not in manifest"],
+    expected: "⊘ Install failed for alpha: not in manifest. See Messages.",
+  },
+  {
+    title: "that cannot read its offer gives each reason",
+    reasons: ["unparseable", "source missing"],
+    expected: "⊘ Install failed for alpha: unparseable, source missing. See Messages.",
+  },
+  {
+    title: "that cannot read its offer, without a reason, keeps the text of the read",
+    reasons: [],
+    expected:
+      "⊘ A plugin operation has failed.  ● official [project] <no autoupdate>   ⊘ alpha (failed)     components: not resolved See Messages.",
+  },
+] as const) {
+  test("PBL-03: an install " + title, async (t) => {
+    // arrange
+    let isLost = false;
+    const pluginInfo: SubcommandHandler = async (args, ctx, run) => {
+      const lost = infoOf({ offer: { status: "failed", componentsResolved: false, reasons } });
+      await (isLost ? lost : inspect)(args, ctx, run, undefined, true);
+    };
+
+    const browser = await mount(await seedOffer(t), { pluginInfo });
+    await browser.choose();
+    await browser.choose();
+    isLost = true;
+
+    // act
+    const rows = await browser.choose();
+
+    // assert
+    await browser.close();
+    assert.equal(rows.at(-1), expected);
+  });
+}
 
 for (const [reason, message] of [
   ["already installed in base layer", "Added the Local declaration"],
