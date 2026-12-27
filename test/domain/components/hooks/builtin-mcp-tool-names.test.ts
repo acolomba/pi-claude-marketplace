@@ -3,9 +3,11 @@ import { describe, test } from "node:test";
 
 import {
   claudeFormToolName,
+  cutNameMayBe,
   isMcpProxyCall,
   isMcpProxyToolName,
   looksLikeCutAdapterToolName,
+  memoryProxyKey,
   recoverAdapterToolName,
   serverPrefixNames,
   toolLiteralNames,
@@ -15,11 +17,19 @@ import type { McpToolIdentity } from "../../../../extensions/pi-claude-marketpla
 
 const LONG_SERVER = "plugin_hook-proxy-shaped-tool-names-of-a-long-plugin_stub-server";
 const LONG_PI_NAME = "mcp__plugin_hook_proxy_shaped_tool_names_of_a_long_plug_b152d32d";
+const NO_KEYS: ReadonlySet<string> = new Set();
+const HASHED_KEY = `plugin_demo_${"s".repeat(47)}_`;
+const HASHED_PROXY = `mcp___mcpns__h_plugin_demo_${"s".repeat(20)}_fc844a466835b6c3`;
 const EDGE_SERVER = `edge-server-${"a".repeat(37)}`;
 const EDGE_NAMESPACE = `mcp__edge_server_${"a".repeat(37)}`;
 
 function hookDemoTool(piName = "mcp__plugin_hook_demo_stub_server__echo"): McpToolIdentity {
   return { piName, builtinServer: "plugin_hook-demo_stub-server" };
+}
+
+// A tool of the server that is registered in memory under `key`.
+function memoryTool(piName: string, key = "plugin_my-demo_srv_"): McpToolIdentity {
+  return { piName, builtinServer: undefined, memoryServer: key };
 }
 
 describe("looksLikeCutAdapterToolName", () => {
@@ -75,7 +85,27 @@ describe("isMcpProxyToolName", () => {
   ]) {
     test(`reads ${toolName} as a proxy name: ${proxy} (D-CF5-12)`, () => {
       // act
-      const proxyName = isMcpProxyToolName(toolName);
+      const proxyName = isMcpProxyToolName(toolName, NO_KEYS);
+
+      // assert
+      assert.strictEqual(proxyName, proxy);
+    });
+  }
+
+  for (const { toolName, proxy } of [
+    { toolName: "mcp__plugin_demo_a__b_", proxy: true },
+    { toolName: HASHED_PROXY, proxy: true },
+    { toolName: "mcp", proxy: true },
+    { toolName: "mcp__plugin_demo_a__b___echo", proxy: false },
+    { toolName: "mcp__plugin_demo_a__c_", proxy: false },
+    { toolName: "read", proxy: false },
+  ]) {
+    test(`reads ${toolName} as a proxy name beside registered keys: ${proxy} (D-PO5-04)`, () => {
+      // arrange
+      const memoryServers = new Set(["plugin_demo_a__b_", HASHED_KEY]);
+
+      // act
+      const proxyName = isMcpProxyToolName(toolName, memoryServers);
 
       // assert
       assert.strictEqual(proxyName, proxy);
@@ -83,7 +113,35 @@ describe("isMcpProxyToolName", () => {
   }
 });
 
+describe("memoryProxyKey", () => {
+  for (const { toolName, key } of [
+    { toolName: "mcp__plugin_my_demo_srv_", key: "plugin_my-demo_srv_" },
+    { toolName: HASHED_PROXY, key: HASHED_KEY },
+    { toolName: "mcp__plugin_my_demo_srv___echo", key: undefined },
+    { toolName: "mcp", key: undefined },
+  ]) {
+    test(`gives the key ${key} for the tool ${toolName} (D-PO5-04)`, () => {
+      // act
+      const proxied = memoryProxyKey(toolName, new Set(["plugin_my-demo_srv_", HASHED_KEY]));
+
+      // assert
+      assert.strictEqual(proxied, key);
+    });
+  }
+});
+
 describe("isMcpProxyCall", () => {
+  test("reads a call of the own proxy of a key that holds __ as a proxy call (D-PO5-04)", () => {
+    // arrange
+    const event = { toolName: "mcp__plugin_demo_a__b_", input: { tool: "echo" } };
+
+    // act
+    const shaped = isMcpProxyCall(event, new Set(["plugin_demo_a__b_"]));
+
+    // assert
+    assert.strictEqual(shaped, true);
+  });
+
   for (const { title, toolName, input, proxy } of [
     {
       title: "a call of the mcp proxy that names a tool",
@@ -151,7 +209,7 @@ describe("isMcpProxyCall", () => {
       const event = { toolName, input };
 
       // act
-      const shaped = isMcpProxyCall(event);
+      const shaped = isMcpProxyCall(event, NO_KEYS);
 
       // assert
       assert.strictEqual(shaped, proxy);
@@ -319,9 +377,124 @@ describe("toolLiteralNames", () => {
       assert.strictEqual(named, fires);
     });
   }
+
+  for (const { literal, piName, fires } of [
+    {
+      literal: "mcp__plugin_my-demo_srv__get-it",
+      piName: "mcp__plugin_my_demo_srv___get_it",
+      fires: true,
+    },
+    {
+      literal: "mcp__plugin_my-demo_srv__get-it",
+      piName: "mcp__plugin_my_demo_srv___get_it_6cb989b8",
+      fires: true,
+    },
+    {
+      literal: "mcp__plugin_my-demo_srv__get_it",
+      piName: "mcp__plugin_my_demo_srv___get_it_6cb989b8",
+      fires: false,
+    },
+    {
+      literal: "mcp__plugin_my_demo_srv__get_it",
+      piName: "mcp__plugin_my_demo_srv___get_it",
+      fires: false,
+    },
+    {
+      literal: "mcp__plugin_my-demo_srv__other",
+      piName: "mcp__plugin_my_demo_srv___get_it",
+      fires: false,
+    },
+  ]) {
+    test(`fires ${literal} on ${piName}: ${fires} (D-PO5-04)`, () => {
+      // act
+      const named = toolLiteralNames(literal, memoryTool(piName));
+
+      // assert
+      assert.strictEqual(named, fires);
+    });
+  }
+
+  test("fires the full name on a tool whose server's namespace is a hash (D-PO5-04)", () => {
+    // arrange
+    const tool = memoryTool(
+      `mcp___mcpns__h_plugin_demo_${"s".repeat(20)}_fc844a4_e1a133dd`,
+      HASHED_KEY,
+    );
+
+    // act
+    const named = toolLiteralNames(`mcp__plugin_demo_${"s".repeat(47)}__echo`, tool);
+
+    // assert
+    assert.strictEqual(named, true);
+  });
+});
+
+describe("cutNameMayBe", () => {
+  const longTool = "long_tool_name_".repeat(5);
+  const cutLongName = "mcp__plugin_demo_srv___long_tool_name_long_tool_name_lo_0e97962d";
+  for (const { title, literal, tool, covered } of [
+    {
+      title: "a cut name with the kept part of the limited tool",
+      literal: `mcp__plugin_demo_srv__${longTool}`,
+      tool: memoryTool(cutLongName, "plugin_demo_srv_"),
+      covered: true,
+    },
+    {
+      title: "a short name with a hash after the limited tool",
+      literal: "mcp__plugin_demo_srv__echo",
+      tool: memoryTool("mcp__plugin_demo_srv___echo_00000000", "plugin_demo_srv_"),
+      covered: true,
+    },
+    {
+      title: "a name with a hash whose kept part only starts the limited tool's name",
+      literal: "mcp__plugin_demo_srv__echoes",
+      tool: memoryTool("mcp__plugin_demo_srv___echo_00000000", "plugin_demo_srv_"),
+      covered: false,
+    },
+    {
+      title: "a name without a hash",
+      literal: "mcp__plugin_demo_srv__echo",
+      tool: memoryTool("mcp__plugin_demo_srv___echo", "plugin_demo_srv_"),
+      covered: false,
+    },
+    {
+      title: "a cut name of another server",
+      literal: `mcp__plugin_demo_other__${longTool}`,
+      tool: memoryTool(cutLongName, "plugin_demo_srv_"),
+      covered: false,
+    },
+    {
+      title: "a cut name of a server from the file",
+      literal: `mcp__plugin_demo_srv__${longTool}`,
+      tool: { piName: cutLongName, builtinServer: undefined },
+      covered: false,
+    },
+  ]) {
+    test(`counts ${title} as the limited tool: ${covered} (D-PO5-04)`, () => {
+      // act
+      const mayBe = cutNameMayBe(literal, tool);
+
+      // assert
+      assert.strictEqual(mayBe, covered);
+    });
+  }
 });
 
 describe("serverPrefixNames", () => {
+  for (const { prefix, fires } of [
+    { prefix: "mcp__plugin_my-demo_srv__", fires: true },
+    { prefix: "mcp__plugin_my_demo_srv__", fires: false },
+    { prefix: "mcp__plugin_my-demo_sr", fires: false },
+  ]) {
+    test(`fires ${prefix} on a tool of a server in memory only under its key: ${fires} (D-PO5-04)`, () => {
+      // act
+      const named = serverPrefixNames(prefix, memoryTool("mcp__plugin_my_demo_srv___get_it"));
+
+      // assert
+      assert.strictEqual(named, fires);
+    });
+  }
+
   for (const { prefix, tool, fires } of [
     {
       prefix: "mcp__plugin_atlassian-confluence-tools_confluence-apis__",
@@ -409,6 +582,32 @@ describe("serverPrefixNames", () => {
 });
 
 describe("claudeFormToolName", () => {
+  for (const { title, tool, hookName } of [
+    {
+      title: "gives a tool of a server in memory Claude's server segment",
+      tool: memoryTool("mcp__plugin_my_demo_srv___get_it"),
+      hookName: "mcp__plugin_my-demo_srv__get_it",
+    },
+    {
+      title: "keeps the hash at the end of the name of such a tool",
+      tool: memoryTool("mcp__plugin_my_demo_srv___get_it_6cb989b8"),
+      hookName: "mcp__plugin_my-demo_srv__get_it_6cb989b8",
+    },
+    {
+      title: "keeps Pi's name when the server's namespace is a hash",
+      tool: memoryTool(`mcp___mcpns__h_plugin_demo_${"s".repeat(20)}_fc844a4_e1a133dd`, HASHED_KEY),
+      hookName: `mcp___mcpns__h_plugin_demo_${"s".repeat(20)}_fc844a4_e1a133dd`,
+    },
+  ]) {
+    test(`${title} (D-PO5-04)`, () => {
+      // act
+      const hookToolName = claudeFormToolName(tool);
+
+      // assert
+      assert.strictEqual(hookToolName, hookName);
+    });
+  }
+
   test("gives every hook the recovered adapter name (D-PG1-08)", () => {
     // arrange
     const tool = {
@@ -470,6 +669,23 @@ describe("claudeFormToolName", () => {
 });
 
 describe("recoverAdapterToolName", () => {
+  test("keeps a cut name of a server in memory without reading candidates (D-PO5-04)", () => {
+    // arrange
+    const tool = memoryTool(
+      "mcp__plugin_demo_srv___long_tool_name_long_tool_name_lo_8e33430d",
+      "plugin_demo_srv_",
+    );
+    const candidates = (): string[] => {
+      throw new Error("unexpected candidate read");
+    };
+
+    // act
+    const recovered = recoverAdapterToolName(tool, candidates);
+
+    // assert
+    assert.strictEqual(recovered, tool);
+  });
+
   test("recovers a verified 64-character adapter name with a hash-shaped tail", () => {
     // arrange
     const piName = `mcp__plugin_demo_${"x".repeat(37)}__deadbeef`;

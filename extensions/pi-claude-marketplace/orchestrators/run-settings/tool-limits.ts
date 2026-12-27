@@ -217,7 +217,9 @@ function rewritePathRefusal(
  * table (D-PG6-19), `inherited` holds what a background child inherited from
  * the run that started it (D-RG5-07), `view` places an MCP tool and proves a
  * `subagent` tool's source at the call, and `home` anchors a read path that
- * starts with `~`.
+ * starts with `~`. `memoryServers` is the live set of the keys that this
+ * session registered with pi-mcp-adapter in memory, for the view that the judge
+ * makes itself (D-PO5-04).
  *
  * The early judge refuses in this order: an unreadable inherited value, the
  * inherited rules without a specifier, with `*` first, the path limits, and the
@@ -233,9 +235,14 @@ export function createToolLimitJudge(
   pluginNames: Pick<PluginNamesCache, "get">,
   inherited: ChildLimits,
   {
-    view = createHookToolView(pi),
+    memoryServers = new Set(),
+    view = createHookToolView(pi, { memoryServers }),
     home = homedir,
-  }: { readonly view?: HookToolView; readonly home?: () => string } = {},
+  }: {
+    readonly memoryServers?: ReadonlySet<string>;
+    readonly view?: HookToolView;
+    readonly home?: () => string;
+  } = {},
 ): ToolLimitJudge {
   const inheritedRules = inherited.kind === "rules" ? inherited.rules : [];
   const compileLimits = createLimitCompiler(inheritedRules, home);

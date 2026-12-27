@@ -435,10 +435,16 @@ export default async function claudeMarketplaceExtension(
   // extension and stops at its `handled`: a refused line reaches no run
   // setting, hook, alias, command, or model call.
   registerTypedRefusal(pi, createTypedRefusalResolver(pi, pluginNames));
+  // D-PO5-04: the one live set of the keys of the MCP servers that this session
+  // registered with pi-mcp-adapter in memory. No two keys of the set may have
+  // the same namespace in Pi (`adapterProxyName`).
+  const memoryServers = new Set<string>();
   // FMRUN-02: one judge of the run's tool limits per extension load. Creating
   // it reads nothing from Pi. Its early refusal registers before the hooks
   // bridge, so no PreToolUse hook runs for a limited MCP call.
-  const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits);
+  const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits, {
+    memoryServers,
+  });
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
   // D-PO5-06: Pi runs the handlers of an event in the order of their
   // registration, and a PostToolUse hook must get the result of an MCP tool

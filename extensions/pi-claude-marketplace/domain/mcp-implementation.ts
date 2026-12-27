@@ -51,6 +51,15 @@ const MAX_TOOL_NAME_LENGTH = 64;
 const TOOL_NAME_HASH_LENGTH = 8;
 const KEPT_TOOL_NAME_LENGTH = MAX_TOOL_NAME_LENGTH - TOOL_NAME_HASH_LENGTH - 1;
 
+// pi-mcp-adapter keeps the tool name limit for `mcp__` and a server's
+// namespace too, and cuts a longer namespace to a marker, a part of the
+// server's key, and a hash.
+const MAX_NAMESPACE_LENGTH = MAX_TOOL_NAME_LENGTH - "mcp__".length;
+const HASHED_NAMESPACE_MARKER = "_mcpns__h_";
+const NAMESPACE_HASH_LENGTH = 16;
+const KEPT_NAMESPACE_LENGTH =
+  MAX_NAMESPACE_LENGTH - HASHED_NAMESPACE_MARKER.length - NAMESPACE_HASH_LENGTH - 1;
+
 /**
  * The adapter's tool prefix is Claude Code's own tool-name form,
  * `mcp__plugin_<plugin>_<server>__` (ANAME-01), which is what D-MB-08 says a
@@ -88,6 +97,26 @@ export function joinedAdapterToolName(serverKey: string, tool: string): string {
   }
 
   return `${prefix}${sanitized}`;
+}
+
+/**
+ * D-PO5-04: the name of the own proxy tool that pi-mcp-adapter gives the server
+ * with the key `key`: `mcp__` and the adapter's `formatServerNamespace`. The
+ * adapter lists each other tool of a server that an extension registered in
+ * memory with this text as its namespace, and starts the tool's name with it.
+ *
+ * `key` comes from `generatedMcpServerKey`, so it holds only letters, digits,
+ * `_`, and `-`, and the adapter encodes no character of it. A namespace over
+ * its limit is a marker, the start of the key, and a hash.
+ */
+export function adapterProxyName(key: string): string {
+  const namespace = foldedMcpServerKey(key);
+  if (namespace.length <= MAX_NAMESPACE_LENGTH) {
+    return `mcp__${namespace}`;
+  }
+
+  const hash = createHash("sha256").update(namespace).digest("hex").slice(0, NAMESPACE_HASH_LENGTH);
+  return `mcp__${HASHED_NAMESPACE_MARKER}${namespace.slice(0, KEPT_NAMESPACE_LENGTH)}_${hash}`;
 }
 
 function adapterToolName(plugin: string, server: string, tool: string): string {

@@ -4957,6 +4957,7 @@ describe("once hooks of a skill (D-RG10-03)", () => {
  */
 function createProxyRuleView(applies: boolean, log: string[]): HookToolView {
   return {
+    memoryServers: new Set(),
     identify: (piName) => {
       log.push(`identify ${piName}`);
       return { piName, builtinServer: undefined };
@@ -8712,6 +8713,7 @@ const BUILTIN_TOOLS: Readonly<Partial<Record<string, McpToolIdentity>>> = {
  */
 function createBuiltinToolView(identified: string[]): HookToolView {
   return {
+    memoryServers: new Set(),
     identify: (piName) => {
       identified.push(piName);
       return BUILTIN_TOOLS[piName] ?? { piName, builtinServer: undefined };
@@ -10996,6 +10998,7 @@ describe("UserPromptExpansion dispatch (D-PG6-19 / D-PG6-20)", () => {
  */
 function createAgentToolView(own: boolean, asked: string[]): HookToolView {
   return {
+    memoryServers: new Set(),
     identify: (piName) => ({ piName, builtinServer: undefined }),
     proxyRuleApplies: () => false,
     agentTool: (piName) => {

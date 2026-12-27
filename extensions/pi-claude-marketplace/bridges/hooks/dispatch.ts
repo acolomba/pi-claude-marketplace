@@ -1974,7 +1974,7 @@ function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
   agentCall: boolean,
   verifiedName?: string,
 ): { readonly event: T; readonly tool: McpToolIdentity } | undefined {
-  if (isMcpProxyCall(event) && tools.proxyRuleApplies()) {
+  if (isMcpProxyCall(event, tools.memoryServers) && tools.proxyRuleApplies()) {
     return undefined;
   }
 
