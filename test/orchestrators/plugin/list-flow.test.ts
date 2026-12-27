@@ -6017,8 +6017,8 @@ test("D-PO1-08: one list of both scopes reads the user's saved values once, for 
     const readSaved = (user: ScopedLocations): Promise<SavedOptions> => {
       readRoots.push(user.scopeRoot);
       return Promise.resolve({
-        of: (pluginId) => {
-          askedIds.push(pluginId);
+        of: ({ id }) => {
+          askedIds.push(id);
           return { kind: "values", values: new Map([["count", "abc"]]) };
         },
       });

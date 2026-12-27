@@ -104,7 +104,8 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
     return;
   }
 
-  if (installed.length === 0) {
+  const [first] = installed;
+  if (first === undefined) {
     notifyRefusal(request, "user", "not installed");
     return;
   }
@@ -129,7 +130,7 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
     }
   }
 
-  const saved = (await readSavedOptions(locationsFor("user", cwd))).of(id);
+  const saved = (await readSavedOptions(locationsFor("user", cwd))).of(first.owner);
   const lists = declarations.map(({ scopes, schema }) => ({
     scopes,
     options: optionStatesOf(schema, saved),

@@ -428,7 +428,16 @@ export async function hydrateInstalledHooks(args: {
   }
 
   const locations = locationsFor(args.scope, args.cwd);
-  const optionsOf = await savedHookOptions(args.cwd);
+  let optionsOf: Awaited<ReturnType<typeof savedHookOptions>>;
+  try {
+    optionsOf = await savedHookOptions({ scope: args.scope, cwd: args.cwd });
+  } catch (stateErr) {
+    hookDebugLog(
+      `install: the hooks wait for the next /reload, because the committed state cannot be read: ${errorMessage(stateErr)}`,
+    );
+    return;
+  }
+
   for (const member of withHooks) {
     try {
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
@@ -442,7 +451,7 @@ export async function hydrateInstalledHooks(args: {
         hooksJsonPath,
         cwd: args.cwd,
         logPrefix: "install",
-        options: optionsOf(member.key, member.userConfig),
+        options: optionsOf(member.marketplace, member.name, member.userConfig),
       });
     } catch (cacheErr) {
       hookDebugLog(

@@ -4127,14 +4127,47 @@ describe("savedHookOptions", () => {
     test(`D-PO1-03: gives a plugin's hooks ${name}`, async () => {
       await withTempScopes(async ({ cwd }) => {
         // arrange
+        await saveScopedState(cwd, "project", { mp: {} });
         await writeFile(locationsFor("user", cwd).baseConfigJsonPath, JSON.stringify(config));
 
         // act
-        const optionsOf = await savedHookOptions(cwd);
+        const optionsOf = await savedHookOptions({ scope: "project", cwd });
 
         // assert
-        assert.deepStrictEqual(optionsOf("demo@mp", userConfig), expected);
+        assert.deepStrictEqual(optionsOf("mp", "demo", userConfig), expected);
       });
     });
   }
+
+  test("D-PO-06: gives the default to a plugin whose marketplace the scope does not record", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      // arrange
+      await saveScopedState(cwd, "user", { mp: {} });
+      await writeFile(
+        locationsFor("user", cwd).baseConfigJsonPath,
+        JSON.stringify({ pluginConfigs: { "demo@mp": { options: { mode: "slow" } } } }),
+      );
+
+      // act
+      const optionsOf = await savedHookOptions({ scope: "project", cwd });
+
+      // assert
+      assert.deepStrictEqual(optionsOf("mp", "demo", userConfig), resolveOptions(userConfig));
+    });
+  });
+
+  test("D-PO-06: rejects while the state of the scope does not load", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      // arrange
+      const { extensionRoot, stateJsonPath } = locationsFor("project", cwd);
+      await mkdir(extensionRoot, { recursive: true });
+      await writeFile(stateJsonPath, "{");
+
+      // act & assert
+      await assert.rejects(
+        savedHookOptions({ scope: "project", cwd }),
+        /^Error: state\.json at .* is not valid JSON/,
+      );
+    });
+  });
 });

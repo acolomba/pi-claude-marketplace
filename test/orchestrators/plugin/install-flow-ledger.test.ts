@@ -20645,9 +20645,51 @@ test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a
   ]);
 });
 
+test("D-PO-06: an install whose committed state cannot be read leaves the hooks to the next /reload with one debug line", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "install-hydrate-no-state-");
+  const { extensionRoot, stateJsonPath } = locationsFor("project", cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await writeFile(stateJsonPath, "");
+  const { routing, reads, rebuilds } = recordingHooksRouting();
+  const logged = captureDebugLog(t);
+
+  // act
+  await hydrateInstalledHooks({
+    hooksRouting: routing,
+    scope: "project",
+    cwd,
+    members: [
+      {
+        key: "app@mp",
+        name: "app",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/app",
+        hasStagedHooks: true,
+        userConfig: undefined,
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual({ reads, rebuilds: rebuilds.count }, { reads: [], rebuilds: 0 });
+  assert.deepStrictEqual(logged, [
+    "[hooks] install: the hooks wait for the next /reload, because the committed state cannot be " +
+      "read: state.json at state.json is not valid JSON: Unexpected end of JSON input",
+  ]);
+});
+
 test("D-PO1-03: an install whose store of saved values cannot be read refuses the declared options of each member", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "install-hydrate-unreadable-");
+  const { extensionRoot } = locationsFor("project", cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await saveState(extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      mp: await seedMarketplaceRecord({ cwd, scope: "project", marketplace: "mp", plugins: {} }),
+    },
+  });
   await writeFile(locationsFor("user", cwd).baseConfigJsonPath, '{"pluginConfigs":[]}');
   const { routing, reads, rebuilds } = recordingHooksRouting();
   const member = { marketplace: "mp", hasStagedHooks: true, userConfig: SAVED_OPTION_SCHEMA };

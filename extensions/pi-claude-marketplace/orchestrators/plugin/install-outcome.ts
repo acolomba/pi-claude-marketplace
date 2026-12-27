@@ -126,6 +126,7 @@ import {
 import { parsePluginSource, type ParsedSource, type PathSource } from "../../domain/source.ts";
 import { declaredOptions, resolveOptions, type ResolvedOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
 import {
@@ -201,6 +202,7 @@ import type { PluginEntry } from "../../domain/components/plugin.ts";
 import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
 import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
+import type { OptionOwner } from "../../domain/option-values.ts";
 import type { MaterializablePlugin, ResolveContext } from "../../domain/resolver-types.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
@@ -820,6 +822,8 @@ async function preflightInstallResolve(
       readonly resolvedSha: string | undefined;
       /** The target record's marketplace root, which bounds an in-place manifest read. */
       readonly marketplaceRoot: string;
+      /** Whose saved option values the plugin gets, by the target record's source (D-PO-06). */
+      readonly owner: OptionOwner;
     }
 > {
   const { marketplace, plugin } = opts;
@@ -966,6 +970,7 @@ async function preflightInstallResolve(
     installable: resolved,
     resolvedSha,
     marketplaceRoot: targetMp.marketplaceRoot,
+    owner: optionOwnerOf(plugin, targetMp),
   };
 }
 
@@ -1316,7 +1321,7 @@ async function runInstallLedgerBody(
     return { kind: "marketplace-absent" };
   }
 
-  const { entry, installable, resolvedSha, marketplaceRoot } = preflight;
+  const { entry, installable, resolvedSha, marketplaceRoot, owner } = preflight;
 
   // Generated-name discovery (PI-6 input). Walks the bridges' discover.ts
   // to enumerate source artifacts under componentPaths, then applies the
@@ -1398,7 +1403,7 @@ async function runInstallLedgerBody(
     pluginDataDir,
     options: declaredOptions(
       await withMovableFileSecrets(
-        resolveOptions(installable.declaredUserConfig, saved.of(`${plugin}@${marketplace}`)),
+        resolveOptions(installable.declaredUserConfig, saved.of(owner)),
         { scope: locations.scope, cwd, plugin, marketplace },
       ),
     ),

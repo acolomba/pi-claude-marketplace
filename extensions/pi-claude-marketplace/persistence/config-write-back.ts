@@ -41,7 +41,7 @@ import {
   type ScopeConfig,
 } from "./config-io.ts";
 
-import type { OptionValue } from "../domain/option-values.ts";
+import type { OptionOwner, OptionValue } from "../domain/option-values.ts";
 
 /**
  * Write a marketplace entry by entry-level patch. The `patch` is spread into
@@ -187,7 +187,7 @@ export async function writePluginOptions(
   current: ScopeConfig,
   targetConfigPath: string,
   scopeRoot: string,
-  pluginId: string,
+  owner: OptionOwner,
   { set, remove }: OptionsChange,
 ): Promise<void> {
   const file = basename(targetConfigPath);
@@ -195,10 +195,10 @@ export async function writePluginOptions(
   const configs = objectMember(patched, "pluginConfigs", `"pluginConfigs" in ${file}`);
   const entry = objectMember(
     configs,
-    pluginId,
-    `the entry "${pluginId}" of "pluginConfigs" in ${file}`,
+    owner.id,
+    `the entry "${owner.id}" of "pluginConfigs" in ${file}`,
   );
-  const options = objectMember(entry, "options", `"options" of "${pluginId}" in ${file}`);
+  const options = objectMember(entry, "options", `"options" of "${owner.id}" in ${file}`);
   for (const key of remove) {
     Reflect.deleteProperty(options, key);
   }
@@ -208,7 +208,7 @@ export async function writePluginOptions(
   }
 
   setOrDrop(entry, "options", options);
-  setOrDrop(configs, pluginId, entry);
+  setOrDrop(configs, owner.id, entry);
   setOrDrop(patched, "pluginConfigs", configs);
   await saveConfig(targetConfigPath, patched, scopeRoot);
 }

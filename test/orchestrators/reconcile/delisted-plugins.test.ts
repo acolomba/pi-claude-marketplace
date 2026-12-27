@@ -554,17 +554,17 @@ function savedValues(values: Readonly<Record<string, unknown>>): SavedPluginOpti
 
 /** A store that holds `entries` and nothing for any other plugin. */
 function savedFor(entries: Readonly<Record<string, SavedPluginOptions>>): SavedOptions {
-  return { of: (id) => entries[id] ?? { kind: "none" } };
+  return { of: ({ id }) => entries[id] ?? { kind: "none" } };
 }
 
 const NOTHING_SAVED = savedFor({});
 
-const UNREADABLE_STORE: SavedOptions = {
-  of: () => ({
-    kind: "unreadable",
-    reason: '"pluginConfigs" in claude-plugins.json is not an object',
-  }),
+const UNREADABLE_VALUES: SavedPluginOptions = {
+  kind: "unreadable",
+  reason: '"pluginConfigs" in claude-plugins.json is not an object',
 };
+
+const UNREADABLE_STORE: SavedOptions = { of: () => UNREADABLE_VALUES };
 
 /** The marketplace `mp` whose plugins record the options of `declared`. */
 function marketplaceDeclaring(
@@ -737,7 +737,7 @@ describe("refusedOptionSentences", () => {
 
   test("D-PO1-08: gives one sentence with every option while the saved values cannot be read", () => {
     // arrange
-    const options = resolveOptions(DECLARED, UNREADABLE_STORE.of("demo@mp"));
+    const options = resolveOptions(DECLARED, UNREADABLE_VALUES);
 
     // act
     const sentences = refusedOptionSentences({ userConfig: DECLARED }, options);

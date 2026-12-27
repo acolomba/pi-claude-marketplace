@@ -41,6 +41,7 @@
 
 import { needsAgentRewrite, rewriteAgents } from "../../bridges/agents/index.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
 import {
@@ -85,12 +86,13 @@ async function agentOptions(locations: ScopedLocations, cwd: string): Promise<Ag
   const records = new Map(
     recordedPlugins<PluginInstallRecord>(state)
       .filter(({ plugin }) => !isRecordedButDisabled(plugin))
-      .map(({ marketplace, pluginId, plugin }) => [`${pluginId}@${marketplace}`, plugin]),
+      .map((recorded) => [`${recorded.pluginId}@${recorded.marketplace}`, recorded]),
   );
   return ({ plugin, marketplace }) => {
-    const id = `${plugin}@${marketplace}`;
-    const record = records.get(id);
-    return record === undefined ? undefined : recordedOptionsOf(record, saved.of(id));
+    const recorded = records.get(`${plugin}@${marketplace}`);
+    return recorded === undefined
+      ? undefined
+      : recordedOptionsOf(recorded.plugin, saved.of(optionOwnerOf(plugin, recorded.origin)));
   };
 }
 

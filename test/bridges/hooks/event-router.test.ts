@@ -4609,8 +4609,8 @@ function savedModeReader(
     readSavedOptions(user: ScopedLocations): Promise<SavedOptions> {
       readLocations.push(user);
       return Promise.resolve({
-        of: (asked) =>
-          asked === pluginId
+        of: ({ id }) =>
+          id === pluginId
             ? { kind: "values", values: new Map([["mode", "slow"]]) }
             : { kind: "none" },
       });

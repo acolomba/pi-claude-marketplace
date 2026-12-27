@@ -10,7 +10,23 @@ import {
 } from "../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import type { SavedPluginOptions } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
+import type {
+  OptionOwner,
+  SavedPluginOptions,
+} from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
+
+/** The plugin `demo` of the marketplace `fixtures`, which stands in a folder. */
+const DEMO: OptionOwner = {
+  id: "demo@fixtures",
+  key: "demo@/marketplaces/fixtures",
+  marketplace: "fixtures",
+};
+
+const OTHER: OptionOwner = {
+  id: "other@fixtures",
+  key: "other@/marketplaces/fixtures",
+  marketplace: "fixtures",
+};
 
 const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
 
@@ -45,7 +61,7 @@ test("gives the saved values of a plugin in the order of the file, as the file h
   );
 
   // act
-  const saved = (await readSavedOptions(user)).of("demo@fixtures");
+  const saved = (await readSavedOptions(user)).of(DEMO);
 
   // assert
   assert.deepStrictEqual(saved, {
@@ -85,7 +101,7 @@ for (const { label, text } of [
     await writeFile(user.baseConfigJsonPath, text);
 
     // act
-    const saved = (await readSavedOptions(user)).of("demo@fixtures");
+    const saved = (await readSavedOptions(user)).of(DEMO);
 
     // assert
     assert.deepStrictEqual(saved, NOTHING_SAVED);
@@ -98,7 +114,7 @@ test("gives nothing saved for a missing file and creates none (D-PO1-01)", async
   const user = locationsFor("user", cwd);
 
   // act
-  const saved = (await readSavedOptions(user)).of("demo@fixtures");
+  const saved = (await readSavedOptions(user)).of(DEMO);
 
   // assert
   assert.deepStrictEqual(saved, NOTHING_SAVED);
@@ -118,11 +134,11 @@ test("takes own keys only, so an id or a member that every object inherits saves
   const saved = await readSavedOptions(user);
 
   // assert
-  assert.deepStrictEqual(saved.of("__proto__"), {
+  assert.deepStrictEqual(saved.of({ ...DEMO, id: "__proto__" }), {
     kind: "values",
     values: new Map([["mode", "slow"]]),
   });
-  assert.deepStrictEqual(saved.of("constructor"), NOTHING_SAVED);
+  assert.deepStrictEqual(saved.of({ ...DEMO, id: "constructor" }), NOTHING_SAVED);
 });
 
 for (const { label, text, expected } of [
@@ -164,8 +180,8 @@ for (const { label, text, expected } of [
     const saved = await readSavedOptions(user);
 
     // assert
-    assert.deepStrictEqual(saved.of("demo@fixtures"), expected);
-    assert.deepStrictEqual(saved.of("other@fixtures"), expected);
+    assert.deepStrictEqual(saved.of(DEMO), expected);
+    assert.deepStrictEqual(saved.of(OTHER), expected);
     assert.deepStrictEqual(await readFile(user.baseConfigJsonPath), before);
   });
 }
@@ -177,7 +193,7 @@ test("refuses the values of every plugin for a file that cannot be read (D-PO1-0
   await mkdir(user.baseConfigJsonPath);
 
   // act
-  const saved = (await readSavedOptions(user)).of("demo@fixtures");
+  const saved = (await readSavedOptions(user)).of(DEMO);
 
   // assert
   assert.deepStrictEqual(saved, STORE_UNREADABLE);
@@ -192,9 +208,9 @@ test("refuses the values of every plugin while the link to the file has no targe
   await symlink(target, user.baseConfigJsonPath);
 
   // act
-  const linked = (await readSavedOptions(user)).of("demo@fixtures");
+  const linked = (await readSavedOptions(user)).of(DEMO);
   await rm(target);
-  const broken = (await readSavedOptions(user)).of("demo@fixtures");
+  const broken = (await readSavedOptions(user)).of(DEMO);
 
   // assert
   assert.deepStrictEqual(linked, { kind: "values", values: new Map([["mode", "slow"]]) });
@@ -234,8 +250,8 @@ for (const { label, entry, expected } of [
     const saved = await readSavedOptions(user);
 
     // assert
-    assert.deepStrictEqual(saved.of("demo@fixtures"), expected);
-    assert.deepStrictEqual(saved.of("other@fixtures"), {
+    assert.deepStrictEqual(saved.of(DEMO), expected);
+    assert.deepStrictEqual(saved.of(OTHER), {
       kind: "values",
       values: new Map([["mode", "slow"]]),
     });
@@ -298,8 +314,8 @@ for (const { label, config, secrets, demo, other } of [
     const saved = await readSavedOptions(user);
 
     // assert
-    assert.deepStrictEqual(saved.of("demo@fixtures"), demo);
-    assert.deepStrictEqual(saved.of("other@fixtures"), other);
+    assert.deepStrictEqual(saved.of(DEMO), demo);
+    assert.deepStrictEqual(saved.of(OTHER), other);
   });
 }
 
@@ -337,7 +353,7 @@ describe("savedOptionsIn", () => {
   }[]) {
     test(`gives ${label} from a loaded config (D-PO1-01)`, () => {
       // act
-      const saved = savedOptionsIn(config).of("demo@fixtures");
+      const saved = savedOptionsIn(config).of(DEMO);
 
       // assert
       assert.deepStrictEqual(saved, expected);

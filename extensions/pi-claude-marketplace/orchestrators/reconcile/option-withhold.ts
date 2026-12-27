@@ -35,6 +35,7 @@ import { optionBlockedNotice, syncWithheldOptionServers } from "../../bridges/mc
 import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { declaredOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { recordedOptionsOf } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -71,7 +72,7 @@ async function serverFactsOf(
     const plugins = Object.entries(mp.plugins).map(async ([plugin, record]) => {
       const facts: OwnerServerFacts = {
         servers: await recordedMcpServers(recordedServersSourceFor(locations, mp, plugin)),
-        options: recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`)),
+        options: recordedOptionsOf(record, saved.of(optionOwnerOf(plugin, mp))),
       };
       return [plugin, facts] as const;
     });

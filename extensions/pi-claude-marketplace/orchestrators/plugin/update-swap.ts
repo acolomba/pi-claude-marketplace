@@ -101,6 +101,7 @@ import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { declaredOptions, resolveOptions, type ResolvedOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import {
   mcpServerConfigsOf,
@@ -161,6 +162,7 @@ import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { MaterializablePlugin } from "../../domain/resolver-types.ts";
 import type { InstalledReferenceNames } from "../../domain/skill-tokens.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { workflowDirsRelation } from "../../persistence/workflow-dirs.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
@@ -403,6 +405,19 @@ type NonEmptyUpdatePhase3Failures = readonly [UpdatePhase3Failure, ...UpdatePhas
 
 type PluginPreflight = PreparedPluginUpdate;
 
+/** The record of the plugin's marketplace in the state that the preflight read. */
+function marketplaceRecordOf(
+  args: ThreePhaseArgs,
+  preflight: PluginPreflight,
+): ExtensionState["marketplaces"][string] {
+  const marketplace = ownValue(preflight.state.marketplaces, args.marketplace);
+  if (marketplace === undefined) {
+    throw new PluginUpdateConcurrencyError("marketplace-removed", args.plugin, args.marketplace);
+  }
+
+  return marketplace;
+}
+
 /**
  * Prepare all five bridges into tmp, in skills -> commands -> agents -> mcp ->
  * workflows order; any throw aborts the handles already prepared and appends
@@ -429,7 +444,10 @@ async function prepareUpdateHandles(
   const saved = await readSavedOptions(locationsFor("user", cwd));
   const options = declaredOptions(
     await withMovableFileSecrets(
-      resolveOptions(installable.declaredUserConfig, saved.of(`${plugin}@${marketplace}`)),
+      resolveOptions(
+        installable.declaredUserConfig,
+        saved.of(optionOwnerOf(plugin, marketplaceRecordOf(args, preflight))),
+      ),
       { scope: locations.scope, cwd, plugin, marketplace },
     ),
   );
@@ -1104,7 +1122,7 @@ async function refreshHooksCacheAfterUpdate(
     args.hooksRouting.removePluginConfigFromCache(args.scope, marketplace, plugin);
     args.hooksRouting.rebuildRoutingTables();
     if (installable.hooksValue !== undefined) {
-      const optionsOf = await savedHookOptions(args.cwd);
+      const optionsOf = await savedHookOptions({ scope: args.scope, cwd: args.cwd });
       await args.hooksRouting.readAndCachePluginHooks({
         scope: args.scope,
         marketplace,
@@ -1113,7 +1131,7 @@ async function refreshHooksCacheAfterUpdate(
         hooksJsonPath: await stagedHooksPath(args.locations, plugin),
         cwd: args.cwd,
         logPrefix: "update",
-        options: optionsOf(`${plugin}@${marketplace}`, installable.declaredUserConfig),
+        options: optionsOf(marketplace, plugin, installable.declaredUserConfig),
       });
       args.hooksRouting.rebuildRoutingTables();
     }
@@ -2035,13 +2053,8 @@ async function partialDegradeOf(
     return undefined;
   }
 
-  const marketplace = ownValue(preflight.state.marketplaces, args.marketplace);
-  if (marketplace === undefined) {
-    throw new PluginUpdateConcurrencyError("marketplace-removed", args.plugin, args.marketplace);
-  }
-
   const { effective, recorded } = await readRecordMcpVerdict(
-    recordedServersSourceFor(args.locations, marketplace, args.plugin),
+    recordedServersSourceFor(args.locations, marketplaceRecordOf(args, preflight), args.plugin),
     args.mcpImplementation,
   );
   const newlyDropped = newlyDroppedKinds(

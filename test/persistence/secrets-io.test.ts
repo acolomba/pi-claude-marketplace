@@ -14,9 +14,19 @@ import {
 import { SymlinkRefusedError } from "../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import type { SavedSecrets } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
+import type {
+  OptionOwner,
+  SavedSecrets,
+} from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 
 const SECRET = "dummy-value-7";
+
+/** The plugin `demo` of the marketplace `fixtures`, which stands in a folder. */
+const DEMO: OptionOwner = {
+  id: "demo@fixtures",
+  key: "demo@/marketplaces/fixtures",
+  marketplace: "fixtures",
+};
 
 const UNREADABLE_FILE = {
   kind: "unreadable",
@@ -230,7 +240,7 @@ describe("secretsOf", () => {
   }[]) {
     test(`gives ${label} (D-PO4-02)`, () => {
       // act
-      const found = secretsOf(file, pluginId ?? "demo@fixtures");
+      const found = secretsOf(file, { ...DEMO, id: pluginId ?? DEMO.id });
 
       // assert
       assert.deepStrictEqual(found, secrets);
@@ -297,7 +307,7 @@ describe("writePluginSecrets", () => {
       const renameSpy = t.mock.method(fs, "rename");
 
       // act
-      await writePluginSecrets(user, content, "demo@fixtures", { set: new Map(), remove });
+      await writePluginSecrets(user, content, DEMO, { set: new Map(), remove });
 
       // assert
       assert.strictEqual(
@@ -363,7 +373,7 @@ describe("writePluginSecrets", () => {
       const renameSpy = t.mock.method(fs, "rename");
 
       // act
-      await writePluginSecrets(user, content, "demo@fixtures", { set, remove });
+      await writePluginSecrets(user, content, DEMO, { set, remove });
 
       // assert
       assert.strictEqual(
@@ -383,7 +393,7 @@ describe("writePluginSecrets", () => {
     const set = new Map([["__proto__", SECRET]]);
 
     // act
-    await writePluginSecrets(user, {}, "demo@fixtures", { set, remove: [] });
+    await writePluginSecrets(user, {}, DEMO, { set, remove: [] });
 
     // assert
     assert.strictEqual(
@@ -425,8 +435,7 @@ describe("writePluginSecrets", () => {
 
       // act
       await assert.rejects(
-        () =>
-          writePluginSecrets(user, content, "demo@fixtures", { set: new Map(), remove: ["mode"] }),
+        () => writePluginSecrets(user, content, DEMO, { set: new Map(), remove: ["mode"] }),
         new TypeError(message),
       );
 
@@ -446,7 +455,7 @@ describe("writePluginSecrets", () => {
     // act
     await assert.rejects(
       () =>
-        writePluginSecrets(user, { pluginSecrets: {} }, "demo@fixtures", {
+        writePluginSecrets(user, { pluginSecrets: {} }, DEMO, {
           set: new Map([["token", SECRET]]),
           remove: [],
         }),

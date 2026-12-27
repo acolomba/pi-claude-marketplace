@@ -19,6 +19,7 @@ import {
   writePluginOptions,
 } from "../../extensions/pi-claude-marketplace/persistence/config-write-back.ts";
 
+import type { OptionOwner } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 import type { ScopeConfig } from "../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 
 const CONFIG_WRITE_BACK_SOURCE_PATH = path.resolve(
@@ -188,6 +189,13 @@ describe("writeAutoapplyConfig", () => {
   });
 });
 
+/** The plugin `demo` of the marketplace `tools`, which stands in a folder. */
+const DEMO: OptionOwner = {
+  id: "demo@tools",
+  key: "demo@/marketplaces/tools",
+  marketplace: "tools",
+};
+
 describe("writePluginOptions", () => {
   test("D-PO1-01: sets the given options and keeps every other member at each depth in its place", async (t) => {
     // arrange
@@ -231,7 +239,7 @@ describe("writePluginOptions", () => {
 `;
 
     // act
-    await writePluginOptions(current, filePath, scopeRoot, "demo@tools", {
+    await writePluginOptions(current, filePath, scopeRoot, DEMO, {
       set: new Map<string, string | number | boolean>([
         ["count", 3],
         ["mode", "slow"],
@@ -252,7 +260,7 @@ describe("writePluginOptions", () => {
     const filePath = path.join(scopeRoot, "claude-plugins.json");
 
     // act
-    await writePluginOptions({}, filePath, scopeRoot, "demo@tools", {
+    await writePluginOptions({}, filePath, scopeRoot, DEMO, {
       set: new Map([["mode", "slow"]]),
       remove: [],
     });
@@ -286,13 +294,19 @@ describe("writePluginOptions", () => {
 `;
 
     // act
-    await writePluginOptions(current, filePath, scopeRoot, "__proto__", {
-      set: new Map([
-        ["__proto__", "slow"],
-        ["constructor", "fast"],
-      ]),
-      remove: [],
-    });
+    await writePluginOptions(
+      current,
+      filePath,
+      scopeRoot,
+      { ...DEMO, id: "__proto__" },
+      {
+        set: new Map([
+          ["__proto__", "slow"],
+          ["constructor", "fast"],
+        ]),
+        remove: [],
+      },
+    );
     const configBytes = await readFile(filePath, "utf8");
 
     // assert
@@ -346,7 +360,7 @@ describe("writePluginOptions", () => {
       const current = JSON.parse(config) as ScopeConfig;
 
       // act
-      await writePluginOptions(current, filePath, scopeRoot, "demo@tools", { set, remove });
+      await writePluginOptions(current, filePath, scopeRoot, DEMO, { set, remove });
       const written = JSON.stringify(JSON.parse(await readFile(filePath, "utf8")));
 
       // assert
@@ -385,7 +399,7 @@ describe("writePluginOptions", () => {
       const current = JSON.parse(config) as ScopeConfig;
 
       // act
-      const attempt = writePluginOptions(current, filePath, scopeRoot, "demo@tools", {
+      const attempt = writePluginOptions(current, filePath, scopeRoot, DEMO, {
         set: new Map([["mode", "slow"]]),
         remove: ["token"],
       });

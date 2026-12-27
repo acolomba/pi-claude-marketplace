@@ -68,6 +68,7 @@ import {
   type MergedConfig,
 } from "../../persistence/config-merge.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions, type SavedOptions } from "../../persistence/saved-options.ts";
 import { loadState, type ExtensionState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -471,7 +472,7 @@ async function enumerateMarketplacePlugins(args: {
       cwd: opts.cwd,
       mcpImplementation: opts.mcpImplementation,
       factOf: scopedManifest.factOf,
-      saved: saved.of(`${pluginName}@${mpName}`),
+      saved: saved.of(optionOwnerOf(pluginName, mpRecord)),
     });
     // Installed-inventory rows are matched on render status; the resolver
     // bucket is not consulted for them (D-67-01).

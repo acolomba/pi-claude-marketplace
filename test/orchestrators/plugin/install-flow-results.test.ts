@@ -730,6 +730,7 @@ describe("reportInstallOptions", () => {
     test(`D-PO3-02: gives ${label}`, async (t) => {
       // arrange
       const { cwd } = await createHermeticEnvironment(t, "install-results-unset-options-");
+      await seedApp(cwd);
       const { baseConfigJsonPath } = locationsFor("user", cwd);
       const saved = JSON.stringify({ pluginConfigs: { "app@mp": { options } } });
       await writeFile(baseConfigJsonPath, saved);
@@ -747,6 +748,27 @@ describe("reportInstallOptions", () => {
       assert.strictEqual(await readFile(baseConfigJsonPath, "utf8"), saved);
     });
   }
+
+  test("D-PO-06: counts no saved value while the record of the target scope cannot be read", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-no-record-");
+    await seedApp(cwd);
+    await writeFile(locationsFor("project", cwd).stateJsonPath, "");
+    await writeFile(
+      locationsFor("user", cwd).baseConfigJsonPath,
+      JSON.stringify({ pluginConfigs: { "app@mp": { options: { token: "dummy" } } } }),
+    );
+
+    // act
+    const { details } = await reportInstallOptions(requestFor(cwd), {
+      schema,
+      needsReload: true,
+      notices: [],
+    });
+
+    // assert
+    assert.deepStrictEqual(details.unsetOptions, { count: 2, required: 1 });
+  });
 
   for (const { needsReload, saved } of [
     { needsReload: true, saved: "Configuration saved." },
@@ -838,7 +860,13 @@ describe("reportInstallOptions", () => {
     const { cwd } = await createHermeticEnvironment(t, "install-results-partial-options-");
     const secretSchema = { ...schema, token: { ...schema.token, sensitive: true } };
     const user = locationsFor("user", cwd);
-    await seedState(user.extensionRoot, stateWith(pluginRecord({ userConfig: secretSchema })));
+    for (const scope of ["user", "project"] as const) {
+      await seedState(
+        locationsFor(scope, cwd).extensionRoot,
+        stateWith(pluginRecord({ userConfig: secretSchema })),
+      );
+    }
+
     const target = path.join(cwd, "synced.json");
     await writeFile(target, JSON.stringify({ schemaVersion: 1 }));
     await symlink(target, user.baseConfigJsonPath);

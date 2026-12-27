@@ -57,6 +57,7 @@ import {
   refusalsOf,
 } from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
+import { optionOwnerOf } from "../persistence/option-owner.ts";
 import { isRecordedButDisabled, recordedOptionsOf } from "../persistence/state-io.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
@@ -163,7 +164,7 @@ async function stateVariables(
     enabled.map(async ({ marketplace, mp, plugin, record }): Promise<StateVariables> => {
       const address = { scope: locations.scope, marketplace, plugin };
       const options = withAdapterOptionValues(
-        recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`)),
+        recordedOptionsOf(record, saved.of(optionOwnerOf(plugin, mp))),
         env,
       );
       const values = options.mcpValues;

@@ -84,7 +84,8 @@ import {
 import { declaredVersionWithPin, shaVersion } from "../../domain/version.ts";
 import { forMessage } from "../../domain/workflow-script.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
-import { readSavedOptions } from "../../persistence/saved-options.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
+import { readSavedOptions, type SavedOptions } from "../../persistence/saved-options.ts";
 import {
   isRecordedButDisabled,
   loadState,
@@ -4000,7 +4001,7 @@ async function buildScopeBlock(args: {
   readonly scoped: ScopedMarketplaceRecord;
   readonly fetchCtx: InfoFetchContext | undefined;
   readonly projectRecord: PluginInstallRecord | undefined;
-  readonly saved: SavedPluginOptions;
+  readonly saved: SavedOptions;
 }): Promise<InfoBlock> {
   const { reader, env, relateWorkflowDirs, opts, scoped, fetchCtx, projectRecord, saved } = args;
   const scopeFetch =
@@ -4019,7 +4020,7 @@ async function buildScopeBlock(args: {
     cwd: opts.cwd,
     relateWorkflowDirs,
     mcpImplementation: opts.run.softDeps.mcpImplementation,
-    saved,
+    saved: saved.of(optionOwnerOf(opts.plugin, scoped.record)),
     ...(scopeFetch !== undefined && { fetchCtx: scopeFetch }),
   });
   const noted: InfoBlock = {
@@ -4097,9 +4098,9 @@ async function getPluginInfoWithReader(
   const projectRecord = await readProjectInstallRecord(opts, found);
 
   // D-PO1-01: the user scope holds the saved values of both scopes, so one read
-  // serves every block of the command.
-  const store = await readSaved(locationsFor("user", opts.cwd));
-  const saved = store.of(`${opts.plugin}@${opts.marketplace}`);
+  // serves every block of the command. Each block asks for the values of its own
+  // scope's source (D-PO-06).
+  const saved = await readSaved(locationsFor("user", opts.cwd));
 
   // D-100-08 / ENBL-17: every found scope goes to `buildBlock`, including a
   // recorded-but-disabled one. A disabled record its manifest still declares

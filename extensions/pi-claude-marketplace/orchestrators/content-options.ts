@@ -19,6 +19,7 @@
 import { homedir } from "node:os";
 
 import { locationsFor } from "../persistence/locations.ts";
+import { optionOwnerOf } from "../persistence/option-owner.ts";
 import { isRecordedButDisabled, recordedOptionsOf } from "../persistence/state-io.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { ContentOptionsUnavailableError } from "../shared/errors-bridges.ts";
@@ -28,6 +29,7 @@ import { recordedPlugins } from "./skill-hooks.ts";
 import type { ContentOptions } from "../domain/option-fill.ts";
 import type { SavedPluginOptions } from "../domain/option-values.ts";
 import type { ScopedLocations } from "../persistence/locations.ts";
+import type { MarketplaceOrigin } from "../persistence/option-owner.ts";
 import type { readSavedOptions, SavedOptions } from "../persistence/saved-options.ts";
 import type { ExtensionState, loadState, PluginInstallRecord } from "../persistence/state-io.ts";
 import type { Scope } from "../shared/types.ts";
@@ -80,7 +82,10 @@ export interface ContentOptionsDependencies {
 /** An enabled plugin of a scope, as `<plugin>@<marketplace>`, with its record. */
 interface EnabledPlugin {
   readonly id: string;
+  /** The plugin's name in its marketplace. */
+  readonly name: string;
   readonly record: PluginInstallRecord;
+  readonly origin: MarketplaceOrigin;
 }
 
 /** The saved values of one plugin, and the `updatedAt` of the record that they belong to. */
@@ -102,9 +107,11 @@ const NOTHING_HELD: HeldScope = new Map();
 function enabledPlugins(state: ExtensionState): readonly EnabledPlugin[] {
   return recordedPlugins<PluginInstallRecord>(state)
     .filter(({ plugin }) => !isRecordedButDisabled(plugin))
-    .map(({ marketplace, pluginId, plugin }) => ({
+    .map(({ marketplace, pluginId, plugin, origin }) => ({
       id: `${pluginId}@${marketplace}`,
+      name: pluginId,
       record: plugin,
+      origin,
     }));
 }
 
@@ -140,10 +147,11 @@ export function createContentOptions(deps: ContentOptionsDependencies): ContentO
   }
 
   async function valuesNow(
-    { id, record }: EnabledPlugin,
+    { name, record, origin }: EnabledPlugin,
     saved: () => Promise<SavedOptions>,
   ): Promise<HeldValues> {
-    return { updatedAt: record.updatedAt, saved: (await saved()).of(id) };
+    const store = await saved();
+    return { updatedAt: record.updatedAt, saved: store.of(optionOwnerOf(name, origin)) };
   }
 
   async function holdScope(

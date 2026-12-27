@@ -21,6 +21,16 @@ export interface OptionRule {
   readonly max?: number;
 }
 
+/** Whose saved values a lookup or a save asks for (D-PO-06). */
+export interface OptionOwner {
+  /** `<plugin>@<marketplace>`, for every text that a user reads. */
+  readonly id: string;
+  /** `<plugin>@<source>`, the key of the saved entry. */
+  readonly key: string;
+  /** The marketplace name that a save writes beside the options, for the reader only. */
+  readonly marketplace: string;
+}
+
 /** What the secrets file holds for one plugin, or why it cannot be read (D-PO4-02). */
 export type SavedSecrets =
   | { readonly kind: "unreadable"; readonly reason: string }

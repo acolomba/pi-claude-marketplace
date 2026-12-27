@@ -2062,7 +2062,7 @@ async function addCachedHooks(
   effect: EnableRouteEffect,
 ): Promise<void> {
   try {
-    const optionsOf = await savedHookOptions(opts.cwd);
+    const optionsOf = await savedHookOptions({ scope, cwd: opts.cwd });
     await hooksRouting.readAndCachePluginHooks({
       cwd: opts.cwd,
       hooksJsonPath: await stagedHooksPath(locationsFor(scope, opts.cwd), opts.plugin),
@@ -2071,7 +2071,7 @@ async function addCachedHooks(
       plugin: opts.plugin,
       resolvedSource: effect.resolvedSource,
       scope,
-      options: optionsOf(`${opts.plugin}@${opts.marketplace}`, effect.userConfig),
+      options: optionsOf(opts.marketplace, opts.plugin, effect.userConfig),
     });
     hooksRouting.rebuildRoutingTables();
   } catch (cacheErr) {
@@ -2117,7 +2117,16 @@ async function hydrateReEnabledMemberHooks(
   }
 
   const locations = locationsFor(scope, opts.cwd);
-  const optionsOf = await savedHookOptions(opts.cwd);
+  let optionsOf: Awaited<ReturnType<typeof savedHookOptions>>;
+  try {
+    optionsOf = await savedHookOptions({ scope, cwd: opts.cwd });
+  } catch (stateErr) {
+    hookDebugLog(
+      `enable: the hooks wait for the next /reload, because the committed state cannot be read: ${errorMessage(stateErr)}`,
+    );
+    return;
+  }
+
   for (const member of withHooks) {
     try {
       // eslint-disable-next-line no-await-in-loop -- hydrates one member at a time, as /reload does
@@ -2131,7 +2140,7 @@ async function hydrateReEnabledMemberHooks(
         plugin: member.name,
         resolvedSource: asAbsolutePluginRoot(member.pluginRoot),
         scope,
-        options: optionsOf(member.key, member.userConfig),
+        options: optionsOf(member.marketplace, member.name, member.userConfig),
       });
     } catch (cacheErr) {
       hookDebugLog(

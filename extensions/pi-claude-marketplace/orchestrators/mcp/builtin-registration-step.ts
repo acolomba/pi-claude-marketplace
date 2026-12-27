@@ -65,6 +65,7 @@ import { profileFor } from "../../domain/mcp-implementation.ts";
 import { foldedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions, withoutLongMcpValues } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { isRecordedButDisabled, loadState, recordedOptionsOf } from "../../persistence/state-io.ts";
 import {
@@ -255,13 +256,14 @@ async function recordRegistrations(
   // value before a default (D-PO1-05), and their values go into the config Pi
   // holds in memory; nothing is written to a file. A stdio server gets them
   // through its environment, so a text that is too long for one is refused.
+  const saved = session.saved.of(optionOwnerOf(source.pluginName, source.marketplace));
   const ctx: McpSubstitutionContext = {
     pluginRoot: source.record.resolvedSource,
     pluginData,
     projectDir: session.cwd,
     env: session.env,
     options: declaredOptions(
-      withoutLongMcpValues(recordedOptionsOf(source.record, session.saved.of(plugin)), (value) =>
+      withoutLongMcpValues(recordedOptionsOf(source.record, saved), (value) =>
         fillOptionValue(value, session.env, ["plain"]),
       ),
     ),
