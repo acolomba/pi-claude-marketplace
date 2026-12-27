@@ -1,7 +1,7 @@
 ---
 phase: 04-current-models
 verified: 2026-12-27T17:32:38Z
-status: human_needed
+status: passed
 score: 19/19 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
@@ -270,20 +270,20 @@ re_verification:
     - "W1, W2, W3, and I1 of the last report"
   gaps_remaining: []
   regressions: []
-human_verification:
-  - test: "Accept the verdicts on the 18 judgment prohibitions in this report. unverified-prohibition -- human review recommended"
-    expected: "A yes, or the ones to read again"
-    why_human: "Autonomous verdicts on judgment prohibitions are not authoritative. I read all of them as held or without an object. The question was put to the maintainer and has no answer yet"
+human_verification: []
+human_answers:
+  - test: "Accept the verdicts on the 18 judgment prohibitions"
+    answer: "Confirmed by the maintainer on 2026-12-27"
 ---
 
 # Phase 4: Current Models Verification Report
 
 **Phase Goal:** A skill, a command, an agent, and a hook matcher that name a Claude model mean the same model as in Claude Code 2.1.358.
 **Verified:** 2026-12-27 at commit `5172f32`
-**Status:** human_needed
+**Status:** passed
 **Re-verification:** Yes, after the maintainer accepted the smaller promise (D-CPL-10)
 
-No gap is left, and every truth holds. One confirmation waits for the maintainer: the verdicts on the judgment prohibitions.
+No gap is left, and every truth holds. The maintainer confirmed the verdicts on the judgment prohibitions on 2026-12-27.
 
 The full verification ran on `279197a`. The five commits after it change no file under `extensions/`, `test/`, or `scripts/`. They correct one reason in the ledger and the documents, the title of one scenario, and the planning records, and they raise the version to 0.25.0. So the results of `279197a` still hold for the code, and this run checked the changes.
 
@@ -381,11 +381,11 @@ I saw no full run on `5172f32` itself. Its difference to `279197a` is text, one 
 | PMDL-03 | 04-09, 04-10 | The variable selects the model of forks and of plugin agents as in Claude Code | SATISFIED | Truth 4. Limits: D-CPL-09 |
 | PMDL-04 | 04-06, 04-08, 04-10 | An agent that a `subagent` call or a fork starts runs on the model of its file with no flag | SATISFIED | Truth 5. Limit: D-CPL-10 |
 
-The replacement texts of the last report stand in ROADMAP.md and REQUIREMENTS.md. They now also cite D-CPL-10. The four boxes in REQUIREMENTS.md are still open, which fits the open item below.
+The replacement texts of the last report stand in ROADMAP.md and REQUIREMENTS.md. They now also cite D-CPL-10. The four boxes in REQUIREMENTS.md were open until the maintainer's confirmation.
 
 ### Judgment Prohibitions
 
-These verdicts are mine and not authoritative. The maintainer has not answered them yet. Each is flagged `unverified-prohibition -- human review recommended`.
+The verifier gave these verdicts, and the maintainer confirmed them on 2026-12-27.
 
 | Plan | Prohibition (short) | Verdict | Evidence |
 | ---- | ------------------- | ------- | -------- |
@@ -432,7 +432,7 @@ None.
 
 ### Human Verification Required
 
-1. **The judgment prohibitions.** Accept the 18 verdicts above, or name the ones to read again. With a yes, no item is left and the phase passes.
+None. The maintainer confirmed the 18 verdicts above on 2026-12-27.
 
 ### Gaps Summary
 

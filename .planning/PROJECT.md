@@ -3715,3 +3715,5 @@ _Last updated: 2026-12-26 after the start of milestone parity-ledger and the mai
 _Last updated: 2026-12-26 after Phases 1 and 2 of parity-ledger: the ledger under `parity/` holds a state for each Claude Code capability that the research found (PLDG-01 to PLDG-03), and the documents no longer blame Pi or a companion for what the extension can build (PLDG-06)._
 
 _Last updated: 2026-12-27 after Phase 3 of parity-ledger and the review of the maintainer: `npm run check:claude-code-release` compares the ledger with the newest Claude Code release (PLDG-04), an agent runs on its own model without entries of ours in `/model` (D-CPL-08), and it does not when a workflow, `/run`, or another extension starts it (D-CPL-10)._
+
+_Last updated: 2026-12-27 after Phase 4 of parity-ledger: `opus`, `sonnet`, and the other names select the models of Claude Code 2.1.358 (PMDL-01 to PMDL-04)._

@@ -39,10 +39,10 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Models (PMDL)
 
-- [ ] **PMDL-01**: The model aliases of a skill, a command, and an agent select the models that Claude Code 2.1.358 selects, `opus` and `sonnet` 5.6 included. An agent's `model` that names a family selects a model of that family when a call of the tool `subagent` or a fork starts the agent. An agent that a workflow, `/run`, or another extension starts gets no model from its file (D-CPL-10). A call that starts an agent takes the aliases too. Rows: SK-15, AF-06.
-- [ ] **PMDL-02**: A hook matcher on a model name knows every model name of Claude Code 2.1.358. Rows: MA-16.
-- [ ] **PMDL-03**: `CLAUDE_CODE_SUBAGENT_MODEL` selects the model of forks and of the agents of plugins as in Claude Code. It does not reach an agent that a workflow, `/run`, or another extension starts, nor an agent that no plugin installed (D-CPL-09). Rows: AR-14.
-- [ ] **PMDL-04**: An agent that a call of the tool `subagent` or a fork starts runs on the model that its frontmatter names, with no `--map-model`, when Pi has that model and a key for it (D-CPL-08, D-CPL-10). This amends AG-7 and D-PG7-11. **[decision]** Rows: AF-04.
+- [x] **PMDL-01**: The model aliases of a skill, a command, and an agent select the models that Claude Code 2.1.358 selects, `opus` and `sonnet` 5.6 included. An agent's `model` that names a family selects a model of that family when a call of the tool `subagent` or a fork starts the agent. An agent that a workflow, `/run`, or another extension starts gets no model from its file (D-CPL-10). A call that starts an agent takes the aliases too. Rows: SK-15, AF-06.
+- [x] **PMDL-02**: A hook matcher on a model name knows every model name of Claude Code 2.1.358. Rows: MA-16.
+- [x] **PMDL-03**: `CLAUDE_CODE_SUBAGENT_MODEL` selects the model of forks and of the agents of plugins as in Claude Code. It does not reach an agent that a workflow, `/run`, or another extension starts, nor an agent that no plugin installed (D-CPL-09). Rows: AR-14.
+- [x] **PMDL-04**: An agent that a call of the tool `subagent` or a fork starts runs on the model that its frontmatter names, with no `--map-model`, when Pi has that model and a key for it (D-CPL-08, D-CPL-10). This amends AG-7 and D-PG7-11. **[decision]** Rows: AF-04.
 
 ### Hook events (PHEV)
 
@@ -221,10 +221,10 @@ The roadmap fills this table.
 | PLDG-08 | Phase 24 | Pending |
 | PLDG-09 | Phase 24 | Pending |
 | PLDG-10 | Phase 24 | Pending |
-| PMDL-01 | Phase 4 | Pending |
-| PMDL-02 | Phase 4 | Pending |
-| PMDL-03 | Phase 4 | Pending |
-| PMDL-04 | Phase 4 | Pending |
+| PMDL-01 | Phase 4 | Complete |
+| PMDL-02 | Phase 4 | Complete |
+| PMDL-03 | Phase 4 | Complete |
+| PMDL-04 | Phase 4 | Complete |
 | PHEV-01 | Phase 9 | Pending |
 | PHEV-02 | Phase 9 | Pending |
 | PHEV-03 | Phase 10 | Pending |

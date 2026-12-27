@@ -173,7 +173,7 @@ Only the last slice closes the milestone.
 - [x] **Phase 1: The Ledger and Its Gate** - One ledger with a rendered page for each area, and a check that refuses a row that is not true (completed 2026-12-26)
 - [x] **Phase 2: Every Row and the Corrected Documents** - Each researched capability has one state, and no document states a gap that does not exist (completed 2026-12-26)
 - [x] **Phase 3: Release Check** - A scheduled run names what a new Claude Code release has and the ledger lacks (completed 2026-12-27)
-- [ ] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects
+- [x] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects (completed 2026-12-27)
 - [ ] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them
 - [ ] **Phase 6: Hook Matching and Sources** - Matchers, `if` rules, tool names, and broken hook sources behave as in Claude Code
 - [ ] **Phase 7: Hook Process, Answers, and Notices** - A hook runs with Claude Code's timing and environment, and its answer and its failures read as they do there
@@ -319,7 +319,7 @@ Plans:
   3. A `PostModelSwitch` hook that names `claude-opus-5-6` or `claude-sonnet-5-6` runs on a switch to that model, a hook for another model does not, and the install reports no matcher mismatch for these names (PMDL-02).
   4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a fork, and an agent of a plugin that a call of the tool `subagent` starts, run on that model wherever Claude Code lets the variable decide. The variable does not reach an agent that a workflow, `/run`, or another extension starts, nor an agent that no plugin installed (PMDL-03, D-CPL-09).
   5. An agent that a call of the tool `subagent` or a fork starts runs on the model of its frontmatter with no flag, when Pi has that model and a key for it (PMDL-04, D-CPL-08, D-CPL-10).
-**Plans**: 10/10 plans executed
+**Plans**: 10/10 plans complete
 
 Plans:
 **Wave 1**
@@ -818,7 +818,7 @@ Plans:
 | 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
 | 2. Every Row and the Corrected Documents | 22/22 | Complete    | 2026-12-26 |
 | 3. Release Check | 3/3 | Complete - Waits for the maintainer | 2026-12-27 |
-| 4. Current Models | 10/10 | Verification | - |
+| 4. Current Models | 10/10 | Complete     | 2026-12-27 |
 | 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |
 | 6. Hook Matching and Sources | 0/TBD | Not started | - |
 | 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |
