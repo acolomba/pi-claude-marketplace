@@ -964,3 +964,34 @@ Feature: Plugin configure
       """
       { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
       """
+
+  Scenario: A configure line with a secret and a refused value shows no typed value in pi's json mode (D-PO4-03, D-PO1-09)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures token=dummy-value-7 count=dummy-value-8" in pi's json mode
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | leaks | rollback partial | cause chain                               | cause truncated |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  |       |                  | count: It takes a number between 1 and 5. | false           |
+    Then no result of the command contains "dummy-value"
+    Then of all files below the home, the agent folder, and the project, these hold "dummy-value":
+      | file |
+
+  Scenario Outline: A configure line with a secret shows no typed value in pi's terminal: <case> (D-PO4-03, D-PO1-09)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures token=dummy-value-7 <pair>" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      <result>
+      """
+
+    Examples:
+      | case                                   | pair                | result                                                                                                                                                                                                |
+      | a save of both kinds                   | mode=dummy-value-8  | ● fixtures [user]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes                                                                                                                         |
+      | a value that does not fit              | count=dummy-value-8 | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ demo (failed) {invalid options}\n    cause: count: It takes a number between 1 and 5.                                                 |
+      | a key that the plugin does not declare | nokey=dummy-value-8 | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ demo (failed) {invalid options}\n    cause: This plugin has no option "nokey". Known options: mode, count, region, loud, size, token. |

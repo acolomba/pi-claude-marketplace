@@ -511,3 +511,139 @@ Feature: Plugin secrets
       }
 
       """
+
+  @mcp
+  Scenario: A secret stands in the secrets file and nowhere else after every command that names the plugin (D-PO4-05)
+    Given pi runs with the scripted model, the mcp implementation, and its debug log on, and saves its session
+    Given the published plugin "alpha" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "alpha",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "count": { "type": "number", "title": "Count", "description": "The count.", "default": 2 }
+        }
+      }
+      """
+    Given the published plugin "alpha" of the marketplace "fixtures" has the file "skills/keyed/SKILL.md" with this text:
+      """
+      ---
+      name: keyed
+      description: Uses the token.
+      ---
+
+      Use ${user_config.token}.
+      """
+    Given the published plugin "alpha" of the marketplace "fixtures" has the file "agents/keyed.md" with this text:
+      """
+      ---
+      name: keyed
+      description: Uses the token.
+      ---
+
+      Use ${user_config.token}.
+      """
+    Given the published plugin "alpha" of the marketplace "fixtures" has the file ".mcp.json" with this text:
+      """
+      {
+        "mcpServers": {
+          "keyed": { "command": "pi-features-absent-mcp-server", "args": ["${user_config.token}"] },
+          "tagged": { "command": "pi-features-absent-mcp-server", "args": ["${user_config.mode}"] }
+        }
+      }
+      """
+    Given the published plugin "alpha" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form   | stderr |
+      | option-hook | UserPromptSubmit |         | script | noted  |
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      {}
+      """
+    # Reset empties the extension's folder, so it runs before the commands
+    # whose files the search below reads.
+    Given the user has run "/claude:plugin install alpha@fixtures --scope user --config token=dummy-value-7 --config mode=dummy-value-3", which did not fail
+    Given the user has run "/claude:plugin reset", which did not fail
+    Given the user has run "/claude:plugin uninstall alpha@fixtures"
+    Given the user has run "/claude:plugin install alpha@fixtures --scope user --config token=dummy-value-7 --config mode=dummy-value-3", which did not fail
+    Given the user has run "/claude:plugin configure alpha@fixtures token=dummy-value-7 mode=dummy-value-3", which did not fail
+    Given the user has run "/claude:plugin configure alpha@fixtures"
+    Given the user has run "/claude:plugin configure alpha@fixtures token=dummy-value-7 count=many", which failed
+    Given the user has run "/claude:plugin info alpha@fixtures"
+    Given the user has run "/claude:plugin list"
+    Given the user has run "/claude:plugin search alpha"
+    Given the user has run "/claude:plugin pending"
+    Given the user has run "/claude:plugin update alpha@fixtures"
+    Given the user has run "/claude:plugin fetch alpha@fixtures"
+    Given the user has run "/claude:plugin reinstall alpha@fixtures", which did not fail
+    Given the user has run "/claude:plugin disable alpha@fixtures"
+    Given the user has run "/claude:plugin enable alpha@fixtures", which did not fail
+    Given the user has run "/claude:plugin apply"
+    Given the user has run "/claude:plugin marketplace info fixtures"
+    Given the user has run "/claude:plugin marketplace update fixtures"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                 |
+      |       | bash | {"command": "env \| grep -c 'dummy-[v]alue-7' \|\| true"} |
+      |       | bash | {"command": "env \| grep -c 'dummy-[v]alue-3' \|\| true"} |
+      | Done. |      |                                                           |
+    When the user prompts "count the values"
+    Then the model receives these calls:
+      | call | role        | text                                                                    |
+      | 1    | user        | count the values                                                        |
+      | 2    | user        | count the values                                                        |
+      | 2    | assistant   | tool call bash {"command":"env \| grep -c 'dummy-[v]alue-7' \|\| true"} |
+      | 2    | tool result | bash returned: 0\n                                                      |
+      | 3    | user        | count the values                                                        |
+      | 3    | assistant   | tool call bash {"command":"env \| grep -c 'dummy-[v]alue-7' \|\| true"} |
+      | 3    | tool result | bash returned: 0\n                                                      |
+      | 3    | assistant   | tool call bash {"command":"env \| grep -c 'dummy-[v]alue-3' \|\| true"} |
+      | 3    | tool result | bash returned: 1\n                                                      |
+    Then the hooks record these runs:
+      | event            | session | prompt           | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                         | CLAUDE_PLUGIN_DATA                                    | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_COUNT | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | count the values | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/alpha | {agent dir}/pi-claude-marketplace/data/fixtures/alpha | dummy-value-3             | 2                          | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then everything pi wrote to its debug log since it started holds the line "[hooks] exec: stderr (alpha/UserPromptSubmit): noted" and not "dummy-value-7"
+    Then the saved session holds these results:
+      | command            | kind                      | severity |
+      | plugin install     | cascade                   | warning  |
+      | plugin install     | mcp-config-notices        | warning  |
+      | plugin reset       | reconcile-applied-cascade | info     |
+      | plugin reset       | diagnostic                | warning  |
+      | plugin reset       | mcp-config-notices        | warning  |
+      | plugin uninstall   | cascade                   | info     |
+      | plugin install     | cascade                   | warning  |
+      | plugin install     | mcp-config-notices        | warning  |
+      | plugin configure   | cascade                   | info     |
+      | plugin configure   | mcp-config-notices        | warning  |
+      | plugin configure   | plugin-options            | info     |
+      | plugin configure   | cascade                   | error    |
+      | plugin info        | plugin-info               | info     |
+      | plugin list        | cascade                   | info     |
+      | plugin search      | plugin-search             | info     |
+      | plugin pending     | reconcile-pending-empty   | info     |
+      | plugin update      | cascade                   | info     |
+      | plugin fetch       | cascade                   | info     |
+      | plugin reinstall   | cascade                   | warning  |
+      | plugin reinstall   | mcp-config-notices        | warning  |
+      | plugin disable     | cascade                   | info     |
+      | plugin enable      | cascade                   | warning  |
+      | plugin enable      | mcp-config-notices        | warning  |
+      | plugin apply       | reconcile-pending-empty   | info     |
+      | marketplace info   | marketplace-info          | info     |
+      | marketplace update | cascade                   | info     |
+      | plugin reload      | reload-started            | info     |
+    Then of all files below the home, the agent folder, and the project, these hold "dummy-value-7":
+      | file                                    |
+      | {agent dir}/claude-plugins.secrets.json |
+      | {home}/harness/hook-runs.jsonl          |
+    When the user runs "/claude:plugin uninstall alpha@fixtures"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id             | name  | status      | reasons | scope | version |
+      | fixtures         | user              | alpha@fixtures | alpha | uninstalled |         | user  | 1.0.0   |
+    Then of all files below the home, the agent folder, and the project, these hold "dummy-value-7":
+      | file                           |
+      | {home}/harness/hook-runs.jsonl |

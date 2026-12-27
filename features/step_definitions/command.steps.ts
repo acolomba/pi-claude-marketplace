@@ -21,7 +21,8 @@
  * (`tally.success.count` is `tally success count`), and a list joins with
  * commas. A field the result leaves out is a field the table leaves out.
  *
- * Two steps read the debug log of a Pi the scenario started with it on.
+ * Two steps read the debug log that the last command wrote, of a Pi the
+ * scenario started with it on, and one reads that log since Pi started.
  *
  * A typed command may carry the run tokens, and result cells carry them too:
  * `{home}` for the sandbox HOME (D-03) and `{scenario time}` for a
@@ -421,6 +422,20 @@ Then("pi's debug log holds no absolute sandbox path", async function (this: Scen
     assert.strictEqual(log.includes(root), false, `the debug log contains ${root}`);
   }
 });
+
+// D-PO1-09, D-PO4-05: a saved or typed secret reaches no line of the debug log,
+// those of the setup commands included. The step first requires one whole line
+// that the extension wrote, so it cannot pass over an empty log. A failure names
+// no line, because the line would show the secret.
+Then(
+  "everything pi wrote to its debug log since it started holds the line {string} and not {string}",
+  async function (this: ScenarioWorld, line: string, secret: string) {
+    assert.ok(this.ownPiStarted, "the debug log is read only from a Pi this scenario started");
+    const log = await this.pi.settledStderr(DEBUG_LOG_QUIET_MS);
+    assert.ok(log.split("\n").includes(line), `the debug log lacks the line ${line}`);
+    assert.ok(!log.includes(secret), "the debug log holds the text");
+  },
+);
 
 // The notice of the command the terminal ran, read from the current screen
 // from its own first row down to Pi's editor. A redraw that replaced the

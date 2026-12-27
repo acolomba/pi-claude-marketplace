@@ -1,5 +1,6 @@
 /**
- * @fileoverview Steps about the secrets file of a scope, `claude-plugins.secrets.json`.
+ * @fileoverview Steps about the secrets file of a scope, `claude-plugins.secrets.json`,
+ * and about the places where a secret must not stand.
  *
  * The setup step and the move step stand for a hand edit. The setup step writes
  * the whole text of the file with the mode that the user gave it, and the text
@@ -8,13 +9,31 @@
  * which no write of the extension follows, and the step after it puts the file
  * back. The check step compares the whole text and the mode, so a load that
  * changes either one fails (D-PO4-01).
+ *
+ * The search step lists every file of the sandbox that holds a text, so a file
+ * that nobody thought of shows up in the list (D-PO4-05). The saved session step
+ * states each result that Pi keeps, which proves that the search read them. No
+ * failure of the two shows the text around a hit.
  */
 
 import assert from "node:assert/strict";
-import { chmod, lstat, mkdir, readFile, rename, stat, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  lstat,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 
-import { Given, Then, When } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
+
+import { projectTokens } from "../../lib/run-tokens.ts";
+import { latestSessionFile, sessionsFolder } from "../../lib/saved-sessions.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -34,6 +53,42 @@ async function writeSecretsFile(file: string, text: string, mode: string): Promi
   await writeFile(file, text);
   await chmod(file, Number.parseInt(mode, 8));
   assert.deepStrictEqual(await secretsFileOf(file), { text, mode });
+}
+
+// Every file below `folder` whose bytes hold `text`. It follows no link: the
+// target is a file of its own, or lies outside the sandbox.
+async function filesHolding(folder: string, text: string): Promise<readonly string[]> {
+  const entries = await readdir(folder, { recursive: true, withFileTypes: true });
+  const files = entries
+    .filter((entry) => entry.isFile())
+    .map((entry) => path.join(entry.parentPath, entry.name));
+  const holds = await Promise.all(files.map(async (file) => (await readFile(file)).includes(text)));
+  return files.filter((_file, index) => holds[index]);
+}
+
+// The command, the kind, and the severity of each result that Pi keeps in a saved
+// session, as the extension appended them.
+function sessionResults(text: string): readonly (readonly string[])[] {
+  return text
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => JSON.parse(line) as SessionEntry)
+    .filter(({ customType }) => customType === "claude-plugin")
+    .map(({ data }) => [
+      String(data?.origin.commandId),
+      String(data?.kind),
+      String(data?.severity),
+    ]);
+}
+
+/** The members of a saved session's entry that a result has. */
+interface SessionEntry {
+  readonly customType?: string;
+  readonly data?: {
+    readonly origin: { readonly commandId?: string };
+    readonly kind: string;
+    readonly severity: string;
+  };
 }
 
 Given(
@@ -90,5 +145,31 @@ Then(
   "the secrets file of the {word} scope has the mode {word} and this text:",
   async function (this: ScenarioWorld, scope: string, mode: string, text: string) {
     assert.deepStrictEqual(await secretsFileOf(secretsPath(this, scope)), { text, mode });
+  },
+);
+
+Then(
+  "the saved session holds these results:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const file = await latestSessionFile(sessionsFolder(this.tokens));
+    const rows = sessionResults(await readFile(file, "utf8"));
+    assert.deepStrictEqual([["command", "kind", "severity"], ...rows], table.raw());
+  },
+);
+
+// Pi writes nothing between two commands, so the files stay as they are while
+// the step reads them.
+Then(
+  "of all files below the home, the agent folder, and the project, these hold {string}:",
+  async function (this: ScenarioWorld, text: string, table: DataTable) {
+    const { home, agentDir, projectDir } = this.tokens;
+    const found = await Promise.all(
+      [home, agentDir, projectDir].map((folder) => filesHolding(folder, text)),
+    );
+    const rows = [...new Set(found.flat())]
+      .map((file) => projectTokens("file", file, this.tokens))
+      .sort((left, right) => left.localeCompare(right))
+      .map((file) => [file]);
+    assert.deepStrictEqual([["file"], ...rows], table.raw());
   },
 );
