@@ -751,6 +751,45 @@ Feature: Agent invocation
       | 2    | faux/helper:free |
       | 3    | faux/faux-1      |
 
+  Scenario Outline: An agent whose model cannot run runs on the conversation's model, with one warning for its value
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model   | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | <model> | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                        | tool     | arguments                                                              |
+      |                              | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false}    |
+      | The README has no problems.  |          |                                                                        |
+      |                              | subagent | {"agent":"demo:reviewer","task":"Review the changelog.","async":false} |
+      | The changelog has none.      |          |                                                                        |
+      | Neither file has a problem.  |          |                                                                        |
+    When the user prompts "Ask the reviewer to check the README, then the changelog."
+    Then the turn reports this warning diagnostic:
+      | header | The agent demo:reviewer runs on this session's model. |
+      | line   | <reason>                                              |
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+      | 2    | faux/faux-1 |
+      | 3    | faux/faux-1 |
+      | 4    | faux/faux-1 |
+      | 5    | faux/faux-1 |
+
+    Examples:
+      | model        | reason                                            |
+      | sonnet       | No provider with a key offers the model "sonnet". |
+      | gpt-5        | pi has no model named "gpt-5".                    |
+      | openai/gpt-5 | pi has no model named "openai/gpt-5".                                             |
+
   Scenario: A call that names an effort runs the agent at that thinking level
     Given pi runs with a scripted model that reasons and these companions:
       | companion    |

@@ -27,10 +27,11 @@ import type { ModelChoice, ModelSnapshot } from "../domain/claude-model.ts";
 import type { ExtensionAPI, ExtensionContext, PiModel } from "../platform/pi-api.ts";
 import type { ForkSubject } from "./fork-output.ts";
 
-type UnavailableReason = Extract<ModelChoice<PiModel>, { kind: "unavailable" }>["reason"];
+/** Why a value of Pi's registry names no model that this user can run. */
+export type UnavailableReason = Extract<ModelChoice<PiModel>, { kind: "unavailable" }>["reason"];
 
-// D-RG7-03: the line of the warning, which names only the author's value.
-function unavailableLine(reason: UnavailableReason, raw: string): string {
+/** D-RG7-03: the line of the warning, which names only the author's value. */
+export function unavailableLine(reason: UnavailableReason, raw: string): string {
   return reason === "unknown"
     ? `pi has no model named ${shownValue(raw)}.`
     : `No provider with a key offers the model ${shownValue(raw)}.`;

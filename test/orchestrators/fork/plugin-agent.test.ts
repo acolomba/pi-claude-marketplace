@@ -150,6 +150,7 @@ test("D-RG6-03: a plugin agent's name runs a copy of the project scope's generat
   assert.deepStrictEqual(resolved, {
     claudeName: "demo:reviewer",
     definition: reviewerCopy("project"),
+    model: { kind: "none" },
   });
 });
 
@@ -169,6 +170,7 @@ test("D-RG6-03: a plugin agent's name runs the user scope's copy in an untrusted
   assert.deepStrictEqual(resolved, {
     claudeName: "demo:reviewer",
     definition: reviewerCopy("user"),
+    model: { kind: "none" },
   });
 });
 
@@ -187,6 +189,29 @@ test("D-RG6-03: a plugin agent the project scope lacks runs the user scope's cop
   assert.deepStrictEqual(resolved, {
     claudeName: "demo:reviewer",
     definition: reviewerCopy("user"),
+    model: { kind: "none" },
+  });
+});
+
+test("D-CPL4-05: a plugin agent's answer names the model of its file and the value of the plugin", async (t) => {
+  // arrange
+  const environment = await environmentOf(t);
+  const agent = reviewer("user");
+  await installAgents(scopeRoot(environment, "user"), [
+    { ...agent, lines: [...agent.lines, "model: claude-plugins/opus"] },
+  ]);
+
+  // act
+  const resolved = await resolveForkAgent("demo-fork", "demo:reviewer", {
+    cwd: environment.cwd,
+    projectTrusted: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(resolved, {
+    claudeName: "demo:reviewer",
+    definition: { ...reviewerCopy("user"), model: "claude-plugins/opus" },
+    model: { kind: "virtual", value: "opus", written: "opus" },
   });
 });
 
@@ -225,6 +250,7 @@ test("D-CF4-01: a nested plugin agent's name runs the copy of its own row", asyn
       inheritProjectContext: false,
       inheritSkills: false,
     },
+    model: { kind: "none" },
   });
 });
 
@@ -450,6 +476,7 @@ test("D-RG6-03: a project agent runs although the user agents index does not rea
   assert.deepStrictEqual(resolved, {
     claudeName: "demo:reviewer",
     definition: reviewerCopy("project"),
+    model: { kind: "none" },
   });
 });
 

@@ -542,6 +542,25 @@ function expectChildHooksListeners(
     .times(1);
 }
 
+// D-CPL4-05: the two listeners of the warnings about the models of agents,
+// which the factory registers after the offer, and none in a pi-subagents child.
+function expectAgentStartListeners(pi: ExtensionAPI): void {
+  if (process.env.PI_SUBAGENT_CHILD === "1") {
+    return;
+  }
+
+  when(() => {
+    pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("agent starts forget"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("agent starts call"));
+  })
+    .thenReturn()
+    .times(1);
+}
+
 /**
  * Run the factory against a strict Pi mock and the shared notification boundary,
  * and hand back everything it registered. Every expectation states its event,
@@ -916,6 +935,7 @@ async function loadExtension(
   const childHooksShutdown =
     It.willCapture<EventListener<SessionShutdownEvent>>("child hooks shutdown");
   expectChildHooksListeners(pi, childHooksToolCall, childHooksShutdown);
+  expectAgentStartListeners(pi);
 
   await claudeMarketplaceExtension(pi, buildRuntime);
 

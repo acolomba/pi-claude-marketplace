@@ -92,6 +92,7 @@ import {
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
+import { forkAgentModel } from "../agent-models/agent-start.ts";
 
 import {
   canonicalBindingsBytes,
@@ -115,7 +116,9 @@ import type {
   DelegationUpdateListener,
 } from "../../platform/subagent-bus.ts";
 import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
+import type { AgentModelFallback } from "../agent-models/agent-start.ts";
 import type { ForkBinding } from "./fork-launch.ts";
+import type { ResolvedForkAgent } from "./plugin-agent.ts";
 
 /** One typed fork, with what its frontmatter and the session give it. */
 export interface ForkStart {
@@ -170,6 +173,9 @@ export interface ForkRunnerOptions {
    * instead: with several sessions in one process it can hold another one's.
    */
   readonly offersHooks?: (() => boolean) | undefined;
+  /** D-CPL4-05: says that the fork's agent does not run on the model that its value names. */
+  readonly warnFallback?:
+    ((ctx: ExtensionContext, fallback: AgentModelFallback) => void) | undefined;
   /** The holder of the launches that the children read; `globalThis` in production. */
   readonly slot?: object;
   /** Whether the child entry's file is there; production checks the file. */
@@ -183,6 +189,8 @@ export interface ForkRunnerOptions {
 // D-RG6-04: the absolute path of the entry that a waiting fork's child
 // loads, two directories up from this module.
 const FORK_CHILD_ENTRY = fileURLToPath(new URL("../../fork-child.ts", import.meta.url));
+
+const noWarning = (): void => undefined;
 
 const LAUNCH_TAKEN =
   "The tool limits of this fork cannot be passed to its child, so the fork failed.";
@@ -258,19 +266,41 @@ function launchRules(start: ForkStart, openLimits: () => readonly string[]): rea
 
 // D-RG6-04: the skill's effort replaces the agent's own thinking level, and
 // the child loads the entry that judges its tool calls when its file is there.
-// D-RG7-06: the start's model replaces the agent's own model.
 function childDefinition(
   definition: ForkAgentDefinition,
-  start: ForkStart,
   thinking: string | undefined,
   withEntry: boolean,
 ): ForkAgentDefinition {
   return {
     ...definition,
-    ...(start.model === undefined ? {} : { model: `${start.model.provider}/${start.model.id}` }),
     ...(thinking === undefined ? {} : { thinking }),
     ...(withEntry ? { subagentOnlyExtensions: [FORK_CHILD_ENTRY] } : {}),
   };
+}
+
+// D-RG7-06: the start's model replaces the agent's own model. D-CPL4-05:
+// without one, the definition names the real model that the value of a plugin
+// agent selects now, and `warn` hears of an agent that falls back.
+function withStartModel(
+  { claudeName, definition, model: fileModel }: ResolvedForkAgent,
+  start: ForkStart,
+  ctx: ExtensionContext,
+  warn: (ctx: ExtensionContext, fallback: AgentModelFallback) => void,
+): ForkAgentDefinition {
+  if (start.model !== undefined) {
+    return { ...definition, model: `${start.model.provider}/${start.model.id}` };
+  }
+
+  if (fileModel === undefined) {
+    return definition;
+  }
+
+  const { model, fallback } = forkAgentModel(claudeName, fileModel, ctx);
+  if (fallback !== undefined) {
+    warn(ctx, fallback);
+  }
+
+  return model === undefined ? definition : { ...definition, model };
 }
 
 // Whether an update shows the child at work: pi-subagents sends its first
@@ -415,6 +445,7 @@ export function createForkRunner(
     openLimits,
     hooks,
     offersHooks = () => false,
+    warnFallback = noWarning,
     slot = globalThis,
     entryExists = () => pathExists(FORK_CHILD_ENTRY),
     binding,
@@ -638,17 +669,18 @@ export function createForkRunner(
       return { kind: "result", status: "failed", text: AGENT_UNREADABLE };
     }
 
-    const { claudeName, definition } = forkAgent;
+    const { claudeName } = forkAgent;
     const rules = launchRules(start, openLimits);
     if (!withEntry && rules.length > 0) {
       return { kind: "result", status: "failed", text: ENTRY_MISSING };
     }
 
     const agent = forkAgentName(claudeName, requestId);
+    const definition = withStartModel(forkAgent, start, ctx, warnFallback);
     const thinking = forkThinking(start.settings?.effort);
     if (!waits) {
       const forkBinding = { claudeAgent: claudeName, skill: start.name, rules };
-      const childAgent = childDefinition(definition, start, thinking, rules.length > 0);
+      const childAgent = childDefinition(definition, thinking, rules.length > 0);
       return launched(start, requestId, agent, childAgent, forkBinding);
     }
 
@@ -669,7 +701,7 @@ export function createForkRunner(
         start,
         ctx,
         { agentId: requestId, agentType: claudeName, agent },
-        childDefinition(definition, start, thinking, withEntry),
+        childDefinition(definition, thinking, withEntry),
         markWatch(agent, slot, withEntry ? check : "none"),
         hooked,
       );

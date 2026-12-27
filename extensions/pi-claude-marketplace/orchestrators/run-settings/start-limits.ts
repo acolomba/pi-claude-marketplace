@@ -133,28 +133,47 @@ function fieldsIn(list: unknown): readonly Fields[] {
   return Array.isArray(list) ? (list as unknown[]).filter(isFields) : [];
 }
 
-// The steps of a `tasks` run or a chain, with the members of the `parallel`
-// group of each step, which can be a list or one template.
-function workflowSteps(input: Fields): readonly Fields[] {
-  const chain = isFields(input.options) ? input.options.chain : undefined;
-  return [...fieldsIn(input.tasks), ...fieldsIn(chain)].flatMap((step) => [
-    step,
-    ...fieldsIn([step.parallel].flat()),
-  ]);
+/** One place of a call where an agent can stand. */
+export interface AgentEntry {
+  /** The fields of the place, which are those of the call's input. */
+  readonly fields: Readonly<Record<string, unknown>>;
+  /** The `model` of the place, else the one of the call around it. */
+  readonly model: unknown;
 }
 
-// The agents a call starts, as pi-subagents reads them: trimmed, and only
-// when a string, because it starts no child for any other value. A refine
-// starts pi-subagents' `reviewer` agent, whatever agent it refines.
+function entryOf(fields: Fields, around: unknown): AgentEntry {
+  return { fields, model: fields.model ?? around };
+}
+
+/**
+ * The places of a `subagent` or a `subagent_launch` call with `input` where an
+ * agent can stand: the call itself, and each step of a `tasks` run or a chain
+ * with the members of its `parallel` group, which can be a list or one template.
+ */
+export function agentEntries(input: Readonly<Record<string, unknown>>): readonly AgentEntry[] {
+  const call = entryOf(input, undefined);
+  const chain = isFields(input.options) ? input.options.chain : undefined;
+  const steps = [...fieldsIn(input.tasks), ...fieldsIn(chain)].flatMap((fields) => {
+    const step = entryOf(fields, call.model);
+    const members = fieldsIn([fields.parallel].flat());
+    return [step, ...members.map((member) => entryOf(member, step.model))];
+  });
+  return [call, ...steps];
+}
+
+/** The name of the agent in `entry` as pi-subagents reads it: trimmed, and only from a string. */
+export function requestedAgent({ fields: { agent } }: AgentEntry): string | undefined {
+  return typeof agent === "string" ? agent.trim() : undefined;
+}
+
+// The agents a call starts, as pi-subagents reads them. It starts no child for
+// an `agent` that is no string. A refine starts pi-subagents' `reviewer` agent, whatever agent it refines.
 function requestedAgents(event: ToolCallEvent): readonly string[] {
   if (event.toolName === REFINE_TOOL_NAME) {
     return [REFINE_AGENT];
   }
 
-  const input = event.input as Fields;
-  return [input, ...workflowSteps(input)].flatMap(({ agent }) =>
-    typeof agent === "string" ? [agent.trim()] : [],
-  );
+  return agentEntries(event.input as Fields).flatMap((entry) => requestedAgent(entry) ?? []);
 }
 
 // A schedule runs its workflow script later, with no tool call behind it, so

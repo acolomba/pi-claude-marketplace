@@ -12,6 +12,7 @@ import {
   readHooksJson,
   startUnrefIdleTimer,
 } from "./bridges/hooks/index.ts";
+import { createAgentModelNotice, registerAgentStarts } from "./edge/agent-model.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { registerCommandTool } from "./edge/command-tool.ts";
 import { registerForkOutput } from "./edge/fork-output.ts";
@@ -21,6 +22,7 @@ import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
+import { createAgentStarts } from "./orchestrators/agent-models/agent-start.ts";
 import { installedModelValues } from "./orchestrators/agent-models/installed-models.ts";
 import {
   createMainAgentModels,
@@ -436,6 +438,9 @@ export default async function claudeMarketplaceExtension(
   // so the hooks bridge stands aside for a workflow child that runs its own
   // events in a runner.
   const subagentBus = createSubagentBus(pi.events);
+  // D-CPL4-05: one memory of the warnings about the models of agents. A
+  // background child shows none, because no user reads its notices.
+  const agentModelNotice = child ? undefined : createAgentModelNotice(pi);
   // FMRUN-04: one runner of the typed forks per extension load. Creating it
   // emits nothing and subscribes to nothing. A waiting fork's child judges
   // the tool limits of the skill and of the run open at the fork's start
@@ -447,6 +452,7 @@ export default async function claudeMarketplaceExtension(
     hooks: createForkHookObserver(hooksRuntime, pi),
     binding,
     offersHooks: childHooks?.stands,
+    warnFallback: agentModelNotice?.warn,
   });
   const forks: ForkRunner =
     childHooks === undefined
@@ -823,6 +829,12 @@ export default async function claudeMarketplaceExtension(
   // its children reported.
   if (childHooks !== undefined) {
     registerChildHooksOffering(pi, childHooks);
+  }
+
+  // D-CPL4-05: after the hooks and the tool limits, which judge a call as the
+  // model wrote it.
+  if (agentModelNotice !== undefined) {
+    registerAgentStarts(pi, createAgentStarts(pi), agentModelNotice);
   }
 
   // D-RG6-04: in a pi-subagents child, the child entry of a limited fork
