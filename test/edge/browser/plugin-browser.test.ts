@@ -13319,6 +13319,40 @@ describe("Update now", () => {
     });
   }
 
+  /** The lists as another Pi or the failed update left them. */
+  for (const { title, after, expected } of [
+    {
+      title: "a plugin that another Pi removed goes back to the list",
+      after: [plugin()],
+      expected: /\n❯ [\s\S]*\n⊘ Update failed for fmt: not installed\.\n/u,
+    },
+    {
+      title: "a failure that changed the record shows the version on the disk",
+      after: [installed({ version: "2.0.0" })],
+      expected:
+        /‹ fmt\n[\s\S]*\nVersion: +2\.0\.0\n[\s\S]*\n⊘ Update failed for fmt: not installed\.\n/u,
+    },
+  ]) {
+    test("PBL-07: " + title, async () => {
+      // arrange
+      const failure = { reason: "not installed", causes: [] };
+      const view = setup([market([installed(), installed({ name: "other" })])], {
+        perform: ({ action }) =>
+          Promise.resolve(
+            action === "info" ? read() : outcome({ success: false, reload: false, failure }),
+          ),
+        refresh: () => Promise.resolve([market([...after, installed({ name: "other" })])]),
+      });
+
+      // act
+      const page = await view.press(right, enter, down, enter, enter);
+
+      // assert
+      assert.match(page, expected);
+      assert.doesNotMatch(page, /Reload now|‹ Update/u);
+    });
+  }
+
   /** Runs an update that the command declines. The offer is `next` from then on. */
   function decliner(next: () => Promise<BrowserResult>) {
     let answered = () => Promise.resolve(read(newestInPart));

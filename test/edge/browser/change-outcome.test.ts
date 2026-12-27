@@ -142,6 +142,17 @@ describe("updateOutcome", () => {
       expected: { kind: "offer-changed" },
     },
     {
+      title: "that another plugin holds the version back",
+      ended: {
+        ...row,
+        status: "skipped",
+        severity: "warning",
+        version: "1.0.0",
+        reasons: ["dependents constrain"],
+      },
+      expected: { kind: "held", version: "1.0.0" },
+    },
+    {
       title: "nothing in a plugin that was left out for another reason",
       ended: { ...row, status: "skipped", severity: "warning", reasons: ["not installed"] },
       expected: undefined,
@@ -181,6 +192,22 @@ describe("updateText", () => {
     test("PBL-07: says " + expected, () => {
       // act
       const text = updateText(outcome, "app", "tools");
+
+      // assert
+      assert.equal(text, expected);
+    });
+  }
+});
+
+describe("updateText of a held update", () => {
+  for (const [version, causes, expected] of [
+    ["1.0.0", [], "app stays at 1.0.0."],
+    ["1.0.0", ["top needs 1.x", "More"], "app stays at 1.0.0: top needs 1.x."],
+    ["hash-2ea95f85703d", ["top needs 1.x"], "app stays installed: top needs 1.x."],
+  ] as const) {
+    test("PBL-07: says " + expected, () => {
+      // act
+      const text = updateText({ kind: "held", version }, "app", "tools", causes);
 
       // assert
       assert.equal(text, expected);

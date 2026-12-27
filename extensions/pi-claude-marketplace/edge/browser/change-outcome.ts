@@ -37,6 +37,8 @@ export type UpdateOutcome =
   | { readonly kind: "offer-changed" }
   /** The plugin is disabled. Its record has the offered version, and nothing was installed. */
   | { readonly kind: "recorded"; readonly version?: string | undefined }
+  /** Another plugin needs a version that the marketplace does not offer now. */
+  | { readonly kind: "held"; readonly version?: string | undefined }
   /** The marketplace does not offer the plugin any more. */
   | { readonly kind: "gone"; readonly version?: string | undefined };
 
@@ -110,6 +112,10 @@ export function updateOutcome(row: ResolvedRow): UpdateOutcome | undefined {
     return { kind: "recorded" };
   }
 
+  if (row.reasons.includes("dependents constrain")) {
+    return { kind: "held", version: row.version };
+  }
+
   if (row.reasons.includes("not in manifest")) {
     return { kind: "gone", version: row.version };
   }
@@ -119,11 +125,18 @@ export function updateOutcome(row: ResolvedRow): UpdateOutcome | undefined {
     : undefined;
 }
 
-/** Says what is still true of a plugin that its update left as it was. */
+/** Names the version that stays, when it is one that a person can read. */
+function stays(name: string, version: string | undefined): string {
+  const installed = shownVersion(version);
+  return `${name} stays ${installed === undefined ? "installed" : "at " + installed}`;
+}
+
+/** Says what is still true of a plugin that its update left as it was, and the first cause. */
 export function updateText(
   outcome: Exclude<UpdateOutcome, { readonly kind: "updated" }>,
   name: string,
   marketplace: string,
+  causes: readonly string[] = [],
 ): string {
   switch (outcome.kind) {
     case "current":
@@ -138,11 +151,13 @@ export function updateText(
       return `${name} is disabled: ${what} recorded, nothing installed.`;
     }
 
-    case "gone": {
-      const installed = shownVersion(outcome.version);
-      const state = installed === undefined ? "installed" : "at " + installed;
-      return `${name} stays ${state}. ${marketplace} does not offer it any more.`;
+    case "held": {
+      const [cause] = causes;
+      return stays(name, outcome.version) + (cause === undefined ? "." : `: ${cause}.`);
     }
+
+    case "gone":
+      return `${stays(name, outcome.version)}. ${marketplace} does not offer it any more.`;
   }
 }
 

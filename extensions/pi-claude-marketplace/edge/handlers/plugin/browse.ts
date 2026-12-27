@@ -665,12 +665,15 @@ function updateResult(
 ): BrowserResult {
   const { row, marketplace } = target;
   const change = updateOutcome(row);
+  // UPDT-02: names the plugin whose range held the update back, or chose an older version.
+  const causes = row.failure?.cause?.causeChain ?? [];
   if (change?.kind === "updated") {
-    return { ...fallback, change, success: true, notes: partialNotes(target, facts) };
+    const notes = [...partialNotes(target, facts), ...causes.map((cause) => cause + ".")];
+    return { ...fallback, change, success: true, notes };
   }
 
   if (change) {
-    const text = updateText(change, row.name, marketplace);
+    const text = updateText(change, row.name, marketplace, causes);
     const unchanged = change.kind === "current" || change.kind === "recorded";
     return { ...fallback, change, text, unchanged, notes: otherNotes(target, facts) };
   }
@@ -680,6 +683,32 @@ function updateResult(
   }
 
   return row.status === "skipped" ? { ...fallback, text: "No change. " + fallback.text } : fallback;
+}
+
+/**
+ * The row that says how a command ended for the plugin of `selection`. An update that
+ * fails before it comes to the plugin names the failed row after the marketplace, or after
+ * itself. A row of another plugin never counts.
+ */
+function targetRow(
+  facts: readonly (ActionRow | string)[],
+  { action, plugin, marketplace, scope }: PluginSelection,
+): ActionRow | undefined {
+  const rows = facts.filter((fact) => typeof fact !== "string");
+  const own = rows.find(
+    (fact) => fact.marketplace === marketplace && fact.scope === scope && fact.row.name === plugin,
+  );
+  if (own || action !== "update") {
+    return own;
+  }
+
+  const names = [marketplace, "(update)"];
+  return rows.find(
+    (fact) =>
+      fact.row.status === "failed" &&
+      fact.row.name === fact.marketplace &&
+      names.includes(fact.row.name),
+  );
 }
 
 function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]): BrowserResult {
@@ -702,13 +731,7 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
   }
 
   const facts = actionFacts(items);
-  const target = facts.find(
-    (fact): fact is ActionRow =>
-      typeof fact !== "string" &&
-      fact.marketplace === selection.marketplace &&
-      fact.scope === selection.scope &&
-      fact.row.name === selection.plugin,
-  );
+  const target = targetRow(facts, selection);
   if (!target) {
     return fallback;
   }

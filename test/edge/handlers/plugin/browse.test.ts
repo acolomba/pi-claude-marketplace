@@ -1419,7 +1419,7 @@ for (const { title, rows, text } of [
 /** Updates alpha from its page with `keys` in the form. Returns the arguments and the result. */
 async function updateOfAlpha(
   t: TestContext,
-  rows: PluginNotificationMessage[],
+  rows: PluginNotificationMessage[] | Record<string, PluginNotificationMessage[]>,
   keys: readonly string[] = [],
   pluginInfo: BrowseActionHandlers["pluginInfo"] = inspect,
 ) {
@@ -1430,8 +1430,9 @@ async function updateOfAlpha(
     pluginInfo,
     update: (args, ctx, run, _view, given) => {
       calls.push([args, given]);
+      const blocks = Object.entries(Array.isArray(rows) ? { official: rows } : rows);
       notify(ctx, run, {
-        marketplaces: [{ name: "official", scope: "project", plugins: rows }],
+        marketplaces: blocks.map(([name, plugins]) => ({ name, scope: "project", plugins })),
       });
       return Promise.resolve();
     },
@@ -1583,6 +1584,29 @@ for (const { title, rows, expected } of [
     ],
   },
   {
+    title: "whose range chose an older version than the newest",
+    rows: [{ ...updatedRow, cause: new Error('constrained to ^2.0.0 -- required by "a@b"') }],
+    expected: [
+      '✓ Updated alpha: 1.0.0 → 2.0.0. constrained to ^2.0.0 -- required by "a@b".',
+      "Changes applied. Reload now ^R",
+    ],
+  },
+  {
+    title: "who holds the plugin back, by the first cause",
+    rows: [
+      {
+        name: "alpha",
+        status: "skipped",
+        version: "1.0.0",
+        reasons: ["dependents constrain"],
+        cause: new Error('required by "a@b"', { cause: new Error("More") }),
+        severity: "warning",
+        needsReload: false,
+      },
+    ],
+    expected: ['⊘ alpha stays at 1.0.0: required by "a@b".'],
+  },
+  {
     title: "that the marketplace offers the plugin no more",
     rows: [
       {
@@ -1630,6 +1654,47 @@ for (const { title, rows, expected } of [
     // assert
     assert.deepStrictEqual(shown.slice(-1 - expected.length), ["Info", ...expected]);
     assert.ok(shown.includes("❯ Update now"), shown.join("\n"));
+  });
+}
+
+const failedRow = {
+  status: "failed",
+  reasons: ["network error"],
+  severity: "error",
+  needsReload: false,
+} as const;
+
+for (const { title, rows, expected } of [
+  {
+    title: "a failed row of its marketplace",
+    rows: { official: [{ ...failedRow, name: "official" }] },
+    expected: "⊘ Update failed for alpha: network error.",
+  },
+  {
+    title: "a failed row of the command, beside the success of another plugin",
+    rows: {
+      official: [{ ...updatedRow, name: "beta" }],
+      "(update)": [{ ...failedRow, name: "(update)" }],
+    },
+    expected: "⊘ Update failed for alpha: network error. beta@official updated",
+  },
+  {
+    title: "no failed row of another plugin",
+    rows: { official: [{ ...failedRow, name: "beta" }] },
+    expected: "⊘ A plugin operation has failed.",
+  },
+] satisfies {
+  title: string;
+  rows: Record<string, PluginNotificationMessage[]>;
+  expected: string;
+}[]) {
+  test("PBL-07: the failure of an update comes from " + title, async (t) => {
+    // act
+    const { shown } = await updateOfAlpha(t, rows);
+
+    // assert
+    const line = shown.findIndex((row) => row.startsWith("⊘"));
+    assert.ok(shown.slice(line).join(" ").startsWith(expected), shown.join("\n"));
   });
 }
 

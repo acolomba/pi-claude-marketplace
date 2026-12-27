@@ -763,3 +763,111 @@ Feature: Plugin TUI update
     Then the installation record of the project scope holds these plugins:
       | id       | version | enabled |
       | lib@gits | 3.0.0   | false   |
+
+  Scenario: Update of a disabled plugin records the version and installs nothing
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | off  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install off@tools --scope project"
+    Given the user has run "/claude:plugin disable off@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | off  | 2.0.0   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · off
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      ❯ Update
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ off
+      Status:       ◍ disabled
+      Marketplace:  tools
+      Scope:        project
+      Version:      2.0.0
+      Installed components: Skills
+      Enable plugin
+      ❯ Update now
+      Uninstall
+      Info
+      ✓ off is disabled: version 2.0.0 recorded, nothing installed.
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | off@tools | 2.0.0   | false   |
+    Then the staged skills directory of the project scope holds these files:
+      | file | text |
+
+  Scenario: An update that another plugin holds back says which one
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   |              |
+      | top  | 1.0.0   | app@^1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install top@tools --scope project"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 2.0.0   |              |
+      | top  | 1.0.0   | app@^1.0.0   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    When the user notes both scopes' declarations and staged files
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● upgradable
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Uninstall
+      Info
+      ⊘ app stays at 1.0.0: version 2.0.0 falls outside what the combined range admits (^1.0.0) -- required by "top@tools".
+      """
+    Then both scopes' declarations and staged files are unchanged
+
+  Scenario: An update while another Pi works changes nothing
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    When the user notes both scopes' declarations and staged files
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● upgradable
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Uninstall
+      Info
+      ⊘ Update failed for app: lock held.
+      """
+    Then both scopes' declarations and staged files are unchanged
