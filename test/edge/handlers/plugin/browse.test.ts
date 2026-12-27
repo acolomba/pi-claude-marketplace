@@ -1367,6 +1367,28 @@ async function changeOfAlpha(
   return shown.join(" ");
 }
 
+for (const [action, reasons, expected] of [
+  ["enable", ["not installed"], "⊘ Enable failed for alpha: not installed."],
+  [
+    "disable",
+    ["not installed", "marketplace in user scope"],
+    "⊘ Disable failed for alpha: not installed, marketplace in user scope.",
+  ],
+  ["enable", ["already enabled"], "⊘ No change."],
+  ["disable", ["already disabled"], "⊘ No change."],
+] as const) {
+  test(
+    "PBL-06: the result of a skipped " + action + " with " + reasons.join(" and "),
+    async (t) => {
+      // act
+      const shown = await changeOfAlpha(t, action, [{ name: "alpha", status: "skipped", reasons }]);
+
+      // assert
+      assert.ok(shown.includes(expected), shown);
+    },
+  );
+}
+
 test("PBL-06: a disable that another plugin blocks names it once and offers Retry", async (t) => {
   // act
   const shown = await changeOfAlpha(t, "disable", [
@@ -3010,6 +3032,30 @@ async function confirmWith(t: TestContext, install: SubcommandHandler) {
   return rows.join(" ");
 }
 
+test("PBL-03: an install after its marketplace is gone names the plugin and the reason", async (t) => {
+  // arrange
+  let isGone = false;
+  const pluginInfo: SubcommandHandler = async (args, ctx, run) => {
+    if (isGone) {
+      notify(ctx, run, { kind: "marketplace-not-added", name: "official", scope: "project" });
+    } else {
+      await inspect(args, ctx, run);
+    }
+  };
+
+  const browser = await mount(await seedOffer(t), { pluginInfo });
+  await browser.choose();
+  await browser.choose();
+  isGone = true;
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  await browser.close();
+  assert.equal(rows.at(-1), "⊘ Install failed for alpha: marketplace not added. See Messages.");
+});
+
 for (const [reason, message] of [
   ["already installed in base layer", "Added the Local declaration"],
   ["already installed in local layer", "Added the Base declaration"],
@@ -3766,6 +3812,25 @@ test("PBC-05: a fetch that finds nothing new says so and keeps the page", async 
   // assert
   assert.deepStrictEqual(rows, [...page, "✓ Nothing to fetch: alpha is up to date."]);
   await browser.close();
+});
+
+test("PBC-05: a fetch of a plugin that its marketplace lost names the plugin", async (t) => {
+  // arrange
+  const cwd = await seedGitOffer(t);
+  const fetch: SubcommandHandler = (_args, ctx, run) => {
+    notify(ctx, run, { marketplaces: [] });
+    return Promise.resolve();
+  };
+
+  // act
+  const { browser, rows } = await fetchWith(cwd, fetch);
+
+  // assert
+  await browser.close();
+  assert.equal(
+    rows.at(-1),
+    "⊘ Fetch failed for alpha: its marketplace does not offer it now. See Messages.",
+  );
 });
 
 test("PBC-05: a fetch with a row that it never prints shows the text of the command", async (t) => {

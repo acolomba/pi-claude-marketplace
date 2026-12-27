@@ -1291,3 +1291,22 @@ Feature: Plugin TUI install results
       | lib@tools | 1.0.0   | true    |
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: An install after the marketplace is gone names the plugin and the reason
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Enter" in the plugin browser
+    When the user has run "/claude:plugin marketplace remove tools --scope project"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. After closing, run
+      /claude:plugin marketplace add <source>
+      ⊘ Install failed for app: marketplace not added.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

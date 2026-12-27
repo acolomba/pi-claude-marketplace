@@ -447,3 +447,25 @@ Feature: Plugin TUI fetch
     Then the tab strip names "Messages (1)"
     When the user presses "Escape Escape" in the plugin browser
     When the tool of the running prompt ends
+
+  Scenario: A fetch after the marketplace is gone names the plugin and the reason
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Enter Down" in the plugin browser
+    When the user has run "/claude:plugin marketplace remove gits --scope project"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No marketplaces. After closing, run
+      /claude:plugin marketplace add <source>
+      ⊘ Fetch failed for ghp: its marketplace does not offer it now.
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

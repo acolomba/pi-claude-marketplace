@@ -666,6 +666,13 @@ function refusedResult(
     return { ...fallback, change, text, notes: otherNotes(target, facts) };
   }
 
+  // Another Pi can have removed the plugin. An uninstall then has a failed row of its own.
+  const isGone = row.status === "skipped" && row.reasons.includes("not installed");
+  if (isGone && (action === "enable" || action === "disable")) {
+    const failure = { reason: row.reasons.join(", "), causes: [] };
+    return { ...fallback, failure, notes: otherNotes(target, facts) };
+  }
+
   return isChange && row.status === "failed" && row.reasons.length > 0
     ? changeFailure(target, facts, fallback)
     : undefined;
@@ -744,13 +751,19 @@ function targetRow(
   return own ?? rows.find((fact) => fact.row.status === "failed" && isOfCommand(fact));
 }
 
+/** Whether a command has no row, because it found nothing that it could change. */
+function isEmptyCascade({ presentation }: TuiPresentation): boolean {
+  return presentation.kind === "cascade" && presentation.marketplaces.length === 0;
+}
+
 /**
  * The result of a command that has no row for the plugin of `selection`. A failure of its
- * marketplace, such as one that another Pi removed, is the failure of the plugin.
+ * marketplace, such as one that another Pi removed, is the failure of the plugin. A fetch
+ * is empty when the marketplace is gone and also when its catalog lost the plugin.
  */
 function rowlessResult(
   items: readonly TuiPresentation[],
-  { marketplace, scope }: PluginSelection,
+  { action, marketplace, scope }: PluginSelection,
   fallback: BrowserResult,
 ): BrowserResult {
   const reason =
@@ -759,7 +772,10 @@ function rowlessResult(
         ? [presentation.reason]
         : [],
     )[0] ??
-    unreadCatalogs(items).find((c) => c.marketplace === marketplace && c.scope === scope)?.reason;
+    unreadCatalogs(items).find((c) => c.marketplace === marketplace && c.scope === scope)?.reason ??
+    (action === "fetch" && items.some(isEmptyCascade)
+      ? "its marketplace does not offer it now"
+      : undefined);
   return reason === undefined ? fallback : { ...fallback, failure: { reason, causes: [] } };
 }
 
@@ -832,9 +848,7 @@ function reinstallResult(items: readonly TuiPresentation[]): BrowserResult {
     return { text, info: undefined, success: false, reload: true };
   }
 
-  const isEmpty = items.some(
-    ({ presentation }) => presentation.kind === "cascade" && presentation.marketplaces.length === 0,
-  );
+  const isEmpty = items.some(isEmptyCascade);
   const notes = actionFacts(items).filter((fact) => typeof fact === "string");
   const bulk = reinstallReport(items.flatMap(cascadeRows), isEmpty, notes);
   const reload = needsReload(items);
@@ -869,7 +883,7 @@ function resultFor(
   const info = shownInfo(items, selection);
   const fallback = { text, info, success: false, reload: needsReload(items) };
   if (selection.action === "info") {
-    return fallback;
+    return rowlessResult(items, selection, fallback);
   }
 
   const facts = actionFacts(items);
