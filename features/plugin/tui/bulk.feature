@@ -706,3 +706,81 @@ Feature: Plugin TUI bulk
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: An error that ends an update names the plugins that moved
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the git repository "lib" holds these plugins:
+      | name | version | path |
+      | lib  | 1.0.0   |      |
+    Given the marketplace "vendor" is published as a dir source
+    Given the marketplace "vendor" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | lib  | github      | lib        | false  |
+    Given the marketplace "vendor" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install lib@vendor --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL" set to "https://example.invalid/a=b"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      Fetch plugins
+      Reinstall plugins
+      Prune unused dependencies
+      ⊘ Command failed unexpectedly. Already updated: app@tools. Reload Pi to use what changed. See Messages.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 2.0.0   | true    |
+      | lib@vendor | 1.0.0   | true    |
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: An error that ends a reinstall asks for a reload
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the git repository "lib" holds these plugins:
+      | name | version | path |
+      | lib  | 1.0.0   |      |
+    Given the marketplace "vendor" is published as a dir source
+    Given the marketplace "vendor" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | lib  | github      | lib        | false  |
+    Given the marketplace "vendor" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install lib@vendor --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the tui session starts with the environment variable "PI_CLAUDE_MARKETPLACE_GITHUB_BASE_URL" set to "https://example.invalid/a=b"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Down Down Enter Home Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      Fetch plugins
+      ❯ Reinstall plugins
+      Prune unused dependencies
+      ⊘ Command failed unexpectedly. Some plugins may be reinstalled already. Reload Pi to use them. See Messages.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 2.0.0   | true    |
+      | lib@vendor | 1.0.0   | true    |
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

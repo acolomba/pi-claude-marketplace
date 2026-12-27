@@ -1565,6 +1565,7 @@ const updateThat =
     return Promise.resolve();
   };
 
+const movedAlpha = " Already updated: alpha@official. Reload Pi to use what changed.";
 const ofAlpha = (plugins: PluginNotificationMessage[]) => ({
   marketplaces: [{ name: "official", scope: "project" as const, plugins }],
 });
@@ -1621,11 +1622,29 @@ for (const { title, update, expected } of [
     },
   },
   {
-    title: "is the text of the command when its rows leave out a plugin that moved",
+    title: "names a plugin that moved when the rows leave it out",
     update: updateThat("updated", (_args, ctx, run) => {
       notify(ctx, run, { marketplaces: [] });
     }),
-    expected: { lines: ["(no marketplaces)"], isError: true, reload: false },
+    expected: { lines: ["(no marketplaces)" + movedAlpha], isError: true, reload: true },
+  },
+  {
+    title: "names the plugins that moved before an error ended the command",
+    update: updateThat("updated", () => {
+      throw new Error("broken");
+    }),
+    expected: {
+      lines: ["Command failed unexpectedly." + movedAlpha],
+      isError: true,
+      reload: true,
+    },
+  },
+  {
+    title: "asks for no reload when an error ended the command before a plugin moved",
+    update: updateThat("unchanged", () => {
+      throw new Error("broken");
+    }),
+    expected: { lines: ["Command failed unexpectedly."], isError: true, reload: false },
   },
   {
     title: "is the text of the command and an error when nothing else can be read",
@@ -1899,6 +1918,38 @@ test("PBO-05: a plugin that fails, and one whose command throws, stop no other o
   ]);
 });
 
+for (const [action, moved] of [
+  ["update", movedAlpha],
+  ["reinstall", " Some plugins may be reinstalled already. Reload Pi to use them."],
+] as const) {
+  test(
+    "PBO-06: Retry of an " + action + " asks for a reload after an error that hid a change",
+    async (t) => {
+      // arrange
+      const broken: BrowseActionHandlers["update"] = async (...given) => {
+        if (action === "update" && given[0].startsWith("alpha@official")) {
+          await updateThat("updated", () => undefined)(...given);
+        }
+
+        throw new Error("broken");
+      };
+
+      // act
+      const { browser, message, reload } = await retryRest(t, { action }, broken);
+
+      // assert
+      await browser.close();
+      const failed = "Command failed unexpectedly.";
+      assert.equal(message?.lines[1], "alpha@official [project]: " + failed + moved);
+      assert.equal(
+        message.lines[2],
+        "beta@official [project]: " + failed + (action === "update" ? "" : moved),
+      );
+      assert.equal(reload, true);
+    },
+  );
+}
+
 for (const [title, change] of [
   [
     "both scopes share one folder",
@@ -2074,7 +2125,7 @@ for (const { title, reinstall, expected } of [
           "Reload Pi to use them.",
       ],
       isError: true,
-      reload: false,
+      reload: true,
     },
   },
 ] satisfies {

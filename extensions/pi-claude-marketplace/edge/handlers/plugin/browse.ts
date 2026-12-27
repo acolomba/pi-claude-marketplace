@@ -759,6 +759,21 @@ function needsReload(items: readonly TuiPresentation[]): boolean {
   );
 }
 
+/** The plugins that an update moved, by its events. Its rows can be missing after an error. */
+function movedBy(events: readonly UpdateProgress[]): string[] {
+  return events.flatMap((event) =>
+    event.kind === "settled" && event.outcome === "updated"
+      ? [event.target.plugin + "@" + event.target.marketplace]
+      : [],
+  );
+}
+
+/** What a command did that its own text leaves out. */
+function movedNote(moved: readonly string[]): string {
+  const names = [...new Set(moved)].join(", ");
+  return names && " Already updated: " + names + ". Reload Pi to use what changed.";
+}
+
 /** Reads an update of several plugins. Without a report its result is the text of the command. */
 function updateResult(
   items: readonly TuiPresentation[],
@@ -767,10 +782,13 @@ function updateResult(
   // A command that updated nothing can still have rows, such as those that need Partial.
   const rows = items.flatMap(cascadeRows);
   const notes = actionFacts(items).filter((fact) => typeof fact === "string");
-  const bulk = bulkReport(rows, events, notes);
-  const reload = needsReload(items);
-  return { text: textOf(items), info: undefined, success: false, reload, bulk };
+  const bulk = hasThrown(items) ? undefined : bulkReport(rows, events, notes);
+  const moved = movedBy(events);
+  const reload = needsReload(items) || moved.length > 0;
+  return { text: textOf(items) + movedNote(moved), info: undefined, success: false, reload, bulk };
 }
+
+const reinstallDoubt = " Some plugins may be reinstalled already. Reload Pi to use them.";
 
 /** Whether an error ended a command, so that its rows can lack what it did or did not do. */
 function hasThrown(items: readonly TuiPresentation[]): boolean {
@@ -779,13 +797,13 @@ function hasThrown(items: readonly TuiPresentation[]): boolean {
 
 /**
  * Reads a reinstall of several plugins. It shows its rows at its end, so an error that ended it
- * leaves out what it did until then, and the result says so.
+ * leaves out what it did until then, and the result says so. Nobody knows whether Pi needs a
+ * reload, so the result asks for one.
  */
 function reinstallResult(items: readonly TuiPresentation[]): BrowserResult {
-  const reload = needsReload(items);
   if (hasThrown(items)) {
-    const rest = "Some plugins may be reinstalled already. Reload Pi to use them.";
-    return { text: textOf(items) + " " + rest, info: undefined, success: false, reload };
+    const text = textOf(items) + reinstallDoubt;
+    return { text, info: undefined, success: false, reload: true };
   }
 
   const isEmpty = items.some(
@@ -793,6 +811,7 @@ function reinstallResult(items: readonly TuiPresentation[]): BrowserResult {
   );
   const notes = actionFacts(items).filter((fact) => typeof fact === "string");
   const bulk = reinstallReport(items.flatMap(cascadeRows), isEmpty, notes);
+  const reload = needsReload(items);
   return { text: textOf(items), info: undefined, success: false, reload, bulk };
 }
 
@@ -807,11 +826,11 @@ function pruneResult(items: readonly TuiPresentation[], isDry: boolean): Browser
   return { text: textOf(items), info: undefined, success: false, reload, bulk };
 }
 
-/** What one command of several said. One that threw said nothing. */
-function saidBy(items: readonly TuiPresentation[]): NonNullable<RestEnd["said"]> {
+/** What one command of several said, and `beside` what else is known. One that threw said nothing. */
+function saidBy(items: readonly TuiPresentation[], beside: string): NonNullable<RestEnd["said"]> {
   const notes = actionFacts(items).filter((fact) => typeof fact === "string");
   const text = items.length ? textOf(items) : "Command failed unexpectedly.";
-  return { rows: items.flatMap(cascadeRows), notes, text };
+  return { rows: items.flatMap(cascadeRows), notes, text: text + beside };
 }
 
 /** Reads how a command ended. `recorded` is the version of its plugin after it, when known. */
@@ -1149,22 +1168,24 @@ export function makeBrowseHandler(
         }
 
         follow({ kind: "begun", target });
-        let last: UpdateProgress["kind"] | undefined;
+        const events: UpdateProgress[] = [];
         const options: RunOptions = {
           shownOffer: "any",
-          onProgress: ({ kind }) => {
-            last = kind;
+          onProgress(event) {
+            events.push(event);
           },
         };
         // eslint-disable-next-line no-await-in-loop -- The commands share the state lock of a scope.
         const items = await runSelection(handlers, command, ctx, run, options).catch(() => []);
         follow({ kind: "settled", target });
-        if (last === "begun") {
+        if (events.at(-1)?.kind === "begun") {
           stopped.add(market);
         }
 
-        ends.push({ target, said: saidBy(items) });
-        reload ||= needsReload(items);
+        const beside =
+          action === "reinstall" && hasThrown(items) ? reinstallDoubt : movedNote(movedBy(events));
+        ends.push({ target, said: saidBy(items, beside) });
+        reload ||= needsReload(items) || beside !== "";
       }
 
       const bulk = restReport(action, ends);
