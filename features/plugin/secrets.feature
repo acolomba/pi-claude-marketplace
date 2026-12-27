@@ -197,3 +197,118 @@ Feature: Plugin secrets
       """
       { "pluginSecrets": { "lib@tools": { "token": "dummy-value-7" } } }
       """
+
+  Scenario: Saving an option takes its old value out of the secrets file, and hooks get the new one (D-PO4-02)
+    Given pi runs with the scripted model and saves its session
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      {
+        "note": "kept",
+        "pluginSecrets": {
+          "other@fixtures": { "mode": "dummy-value-8" },
+          "demo@fixtures": { "mode": "dummy-value-6", "token": "dummy-value-7" }
+        }
+      }
+      """
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user runs "/claude:plugin configure demo@fixtures mode=quick"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "mode": "quick" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "note": "kept",
+        "pluginSecrets": {
+          "other@fixtures": {
+            "mode": "dummy-value-8"
+          },
+          "demo@fixtures": {
+            "token": "dummy-value-7"
+          }
+        }
+      }
+
+      """
+    When the user reloads pi
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | quick                     | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
+  Scenario Outline: A save changes no file while the secrets cannot be read: <fault> (D-PO4-01)
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      <text>
+      """
+    When the user runs "/claude:plugin configure demo@fixtures mode=quick"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | <fault>     | false           |       |                  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      <text>
+      """
+
+    Examples:
+      | text                                                   | fault                                                                                        |
+      | { "pluginSecrets": dummy-value-7 }                     | claude-plugins.secrets.json cannot be read                                                   |
+      | { "pluginSecrets": "dummy-value-7" }                   | "pluginSecrets" in claude-plugins.secrets.json is not an object                              |
+      | { "pluginSecrets": {"demo@fixtures":"dummy-value-7"} } | the entry "demo@fixtures" of "pluginSecrets" in claude-plugins.secrets.json is not an object |
+
+  Scenario: A save that took an old value out of the secrets file and then failed says that it is gone (D-PO4-03)
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "mode": "dummy-value-6", "token": "dummy-value-7" } } }
+      """
+    Given the user has moved the claude-plugins.json of the user scope to "synced.json" beside it and left a symbolic link in its place
+    When the user runs "/claude:plugin configure demo@fixtures mode=quick"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                                                                                                                                                                                                                  | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | The value of mode is not saved, and the old value of mode is gone from claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is writable, and then run the command again., saveConfig contains symlink claude-plugins.json -> synced.json (parent: agent, target: claude-plugins.json). | false           |       |                  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "token": "dummy-value-7"
+          }
+        }
+      }
+
+      """

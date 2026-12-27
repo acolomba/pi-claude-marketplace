@@ -11,6 +11,12 @@
 // under the user scope's lock, as one step. One refused pair saves nothing, and
 // neither does any pair while the plugin's saved values cannot be read: that
 // text in the file is the user's own.
+//
+// A secret of the same key would win over the saved value (D-PO4-02). So a save
+// takes the old values of its keys out of the secrets file first, and then
+// writes the new ones (D-PO4-03). While the plugin's secrets cannot be read,
+// such an old value could stand there, so nothing is saved (D-PO4-01).
+//
 // The project scope's record is read without its lock, as `list` reads it,
 // because the save changes nothing of the project.
 //
@@ -42,6 +48,7 @@ import {
 import { writePluginOptions } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { savedOptionsIn } from "../../persistence/saved-options.ts";
+import { loadSecretsFile, secretsOf, writePluginSecrets } from "../../persistence/secrets-io.ts";
 import {
   isRecordedButDisabled,
   loadState,
@@ -57,10 +64,11 @@ import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
 import { syncPluginOptionServers } from "../reconcile/option-withhold.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
 
-import { undeclaredKeysSentence } from "./configure.messaging.ts";
+import { goneSecretsSentence, undeclaredKeysSentence } from "./configure.messaging.ts";
 
 import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
+import type { SecretsFile } from "../../persistence/secrets-io.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ConfigWriteRefusal } from "../reconcile/config-setting.ts";
@@ -155,9 +163,10 @@ function refusedIn(
   return { kind: "refused", scope, reason, sentences };
 }
 
-/** The refusal of a write that threw. */
-function writeFailed(scope: Scope, err: unknown): RefusedSave {
-  return refusedIn(scope, writeFailureReason(err), [redactAbsolutePaths(errorMessage(err))]);
+/** The refusal of a write that threw. The sentences of `before` stand before its error. */
+function writeFailed(scope: Scope, err: unknown, before: readonly string[] = []): RefusedSave {
+  const sentences = [...before, redactAbsolutePaths(errorMessage(err))];
+  return refusedIn(scope, writeFailureReason(err), sentences);
 }
 
 /** The plugin's records in `scopes`, in the order of `scopes`. It takes no lock. */
@@ -279,6 +288,64 @@ function judgePairs(
     : { ok: false, scope: refusing.has("user") ? "user" : "project", reasons: sentences };
 }
 
+/** The user's file and the plugin's secrets, as one read under the lock found them. */
+interface SavedFiles {
+  readonly current: ScopeConfig;
+  readonly secretsFile: SecretsFile;
+}
+
+/** Why the plugin's saved values cannot be read, claude-plugins.json first. */
+function unreadableReasons({ current, secretsFile }: SavedFiles, pluginId: string): string[] {
+  return [savedOptionsIn(current).of(pluginId), secretsOf(secretsFile, pluginId)].flatMap(
+    (values) => (values?.kind === "unreadable" ? [values.reason] : []),
+  );
+}
+
+/**
+ * Takes the secrets of `keys` out of the plugin's entry and gives the keys that
+ * it took. It writes nothing when the entry holds none of them.
+ */
+async function takeOldSecrets(
+  user: ScopedLocations,
+  secretsFile: SecretsFile,
+  pluginId: string,
+  keys: readonly string[],
+): Promise<readonly string[]> {
+  const secrets = secretsOf(secretsFile, pluginId);
+  if (secretsFile.kind !== "read" || secrets?.kind !== "values") {
+    return [];
+  }
+
+  const remove = keys.filter((key) => secrets.values.has(key));
+  if (remove.length > 0) {
+    await writePluginSecrets(user, secretsFile.content, pluginId, { remove });
+  }
+
+  return remove;
+}
+
+/**
+ * Writes the judged values. It gives the refusal of a write that failed, which
+ * says so when an old value is gone already (D-PO4-03).
+ */
+async function writeValues(
+  user: ScopedLocations,
+  { current, secretsFile }: SavedFiles,
+  pluginId: string,
+  values: ReadonlyMap<string, OptionValue>,
+  scope: Scope,
+): Promise<RefusedSave | undefined> {
+  const keys = [...values.keys()];
+  let gone: readonly string[] = [];
+  try {
+    gone = await takeOldSecrets(user, secretsFile, pluginId, keys);
+    await writePluginOptions(current, user.baseConfigJsonPath, user.scopeRoot, pluginId, values);
+    return undefined;
+  } catch (err) {
+    return writeFailed(scope, err, gone.length === 0 ? [] : [goneSecretsSentence(keys, gone)]);
+  }
+}
+
 /** Judges the pairs against every record of the plugin and saves all of them or none. */
 async function saveOptions(
   request: OptionSaveRequest,
@@ -294,9 +361,10 @@ async function saveOptions(
 
   const pluginId = `${plugin}@${marketplace}`;
   // The loaded config that the write changes, so no edit slips in between.
-  const saved = savedOptionsIn(current).of(pluginId);
-  if (saved.kind === "unreadable") {
-    return refusedIn(first.scope, "unreadable", [saved.reason]);
+  const files: SavedFiles = { current, secretsFile: await loadSecretsFile(user) };
+  const unreadable = unreadableReasons(files, pluginId);
+  if (unreadable.length > 0) {
+    return refusedIn(first.scope, "unreadable", unreadable);
   }
 
   const declaring: DeclaringPlugin[] = [];
@@ -316,16 +384,9 @@ async function saveOptions(
     return refusedIn(judged.scope, "invalid options", judged.reasons);
   }
 
-  try {
-    await writePluginOptions(
-      current,
-      user.baseConfigJsonPath,
-      user.scopeRoot,
-      pluginId,
-      judged.values,
-    );
-  } catch (err) {
-    return writeFailed(first.scope, err);
+  const refusal = await writeValues(user, files, pluginId, judged.values, first.scope);
+  if (refusal !== undefined) {
+    return refusal;
   }
 
   const scopes = installed.map(({ scope, record }): SavedScope => ({

@@ -9,6 +9,7 @@ import {
   deletePluginSecrets,
   loadSecretsFile,
   secretsOf,
+  writePluginSecrets,
   type SecretsFile,
 } from "../../extensions/pi-claude-marketplace/persistence/secrets-io.ts";
 import { SymlinkRefusedError } from "../../extensions/pi-claude-marketplace/shared/path-safety.ts";
@@ -370,6 +371,132 @@ describe("deletePluginSecrets", () => {
     // act
     await assert.rejects(
       () => deletePluginSecrets(user, { pluginSecrets: {} }, ["demo@fixtures"]),
+      SymlinkRefusedError,
+    );
+
+    // assert
+    assert.strictEqual(await readFile(target, "utf8"), "outside");
+  });
+});
+
+describe("writePluginSecrets", () => {
+  for (const { label, content, remove, expected } of [
+    {
+      label: "takes out one key and keeps the value and the place of everything else",
+      content: {
+        note: 1,
+        pluginSecrets: {
+          "zebra@fixtures": { mode: "dummy-value-8" },
+          "demo@fixtures": { size: 3, mode: SECRET, token: "dummy-value-9" },
+          "amber@fixtures": 7,
+        },
+        future: [null, { a: true }],
+      },
+      remove: ["mode"],
+      expected: {
+        note: 1,
+        pluginSecrets: {
+          "zebra@fixtures": { mode: "dummy-value-8" },
+          "demo@fixtures": { size: 3, token: "dummy-value-9" },
+          "amber@fixtures": 7,
+        },
+        future: [null, { a: true }],
+      },
+    },
+    {
+      label: "takes out several keys and changes nothing for a key that is not there",
+      content: { pluginSecrets: { "demo@fixtures": { mode: SECRET, token: "t", count: "3" } } },
+      remove: ["count", "absent", "mode"],
+      expected: { pluginSecrets: { "demo@fixtures": { token: "t" } } },
+    },
+    {
+      label: "takes the entry out with its last key",
+      content: { pluginSecrets: { "demo@fixtures": { mode: SECRET }, "other@fixtures": {} } },
+      remove: ["mode"],
+      expected: { pluginSecrets: { "other@fixtures": {} } },
+    },
+    {
+      label: "takes pluginSecrets out with its last entry",
+      content: { note: 1, pluginSecrets: { "demo@fixtures": { mode: SECRET } } },
+      remove: ["mode"],
+      expected: { note: 1 },
+    },
+    {
+      label: "adds no entry for a plugin without one",
+      content: { pluginSecrets: { "other@fixtures": { mode: SECRET } } },
+      remove: ["mode"],
+      expected: { pluginSecrets: { "other@fixtures": { mode: SECRET } } },
+    },
+  ]) {
+    test(`${label} (D-PO4-02)`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "secrets-write-");
+      const user = locationsFor("user", cwd);
+      await writeFile(user.secretsJsonPath, "old");
+      await chmod(user.secretsJsonPath, 0o644);
+      const contentBefore = structuredClone(content);
+      const renameSpy = t.mock.method(fs, "rename");
+
+      // act
+      await writePluginSecrets(user, content, "demo@fixtures", { remove });
+
+      // assert
+      assert.strictEqual(
+        await readFile(user.secretsJsonPath, "utf8"),
+        `${JSON.stringify(expected, null, 2)}\n`,
+      );
+      assert.strictEqual((await stat(user.secretsJsonPath)).mode & 0o777, 0o600);
+      assert.strictEqual(renameSpy.mock.callCount(), 1);
+      assert.deepStrictEqual(content, contentBefore);
+    });
+  }
+
+  for (const { label, content, message } of [
+    {
+      label: "a pluginSecrets that is no object",
+      content: { pluginSecrets: [SECRET] },
+      message: '"pluginSecrets" in claude-plugins.secrets.json is not an object',
+    },
+    {
+      label: "an entry that is a text",
+      content: { pluginSecrets: { "demo@fixtures": SECRET } },
+      message:
+        'the entry "demo@fixtures" of "pluginSecrets" in claude-plugins.secrets.json is not an object',
+    },
+    {
+      label: "an entry that is null",
+      content: { pluginSecrets: { "demo@fixtures": null } },
+      message:
+        'the entry "demo@fixtures" of "pluginSecrets" in claude-plugins.secrets.json is not an object',
+    },
+  ]) {
+    test(`refuses ${label}, and writes nothing (D-PO4-01)`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "secrets-write-shape-");
+      const user = locationsFor("user", cwd);
+
+      // act
+      await assert.rejects(
+        () => writePluginSecrets(user, content, "demo@fixtures", { remove: ["mode"] }),
+        new TypeError(message),
+      );
+
+      // assert
+      await assert.rejects(access(user.secretsJsonPath), { code: "ENOENT" });
+    });
+  }
+
+  test("refuses a link at the place of the file, and leaves the file behind it (NFR-10)", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "secrets-write-link-");
+    const user = locationsFor("user", cwd);
+    const target = path.join(cwd, "synced.json");
+    await writeFile(target, "outside");
+    await symlink(target, user.secretsJsonPath);
+
+    // act
+    await assert.rejects(
+      () => writePluginSecrets(user, { pluginSecrets: {} }, "demo@fixtures", { remove: [] }),
       SymlinkRefusedError,
     );
 

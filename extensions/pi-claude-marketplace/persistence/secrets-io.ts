@@ -41,6 +41,10 @@ export type SecretsFile =
 
 const NOT_AN_OBJECT = `"pluginSecrets" in ${SECRETS_FILE} is not an object`;
 
+function entryNotAnObject(pluginId: string): string {
+  return `the entry "${pluginId}" of "pluginSecrets" in ${SECRETS_FILE} is not an object`;
+}
+
 const UNREADABLE_FILE: SecretsFile = {
   kind: "unreadable",
   reason: `${SECRETS_FILE} cannot be read`,
@@ -90,7 +94,7 @@ export function secretsOf(file: SecretsFile, pluginId: string): SavedSecrets | u
     ? { kind: "values", values: new Map(Object.entries(entry)) }
     : {
         kind: "unreadable",
-        reason: `the entry "${pluginId}" of "pluginSecrets" in ${SECRETS_FILE} is not an object`,
+        reason: entryNotAnObject(pluginId),
       };
 }
 
@@ -143,4 +147,32 @@ export async function deletePluginSecrets(
     ([pluginId]) => !pluginIds.includes(pluginId),
   );
   await writePluginSecretsMember(user, content, Object.fromEntries(kept));
+}
+
+/**
+ * D-PO4-02: takes the keys of `remove` out of the entry of one plugin, in one
+ * write. The other keys keep their place. An entry with no key left goes, and
+ * every other plugin and every other member of `content` stays.
+ */
+export async function writePluginSecrets(
+  user: ScopedLocations,
+  content: Readonly<Record<string, unknown>>,
+  pluginId: string,
+  { remove }: { readonly remove: readonly string[] },
+): Promise<void> {
+  const secrets = pluginSecretsIn(content);
+  const entry = ownValue(secrets, pluginId);
+  if (entry !== undefined && !isJsonObject(entry)) {
+    throw new TypeError(entryNotAnObject(pluginId));
+  }
+
+  const kept = Object.entries(entry ?? {}).filter(([key]) => !remove.includes(key));
+  const patched = Object.entries(secrets).flatMap(([id, value]): (readonly [string, unknown])[] => {
+    if (id !== pluginId) {
+      return [[id, value]];
+    }
+
+    return kept.length === 0 ? [] : [[id, Object.fromEntries(kept)]];
+  });
+  await writePluginSecretsMember(user, content, Object.fromEntries(patched));
 }
