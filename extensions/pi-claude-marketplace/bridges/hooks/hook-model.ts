@@ -27,7 +27,8 @@ function chosenModel(
 }
 
 /**
- * D-RG12-02: explicit choices use all providers. Defaults stay on this session's provider.
+ * D-RG12-02: an explicit choice can go to another provider, when this session's has no model of
+ * the family. Defaults stay on this session's provider.
  * D-CPL4-02: the default can be an older Haiku of that provider.
  * D-CPL4-09: a hook never runs on a model of the plugin agents, and a session
  * on one of them counts with the real model behind it.
@@ -55,7 +56,7 @@ export function selectPromptModel(
     if (explicit.kind === "model") {
       return chosenModel(
         explicit,
-        `${handlerType}: requested model ${shownValue(raw)}: no provider with a key offers`,
+        `${handlerType}: requested model ${shownValue(raw)}: ${explicit.model.provider} has no`,
       );
     }
 

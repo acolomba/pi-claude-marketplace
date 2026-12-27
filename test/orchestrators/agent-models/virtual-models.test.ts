@@ -532,7 +532,7 @@ describe("the route of the main session", () => {
       value: "opus",
       available: [SCRIPTED, OPUS_4_8],
       all: [SCRIPTED, OPUS_4_8, OPUS_5_5],
-      line: "claude-plugins/opus runs on faux/claude-opus-4-8: no provider with a key offers claude-opus-5-6",
+      line: "claude-plugins/opus runs on faux/claude-opus-4-8: faux has no claude-opus-5-6 that can run",
     },
   ]) {
     test(`D-CPL4-09: a value ${words} leaves one debug line`, async (t) => {

@@ -397,7 +397,7 @@ The extension reads this variable itself, each time a tool call starts an agent 
 | ---------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `CLAUDE_CODE_SUBAGENT_MODEL` | Same name and rule | A word such as `haiku`, a full id such as `claude-opus-4-8`, or a `provider/id` of Pi names the model of the subagent. An empty value, only spaces, and `inherit` in any letter case have no effect. |
 
-A name selects the same model as in [a skill](skills-commands-compatibility.md#the-names). So `opus` gives the newest Opus for which you have a key, also when the conversation runs on an older one.
+A name selects the same model as in [a skill](skills-commands-compatibility.md#the-names). So `opus` gives the newest Opus that the provider of the conversation offers, also when the conversation runs on an older one. If that provider has no Opus, another provider with a key gets the prompt of the subagent.
 
 The variable decides in these two cases:
 
@@ -459,7 +459,7 @@ The following Claude Code variables are recognized but not delivered by the exte
 - **`CLAUDE_CODE_ENTRYPOINT`** -- entrypoint semantics of a different host; Pi is not Claude Code and sets no host-identity var.
 - **`CLAUDE_CODE_MCP_SERVER_NAME`, `CLAUDE_CODE_MCP_SERVER_URL`** (headersHelper vars) -- Claude Code sets them for the command that `headersHelper` of a remote MCP server names. Here a server with `headersHelper` is left out, and the plugin is partially available. Not built yet (`mcp.field.headersHelper`).
 - **`CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, `CLAUDE_EFFORT`** (the environment variables) -- hook commands get all three (see "Hooks"). Bash tool commands get none of them. Not built yet (`hook.behavior.bash-tool-gets-the-session-variables`). See "Hook variables that Bash tool commands do not get". MCP servers get none of them either. Claude Code also gives stdio MCP servers no `CLAUDE_CODE_CHILD_SESSION`. The `${CLAUDE_EFFORT}` token in skill and command content is filled in when the user invokes the skill or command (see "Skills content" and "Commands content").
-- **`ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL`, `ANTHROPIC_DEFAULT_FABLE_MODEL`, `CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP`** -- in Claude Code, they change which model a name selects. Here a word selects the newest model of its family for which you have a key, and an id of Opus 4.0 or 4.1 selects another Opus only when you cannot run its own version. Not decided yet (`env.var.ANTHROPIC_DEFAULT_OPUS_MODEL` and its neighbors, `env.var.CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP`).
+- **`ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL`, `ANTHROPIC_DEFAULT_FABLE_MODEL`, `CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP`** -- in Claude Code, they change which model a name selects. Here a word selects the newest model of its family that the session's provider offers, and else that of another provider with a key. An id of Opus 4.0 or 4.1 selects another Opus only when the provider does not offer its own version. Not decided yet (`env.var.ANTHROPIC_DEFAULT_OPUS_MODEL` and its neighbors, `env.var.CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP`).
 
 One absence is recorded affirmatively rather than by silence:
 

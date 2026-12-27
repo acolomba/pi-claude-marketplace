@@ -158,7 +158,7 @@ for (const { raw, shown } of [
     // assert
     assert.strictEqual(target, older);
     assert.deepStrictEqual(diagnostics, [
-      `[run-settings] model ${shown}: no provider with a key offers claude-opus-5-6, so faux/claude-opus-5-5 runs`,
+      `[run-settings] model ${shown}: faux has no claude-opus-5-6, so faux/claude-opus-5-5 runs`,
     ]);
     verify(pi);
     verify(ctx);

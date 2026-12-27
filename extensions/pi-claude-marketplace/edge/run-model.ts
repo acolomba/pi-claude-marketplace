@@ -94,7 +94,7 @@ export function resolveRunModel(
   const { model, wanted } = choice;
   if (wanted !== undefined) {
     hookDebugLog(
-      `model ${shownValue(raw)}: no provider with a key offers ${wanted}, so ${model.provider}/${model.id} runs`,
+      `model ${shownValue(raw)}: ${model.provider} has no ${wanted}, so ${model.provider}/${model.id} runs`,
       "run-settings",
     );
   }

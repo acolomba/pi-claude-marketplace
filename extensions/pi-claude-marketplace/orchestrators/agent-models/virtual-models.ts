@@ -177,7 +177,7 @@ function reportChoice(id: string, choice: AgentModelChoice<RealModel>): void {
     );
   } else if (choice.kind === "model" && choice.wanted !== undefined) {
     hookDebugLog(
-      `${AGENT_MODEL_PROVIDER}/${id} runs on ${modelName(choice.model)}: no provider with a key offers ${choice.wanted}`,
+      `${AGENT_MODEL_PROVIDER}/${id} runs on ${modelName(choice.model)}: ${choice.model.provider} has no ${choice.wanted} that can run`,
       "models",
     );
   }

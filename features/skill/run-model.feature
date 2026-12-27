@@ -109,6 +109,34 @@ Feature: Skill run model
       | sonnet          | claude-sonnet-4-6 | claude-sonnet-5 | faux/claude-sonnet-5 |
       | claude-opus-4-7 | claude-opus-4-6   | claude-opus-4-8 | faux/claude-opus-4-6 |
 
+  Scenario: A typed skill runs on an older model of the session's provider when another provider with a key has a newer one
+    Given pi runs with the scripted model, the extra model "claude-opus-5-5", and a provider "other" with a key that offers the model "claude-opus-5-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: opus
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review"
+    Then the turn reports no diagnostic
+    Then the model calls run on these models:
+      | call | model                |
+      | 1    | faux/claude-opus-5-5 |
+
   Scenario: A typed skill that names a retired Opus runs on the newest Opus
     Given pi runs with the scripted model and the extra models "claude-opus-4-8" and "claude-opus-5-6"
     Given the marketplace "fixtures" is published as a dir source

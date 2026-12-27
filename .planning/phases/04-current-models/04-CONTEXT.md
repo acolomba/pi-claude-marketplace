@@ -39,6 +39,7 @@ The maintainer asked for an autonomous run with no questions. Each choice that t
 
 - `opus`, `best` select Opus 5.6, `sonnet`, `opusplan` select Sonnet 5.6, each when Pi has the model and a key. The research pins the table against the documentation and the binary of 2.1.358.
 - When Pi has a key for no provider that offers the newest version, the research says what Claude Code does (its providers differ in the default version). Take that, and else an older version of the same family before the session's model.
+- **The order of the providers (amended 2026-12-27):** the session's provider first with every version of the family, newest first, and only then the other providers with a key. So an older version on the session's provider wins over a newer one elsewhere, and a prompt goes to another provider only when the session's has no model of the family.
 
 ### At the run (D-CPL4-03)
 

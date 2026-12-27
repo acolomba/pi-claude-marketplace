@@ -5,9 +5,10 @@
 // conversation.
 //
 // The rule for the family of the conversation belongs to an agent's file, so
-// `opus` gives the newest one also in a session on an older one. The value of
-// the variable goes nowhere but into a warning. A start gets a model of Pi's
-// registry that has a key and that the user's list for subagents allows.
+// `opus` gives the newest one of the session's provider also in a session on an
+// older one. The value of the variable goes nowhere but into a warning. A start
+// gets a model of Pi's registry that has a key and that the user's list for
+// subagents allows.
 
 import { agentModelOf, allowedModel } from "../../domain/agent-model.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -66,7 +67,7 @@ export function subagentDefaultOf<M extends ModelRef>(
   const { model, wanted } = choice;
   if (wanted !== undefined) {
     hookDebugLog(
-      `${SUBAGENT_MODEL_VARIABLE} gives ${model.provider}/${model.id}: no provider with a key offers ${wanted}`,
+      `${SUBAGENT_MODEL_VARIABLE} gives ${model.provider}/${model.id}: ${model.provider} has no ${wanted} that can run`,
       "models",
     );
   }
