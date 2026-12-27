@@ -42,6 +42,7 @@
 //
 // NFR-5: offline. It names no git surface.
 
+import { savedOptionsIn, secretsOf } from "../../domain/option-stores.ts";
 import {
   longTextRefusal,
   typedOptionValue,
@@ -58,8 +59,7 @@ import {
 import { writePluginOptions } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
-import { savedOptionsIn } from "../../persistence/saved-options.ts";
-import { loadSecretsFile, secretsOf, writePluginSecrets } from "../../persistence/secrets-io.ts";
+import { loadSecretsFile, writePluginSecrets } from "../../persistence/secrets-io.ts";
 import {
   isRecordedButDisabled,
   loadState,
@@ -81,9 +81,9 @@ import {
   undeclaredKeysSentence,
 } from "./configure.messaging.ts";
 
+import type { SecretsFile } from "../../domain/option-stores.ts";
 import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
-import type { SecretsFile } from "../../persistence/secrets-io.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { OptionStoreFile } from "../../shared/option-remedies.ts";
 import type { Scope } from "../../shared/types.ts";

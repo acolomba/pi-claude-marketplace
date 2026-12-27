@@ -18,28 +18,21 @@
 // path must hold no link, because the atomic write would follow one and put the
 // secrets where the link points (NFR-10).
 //
-// Whether a value fits its option is the rule of `domain/option-values.ts`. The
-// reader refuses a unit as small as it can be: the file, or the entry of one
-// plugin (D-PO4-02).
+// What the content holds for one plugin is the rule of `domain/option-stores.ts`.
 
 import { readFile } from "node:fs/promises";
 
+import { isJsonObject, type SecretsFile } from "../domain/option-stores.ts";
 import { atomicWriteSecretJson } from "../shared/atomic-json.ts";
 import { ownValue } from "../shared/own-key.ts";
 import { assertPathInside } from "../shared/path-safety.ts";
 
 import { missingPolicyFile } from "./config-merge.ts";
 
-import type { OptionOwner, SavedSecrets } from "../domain/option-values.ts";
+import type { OptionOwner } from "../domain/option-values.ts";
 import type { ScopedLocations } from "./locations.ts";
 
 const SECRETS_FILE = "claude-plugins.secrets.json";
-
-/** What one read of the secrets file found. */
-export type SecretsFile =
-  | { readonly kind: "absent" }
-  | { readonly kind: "unreadable"; readonly reason: string }
-  | { readonly kind: "read"; readonly content: Readonly<Record<string, unknown>> };
 
 const NOT_AN_OBJECT = `"pluginSecrets" in ${SECRETS_FILE} is not an object`;
 
@@ -52,10 +45,6 @@ const UNREADABLE_FILE: SecretsFile = {
   reason: `${SECRETS_FILE} cannot be read`,
 };
 
-function isJsonObject(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Reads the user's secrets file. It never throws, and it changes nothing. */
 export async function loadSecretsFile(user: ScopedLocations): Promise<SecretsFile> {
   const filePath = user.secretsJsonPath;
@@ -66,38 +55,6 @@ export async function loadSecretsFile(user: ScopedLocations): Promise<SecretsFil
     // The caught error can hold a piece of a secret, so it goes nowhere.
     return (await missingPolicyFile(filePath)) ? { kind: "absent" } : UNREADABLE_FILE;
   }
-}
-
-/** The secrets of the plugin of `owner`, or nothing when the file holds none for it. */
-export function secretsOf(file: SecretsFile, owner: OptionOwner): SavedSecrets | undefined {
-  if (file.kind === "absent") {
-    return undefined;
-  }
-
-  if (file.kind === "unreadable") {
-    return file;
-  }
-
-  const secrets = ownValue(file.content, "pluginSecrets");
-  if (secrets === undefined) {
-    return undefined;
-  }
-
-  if (!isJsonObject(secrets)) {
-    return { kind: "unreadable", reason: NOT_AN_OBJECT };
-  }
-
-  const entry = ownValue(secrets, owner.id);
-  if (entry === undefined) {
-    return undefined;
-  }
-
-  return isJsonObject(entry)
-    ? { kind: "values", values: new Map(Object.entries(entry)) }
-    : {
-        kind: "unreadable",
-        reason: entryNotAnObject(owner.id),
-      };
 }
 
 /** The `pluginSecrets` of a content, empty when it has none. The error names the member only. */

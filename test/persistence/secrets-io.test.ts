@@ -7,17 +7,13 @@ import { describe, test } from "node:test";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadSecretsFile,
-  secretsOf,
   writePluginSecrets,
-  type SecretsFile,
 } from "../../extensions/pi-claude-marketplace/persistence/secrets-io.ts";
 import { SymlinkRefusedError } from "../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import type {
-  OptionOwner,
-  SavedSecrets,
-} from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
+import type { SecretsFile } from "../../extensions/pi-claude-marketplace/domain/option-stores.ts";
+import type { OptionOwner } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 
 const SECRET = "dummy-value-7";
 
@@ -150,102 +146,6 @@ describe("loadSecretsFile", () => {
     // assert
     assert.deepStrictEqual(file, { kind: "read", content: { pluginSecrets: {} } });
   });
-});
-
-function fileWith(content: Readonly<Record<string, unknown>>): SecretsFile {
-  return { kind: "read", content };
-}
-
-const MEMBER_NOT_AN_OBJECT: SavedSecrets = {
-  kind: "unreadable",
-  reason: '"pluginSecrets" in claude-plugins.secrets.json is not an object',
-};
-
-const ENTRY_NOT_AN_OBJECT: SavedSecrets = {
-  kind: "unreadable",
-  reason:
-    'the entry "demo@fixtures" of "pluginSecrets" in claude-plugins.secrets.json is not an object',
-};
-
-describe("secretsOf", () => {
-  for (const { label, file, pluginId, secrets } of [
-    { label: "nothing for a missing file", file: { kind: "absent" }, secrets: undefined },
-    {
-      label: "the reason of a file that cannot be read",
-      file: UNREADABLE_FILE,
-      secrets: UNREADABLE_FILE,
-    },
-    { label: "nothing for a missing pluginSecrets", file: fileWith({}), secrets: undefined },
-    {
-      label: "a refusal of a pluginSecrets that is a text",
-      file: fileWith({ pluginSecrets: SECRET }),
-      secrets: MEMBER_NOT_AN_OBJECT,
-    },
-    {
-      label: "a refusal of a pluginSecrets that is a list",
-      file: fileWith({ pluginSecrets: [SECRET] }),
-      secrets: MEMBER_NOT_AN_OBJECT,
-    },
-    {
-      label: "a refusal of a pluginSecrets that is null",
-      file: fileWith({ pluginSecrets: null }),
-      secrets: MEMBER_NOT_AN_OBJECT,
-    },
-    {
-      label: "nothing for a missing entry",
-      file: fileWith({ pluginSecrets: { "other@fixtures": { token: SECRET } } }),
-      secrets: undefined,
-    },
-    {
-      label: "a refusal of an entry that is a text",
-      file: fileWith({ pluginSecrets: { "demo@fixtures": SECRET } }),
-      secrets: ENTRY_NOT_AN_OBJECT,
-    },
-    {
-      label: "a refusal of an entry that is a list",
-      file: fileWith({ pluginSecrets: { "demo@fixtures": [SECRET] } }),
-      secrets: ENTRY_NOT_AN_OBJECT,
-    },
-    {
-      label: "a refusal of an entry that is null",
-      file: fileWith({ pluginSecrets: { "demo@fixtures": null } }),
-      secrets: ENTRY_NOT_AN_OBJECT,
-    },
-    {
-      label: "each key as the file holds it, a key such as __proto__ included",
-      file: fileWith({
-        pluginSecrets: {
-          "demo@fixtures": JSON.parse(`{"token":"${SECRET}","__proto__":7}`) as unknown,
-        },
-      }),
-      secrets: {
-        kind: "values",
-        values: new Map<string, unknown>([
-          ["token", SECRET],
-          ["__proto__", 7],
-        ]),
-      },
-    },
-    {
-      label: "nothing for an id that every object inherits",
-      file: fileWith({ pluginSecrets: {} }),
-      pluginId: "constructor",
-      secrets: undefined,
-    },
-  ] satisfies readonly {
-    readonly label: string;
-    readonly file: SecretsFile;
-    readonly pluginId?: string;
-    readonly secrets: SavedSecrets | undefined;
-  }[]) {
-    test(`gives ${label} (D-PO4-02)`, () => {
-      // act
-      const found = secretsOf(file, { ...DEMO, id: pluginId ?? DEMO.id });
-
-      // assert
-      assert.deepStrictEqual(found, secrets);
-    });
-  }
 });
 
 describe("writePluginSecrets", () => {
