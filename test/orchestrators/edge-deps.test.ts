@@ -892,7 +892,7 @@ function textOption(extra: Readonly<Record<string, unknown>> = {}): Record<strin
 }
 
 describe("configurableOptions", () => {
-  test("D-PO3-07: maps each installed plugin with options to its keys, and says which of them configure can save", async (t) => {
+  test("D-PO3-07 / D-PO4-03: maps each installed plugin with options, a sensitive one too, to its keys, and leaves out the others", async (t) => {
     // arrange
     const scope = await createHermeticScope(t, "configurable");
     const installedWith = (userConfig: PluginRecord["userConfig"], enabled = true): PluginRecord =>
@@ -924,20 +924,12 @@ describe("configurableOptions", () => {
 
     // assert
     assert.deepStrictEqual(
-      Array.from(configurable, ([ref, keys]) => [ref, [...keys]]),
+      [...configurable],
       [
-        [
-          "mixed@team-mp",
-          [
-            ["url", true],
-            ["token", false],
-            ["depth", true],
-            ["area", true],
-          ],
-        ],
-        ["off@team-mp", [["mode", true]]],
-        ["sealed@team-mp", [["token", false]]],
-        ["mixed@other-mp", [["mode", true]]],
+        ["mixed@team-mp", ["url", "token", "depth", "area"]],
+        ["off@team-mp", ["mode"]],
+        ["sealed@team-mp", ["token"]],
+        ["mixed@other-mp", ["mode"]],
       ],
     );
   });

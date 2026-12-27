@@ -70,7 +70,6 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 
 import type { LocationsResolver } from "../../../extensions/pi-claude-marketplace/edge/completions/data.ts";
 import type {
-  ConfigurableKeys,
   MarketplaceStateRecordLike,
   PluginIndexRow,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
@@ -147,22 +146,14 @@ function manifestFor(scope: Scope, marketplace: string): readonly PluginIndexRow
   return [];
 }
 
-/**
- * What `configure` can save per scope. `held@hub` is in both scopes with other
- * options, and every option of `sealed@hub` is sensitive.
- */
-function configurableOptionsFor(scope: Scope): ReadonlyMap<string, ConfigurableKeys> {
+/** The option keys per scope. `held@hub` is in both scopes with other options. */
+function configurableOptionsFor(scope: Scope): ReadonlyMap<string, readonly string[]> {
   return scope === "user"
     ? new Map([
-        ["held@hub", optionKeys({ mode: true, model: true, depth: true })],
-        ["sealed@hub", optionKeys({ token: false })],
+        ["held@hub", ["mode", "model", "depth"]],
+        ["sealed@hub", ["token"]],
       ])
-    : new Map([["held@hub", optionKeys({ url: true, mode: true })]]);
-}
-
-/** Option keys, each with whether `configure` can save it. */
-function optionKeys(keys: Readonly<Record<string, boolean>>): ConfigurableKeys {
-  return new Map(Object.entries(keys));
+    : new Map([["held@hub", ["url", "mode"]]]);
 }
 
 /**
@@ -212,7 +203,7 @@ function seedResolver(t: TestContext): SeededResolver {
     pluginRows: (scope: Scope, marketplace: string): Promise<readonly PluginIndexRow[]> =>
       Promise.resolve(manifestFor(scope, marketplace)),
 
-    configurableOptions: (scope: Scope): Promise<ReadonlyMap<string, ConfigurableKeys>> =>
+    configurableOptions: (scope: Scope): Promise<ReadonlyMap<string, readonly string[]>> =>
       Promise.resolve(configurableOptionsFor(scope)),
   } satisfies LocationsResolver;
 
@@ -1377,8 +1368,18 @@ for (const { situation, prefix, expected } of [
     expected: [{ label: "sealed@hub", value: "configure  sealed@hub " }],
   },
   {
-    situation: "nothing for a plugin whose options are all sensitive",
+    situation: "the one option key of a plugin",
     prefix: "configure sealed@hub ",
+    expected: [{ label: "token=", value: "configure sealed@hub token=" }],
+  },
+  {
+    situation: "nothing after the equals sign of a key",
+    prefix: "configure sealed@hub token=",
+    expected: [],
+  },
+  {
+    situation: "nothing for a pair with the value of a secret",
+    prefix: "configure sealed@hub token=dummy-value-7",
     expected: [],
   },
   {

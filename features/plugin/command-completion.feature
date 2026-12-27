@@ -229,7 +229,7 @@ Feature: Plugin command completion
     When the user types "" in pi's terminal and presses "Tab"
     Then pi's terminal waits with "/claude:plugin install --config mode=slow demo@fixtures" typed and no menu
 
-  Scenario: Tab offers the option keys of a plugin and leaves out sensitive ones (D-PO3-07)
+  Scenario: Tab offers the option keys of a plugin, sensitive ones too, and nothing after the equals sign (D-PO4-03, D-PO3-07)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -241,7 +241,7 @@ Feature: Plugin command completion
         "version": "1.0.0",
         "userConfig": {
           "url": { "type": "string", "title": "Server URL", "description": "The URL.", "required": true },
-          "token": { "type": "string", "title": "API token", "description": "The token.", "sensitive": true },
+          "token": { "type": "string", "title": "API token", "description": "The token.", "sensitive": true, "default": "dummy-value-7" },
           "depth": { "type": "number", "title": "Depth", "description": "The depth.", "default": 3 }
         }
       }
@@ -253,7 +253,12 @@ Feature: Plugin command completion
     Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and a menu of these arguments:
       | argument |
       | url=     |
+      | token=   |
       | depth=   |
+    When the user types "to" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin configure demo@fixtures token=" typed and no menu
+    When the user types "dummy" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin configure demo@fixtures token=dummy" typed and no menu
 
   Scenario: Tab leaves out a key that stands on the line and keeps the typed value (D-PO3-07)
     Given the marketplace "fixtures" is published as a dir source
