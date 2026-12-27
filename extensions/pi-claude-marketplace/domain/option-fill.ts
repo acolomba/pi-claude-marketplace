@@ -28,7 +28,7 @@ import {
   RefusedPluginOptionError,
   UnreadablePluginOptionsError,
 } from "../shared/errors-bridges.ts";
-import { CORRECT_SAVED_OPTIONS, optionRemedies } from "../shared/option-remedies.ts";
+import { correctSavedOptions, optionRemedies } from "../shared/option-remedies.ts";
 
 import { assertInvocationSize } from "./argument-substitution.ts";
 import { refusalsOf, replaceUserConfigReferences, unsetOptionError } from "./user-config.ts";
@@ -111,7 +111,7 @@ function remediesFor(
   refusal: RefusedOption,
 ): readonly string[] {
   return refusal.cause === "store"
-    ? [CORRECT_SAVED_OPTIONS]
+    ? [correctSavedOptions(refusal.file)]
     : optionRemedies({
         id: content.plugin,
         keys: [key],

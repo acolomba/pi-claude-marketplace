@@ -33,6 +33,12 @@
 // cause names each refused option and the way out, and never a saved value
 // (D-PO1-09). `list` and `info` take the reason and the sentences from here, so
 // all three say the same about one plugin.
+//
+// D-PO4-02: the user has two files with option values, and each can have a fault
+// of its own. A cause names each file that cannot be read with the options that
+// wait for it, then each saved value that does not fit, and then the ways out
+// in the same order. A fault of the secrets file concerns only the
+// sensitive options, so a plugin without one gets no row for it.
 
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
@@ -40,7 +46,11 @@ import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
 import { refusalsOf, unsavableOptionsOf } from "../../domain/user-config.ts";
 import { recordedOptionsOf, unreadableUserConfigOf } from "../../persistence/state-io.ts";
 import { CauseListError } from "../../shared/errors.ts";
-import { CORRECT_SAVED_OPTIONS, optionRemedies } from "../../shared/option-remedies.ts";
+import {
+  correctSavedOptions,
+  OPTION_STORE_FILES,
+  optionRemedies,
+} from "../../shared/option-remedies.ts";
 
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
 import type { RefusedOption, SavedPluginOptions } from "../../domain/option-values.ts";
@@ -49,6 +59,7 @@ import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { SavedOptions } from "../../persistence/saved-options.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
 import type { ContentReason } from "../../shared/notification-types.ts";
+import type { OptionStoreFile } from "../../shared/option-remedies.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { DeclarerReadFailure } from "../plugin/dependency-index.ts";
 import type { PerEntryOutcome } from "./apply-outcomes.ts";
@@ -307,8 +318,13 @@ export function unreadableOptionsCause(id: string, scope: Scope, detail: string)
 export type OptionFaultReason = Extract<ContentReason, "unreadable" | "invalid options">;
 
 /** One option that has no value for a reason, under its key. */
-interface OptionRefusal extends RefusedOption {
-  readonly key: string;
+type OptionRefusal = RefusedOption & { readonly key: string };
+
+/** One of the user's files that cannot be read, with the options that wait for it. */
+interface UnreadStore {
+  readonly file: OptionStoreFile;
+  readonly reason: string;
+  readonly keys: readonly string[];
 }
 
 /** The refused options of a record: the declared ones in the order of its manifest, then the others. */
@@ -324,9 +340,15 @@ function orderedRefusals(
   });
 }
 
-/** The refusal of saved values that cannot be read, which covers every declared option at once. */
-function unreadStoreOf(refused: readonly RefusedOption[]): RefusedOption | undefined {
-  return refused.find(({ cause }) => cause === "store");
+/** The files that cannot be read, `claude-plugins.json` first (D-PO4-02). */
+function unreadStoresOf(refusals: readonly OptionRefusal[]): readonly UnreadStore[] {
+  const waiting = refusals.filter((refusal) => refusal.cause === "store");
+  return OPTION_STORE_FILES.flatMap((file) => {
+    const [first, ...others] = waiting.filter((refusal) => refusal.file === file);
+    return first === undefined
+      ? []
+      : [{ file, reason: first.reason, keys: [first, ...others].map(({ key }) => key) }];
+  });
 }
 
 /** D-PO1-08: the reason that a row shows for the refused options, or nothing for none. */
@@ -335,22 +357,23 @@ function refusalReasonOf(refused: readonly RefusedOption[]): OptionFaultReason |
     return undefined;
   }
 
-  return unreadStoreOf(refused) === undefined ? "invalid options" : "unreadable";
+  return refused.some(({ cause }) => cause === "store") ? "unreadable" : "invalid options";
 }
 
 /**
- * D-PO1-08: what is wrong with the saved values of a plugin: one sentence for
- * each value that does not fit, or one sentence with every option when the
- * saved values cannot be read. No sentence holds a saved value (D-PO1-09).
+ * D-PO1-08 / D-PO4-02: what is wrong with the saved values of a plugin: one
+ * sentence for each file that cannot be read, with the options that wait for
+ * it, and then one for each value that does not fit. No sentence holds a saved
+ * value (D-PO1-09).
  */
 function refusalSentences(refusals: readonly OptionRefusal[]): readonly string[] {
-  const unread = unreadStoreOf(refusals);
-  if (unread === undefined) {
-    return refusals.map(({ reason }) => reason);
-  }
-
-  const keys = refusals.map(({ key }) => key).join(", ");
-  return [`The saved values of ${keys} cannot be read, because ${unread.reason}.`];
+  return [
+    ...unreadStoresOf(refusals).map(
+      ({ keys, reason }) =>
+        `The saved values of ${keys.join(", ")} cannot be read, because ${reason}.`,
+    ),
+    ...refusals.flatMap(({ cause, reason }) => (cause === "store" ? [] : [reason])),
+  ];
 }
 
 /**
@@ -391,16 +414,17 @@ function optionFaultOf(
     return undefined;
   }
 
-  const keys = refusals.map(({ key }) => key);
+  const unfit = refusals.filter(({ cause }) => cause !== "store");
+  const keys = unfit.map(({ key }) => key);
   const { sensitive, undeclared } = unsavableOptionsOf(keys, options);
-  const savedRefused = refusals
+  const savedRefused = unfit
     .filter(({ key, cause }) => cause === "value" || undeclared.includes(key))
     .map(({ key }) => key);
-  const remedies =
-    reason === "unreadable"
-      ? [CORRECT_SAVED_OPTIONS]
-      : optionRemedies({ id, keys, savedRefused, sensitive, undeclared });
-  const cause = new CauseListError([...refusalSentences(refusals), ...remedies]);
+  const cause = new CauseListError([
+    ...refusalSentences(refusals),
+    ...unreadStoresOf(refusals).map(({ file }) => correctSavedOptions(file)),
+    ...optionRemedies({ id, keys, savedRefused, sensitive, undeclared }),
+  ]);
   return { reason, cause };
 }
 

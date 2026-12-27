@@ -17,11 +17,17 @@ import {
   reportUnreadableDeclarer,
   unreadableOptionsCause,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/delisted-plugins.ts";
+import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { readSavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { CauseListError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import type { MarketplaceManifest } from "../../../extensions/pi-claude-marketplace/domain/manifest.ts";
-import type { SavedPluginOptions } from "../../../extensions/pi-claude-marketplace/domain/option-values.ts";
+import type {
+  SavedPluginOptions,
+  SavedSecrets,
+} from "../../../extensions/pi-claude-marketplace/domain/option-values.ts";
 import type { UserConfigSchema } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
 import type { ScopeReadResult } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/types.ts";
@@ -588,8 +594,80 @@ function optionRow(
   };
 }
 
+const UNREADABLE_SECRETS = {
+  kind: "unreadable",
+  reason: "claude-plugins.secrets.json cannot be read",
+} satisfies SavedSecrets;
+
 const CONFIGURE_DEMO =
   "Run /claude:plugin configure demo@mp KEY=VALUE to save a new value, and then run /reload.";
+const CORRECT_CONFIG = "Correct the user's claude-plugins.json, and then run /reload.";
+const CORRECT_SECRETS = "Correct the user's claude-plugins.secrets.json, and then run /reload.";
+
+/** `DECLARED` with a second sensitive option. The first option is sensitive. */
+const WITH_SECRETS = {
+  token: DECLARED.token,
+  mode: DECLARED.mode,
+  key: { type: "string", title: "Key", description: "The key.", sensitive: true },
+  count: DECLARED.count,
+  loud: DECLARED.loud,
+} satisfies UserConfigSchema;
+
+/**
+ * What a plugin with `WITH_SECRETS` shows for each way in which the two files
+ * can be at fault: the sentences about the faults, and then the ways out.
+ */
+const FILE_FAULTS = [
+  {
+    label: "only the secrets file cannot be read",
+    saved: { ...savedValues({ mode: "slow" }), secrets: UNREADABLE_SECRETS },
+    sentences: [
+      "The saved values of token, key cannot be read, because claude-plugins.secrets.json cannot be read.",
+    ],
+    remedies: [CORRECT_SECRETS],
+  },
+  {
+    label: "only claude-plugins.json cannot be read",
+    saved: {
+      kind: "unreadable",
+      reason: '"pluginConfigs" in claude-plugins.json is not an object',
+      secrets: { kind: "values", values: new Map([["key", "dummy-value-7"]]) },
+    },
+    sentences: [
+      "The saved values of token, mode, count, loud cannot be read, because " +
+        '"pluginConfigs" in claude-plugins.json is not an object.',
+    ],
+    remedies: [CORRECT_CONFIG],
+  },
+  {
+    label: "neither file can be read",
+    saved: {
+      kind: "unreadable",
+      reason: "claude-plugins.json cannot be read",
+      secrets: UNREADABLE_SECRETS,
+    },
+    sentences: [
+      "The saved values of mode, count, loud cannot be read, because claude-plugins.json cannot be read.",
+      "The saved values of token, key cannot be read, because claude-plugins.secrets.json cannot be read.",
+    ],
+    remedies: [CORRECT_CONFIG, CORRECT_SECRETS],
+  },
+  {
+    label: "the secrets file cannot be read and two values of claude-plugins.json do not fit",
+    saved: { ...savedValues({ loud: "maybe", count: 9 }), secrets: UNREADABLE_SECRETS },
+    sentences: [
+      "The saved values of token, key cannot be read, because claude-plugins.secrets.json cannot be read.",
+      "count: It takes a number between 1 and 5.",
+      "loud must be true or false (or 1/0, yes/no, on/off).",
+    ],
+    remedies: [CORRECT_SECRETS, CONFIGURE_DEMO],
+  },
+] as const satisfies readonly {
+  readonly label: string;
+  readonly saved: SavedPluginOptions;
+  readonly sentences: readonly string[];
+  readonly remedies: readonly string[];
+}[];
 
 describe("optionFaultReasonOf", () => {
   for (const { label, saved, reason } of [
@@ -670,6 +748,19 @@ describe("refusedOptionSentences", () => {
         '"pluginConfigs" in claude-plugins.json is not an object.',
     ]);
   });
+
+  for (const { label, saved, sentences } of FILE_FAULTS) {
+    test(`D-PO4-02: names each fault while ${label}`, () => {
+      // arrange
+      const options = resolveOptions(WITH_SECRETS, saved);
+
+      // act
+      const shown = refusedOptionSentences({ userConfig: WITH_SECRETS }, options);
+
+      // assert
+      assert.deepStrictEqual(shown, sentences);
+    });
+  }
 });
 
 describe("reportRefusedOptions", () => {
@@ -880,6 +971,78 @@ describe("reportRefusedOptions", () => {
         ]),
       ),
     ]);
+  });
+
+  for (const { label, saved, sentences, remedies } of FILE_FAULTS) {
+    test(`D-PO4-02: warns with each fault and then each way out while ${label}`, () => {
+      // arrange
+      const outcomes: PerEntryOutcome[] = [];
+
+      // act
+      reportRefusedOptions(
+        "project",
+        stateOf(marketplaceDeclaring({ demo: WITH_SECRETS })),
+        { of: () => saved },
+        outcomes,
+      );
+
+      // assert
+      assert.deepStrictEqual(outcomes, [
+        optionRow("demo", "unreadable", new CauseListError([...sentences, ...remedies])),
+      ]);
+    });
+  }
+
+  test("D-PO4-02: gives no row for a plugin without a sensitive option while the secrets cannot be read", () => {
+    // arrange
+    const { count, mode } = DECLARED;
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    reportRefusedOptions(
+      "project",
+      stateOf(marketplaceDeclaring({ demo: { mode, count } })),
+      { of: () => ({ ...savedValues({ mode: "slow" }), secrets: UNREADABLE_SECRETS }) },
+      outcomes,
+    );
+
+    // assert
+    assert.deepStrictEqual(outcomes, []);
+  });
+
+  test("OPTST-04: no row and no debug line repeats a piece of a broken secrets file", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "refused-secrets-");
+    const user = locationsFor("user", cwd);
+    const previousDebugGate = process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+    t.after(() => {
+      if (previousDebugGate === undefined) {
+        delete process.env.PI_CLAUDE_MARKETPLACE_DEBUG;
+      } else {
+        process.env.PI_CLAUDE_MARKETPLACE_DEBUG = previousDebugGate;
+      }
+    });
+    process.env.PI_CLAUDE_MARKETPLACE_DEBUG = "1";
+    const debugLines = t.mock.method(console, "error", () => undefined);
+    // The message of JSON.parse repeats a piece of this text.
+    await writeFile(
+      user.secretsJsonPath,
+      '{ "pluginSecrets": { "demo@mp": { "token": dummy-value-7 } } }',
+    );
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    reportRefusedOptions(
+      "project",
+      stateOf(marketplaceDeclaring({ demo: DECLARED })),
+      await readSavedOptions(user),
+      outcomes,
+    );
+
+    // assert
+    const written = debugLines.mock.calls.map((call) => call.arguments);
+    assert.strictEqual(outcomes.length, 1);
+    assert.doesNotMatch(inspect([outcomes, written], { depth: null }), /dummy|value-7/);
   });
 
   test("D-PO1-08: gives no row for a disabled plugin with a refused value", () => {

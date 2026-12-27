@@ -40,8 +40,14 @@ const DEPLOY_KIT: PluginInstallRecord = {
   compatibilityBasis: "neutral",
 };
 
-/** The load's warning about the `saved` values of `deploy-kit`, with the cause that the load builds. */
-function savedOptionsWarning(saved: SavedPluginOptions): CatalogFixture {
+/**
+ * The load's warning about the `saved` values of `deploy-kit`, which declares
+ * `userConfig`, with the cause that the load builds.
+ */
+function savedOptionsWarning(
+  saved: SavedPluginOptions,
+  userConfig: PluginInstallRecord["userConfig"] = DEPLOY_KIT.userConfig,
+): CatalogFixture {
   const outcomes: PerEntryOutcome[] = [];
   reportRefusedOptions(
     "project",
@@ -56,7 +62,7 @@ function savedOptionsWarning(saved: SavedPluginOptions): CatalogFixture {
           manifestPath: "/project/mp/.claude-plugin/marketplace.json",
           marketplaceRoot: "/project/mp",
           lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
-          plugins: { "deploy-kit": DEPLOY_KIT },
+          plugins: { "deploy-kit": { ...DEPLOY_KIT, userConfig } },
         },
       },
     },
@@ -652,6 +658,18 @@ export const RECONCILE_APPLIED_FIXTURES: FixtureMap = {
       kind: "unreadable",
       reason: '"pluginConfigs" in claude-plugins.json is not an object',
     }),
+
+    // D-PO4-02: a secrets file that cannot be read stops the sensitive option alone.
+    "reconcile-saved-secrets-unreadable": savedOptionsWarning(
+      {
+        kind: "none",
+        secrets: { kind: "unreadable", reason: "claude-plugins.secrets.json cannot be read" },
+      },
+      {
+        ...DEPLOY_KIT.userConfig,
+        token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+      },
+    ),
 
     // LOAD-01: the same check, on the arm where the dependency is recorded and
     // enabled at a version outside the declared range. The second token, and a

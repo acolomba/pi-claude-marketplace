@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
-  CORRECT_SAVED_OPTIONS,
+  correctSavedOptions,
+  OPTION_STORE_FILES,
   optionRemedies,
   sensitiveOptionSentence,
   type UnusableOptions,
@@ -14,13 +15,32 @@ void ({ keys: [], savedRefused: [], sensitive: [], undeclared: [] } satisfies Un
 const CONFIGURE =
   "Run /claude:plugin configure demo@mp KEY=VALUE to save a new value, and then run /reload.";
 
-test("tells the user to correct the file whose saved values cannot be read (D-PO1-07)", () => {
+test("names the config file before the secrets file (D-PO4-02)", () => {
   // act
-  const sentence = CORRECT_SAVED_OPTIONS;
+  const files = OPTION_STORE_FILES;
 
   // assert
-  assert.strictEqual(sentence, "Correct the user's claude-plugins.json, and then run /reload.");
+  assert.deepStrictEqual(files, ["claude-plugins.json", "claude-plugins.secrets.json"]);
 });
+
+for (const { file, sentence } of [
+  {
+    file: "claude-plugins.json",
+    sentence: "Correct the user's claude-plugins.json, and then run /reload.",
+  },
+  {
+    file: "claude-plugins.secrets.json",
+    sentence: "Correct the user's claude-plugins.secrets.json, and then run /reload.",
+  },
+] as const) {
+  test(`tells the user to correct ${file} when it cannot be read (D-PO1-07, D-PO4-02)`, () => {
+    // act
+    const remedy = correctSavedOptions(file);
+
+    // assert
+    assert.strictEqual(remedy, sentence);
+  });
+}
 
 test("says why a sensitive option takes no value (D-PO1-02)", () => {
   // act

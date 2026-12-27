@@ -222,6 +222,22 @@ describe("createOptionMarks", () => {
         "Correct the user's claude-plugins.json, and then run /reload.",
     },
     {
+      title: "values of claude-plugins.json while neither file can be read",
+      options: content(
+        resolveOptions(
+          { token: { ...TEXT, sensitive: true }, note: TEXT },
+          {
+            kind: "unreadable",
+            reason: "claude-plugins.json cannot be read",
+            secrets: { kind: "unreadable", reason: "claude-plugins.secrets.json cannot be read" },
+          },
+        ),
+      ),
+      message:
+        'Plugin option "note" has no usable value. claude-plugins.json cannot be read. ' +
+        "Correct the user's claude-plugins.json, and then run /reload.",
+    },
+    {
       title: "an undeclared saved text that no environment variable can hold",
       options: optionsWith({ mode: TEXT }, { note: LONG_TEXT }),
       message:

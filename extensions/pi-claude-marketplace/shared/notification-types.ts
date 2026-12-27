@@ -1,5 +1,6 @@
 import type { HookSummaryEntry } from "./concerns/hooks.ts";
 import type { CompanionRequirement, Dependency } from "./concerns/soft-dep.ts";
+import type { OptionStoreFile } from "./option-remedies.ts";
 import type { Scope } from "./types.ts";
 
 /**
@@ -1745,11 +1746,13 @@ export interface AutoapplyStatusSurface {
 
 /**
  * D-PO3-05: whether an option is set. `reason` says why its saved value does not
- * fit, or why the saved values cannot be read. It holds no value (D-PO1-09).
+ * fit, or why the saved values in `file` cannot be read (D-PO4-02). It holds no
+ * value (D-PO1-09).
  */
 export type PluginOptionStanding =
   | { readonly state: "set" | "not-set" }
-  | { readonly state: "not-usable" | "unreadable"; readonly reason: string };
+  | { readonly state: "not-usable"; readonly reason: string }
+  | { readonly state: "unreadable"; readonly reason: string; readonly file: OptionStoreFile };
 
 /**
  * One declared option, as the option list shows it, and whether it is set. It

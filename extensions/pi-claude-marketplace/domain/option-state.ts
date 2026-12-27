@@ -36,7 +36,7 @@ function standingOf(
 ): PluginOptionStanding {
   const refusal = refused?.get(key);
   if (refusal?.cause === "store") {
-    return { state: "unreadable", reason: refusal.reason };
+    return { state: "unreadable", reason: refusal.reason, file: refusal.file };
   }
 
   if (!isSaved(key, saved)) {
