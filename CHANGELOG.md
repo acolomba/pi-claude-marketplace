@@ -12,7 +12,7 @@
   - Check several plugins with Space and press `i` to install them with one form. Ctrl+X stops before the next plugin.
   - **Map model** in the form uses the models that the agents of a plugin name.
   - **Update now**, **Reinstall** and **Uninstall** are on the page of an installed plugin. Ctrl+A on **Installed** updates or reinstalls several plugins, and prunes unused dependencies.
-  - An update asks you again when Pi leaves out more of the new version than its form showed.
+  - An update asks you again when Pi leaves out a part of the new version that the browser did not name.
   - **Reinstall** deletes the saved data of a plugin unless you check **Keep data**.
   - **Uninstall** lists every plugin that goes, and says what happens to the saved data.
   - **Messages** keeps the results of the session, and **Retry** repeats what failed.

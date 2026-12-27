@@ -44,6 +44,7 @@ When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scri
 | --- | --- | --- |
 | `(Local overrides Base)` in the Scope row | Wraps `layerTag` for a plugin whose two values of `enabled` differ. A marketplace keeps the words of the pin | D-05 |
 | `Open plugin` on the message of a change that Local overrides | Gives the message its plugin, and no Retry | TUI-S71: every message about a plugin leads to it |
+| `Components:` on the page of an installed plugin | `nameComponents` wraps `render` and writes that row again. The pin says `Installed components:` | D-PBT-08 |
 | `Dependencies:` and `Required by:` in Info | Adds the lines to `pluginInfo`, before the sentence about a remote or an unavailable plugin. The rule `nameDependencies` of the comparison is gone | PBC-04, and D-06 for `Required by:` |
 | In the question of a removal: each unused dependency with ` (unused dependency)`, `Still needed by:` with its plugins, what becomes of them, and `, also of the unused dependencies` behind the sentence about the data | `wordRemoval` wraps `removalPlan`. The names come from the records of the fixture through the `pruneCandidates` of the pin | PBL-08. It replaces the sentence of the pin that is false, see "Reviewed differences" |
 | `Pruned: …`, `Still needed by …` and `Data kept.` after `Uninstalled app.` | `wordRemoval` wraps `notify`. Three names, and then `and N more` | The command says it, and the pin does not |
@@ -506,6 +507,7 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 
 These are the words that only Pi has. The pin gets each of them from its seed, and the table in "Rules of the comparison" has the reasons:
 
+- the page: `Components:` for an installed plugin too
 - the page and Info: `(Local overrides Base)`, `Dependencies:` of an installed plugin, `Required by:`
 - the form of an update: the first row with the versions
 - the forms of a reinstall: `Keep data`, its sentence about the saved data, and `The offered version leaves parts out: …`
@@ -584,7 +586,7 @@ A person has to answer these questions. No test can:
 10. Retry: is it clear that `Retry` after several plugins runs only the rest? (05-08)
 11. Retry: may a repeated reinstall without `Keep data` delete the data without a new question? (05-08)
 12. Messages: do the two `ENOTDIR` lines of X33-half help a user, below the sentence with the repair? (05-08)
-13. Page of a disabled plugin: may it say `Installed components: Skills`, when nothing of it is staged? The prototype says the same. (05-01)
+13. Page of a disabled plugin: may it say `Installed components: Skills`, when nothing of it is staged? (05-01) Answered on 2026-12-27: no. It says `Components: Skills` in every state (D-PBT-08).
 14. Options without a value: is `Some options are not set; see Info.` on the page enough, when a server that names the option stays out? (05-04)
 15. Bulk update that an error ended: does `Command failed unexpectedly. Already updated: …` say plainly that the rest is not known? (05-06)
 16. README: does it say plainly enough what cannot be stopped or undone, and to wait for a result before a reload or before quitting Pi? (05-09)

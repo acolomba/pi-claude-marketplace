@@ -124,7 +124,7 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Decisions
 
-For plugin-browser-tui, see D-PBT-01 through D-PBT-07 in [PROJECT.md](PROJECT.md).
+For plugin-browser-tui, see D-PBT-01 through D-PBT-08 in [PROJECT.md](PROJECT.md).
 Use the approved interactions through TUI-S119, compare each interaction
 with the pinned prototype and prove every branch in production Cucumber.
 Phase 7 includes AAPINHERIT-01 for both the matrix and typed command.
