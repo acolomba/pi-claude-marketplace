@@ -6,7 +6,10 @@ import {
   unsetOptionsOf,
 } from "../../extensions/pi-claude-marketplace/domain/option-state.ts";
 
-import type { SavedPluginOptions } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
+import type {
+  SavedPluginOptions,
+  SavedSecrets,
+} from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 import type {
   UserConfigOption,
   UserConfigSchema,
@@ -24,10 +27,25 @@ function savedValues(values: Readonly<Record<string, unknown>>): SavedPluginOpti
   return { kind: "values", values: new Map(Object.entries(values)) };
 }
 
+/** What the secrets file holds, beside a `claude-plugins.json` with these values. */
+function savedSecrets(
+  secrets: Readonly<Record<string, unknown>>,
+  values: Readonly<Record<string, unknown>> = {},
+): SavedPluginOptions {
+  return {
+    ...savedValues(values),
+    secrets: { kind: "values", values: new Map(Object.entries(secrets)) },
+  };
+}
+
 const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
 const UNREADABLE: SavedPluginOptions = {
   kind: "unreadable",
   reason: "claude-plugins.json cannot be read",
+};
+const UNREADABLE_SECRETS: SavedSecrets = {
+  kind: "unreadable",
+  reason: "claude-plugins.secrets.json cannot be read",
 };
 
 const setCases: ReadonlyArray<{
@@ -56,6 +74,19 @@ const setCases: ReadonlyArray<{
       teams: option({ multiple: true }),
     },
     saved: savedValues({ token: "dummy", count: 3, flag: false, teams: ["core", "docs"] }),
+  },
+  {
+    label: "sensitive options with a value in either file",
+    schema: {
+      token: option({ sensitive: true, required: true }),
+      key: option({ sensitive: true }),
+    },
+    saved: savedSecrets({ token: "dummy" }, { key: "dummy" }),
+  },
+  {
+    label: "a secret while the values of claude-plugins.json cannot be read",
+    schema: { token: option({ sensitive: true, required: true }) },
+    saved: { ...UNREADABLE, secrets: { kind: "values", values: new Map([["token", "dummy"]]) } },
   },
 ];
 
@@ -124,9 +155,19 @@ const unsetCases: ReadonlyArray<{
     expected: { count: 1, required: 0 },
   },
   {
-    label: "a sensitive option with a value in the file",
-    schema: { token: option({ sensitive: true, required: true }) },
-    saved: savedValues({ token: "dummy" }),
+    label: "an empty secret, one that does not fit, and one that is missing",
+    schema: {
+      token: option({ sensitive: true, required: true }),
+      pin: option({ sensitive: true, type: "number" }),
+      key: option({ sensitive: true }),
+    },
+    saved: savedSecrets({ token: "", pin: "many" }),
+    expected: { count: 3, required: 1 },
+  },
+  {
+    label: "only the sensitive option while the secrets cannot be read",
+    schema: { token: option({ sensitive: true, required: true }), mode: option() },
+    saved: { ...savedValues({ mode: "slow" }), secrets: UNREADABLE_SECRETS },
     expected: { count: 1, required: 1 },
   },
   {
@@ -228,13 +269,56 @@ const stateCases: ReadonlyArray<{
     expected: { state: "not-usable", reason: "level is too long (over 64 KB)." },
   },
   {
-    label: "a sensitive option with a value in the file as not usable",
+    label: "a sensitive option with a value in claude-plugins.json as set",
     declared: { sensitive: true },
     saved: savedValues({ level: "marked" }),
+    expected: { state: "set" },
+  },
+  {
+    label: "a secret as set",
+    declared: { sensitive: true },
+    saved: savedSecrets({ level: "marked" }),
+    expected: { state: "set" },
+  },
+  {
+    label: "an empty secret as not set, also beside a default and a value in the other file",
+    declared: { sensitive: true, default: "marked" },
+    saved: savedSecrets({ level: "" }, { level: "marked" }),
+    expected: { state: "not-set" },
+  },
+  {
+    label: "a secret that does not fit as not usable, also beside a value that fits",
+    declared: { sensitive: true, type: "number", min: 1, max: 5 },
+    saved: savedSecrets({ level: "9321" }, { level: 3 }),
+    expected: { state: "not-usable", reason: "level: It takes a number between 1 and 5." },
+  },
+  {
+    label: "a secret that is no text as not usable",
+    declared: { sensitive: true },
+    saved: savedSecrets({ level: 9321 }),
     expected: {
       state: "not-usable",
-      reason: "level is sensitive, and claude-plugins.json cannot hold its value.",
+      reason: "level must be a text in claude-plugins.secrets.json.",
     },
+  },
+  {
+    label: "a sensitive option as unreadable while the secrets cannot be read",
+    declared: { sensitive: true, default: "marked" },
+    saved: { ...NOTHING_SAVED, secrets: UNREADABLE_SECRETS },
+    expected: { state: "unreadable", reason: "claude-plugins.secrets.json cannot be read" },
+  },
+  {
+    label:
+      "a sensitive option with a value in claude-plugins.json as set while the secrets cannot be read",
+    declared: { sensitive: true },
+    saved: { ...savedValues({ level: "marked" }), secrets: UNREADABLE_SECRETS },
+    expected: { state: "set" },
+  },
+  {
+    label: "an option that is not sensitive as not set while the secrets cannot be read",
+    declared: {},
+    saved: { ...NOTHING_SAVED, secrets: UNREADABLE_SECRETS },
+    expected: { state: "not-set" },
   },
   {
     label: "saved values that cannot be read as unreadable",

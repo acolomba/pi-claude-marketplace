@@ -21,14 +21,22 @@ export interface OptionRule {
   readonly max?: number;
 }
 
-/**
- * What the user saved for one plugin (D-PO1-01): nothing, the values in the
- * order of the file, or the reason why they cannot be read.
- */
-export type SavedPluginOptions =
-  | { readonly kind: "none" }
+/** What the secrets file holds for one plugin, or why it cannot be read (D-PO4-02). */
+export type SavedSecrets =
   | { readonly kind: "unreadable"; readonly reason: string }
   | { readonly kind: "values"; readonly values: ReadonlyMap<string, unknown> };
+
+/**
+ * What the user saved for one plugin (D-PO1-01). The three arms say what
+ * `claude-plugins.json` holds: nothing, the values in the order of the file, or
+ * the reason why they cannot be read. `secrets` is there only when the secrets
+ * file holds something for the plugin (D-PO4-02).
+ */
+export type SavedPluginOptions = (
+  | { readonly kind: "none" }
+  | { readonly kind: "unreadable"; readonly reason: string }
+  | { readonly kind: "values"; readonly values: ReadonlyMap<string, unknown> }
+) & { readonly secrets?: SavedSecrets };
 
 /**
  * Why an option has no value although it may have a default (D-PO1-03):
@@ -87,11 +95,6 @@ export function longTextRefusal(key: string): RefusedOption {
     cause: "length",
     reason: `${key} is too long for an environment variable (over 128 KB).`,
   };
-}
-
-/** Says why a sensitive option takes no value, or nothing for another option. */
-function sensitiveRefusal(key: string, option: OptionRule): string | undefined {
-  return option.sensitive === true ? sensitiveOptionSentence(key) : undefined;
 }
 
 /** The limits that hold for the text of every option. */
@@ -180,24 +183,35 @@ function savedListText(
 }
 
 /**
- * Gives the text of a saved value that fits its option, or why it does not
- * fit. A list fits only an option with `multiple: true`, when each item fits.
+ * Gives the text of a value in `claude-plugins.json` that fits its option, or
+ * why it does not fit. A list fits only an option with `multiple: true`, when
+ * each item fits.
  */
 export function savedOptionText(key: string, option: OptionRule, value: unknown): SavedOptionText {
-  const reason = sensitiveRefusal(key, option);
-  if (reason !== undefined) {
-    return { ok: false, reason };
-  }
-
   return Array.isArray(value)
     ? savedListText(key, option, value)
     : savedScalarText(key, option, value);
 }
 
+/**
+ * Gives the text of a value in the secrets file that fits its option, or why it
+ * does not fit. Every secret is one text, also for an option with
+ * `multiple: true` (D-PO4-01).
+ */
+export function savedSecretText(key: string, option: OptionRule, value: unknown): SavedOptionText {
+  return typeof value === "string"
+    ? savedScalarText(key, option, value)
+    : { ok: false, reason: `${key} must be a text in claude-plugins.secrets.json.` };
+}
+
 /** Says why a typed text gives no value, or nothing for a text that fits. */
 function typedTextRefusal(key: string, option: OptionRule, text: string): string | undefined {
+  if (option.sensitive === true) {
+    return sensitiveOptionSentence(key);
+  }
+
   // The limits hold for the text as typed: a line end is refused at its end too.
-  const refusal = sensitiveRefusal(key, option) ?? textRefusal(key, text);
+  const refusal = textRefusal(key, text);
   if (refusal !== undefined) {
     return refusal;
   }

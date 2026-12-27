@@ -911,7 +911,7 @@ Marketplace header is SUB-BRANCH A (bare label header, no details). Plugin row o
 /reload to pick up changes
 ```
 
-The line counts the options of the plugin that the user named, and not those of its dependencies. An option is set when the user's `claude-plugins.json` holds a value for it that fits and is not empty. A default alone sets no option. The part `(1 required)` is there only when a required option is not set, and one option reads `1 userConfig option not yet set`. The line also stands under a partially installed row, under a row that landed disabled, under the row of a dependency that the user now installs by name, and under the row of a plugin that is already installed. It changes no severity. The JSON form carries the two numbers in `unsetOptions`.
+The line counts the options of the plugin that the user named, and not those of its dependencies. An option is set when the user's `claude-plugins.json` or `claude-plugins.secrets.json` holds a value for it that fits and is not empty. A default alone sets no option. The part `(1 required)` is there only when a required option is not set, and one option reads `1 userConfig option not yet set`. The line also stands under a partially installed row, under a row that landed disabled, under the row of a dependency that the user now installs by name, and under the row of a plugin that is already installed. It changes no severity. The JSON form carries the two numbers in `unsetOptions`.
 
 ### Success with saved option values (D-PO3-03)
 
@@ -4108,7 +4108,7 @@ An option in the plugin's `userConfig` has `required: true` and no `default`. Th
 
 ### Installed -- a plugin with options (D-PO3-06)
 
-The `options:` line names each option that the plugin declared when it was installed, and says whether it is set. An option is set when the user's `claude-plugins.json` holds a value for it that fits and is not empty. A default alone sets no option, so `mode` is not set here although it has a default. Severity `info`; no reload-hint (read-only surface).
+The `options:` line names each option that the plugin declared when it was installed, and says whether it is set. An option is set when the user's `claude-plugins.json` or `claude-plugins.secrets.json` holds a value for it that fits and is not empty. A default alone sets no option, so `mode` is not set here although it has a default. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: installed-with-options -->
 
@@ -6406,7 +6406,7 @@ Options for demo@tools:
 Set values with /claude:plugin configure demo@tools KEY=VALUE.
 ```
 
-A saved value that does not fit its option has the reason below it. A sensitive option with a value in `claude-plugins.json` is not usable either.
+A saved value that does not fit its option has the reason below it.
 
 <!-- catalog-state: configure-list-unreadable -->
 

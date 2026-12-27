@@ -67,6 +67,11 @@ export interface ScopedLocations {
   readonly baseConfigJsonPath: string;
   /** `<scopeRoot>/claude-plugins.local.json` -- the local config (CFG-02). */
   readonly localConfigJsonPath: string;
+  /**
+   * `<scopeRoot>/claude-plugins.secrets.json` -- the secret option values. Only
+   * the user scope's file is ever read or written (D-PO4-01).
+   */
+  readonly secretsJsonPath: string;
   /** `<extensionRoot>/skills-staging/` -- per-skill atomic-rename source (D-04). */
   readonly skillsStagingDir: string;
   /** `<extensionRoot>/commands-staging/` -- per-command atomic-rename source. */
@@ -244,6 +249,7 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
   // below covering the suffix-only construction applies.
   const baseConfigJsonPath = path.join(scopeRoot, "claude-plugins.json");
   const localConfigJsonPath = path.join(scopeRoot, "claude-plugins.local.json");
+  const secretsJsonPath = path.join(scopeRoot, "claude-plugins.secrets.json");
   const skillsStagingDir = path.join(extensionRoot, "skills-staging");
   const commandsStagingDir = path.join(extensionRoot, "commands-staging");
   const skillsTargetDir = path.join(extensionRoot, "resources", "skills");
@@ -309,6 +315,7 @@ export function locationsFor(scope: Scope, cwd: string): ScopedLocations {
     mcpAdapterJsonPath,
     baseConfigJsonPath,
     localConfigJsonPath,
+    secretsJsonPath,
     skillsStagingDir,
     commandsStagingDir,
     skillsTargetDir,

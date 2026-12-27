@@ -6,6 +6,10 @@
 // reader takes the user scope's locations only, so no file of a project can
 // set an option (OPTST-03).
 //
+// D-PO4-02: the reader joins the secrets of `secrets-io.ts` to what
+// `claude-plugins.json` holds, so each consumer gets both with one read. Which
+// of the two counts for an option is the rule of `domain/user-config.ts`.
+//
 // The config schema does not type `pluginConfigs`, so a bad entry never makes
 // the whole config invalid. The reader checks the shape itself, and the unit it
 // refuses is as small as it can be: the store, or the values of one plugin.
@@ -18,16 +22,17 @@ import { ownValue } from "../shared/own-key.ts";
 
 import { loadConfig } from "./config-io.ts";
 import { missingPolicyFile } from "./config-merge.ts";
+import { loadSecretsFile, secretsOf } from "./secrets-io.ts";
 
 import type { SavedPluginOptions } from "../domain/option-values.ts";
 import type { ScopedLocations } from "./locations.ts";
 
-/** The user scope's base config, the one file that holds saved values. */
+/** The user scope's base config, which holds the saved values that are no secrets. */
 const STORE_FILE = "claude-plugins.json";
 
 const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
 
-/** The values that the user saved, from one read of the store. */
+/** The values that the user saved, from one read. */
 export interface SavedOptions {
   /** What the user saved for the plugin `<plugin>@<marketplace>`. */
   readonly of: (pluginId: string) => SavedPluginOptions;
@@ -66,7 +71,7 @@ function savedFor(
     : unreadable(`"options" of "${pluginId}" in ${STORE_FILE} is not an object`);
 }
 
-/** Judges the saved option values of every plugin in a user scope's base config. */
+/** Judges the saved option values of every plugin in a user scope's base config, without the secrets. */
 export function savedOptionsIn(config: Readonly<Record<string, unknown>>): SavedOptions {
   const configs = ownValue(config, "pluginConfigs");
   if (configs === undefined) {
@@ -78,8 +83,7 @@ export function savedOptionsIn(config: Readonly<Record<string, unknown>>): Saved
     : { of: () => unreadable(`"pluginConfigs" in ${STORE_FILE} is not an object`) };
 }
 
-/** Reads the saved option values of every plugin. It never throws and writes nothing. */
-export async function readSavedOptions(user: ScopedLocations): Promise<SavedOptions> {
+async function readConfigOptions(user: ScopedLocations): Promise<SavedOptions> {
   const filePath = user.baseConfigJsonPath;
   const loaded = await loadConfig(filePath);
   if (loaded.status === "absent" && (await missingPolicyFile(filePath))) {
@@ -89,4 +93,21 @@ export async function readSavedOptions(user: ScopedLocations): Promise<SavedOpti
   return loaded.status === "valid"
     ? savedOptionsIn(loaded.config)
     : { of: () => unreadable(`${STORE_FILE} cannot be read`) };
+}
+
+/**
+ * Reads the saved option values of every plugin, from `claude-plugins.json` and
+ * from the secrets file. It never throws and writes nothing.
+ */
+export async function readSavedOptions(user: ScopedLocations): Promise<SavedOptions> {
+  const [options, secretsFile] = await Promise.all([
+    readConfigOptions(user),
+    loadSecretsFile(user),
+  ]);
+  return {
+    of: (pluginId) => {
+      const secrets = secretsOf(secretsFile, pluginId);
+      return { ...options.of(pluginId), ...(secrets === undefined ? {} : { secrets }) };
+    },
+  };
 }

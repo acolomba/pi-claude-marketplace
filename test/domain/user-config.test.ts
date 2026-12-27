@@ -24,7 +24,11 @@ import {
   type UserConfigSchema,
 } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
-import type { SavedPluginOptions } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
+import type {
+  RefusedOption,
+  SavedPluginOptions,
+  SavedSecrets,
+} from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 
 void ({ type: "string", title: "Mode", description: "The mode." } satisfies UserConfigOption);
 // @ts-expect-error An option always carries a title and a description.
@@ -41,6 +45,18 @@ function modeOption(): UserConfigOption {
 
 function savedValues(entries: ReadonlyArray<readonly [string, unknown]>): SavedPluginOptions {
   return { kind: "values", values: new Map(entries) };
+}
+
+function secretValues(entries: ReadonlyArray<readonly [string, unknown]>): SavedSecrets {
+  return { kind: "values", values: new Map(entries) };
+}
+
+/** What the secrets file holds, beside a `claude-plugins.json` with `entries`. */
+function savedSecrets(
+  secrets: ReadonlyArray<readonly [string, unknown]>,
+  entries: ReadonlyArray<readonly [string, unknown]> = [],
+): SavedPluginOptions {
+  return { ...savedValues(entries), secrets: secretValues(secrets) };
 }
 
 function pickedOption(extra: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> {
@@ -450,7 +466,7 @@ describe("resolveOptions", () => {
     } satisfies UserConfigSchema;
     const saved = savedValues([
       ["mode", null],
-      ["token", "marked"],
+      ["token", ["marked"]],
     ]);
 
     // act
@@ -465,13 +481,7 @@ describe("resolveOptions", () => {
       sensitive: new Set(["token"]),
       refused: new Map([
         ["mode", { cause: "value", reason: "mode must be a text, a number, or a boolean." }],
-        [
-          "token",
-          {
-            cause: "value",
-            reason: "token is sensitive, and claude-plugins.json cannot hold its value.",
-          },
-        ],
+        ["token", { cause: "value", reason: "token takes one value, not a list." }],
       ]),
     } satisfies ResolvedOptions);
   });
@@ -715,6 +725,247 @@ describe("resolveOptions", () => {
     assert.deepStrictEqual(second, first);
     assert.deepStrictEqual(second.values, new Map([["mode", "slow"]]));
   });
+
+  const TOKEN = { type: "string", title: "Token", description: "D.", sensitive: true } as const;
+  const CONFIG_UNREADABLE = {
+    kind: "unreadable",
+    reason: "claude-plugins.json cannot be read",
+  } satisfies SavedPluginOptions;
+  const SECRETS_UNREADABLE = {
+    kind: "unreadable",
+    reason: "claude-plugins.secrets.json cannot be read",
+  } satisfies SavedSecrets;
+  const NO_SECRET = secretValues([]);
+  const TOKEN_SECRET = secretValues([["token", "from-secrets"]]);
+  const DEFAULT_MODE = [["mode", "fast"]] as const;
+
+  for (const { name, token, saved, values, mcpValues, unsetRequired, refused } of [
+    {
+      name: "gives hooks alone the text of the secrets file over the one in claude-plugins.json",
+      saved: savedSecrets([["token", "from-secrets"]], [["token", "from-config"]]),
+      values: [...DEFAULT_MODE, ["token", "from-secrets"]],
+      mcpValues: DEFAULT_MODE,
+    },
+    {
+      name: "gives hooks alone a secret while claude-plugins.json cannot be read",
+      saved: { ...CONFIG_UNREADABLE, secrets: TOKEN_SECRET },
+      values: [["token", "from-secrets"]],
+      mcpValues: [],
+      refused: [["mode", { cause: "store", reason: CONFIG_UNREADABLE.reason }]],
+    },
+    {
+      name: "gives hooks alone an empty secret and not the default",
+      token: { default: "public" },
+      saved: savedSecrets([["token", ""]]),
+      values: [...DEFAULT_MODE, ["token", ""]],
+      mcpValues: DEFAULT_MODE,
+    },
+    {
+      name: "refuses a secret that does not fit and leaves the value in claude-plugins.json unused",
+      token: { type: "number" },
+      saved: savedSecrets([["token", "many"]], [["token", 7]]),
+      values: DEFAULT_MODE,
+      mcpValues: DEFAULT_MODE,
+      refused: [["token", { cause: "value", reason: "token: It takes a number." }]],
+    },
+    {
+      name: "refuses a secret that is too long for a variable",
+      saved: savedSecrets([["token", "漢".repeat(50_000)]]),
+      values: DEFAULT_MODE,
+      mcpValues: DEFAULT_MODE,
+      refused: [
+        [
+          "token",
+          {
+            cause: "length",
+            reason: "token is too long for an environment variable (over 128 KB).",
+          },
+        ],
+      ],
+    },
+    {
+      name: "takes one text for an option with multiple",
+      token: { multiple: true },
+      saved: savedSecrets([["token", "a,b"]]),
+      values: [...DEFAULT_MODE, ["token", "a,b"]],
+      mcpValues: DEFAULT_MODE,
+    },
+    {
+      name: "gives hooks alone the value in claude-plugins.json",
+      saved: { ...savedValues([["token", "from-config"]]), secrets: NO_SECRET },
+      values: [...DEFAULT_MODE, ["token", "from-config"]],
+      mcpValues: DEFAULT_MODE,
+    },
+    {
+      name: "joins a list in claude-plugins.json for an option with multiple",
+      token: { multiple: true },
+      saved: savedValues([["token", ["a", "b"]]]),
+      values: [...DEFAULT_MODE, ["token", "a,b"]],
+      mcpValues: DEFAULT_MODE,
+    },
+    {
+      name: "gives hooks alone the value in claude-plugins.json while the secrets cannot be read",
+      saved: { ...savedValues([["token", "from-config"]]), secrets: SECRETS_UNREADABLE },
+      values: [...DEFAULT_MODE, ["token", "from-config"]],
+      mcpValues: DEFAULT_MODE,
+    },
+    {
+      name: "refuses an option with no value while the secrets cannot be read, also one with a default",
+      token: { default: "public" },
+      saved: { ...savedValues([["mode", "slow"]]), secrets: SECRETS_UNREADABLE },
+      values: [["mode", "slow"]],
+      mcpValues: [["mode", "slow"]],
+      refused: [["token", { cause: "store", reason: SECRETS_UNREADABLE.reason }]],
+    },
+    {
+      name: "names the secrets file while neither file can be read",
+      saved: { ...CONFIG_UNREADABLE, secrets: SECRETS_UNREADABLE },
+      values: [],
+      mcpValues: [],
+      refused: [
+        ["mode", { cause: "store", reason: CONFIG_UNREADABLE.reason }],
+        ["token", { cause: "store", reason: SECRETS_UNREADABLE.reason }],
+      ],
+    },
+    {
+      name: "names claude-plugins.json when it cannot be read and the secrets file holds no value",
+      saved: { ...CONFIG_UNREADABLE, secrets: NO_SECRET },
+      values: [],
+      mcpValues: [],
+      refused: [
+        ["mode", { cause: "store", reason: CONFIG_UNREADABLE.reason }],
+        ["token", { cause: "store", reason: CONFIG_UNREADABLE.reason }],
+      ],
+    },
+    {
+      name: "gives everyone the declared default when no file holds a value",
+      token: { default: "public" },
+      saved: savedSecrets([]),
+      values: [...DEFAULT_MODE, ["token", "public"]],
+      mcpValues: [...DEFAULT_MODE, ["token", "public"]],
+    },
+    {
+      name: "lists a required option that no file holds",
+      token: { required: true },
+      saved: savedSecrets([]),
+      values: DEFAULT_MODE,
+      mcpValues: DEFAULT_MODE,
+      unsetRequired: ["token"],
+    },
+  ] satisfies readonly {
+    readonly name: string;
+    readonly token?: Partial<UserConfigOption>;
+    readonly saved: SavedPluginOptions;
+    readonly values: ReadonlyArray<readonly [string, string]>;
+    readonly mcpValues: ReadonlyArray<readonly [string, string]>;
+    readonly unsetRequired?: readonly string[];
+    readonly refused?: ReadonlyArray<readonly [string, RefusedOption]>;
+  }[]) {
+    test(`${name} (D-PO4-02, D-PO4-04)`, () => {
+      // arrange
+      const schema: UserConfigSchema = { mode: modeOption(), token: { ...TOKEN, ...token } };
+
+      // act
+      const resolved = resolveOptions(schema, saved);
+
+      // assert
+      assert.deepStrictEqual(resolved, {
+        declared: true,
+        values: new Map(values),
+        mcpValues: new Map(mcpValues),
+        unsetRequired: unsetRequired ?? [],
+        sensitive: new Set(["token"]),
+        ...(refused === undefined ? {} : { refused: new Map(refused) }),
+      });
+    });
+  }
+
+  for (const { label, secret, reason } of [
+    { label: "a number", secret: 7 },
+    { label: "a boolean", secret: true },
+    { label: "a list", secret: ["marked"] },
+    { label: "an object", secret: { marked: "marked" } },
+    { label: "null", secret: null },
+    { label: "a text with a line end", secret: "marked\n", reason: "token must be a single line." },
+    {
+      label: "a text with a null character",
+      secret: "marked\0",
+      reason: "token must not hold a null character.",
+    },
+    {
+      label: "a text over the longest length",
+      secret: "x".repeat(65_537),
+      reason: "token is too long (over 64 KB).",
+    },
+  ]) {
+    test(`refuses only the option whose entry in the secrets file is ${label} (D-PO4-02)`, () => {
+      // arrange
+      const schema: UserConfigSchema = {
+        key: TOKEN,
+        token: { ...TOKEN, multiple: true, default: "public" },
+      };
+
+      // act
+      const resolved = resolveOptions(
+        schema,
+        savedSecrets([
+          ["token", secret],
+          ["key", "from-secrets"],
+        ]),
+      );
+
+      // assert
+      assert.deepStrictEqual(resolved, {
+        declared: true,
+        values: new Map([["key", "from-secrets"]]),
+        mcpValues: new Map(),
+        unsetRequired: [],
+        sensitive: new Set(["key", "token"]),
+        refused: new Map([
+          [
+            "token",
+            {
+              cause: "value",
+              reason: reason ?? "token must be a text in claude-plugins.secrets.json.",
+            },
+          ],
+        ]),
+      } satisfies ResolvedOptions);
+    });
+  }
+
+  test("puts the secrets after the other values, those of the secrets file last (D-PO4-04)", () => {
+    // arrange
+    const schema: UserConfigSchema = {
+      first: TOKEN,
+      second: TOKEN,
+      mode: modeOption(),
+      note: { ...TOKEN, sensitive: false },
+    };
+
+    // act
+    const resolved = resolveOptions(
+      schema,
+      savedSecrets(
+        [["first", "from-secrets"]],
+        [
+          ["second", "from-config"],
+          ["note", "plain"],
+        ],
+      ),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      [...resolved.values],
+      [
+        ["mode", "fast"],
+        ["note", "plain"],
+        ["second", "from-config"],
+        ["first", "from-secrets"],
+      ],
+    );
+  });
 });
 
 describe("unsavableOptionsOf", () => {
@@ -743,6 +994,20 @@ describe("unsavableOptionsOf", () => {
 
     // assert
     assert.deepStrictEqual(unsavable, { sensitive: ["token"], undeclared: ["missing", "extra"] });
+  });
+
+  test("takes a sensitive option with a secret as one that the plugin declares (D-PO4-02)", () => {
+    // arrange
+    const options = resolveOptions(
+      { token: { type: "string", title: "Token", description: "D.", sensitive: true } },
+      savedSecrets([["token", "dummy-value-7"]]),
+    );
+
+    // act
+    const unsavable = unsavableOptionsOf(["token"], options);
+
+    // assert
+    assert.deepStrictEqual(unsavable, { sensitive: ["token"], undeclared: [] });
   });
 
   test("names no key while the options do not parse (D-PG10-25)", () => {
@@ -821,6 +1086,20 @@ describe("hookVariableRefusals", () => {
 
     // assert
     assert.deepStrictEqual(refused, ["count", "extra"]);
+  });
+
+  test("leaves out an undeclared key that shares the variable of a declared option with a secret (D-PO4-04)", () => {
+    // arrange
+    const options = resolveOptions(
+      { token: { ...text, sensitive: true } },
+      savedSecrets([["token", "dummy-value-7"]], [["TOKEN", long]]),
+    );
+
+    // act
+    const refused = hookVariableRefusals(options);
+
+    // assert
+    assert.deepStrictEqual(refused, []);
   });
 
   test("names an undeclared key that shares the variable of another undeclared key (D-PO1-04)", () => {

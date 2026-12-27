@@ -96,6 +96,17 @@ async function seedSavedOptions(
   );
 }
 
+/** Writes the user's secrets file with the secrets of each named plugin. */
+async function seedSecrets(
+  scope: OptionScope,
+  pluginSecrets: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  await writeFile(
+    path.join(scope.agentDir, "claude-plugins.secrets.json"),
+    JSON.stringify({ pluginSecrets }),
+  );
+}
+
 const UNREADABLE_STATE = "{ not json";
 
 async function seedUnreadableState(extensionRoot: string): Promise<void> {
@@ -906,6 +917,36 @@ for (const { label, apply } of [
       [alpha]: "public",
       [beta]: "",
       PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${alpha},user:${beta}`,
+    });
+  });
+}
+
+for (const { file, seed } of [
+  {
+    file: "claude-plugins.json",
+    seed: (scope: OptionScope) =>
+      seedSavedOptions(scope, { "alpha@catalog": { team: "dummy-value-7" } }),
+  },
+  {
+    file: "the secrets file",
+    seed: (scope: OptionScope) =>
+      seedSecrets(scope, { "alpha@catalog": { team: "dummy-value-7" } }),
+  },
+]) {
+  test(`D-PO4-04: a load sets no variable for a sensitive option with a value in ${file}`, async (t) => {
+    // arrange
+    const scope = await createOptionScope(t, "secret-file");
+    await seedSecretServer(scope, { sensitive: true, default: "public" });
+    await seed(scope);
+    const beta = ownedName("user", "catalog", "beta", "team");
+
+    // act
+    await createPluginOptionVariables(scope.deps).applyForLoad(scope.cwd, false);
+
+    // assert
+    assert.deepStrictEqual(scope.env, {
+      [beta]: "",
+      PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${beta}`,
     });
   });
 }
