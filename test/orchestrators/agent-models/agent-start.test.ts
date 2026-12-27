@@ -47,20 +47,48 @@ interface ContextSeed {
   readonly projectTrusted?: boolean;
   readonly model?: PiModel | undefined;
   readonly scoped?: readonly PiModel[];
+  /** The models of pi's registry that have a key. */
+  readonly available?: readonly PiModel[];
 }
 
 function contextOf(seed: ContextSeed = {}): AgentStartContext {
-  const { cwd = "/project", projectTrusted = true, scoped = [] } = seed;
+  const {
+    cwd = "/project",
+    projectTrusted = true,
+    scoped = [],
+    available = [SCRIPTED, HAIKU],
+  } = seed;
   return {
     cwd,
     isProjectTrusted: () => projectTrusted,
     model: Object.hasOwn(seed, "model") ? seed.model : SCRIPTED,
     modelRegistry: {
-      getAll: () => [SCRIPTED, HAIKU, OPUS_WITHOUT_KEY],
-      getAvailable: () => [SCRIPTED, HAIKU],
+      getAll: () => [...new Set([SCRIPTED, HAIKU, OPUS_WITHOUT_KEY, ...available])],
+      getAvailable: () => available,
     },
     scopedModels: scoped.map((model) => ({ model })),
   } as unknown as AgentStartContext;
+}
+
+/** The text of the file of an agent named demo:reviewer. */
+const REVIEWER_FILE = "---\nname: demo:reviewer\ndescription: Reviews\n---\n\nReview.\n";
+
+/** Puts `rows` into the index of `scope`, each with its agent file. */
+async function installAgents(
+  scope: "user" | "project",
+  cwd: string,
+  rows: readonly unknown[],
+): Promise<void> {
+  const locations = locationsFor(scope, cwd);
+  const targetPath = path.join(locations.agentsDir, `${GENERATED}.md`);
+  await mkdir(locations.agentsDir, { recursive: true });
+  await writeIndex(
+    locations,
+    rows.map((row) => ({ ...(row as object), targetPath })),
+  );
+  if (rows.length > 0) {
+    await writeFile(targetPath, REVIEWER_FILE);
+  }
 }
 
 /** The row of the agent demo:reviewer to which its plugin gave `originalModel`. */
@@ -114,9 +142,9 @@ async function startsOf(
   seed: StartSeed = {},
 ): Promise<readonly AgentModelStart[]> {
   const { cwd } = await createHermeticEnvironment(t, "agent-start-");
-  await writeIndex(locationsFor("user", cwd), seed.rows ?? []);
+  await installAgents("user", cwd, seed.rows ?? []);
   if (seed.projectRows !== undefined) {
-    await writeIndex(locationsFor("project", cwd), seed.projectRows);
+    await installAgents("project", cwd, seed.projectRows);
   }
 
   const settings = { user: seed.user, project: seed.project };
@@ -584,7 +612,7 @@ describe("createAgentStarts", () => {
   test("D-CPL-08: a given trust counts before that of the session, and the settings of a folder are read once", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "agent-start-");
-    await writeIndex(locationsFor("project", cwd), [HAIKU_ROW]);
+    await installAgents("project", cwd, [HAIKU_ROW]);
     const asked: unknown[] = [];
     const reader = createAgentStarts(PI, {
       projectTrusted: true,
@@ -613,7 +641,7 @@ describe("createAgentStarts", () => {
   test("D-CPL-08: settings that cannot be read make the read fail", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "agent-start-");
-    await writeIndex(locationsFor("user", cwd), [HAIKU_ROW]);
+    await installAgents("user", cwd, [HAIKU_ROW]);
     const reader = createAgentStarts(PI, {
       readSettings: () => {
         throw new SyntaxError("settings");
@@ -688,8 +716,8 @@ describe("the place that a call names", () => {
       // arrange
       const { cwd } = await createHermeticEnvironment(t, "agent-start-");
       const other = path.join(cwd, "other");
-      await writeIndex(locationsFor("project", cwd), [HAIKU_ROW]);
-      await writeIndex(locationsFor("project", other), [NO_MODEL_ROW]);
+      await installAgents("project", cwd, [HAIKU_ROW]);
+      await installAgents("project", other, [NO_MODEL_ROW]);
       const folders: string[] = [];
       const reader = createAgentStarts(PI, {
         env: envOf("haiku"),
@@ -711,6 +739,186 @@ describe("the place that a call names", () => {
       assert.deepStrictEqual(folders, [path.join(other, "src")]);
     });
   }
+});
+
+describe("an agent of the user with the name of an installed one", () => {
+  /** The starts of `input` beside the user's own agent demo:reviewer in the project. */
+  async function startsBesideOwn(
+    t: TestContext,
+    input: Record<string, unknown>,
+    projectTrusted: boolean,
+  ): Promise<readonly AgentModelStart[]> {
+    const { cwd } = await createHermeticEnvironment(t, "agent-start-");
+    await installAgents("user", cwd, [HAIKU_ROW]);
+    const { agentsDir } = locationsFor("project", cwd);
+    await mkdir(agentsDir, { recursive: true });
+    await writeFile(path.join(agentsDir, "mine.md"), REVIEWER_FILE);
+    const reader = createAgentStarts(PI, {
+      env: envOf("haiku"),
+      readSettings: () => ({ user: undefined }),
+      tools: toolsThat(true),
+    });
+    return reader.read({ toolName: "subagent", input }, contextOf({ cwd, projectTrusted }));
+  }
+
+  for (const { words, input = REVIEW, projectTrusted = true, models } of [
+    { words: "is left as it is", models: [] },
+    {
+      words: "is left as it is by its other name",
+      input: { ...REVIEW, agent: GENERATED },
+      models: [],
+    },
+    {
+      words: "gets the model that it names itself",
+      input: { ...REVIEW, model: "haiku" },
+      models: [ON_HAIKU],
+    },
+    {
+      words: "with agentScope user runs the installed one",
+      input: { ...REVIEW, options: { agentScope: "user" } },
+      models: [ON_HAIKU],
+    },
+    {
+      words: "in a project that pi does not trust runs the installed one",
+      projectTrusted: false,
+      models: [ON_HAIKU],
+    },
+  ]) {
+    test(`D-CPL-09: a call of it ${words}`, async (t) => {
+      // act
+      const starts = await startsBesideOwn(t, input, projectTrusted);
+
+      // assert
+      assert.deepStrictEqual(
+        starts.map(({ model }) => model),
+        models,
+      );
+    });
+  }
+
+  test("D-CPL-09: with agentScope project the folders that the user's settings exclude still count", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "agent-start-");
+    await installAgents("project", cwd, [HAIKU_ROW]);
+    const own = path.join(locationsFor("project", cwd).agentsDir, "team");
+    await mkdir(own);
+    await writeFile(path.join(own, "mine.md"), REVIEWER_FILE);
+    const reader = createAgentStarts(PI, {
+      env: {},
+      readSettings: () => ({ user: { subagents: { agentExcludeDirs: [own] } } }),
+      tools: toolsThat(true),
+    });
+
+    // act
+    const starts = await reader.read(
+      { toolName: "subagent", input: { ...REVIEW, options: { agentScope: "project" } } },
+      contextOf({ cwd }),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      starts.map(({ model }) => model),
+      [ON_HAIKU],
+    );
+  });
+});
+
+describe("the provider that the user's settings prefer", () => {
+  const OPUS = "claude-opus-4-8";
+  const GPT = modelOf("openai", "gpt-5.5");
+  const TWO_PROVIDERS = {
+    model: GPT,
+    available: [GPT, modelOf("anthropic", OPUS), modelOf("corp", OPUS)],
+  };
+  const ON_CORP = `corp/${OPUS}`;
+  const CORP = { subagents: { defaultProvider: "corp" } };
+
+  for (const { words, input, rows, user } of [
+    { words: "a call with a full id", input: { ...REVIEW, model: `${OPUS}[1m]` }, user: CORP },
+    { words: "a call with a word", input: { ...REVIEW, model: "opus" }, user: CORP },
+    {
+      words: "an override with a word and a provider",
+      rows: [NO_MODEL_ROW],
+      user: {
+        subagents: {
+          agentOverrides: { "demo:reviewer": { model: "opus", defaultProvider: "corp" } },
+        },
+      },
+    },
+    {
+      words: "a word as the default model",
+      rows: [NO_MODEL_ROW],
+      user: { subagents: { defaultModel: "opus", defaultProvider: "corp" } },
+    },
+    { words: "a file with a full id", rows: [reviewerRow(OPUS)], user: CORP },
+    { words: "a file with a word", rows: [reviewerRow("opus")], user: CORP },
+    {
+      words: "a setting in another letter case",
+      rows: [reviewerRow("opus")],
+      user: { subagents: { defaultProvider: " Corp " } },
+    },
+  ]) {
+    test(`D-CPL4-04: ${words} gives the model of that provider`, async (t) => {
+      // act
+      const starts = await startsOf(t, input ?? REVIEW, {
+        ...TWO_PROVIDERS,
+        rows: rows ?? [],
+        user,
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        starts.map(({ model, fallback }) => ({ model, fallback })),
+        [{ model: ON_CORP, fallback: undefined }],
+      );
+    });
+  }
+
+  for (const { words, input, subagents } of [
+    {
+      words: "a call",
+      input: { ...REVIEW, model: OPUS },
+      subagents: { defaultProvider: "corp" },
+    },
+    {
+      words: "an override",
+      input: REVIEW,
+      subagents: { agentOverrides: { "demo:reviewer": { model: OPUS, defaultProvider: "corp" } } },
+    },
+    {
+      words: "the default model",
+      input: REVIEW,
+      subagents: { defaultModel: OPUS, defaultProvider: "corp" },
+    },
+  ]) {
+    test(`D-CPL4-04: an id of that provider in ${words} is left to pi-subagents`, async (t) => {
+      // act
+      const starts = await startsOf(t, input, {
+        ...TWO_PROVIDERS,
+        rows: [NO_MODEL_ROW],
+        user: { subagents },
+      });
+
+      // assert
+      assert.deepStrictEqual(starts, []);
+    });
+  }
+
+  test("D-CPL4-04: a provider without a Claude model leaves the choice to the conversation's provider", async (t) => {
+    // act
+    const starts = await startsOf(t, REVIEW, {
+      ...TWO_PROVIDERS,
+      model: modelOf("corp", "chat"),
+      rows: [reviewerRow("opus")],
+      user: { subagents: { defaultProvider: "openai" } },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      starts.map(({ model }) => model),
+      [ON_CORP],
+    );
+  });
 });
 
 describe("the variable CLAUDE_CODE_SUBAGENT_MODEL", () => {
@@ -924,6 +1132,25 @@ describe("forkAgentModel", () => {
 
     // assert
     assert.deepStrictEqual(answer, { model: "faux/scripted", fallback: UNKNOWN });
+  });
+
+  test("D-CPL4-04: a fork runs on the provider that the user's settings prefer for all agents", () => {
+    // arrange
+    const subagents = {
+      defaultProvider: "corp",
+      agentOverrides: { "demo:reviewer": { defaultProvider: "faux" } },
+    };
+
+    // act
+    const answer = forkAgentModel(
+      "demo:reviewer",
+      { model: { kind: "value", value: "haiku" } },
+      contextOf({ available: [SCRIPTED, HAIKU, modelOf("corp", "claude-haiku-5-5")] }),
+      () => ({ user: { subagents } }),
+    );
+
+    // assert
+    assert.deepStrictEqual(answer, { model: "corp/claude-haiku-5-5", fallback: undefined });
   });
 
   test("D-CPL4-04: a fork that a strict list leaves without a model asks for the session's", () => {

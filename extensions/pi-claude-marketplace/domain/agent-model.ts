@@ -85,14 +85,22 @@ export function resolveSubagentModel<M extends ModelRef>(
 /**
  * The model that an agent with the `model` value `value` runs on.
  * D-CPL4-03: a family that the session runs on gives the session's model.
+ * D-CPL4-04: another provider that the settings prefer comes first when it has
+ * a model of the family.
  */
 export function resolveAgentModel<M extends ModelRef>(
   value: string,
   snapshot: ModelSnapshot<M>,
   scope?: ModelScope,
 ): AgentModelChoice<M> {
-  const { session } = snapshot;
-  return session !== undefined && namesFamilyOf(value, session) && scope?.allows(session) !== false
-    ? { kind: "model", model: session }
-    : resolveSubagentModel(value, snapshot, scope);
+  const { session, provider, available } = snapshot;
+  if (session === undefined || !namesFamilyOf(value, session) || scope?.allows(session) === false) {
+    return resolveSubagentModel(value, snapshot, scope);
+  }
+
+  const preferred = available.filter(
+    (model) => model.provider === provider && provider !== session.provider,
+  );
+  const choice = resolveSubagentModel(value, { ...snapshot, available: preferred }, scope);
+  return choice.kind === "model" ? choice : { kind: "model", model: session };
 }

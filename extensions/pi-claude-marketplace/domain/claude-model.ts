@@ -14,6 +14,8 @@
 // inside its one provider. There a full id gives the newer versions too, nearest
 // first, after the older ones. So a prompt goes to another provider only when
 // the session's has no model of the family. The step never leaves the family.
+// A provider that the user's settings prefer for subagents comes before the
+// session's in the same way (D-CPL4-04).
 //
 // D-CPL4-03: Claude Code keeps an agent on the version of the session's model
 // when the agent names that model's family. The rule does not hold for a skill
@@ -109,6 +111,8 @@ export function namesClaudeModel(value: string): boolean {
 /** The models that a resolve reads: the session's, all of Pi's, and those with a key. */
 export interface ModelSnapshot<M> {
   readonly session: M | undefined;
+  /** The provider to try before the session's. */
+  readonly provider?: string | undefined;
   readonly all: readonly M[];
   readonly available: readonly M[];
 }
@@ -196,7 +200,7 @@ function otherVersions(name: string): OtherVersions {
   };
 }
 
-/** The names to try on the session's provider and those to try on the others. */
+/** The names to try on a preferred provider or the session's, and on the others. */
 interface NamesToTry {
   readonly own: readonly MappedName[];
   readonly others: readonly MappedName[];
@@ -205,12 +209,13 @@ interface NamesToTry {
 /**
  * D-CPL4-02: the names to try for a word of the table or for a `claude-` id,
  * first choice first, with one `[1m]` left out. A value that is neither gives
- * none, and an id with no name of the table gives only itself. The names for the
- * session's provider also hold the newer versions of a full id.
+ * none, and an id with no name of the table gives only itself. `provider` is the
+ * preferred one or the session's, and the names for it also hold the newer
+ * versions of a full id.
  */
-function namesToTry(value: string, sessionProvider: string | undefined): NamesToTry {
+function namesToTry(value: string, provider: string | undefined): NamesToTry {
   const alias = aliasModel(value);
-  const bedrockHaiku = alias === MODEL_MAP.get("haiku") && sessionProvider === BEDROCK_PROVIDER;
+  const bedrockHaiku = alias === MODEL_MAP.get("haiku") && provider === BEDROCK_PROVIDER;
   const mapped = bedrockHaiku ? BEDROCK_HAIKU : (alias ?? fullModelId(withoutLongContext(value)));
   if (mapped === undefined) {
     return { own: [], others: [] };
@@ -323,9 +328,9 @@ function firstVersion<M extends ModelRef>(
  * D-RG7-02: the Pi model of the snapshot that a frontmatter `model` value
  * names. A value that is not a string, is empty, or is `inherit` gives no
  * model. The model returned is the object of `snapshot.available`.
- * D-CPL4-02: every version of the family is tried on the session's provider
- * before the first one on the others, so another version there wins over the
- * named one elsewhere.
+ * D-CPL4-02: every version of the family is tried on the preferred provider,
+ * then on the session's, before the first one on the others, so another version
+ * there wins over the named one elsewhere.
  */
 export function resolveClaudeModel<M extends ModelRef>(
   raw: unknown,
@@ -345,15 +350,29 @@ export function resolveClaudeModel<M extends ModelRef>(
     return exact;
   }
 
-  const { session, all, available } = snapshot;
-  const names = namesToTry(value, session?.provider);
-  const isOwn = ({ provider }: M): boolean => provider === session?.provider;
-  const own = available.filter(isOwn);
-  const others = available.filter((model) => !isOwn(model));
-  const namedBy = (model: M): readonly MappedName[] => (isOwn(model) ? names.own : names.others);
+  const { session, provider = session?.provider, all, available } = snapshot;
+  const first = [...new Set([provider, session?.provider])];
+  for (const own of first) {
+    const choice = firstVersion(
+      namesToTry(value, own).own,
+      available.filter((model) => model.provider === own),
+      snapshot,
+    );
+    if (choice !== undefined) {
+      return choice;
+    }
+  }
+
+  const { others } = namesToTry(value, provider);
+  const isOwn = (model: M): boolean => first.includes(model.provider);
+  const namedBy = (model: M): readonly MappedName[] =>
+    isOwn(model) ? namesToTry(value, model.provider).own : others;
   return (
-    firstVersion(names.own, own, snapshot) ??
-    firstVersion(names.others, others, snapshot) ??
+    firstVersion(
+      others,
+      available.filter((model) => !isOwn(model)),
+      snapshot,
+    ) ??
     (all.some((model) => namedBy(model).some((name) => namesModel(model.id, name)))
       ? NO_KEY
       : UNKNOWN)

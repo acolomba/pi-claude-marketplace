@@ -726,6 +726,84 @@ Feature: Agent invocation
       | 4    | other/claude-sonnet-5-6 |
       | 5    | faux/faux-1             |
 
+  Scenario: The user's own agent with the name of an installed agent keeps the model of its own file
+    Given pi runs with the scripted model, these extra models, and these companions:
+      | kind      | name             |
+      | model     | claude-opus-5-5  |
+      | model     | claude-haiku-5-5 |
+      | companion | pi-subagents     |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | planner.md  | planner  | Plans the work.                | opus  | Plan the work that the task names.  |
+      | reviewer.md | reviewer | Reviews the files it is given. | opus  | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the agents directory of the project scope holds the user's own agent file "mine.md" with this text:
+      """
+      ---
+      name: demo:reviewer
+      description: Reviews in my own way.
+      model: faux/claude-haiku-5-5
+      ---
+
+      Review as I like it.
+      """
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      |                             | subagent | {"agent":"demo:planner","task":"Plan the README.","async":false}    |
+      | One section is enough.      |          |                                                                     |
+      | Both agents answered.       |          |                                                                     |
+    When the user prompts "Ask the reviewer and the planner about the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-5-5 |
+      | 3    | faux/faux-1           |
+      | 4    | faux/claude-opus-5-5  |
+      | 5    | faux/faux-1           |
+
+  Scenario: An agent runs on the provider that the user's subagent settings prefer, also when the conversation's provider has the model
+    Given pi runs with the scripted model, a provider "other" with a key, and these models and companions:
+      | kind                        | name            |
+      | model                       | claude-opus-5-5 |
+      | model                       | claude-opus-5-6 |
+      | model of the other provider | claude-opus-5-5 |
+      | companion                   | pi-subagents    |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | planner.md  | planner  | Plans the work.                | opus  | Plan the work that the task names.  |
+      | reviewer.md | reviewer | Reviews the files it is given. |       | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi-subagents prefers the provider "other" for subagents
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                                                     |
+      |                             | subagent | {"agent":"demo:planner","task":"Plan the README.","async":false}                              |
+      | One section is enough.      |          |                                                                                               |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","model":"claude-opus-5-5","async":false} |
+      | The README has no problems. |          |                                                                                               |
+      | Both agents answered.       |          |                                                                                               |
+    When the user prompts "Ask the planner about the README, and the reviewer on Opus 5.5."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | other/claude-opus-5-5 |
+      | 3    | faux/faux-1           |
+      | 4    | other/claude-opus-5-5 |
+      | 5    | faux/faux-1           |
+
   Scenario: An agent that names a version runs on the nearest newer one of the conversation's provider before another provider gets its prompt
     Given pi runs with the scripted model, a provider "other" with a key, and these models and companions:
       | kind                        | name              |
@@ -932,6 +1010,35 @@ Feature: Agent invocation
       | sonnet       | No provider with a key offers the model "sonnet". |
       | gpt-5        | pi has no model named "gpt-5".                    |
       | openai/gpt-5 | pi has no model named "openai/gpt-5".              |
+
+  Scenario: An agent of an earlier release whose model is no Claude model keeps the default model of subagents
+    Given pi runs with the scripted model, these extra models, and these companions:
+      | kind      | name             |
+      | model     | claude-haiku-5-5 |
+      | companion | pi-subagents     |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | gpt-5 | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given an earlier release installed the agent "pi-claude-marketplace-demo-reviewer" in the user scope and did not know its model "gpt-5"
+    Given pi-subagents runs subagents on the model "faux/claude-haiku-5-5" by default
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      | The reviewer is done.       |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-5-5 |
+      | 3    | faux/faux-1           |
 
   Scenario: CLAUDE_CODE_SUBAGENT_MODEL selects the model of an agent only when neither its file nor the call names one
     Given pi inherits the variable "CLAUDE_CODE_SUBAGENT_MODEL" set to "haiku" and runs with the scripted model, these extra models, and these companions:

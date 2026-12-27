@@ -517,6 +517,45 @@ Feature: Hook agent tool
       | event      | session | tool name | tool use id  | tool input                                                      | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | CLAUDE_CODE_SUBAGENT_MODEL |
       | PreToolUse | first   | Agent     | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | haiku                      |
 
+  Scenario: A PreToolUse hook sees the model that each of two steps of a chain named for one agent, also when both run on the same model
+    Given pi-subagents runs the children of a foreground workflow in pi's own process, with workflow scripts disabled
+    Given pi inherits the variable "CLAUDE_CODE_SUBAGENT_MODEL" set to "haiku" and runs with the scripted model, these extra models, and these companions:
+      | kind      | name              |
+      | model     | claude-haiku-5-5  |
+      | model     | claude-sonnet-5-6 |
+      | companion | pi-subagents      |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "reviewer" described as "Reviews the files it is given." with this body:
+      """
+      Review the files named in the task and report every problem you find.
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event      | matcher |
+      | before | PreToolUse | Agent   |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                                                                                                                          |
+      |                                 | subagent | {"options":{"chain":[{"agent":"demo:reviewer","task":"Review the README.","model":"haiku"},{"agent":"demo:reviewer","task":"Review the LICENSE."}]},"async":false} |
+      | The file has no problems.       |          |                                                                                                                                                                    |
+      | The file has no problems.       |          |                                                                                                                                                                    |
+      | The reviewer found no problems. |          |                                                                                                                                                                    |
+    When the user prompts "Ask the reviewer to check the README and the license."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-5-5 |
+      | 3    | faux/claude-haiku-5-5 |
+      | 4    | faux/faux-1           |
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                                                                      | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | CLAUDE_CODE_SUBAGENT_MODEL |
+      | PreToolUse | first   | Agent     | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer","model":"haiku"} | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | haiku                      |
+      | PreToolUse | first   | Agent     | {tool use 2} | {"prompt":"Review the LICENSE.","subagent_type":"demo:reviewer"}                | {project dir} |                 | before    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | haiku                      |
+
   Scenario: A PreToolUse hook on Agent stops the child of a background workflow after the turn that started it
     Given pi runs with the scripted model and these companions:
       | companion    |

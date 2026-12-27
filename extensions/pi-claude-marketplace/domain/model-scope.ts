@@ -6,7 +6,9 @@
 // by the rules of pi-subagents' `src/runs/shared/model-scope.js`.
 //
 // It also reads the two settings that give an agent a model of its own, because
-// they rank before the agent's file and behind it (D-CPL4-04).
+// they rank before the agent's file and behind it, and the settings that name
+// the provider for a model without one (D-CPL4-04), and those that name folders
+// of agents (D-CPL-09).
 //
 // The `modelScope` of the project replaces the whole one of the user, as in
 // pi-subagents: a project that sets only a part of it takes over no other part.
@@ -134,36 +136,88 @@ export function projectRootPolicyOf(settings: unknown): "nearest" | "git-root" |
   return policy === "nearest" || policy === "git-root" ? policy : undefined;
 }
 
+/** The folders of agents that one settings file names under `key`. */
+export function subagentFoldersOf(
+  settings: unknown,
+  key: "agentScanDirs" | "agentExcludeDirs",
+): readonly string[] {
+  const folders: unknown = subagentsMember(settings, key);
+  return Array.isArray(folders)
+    ? folders.filter(
+        (folder): folder is string => typeof folder === "string" && folder.trim() !== "",
+      )
+    : [];
+}
+
 /** The two settings files in the order in which pi-subagents lets one win over the other. */
 function winningFirst({ user, project }: ModelScopeSettings): readonly unknown[] {
   return [project, user];
 }
 
 /**
+ * What the overrides for the agent named `agent` hold under `key`, the setting
+ * that wins first. The settings of the project win, and those for the session's
+ * `provider` win within one file.
+ */
+function overrideMembers(
+  settings: ModelScopeSettings,
+  agent: string,
+  provider: string | undefined,
+  key: string,
+): readonly unknown[] {
+  return winningFirst(settings).flatMap((file) => {
+    const byProvider =
+      provider === undefined
+        ? undefined
+        : objectMember(subagentsMember(file, "agentOverridesByProvider"), provider);
+    return [byProvider, subagentsMember(file, "agentOverrides")].map((overrides) =>
+      objectMember(objectMember(overrides, agent), key),
+    );
+  });
+}
+
+/**
  * D-CPL4-04: the model that the user's settings give the agent named `agent`
  * for a session of `provider`: a text, `false` for a setting that takes the
- * model of the file away, or `undefined` for no setting. The settings of the
- * project win, and those for the provider win within one file.
+ * model of the file away, or `undefined` for no setting.
  */
 export function agentOverrideOf(
   settings: ModelScopeSettings,
   agent: string,
   provider: string | undefined,
 ): string | false | undefined {
-  for (const file of winningFirst(settings)) {
-    const byProvider =
-      provider === undefined
-        ? undefined
-        : objectMember(subagentsMember(file, "agentOverridesByProvider"), provider);
-    for (const overrides of [byProvider, subagentsMember(file, "agentOverrides")]) {
-      const model = objectMember(objectMember(overrides, agent), "model");
-      if (typeof model === "string" || model === false) {
-        return model;
-      }
-    }
-  }
+  return overrideMembers(settings, agent, provider, "model").find(
+    (model): model is string | false => typeof model === "string" || model === false,
+  );
+}
 
-  return undefined;
+function isProviderName(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
+/**
+ * D-CPL4-04: the provider that the user's settings prefer for a model of a
+ * subagent that names none, or `undefined` to prefer the one of the session.
+ * The setting for the agent named `agent` wins over the one for all agents, and
+ * `false` there takes both away. `session` is the provider of the session.
+ */
+export function subagentProviderOf(
+  settings: ModelScopeSettings,
+  agent: string | undefined,
+  session: string | undefined,
+): string | undefined {
+  const own =
+    agent === undefined
+      ? undefined
+      : overrideMembers(settings, agent, session, "defaultProvider").find(
+          (value): value is string | false => isProviderName(value) || value === false,
+        );
+  const preferred =
+    own ??
+    winningFirst(settings)
+      .map((file) => subagentsMember(file, "defaultProvider"))
+      .find(isProviderName);
+  return preferred === false ? undefined : preferred?.trim();
 }
 
 /** The model that the user's settings give each agent whose file has no `model` line. */

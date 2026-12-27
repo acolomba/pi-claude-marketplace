@@ -15,6 +15,7 @@ function changed(index: number, members: Partial<ChangedEntry> = {}): ChangedEnt
     agents: ["demo:reviewer", GENERATED],
     own: undefined,
     asked: undefined,
+    task: undefined,
     model: HAIKU,
     ...members,
   };
@@ -148,6 +149,31 @@ describe("restoreLaunch", () => {
       entries: [changed(0), changed(1, { asked: "haiku" })],
       agent: "demo:reviewer",
       expected: { agent: "demo:reviewer", task: "Review.", model: HAIKU },
+    },
+    {
+      words: "the entry with its task among two that asked for different models",
+      entries: [
+        changed(0, { asked: "haiku", task: "Review." }),
+        changed(1, { task: "Review the changelog." }),
+      ],
+      agent: "demo:reviewer",
+      expected: { agent: "demo:reviewer", task: "Review.", model: "haiku" },
+    },
+    {
+      words: "one of two entries with its task that asked for different models",
+      entries: [
+        changed(0, { asked: "haiku", task: "Review." }),
+        changed(1, { task: "Review." }),
+        changed(2, { task: "Review the changelog." }),
+      ],
+      agent: "demo:reviewer",
+      expected: { agent: "demo:reviewer", task: "Review.", model: HAIKU },
+    },
+    {
+      words: "an entry whose task pi-subagents changed",
+      entries: [changed(0, { asked: "haiku", task: "Review {previous}." })],
+      agent: "demo:reviewer",
+      expected: { agent: "demo:reviewer", task: "Review.", model: "haiku" },
     },
     {
       words: "another agent",

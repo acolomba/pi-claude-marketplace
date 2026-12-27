@@ -436,6 +436,8 @@ The input and the response take Claude Code's field names, and a field with no s
 
 `tool_input.model` holds the model as the call named it, such as `opus`, and it is left out when the call named none. That holds also when this extension gives the agent a [real model](agents-compatibility.md#which-starts-get-the-model) (D-CPL4-04). `resolvedModel` is that real model, such as `anthropic/claude-opus-5-6`.
 
+One case differs, for the `PreToolUse` hooks of a child that belongs to `tasks` or to a chain. Two entries of the call can name the same agent with different models and still get the same real model. The extension then tells them apart by their task. If the tasks are the same, or if pi-subagents changed a task, `tool_input.model` holds the real model. Not decided yet (`hook.input.PreToolUse.tool_input`).
+
 `updatedInput` maps back by the same table, and every other field of the Pi input stays as it was. The response leaves out `totalTokens` and `usage`, although pi-subagents 0.91.0 reports the usage of a finished child. It also leaves out `toolStats` and `outputFile`, and a background launch's response has no `agentId` (SAGAP-05). Not built yet (`hook.input.PostToolUse.tool_response.Agent`, `hook.input.PostToolUse.tool_response.Agent.usage`, `hook.input.PostToolUse.tool_response.Agent.outputFile`, `hook.input.PostToolUse.tool_response.Agent.agentId`). A failed call runs `PostToolUseFailure` with the error text.
 
 #### Where the two events run

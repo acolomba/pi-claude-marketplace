@@ -8,6 +8,7 @@
 // both its declared name and its generated name are those of the name's
 // namespace. pi-subagents also knows an agent by its generated name.
 
+import { namesClaudeModel } from "../../domain/claude-model.ts";
 import { declaredAgentName, generatedAgentName } from "../../domain/name.ts";
 import { loadAgentsIndex } from "../../persistence/agents-index-io.ts";
 import { locationsFor } from "../../persistence/locations.ts";
@@ -96,15 +97,28 @@ export async function findInstalledAgent(
   return project ?? (userScope === false ? undefined : await scopeRow("user", agent, cwd));
 }
 
+// Whether an earlier release wrote the row and left the value `model` out of
+// the agent file, because it knew no Claude model of that name. Its warning in
+// the row is the only sign, and no other release writes that text.
+function leftOutEarlier(model: string, warnings: readonly string[]): boolean {
+  return (
+    !namesClaudeModel(model.trim()) &&
+    warnings.includes(`unknown model "${model}" -- omitted from generated frontmatter`)
+  );
+}
+
 /**
  * The model of an installed agent, from its row (D-CPL-08). The `model` line of
  * the generated file does not count: it is empty for `inherit`, and an earlier
- * release wrote the Claude id there that the value meant to it.
+ * release wrote the Claude id there that the value meant to it. A value that
+ * an earlier release left out counts as none until a command writes the agent
+ * again (D-CPL4-07).
  */
 export function agentFileModel({
   originalModel,
-}: Pick<AgentsIndexRow, "originalModel">): AgentFileModel {
-  if (originalModel === undefined) {
+  warnings,
+}: Pick<AgentsIndexRow, "originalModel" | "warnings">): AgentFileModel {
+  if (originalModel === undefined || leftOutEarlier(originalModel, warnings)) {
     return { kind: "none" };
   }
 

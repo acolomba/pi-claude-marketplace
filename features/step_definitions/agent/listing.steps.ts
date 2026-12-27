@@ -125,6 +125,14 @@ Given(
   },
 );
 
+// D-CPL4-04: the provider for a model that names none.
+Given(
+  "pi-subagents prefers the provider {string} for subagents",
+  async function (this: ScenarioWorld, provider: string) {
+    await mergeUserSetting(this, ["subagents", "defaultProvider"], provider);
+  },
+);
+
 // D-CPL4-09: a model that the user's list leaves out stops the start.
 Given(
   "pi-subagents refuses to run subagents on any model but these:",
@@ -149,6 +157,20 @@ Given(
     const earlier = `${expandTokens(text, this.tokens)}\n`;
     await replaceStagedAgentFile(this.tokens, scope, fileName, earlier);
     assert.strictEqual(await readStagedAgentFile(this.tokens, scope, fileName), earlier);
+  },
+);
+
+// D-CPL4-07: the index row that an earlier release wrote for an agent whose
+// `model` it did not know, with the warning that only such a row holds.
+Given(
+  "an earlier release installed the agent {string} in the user scope and did not know its model {string}",
+  async function (this: ScenarioWorld, generatedName: string, model: string) {
+    const file = path.join(this.scopeRoot("user"), "pi-claude-marketplace", "agents-index.json");
+    const index = JSON.parse(await readFile(file, "utf8")) as { readonly agents: JsonObject[] };
+    const row = index.agents.find((agent) => agent.generatedName === generatedName);
+    assert.strictEqual(row?.originalModel, model);
+    row.warnings = [`unknown model "${model}" -- omitted from generated frontmatter`];
+    await writeFile(file, `${JSON.stringify(index, null, 2)}\n`);
   },
 );
 
