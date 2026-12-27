@@ -3523,7 +3523,7 @@ const REFUSED_VALUES = {
 const REFUSAL_LINES = [
   "--config was not applied, so no option value was saved. " +
     "To save the values, run /claude:plugin configure app@mp KEY=VALUE.",
-  'This plugin has no option "nokey". Known options: token, mode.',
+  "This plugin has no option with a name that you typed. Known options: token, mode.",
 ];
 const APP_REFUSED = {
   advisories: [...REFUSAL_LINES, ...APP_UNSET.advisories],

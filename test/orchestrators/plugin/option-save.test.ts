@@ -341,7 +341,9 @@ for (const { label, inUser, inProject, pairs, scope, sentences } of [
     inProject: OPTIONS,
     pairs: [{ key: "nokey", text: MARKED }],
     scope: "user",
-    sentences: ['This plugin has no option "nokey". Known options: level, count, mode, token.'],
+    sentences: [
+      "This plugin has no option with a name that you typed. Known options: level, count, mode, token.",
+    ],
   },
 ]) {
   test(`D-PO1-07: saves nothing when two versions are installed and a pair is refused by ${label}`, async (t) => {
@@ -437,25 +439,28 @@ for (const { label, userConfig, pairs, sentence } of [
       { key: "mode", text: MARKED },
       { key: "nokey", text: MARKED },
     ],
-    sentence: 'This plugin has no option "nokey". Known options: mode, count, token.',
+    sentence:
+      "This plugin has no option with a name that you typed. Known options: mode, count, token.",
   },
   {
     label: "a key of a plugin that declares no options",
     userConfig: null,
     pairs: [{ key: "mode", text: MARKED }],
-    sentence: 'This plugin has no option "mode".',
+    sentence: "This plugin has no options to set.",
   },
   {
     label: "an inherited property name",
     userConfig: OPTIONS,
     pairs: [{ key: "constructor", text: MARKED }],
-    sentence: 'This plugin has no option "constructor". Known options: mode, count, token.',
+    sentence:
+      "This plugin has no option with a name that you typed. Known options: mode, count, token.",
   },
   {
     label: "a key with a dot, which names a server's option in Claude Code",
     userConfig: OPTIONS,
     pairs: [{ key: "server.mode", text: MARKED }],
-    sentence: 'This plugin has no option "server.mode". Known options: mode, count, token.',
+    sentence:
+      "This plugin has no option with a name that you typed. Known options: mode, count, token.",
   },
   {
     label: "a value that does not fit",
@@ -531,7 +536,7 @@ test("D-PO1-07: gives every undeclared key in one sentence and each refused valu
     scope: "user",
     reason: "invalid options",
     sentences: [
-      'This plugin has no options "nokey", "other". Known options: mode, count, token.',
+      "This plugin has no options with 2 of the names that you typed. Known options: mode, count, token.",
       "token must be a single line.",
       "count: It takes a number between 1 and 5.",
     ],
@@ -908,7 +913,7 @@ for (const { label, scopes, pairs, scope, sentences } of [
     ],
     scope: "user",
     sentences: [
-      'This plugin has no option "nokey". Known options: mode, count, token.',
+      "This plugin has no option with a name that you typed. Known options: mode, count, token.",
       "count: It takes a number between 1 and 5.",
     ],
   },

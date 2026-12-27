@@ -474,15 +474,15 @@ Feature: Plugin configure
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                  | cause truncated | leaks | rollback partial |
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain               | cause truncated | leaks | rollback partial |
       | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | <member> is not an object | false           |       |                  |
     Then the config and installation record bytes of the user scope are unchanged
 
     Examples:
-      | saved                                  | member                                                             |
-      | ["kept"]                               | "pluginConfigs" in claude-plugins.json                             |
+      | saved                                  | member                                                              |
+      | ["kept"]                               | "pluginConfigs" in claude-plugins.json                              |
       | { "demo@fixtures": "kept" }            | the entry "demo@fixtures" of "pluginConfigs" in claude-plugins.json |
-      | { "demo@fixtures": {"options": null} } | "options" of "demo@fixtures" in claude-plugins.json                |
+      | { "demo@fixtures": {"options": null} } | "options" of "demo@fixtures" in claude-plugins.json                 |
 
   Scenario: Configure saves an option although another saved value does not fit (D-PO1-07)
     Given a config in scope user and layer base, with this text:
@@ -506,7 +506,7 @@ Feature: Plugin configure
       { "demo@fixtures": { "options": { "count": 99, "mode": "slow" } } }
       """
 
-  Scenario: Configure names every undeclared key and every refused value, and saves nothing (D-PO1-07)
+  Scenario: Configure counts the undeclared keys and names every refused value, and saves nothing (D-PO1-07)
     Given a config in scope user and layer base, with this text:
       """
       {
@@ -523,8 +523,8 @@ Feature: Plugin configure
       | needs reload | false                          |
       | summary      | A plugin operation has failed. |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                                                                                          | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | This plugin has no options "nokey", "other". Known options: mode, count, region, loud, size, token., count: It takes a number between 1 and 5., loud must be true or false (or 1/0, yes/no, on/off). | false           |       |                  |
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                                                                                                            | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | This plugin has no options with 2 of the names that you typed. Known options: mode, count, region, loud, size, token., count: It takes a number between 1 and 5., loud must be true or false (or 1/0, yes/no, on/off). | false           |       |                  |
     Then the config bytes of the user scope are unchanged
 
   Scenario: Configure refuses a value that is too long for an environment variable (D-PO1-02, D-PO1-05)
@@ -634,10 +634,10 @@ Feature: Plugin configure
     Given the config and installation record bytes of the user scope are remembered
     When the user runs "/claude:plugin configure demo@fixtures"
     Then the result has these fields:
-      | kind         | plugin-options                                                                                                                                                                                                                                                                                                                                      |
-      | severity     | info                                                                                                                                                                                                                                                                                                                                                |
-      | needs reload | false                                                                                                                                                                                                                                                                                                                                               |
-      | plugin       | demo@fixtures                                                                                                                                                                                                                                                                                                                                       |
+      | kind         | plugin-options                                                                                                                                                                                                                                                                                   |
+      | severity     | info                                                                                                                                                                                                                                                                                             |
+      | needs reload | false                                                                                                                                                                                                                                                                                            |
+      | plugin       | demo@fixtures                                                                                                                                                                                                                                                                                    |
       | lists        | [{"scopes":["user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"set"},{"key":"depth","title":"Depth","required":false,"sensitive":false,"state":"not-set"},{"key":"token","title":"API token","required":true,"sensitive":true,"state":"not-set"}]}] |
     Then no result of the command contains "dummy-value-7"
     Then no result of the command contains "7340921"
@@ -719,10 +719,10 @@ Feature: Plugin configure
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     When the user runs "/claude:plugin configure demo@fixtures"
     Then the result has these fields:
-      | kind         | plugin-options                                                                                                                      |
-      | severity     | info                                                                                                                                |
-      | needs reload | false                                                                                                                               |
-      | plugin       | demo@fixtures                                                                                                                       |
+      | kind         | plugin-options                                                                                                           |
+      | severity     | info                                                                                                                     |
+      | needs reload | false                                                                                                                    |
+      | plugin       | demo@fixtures                                                                                                            |
       | lists        | [{"scopes":["user"],"options":[{"key":"region","title":"Region","required":false,"sensitive":false,"state":"not-set"}]}] |
 
   Scenario: The option list of a plugin that is not installed gives the row of a refused save (D-PO3-05)
@@ -803,11 +803,11 @@ Feature: Plugin configure
     Given the config and installation record bytes of the project scope are remembered
     When the user runs "/claude:plugin configure demo@fixtures"
     Then the result has these fields:
-      | kind | plugin-options |
-      | severity | info |
-      | needs reload | false |
-      | plugin | demo@fixtures |
-      | lists | [{"scopes":["project","user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"not-set"}]}] |
+      | kind         | plugin-options                                                                                                                     |
+      | severity     | info                                                                                                                               |
+      | needs reload | false                                                                                                                              |
+      | plugin       | demo@fixtures                                                                                                                      |
+      | lists        | [{"scopes":["project","user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"not-set"}]}] |
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged
 
@@ -883,11 +883,11 @@ Feature: Plugin configure
     Given the config and installation record bytes of the user scope are remembered
     When the user runs "/claude:plugin configure demo@fixtures"
     Then the result has these fields:
-      | kind | plugin-options |
-      | severity | info |
-      | needs reload | false |
-      | plugin | demo@fixtures |
-      | lists | [{"scopes":["user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"set"}]}] |
+      | kind         | plugin-options                                                                                                       |
+      | severity     | info                                                                                                                 |
+      | needs reload | false                                                                                                                |
+      | plugin       | demo@fixtures                                                                                                        |
+      | lists        | [{"scopes":["user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"set"}]}] |
     Then the config and installation record bytes of the user scope are unchanged
 
   Scenario: The option list shows an option with a secret as set and never shows the secret (D-PO4-02)
@@ -981,6 +981,28 @@ Feature: Plugin configure
     Then of all files below the home, the agent folder, and the project, these hold "dummy-value":
       | file |
 
+  Scenario Outline: A configure line shows no name that the user typed when one of them is no option name: <case> (D-PO1-09)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures <arguments>" in pi's json mode
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | leaks | rollback partial | cause chain | cause truncated |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  |       |                  | <sentence>  | false           |
+    Then no result of the command contains "dummy-value"
+    Then of all files below the home, the agent folder, and the project, these hold "dummy-value":
+      | file |
+
+    Examples:
+      | case                                     | arguments                         | sentence                                                                                                                    |
+      | a secret with padding and no option name | dummy-value-7==                   | This plugin has no option with a name that you typed. Known options: mode, count, region, loud, size, token.                |
+      | the second word of a secret with a blank | token=correct dummy-value-7=horse | This plugin has no option with a name that you typed. Known options: mode, count, region, loud, size, token.                |
+      | a secret beside a name in another case   | Mode=slow dummy-value-7==         | This plugin has no options with 2 of the names that you typed. Known options: mode, count, region, loud, size, token.       |
+
   Scenario Outline: A configure line with a secret shows no typed value in pi's terminal: <case> (D-PO4-03, D-PO1-09)
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
@@ -991,10 +1013,10 @@ Feature: Plugin configure
       """
 
     Examples:
-      | case                                   | pair                | result                                                                                                                                                                                                |
-      | a save of both kinds                   | mode=dummy-value-8  | ● fixtures [user]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes                                                                                                                         |
-      | a value that does not fit              | count=dummy-value-8 | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ demo (failed) {invalid options}\n    cause: count: It takes a number between 1 and 5.                                                 |
-      | a key that the plugin does not declare | nokey=dummy-value-8 | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ demo (failed) {invalid options}\n    cause: This plugin has no option "nokey". Known options: mode, count, region, loud, size, token. |
+      | case                                   | pair                | result                                                                                                                                                                                                                    |
+      | a save of both kinds                   | mode=dummy-value-8  | ● fixtures [user]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes                                                                                                                                             |
+      | a value that does not fit              | count=dummy-value-8 | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ demo (failed) {invalid options}\n    cause: count: It takes a number between 1 and 5.                                                                     |
+      | a key that the plugin does not declare | nokey=dummy-value-8 | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ demo (failed) {invalid options}\n    cause: This plugin has no option with a name that you typed. Known options: mode, count, region, loud, size,\ntoken. |
 
   Scenario: The option list of a plugin with only sensitive options names the command (D-PO4-03, D-PO3-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:

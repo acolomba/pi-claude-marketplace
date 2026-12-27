@@ -570,6 +570,8 @@ Feature: Plugin secrets
     Given the user has run "/claude:plugin configure alpha@fixtures token=dummy-value-7 mode=dummy-value-3", which did not fail
     Given the user has run "/claude:plugin configure alpha@fixtures"
     Given the user has run "/claude:plugin configure alpha@fixtures token=dummy-value-7 count=many", which failed
+    Given the user has run "/claude:plugin configure alpha@fixtures dummy-value-7==", which failed
+    Given the user has run "/claude:plugin install alpha@fixtures --scope user --config dummy-value-7==", which failed
     Given the user has run "/claude:plugin info alpha@fixtures"
     Given the user has run "/claude:plugin list"
     Given the user has run "/claude:plugin search alpha"
@@ -618,6 +620,8 @@ Feature: Plugin secrets
       | plugin configure   | mcp-config-notices        | warning  |
       | plugin configure   | plugin-options            | info     |
       | plugin configure   | cascade                   | error    |
+      | plugin configure   | cascade                   | error    |
+      | plugin install     | cascade                   | error    |
       | plugin info        | plugin-info               | info     |
       | plugin list        | cascade                   | info     |
       | plugin search      | plugin-search             | info     |

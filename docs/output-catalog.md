@@ -940,7 +940,7 @@ A plugin operation needs attention.
   ● helper v1.0.0 (installed) {invalid options}
 
 --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure helper@official KEY=VALUE.
-This plugin has no option "nokey". Known options: token, mode.
+This plugin has no option with a name that you typed. Known options: token, mode.
 2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.
 
 /reload to pick up changes
@@ -6179,12 +6179,12 @@ A plugin operation has failed.
 
 ● tools [user]
   ⊘ demo (failed) {invalid options}
-    cause: This plugin has no options "nokey", "other". Known options: mode, count, loud.
+    cause: This plugin has no options with 2 of the names that you typed. Known options: mode, count, loud.
     cause: count: It takes a number between 1 and 5.
     cause: loud must be true or false (or 1/0, yes/no, on/off).
 ```
 
-The first line names every option that the plugin does not declare, in the order typed, and the options that it does declare, in the order of the manifest. For a plugin with no options, that line ends after the first sentence. Then each refused value has its own line. In JSON, each line is one entry of `causeChain`. Severity `error`; no reload-hint.
+The first line says that the plugin does not declare the option names that the user typed, and it names the options that the plugin does declare, in the order of the manifest. It repeats no typed name, because a secret that is typed without its option name reads as a name up to its first equals sign (D-PO1-09). For one name, the line reads `This plugin has no option with a name that you typed.` Only when each such name is the name of an option in another letter case does the line repeat them, as in `This plugin has no option "Mode".` For a plugin with no options, the line reads `This plugin has no options to set.` Then each refused value has its own line. In JSON, each line is one entry of `causeChain`. Severity `error`; no reload-hint.
 
 ### A plugin that is not installed
 

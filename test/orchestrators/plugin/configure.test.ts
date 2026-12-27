@@ -192,7 +192,7 @@ test("D-PO1-07: gives every undeclared key in one line and each refused value it
     message:
       "A plugin operation has failed.\n\n● catalog [user]\n" +
       "  ⊘ demo (failed) {invalid options}\n" +
-      '    cause: This plugin has no options "nokey", "other". Known options: mode, count, token.\n' +
+      "    cause: This plugin has no options with 2 of the names that you typed. Known options: mode, count, token.\n" +
       "    cause: token must be a single line.\n" +
       "    cause: count: It takes a number between 1 and 5.",
     severity: "error",
@@ -274,7 +274,7 @@ test("D-PO1-07: gives JSON output one cause entry for each reason and no other m
                 reasons: ["invalid options"],
                 cause: {
                   causeChain: [
-                    'This plugin has no option "nokey". Known options: mode, count, token.',
+                    "This plugin has no option with a name that you typed. Known options: mode, count, token.",
                     "count: It takes a number between 1 and 5.",
                   ],
                   truncated: false,

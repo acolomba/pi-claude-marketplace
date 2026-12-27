@@ -117,31 +117,61 @@ describe("configureFailedRow", () => {
 describe("undeclaredKeysSentence", () => {
   for (const { label, undeclared, known, sentence } of [
     {
-      label: "one key and the known keys",
-      undeclared: ["nokey"],
-      known: ["mode", "count"],
-      sentence: 'This plugin has no option "nokey". Known options: mode, count.',
+      label: "an option in another letter case",
+      undeclared: ["Mode"],
+      known: ["mode", "apiToken"],
+      sentence: 'This plugin has no option "Mode". Known options: mode, apiToken.',
     },
     {
-      label: "each of several keys",
-      undeclared: ["nokey", "other"],
-      known: ["mode"],
-      sentence: 'This plugin has no options "nokey", "other". Known options: mode.',
-    },
-    {
-      label: "only the key for a plugin with no option",
-      undeclared: ["mode"],
-      known: [],
-      sentence: 'This plugin has no option "mode".',
-    },
-    {
-      label: "a key with a line end on one line",
-      undeclared: ["a\nb"],
-      known: [],
-      sentence: String.raw`This plugin has no option "a\nb".`,
+      label: "each of several options in another letter case",
+      undeclared: ["MODE", "apitoken"],
+      known: ["mode", "apiToken"],
+      sentence: 'This plugin has no options "MODE", "apitoken". Known options: mode, apiToken.',
     },
   ]) {
     test(`names ${label} (D-PO1-07)`, () => {
+      // act
+      const text = undeclaredKeysSentence(undeclared, known);
+
+      // assert
+      assert.strictEqual(text, sentence);
+    });
+  }
+
+  for (const { label, undeclared, known, sentence } of [
+    {
+      label: "one key that is no option name",
+      undeclared: ["dummy-value-7"],
+      known: ["mode", "count"],
+      sentence: "This plugin has no option with a name that you typed. Known options: mode, count.",
+    },
+    {
+      label: "a key that only starts as an option name does",
+      undeclared: ["mode7"],
+      known: ["mode"],
+      sentence: "This plugin has no option with a name that you typed. Known options: mode.",
+    },
+    {
+      label: "a key beside an option in another letter case",
+      undeclared: ["Mode", "dummy-value-7"],
+      known: ["mode"],
+      sentence:
+        "This plugin has no options with 2 of the names that you typed. Known options: mode.",
+    },
+    {
+      label: "a key of a plugin with no option",
+      undeclared: ["dummy-value-7"],
+      known: [],
+      sentence: "This plugin has no options to set.",
+    },
+    {
+      label: "several keys of a plugin with no option",
+      undeclared: ["dummy-value-7", "mode"],
+      known: [],
+      sentence: "This plugin has no options to set.",
+    },
+  ]) {
+    test(`does not repeat ${label} (D-PO1-09)`, () => {
       // act
       const text = undeclaredKeysSentence(undeclared, known);
 

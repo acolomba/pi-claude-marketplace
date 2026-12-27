@@ -124,7 +124,7 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
         ],
         advisories: [
           "--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure helper@official KEY=VALUE.",
-          'This plugin has no option "nokey". Known options: token, mode.',
+          "This plugin has no option with a name that you typed. Known options: token, mode.",
           "2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.",
         ],
         unsetOptions: { count: 2, required: 1 },

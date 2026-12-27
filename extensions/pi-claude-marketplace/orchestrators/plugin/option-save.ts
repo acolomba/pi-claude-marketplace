@@ -32,7 +32,8 @@
 // Both scopes can hold the plugin, in two versions. There is one set of values,
 // so a value must fit the option of each record that declares its key.
 //
-// No sentence repeats a value that the user typed or saved (D-PO1-09).
+// No sentence repeats a value that the user typed or saved, nor a typed key that
+// can be a part of a value (D-PO1-09).
 //
 // NFR-5: offline. It names no git surface.
 

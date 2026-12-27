@@ -564,7 +564,7 @@ Both commands refuse a value of the last case too, because a text under its limi
 
 `{invalid options}` means that a saved value does not fit or is too long. Save another one with `configure`, and then run `/reload`. This holds for a sensitive option too. `configure` cannot save a key that the plugin does not declare, so change or delete the value of such a key in the file that holds it. Its value is refused only when it is too long. `{unreadable}` means that one of the two files, or the plugin's entry in it, cannot be read, and the cause names the file. Correct that file by hand. Until then, `configure` and `install --config` save no option of the plugin, and they leave both files as they are (D-PO4-01, `features/plugin/secrets.feature`). A damaged install record shows `{unreadable}` too, with its own cause and remedy. See [Options the install record cannot read](mcp-compatibility.md#options-the-install-record-cannot-read).
 
-No message of this extension repeats a value that you typed or saved (D-PO1-09). The messages name the option and its rule.
+No message of this extension repeats a value that you typed or saved (D-PO1-09). The messages name the option and its rule. If you type a secret and forget the option name before it, the message says `This plugin has no option with a name that you typed.` and lists the names of the options (`features/plugin/configure.feature`). It repeats a name only when it is the name of an option in another letter case.
 
 #### When saved options go away
 
@@ -607,6 +607,7 @@ To delete the options yourself, take the entry of the plugin out of both files.
 - When the secrets file cannot be read, Claude Code says nothing at the start. This extension warns at each load about each enabled plugin that waits for the file. Reason: a project decision (D-PO4-02).
 - Claude Code turns an entry of the secrets file that is not a text into one. This extension refuses the entry and says so. Reason: a project decision (D-PO4-02).
 - Claude Code repeats a typed secret in some of its refusals. This extension repeats none. Reason: a project decision (D-PO4-05).
+- Claude Code names each option that the plugin does not declare. This extension says only that there is one, because the name can be a part of a secret. Reason: a project decision (D-PO1-09).
 - Claude Code gives a secret to an MCP server in plain text. Here a server that names a secret is held back. Reason: a project decision for this release (D-PO4-04).
 - Claude Code keeps the saved options while another project has the plugin, because it has a list of the projects. Here an uninstall can delete them, and an uninstall from a project says so. Reason: a Pi capability gap, because Pi has no such list (D-PO4-06).
 - A skill or a command that names a `required` option with no value does not start. Claude Code sends the reference to the model as text. Reason: a project decision (D-PO-03, D-PO3-04).
