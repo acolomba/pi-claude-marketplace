@@ -944,6 +944,28 @@ cases.push(
     "X Right Enter Down Enter Enter Enter Enter Back Exit",
   ),
   route(
+    "U34-same",
+    catalog([gits(project)], [{ ...ghp, components: [] }], [held(project, false, ghp)]),
+    "X Right Enter Down Enter Enter Back Exit",
+    "Only Pi has a repository that gets a commit. The comparison finds no new one.",
+  ),
+  route(
+    "U35-current",
+    catalog([tools(project)], [app], [held(project)]),
+    "X Right Enter Down Enter Enter Back Exit",
+  ),
+  route(
+    "U36-partial",
+    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    "X Right Enter Down Enter End Enter Up Enter Back Back Back Exit",
+  ),
+  route(
+    "U37-omits",
+    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    "X Right Enter Down Enter Space End Back Back Exit",
+    "Only the shared scenario updates and compares the result.",
+  ),
+  route(
     "H7-offer",
     catalog(
       [tools(project), tools(user)],
@@ -3740,6 +3762,26 @@ const branches = [
     [["U32-unknown", [], 15, "unexpected request"]],
   ],
   ["update", "Info shows what an update brings", [["U33-info", [], 11, "lost omission"]]],
+  [
+    "update",
+    "An update can bring new content under the same version",
+    [["U34-same", [], 12, "missing skill"]],
+  ],
+  [
+    "update",
+    "Update of a plugin that is up to date changes nothing",
+    [["U35-current", [], 10, "false reload"]],
+  ],
+  [
+    "update",
+    "An update that leaves parts out needs Partial",
+    [["U36-partial", [], 13, "newer version"]],
+  ],
+  [
+    "update",
+    "An update with Partial names what it leaves out",
+    [["U37-omits", [], 10, "lost omission"]],
+  ],
   ["install-scope", "Another scope shows its own offer", [["H7-offer", [], 10, "stale offer"]]],
   ["plugin-info", "Info shows which components Pi leaves out", [["D6", [], 12, "false support"]]],
   [

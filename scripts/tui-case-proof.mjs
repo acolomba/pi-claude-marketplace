@@ -291,6 +291,10 @@ const rowFaults = {
     );
     return lines.map((line) => line.replace(open, "✓ Installed "));
   },
+  "false reload": (lines) => {
+    assert.equal(lines.at(-3).trim(), "", "a reload is offered already");
+    return lines.with(-3, "  Changes applied. Reload now ^R");
+  },
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
   "forged action": (lines) => {
     const dismiss = lines.findIndex((line) => line.slice(4) === "Dismiss message");

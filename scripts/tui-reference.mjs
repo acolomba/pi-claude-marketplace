@@ -259,10 +259,20 @@ function nameNeeds(app) {
 }
 
 /**
- * The command names what a partial install left out, and the pin runs no command.
  * INFO-11: an installation record holds no hook that was left out, so the page of
  * the installed plugin names only the servers.
  */
+function keepRecorded(app, id) {
+  for (const [key, record] of app.installations) {
+    if (key.startsWith(id + ":")) {
+      record.components = recordedComponents(record.components);
+    }
+  }
+
+  app.detail.plugin.components = recordedComponents(app.detail.plugin.components);
+}
+
+/** The command names what a partial install left out, and the pin runs no command. */
 function nameOmissions(app, { name, market, reasons }) {
   const headline = "Installed " + name + ".";
   const notify = app.notify.bind(app);
@@ -273,13 +283,7 @@ function nameOmissions(app, { name, market, reasons }) {
     }
 
     assert.ok(reasons, "the pin cannot word an option without a value");
-    for (const [id, record] of app.installations) {
-      if (id.startsWith(name + "@" + market + ":")) {
-        record.components = recordedComponents(record.components);
-      }
-    }
-
-    app.detail.plugin.components = recordedComponents(app.detail.plugin.components);
+    keepRecorded(app, name + "@" + market);
     notify(text + " Omitted: " + reasons.toSorted().join(", ") + ".", false, ...args);
   };
 }
@@ -352,9 +356,21 @@ function wordUpdate(app) {
     }
 
     // The pin made a new record. Its intent still has the one from before the update.
-    const { version, candidateVersion } = intent.detail.subject;
+    const { version, candidateVersion, candidatePartial, candidateComponents, name, market } =
+      intent.detail.subject;
     const step = ": " + version + " \u2192 " + candidateVersion + ".";
-    notify(text.replace(/\.$/u, step), error, command, intent, ...args);
+    const kinds = ["Hook", "MCP server"].filter(
+      (kind) =>
+        candidatePartial &&
+        candidateComponents.some(
+          (c) => c.state === "unsupported" && c.kind.startsWith(kind + ": "),
+        ),
+    );
+    assert.equal(kinds.length > 0, !!candidatePartial, "the pin cannot word what is left out");
+    const words = kinds.map((kind) => "unsupported " + (kind === "Hook" ? "hooks" : "mcp"));
+    keepRecorded(app, name + "@" + market);
+    const omitted = words.length ? " Omitted: " + words.join(", ") + "." : "";
+    notify(text.replace(/\.$/u, step) + omitted, error, command, intent, ...args);
   };
 }
 

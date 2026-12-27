@@ -248,3 +248,165 @@ Feature: Plugin TUI update
       Changes applied. Reload now ^R
       """
     Then both scopes' declarations and staged files are unchanged
+
+  Scenario: An update can bring new content under the same version
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Installed and offered: 1.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      ❯ Update
+      """
+    When the git repository "app" adds this file "skills/app-skill/SKILL.md" to the plugin "app":
+      """
+      ---
+      name: app-skill
+      description: The same version says more.
+      ---
+
+      New content.
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Uninstall
+      Fetch
+      Info
+      ✓ Updated app.
+      Changes applied. Reload now ^R
+      """
+    Then the staged skills directory of the project scope holds these files:
+      | file | text |
+      | app-skill/ | |
+      | app-skill/SKILL.md | ---\nname: app-skill\ndescription: The same version says more.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/aac23a0f5f30-{app revision 2}","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/gits/app"}\n---\n\nNew content. |
+
+  Scenario: Update of a plugin that is up to date changes nothing
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Installed and offered: 1.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      ❯ Update
+      """
+    When the user notes both scopes' declarations and staged files
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Uninstall
+      Info
+      ✓ app is already up to date.
+      """
+    Then both scopes' declarations and staged files are unchanged
+
+  Scenario: An update that leaves parts out needs Partial
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 2.0.0   |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    When the user notes both scopes' declarations and staged files
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · lib
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      ❯ Update
+      ⊘ lib needs Partial. Info lists what it omits.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | true    |
+
+  Scenario: An update with Partial names what it leaves out
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 2.0.0   |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    When the user presses "Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lib
+      Status:       ◉ partially installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      2.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Uninstall
+      Info
+      ✓ Updated lib: 1.0.0 → 2.0.0. Omitted: unsupported hooks.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 2.0.0   | true    |

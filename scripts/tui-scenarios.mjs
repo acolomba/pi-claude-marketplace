@@ -1711,6 +1711,7 @@ const onlyInPi = new Set([
   "An install warning stays with the installed plugin",
   "An unreadable catalog leaves the other offers usable",
   "An unreadable configuration prevents an install",
+  "An update can bring new content under the same version",
   "Another scope shows its own offer",
   "Browse hides an invalid project hosted source",
   "Browse hides an invalid user url source",

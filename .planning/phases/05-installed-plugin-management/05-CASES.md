@@ -21,6 +21,7 @@ The letters are those of the inventory: E for Enable and Disable, U for Update, 
 | [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | E33-needed, E36-unreadable |
 | [uninstall.feature](../../../features/plugin/tui/uninstall.feature) | N30 to N37, and the changed M3, M4 and R11-dependent |
 | [retry.feature](../../../features/plugin/tui/retry.feature) | Y33-again, and the changed Y4-remove |
+| [update.feature](../../../features/plugin/tui/update.feature) | U31 to U37 |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | The changed H6-second, which now also runs on the pin |
 
 ## Rules of the comparison
@@ -36,6 +37,8 @@ When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scri
 | `Dependencies:` and `Required by:` in Info | Adds the lines to `pluginInfo`, before the sentence about a remote or an unavailable plugin. The rule `nameDependencies` of the comparison is gone | PBC-04, and D-06 for `Required by:` |
 | In the question of a removal: each unused dependency with ` (unused dependency)`, `Still needed by:` with its plugins, what becomes of them, and `, also of the unused dependencies` behind the sentence about the data | `wordRemoval` wraps `removalPlan`. The names come from the records of the fixture through the `pruneCandidates` of the pin | PBL-08. It replaces the sentence of the pin that is false, see "Reviewed differences" |
 | `Pruned: …`, `Still needed by …` and `Data kept.` after `Uninstalled app.` | `wordRemoval` wraps `notify`. Three names, and then `and N more` | The command says it, and the pin does not |
+| The versions on the form of an update, as its first row | `wordUpdate` wraps `items`. The words are those of Info on the pin | PBL-07. The user sees the versions before the command runs |
+| `: 1.0.0 → 2.0.0` after `Updated app`, and ` Omitted: unsupported hooks.` | `wordUpdate` wraps `notify`, with both versions and the lost parts of the record | PBL-07. The command says it, and the pin does not |
 
 A fixture can name plugins in `uninstalled`. Pi installs and uninstalls them before the browser opens, so a dependency of such a plugin is left over. The pin has only the result.
 
@@ -98,6 +101,46 @@ The browser reads the records again before each question (`ask` in `plugin-brows
 | R11-dependent | `lib` needs `app`. The question has `Still needed by:` with `lib@tools`, and the result says `Still needed by lib@tools.` | `lost result` |
 | M4-retain, M4-delete (only Pi in the race) | As before, up to the refusal. Then the new question is there at once | `write on cancel` |
 
+## Update
+
+`Update now` is the second action of every installed plugin. Its form has Partial, Map model, `Info` and `Update`. It has the choice of a configuration when Base and Local both declare the plugin, and else it writes the one that does.
+
+The page, the form and Info read the offer with `info`, and that read uses no network (NFR-5). The typed command updates the marketplace first. So the form says `available` or `offered`, and only the result says which version is installed now.
+
+| Known without the network | First row of the form |
+| --- | --- |
+| Both versions, and they differ | `Update available: 1.0.0 → 2.0.0` |
+| Both versions, and they are equal | `Installed and offered: 1.0.0` |
+| The installed one alone | `Installed: 1.0.0. The offered version is not known here.` |
+| The offered one alone | `Offered: 2.0.0. The installed plugin has no version.` |
+| None | No row |
+
+The form opens on `Update`. It opens on Partial when the offered version leaves parts out. When the offer cannot be read, it opens on `Update`, because the command reads the marketplace again.
+
+`updateOutcome` in `edge/browser/change-outcome.ts` reads the row of the command. `updateText` has the sentences.
+
+| Typed row | Kind | What the browser says | Mark, Retry |
+| --- | --- | --- | --- |
+| `updated`, the versions differ | `updated` | `Updated app: 1.0.0 → 2.0.0.` With a twin in the other scope: `Updated app in Project scope: 1.0.0 → 2.0.0.` | ✓ |
+| `updated`, the versions are equal | `updated` | `Updated app.` | ✓ |
+| `partially-installed` | `updated` | The same, and then ` Omitted: unsupported hooks.` | ✓ |
+| `skipped {up-to-date}` | `current` | `app is already up to date.` | ✓, and no reload is due |
+| `partially-upgradable` | `needs-partial` | `lib needs Partial. Info lists what it omits.` The form stays | ⊘, no Retry |
+| `skipped {not in manifest}` | `gone` | `app stays at 1.0.0. tools does not offer it any more.` | ⊘, no Retry |
+
+A failed update offers no Retry yet. The plan of Y30 adds it.
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| U31-form | `app` has a newer version, `lib` has one with a hook that Pi leaves out, and `both` is up to date in Base and Local. The marker is on `Update`, on Partial and on `Update`. The first row has the versions | `wrong neighbor` |
+| U32-unknown (only Pi) | The catalog names a commit of `app` that this machine never fetched. The form opens and says that the offered version is not known. The git host gets no request from the list, the page, the form or Info | `unexpected request` |
+| U33-info | The page of `lib` says `Update introduces unsupported content; see Info.` Info from the page and Info from the form both name the version, the lost hook and `Skills · supported` | `lost omission` |
+| U34-plain | The result names both versions. The page, the record and the staged skill are those of 2.0.0. A second update says that `app` is up to date and changes no file | `lost versions` |
+| U34-same (only Pi) | The repository of `app` gets a commit with version 1.0.0 while the form is open. The result is `Updated app.`, and the staged skill has the new text | `missing skill` |
+| U35-current | `app is already up to date.` No reload is due, and no declaration, record or staged file changes | `false reload` |
+| U36-partial | `Update` without Partial changes no declaration, record or staged file. The form stays with the marker on `Update` | `newer version` |
+| U37-omits | With Partial, the result names the versions and `unsupported hooks`. The page says `partially installed`, and the record has 2.0.0 | `lost omission` |
+
 ## Inventory rows
 
 The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype behavior". The third column names the one plan that owns the row. The numbers of the plans in the research are older.
@@ -111,14 +154,14 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 | E34 | A dependent blocks Disable, names in the result | 05-01 | E34-needed. `browse.test.ts` "a disable that another plugin blocks names it once and offers Retry" |
 | E35 | Enable brings disabled dependencies back, all named | 05-01 | E35-back. `browse.test.ts` "the result of an enable names …" has five dependencies and one that lost parts |
 | E36 | Unreadable catalog: Info says so, Disable refuses | 05-01 | E36-unreadable |
-| U30 | `Update now` on every installed plugin | 05-03 | |
-| U31 | The form: rows, opening row with and without Partial | 05-03 | |
-| U32 | Installed, offered and unknown version (D) | 05-03 | |
-| U33 | Info in the form shows the offer | 05-03 | |
-| U34 | Updated, also with the same version | 05-03 | |
-| U35 | Up to date | 05-03 | |
-| U36 | Needs Partial: nothing changes, form stays | 05-03 | |
-| U37 | With Partial: omissions named | 05-03 | |
+| U30 | `Update now` on every installed plugin | 05-03 | 52 blocks of rows in 14 features have it below `Disable plugin` or `Enable plugin` |
+| U31 | The form: rows, opening row with and without Partial | 05-03 | U31-form. `plugin-browser.test.ts` has a partial installation and a failed read |
+| U32 | Installed, offered and unknown version (D) | 05-03 | U31-form, U32-unknown. `update-form.test.ts` has every pair of versions |
+| U33 | Info in the form shows the offer | 05-03 | U33-info. `info-rows.test.ts` has a server, an option and a partial installation |
+| U34 | Updated, also with the same version | 05-03 | U34-plain, U34-same |
+| U35 | Up to date | 05-03 | U35-current, and the second half of U34-plain |
+| U36 | Needs Partial: nothing changes, form stays | 05-03 | U36-partial. `plugin-browser.test.ts` has a form whose offer changed |
+| U37 | With Partial: omissions named | 05-03 | U37-omits |
 | U38 | Offer changed after consent: nothing changes, asked again | 05-04 | |
 | U39 | Disabled: version recorded, nothing installed | 05-04 | |
 | U40 | Held by a dependent's range | 05-04 | |
@@ -171,6 +214,8 @@ The pin always offers `Uninstall`. Pi has only `Cancel` when the command would r
 
 The reviewed differences of [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) still hold, up to the one that ends with this phase.
 
+The pin has no row with the versions on the form of an update, and its result names no version. Pi has both, and the table in "Rules of the comparison" gives them to the pin. The table with two rows that the research suggested is not there: one row in the words of Info says the same.
+
 ## Prohibitions that a person must judge
 
 No tool checks these sentences as a whole. Each row says where to look.
@@ -183,6 +228,8 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBL-08. Saved data must never be deleted when the user chose Keep data, or without a sentence of the question that says so | N33-keep and Y33-again read the files after the removal. The sentence stands above the names in every question that removes the plugin |
 | PBL-08. A failed read of the dependents must never look like a plugin that nothing needs | N37-unreadable. In `plugin-browser.test.ts`, a read that throws gives the same question, with `Cancel` alone |
 | PBL-08. A question must never promise what Pi does not do | N36-reload shows what a load does. `removal-text.ts` has every sentence |
+| PBL-07. The browser must never promise a version that the update may not install | `versionLine` in `update-form.ts` has every sentence of the form. The result takes both versions from the row of the command |
+| PBL-07. An update must never leave out a part without a box that the user checked | `--partial` comes from the box alone, and the command refuses without it (U36-partial, on the disk) |
 
 ## Flagged assumptions
 
@@ -202,6 +249,7 @@ No tool checks these sentences as a whole. Each row says where to look.
 | N34-more, N34-fewer, Y33-again | The pin has no second session and no lock. The check of the names under the scope lock is proved in Pi and in `uninstall.test.ts` alone |
 | N35-needed | The pin removes a dependency that another plugin needs |
 | N36-reload | The pin loads nothing |
+| U32-unknown, U34-same | The pin has no repository and no commit |
 
 ## Where the two sides are not compared
 
@@ -216,6 +264,9 @@ No tool checks these sentences as a whole. Each row says where to look.
 | N35-needed, N37-unreadable | The form of the removal, up to `Uninstall` |
 | N36-reload | The whole removal, with `top` and `off` in the question and `top` in the result |
 | Y33-again | The failure and the question after Retry, while `other` still needs `lib` |
+| U32-unknown | The form and Info of a git plugin whose offer is known |
+| U34-same | The same update, without a new commit |
+| U37-omits | The form with Partial checked. At 60x20 and 61x21 the page after it has a blank row more, because Pi lacks `Reinstall`. The pin runs the shared scenario up to the result |
 
 ## Weak proofs
 
@@ -266,3 +317,14 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | N30-options and N31-names in all 16 folders | 32 of 32 matched. `shard-mx-0.log` to `shard-mx-3.log` |
 | All cases at the default size and at 60x20 | Four parts, 618 names asked, 620 of 620 folders matched. `shard-full-0.log` to `shard-full-3.log` |
 | Ledger | 340 rows. `--audit-cases`: adapter 321, builtin 19 |
+
+### Update of one plugin
+
+| Check | Result |
+| --- | --- |
+| Red in Pi before the change | U34-plain failed at the rows of the page: `‹ Uninstall · app` instead of `❯ Update now`. U31-form and U33-info failed at the note and at the row of the versions. `0503/red1.log`, `0503/red2.log` |
+| Faults and clean run | `0503/t1`: 57 rows, the 56 whose page gained `Update now` and U34-plain. `0503/t2`: U31, U32 and U33. `0503/t3`: U34-same, U35, U36 and U37. Every fault failed at its step, and every clean run passed |
+| Pin | `node scripts/tui-scenarios.mjs`: 213 passed |
+| U31-form in all 16 folders and U33-info in three | 19 of 19 matched. `shard-t3u31-0.log` to `shard-t3u31-3.log` |
+| All cases at the default size and at 60x20 | Five parts, 634 names asked, 636 of 636 folders matched. `shard-t3full-0.log` to `shard-t3full-4.log` |
+| Ledger | 348 rows. `--audit-cases`: adapter 329, builtin 19 |
