@@ -4170,8 +4170,9 @@ const toMarket = [right, right, enter];
 const toSelected = [" ", down, " ", "i", up, enter];
 const actionsKey = "\x01";
 const toActions = [right, actionsKey];
-const toScopes = [...toActions, enter];
-const toMarketMessage = [...toMarket, down, enter, escape, right, enter];
+const toUpdate = [...toActions, enter];
+const toScopes = [...toActions, down, enter];
+const toMarketMessage = [...toMarket, down, down, enter, escape, right, enter];
 
 // Each control with the way to its page, and the keys that do what a click on it does.
 const pointerTargets = [
@@ -4203,14 +4204,30 @@ const pointerTargets = [
   { title: "Fetch row", text: "Fetch", route: [down, enter], keys: [down] },
   { title: "marked Fetch row", text: "❯ Fetch", route: [down, enter, down], keys: [enter] },
   { title: "Actions control", text: "Actions ^A", route: [right], keys: [actionsKey] },
-  { title: "action of Installed", text: "❯ Fetch plugins", route: toActions, keys: [enter] },
+  { title: "marked action of Installed", text: "❯ Update", route: toActions, keys: [enter] },
+  { title: "action of Installed", text: "Fetch plugins", route: toActions, keys: [down] },
+  { title: "scope of an update", text: "User\n", route: toUpdate, keys: [down, down] },
+  { title: "marked scope of an update", text: "❯ All", route: toUpdate, keys: [enter] },
+  {
+    title: "choice of the configurations",
+    text: "( ) Local only",
+    route: toUpdate,
+    keys: [end, up, up, right],
+  },
+  {
+    title: "box of an update of several plugins",
+    text: "[ ] Partial",
+    route: toUpdate,
+    keys: [end, up, " "],
+  },
+  { title: "option of an update", text: "Map model", route: toUpdate, keys: [end] },
   { title: "scope of a fetch", text: "Project\n", route: toScopes, keys: [down] },
   { title: "marked scope of a fetch", text: "❯ All", route: toScopes, keys: [enter] },
-  { title: "Fetch plugins row", text: "Fetch plugins", route: toMarket, keys: [down] },
+  { title: "Fetch plugins row", text: "Fetch plugins", route: toMarket, keys: [down, down] },
   {
     title: "marked Fetch plugins row",
     text: "❯ Fetch plugins",
-    route: [...toMarket, down],
+    route: [...toMarket, down, down],
     keys: [enter],
   },
   {
@@ -7804,19 +7821,24 @@ describe("Fetch", () => {
   const held = installed({ name: "held" });
   const far = { app: remote({ name: "app" }), web: remote({ name: "web" }) };
   const everyFetched = { success: false, report: { ...report, fetched: [of("app")] } };
-  const actions = "‹ Plugin actions\n❯ Fetch plugins\n";
+  const actions = "‹ Plugin actions\nUpdate plugins\n❯ Fetch plugins\n";
+  const updateAlone = "‹ Plugin actions\n❯ Update plugins\n↑";
 
-  for (const { title, markets, hasActions } of [
-    { title: "a source in its own scope", markets: [market([held, far.app])], hasActions: true },
+  for (const { title, markets, expected } of [
+    {
+      title: "a source in its own scope",
+      markets: [market([held, far.app])],
+      expected: "‹ Plugin actions\n❯ Update plugins\nFetch plugins\n↑",
+    },
     {
       title: "a source in the other scope alone",
       markets: [market([held]), inUser(far.app)],
-      hasActions: true,
+      expected: "‹ Plugin actions\n❯ Update plugins\nFetch plugins\n↑",
     },
-    { title: "no source", markets: [market([held, plugin()])], hasActions: false },
-    { title: "a source and no installed plugin", markets: [market([far.app])], hasActions: false },
+    { title: "no source", markets: [market([held, plugin()])], expected: updateAlone },
+    { title: "a source and no plugin", markets: [market([far.app])], expected: undefined },
   ]) {
-    test("PBC-05: Installed with " + title + " says if it has actions", async () => {
+    test("PBC-05: the actions of Installed with " + title, async () => {
       // arrange
       const view = setup(markets);
 
@@ -7825,25 +7847,25 @@ describe("Fetch", () => {
       const opened = await view.press(actionsKey);
 
       // assert
-      assert.equal(page.includes("Actions ^A"), hasActions, page);
-      assert.equal(opened.includes(actions), hasActions, opened);
+      assert.equal(page.includes("Actions ^A"), expected !== undefined, page);
+      assert.ok(opened.includes(expected ?? "No plugins installed."), opened);
     });
   }
 
-  test("PBC-05: Ctrl+A opens the actions from the search field, and moves the caret without them", async () => {
+  test("PBC-05: Ctrl+A opens the actions from the search field, and moves the caret in Browse", async () => {
     // arrange
-    const withSource = setup([market([held, far.app])]);
-    const without = setup([market([held])]);
-    await withSource.press(right, "h", "e");
-    await without.press(right, "h", "e");
+    const inInstalled = setup([market([held])]);
+    const inBrowse = setup([market([plugin()])]);
+    await inInstalled.press(right, "h", "e");
+    await inBrowse.press("h", "e");
 
     // act
-    const opened = await withSource.press(actionsKey);
-    const closed = await withSource.press(escape);
-    const moved = await without.press(actionsKey, "x");
+    const opened = await inInstalled.press(actionsKey);
+    const closed = await inInstalled.press(escape);
+    const moved = await inBrowse.press(actionsKey, "x");
 
     // assert
-    assert.ok(opened.includes(actions), opened);
+    assert.ok(opened.includes(updateAlone), opened);
     assert.equal(fieldRow(closed), "⌕ he");
     assert.equal(fieldRow(moved), "❯ ⌕ xhe");
   });
@@ -7937,7 +7959,7 @@ describe("Fetch", () => {
     });
   }
 
-  test("PBC-05: a fetch that leaves nothing to fetch returns to Installed", async () => {
+  test("PBC-05: a fetch that leaves nothing to fetch returns to the actions that are left", async () => {
     // arrange
     const after = [market([held, plugin({ name: "app" })])];
     const view = fetching([market([held, far.app])], after, everyFetched);
@@ -7946,9 +7968,7 @@ describe("Fetch", () => {
     const page = await view.press(...toScopes, enter);
 
     // assert
-    assert.match(page, /❯ ● held \(installed\)/u);
-    assert.doesNotMatch(page, /Actions|‹/u);
-    assert.ok(page.includes("✓ Fetched 1 plugin."), page);
+    assert.ok(page.includes("‹ Plugin actions\n❯ Update plugins\n✓ Fetched 1 plugin."), page);
   });
 
   test("PBO-02: a second fetch from the actions is refused while the first runs", async () => {
@@ -7964,6 +7984,203 @@ describe("Fetch", () => {
     assert.match(String(running[0]), /\nFetching plugins… {3}Cancel \^X\n/u);
     assert.match(String(running[2]), /‹ Plugin actions\n[\s\S]*\nStill fetching\. Wait/u);
     assert.equal(view.calls.length, 1);
+  });
+});
+
+describe("Update of several plugins", () => {
+  const held = installed({ name: "held" });
+  const inUser = (entry: PluginEntry) => market([{ ...entry, scope: "user" }], { scope: "user" });
+  const twice = [market([held]), inUser(held)];
+  const toMarketUpdate = [...toMarket, down, enter];
+  const all = "Configurations: (x) All  ( ) Local only";
+  const boxes = ["[ ] Partial (omit unsupported components)", "[ ] Map model (Claude to Pi)"];
+  const done = { success: false, bulk: { members: [] } };
+  /** A browser whose command ends as `changes` say. */
+  const updating = (markets: MarketplaceEntry[], changes: Partial<BrowserResult> = done) =>
+    setup(markets, { perform: () => Promise.resolve(outcome({ reload: false, ...changes })) });
+
+  for (const { title, markets = twice, keys, rows, hint } of [
+    {
+      title: "both scopes",
+      keys: toUpdate,
+      rows: ["‹ Update plugins", "Scope", "❯ All", "Project", "User", all, ...boxes],
+      hint: "↑ ↓ navigate · Enter update",
+    },
+    {
+      title: "a marketplace",
+      keys: toMarketUpdate,
+      rows: [
+        "‹ Update plugins · tools",
+        "Scope: Project (this repository)",
+        "❯ " + all,
+        ...boxes,
+        "Update",
+      ],
+      hint: "↑ ↓ navigate · ← → choose · Space/Enter next",
+    },
+    {
+      title: "a marketplace of User",
+      markets: [inUser(held)],
+      keys: toMarketUpdate,
+      rows: [
+        "‹ Update plugins · tools",
+        "Scope: User (all projects)",
+        "❯ " + all,
+        ...boxes,
+        "Update",
+      ],
+      hint: "↑ ↓ navigate · ← → choose · Space/Enter next",
+    },
+  ]) {
+    test("PBL-07: the form for " + title + " starts with every choice off", async () => {
+      // arrange
+      const view = setup(markets);
+      const first = await view.press(...keys);
+      await view.press(end, up, " ", up, " ", escape);
+
+      // act
+      const again = await view.press(enter);
+
+      // assert
+      const lines = first.split("\n");
+      const start = lines.indexOf(rows[0] ?? "");
+      assert.deepStrictEqual(lines.slice(start, start + rows.length), rows);
+      assert.equal(lines.at(-2), hint);
+      assert.equal(again, first);
+    });
+  }
+
+  for (const { title, keys, selection, command, scopes, from } of [
+    {
+      title: "both scopes",
+      keys: [...toUpdate, enter],
+      selection: {},
+      command: "/claude:plugin update",
+      scopes: "[project] [user]",
+      from: "‹ Plugin actions\n❯ Update plugins\n",
+    },
+    {
+      title: "Project",
+      keys: [...toUpdate, down, enter],
+      selection: { scope: "project" },
+      command: "/claude:plugin update --scope project",
+      scopes: "[project]",
+      from: "‹ Plugin actions\n❯ Update plugins\n",
+    },
+    {
+      title: "User with every choice",
+      keys: [...toUpdate, end, " ", up, " ", up, " ", up, enter],
+      selection: { scope: "user", local: true, partial: true, mapModel: true },
+      command: "/claude:plugin update --scope user --local --partial --map-model",
+      scopes: "[user]",
+      from: "‹ Plugin actions\n❯ Update plugins\n",
+    },
+    {
+      title: "a marketplace",
+      keys: [...toMarketUpdate, right, end, enter],
+      selection: { marketplace: "tools", scope: "project", local: true },
+      command: "/claude:plugin update @tools --scope project --local",
+      scopes: "[project]",
+      from: "Browse plugins (1)\n❯ Update plugins\n",
+    },
+  ] as const) {
+    test("PBL-07: an update of " + title + " is one command", async () => {
+      // arrange
+      const view = updating(twice);
+
+      // act
+      const page = await view.press(...keys);
+
+      // assert
+      const [message] = view.session.messages;
+      assert.deepStrictEqual(view.calls, [{ action: "update", ...selection }]);
+      assert.ok(page.includes(from), page);
+      assert.equal(view.session.messages.length, 1);
+      assert.deepStrictEqual(message?.commands, [command]);
+      assert.equal(message.scopes.map((scope) => "[" + scope + "]").join(" "), scopes);
+    });
+  }
+
+  for (const { title, markets, text } of [
+    {
+      title: "a marketplace of one scope",
+      markets: [market([held])],
+      text: "The plugins of tools are already up to date.",
+    },
+    {
+      title: "a marketplace of both scopes",
+      markets: twice,
+      text: "The plugins of tools in Project scope are already up to date.",
+    },
+  ]) {
+    test("PBL-07: the result names " + title, async () => {
+      // arrange
+      const view = updating(markets);
+
+      // act
+      const page = await view.press(...toMarketUpdate, end, enter);
+
+      // assert
+      assert.ok(page.includes("✓ " + text), page);
+      assert.equal(view.session.reloadDue, false);
+    });
+  }
+
+  test("PBL-07: a command that nobody can read shows its text as an error", async () => {
+    // arrange
+    const view = updating([market([held])], { success: false, text: "A gate refused it." });
+
+    // act
+    const page = await view.press(...toUpdate, enter);
+
+    // assert
+    assert.ok(page.includes("⊘ A gate refused it."), page);
+  });
+
+  test("PBL-07: no message offers the same update again", async () => {
+    // arrange
+    const view = updating([market([held])], { success: false, text: "A gate refused it." });
+    await view.press(...toMarketUpdate, end, enter);
+
+    // act
+    const message = await view.press(escape, right, enter);
+
+    // assert
+    assert.deepStrictEqual(message.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu), [
+      "❯ Open marketplace",
+      "Dismiss message",
+    ]);
+  });
+
+  test("PBO-02: the choices stay while the update runs, and nothing else starts", async () => {
+    // arrange
+    const go = delayedCommand();
+    const view = setup(twice, { perform: () => go.promise });
+    const running = await view.press(...toUpdate, enter);
+
+    // act
+    const refused = await view.press(end, " ", "\x18", escape, enter);
+
+    // assert
+    assert.match(running, /‹ Update plugins\n[\s\S]*\nUpdating plugins…\n/u);
+    assert.match(
+      refused,
+      /‹ Plugin actions\n[\s\S]*\nStill updating plugins\. Wait for it to finish\.\n/u,
+    );
+    assert.equal(view.calls.length, 1);
+    go.resolve(outcome({ reload: false, ...done }));
+    await setImmediate();
+  });
+
+  test("PBL-07: a marketplace without an installed plugin offers no update", async () => {
+    // arrange
+    const view = setup();
+
+    // act
+    const page = await view.press(...toMarket);
+
+    // assert
+    assert.doesNotMatch(page, /Update plugins/u);
   });
 });
 

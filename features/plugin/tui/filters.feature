@@ -40,7 +40,7 @@ Feature: Plugin TUI filters
     When the user presses "Right" in the plugin browser
     Then the plugin browser shows these controls:
       """
-      Scope ^S: (x) All  ( ) Project  ( ) User
+      Scope ^S: (x) All  ( ) Project  ( ) User   Actions ^A
       """
     Then the plugin browser shows these rows:
       """

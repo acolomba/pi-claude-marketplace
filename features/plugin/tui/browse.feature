@@ -278,6 +278,7 @@ Feature: Plugin TUI browse
       Installed:   lint
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update plugins
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -296,6 +297,7 @@ Feature: Plugin TUI browse
       Installed:   app
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update plugins
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:

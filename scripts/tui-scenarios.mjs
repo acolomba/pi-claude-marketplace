@@ -1251,14 +1251,7 @@ async function checkSearch(app, size, text, argument) {
     assert.equal(await scrollbar(events), bar?.[1] ?? "");
   } else if (text === "the plugin browser shows these controls:") {
     const lines = app.render().map(stripVTControlCharacters);
-    // Before `plugin updates`, Actions of Installed holds only a fetch and needs a git plugin.
-    const hasActions =
-      !lacks(absent, "plugin updates") ||
-      app.plugins.some(({ sourceType }) => sourceType === "git");
-    assert.deepEqual(
-      pickerControls(lines).map((row) => (hasActions ? row : row.replace(/ {3}Actions \^A$/u, ""))),
-      argument.docString.content.split("\n"),
-    );
+    assert.deepEqual(pickerControls(lines), argument.docString.content.split("\n"));
   } else if (text === "the plugin browser shows these boxes:") {
     assert.deepEqual(pickerBoxes(plainLines(app)), argument.docString.content.split("\n"));
   } else if (text === "the plugin browser shows these hints:") {

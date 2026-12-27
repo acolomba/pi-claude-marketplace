@@ -1179,7 +1179,7 @@ cases.push(
     ...click("Fetch plugins"),
     "Enter Home Enter Back Back Right Enter Enter Back Back Exit",
   ]),
-  route("X7-all", everywhere, "X Right Ctrl+A Enter Enter Back Right Right Enter Back Exit"),
+  route("X7-all", everywhere, "X Right Ctrl+A Down Enter Enter Back Right Right Enter Back Exit"),
   route(
     "X8-none",
     catalog(
@@ -1187,13 +1187,13 @@ cases.push(
       [inGits, ...remotes("one"), lintOffer],
       [held(project, false, inGits)],
     ),
-    ["X Right Ctrl+A Enter Down", ignored("Down"), "Enter Back Right Right Enter Back Exit"],
+    ["X Right Ctrl+A Down Enter Down", ignored("Down"), "Enter Back Right Right Enter Back Exit"],
   ),
   // The pin fetches at once, so nothing can stop it there or hold the lock of one scope.
   route(
     "X9-cancel",
     everywhere,
-    "X Right Ctrl+A Enter Down Enter Back Right Right Enter Back Exit",
+    "X Right Ctrl+A Down Enter Down Enter Back Right Right Enter Back Exit",
   ),
   route("X10-again", catalog([gits(project)], remotes("one", "two", "three")), [
     "X Right Right Enter",
@@ -1207,7 +1207,11 @@ cases.push(
     ...click("Fetch plugins"),
     "Enter Interrupt",
   ]),
-  route("X12-lock", everywhere, "X Right Ctrl+A Enter End Enter Back Right Right Enter Back Exit"),
+  route(
+    "X12-lock",
+    everywhere,
+    "X Right Ctrl+A Down Enter End Enter Back Right Right Enter Back Exit",
+  ),
   // The pin ends each fetch at once, so only the scenario moves the marker before the end.
   route(
     "X13-mark",

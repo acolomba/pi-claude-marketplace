@@ -201,6 +201,7 @@ export function seed(app, fixture) {
   nameNeeds(app);
   wordRemoval(app);
   wordUpdate(app);
+  wordBulkUpdate(app);
   wordReinstall(app);
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
@@ -270,7 +271,10 @@ function keepRecorded(app, id) {
     }
   }
 
-  app.detail.plugin.components = recordedComponents(app.detail.plugin.components);
+  const { plugin } = app.detail;
+  if (plugin) {
+    plugin.components = recordedComponents(plugin.components);
+  }
 }
 
 /** The command names what a partial install left out, and the pin runs no command. */
@@ -363,6 +367,73 @@ function wordUpdate(app) {
     keepRecorded(app, name + "@" + market);
     const omitted = words.length ? " Omitted: " + words.join(", ") + "." : "";
     notify(text.replace(/\.$/u, step) + omitted, error, command, intent, ...args);
+  };
+}
+
+/** Gives the newest message lines that only its own page shows, as in Pi. */
+function explain(app, lines) {
+  const [message] = app.messages;
+  const { text } = message;
+  Object.defineProperty(message, "text", {
+    get: () =>
+      app.page === "message" && app.detail.message === message ? [text, ...lines].join("\n") : text,
+  });
+}
+
+/**
+ * An update of several plugins. Only Pi names in the result the plugins that lost content,
+ * and only its message says for each plugin what happened to it, in the order of the command.
+ */
+function wordBulkUpdate(app) {
+  const execute = app.execute.bind(app);
+  let known = [];
+  app.execute = (...args) => {
+    const { subject } = app.detail ?? {};
+    const { scope, local } = app.target;
+    known = [...app.installations.values()]
+      .filter(
+        (p) =>
+          p.updateAvailable &&
+          (!scope || p.scope === scope) &&
+          (!subject || p.market === subject.name) &&
+          (!local || app.layers(p).includes("local")),
+      )
+      .map((p) => structuredClone(p))
+      .toSorted((a, b) => a.market.localeCompare(b.market) || a.scope.localeCompare(b.scope));
+    execute(...args);
+  };
+
+  const notify = app.notify.bind(app);
+  app.notify = (text, error, command, ...args) => {
+    if (error || !/^\/claude:plugin update(?: @\S+)?(?: --.+)?$/u.test(command)) {
+      notify(text, error, command, ...args);
+      return;
+    }
+
+    const lost = [];
+    const lines = known.map((p) => {
+      const id = app.pluginId(p);
+      const lead = `${id} [${p.scope}]: `;
+      if (p.enabled === false) {
+        return lead + "disabled. The offered version is recorded, nothing installed.";
+      }
+
+      const words = omittedWords(p).join(", ");
+      if (app.installations.get(id + ":" + p.scope).version === p.version) {
+        return lead + `needs Partial (${words}).`;
+      }
+
+      if (words) {
+        lost.push(p.name);
+        keepRecorded(app, id);
+      }
+
+      const left = words && ` Content left out (${words}).`;
+      return lead + `${p.version} \u2192 ${p.candidateVersion}.${left}`;
+    });
+    const left = lost.length > 0 ? ` Content left out: ${lost.join(", ")}.` : "";
+    notify(text + left, error, command, ...args);
+    explain(app, lines);
   };
 }
 
@@ -563,16 +634,10 @@ export function seedFailure(app, failure) {
       : causes;
     notify(text.slice(0, -generic.length) + ": " + reason + ".", ...args);
     const [message] = app.messages;
-    const { text: line } = message;
     // PBC-05: Pi types `fetch`. With causes the page can scroll, so the comparison could not
     // take back a second row of the longer command.
     message.command = message.command.replace(" info --fetch ", " fetch ");
-    Object.defineProperty(message, "text", {
-      get: () =>
-        app.page === "message" && app.detail.message === message
-          ? [line, ...lines].join("\n")
-          : line,
-    });
+    explain(app, lines);
   };
 }
 

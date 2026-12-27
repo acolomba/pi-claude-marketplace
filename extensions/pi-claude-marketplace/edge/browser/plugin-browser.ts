@@ -38,6 +38,7 @@ import {
   nearestAction,
 } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
+import { bulkText } from "./bulk-outcome.ts";
 import { versionStep } from "./change-outcome.ts";
 import { emptyHints, installHint, pluginHints } from "./footer-hints.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
@@ -134,6 +135,7 @@ import type {
 } from "./browser-list.ts";
 import type { BrowserSession, ConfirmedOffer, Message, Selection } from "./browser-session.ts";
 import type { DocumentLine } from "./browser-text.ts";
+import type { BulkReport } from "./bulk-outcome.ts";
 import type { ChangeOutcome } from "./change-outcome.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
 import type { FetchEnd, FetchReport } from "./operation.ts";
@@ -176,6 +178,21 @@ export interface BulkFetch {
   /** The only sources to fetch. A retry leaves out what is done (PBO-05). */
   readonly only?: readonly FetchedSource[] | undefined;
 }
+/** A change of every plugin of a marketplace, of a scope, or of both scopes, by one typed command. */
+export interface BulkChange {
+  readonly action: "update";
+  readonly plugin?: undefined;
+  readonly marketplace?: string | undefined;
+  /** Without one, the command covers both scopes. */
+  readonly scope?: Scope | undefined;
+  /** Whether only the plugins that Local declares change. */
+  readonly local?: boolean;
+  /** Consent for every plugin to lose what Pi leaves out of its offered version. */
+  readonly partial?: boolean;
+  readonly mapModel?: boolean;
+  readonly keepData?: undefined;
+  readonly prune?: undefined;
+}
 /** The install of the checked plugins, one typed command after the other (PBL-05). */
 export interface BulkInstall {
   readonly action: "install";
@@ -195,7 +212,7 @@ export interface MemberInstall {
 export interface PluginChange extends PluginSelection {
   readonly action: Exclude<PluginSelection["action"], "info">;
 }
-export type PickerResult = PluginSelection | BulkFetch;
+export type PickerResult = PluginSelection | BulkFetch | BulkChange;
 
 /** How long a success stays without input. */
 const NOTICE_MS = 10_000;
@@ -263,6 +280,8 @@ export interface BrowserResult {
   readonly problem?: "unreadable" | "installed" | "changed";
   /** How a fetch of several plugins ended. The browser finds the words. */
   readonly report?: FetchReport | undefined;
+  /** How an update of several plugins ended. The browser finds the words. */
+  readonly bulk?: BulkReport | undefined;
 }
 
 /** The source may belong to User even when Project owns the new installation. */
@@ -384,6 +403,13 @@ interface Choices {
 interface BulkPage {
   readonly kind: "actions" | "scopes";
 }
+/** The form of a command on several plugins: those of a marketplace, or those of the scope that runs it. */
+interface ChangePage extends InstallOptions {
+  readonly kind: "change";
+  readonly operation: BulkChange["action"];
+  readonly market: MarketplaceEntry | undefined;
+  local: boolean;
+}
 /** The Info of a plugin or a marketplace. Each frame takes its text from the record. */
 interface InfoPage {
   readonly kind: "info";
@@ -405,6 +431,7 @@ type Page =
   | { readonly kind: "message"; readonly message: Message }
   | Clearing
   | BulkPage
+  | ChangePage
   | InfoPage
   /** A text that stays as it was read. */
   | { kind: "document"; lines: DocumentLine[] };
@@ -430,6 +457,8 @@ interface Item {
   readonly checked?: boolean;
   /** Says what the item does, on a row below it. */
   readonly note?: string;
+  /** What Enter does, for the hint, when it does more than select. */
+  readonly use?: string;
 }
 /** Whether another key than Enter changes an item. */
 function takesKey({ options, checked }: Item, key: string, horizontal: boolean): boolean {
@@ -437,7 +466,7 @@ function takesKey({ options, checked }: Item, key: string, horizontal: boolean):
 }
 
 /** Names the keys of an item. */
-function itemHint({ options, checked }: Item, use: string): string {
+function itemHint({ options, checked, use = "select" }: Item): string {
   if (options) {
     return " · ← → choose · Space/Enter next";
   }
@@ -592,13 +621,18 @@ function summaryOf({ action, partial }: Command, target: string, outcome: Outcom
 
 /** How an operation ended, before its texts are safe to show. */
 function endOf(command: Command, target: string, outcome: Outcome): FetchEnd {
-  const { report, success, declaration, unchanged, failure, details, end } = outcome;
+  const { report, bulk, success, declaration, unchanged, failure, details, end } = outcome;
   if (end) {
     return end;
   }
 
+  const market = command.marketplace === undefined ? "" : target;
   if (report) {
-    return fetchEnd(report, command.marketplace === undefined ? "" : target);
+    return fetchEnd(report, market);
+  }
+
+  if (bulk && isBulkChange(command)) {
+    return bulkText(bulk, market);
   }
 
   return {
@@ -610,6 +644,10 @@ function endOf(command: Command, target: string, outcome: Outcome): FetchEnd {
 
 function countOf({ length }: readonly unknown[]): string {
   return String(length) + (length === 1 ? " plugin" : " plugins");
+}
+
+function isBulkChange(command: Command): command is BulkChange {
+  return command.plugin === undefined && command.action === "update";
 }
 
 /** What a retry needs of a command. The preview of a removal is not part of it. */
@@ -1245,7 +1283,7 @@ export class PluginBrowser {
 
       const label = "Filters" + (active ? " (" + String(active) + ")" : "");
       controls.push(this.control(label, "f", run));
-    } else if (this.tab === "Installed" && this.sourceScopes(this.markets).length) {
+    } else if (this.tab === "Installed") {
       const run = () => {
         this.editing = false;
         this.push({ kind: "actions" });
@@ -1322,6 +1360,10 @@ export class PluginBrowser {
       });
     }
 
+    if (market.plugins.some((p) => p.installed)) {
+      items.push(this.changeItem("update", market));
+    }
+
     if (market.plugins.some((p) => p.fetchable)) {
       items.push({
         label: "Fetch plugins",
@@ -1336,14 +1378,19 @@ export class PluginBrowser {
   /** Fetches a marketplace, or every plugin of a scope or of both. */
   private fetchSeveral(target: Omit<BulkFetch, "action">): void {
     const command = { action: "fetch", ...target } as const;
-    const { marketplace, scope } = target;
+    this.begin(command, this.severalSubject(target), (work) => this.execute(command, work));
+  }
+  /** What the result of a command on several plugins calls them. */
+  private severalSubject({
+    marketplace,
+    scope,
+  }: Pick<BulkFetch, "marketplace" | "scope">): Subject {
     const isTwice = this.markets.some((m) => m.name === marketplace && m.scope !== scope);
-    const subject = {
+    return {
       target: marketplace === undefined ? "plugins" : clean(marketplace),
       place: scope && isTwice ? " in " + caption(scope) + " scope" : "",
       from: undefined,
     };
-    this.begin(command, subject, (work) => this.execute(command, work));
   }
   private find(plugin: PluginName, scope: Scope): PluginEntry | undefined {
     return this.findMarket(plugin.marketplace, scope)?.plugins.find((p) => same(plugin, p));
@@ -1968,6 +2015,8 @@ export class PluginBrowser {
     }
 
     if (selection.plugin === undefined) {
+      // Nothing offers a new attempt of a change of several plugins.
+      assert.ok(selection.action === "fetch");
       this.fetchSeveral(selection);
       return;
     }
@@ -2125,6 +2174,8 @@ export class PluginBrowser {
         return this.bulkItems();
       case "scopes":
         return this.scopeItems();
+      case "change":
+        return this.heldItems(this.changeItems(page));
       case "detail":
         return this.detailItems(page);
       case "form":
@@ -2155,7 +2206,65 @@ export class PluginBrowser {
       }
     };
 
-    return [{ label: "Fetch plugins", run }];
+    return [
+      this.changeItem("update", undefined),
+      ...(this.sourceScopes(this.markets).length ? [{ label: "Fetch plugins", run }] : []),
+    ];
+  }
+  /** Opens the form of a command on several plugins. Each one starts with every choice off. */
+  private changeItem(operation: BulkChange["action"], market: MarketplaceEntry | undefined): Item {
+    return {
+      label: caption(operation) + " plugins",
+      run: () => {
+        if (!this.refuses()) {
+          this.push({ ...noOptions, kind: "change", operation, market, local: false });
+        }
+      },
+    };
+  }
+  /** Without a marketplace, each scope runs the command, so no action follows the choices. */
+  private changeItems(page: ChangePage): Item[] {
+    const { market, operation, local } = page;
+    const actions = market
+      ? [{ scope: market.scope, label: caption(operation) }]
+      : scopeChoices.map((name) => ({
+          scope: name === "all" ? undefined : name,
+          label: caption(name),
+          use: operation,
+        }));
+    const items = actions.map(({ scope, ...item }) => ({
+      ...item,
+      run: () => {
+        this.changeSeveral(page, scope);
+      },
+    }));
+    const choices = [
+      {
+        label: "Configurations",
+        options: [
+          { name: "All", selected: !local },
+          { name: "Local only", selected: local },
+        ],
+        run: () => {
+          page.local = !page.local;
+        },
+      },
+      ...boxItems(["partial", "mapModel"], optionLabels, page),
+    ];
+    return market ? [...choices, ...items] : [...items, ...choices];
+  }
+  private changeSeveral(
+    { operation: action, market, local, ...options }: ChangePage,
+    scope: Scope | undefined,
+  ): void {
+    const command: BulkChange = {
+      action,
+      ...(market && { marketplace: market.name }),
+      ...(scope && { scope }),
+      ...(local && { local }),
+      ...chosenOptions(options),
+    };
+    this.begin(command, this.severalSubject(command), (work) => this.execute(command, work));
   }
   /** The scopes to choose from. One without a source is no item, so the marker passes it. */
   private scopeItems(): Item[] {
@@ -2165,6 +2274,7 @@ export class PluginBrowser {
       .filter((scope) => scope === undefined || sources.includes(scope))
       .map((scope) => ({
         label: caption(scope ?? "all"),
+        use: "fetch",
         run: () => {
           this.fetchSeveral({ scope });
         },
@@ -2408,15 +2518,16 @@ export class PluginBrowser {
     check?: OfferCheck | UpdateCheck,
   ): Promise<Outcome> {
     work.isRunning = true;
-    const isBulk = command.plugin === undefined;
+    const several =
+      command.action === "fetch" && command.plugin === undefined ? command : undefined;
     // Until the command names its sources, only a retry knows what is left.
-    let unfinished: readonly FetchedSource[] | undefined = isBulk ? command.only : [];
+    let unfinished: readonly FetchedSource[] | undefined = several ? several.only : [];
     const control = work.cancel && {
       signal: work.cancel.signal,
-      ...(isBulk && { only: command.only }),
+      ...(several && { only: several.only }),
       onProgress: (event: FetchProgress) => {
         // The row of one plugin already says all.
-        if (isBulk) {
+        if (several) {
           unfinished = unfinishedAfter(unfinished, event);
           work.progress = progressAfter(work.progress, event);
           this.renderOpen();
@@ -2587,13 +2698,9 @@ export class PluginBrowser {
         this.find(page.detail.plugin, page.scope)?.installed === true)
     );
   }
-  /** Goes back from the form that led to the operation, and from actions that Installed lost. */
+  /** Goes back from the form that led to the operation. */
   private leaveForm(): void {
-    while (["form", "batch", "remove", "scopes"].includes(this.page.kind)) {
-      this.back();
-    }
-
-    if (this.page.kind === "actions" && !this.sourceScopes(this.markets).length) {
+    while (["form", "batch", "remove", "scopes", "change"].includes(this.page.kind)) {
       this.back();
     }
   }
@@ -3254,6 +3361,11 @@ export class PluginBrowser {
         return "Plugin actions";
       case "scopes":
         return "Fetch plugins";
+      case "change": {
+        const name = page.market ? " · " + clean(page.market.name) : "";
+        return caption(page.operation) + " plugins" + name;
+      }
+
       case "message":
         return "Message";
       case "document":
@@ -3497,6 +3609,16 @@ export class PluginBrowser {
       }),
     ];
   }
+  /** The form of a command on several plugins. A row without text ends the scopes. */
+  private changeRows({ market }: ChangePage): Line[] {
+    const rows: Line[][] = this.items.map((item, index) => this.itemRows(item, index));
+    if (market) {
+      return ["    Scope: " + scopeNames[market.scope], ...rows.flat()];
+    }
+
+    rows.splice(scopeChoices.length, 0, [""]);
+    return ["    " + this.options.theme.bold("Scope"), ...rows.flat()];
+  }
   /** Text and two buttons. Without inverse styling a marker shows the selected one (D-PBT-06). */
   private question(lines: readonly DocumentLine[], space: number): Line[] {
     const buttons = this.items.flatMap(({ label, run }, index) => {
@@ -3562,6 +3684,8 @@ export class PluginBrowser {
         return this.buttons();
       case "scopes":
         return this.scopeRows();
+      case "change":
+        return this.changeRows(page);
       case "message":
         return this.message(this.current(page.message), space);
       case "document":
@@ -3935,8 +4059,7 @@ export class PluginBrowser {
       return this.scroller ? this.scrollHint(wide) : this.emptyHint();
     }
 
-    const use = this.page.kind === "scopes" ? "fetch" : "select";
-    return arrows + itemHint(current, use);
+    return arrows + itemHint(current);
   }
   private scrollHint(wide: boolean): string {
     if (this.sheet) {

@@ -603,25 +603,15 @@ function nameFetch(frame, context, changes) {
   }
 }
 
-/** Before `plugin updates`, Actions of Installed holds only a fetch, so Pi needs a git plugin. */
-function offersFetch({ id }) {
-  return cases.some(
-    (item) =>
-      item.id === id &&
-      item.fixture.plugins.some(({ sourceType, remote }) => sourceType === "git" || remote),
-  );
-}
-
 function stageLocal(frame, tab, context, changes) {
   alphabeticalSummary(frame, context, changes);
   // At 60 and 61 columns Filters with a count starts the second row of controls.
   const wrappedFilters = rowText(frame.rows[4]).startsWith("    Filters (");
   const isMarkets = rowText(frame.rows[3]).includes("Add marketplace");
   const markets = { entry: "marketplace actions" };
-  const updates = offersFetch(context) ? [] : [{ entry: "plugin updates", label: "Actions ^A" }];
   for (const rule of [
     { ...markets, label: "Bootstrap ^B" },
-    ...(isMarkets ? [{ ...markets, label: "Actions ^A" }] : updates),
+    ...(isMarkets ? [{ ...markets, label: "Actions ^A" }] : []),
     { ...markets, label: "Add marketplace ^N" },
   ]) {
     const change = applyControl(
@@ -1443,12 +1433,12 @@ const lengths = {
   "X4-keep": 22,
   "X5-fail": 15,
   "X6-market": 17,
-  "X7-all": 11,
-  "X8-none": 13,
-  "X9-cancel": 12,
+  "X7-all": 12,
+  "X8-none": 14,
+  "X9-cancel": 13,
   "X10-again": 13,
   "X11-closed": 8,
-  "X12-lock": 12,
+  "X12-lock": 13,
   "X13-mark": 13,
   "X14-info": 9,
   "X15-below": 6,
@@ -2668,19 +2658,6 @@ if (mode === "--negative") {
     );
     assert.equal(await next(["  ❯ Uninstall"]), undefined);
     assert.equal(await next(["  ❯ Bootstrap ^B"]), undefined);
-  });
-  test("Installed keeps its Actions only with a git plugin", async () => {
-    const controls = "    Scope ^S: (x) All  ( ) Project  ( ) User   Actions ^A";
-    const strip =
-      "  Plugins  Browse  \x1b[7mInstalled\x1b[0m  Marketplaces  Pending  Messages  Settings";
-    for (const [id, kept] of [
-      ["X7-all", true],
-      ["D6", false],
-    ]) {
-      const frame = await draw(80, 24, [strip, "", controls, "", "  ❯ ● app"]);
-      const { frame: approved } = staged(frame, { id, unshipped: everyName });
-      assert.equal(rowText(approved.rows[3]).endsWith("Actions ^A"), kept, id);
-    }
   });
   test("only Messages says fetch where the pin says info --fetch", async () => {
     const command = "/claude:plugin info --fetch ghp@gits --scope project";

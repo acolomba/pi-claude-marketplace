@@ -1474,6 +1474,126 @@ test("PBL-07: an update runs with the options of its form, in the order of the t
 });
 
 /** Info of alpha, whose offer read and whose read after the update end as `answers` says. */
+/** Runs an update of several plugins, from the actions or from the page of the marketplace. */
+async function updateOfSeveral(
+  t: TestContext,
+  update: BrowseActionHandlers["update"],
+  keys: readonly string[],
+) {
+  const { cwd } = await createHermeticScope(t, "update several");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const calls: unknown[] = [];
+  const session = createBrowserSession();
+  const handlers = {
+    update: (...given: Parameters<typeof update>) => {
+      calls.push([given[0], given[4]]);
+      return update(...given);
+    },
+  };
+  const browser = await mount(cwd, handlers, undefined, undefined, session);
+  browser.press(...keys);
+  await browser.choose();
+  await browser.close();
+  const [message] = session.messages;
+  return { calls, lines: message?.lines, isError: message?.isError, reload: session.reloadDue };
+}
+
+const toEverything = [right, "\x01", enter];
+const toOfficial = [right, right, enter, down, enter];
+const sayNothing: BrowseActionHandlers["update"] = () => Promise.resolve();
+
+for (const { title, keys, args } of [
+  { title: "everything", keys: toEverything, args: "" },
+  { title: "Project", keys: [...toEverything, down], args: "--scope project" },
+  {
+    title: "Local alone",
+    keys: [...toEverything, up, down, down, down, " ", home],
+    args: "--local",
+  },
+  {
+    title: "User with every option",
+    keys: [...toEverything, end, " ", up, " ", up, " ", up],
+    args: "--scope user --local --partial --map-model",
+  },
+  {
+    title: "a marketplace",
+    keys: [...toOfficial, end],
+    args: "@official --scope project",
+  },
+  {
+    title: "a marketplace with every option",
+    keys: [...toOfficial, " ", down, " ", down, " ", end],
+    args: "@official --scope project --local --partial --map-model",
+  },
+]) {
+  test("PBL-07: an update of " + title + " gets its exact words and no shown offer", async (t) => {
+    // act
+    const { calls } = await updateOfSeveral(t, sayNothing, keys);
+
+    // assert
+    assert.deepStrictEqual(calls, [[args, {}]]);
+  });
+}
+
+/** A command that changes nothing and prints `rows` for the marketplace. */
+const updateThat =
+  (plugins: PluginNotificationMessage[]): BrowseActionHandlers["update"] =>
+  (_args, ctx, run) => {
+    notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins }] });
+    return Promise.resolve();
+  };
+
+for (const { title, update, expected } of [
+  {
+    title: "comes from its rows",
+    update: updateThat([updatedRow]),
+    expected: {
+      lines: ["Updated 1 plugin.", "alpha@official [project]: 1.0.0 \u2192 2.0.0."],
+      isError: false,
+      reload: true,
+    },
+  },
+  {
+    title: "says that everything is up to date",
+    update: (_args, ctx, run) => {
+      emitUpdateNoOpCascade(ctx, run, { marketplaces: [] }, {});
+      return Promise.resolve();
+    },
+    expected: { lines: ["Already up to date."], isError: false, reload: false },
+  },
+  {
+    title: "is the text of the command and an error when nothing else can be read",
+    update: sayNothing,
+    expected: { lines: ["The command reported no outcome."], isError: true, reload: false },
+  },
+] satisfies { title: string; update: BrowseActionHandlers["update"]; expected: object }[]) {
+  test("PBL-07: the result of an update of several " + title, async (t) => {
+    // act
+    const { calls: _calls, ...ended } = await updateOfSeveral(t, update, toEverything);
+
+    // assert
+    assert.deepStrictEqual(ended, expected);
+  });
+}
+
+test("PBL-07: an update of a marketplace that no command can name runs nothing", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "unnamed marketplace");
+  await seedMarketplace(cwd, "two words", oneInstalledPlugin());
+  const browser = await mount(cwd);
+
+  // act
+  browser.press(...toOfficial, end);
+  const shown = await browser.choose();
+
+  // assert
+  await browser.close();
+  assert.ok(
+    shown.some((row) => row.includes("Invalid plugin reference.")),
+    shown.join("\n"),
+  );
+});
+
 function infoOf(answers: {
   readonly offer: Partial<PluginInfoRow> | "nothing";
   readonly record?: () => Partial<PluginInfoRow>;
@@ -3564,7 +3684,7 @@ for (const { title, keys = [], expected = "", rows, events, result, causes = [] 
     const cwd = await seedInstalledAndGit(t);
     const fetch = fetchThat(rows, events, expected);
     const browser = await mount(cwd, { pluginInfo: inspect, fetch });
-    browser.press(right, "\x01", enter, ...keys);
+    browser.press(right, "\x01", down, enter, ...keys);
 
     // act
     const shown = await browser.choose();

@@ -61,6 +61,7 @@ function pages() {
   return [
     { page: { kind: "market", market: old, installed: [] }, cursor: 1 },
     { page: { kind: "catalog", market: old, query: "ap" }, cursor: 2 },
+    { page: { kind: "change", market: old, ...choices }, cursor: 6 },
     { page: detail, cursor: 3 },
     { page: { kind: "form", operation: "install", detail, ...choices }, cursor: 4 },
     { page: { kind: "remove", operation: "uninstall", detail }, cursor: 5 },
@@ -91,6 +92,7 @@ describe("renewPages", () => {
     assert.deepStrictEqual(positions, [
       { page: { kind: "market", market: fresh, installed: ["app", "lib"] }, cursor: 1 },
       { page: { kind: "catalog", market: fresh, query: "ap" }, cursor: 2 },
+      { page: { kind: "change", market: fresh, ...choices }, cursor: 6 },
       { page: renewed, cursor: 3 },
       { page: { kind: "form", operation: "install", detail: renewed, ...choices }, cursor: 4 },
       { page: { kind: "remove", operation: "uninstall", detail: renewed }, cursor: 5 },
@@ -104,14 +106,14 @@ describe("renewPages", () => {
     test("PBO-02: a page keeps the plugin when its " + title + " is gone", () => {
       // arrange
       const positions = pages()
-        .slice(2)
+        .slice(3)
         .map((position) => ({ ...position }));
 
       // act
       renewPages(positions, records(...markets));
 
       // assert
-      assert.deepStrictEqual(positions, pages().slice(2));
+      assert.deepStrictEqual(positions, pages().slice(3));
     });
   }
 
@@ -153,20 +155,21 @@ describe("renewPages", () => {
   test("PBO-02: the pages of a marketplace that is gone keep it", () => {
     // arrange
     const positions = pages()
-      .slice(0, 2)
+      .slice(0, 3)
       .map((position) => ({ ...position }));
 
     // act
     renewPages(positions, records(user));
 
     // assert
-    assert.deepStrictEqual(positions, pages().slice(0, 2));
+    assert.deepStrictEqual(positions, pages().slice(0, 3));
   });
 
   test("leaves a page without a record as it is", () => {
     // arrange
     const kinds = ["root", "filters", "message", "clear", "document"] as const;
-    const before = kinds.map((kind) => ({ kind }));
+    const everything = { kind: "change", market: undefined, ...choices } as const;
+    const before = [...kinds.map((kind) => ({ kind })), everything];
     const positions = before.map((page) => ({ page }));
 
     // act

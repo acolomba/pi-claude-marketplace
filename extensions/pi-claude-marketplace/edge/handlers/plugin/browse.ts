@@ -27,6 +27,7 @@ import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
 import { listOf } from "../../browser/batch.ts";
+import { bulkReport } from "../../browser/bulk-outcome.ts";
 import {
   changeOutcome,
   changeText,
@@ -67,6 +68,7 @@ import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { PluginFailedMessage, Reason } from "../../../shared/notification-types.ts";
 import type { Scope } from "../../../shared/types.ts";
 import type { BrowserSession } from "../../browser/browser-session.ts";
+import type { CommandRow } from "../../browser/bulk-outcome.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { FetchHandler } from "./fetch.ts";
 import type { UninstallHandler } from "./uninstall.ts";
@@ -245,9 +247,11 @@ function selectedHandler(
   }
 
   if (selection.action === "update") {
-    // Without a shown offer every omission declines, so the browser always gives one.
+    // For one plugin, an omission that no offer showed declines. The Partial of several is
+    // a consent to every omission, as in the typed command, so that has no shown offer.
+    const browser = selection.plugin === undefined ? {} : { shownOffer };
     return (input, context, capture, view) =>
-      handlers.update(input, context, capture, view, { shownOffer });
+      handlers.update(input, context, capture, view, browser);
   }
 
   return handlers[selection.action];
@@ -288,7 +292,10 @@ async function runSelection(
     }
 
     const parsed = parseArgs(args);
-    const [token, ...flags] = parsed.positional;
+    // Flags stay among the positional words. Without a target the first word is one of them.
+    const count = selection.marketplace === undefined ? 0 : 1;
+    const [token] = parsed.positional.slice(0, count);
+    const flags = parsed.positional.slice(count);
     if (
       !isDeepStrictEqual(parsePluginTarget(token, ctx, derived, USAGE), target) ||
       parsed.scope !== selection.scope ||
@@ -311,13 +318,7 @@ async function runSelection(
   });
 }
 
-interface ActionRow {
-  readonly marketplace: string;
-  readonly scope: Scope;
-  readonly row: ResolvedRow;
-}
-
-function declarationNotice({ row, scope }: ActionRow, selection: PluginSelection) {
+function declarationNotice({ row, scope }: CommandRow, selection: PluginSelection) {
   if (selection.action === "uninstall") {
     const reason = selection.local
       ? "still installed in base layer"
@@ -350,11 +351,11 @@ function declarationNotice({ row, scope }: ActionRow, selection: PluginSelection
   } as const;
 }
 
-function memberName({ row, marketplace }: ActionRow): string {
+function memberName({ row, marketplace }: CommandRow): string {
   return row.name.includes("@") ? row.name : row.name + "@" + marketplace;
 }
 
-function describeMember(member: ActionRow): string {
+function describeMember(member: CommandRow): string {
   const { row } = member;
   const name = memberName(member);
   const outcome = installOutcome(row.status, row.reasons);
@@ -391,8 +392,8 @@ function targetNotes(row: ResolvedRow): string[] {
   return notes;
 }
 
-function actionFacts(items: readonly TuiPresentation[]): (ActionRow | string)[] {
-  return items.flatMap<ActionRow | string>(({ presentation, text, severity }) => {
+function actionFacts(items: readonly TuiPresentation[]): (CommandRow | string)[] {
+  return items.flatMap<CommandRow | string>(({ presentation, text, severity }) => {
     if (presentation.kind === "cascade") {
       const members = presentation.envelope.noOp
         ? []
@@ -410,7 +411,7 @@ function actionFacts(items: readonly TuiPresentation[]): (ActionRow | string)[] 
   });
 }
 
-function actionNotes(facts: readonly (ActionRow | string)[], target: ActionRow): string[] {
+function actionNotes(facts: readonly (CommandRow | string)[], target: CommandRow): string[] {
   return facts.flatMap((fact) => {
     if (typeof fact === "string") {
       return [fact];
@@ -432,7 +433,7 @@ const fetchedStatuses = new Set(["available", "partially-available", "unavailabl
 /** Reads the one row of a fetch. Its page says what the plugin contains, so the result does not. */
 function fetchResult(
   row: ResolvedRow,
-  facts: readonly (ActionRow | string)[],
+  facts: readonly (CommandRow | string)[],
   fallback: BrowserResult,
 ): BrowserResult {
   const notes = facts.filter((fact) => typeof fact === "string");
@@ -486,7 +487,7 @@ function bulkResult(
   const facts = actionFacts(items);
   const reasonOf = ({ scope, marketplace, plugin }: FetchedSource) => {
     const fact = facts.find(
-      (f): f is ActionRow =>
+      (f): f is CommandRow =>
         typeof f !== "string" &&
         f.scope === scope &&
         f.marketplace === marketplace &&
@@ -516,7 +517,7 @@ function omissionNotes(omitted: readonly Reason[]): string[] {
 }
 
 /** What the command said beside the row of its plugin. */
-function otherNotes(target: ActionRow, facts: readonly (ActionRow | string)[]): string[] {
+function otherNotes(target: CommandRow, facts: readonly (CommandRow | string)[]): string[] {
   return facts.flatMap((fact) => {
     if (typeof fact === "string") {
       return [fact];
@@ -527,21 +528,21 @@ function otherNotes(target: ActionRow, facts: readonly (ActionRow | string)[]): 
 }
 
 /** Why another plugin of the command failed, whose row has a cause and no reason. */
-function memberCauses(member: ActionRow): string[] {
+function memberCauses(member: CommandRow): string[] {
   const [first = "failed.", ...rest] = failureOf(member.row).causes;
   return [memberName(member) + ": " + first, ...rest];
 }
 
 /** The failure of an install, an enable, a disable or a removal, whose row says why. */
 function changeFailure(
-  target: ActionRow,
-  facts: readonly (ActionRow | string)[],
+  target: CommandRow,
+  facts: readonly (CommandRow | string)[],
   fallback: BrowserResult,
 ): BrowserResult {
   const { row } = target;
   const failure = failureOf(row);
   // The failure already has the causes of its own row. A dependency can add its own.
-  const isFailed = (fact: ActionRow | string): fact is ActionRow =>
+  const isFailed = (fact: CommandRow | string): fact is CommandRow =>
     typeof fact !== "string" &&
     fact !== target &&
     fact.row.status === "failed" &&
@@ -552,7 +553,7 @@ function changeFailure(
 }
 
 /** The notes of a plugin that is there now. What Pi left out comes first. */
-function partialNotes(target: ActionRow, facts: readonly (ActionRow | string)[]): string[] {
+function partialNotes(target: CommandRow, facts: readonly (CommandRow | string)[]): string[] {
   const { row } = target;
   const outcome = installOutcome(row.status, row.reasons);
   const omitted = outcome?.kind === "partial" ? outcome.omitted : [];
@@ -564,8 +565,8 @@ function partialNotes(target: ActionRow, facts: readonly (ActionRow | string)[])
 
 /** Reads the row of an install. Only this function says how an install ended (PBL-01). */
 function installResult(
-  target: ActionRow,
-  facts: readonly (ActionRow | string)[],
+  target: CommandRow,
+  facts: readonly (CommandRow | string)[],
   fallback: BrowserResult,
 ): BrowserResult {
   const { row, scope } = target;
@@ -600,8 +601,8 @@ function installResult(
  * What a removal took, who still needs the plugin, and what stays on the disk, from its
  * own rows. A dependency that ended in another way keeps its own note.
  */
-function removalNotes(facts: readonly (ActionRow | string)[], target: ActionRow): string[] {
-  const isPruned = (fact: ActionRow | string): fact is ActionRow =>
+function removalNotes(facts: readonly (CommandRow | string)[], target: CommandRow): string[] {
+  const isPruned = (fact: CommandRow | string): fact is CommandRow =>
     typeof fact !== "string" &&
     fact.row.status === "uninstalled" &&
     fact.row.reasons.includes("dependency pruned") &&
@@ -628,8 +629,8 @@ function removalNotes(facts: readonly (ActionRow | string)[], target: ActionRow)
 }
 
 /** Names the dependencies that an Enable brought back whole. The others keep their own note. */
-function appliedNotes(facts: readonly (ActionRow | string)[], target: ActionRow): string[] {
-  const isBack = (fact: ActionRow | string): fact is ActionRow =>
+function appliedNotes(facts: readonly (CommandRow | string)[], target: CommandRow): string[] {
+  const isBack = (fact: CommandRow | string): fact is CommandRow =>
     typeof fact !== "string" && isDeepStrictEqual(fact.row.reasons, ["dependency enabled"]);
   const back = facts.filter(isBack).map((member) => ({ name: memberName(member) }));
   const others = facts.filter((fact) => !isBack(fact));
@@ -642,8 +643,8 @@ function appliedNotes(facts: readonly (ActionRow | string)[], target: ActionRow)
 /** Reads the row of an Enable, a Disable or an Uninstall that says why nothing changed. */
 function refusedResult(
   action: PluginSelection["action"],
-  target: ActionRow,
-  facts: readonly (ActionRow | string)[],
+  target: CommandRow,
+  facts: readonly (CommandRow | string)[],
   fallback: BrowserResult,
 ): BrowserResult | undefined {
   const { row } = target;
@@ -660,7 +661,7 @@ function refusedResult(
 }
 
 /** What a reinstall left out and what it kept, before what else its command said. */
-function reinstallNotes(target: ActionRow, facts: readonly (ActionRow | string)[]): string[] {
+function reinstallNotes(target: CommandRow, facts: readonly (CommandRow | string)[]): string[] {
   const { row } = target;
   const omitted = omissions.filter((reason) => row.reasons.includes(reason));
   const reasons = row.reasons.filter(
@@ -682,8 +683,8 @@ function reinstallNotes(target: ActionRow, facts: readonly (ActionRow | string)[
  */
 function moveResult(
   action: "update" | "reinstall",
-  target: ActionRow,
-  facts: readonly (ActionRow | string)[],
+  target: CommandRow,
+  facts: readonly (CommandRow | string)[],
   fallback: BrowserResult,
   recorded?: string,
 ): BrowserResult {
@@ -718,15 +719,15 @@ function moveResult(
  * itself, and a reinstall names it after itself. A row of another plugin never counts.
  */
 function targetRow(
-  facts: readonly (ActionRow | string)[],
+  facts: readonly (CommandRow | string)[],
   { action, plugin, marketplace, scope }: PluginSelection,
-): ActionRow | undefined {
+): CommandRow | undefined {
   const rows = facts.filter((fact) => typeof fact !== "string");
   const own = rows.find(
     (fact) => fact.marketplace === marketplace && fact.scope === scope && fact.row.name === plugin,
   );
   const names = [marketplace, "(update)"];
-  const isOfCommand = ({ row, marketplace: block }: ActionRow) =>
+  const isOfCommand = ({ row, marketplace: block }: CommandRow) =>
     (action === "reinstall" && row.name === "(reinstall)") ||
     (action === "update" && row.name === block && names.includes(row.name));
   return own ?? rows.find((fact) => fact.row.status === "failed" && isOfCommand(fact));
@@ -745,6 +746,26 @@ function shownInfo(
     : undefined;
 }
 
+/** Whether a command changed something that Pi reads again only at a reload. */
+function needsReload(items: readonly TuiPresentation[]): boolean {
+  return items.some(({ presentation }) =>
+    "envelope" in presentation
+      ? presentation.envelope.needsReload
+      : presentation.kind === "internal-error" && presentation.needsReload,
+  );
+}
+
+/** Reads an update of several plugins. Without a report its result is the text of the command. */
+function updateResult(items: readonly TuiPresentation[]): BrowserResult {
+  const rows = actionFacts(items).filter((fact) => typeof fact !== "string");
+  const isIdle = items.some(({ presentation }) =>
+    presentation.kind === "cascade" ? presentation.envelope.noOp : false,
+  );
+  const bulk = rows.length || isIdle ? bulkReport(rows) : undefined;
+  const reload = needsReload(items);
+  return { text: textOf(items), info: undefined, success: false, reload, bulk };
+}
+
 /** Reads how a command ended. `recorded` is the version of its plugin after it, when known. */
 function resultFor(
   selection: PluginSelection,
@@ -753,12 +774,7 @@ function resultFor(
 ): BrowserResult {
   const text = textOf(items);
   const info = shownInfo(items, selection);
-  const reload = items.some(({ presentation }) =>
-    "envelope" in presentation
-      ? presentation.envelope.needsReload
-      : presentation.kind === "internal-error" && presentation.needsReload,
-  );
-  const fallback = { text, info, success: false, reload };
+  const fallback = { text, info, success: false, reload: needsReload(items) };
   if (selection.action === "info") {
     return fallback;
   }
@@ -1076,7 +1092,11 @@ export function makeBrowseHandler(
                 );
               }
 
-              assert(selection.plugin !== undefined);
+              if (selection.plugin === undefined) {
+                assert(selection.action === "update");
+                return updateResult(await runSelection(handlers, selection, ctx, run));
+              }
+
               if (selection.action === "info" && (!check || check.kind === "update")) {
                 return inspectPlugin(selection, check !== undefined);
               }

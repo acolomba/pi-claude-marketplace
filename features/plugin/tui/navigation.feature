@@ -128,6 +128,7 @@ Feature: Plugin TUI navigation
       Installed:   app
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update plugins
       Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
@@ -184,6 +185,7 @@ Feature: Plugin TUI navigation
       Installed:   app, lib
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update plugins
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -255,6 +257,7 @@ Feature: Plugin TUI navigation
       Installed:   lib
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update plugins
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -325,6 +328,7 @@ Feature: Plugin TUI navigation
       Installed:   app, lib
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update plugins
       Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
@@ -345,6 +349,7 @@ Feature: Plugin TUI navigation
       Installed:   app, lib
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update plugins
       Changes applied. Reload now ^R
       """
     When the user presses "Enter" in the plugin browser
@@ -364,6 +369,7 @@ Feature: Plugin TUI navigation
       Installed:   app, lib
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update plugins
       Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
@@ -445,6 +451,7 @@ Feature: Plugin TUI navigation
       Installed:   app
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update plugins
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -661,6 +668,7 @@ Feature: Plugin TUI navigation
       Installed:   app
       Autoupdate:  off
       ❯ Browse plugins (2)
+      Update plugins
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin browser shows these rows:

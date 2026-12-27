@@ -189,9 +189,10 @@ Feature: Plugin TUI fetch many
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
-      ❯ Fetch plugins
+      ❯ Update plugins
+      Fetch plugins
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Fetch plugins
@@ -205,6 +206,7 @@ Feature: Plugin TUI fetch many
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
+      Update plugins
       ❯ Fetch plugins
       ✓ Fetched 3 plugins.
       """
@@ -245,7 +247,7 @@ Feature: Plugin TUI fetch many
     Given the marketplace "tools" is added to the user scope
     Given the user has run "/claude:plugin install app@gits --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Ctrl+A Enter Down" in the plugin browser
+    When the user presses "Right Ctrl+A Down Enter Down" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Fetch plugins
@@ -260,6 +262,7 @@ Feature: Plugin TUI fetch many
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
+      Update plugins
       ❯ Fetch plugins
       ✓ Fetched 1 plugin.
       """
@@ -399,10 +402,11 @@ Feature: Plugin TUI fetch many
     Given the config and installation record bytes of the project scope are remembered
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Ctrl+A Enter Enter" in the plugin browser
+    When the user presses "Right Ctrl+A Down Enter Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Plugin actions
+      Update plugins
       ❯ Fetch plugins
       ⊘ Fetched 1 of 2 plugins. See Messages.
       """

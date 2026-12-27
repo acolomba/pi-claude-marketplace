@@ -4,11 +4,18 @@ import type { FetchedSource } from "../../orchestrators/plugin/fetch.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { Work } from "./operation.ts";
-import type { BulkFetch, BulkInstall, PluginBrowser, PluginChange } from "./plugin-browser.ts";
+import type {
+  BulkChange,
+  BulkFetch,
+  BulkInstall,
+  PluginBrowser,
+  PluginChange,
+} from "./plugin-browser.ts";
 import type { PluginName } from "./selection.ts";
 
 /** What an operation was asked to do, without the preview that the user confirmed. */
-export type Selection = Omit<PluginChange, "expectedRemoval"> | BulkFetch | BulkInstall;
+export type Selection =
+  Omit<PluginChange, "expectedRemoval"> | BulkFetch | BulkChange | BulkInstall;
 
 /** What the user saw and accepted before an install. */
 export interface ConfirmedOffer {
