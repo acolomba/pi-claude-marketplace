@@ -38,8 +38,8 @@ The task IDs follow from the plans. Each plan writes its scenario first and sees
 | OPTREQ-01 | a plugin with an unset required option installs without `--partial`; an old record reads as fully installed | cucumber, unit | `npm run test:cucumber:profile -- --profile adapter features/plugin/options.feature` |
 | OPTREQ-02 | the line with the two counts, in text and in JSON | cucumber, unit | the same file |
 | OPTREQ-03 | a refused hook, server, skill, and command, which work after `configure` and `/reload` | cucumber, both profiles | `npm run test:cucumber:profile -- --profile adapter features/plugin/options.feature features/hook/options.feature features/skill/options.feature features/slash-command/options.feature`, and the servers with `--profile builtin` too |
-| OPTCMD-01, OPTCMD-02 | `--config` saves, refuses, and never repeats a value | cucumber, unit | `npm run test:cucumber:profile -- --profile adapter features/plugin/options.feature` |
-| OPTCMD-04 | the list | cucumber | the same file |
+| OPTCMD-01, OPTCMD-02 | `--config` saves, refuses, and never repeats a value | cucumber, unit | `npm run test:cucumber:profile -- --profile adapter features/plugin/install-options.feature` |
+| OPTCMD-04 | the list | cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/configure.feature` |
 | OPTCMD-05 | `info` and completion | cucumber | `npm run test:cucumber:profile -- --profile adapter features/plugin/options.feature features/plugin/command-completion.feature` |
 
 ## Wave 0 Requirements
