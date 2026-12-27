@@ -34,6 +34,7 @@ import {
   DRY_RUN_FLAG,
   isCatalogVerb,
   KEEP_DATA_FLAG,
+  isConfigFlag,
   LIMIT_FLAG,
   parseFlagNames,
   passThroughFlagNames,
@@ -132,6 +133,24 @@ test("WR-01 / SRCH-09: LIMIT_FLAG is the name search parses for its limit", () =
   assert.strictEqual(LIMIT_FLAG, expectedLimitFlag);
   assert.ok(parseNames.has(LIMIT_FLAG));
 });
+
+for (const { argument, isConfig } of [
+  { argument: "--config", isConfig: true },
+  { argument: "--config=mode=slow", isConfig: true },
+  { argument: "--config mode=slow", isConfig: true },
+  { argument: "--config\tmode=slow", isConfig: true },
+  { argument: "--configure", isConfig: false },
+  { argument: "mode=--config", isConfig: false },
+  { argument: "config", isConfig: false },
+]) {
+  test(`D-PO3-03: isConfigFlag gives ${isConfig} for ${JSON.stringify(argument)}`, () => {
+    // act
+    const answer = isConfigFlag(argument);
+
+    // assert
+    assert.strictEqual(answer, isConfig);
+  });
+}
 
 test("completionFlagEntries carries the description of a single-entry verb through to the candidate", () => {
   // arrange

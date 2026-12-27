@@ -25,6 +25,7 @@ import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { passThroughFlagNames } from "../../flag-catalog.ts";
 import { extractLocalFlag } from "../shared.ts";
 
+import { takeConfigPairs, type InstallPairs } from "./option-pairs.ts";
 import { parseMapModelArgs, parsePluginRef } from "./shared.ts";
 
 import type { InstallHooksRouting } from "../../../orchestrators/plugin/install-disable-cascade.ts";
@@ -40,6 +41,25 @@ const USAGE =
 const PASS_THROUGH_FLAGS = passThroughFlagNames("install");
 
 /**
+ * The member of the install that saves its option values (D-PO3-03), or no
+ * member for a line that gives none. Pi's trust answer is read for a save only.
+ */
+function optionValuesMember(
+  taken: InstallPairs,
+  ctx: Pick<Parameters<SubcommandHandler>[1], "isProjectTrusted">,
+): Pick<Parameters<ReturnType<typeof createInstallOperation>>[0], "optionValues"> {
+  return taken.kind === "read" && taken.pairs.length + taken.faults.length > 0
+    ? {
+        optionValues: {
+          pairs: taken.pairs,
+          faults: taken.faults,
+          projectTrusted: ctx.isProjectTrusted(),
+        },
+      }
+    : {};
+}
+
+/**
  * Factory: returns the async handler. The install renders from the router's
  * run (D-05). `register.ts` wires this factory into the `SubcommandHandlers`
  * map.
@@ -49,11 +69,22 @@ export function makeInstallHandler(
   completionCache: CompletionCache,
 ): SubcommandHandler {
   const installPlugin = createInstallOperation(hooksRouting, completionCache);
-  // fallow-ignore-next-line code-duplication -- reviewed: install and update share the same --local and --map-model argument prologue on purpose, so each handler reads top to bottom
   return async (args, ctx, run): Promise<void> => {
+    // The pairs leave the line first, so no later step reads a typed value.
+    const taken = takeConfigPairs(args);
+    if (taken.kind === "refused") {
+      notifyUsageError(ctx, run, { message: taken.message, usage: USAGE });
+      return;
+    }
+
     // Shared scanner; see edge/handlers/shared.ts. The catalog-derived
     // pass-through flags are downstream-consumed; pass through verbatim.
-    const localFlag = extractLocalFlag(args, { ctx, run, usage: USAGE }, PASS_THROUGH_FLAGS);
+    const localFlag = extractLocalFlag(
+      taken.kind === "read" ? taken.residualArgs : args,
+      { ctx, run, usage: USAGE },
+      PASS_THROUGH_FLAGS,
+    );
+    // fallow-ignore-next-line code-duplication -- reviewed: install and update share the same --local and --map-model argument prologue on purpose, so each handler reads top to bottom
     if (localFlag === undefined) {
       return;
     }
@@ -99,6 +130,7 @@ export function makeInstallHandler(
       ...(mapModel && { mapModel: true }),
       ...(partial && { partial: true }),
       ...(localFlag.local && { local: true }),
+      ...optionValuesMember(taken, ctx),
     });
   };
 }

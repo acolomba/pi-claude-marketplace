@@ -57,8 +57,8 @@ import {
   movedRows,
   promoteDependencyRecord,
   promotedRowOutcome,
+  reportInstallOptions,
   standaloneMarketplaceRefusal,
-  unsetOptionsReport,
   writeOrchestratedDeclarations,
   writeReEnabledCascadeMemberConfigEntries,
 } from "./install-flow-results.ts";
@@ -105,7 +105,11 @@ import type {
 import type { InstallCloneCacheSeam } from "./install-clone-probe.ts";
 import type { InstallHooksRouting } from "./install-disable-cascade.ts";
 import type { CascadeFailureSink, InstallAdds } from "./install-flow-cascade-context.ts";
-import type { HydratableMember, InstallTransactionOutcome } from "./install-flow-results.ts";
+import type {
+  HydratableMember,
+  InstallOptionValues,
+  InstallTransactionOutcome,
+} from "./install-flow-results.ts";
 import type {
   InstallFailureCapture,
   InstallLedgerOptions,
@@ -267,6 +271,13 @@ export interface InstallPluginOptions {
   readonly transportContext?: PluginTransportContext;
   /** D-SI-02: reads the other claimants' records, as on `InstallLedgerOptions`. */
   readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
+  /**
+   * D-PO3-03: the option values that the user typed with `--config`. They are
+   * saved after the install, with its lock released, and a value that cannot be
+   * saved never fails the install. Only the edge handler sets it, so no config
+   * and no import can set an option.
+   */
+  readonly optionValues?: InstallOptionValues;
   /**
    * UPD-DEP-D1 / MISS-01: a later step of the caller installs the dependencies
    * a moved dependency's new version needs, so the dependency plan installs
@@ -1315,21 +1326,27 @@ async function installPluginWithTransaction(
     // the lock, and the cascade never ran, so there are no post-commit warnings
     // to collect. The row is the whole report, followed by the MCP config
     // notices of a re-materialization (AFILE-04).
-    case "promoted":
-      finalOutcome = await promotedRowOutcome({
+    case "promoted": {
+      const options = await reportInstallOptions(opts, {
+        schema: outcome.promotion.userConfig,
+        needsReload: outcome.promotion.materialized.length > 0,
+        notices: [...priorNotices, ...outcome.promotion.mcpConfigNotices],
+      });
+      finalOutcome = promotedRowOutcome({
         ctx,
         run,
-        cwd,
         marketplace,
         scope,
         plugin,
         promotion: outcome.promotion,
         orchestrated,
+        details: options.details,
         notes,
         addedMarketplaces: addedMarketplaceNames(carried, adds),
       });
-      notices = [...priorNotices, ...outcome.promotion.mcpConfigNotices];
+      notices = options.notices;
       break;
+    }
 
     // D-102-02: the ledger succeeded and the disable cascade then failed. The
     // shrunken record was already saved inside the lock, so state.json describes
@@ -1393,6 +1410,13 @@ async function installPluginWithTransaction(
         completionCache,
         orchestrated,
       );
+      // D-PO3-02 / D-PO3-03: the options of the plugin the user named, not of a
+      // dependency. A plugin that landed disabled needs no reload.
+      const options = await reportInstallOptions(opts, {
+        schema: installCtx.resolved.declaredUserConfig,
+        needsReload: !landedDisabled,
+        notices: [...priorNotices, ...outcome.mcpConfigNotices],
+      });
 
       if (!orchestrated) {
         // RH-3 / RH-4: ONE companion probe for the whole block. The row composers
@@ -1461,8 +1485,7 @@ async function installPluginWithTransaction(
           ],
           undefined,
           "single",
-          // D-PO3-02: the options of the plugin the user named, not of a dependency.
-          await unsetOptionsReport(cwd, rootKey, installCtx.resolved.declaredUserConfig),
+          options.details,
         );
         cascadeStagingDiagnostics(outcome.members, scope, {
           key: rootKey,
@@ -1479,7 +1502,7 @@ async function installPluginWithTransaction(
         ...movedMember(landed),
         ...dependencyInstallsMember(moved, outcome.members, rootKey, run.softDeps),
       };
-      notices = [...priorNotices, ...outcome.mcpConfigNotices];
+      notices = options.notices;
       break;
     }
   }

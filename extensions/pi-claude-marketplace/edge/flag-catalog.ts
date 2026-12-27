@@ -308,6 +308,17 @@ export const RESET_KEEP_DATA_FLAG = RESET_KEEP_DATA_FLAG_ENTRY.name;
  */
 export const LIMIT_FLAG = LIMIT_FLAG_ENTRY.name;
 
+/** D-PO3-03: the flag of install that takes one `KEY=VALUE` pair. */
+export const CONFIG_FLAG = "--config";
+
+/**
+ * Whether an argument is `--config` in one of the forms that a user types: the
+ * flag alone, joined with its pair by `=`, or in one pair of quotes with it.
+ */
+export function isConfigFlag(argument: string): boolean {
+  return argument === CONFIG_FLAG || /^--config[=\s]/.test(argument);
+}
+
 /** The standalone prune preview flag name. */
 export const DRY_RUN_FLAG = DRY_RUN_FLAG_ENTRY.name;
 

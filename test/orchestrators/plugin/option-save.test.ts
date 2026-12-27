@@ -116,7 +116,7 @@ test("saves the values of a user plugin and gives its scope and version", async 
   // assert
   assert.deepStrictEqual(answer, {
     kind: "saved",
-    scopes: [{ scope: "user", version: "1.0.0", enabled: true }],
+    scopes: [{ scope: "user", version: "1.0.0", enabled: true, synced: true }],
     notices: [],
   });
   assert.deepStrictEqual(written, {
@@ -155,7 +155,7 @@ test("D-PO1-01: saves the values of a project plugin in the user's file and writ
   // assert
   assert.deepStrictEqual(answer, {
     kind: "saved",
-    scopes: [{ scope: "project", version: "1.0.0", enabled: true }],
+    scopes: [{ scope: "project", version: "1.0.0", enabled: true, synced: true }],
     notices: [],
   });
   assert.deepStrictEqual(written, {
@@ -186,8 +186,8 @@ for (const { userEnabled, projectEnabled } of [
     assert.deepStrictEqual(answer, {
       kind: "saved",
       scopes: [
-        { scope: "user", version: "2.0.0", enabled: userEnabled },
-        { scope: "project", version: "1.0.0", enabled: projectEnabled },
+        { scope: "user", version: "2.0.0", enabled: userEnabled, synced: userEnabled },
+        { scope: "project", version: "1.0.0", enabled: projectEnabled, synced: projectEnabled },
       ],
       notices: [],
     });
@@ -449,6 +449,12 @@ for (const { label, userConfig, pairs, sentence } of [
     userConfig: OPTIONS,
     pairs: [{ key: "constructor", text: MARKED }],
     sentence: 'This plugin has no option "constructor". Known options: mode, count, token.',
+  },
+  {
+    label: "a key with a dot, which names a server's option in Claude Code",
+    userConfig: OPTIONS,
+    pairs: [{ key: "server.mode", text: MARKED }],
+    sentence: 'This plugin has no option "server.mode". Known options: mode, count, token.',
   },
   {
     label: "a value that does not fit",
@@ -797,6 +803,7 @@ for (const failing of ["user", "project"] as const) {
         scope,
         ...scopes[scope],
         enabled: true,
+        synced: scope === other,
         ...(scope === failing && { failure }),
       })),
       notices: [noticeOf(other)],
@@ -820,8 +827,8 @@ test("D-PO1-07: gives the notices of the synced scopes, the user scope first", a
   assert.deepStrictEqual(answer, {
     kind: "saved",
     scopes: [
-      { scope: "user", version: "2.0.0", enabled: true },
-      { scope: "project", version: "1.0.0", enabled: true },
+      { scope: "user", version: "2.0.0", enabled: true, synced: true },
+      { scope: "project", version: "1.0.0", enabled: true, synced: true },
     ],
     notices: [noticeOf("user"), noticeOf("project")],
   });
@@ -834,7 +841,7 @@ test("D-PG10-23: syncs only the user scope while Pi does not trust the project",
   const scopes: string[] = [];
 
   // act
-  await saveWith(
+  const answer = await saveWith(
     tree,
     ({ scope }) => {
       scopes.push(scope);
@@ -845,6 +852,14 @@ test("D-PG10-23: syncs only the user scope while Pi does not trust the project",
 
   // assert
   assert.deepStrictEqual(scopes, ["user"]);
+  assert.deepStrictEqual(answer, {
+    kind: "saved",
+    scopes: [
+      { scope: "user", version: "2.0.0", enabled: true, synced: true },
+      { scope: "project", version: "1.0.0", enabled: true, synced: false },
+    ],
+    notices: [],
+  });
 });
 
 test("D-PO1-07: syncs no scope whose plugin is disabled, and none after a refusal", async (t) => {
@@ -867,3 +882,56 @@ test("D-PO1-07: syncs no scope whose plugin is disabled, and none after a refusa
   // assert
   assert.deepStrictEqual([afterRefusal, scopes], [[], ["project"]]);
 });
+
+for (const { label, scopes, pairs, scope, sentences } of [
+  {
+    label: "a pair that fits",
+    scopes: ["project"],
+    pairs: [{ key: "mode", text: MARKED }],
+    scope: "project",
+    sentences: [],
+  },
+  {
+    label: "no pair, for a plugin of both scopes",
+    scopes: ["user", "project"],
+    pairs: [],
+    scope: "user",
+    sentences: [],
+  },
+  {
+    label: "a key that the plugin does not declare and a value that does not fit",
+    scopes: ["user"],
+    pairs: [
+      { key: "count", text: MARKED },
+      { key: "nokey", text: MARKED },
+    ],
+    scope: "user",
+    sentences: [
+      'This plugin has no option "nokey". Known options: mode, count, token.',
+      "count: It takes a number between 1 and 5.",
+    ],
+  },
+] as const) {
+  test(`D-PO3-03: a fault refuses ${label} and stands first, and nothing is saved`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "fault");
+    for (const name of scopes) {
+      await seedDemo(tree[name], OPTIONS);
+    }
+
+    const before = await writeUserConfig(tree, DECLARED);
+    const fault = "One argument is no pair.";
+
+    // act
+    const answer = await savePluginOptions({ ...requestFor(tree, pairs), faults: [fault] });
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      kind: "refused",
+      scope,
+      reason: "invalid options",
+      sentences: [fault, ...sentences],
+    });
+    assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+  });
+}

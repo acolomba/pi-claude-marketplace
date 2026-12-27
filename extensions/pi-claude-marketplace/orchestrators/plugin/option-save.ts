@@ -79,6 +79,11 @@ export interface OptionSaveRequest {
   readonly projectTrusted: boolean;
   /** The pairs in the order typed. The last pair of a key is the one that counts. */
   readonly pairs: readonly TypedOption[];
+  /**
+   * The sentences for arguments that are no pair. One fault refuses every pair,
+   * and the faults stand before the sentences on the pairs (D-PO3-03).
+   */
+  readonly faults?: readonly string[];
 }
 
 /** Brings the MCP servers of one scope up to date with the saved values. */
@@ -95,6 +100,8 @@ export interface SavedScope {
   readonly scope: Scope;
   readonly version: string;
   readonly enabled: boolean;
+  /** Whether the entries of the scope's `mcp-adapter.json` were brought up to date. */
+  readonly synced: boolean;
   /** Present when the values are saved and the scope's servers could not follow them. */
   readonly failure?: OptionSyncFailure;
 }
@@ -225,15 +232,19 @@ type JudgedPairs =
   | { readonly ok: true; readonly values: ReadonlyMap<string, OptionValue> }
   | { readonly ok: false; readonly scope: Scope; readonly reasons: readonly string[] };
 
-/** Judges every pair: the undeclared keys first, in one sentence, and then each value. */
+/**
+ * Judges every pair. The sentences are `faults`, then one for the undeclared
+ * keys, and then one for each refused value.
+ */
 function judgePairs(
   installed: readonly DeclaringPlugin[],
-  pairs: readonly TypedOption[],
+  { pairs, faults = [] }: OptionSaveRequest,
 ): JudgedPairs {
   const values = new Map<string, OptionValue>();
   const undeclared = new Set<string>();
   const reasons = new Set<string>();
-  const refusing = new Set<Scope>();
+  // A fault names no key, so it refuses in every scope that has the plugin.
+  const refusing = new Set<Scope>(faults.length === 0 ? [] : installed.map(({ scope }) => scope));
   for (const pair of pairs) {
     const judged = judgePair(installed, pair);
     const [first] = judged;
@@ -255,10 +266,13 @@ function judgePairs(
     }
   }
 
-  const sentences =
-    undeclared.size === 0
-      ? [...reasons]
-      : [undeclaredKeysSentence([...undeclared], knownKeys(installed)), ...reasons];
+  const sentences = [
+    ...faults,
+    ...(undeclared.size === 0
+      ? []
+      : [undeclaredKeysSentence([...undeclared], knownKeys(installed))]),
+    ...reasons,
+  ];
   return sentences.length === 0
     ? { ok: true, values }
     : { ok: false, scope: refusing.has("user") ? "user" : "project", reasons: sentences };
@@ -270,7 +284,7 @@ async function saveOptions(
   user: ScopedLocations,
   current: ScopeConfig,
 ): Promise<SaveOutcome> {
-  const { plugin, marketplace, pairs } = request;
+  const { plugin, marketplace } = request;
   const installed = await installedPlugins(request, user);
   const [first] = installed;
   if (first === undefined) {
@@ -296,7 +310,7 @@ async function saveOptions(
     declaring.push({ scope, record, options: declared.schema });
   }
 
-  const judged = judgePairs(declaring, pairs);
+  const judged = judgePairs(declaring, request);
   if (!judged.ok) {
     return refusedIn(judged.scope, "invalid options", judged.reasons);
   }
@@ -317,6 +331,7 @@ async function saveOptions(
     scope,
     version: record.version,
     enabled: !isRecordedButDisabled(record),
+    synced: false,
   }));
   return { kind: "saved", scopes };
 }
@@ -335,7 +350,7 @@ async function syncSavedScopes(
   const scopes: SavedScope[] = [];
   const notices: McpConfigNotice[] = [];
   for (const { scope, version, enabled } of saved) {
-    const entry: SavedScope = { scope, version, enabled };
+    const entry: SavedScope = { scope, version, enabled, synced: false };
     if (!enabled || (scope === "project" && !projectLoads)) {
       scopes.push(entry);
       continue;
@@ -344,7 +359,7 @@ async function syncSavedScopes(
     try {
       // eslint-disable-next-line no-await-in-loop -- the scopes sync one after the other, user first, so no two locks are held at once
       notices.push(...(await sync({ scope, cwd, plugin, marketplace })));
-      scopes.push(entry);
+      scopes.push({ ...entry, synced: true });
     } catch (err) {
       const error = new Error(redactAbsolutePaths(errorMessage(err)));
       scopes.push({ ...entry, failure: { reason: classifyReadPassThrow(err), error } });

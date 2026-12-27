@@ -8,12 +8,14 @@ import {
   classifyInstallFailure,
   composeInstallFailureMessage,
   composePromotedRow,
+  configSaveLines,
   formatOrchestratedCause,
   narrowNotInstallableReasons,
   PROMOTED_ROW_REASONS,
   unsetOptionsLine,
   withCloneNote,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
+import { composeMissingBaseConfigCause } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
 import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import {
   appendLeakToError,
@@ -33,9 +35,14 @@ import type {
   EntityErrorRow,
   InstallMsg,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
+import type {
+  OptionSaveAnswer,
+  SavedScope,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-save.ts";
 import type { PluginShapeErrorShape } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import type { ResolvedRow } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 import type { ContentReason } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 describe("INSTALL_CONTEXT", () => {
   test("exposes the install label and all six row policy statuses", () => {
@@ -1730,6 +1737,116 @@ describe("unsetOptionsLine", () => {
 
       // assert
       assert.strictEqual(actual, line);
+    });
+  }
+});
+
+describe("configSaveLines", () => {
+  const NOT_APPLIED =
+    "--config was not applied, so no option value was saved. " +
+    "To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE.";
+  const PENDING_HINT = "Run /claude:plugin pending to see why.";
+  const savedScope = (scope: Scope, enabled: boolean): SavedScope => ({
+    scope,
+    version: "1.0.0",
+    enabled,
+    synced: enabled,
+  });
+
+  for (const { label, scopes, needsReload, line } of [
+    {
+      label: "without a reload when the result asks for one",
+      scopes: [savedScope("user", true)],
+      needsReload: true,
+      line: "Configuration saved.",
+    },
+    {
+      label: "with the reload that an enabled plugin of one scope waits for",
+      scopes: [savedScope("user", false), savedScope("project", true)],
+      needsReload: false,
+      line: "Configuration saved. Run /reload to use the new values.",
+    },
+    {
+      label: "without a reload for a plugin that is disabled",
+      scopes: [savedScope("user", false)],
+      needsReload: false,
+      line: "Configuration saved.",
+    },
+  ]) {
+    test(`D-PO3-03: names a save ${label}`, () => {
+      // act
+      const lines = configSaveLines(
+        "demo@fixtures",
+        { kind: "saved", scopes, notices: [] },
+        needsReload,
+      );
+
+      // assert
+      assert.deepStrictEqual(lines, [line]);
+    });
+  }
+
+  for (const { label, answer, reasons } of [
+    {
+      label: "every sentence of a refusal",
+      answer: {
+        kind: "refused",
+        scope: "user",
+        reason: "invalid options",
+        sentences: ["First sentence.", "Second sentence."],
+      },
+      reasons: ["First sentence.", "Second sentence."],
+    },
+    {
+      label: "each config file that cannot be read, and no other",
+      answer: {
+        kind: "not-written",
+        refusal: {
+          kind: "invalid",
+          files: [
+            {
+              scope: "user",
+              layer: "base",
+              filePath: "/agent/claude-plugins.json",
+              result: { status: "invalid", filePath: "/agent/claude-plugins.json", error: "x" },
+            },
+            {
+              scope: "user",
+              layer: "local",
+              filePath: "/agent/claude-plugins.local.json",
+              result: { status: "absent" },
+            },
+          ],
+        },
+      },
+      reasons: [
+        `The config file claude-plugins.json of the user scope cannot be read. ${PENDING_HINT}`,
+      ],
+    },
+    {
+      label: "a record that cannot be read",
+      answer: {
+        kind: "not-written",
+        refusal: { kind: "state-unreadable", error: new Error("broken") },
+      },
+      reasons: [`The config file state.json of the user scope cannot be read. ${PENDING_HINT}`],
+    },
+    {
+      label: "a missing base config",
+      answer: { kind: "not-written", refusal: { kind: "base-config-missing" } },
+      reasons: [composeMissingBaseConfigCause("user")],
+    },
+  ] satisfies readonly {
+    label: string;
+    answer: OptionSaveAnswer;
+    reasons: readonly string[];
+  }[]) {
+    test(`D-PO3-03: says that nothing was saved, and then ${label}`, () => {
+      // act
+      const lines = configSaveLines("demo@fixtures", answer, true);
+
+      // assert
+      assert.deepStrictEqual(lines, [NOT_APPLIED, ...reasons]);
     });
   }
 });
