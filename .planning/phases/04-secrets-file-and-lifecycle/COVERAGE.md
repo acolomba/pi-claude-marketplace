@@ -28,7 +28,7 @@ The kept prohibitions stand in each plan's `must_haves.prohibitions`, with no `c
 | OPTLIFE-01 | No text about a deletion may hold an option value or an option key | 04-02 |
 | OPTST-04 | No reason, error, cause, or debug line about the secrets file may hold any of its text or the message of the JSON parser | 04-03 |
 | OPTST-02 | No file of a project may ever give, change, or hide a secret | 04-03 |
-| OPTLIFE-01 | A removal must never delete the saved options of a plugin that it did not uninstall | 04-04 |
+| OPTLIFE-01 | A removal must never delete the saved options of a plugin that it neither uninstalled nor took out of the scope's config | 04-04 |
 | OPTST-04 | No text about a fault of the secrets file may hold a value from it, a piece of its text, or the message of the JSON parser | 04-05 |
 | OPTST-02 | A secrets file that cannot be read must never be replaced, and no write may change or drop a secret of another plugin or another member of the file | 04-06 |
 | OPTLIFE-02 | No command but a save, an uninstall, a prune, and marketplace remove may change the secrets file | 04-06 |

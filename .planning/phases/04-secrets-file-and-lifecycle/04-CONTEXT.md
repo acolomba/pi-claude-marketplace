@@ -77,7 +77,7 @@ The maintainer asked for an autonomous run. The maintainer decided D-PO-01 (user
 
 ### The last uninstall (D-PO4-06; OPTLIFE-01)
 
-- `uninstall` deletes the plugin's entry in `pluginConfigs` and in `pluginSecrets` when no installation is left. `--keep-data` keeps the data folder only, as in Claude Code (probe E). `prune` and the members that an uninstall removes with the plugin follow the same rule, and so does `marketplace remove` for each plugin that it uninstalls.
+- `uninstall` deletes the plugin's entry in `pluginConfigs` and in `pluginSecrets` when no installation is left. `--keep-data` keeps the data folder only, as in Claude Code (probe E). `prune` and the members that an uninstall removes with the plugin follow the same rule, and so does `marketplace remove` for each plugin that it uninstalls. A full removal also covers each plugin whose declaration it takes out of the config, so the second try after a partial removal leaves nothing behind (added on 2026-12-27, while 04-04 was built).
 - An installation is left when the other scope records the plugin, enabled or disabled, or declares it in its config. Trust does not matter here: the rule only ever keeps.
 - When the record or the config of the other scope cannot be read, both stay, and the row says so.
 - An empty entry goes away with its key. The rest of both files stays.
