@@ -345,7 +345,7 @@ Plans:
 
 **Wave 7** *(after the review of 2026-12-27)*
 
-- [ ] 04-10-PLAN.md — Choose an OpenAI model of the same size when the user has no Claude model, and take our entries out of `/model`
+- [ ] 04-10-PLAN.md — Write the real model into each call that starts an agent, and take our entries out of `/model`
 
 #### Phase 5: Plugin Names, Manifest, and Catalog
 
