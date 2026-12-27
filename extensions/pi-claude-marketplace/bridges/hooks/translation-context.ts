@@ -30,6 +30,7 @@
 // through `bridges/hooks/index.ts` (D-01 opaque-handle discipline -- the
 // dispatch contract stays internal to the hooks bridge).
 
+import { realModel } from "../../domain/agent-model.ts";
 import { hookEffortLevel } from "../../domain/argument-substitution.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -59,7 +60,11 @@ export interface TranslationContext {
   readonly transcriptPath: string;
   readonly cwd: string;
   readonly childIdentity?: Omit<ChildHookIdentity, "root">;
-  /** The bare id of Pi's active model, absent when Pi has none (D-PG6-09). */
+  /**
+   * The bare id of Pi's active model, absent when Pi has none (D-PG6-09). A
+   * session on a model of the plugin agents gives the real model behind it,
+   * which is absent when none can run (D-CPL4-09).
+   */
   readonly model?: string;
   /** Pi's name of the session, absent when the session has none (D-PG6-09). */
   readonly sessionTitle?: string;
@@ -105,6 +110,17 @@ function dispatchEffort(ctx: ExtensionContext): TranslationContext["effort"] {
   return level === undefined ? undefined : { level };
 }
 
+// Naming the real model of a session can read Pi's registry, so a read that
+// throws gives no `model` and the hook still runs.
+function dispatchModel(ctx: ExtensionContext): string | undefined {
+  try {
+    return realModel(ctx.model, ctx)?.id;
+  } catch (error) {
+    hookDebugLog(`translation-context: reading Pi's models failed: ${errorMessage(error)}`);
+    return undefined;
+  }
+}
+
 /**
  * Factory that snapshots the dispatch-time fields a translator needs
  * from a Pi `ExtensionContext`. Called once per `dispatchHookExec`
@@ -134,7 +150,7 @@ export function buildTranslationContext(
 ): HookDispatchContext {
   const ownSessionId = ctx.sessionManager.getSessionId();
   const kept = childIdentity?.sessionId === ownSessionId ? childIdentity : undefined;
-  const model = ctx.model?.id;
+  const model = dispatchModel(ctx);
   const sessionTitle = ctx.sessionManager.getSessionName();
   const effort = dispatchEffort(ctx);
   return {

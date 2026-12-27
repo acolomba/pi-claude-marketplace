@@ -1519,9 +1519,14 @@ export class ScenarioWorld extends World {
     return this.profileHarnessDirectory;
   }
 
-  /** Switches the profile Pi to the scripted model's model `modelId` over RPC. */
-  async switchModel(modelId: string): Promise<void> {
-    await this.expectSuccess({ type: "set_model", provider: "faux", modelId });
+  /**
+   * Switches the profile Pi over RPC to `model`: `provider/id`, or an id of the
+   * scripted provider alone.
+   */
+  async switchModel(model: string): Promise<void> {
+    const slash = model.indexOf("/");
+    const provider = slash === -1 ? "faux" : model.slice(0, slash);
+    await this.expectSuccess({ type: "set_model", provider, modelId: model.slice(slash + 1) });
   }
 
   /** Switches the profile Pi to its next model over RPC. */

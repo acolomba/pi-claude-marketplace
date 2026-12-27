@@ -372,6 +372,14 @@ async function keepTerminalSwitchTurn(
   world.recordTurn({ prompt: keys, disposition: "interactive", records: [], logs });
 }
 
+// D-CPL4-09: the model is `provider/id`, or an id of the scripted provider.
+Given(
+  "the user has switched the model to {string}",
+  async function (this: ScenarioWorld, model: string) {
+    await this.switchModel(model);
+  },
+);
+
 // A setup switch keeps no turn.
 Given(
   "the user has switched the model to {string} and waited for {int} hook run(s)",

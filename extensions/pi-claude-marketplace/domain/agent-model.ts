@@ -4,7 +4,9 @@
 // file of an agent names a virtual model of the provider `claude-plugins`,
 // whose id stands for the value that the plugin wrote. This module turns a
 // value into that id and back, and says which real model the value selects for
-// a session.
+// a session. It also says which real model stands behind a session on one of
+// these models, for everything outside the router that reads the session's
+// model.
 //
 // An id holds only letters, digits, and `. _ @ ~ / -`, with `%3A` for a colon,
 // because pi-subagents and Pi read `:high` at the end of a name as a thinking
@@ -175,4 +177,76 @@ export function resolveAgentModel<M extends ModelRef>(
   return parent === undefined
     ? { kind: "unavailable", reason }
     : { kind: "session", model: parent, reason };
+}
+
+/** What `realModel` reads of a session, in the form of Pi's context. */
+export interface ModelSession<M> {
+  readonly modelRegistry: {
+    readonly getAll: () => readonly M[];
+    readonly getAvailable: () => readonly M[];
+  };
+  readonly sessionManager: {
+    readonly getBranch: () => ReadonlyArray<{
+      readonly type: string;
+      readonly message?: {
+        readonly role: string;
+        readonly provider?: string;
+        readonly model?: string;
+      };
+    }>;
+  };
+}
+
+type SessionBranch = ReturnType<ModelSession<ModelRef>["sessionManager"]["getBranch"]>;
+
+// The real model of the last answer since the session's last change of its
+// model. An older answer came from the model before that change.
+function answeringModel(branch: SessionBranch): ModelRef | undefined {
+  for (const { type, message } of [...branch].reverse()) {
+    if (type === "model_change") {
+      return undefined;
+    }
+
+    const { role, provider, model: id } = message ?? {};
+    if (role === "assistant" && provider !== undefined && id !== undefined) {
+      return provider === AGENT_MODEL_PROVIDER ? undefined : { provider, id };
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * D-CPL4-09: the real model behind `model`, the model of `session`. A real
+ * model stands for itself, and then nothing of the session is read. A session
+ * on one of our models runs on the model that answered last since it was
+ * chosen. Before the first answer, or when Pi no longer has that model, it is
+ * the one that the id selects now. `undefined` says that no model can run.
+ */
+export function realModel<M extends ModelRef>(
+  model: M | undefined,
+  session: ModelSession<M>,
+): M | undefined {
+  if (model?.provider !== AGENT_MODEL_PROVIDER) {
+    return model;
+  }
+
+  const { modelRegistry, sessionManager } = session;
+  const all = physicalModels(modelRegistry.getAll());
+  const answered = answeringModel(sessionManager.getBranch());
+  const known = all.find(
+    ({ provider, id }) => provider === answered?.provider && id === answered.id,
+  );
+  if (known !== undefined) {
+    return known;
+  }
+
+  const value = agentModelValue(model.id);
+  if (value === undefined) {
+    return undefined;
+  }
+
+  const available = physicalModels(modelRegistry.getAvailable());
+  const choice = resolveAgentModel(value, { snapshot: { all, available }, parent: undefined });
+  return choice.kind === "model" ? choice.model : undefined;
 }

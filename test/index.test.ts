@@ -427,16 +427,23 @@ function expectSkillHookReplay(pi: ExtensionAPI): void {
   }
 }
 
-// D-CPL4-09: the listeners of the models of agents, which the factory
-// registers after the MCP session steps. A pi-subagents child also registers
-// the six words in the factory.
-function expectAgentModelListeners(pi: ExtensionAPI): void {
+// D-CPL4-09, D-RG7-04: the listeners of the models of agents. A main session
+// registers them before the run settings, whose heal can give the session back
+// one of these models. A pi-subagents child registers them after the MCP
+// session steps, with the six words. The factory of the other session kind has
+// no such registration at the place that `session` names.
+function expectAgentModelListeners(pi: ExtensionAPI, session: "main" | "child"): void {
+  const child = process.env.PI_SUBAGENT_CHILD === "1";
+  if (child !== (session === "child")) {
+    return;
+  }
+
   when(() => {
     pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("agent models call"));
   })
     .thenReturn()
     .times(1);
-  if (process.env.PI_SUBAGENT_CHILD === "1") {
+  if (child) {
     when(() => {
       pi.registerVirtualModel(It.isAny() as ExtensionVirtualModel);
     })
@@ -646,6 +653,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectAgentModelListeners(pi, "main");
   const runSettingsHealListener = It.willCapture<RunSettingsHealListener>("run settings heal");
   when(() => {
     pi.on("session_start", runSettingsHealListener);
@@ -783,7 +791,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
-  expectAgentModelListeners(pi);
+  expectAgentModelListeners(pi, "child");
   const backgroundInputListener =
     It.willCapture<BackgroundInputListener>("background update input");
   when(() => {
