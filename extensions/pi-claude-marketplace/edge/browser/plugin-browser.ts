@@ -506,13 +506,17 @@ function isUpdateForm(page: Page): page is Form & { readonly operation: "update"
   return page.kind === "form" && page.operation === "update";
 }
 
+/** Whether an operation takes the offered version of an installed plugin. */
+function isMove(operation: Operation): boolean {
+  return operation === "update" || operation === "reinstall";
+}
+
 function initialLocal(plugin: PluginEntry, operation: Operation): boolean {
   if (operation === "enable" || operation === "disable") {
     return plugin.toggleLocal;
   }
 
-  const isMove = operation === "update" || operation === "reinstall";
-  return (operation === "uninstall" || isMove) && plugin.layer === "local";
+  return (operation === "uninstall" || isMove(operation)) && plugin.layer === "local";
 }
 
 /** Ends when a stopped batch waits no longer for a read. */
@@ -1050,7 +1054,8 @@ export class PluginBrowser {
   /**
    * PBC-05: reads the plugin of the open pages again after an operation. The user
    * goes on meanwhile, and a failed read changes nothing. The form of an installation
-   * reads its own offer, so this is for the page behind it and for the form of an update.
+   * reads its own offer, so this is for the page behind it and for the form of an update or a reinstall. A
+   * read that began before such a form opened can lack its offer, and then reads again.
    */
   private async inspectOpen(): Promise<void> {
     const { markets } = this;
@@ -1060,8 +1065,9 @@ export class PluginBrowser {
       return;
     }
 
-    const isAsked = this.positions().some(({ page: open }) => isUpdateForm(open));
-    const check = isAsked ? updateCheck : updateCheckOf(plugin);
+    const isAsked = () =>
+      this.positions().some(({ page: open }) => open.kind === "form" && isMove(open.operation));
+    const check = isAsked() ? updateCheck : updateCheckOf(plugin);
     const read = await this.options.perform(keyFor(plugin, "info"), check).catch(() => undefined);
     const info = read?.info;
     // A later operation reads the plugin again itself.
@@ -1071,6 +1077,11 @@ export class PluginBrowser {
       info.status !== "failed" &&
       this.markets === markets
     ) {
+      if (check === undefined && isAsked()) {
+        await this.inspectOpen();
+        return;
+      }
+
       const shown = this.page;
       const { dependents, offer } = read;
       renewInspection(this.positions(), { plugin, info, dependents, offer });
@@ -1406,7 +1417,7 @@ export class PluginBrowser {
         if (operation === "install") {
           this.push({ kind: "document", lines: [] });
           this.readOffer({ ...form, kind: "form" }, detail.plugin);
-        } else if (operation === "update" || operation === "reinstall") {
+        } else if (isMove(operation)) {
           this.push({ kind: "document", lines: [] });
           void this.openMove(form);
         } else if (
@@ -3304,7 +3315,7 @@ export class PluginBrowser {
     const body = description ? proseRows(description, width) : [];
     const room = space - this.items.length - 1;
     const least = Number(!!note) + Number(!!description) + Number(!!summary);
-    const packed = p.installed && room < fields.length + least + (description ? 2 : 0);
+    const packed = p.installed && room < fields.length + least;
     const head = packed
       ? [this.packed(fields, 0, 3), this.packed(fields, 1, 2)]
       : this.fields(fields);

@@ -2178,6 +2178,49 @@ const inPart = (status: "partially-available" | "partially-installed") =>
     },
   });
 
+for (const { title, rows, facts } of [
+  {
+    title: "one fact on each row when they fit",
+    rows: 21,
+    facts: [
+      "Status:       ● installed",
+      "Marketplace:  tools",
+      "Scope:        project",
+      "Version:      1",
+    ],
+  },
+  {
+    title: "two facts on each row when they do not fit",
+    rows: 20,
+    facts: ["Status: ● installed · Version: 1", "Marketplace: tools · Scope: project"],
+  },
+]) {
+  test("PBC-04: the page of an installed plugin has " + title, async () => {
+    // arrange
+    const info = {
+      name: "fmt",
+      status: "installed",
+      componentsResolved: true,
+      components: { skills: ["format"] },
+    } as const;
+    const offers = [market([installed()]), market([plugin({ scope: "user" })], { scope: "user" })];
+    const view = setup(offers, { perform: () => Promise.resolve(outcome({ info })) });
+    view.terminal.rows = rows;
+
+    // act
+    await view.press(right, enter, end);
+
+    // assert
+    const actions = ["Disable plugin", "Update now", "Reinstall", "Uninstall"].concat(
+      "Install in User scope",
+    );
+    assert.deepStrictEqual(
+      pageRows(view).filter((row) => row !== ""),
+      [...facts, "Code formatter", "Installed components: Skills", ...actions],
+    );
+  });
+}
+
 for (const { status, held, summary } of [
   { status: "partially-available", held: plugin(), summary: "Components: " },
   { status: "partially-installed", held: installed(), summary: "Installed components: " },
@@ -13676,30 +13719,33 @@ describe("Reinstall", () => {
     assert.deepStrictEqual(checks.at(-1), { kind: "update" });
   });
 
-  test("D-RG17-17: a late read gives the open form the new offer and keeps its choice", async () => {
+  test("D-RG17-17: a read that began before the form gives it the offer of now", async () => {
     // arrange
     const go = delayedCommand();
     const late = delayedCommand();
-    const entry = installed({ status: "upgradable" });
-    const lists = [market([plugin({ name: "app" }), entry])];
-    let reads: "at once" | "late" = "at once";
+    const checks: unknown[] = [];
+    const lists = [market([plugin({ name: "app" }), installed()])];
+    let isLate = false;
+    const offers: PluginInfoRow[] = [];
     const view = setup(lists, {
       refresh: () => Promise.resolve(lists),
-      perform(selection) {
+      async perform(selection, check) {
         if (selection.action !== "info") {
           return go.promise;
         }
 
-        return reads === "late" ? late.promise : answer(selection);
+        checks.push(check);
+        return isLate ? late.promise : { ...(await answer(selection)), offer: offers.at(-1) };
       },
     });
     // The page of the plugin is open while the installation of another one ends.
     await view.press(...toInstall, escape, escape, right, enter);
-    reads = "late";
+    isLate = true;
     go.resolve(outcome());
     await setImmediate();
-    reads = "at once";
+    isLate = false;
     const before = await view.press(down, down, enter, enter);
+    offers.push(inPart);
 
     // act
     const info = {
@@ -13708,7 +13754,8 @@ describe("Reinstall", () => {
       componentsResolved: true,
       components: {},
     } as const;
-    late.resolve(outcome({ info, offer: inPart }));
+    late.resolve(outcome({ info }));
+    await setImmediate();
     await setImmediate();
 
     // assert
@@ -13717,6 +13764,7 @@ describe("Reinstall", () => {
     assert.doesNotMatch(before, /leaves parts out/u);
     assert.ok(form.includes("\n" + warning + "\n" + omitted + "\nReinstall\n"), form);
     assert.equal(focusedRow(form), "❯ [x] Keep data");
+    assert.deepStrictEqual(checks.slice(-3), [undefined, { kind: "update" }, { kind: "update" }]);
   });
 
   test("D-RG17-17: the result names the scope of a twin before the versions", async () => {
