@@ -327,6 +327,8 @@ The page of a disabled plugin on the pin says `Update introduces unsupported con
 
 An update of several plugins on the pin takes a new version with Partial and does not say that parts stay out. Pi names such a plugin under `Content left out`, and the seed gives the pin the same words. A reinstall of several plugins on the pin already has that group.
 
+The message of an update that had nothing to do leads nowhere on the pin. In Pi it has `Open marketplace` when the command named one, as every message about a marketplace has. B7-none does not open that message on either side.
+
 The pin updates from the facts that it holds, so no command of it stops early. In Pi the command first syncs each marketplace, and a sync that fails ends the command (PUP-2). The plugins that it never reached stand under `Not started`, and the marketplace under `Failed`.
 
 ## Prohibitions that a person must judge
