@@ -389,6 +389,47 @@ The extension reads this variable itself, once, when it loads. It sets the delay
 
 Claude Code reads its delay from the key `messageIdleNotifThresholdMs` of its global configuration file, which Pi does not have. The extension reads the variable from Pi's environment when it loads. `/reload` keeps that environment, so set the variable before you start Pi. A Pi-only delay variable exists so that a test or an operator does not have to wait 60 seconds, as `PI_CLAUDE_MARKETPLACE_AUTOUPDATE_DELAY_MS` does for the background update (D-RG9-04).
 
+## Variable that sets the model of subagents
+
+The extension reads this variable itself, each time a tool call starts an agent and each time a fork starts. It gives a model to a subagent when nothing else names one (D-CPL4-04).
+
+| Variable                     | Claude Code        | Pi rule                                                                                                                                                                                              |
+| ---------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLAUDE_CODE_SUBAGENT_MODEL` | Same name and rule | A word such as `haiku`, a full id such as `claude-opus-4-8`, or a `provider/id` of Pi names the model of the subagent. An empty value, only spaces, and `inherit` in any letter case have no effect. |
+
+A name selects the same model as in [a skill](skills-commands-compatibility.md#the-names). So `opus` gives the newest Opus for which you have a key, also when the conversation runs on an older one.
+
+The variable decides in these two cases:
+
+- The model starts an agent of a plugin with the tool `subagent`, and neither the call nor the agent's file has a `model`. In a call with several tasks or a chain, this counts for each agent on its own.
+- A skill or command with `context: fork` starts a child, and neither the skill nor its agent has a `model`. This holds for a fork with no `agent`, with `general-purpose`, with an agent that does not exist, and with a plugin agent without a `model`.
+
+It does not decide in these cases:
+
+- The call, the skill, or the agent's file has a `model`. The value `inherit` counts too: the subagent then runs on the model of the conversation.
+- Your setting `subagents.agentOverrides` or `subagents.agentOverridesByProvider` names a model for the agent.
+- The agent of the fork is `Explore` or `Plan`.
+- A skill or command runs without a fork, or a prompt or agent hook runs.
+
+The variable wins over `subagents.defaultModel` in Pi's settings. If you limit the models of subagents with `subagents.modelScope`, the variable gives only a model that your list allows.
+
+If the model cannot run, the agent runs on the model of the conversation, and Pi shows one warning for each agent and value in a session (D-CPL4-05):
+
+```text
+The agent demo:reviewer runs on this session's model.
+pi has no model named "no-such-model".
+CLAUDE_CODE_SUBAGENT_MODEL names it.
+```
+
+In Claude Code, the variable reaches more subagents than here. These get no model from it (`env.var.CLAUDE_CODE_SUBAGENT_MODEL`):
+
+- An agent that a workflow, `/run` of pi-subagents, or another extension starts, because no extension can set the model of such a start.
+- An agent that no plugin installed, such as your own agents and those that come with pi-subagents. To give them a model, set `subagents.defaultModel` in Pi's settings.
+
+An agent that you installed with an earlier release has no `model` in its file unless you used `--map-model`. So the variable can decide for it although its plugin names a model. Run `/claude:plugin reinstall --keep-data`, then `/reload`.
+
+Claude Code also takes the variable from `env` in its settings. Pi has no such key (`setting.key.env`), so set the variable before you start Pi. The value stays the same until you start Pi again.
+
 ## Variables that choose the GitHub transport
 
 The extension reads this variable itself. It decides whether a GitHub clone or tag read uses SSH or HTTPS. A truthy value is `1`, `true`, `yes`, or `on`, in any case, with the spaces around it removed, as for the opt-out variables above. The Claude Code ground truth is the Claude Code binary.
@@ -418,6 +459,7 @@ The following Claude Code variables are recognized but not delivered by the exte
 - **`CLAUDE_CODE_ENTRYPOINT`** -- entrypoint semantics of a different host; Pi is not Claude Code and sets no host-identity var.
 - **`CLAUDE_CODE_MCP_SERVER_NAME`, `CLAUDE_CODE_MCP_SERVER_URL`** (headersHelper vars) -- Claude Code sets them for the command that `headersHelper` of a remote MCP server names. Here a server with `headersHelper` is left out, and the plugin is partially available. Not built yet (`mcp.field.headersHelper`).
 - **`CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, `CLAUDE_EFFORT`** (the environment variables) -- hook commands get all three (see "Hooks"). Bash tool commands get none of them. Not built yet (`hook.behavior.bash-tool-gets-the-session-variables`). See "Hook variables that Bash tool commands do not get". MCP servers get none of them either. Claude Code also gives stdio MCP servers no `CLAUDE_CODE_CHILD_SESSION`. The `${CLAUDE_EFFORT}` token in skill and command content is filled in when the user invokes the skill or command (see "Skills content" and "Commands content").
+- **`ANTHROPIC_DEFAULT_OPUS_MODEL`, `ANTHROPIC_DEFAULT_SONNET_MODEL`, `ANTHROPIC_DEFAULT_HAIKU_MODEL`, `ANTHROPIC_DEFAULT_FABLE_MODEL`, `CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP`** -- in Claude Code, they change which model a name selects. Here a word selects the newest model of its family for which you have a key, and an id of Opus 4.0 or 4.1 selects another Opus only when you cannot run its own version. Not decided yet (`env.var.ANTHROPIC_DEFAULT_OPUS_MODEL` and its neighbors, `env.var.CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP`).
 
 One absence is recorded affirmatively rather than by silence:
 

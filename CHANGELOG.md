@@ -14,6 +14,7 @@
   - If no provider with a key offers that version, the next older version of the same family runs. Before, the session's model ran.
   - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if no provider with a key offers their own version.
   - A call that starts an agent can now name `opus`, `sonnet`, `haiku`, or `fable`.
+  - `CLAUDE_CODE_SUBAGENT_MODEL` now sets the model of plugin agents and forked skills that name none. It does not change your own agents.
   - A workflow step that names a Claude family now runs on a model for which you have a key. If you have none for that family, it runs on the session's model.
   - A `PostModelSwitch` hook can now name `claude-opus-5-6` or `claude-sonnet-5-6` in its matcher.
   - A `prompt` or `agent` hook without a model now uses an older Haiku if the session's provider lacks the newest one.
