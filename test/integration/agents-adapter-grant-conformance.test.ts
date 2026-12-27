@@ -3,10 +3,9 @@
 // Peer conformance (ITSCOPE-01) against pi-subagents' own grant resolver and
 // pi-mcp-adapter's own tool names. PG-MCP-02: compare a grant selector from
 // the agents bridge with pi-subagents' adapter resolver and
-// pi-mcp-adapter's registered tool name. The case pins a
-// difference between the two (AGTLONGNAME-01): for a granted tool over 64
-// characters, pi-subagents wants the uncut name, and the adapter registers
-// the cut one.
+// pi-mcp-adapter's registered tool name. The case pins a difference between
+// the two (AGTLONGNAME-01): for a granted tool over 64 characters,
+// pi-subagents wants the uncut name, and the adapter registers the cut one.
 // `features/mcp-server/agent-grants.feature` shows only the exclude side of a
 // long name.
 

@@ -1,8 +1,8 @@
 Feature: Skill sibling links
 
   Protects relative links between the skills of one plugin: a link from a staged skill to a
-  sibling skill reaches the folder the sibling is staged in. A local marketplace stands in for a
-  published one, and a scripted model for a real one.
+  sibling skill reaches the folder the sibling is staged in, and a link out of the marketplace adds
+  no skill. Local and url marketplaces stand in for published ones, and a scripted model for a real one.
 
   Scenario: A link from a skill to a file of a sibling skill reaches the model as a path that holds the file
     Given pi runs with the scripted model

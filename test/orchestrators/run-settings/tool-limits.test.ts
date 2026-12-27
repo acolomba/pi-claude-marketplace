@@ -352,21 +352,22 @@ for (const { rule, call, reads, refusal } of [
   });
 }
 
-for (const { rules, refusal } of [
-  { rules: ["Read(a.txt)", "Edit(a.txt)"], refusal: readRuleDenied("edited") },
-  { rules: ["Edit(a.txt)", "Read(a.txt)"], refusal: PATH_DENIED },
-  { rules: ["Edit(b.txt)", "Read(a.txt)"], refusal: readRuleDenied("edited") },
+for (const { rules, reads, refusal } of [
+  { rules: ["Read(a.txt)", "Edit(a.txt)"], reads: 2, refusal: readRuleDenied("edited") },
+  { rules: ["Edit(a.txt)", "Read(a.txt)"], reads: 2, refusal: PATH_DENIED },
+  { rules: ["Edit(b.txt)", "Read(a.txt)"], reads: 3, refusal: readRuleDenied("edited") },
 ]) {
   test(`D-CPL4-09: the first rule of ${rules.join(", ")} that names a.txt gives an edit of it its text`, async () => {
     // arrange
     const judge = createToolLimitJudge(quietPi(), idleNames(), NO_INHERITED);
-    const ctx = { cwd: "/project" } as ExtensionContext;
+    const ctx = projectContext(reads);
 
     // act
     const judged = await judge.early(toolCall("edit", { path: "a.txt", edits: [] }), ctx, rules);
 
     // assert
     assert.deepStrictEqual(judged, refusal);
+    verify(ctx);
   });
 }
 

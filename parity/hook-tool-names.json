@@ -144,7 +144,7 @@
       "scenarios": [
         "features/hook/agent-tool.feature :: A single Agent call under a tool allowlist without subagent_launch reaches the tool hooks as Agent",
         "features/hook/agent-tool.feature :: A failed Agent call reaches PostToolUseFailure as Agent",
-        "features/hook/agent-tool.feature :: An if of Agent or Task runs on an Agent call and not on a call of another tool"
+        "features/hook/agent-tool.feature :: An if of Agent or Task that names no agent runs on an Agent call and not on a call of another tool"
       ],
       "limits": [
         {

@@ -158,9 +158,19 @@ Feature: Skill root-source entries
       {"name":"fixtures","owner":{"name":"features"},"plugins":[{"name":"root","source":"./","version":"1.0.0","skills":["./skills/a"]}]}
       """
     When the user runs "/claude:plugin update root@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status  | reasons    | scope   |
       | fixtures         | project           | root@fixtures | root | skipped | up-to-date | project |
+    Then the staged skills directory of the project scope holds these files:
+      | file            | text                                                                                                                                                                                                                                  |
+      | root-a/         |                                                                                                                                                                                                                                       |
+      | root-a/SKILL.md | ---\nname: root-a\ndescription: Skill a.\npi-claude-marketplace: {"names":["root:a","a"],"pluginRoot":"{home}/marketplaces/fixtures","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/root"}\n---\n\nSkill a body. |
+      | root-b/         |                                                                                                                                                                                                                                       |
+      | root-b/SKILL.md | ---\nname: root-b\ndescription: Skill b.\npi-claude-marketplace: {"names":["root:b","b"],"pluginRoot":"{home}/marketplaces/fixtures","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/root"}\n---\n\nSkill b body. |
     Then the installation record of the project scope holds these skills of "root@fixtures":
       | skill  |
       | root-a |

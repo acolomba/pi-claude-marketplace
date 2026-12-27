@@ -1474,6 +1474,29 @@ Feature: Agent frontmatter
       | tool result | subagent_agents returned: agent demo:opus\npath {agent dir}/agents/pi-claude-marketplace-demo-opus.md\ndescription Runs on opus.\naliases pi-claude-marketplace-demo-opus\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task.      |
       | assistant   | tool call subagent_agents {"agent":"demo:plain"}                                                                                                                                                                                                                                                |
       | tool result | subagent_agents returned: agent demo:plain\npath {agent dir}/agents/pi-claude-marketplace-demo-plain.md\ndescription Names no model.\naliases pi-claude-marketplace-demo-plain\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nAnswer the task. |
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-opus.md" with this text:
+      """
+      ---
+      name: demo:opus
+      description: Runs on opus.
+      aliases: pi-claude-marketplace-demo-opus
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: opus
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/opus.md
+        originalModel: opus
+        droppedFields: []
+        droppedTools: []
+        warnings: []
+      ---
+
+      Answer the task.
+      """
 
   Scenario: Reinstalling a plugin gives an agent of an earlier release its memory
     Given the marketplace "fixtures" is published as a dir source

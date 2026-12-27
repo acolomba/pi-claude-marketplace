@@ -9,7 +9,10 @@
  * reduces it, so a row states only the facts this extension owns.
  *
  * A profile Pi can start with more scripted models than `faux-1`, and a
- * scenario can switch to one of them over RPC (HEVT-01). A scenario can give
+ * scenario can switch to one of them over RPC (HEVT-01). It can also add a
+ * second provider, change the extra models that the scripted model's provider
+ * offers, and read the models that Pi offers (D-CPL4-02, D-CPL4-03). A
+ * scenario can give
  * an extra model a prompt cache, with a lifetime in seconds for each
  * retention, and prices in US dollars per million tokens, so a switch to it
  * has cost fields (D-RG3-03). Pi runs the

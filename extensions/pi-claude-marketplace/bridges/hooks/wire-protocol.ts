@@ -318,7 +318,7 @@ function matchTopLevelStopOrBlock(obj: Record<string, unknown>): HookExecResult 
 function matchHookSpecificOutput(hso: Record<string, unknown>): HookExecResult | null {
   if (hso.permissionDecision === "defer") {
     // D-CF5-11: the bridge does not put a call off, so the decision is ignored.
-    hookDebugLog("wire-protocol: permissionDecision defer ignored (no deferred permission in Pi)");
+    hookDebugLog("wire-protocol: permissionDecision defer ignored (the call is not put off)");
   }
 
   if (hso.permissionDecision === "deny") {

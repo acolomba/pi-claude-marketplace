@@ -9,6 +9,7 @@ import {
   judgeAgentCall,
   judgeSkillCall,
   judgeWorkflowCall,
+  requestedAgent,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/start-limits.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { toolInfo } from "../../platform/pi-inventory-seed.ts";
@@ -1196,14 +1197,27 @@ test("D-CPL4-05: each entry of a call has its own model, else the one of the ste
   const entries = agentEntries(input);
 
   // assert
-  assert.deepStrictEqual(
-    entries.map(({ fields, model }) => [fields.agent, model]),
-    [
-      [undefined, "opus"],
-      ["a", "opus"],
-      ["b", "haiku"],
-      [undefined, "sonnet"],
-      ["c", "sonnet"],
-    ],
-  );
+  assert.deepStrictEqual(entries, [
+    { fields: input, model: "opus" },
+    { fields: { agent: "a" }, model: "opus" },
+    { fields: { agent: "b", model: "haiku" }, model: "haiku" },
+    { fields: { model: "sonnet", parallel: [{ agent: "c" }] }, model: "sonnet" },
+    { fields: { agent: "c" }, model: "sonnet" },
+  ]);
 });
+
+for (const { agent, name } of [
+  { agent: " demo:runner ", name: "demo:runner" },
+  { agent: 7, name: undefined },
+]) {
+  test(`reads the agent ${JSON.stringify(agent)} of an entry as ${String(name)}`, () => {
+    // arrange
+    const entry = { fields: { agent }, model: undefined };
+
+    // act
+    const requested = requestedAgent(entry);
+
+    // assert
+    assert.strictEqual(requested, name);
+  });
+}

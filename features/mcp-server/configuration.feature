@@ -1030,7 +1030,10 @@ Feature: MCP server configuration
       {"mcpServers": {"own": {"type": "http", "url": "http://127.0.0.1:9/mcp", "request_timeout_ms": 45000}, "both": {"type": "http", "url": "http://127.0.0.1:9/mcp", "timeout": 60000, "request_timeout_ms": 45000}}}
       """
     Given the marketplace "fixtures" is added to the user scope
-    When the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
     Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
       """
       {
@@ -1103,7 +1106,10 @@ Feature: MCP server configuration
       }
       """
     Given the marketplace "fixtures" is added to the user scope
-    When the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
     Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
       """
       {

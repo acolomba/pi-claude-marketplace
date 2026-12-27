@@ -287,7 +287,7 @@ Feature: Plugin browse
       | [installed] app  | 1.0.0       |
       | [available] lint | 2.0.0       |
 
-  Scenario: Choosing Disable in the terminal picker turns an installed plugin off, and choosing Enable turns it on again
+  Scenario: Choosing Disable in the terminal picker turns an installed plugin off
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
@@ -301,6 +301,15 @@ Feature: Plugin browse
     Then the installation record of the user scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | false   |
+
+  Scenario: Choosing Enable in the terminal picker turns a disabled plugin on
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin disable app@tools --scope user"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user chooses "tools [user]" in the plugin picker
     When the user chooses "[disabled] app" in the plugin picker

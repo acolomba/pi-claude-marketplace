@@ -5,10 +5,11 @@
 // model that a call gets is chosen from the list. This module reads the setting
 // by the rules of pi-subagents' `src/runs/shared/model-scope.js`.
 //
-// It also reads the two settings that give an agent a model of its own, because
-// they rank before the agent's file and behind it, and the settings that name
-// the provider for a model without one (D-CPL4-04), and those that name folders
-// of agents (D-CPL-09).
+// It also reads the settings that give an agent a model of its own:
+// `agentOverrides` ranks before the agent's file and `defaultModel` behind it
+// (D-CPL4-04). And it reads the settings that name the provider for a model
+// without one (D-CPL4-04), the folders of agents, and how the root of a project
+// is found (D-CPL-09).
 //
 // The `modelScope` of the project replaces the whole one of the user, as in
 // pi-subagents: a project that sets only a part of it takes over no other part.

@@ -81,10 +81,10 @@ function readText(event: ToolResultEvent): string | undefined {
  * from the fill and whether or not the fill changed the text. D-RG10-01: it
  * then starts the skill's frontmatter hooks through `startHooks`, after the
  * settings, so both apply from the model's next message. A call in the same
- * message as the read is not covered, because Pi judges it before the read's
- * result arrives. The `tool_call` of the read comes before that, and nothing
- * starts there. A start that fails leaves one debug line and the read's result
- * as it was (NFR-2).
+ * message as the read can go without them, because Pi by default judges all
+ * the calls of a message before any of them runs. The `tool_call` of the read
+ * comes before the result, and nothing starts there. A start that fails leaves
+ * one debug line and the read's result as it was (NFR-2).
  *
  * D-RG6-01: a whole read of a skill that forks runs the fork through `forks`
  * and waits for it; the stop of the model's run (`ctx.signal`) stops the wait

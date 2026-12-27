@@ -225,7 +225,7 @@ Feature: Hook session end
       | reply | tool | arguments             |
       |       | bash | {"command":"sleep 4"} |
       | Done. |      |                       |
-    Given the user has started a new pi session
+    When the user starts a new pi session
     When the user prompts "wait"
     Then the model receives these calls:
       | call | role        | text                                 |
@@ -233,4 +233,4 @@ Feature: Hook session end
       | 2    | user        | wait                                 |
       | 2    | assistant   | tool call bash {"command":"sleep 4"} |
       | 2    | tool result | bash returned: (no output)           |
-    Then the project file "ended.txt" has the text "quick" after a tool hook
+    Then the project directory holds the file "ended.txt" with the text "quick"

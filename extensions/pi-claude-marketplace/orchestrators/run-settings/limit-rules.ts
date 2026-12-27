@@ -269,14 +269,14 @@ function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolL
   }
 
   // The compiler's line holds the rule, which may carry a secret.
-  const log = (): void => {
+  function log(): void {
     hookDebugLog(
       `a ${claudeName} limit that the specifier compiler cannot read limits every call`,
       "run-settings",
     );
-  };
+  }
 
-  const predicate = compileIfPredicate(rule, "PreToolUse", ctx(), log, "deny");
+  const predicate = compileIfPredicate(rule, "PreToolUse", ctx(), { log, mode: "deny" });
   if (predicate === MATCH_ALL_IF) {
     return whole;
   }

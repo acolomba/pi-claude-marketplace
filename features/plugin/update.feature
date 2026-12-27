@@ -25,6 +25,27 @@ Feature: Plugin update
       | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.1.0 |
 
+  Scenario: Updating a plugin keeps the files in its CLAUDE_PLUGIN_DATA directory
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "notes" described as "Reads the notes." with this body:
+      """
+      Read ${CLAUDE_PLUGIN_DATA}/notes.txt.
+      """
+    Given the data directory of "demo@fixtures" in the project scope holds the file "notes.txt" with the text "Kept by the user."
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    When the user runs "/claude:plugin update demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
+      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.1.0 |
+    Then the data directory of "demo@fixtures" in the project scope holds these files:
+      | file      | text              |
+      | notes.txt | Kept by the user. |
+
   Scenario: Update completes its flags
     When the user requests plugin completions for "update -"
     Then the plugin completion set for "update -" contains these suggestions:

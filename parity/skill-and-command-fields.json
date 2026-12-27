@@ -752,7 +752,7 @@
       "scenarios": [
         "features/skill/invocation.feature :: A skill's path variables are filled in when it runs",
         "features/slash-command/invocation.feature :: A command's path variables keep the values install gave them",
-        "features/plugin/install.feature :: Updating a plugin keeps the files in its CLAUDE_PLUGIN_DATA directory"
+        "features/plugin/update.feature :: Updating a plugin keeps the files in its CLAUDE_PLUGIN_DATA directory"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#available-string-substitutions"

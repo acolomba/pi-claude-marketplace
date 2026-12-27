@@ -1630,7 +1630,7 @@ async function buildBlock(args: {
   // is path-resolvable; a non-path source that is not installed still emits
   // `componentsResolved: false`. Computed BEFORE the dependency value
   // because the D-01-32 read below is source-kind-dependent.
-  const parsedSource = parseEntrySource((entry as Record<string, unknown>).source);
+  const parsedSource = parseEntrySource(entry.source);
 
   if (isUnsupportedEntrySource(entry.source)) {
     return invalidManifestBlock({

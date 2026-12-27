@@ -20,13 +20,13 @@
 // larger than the grammar requires.
 //
 // NFR-7: the `GlobToken`, `PathToken`, and `PathAnchor` unions are
-// discriminated by `kind`; `stepPathToken` handles every arm and carries no
-// default. Adding a new arm without handling it red-fails
+// discriminated by `kind`. `stepPathToken` handles every `PathToken` arm and
+// carries no default, so a new arm without handling red-fails
 // `npm run typecheck` and `npm run lint`.
 //
 // Pure-and-total contract: `compileBashGlob` and `compilePathGlob` MUST
-// never throw. Malformed input compiles to a literal token run (which
-// never matches anything else). The `if`-layer is best-effort per
+// never throw. Malformed input compiles to literal tokens or to a `never`
+// token. The `if`-layer is best-effort per
 // upstream's "use the permission system rather than a hook to enforce a
 // hard allow or deny" caveat (D-61-02); throwing here would create a
 // portability regression because plugins that install in upstream Claude
@@ -42,8 +42,8 @@
 //
 // Anchor resolution context: callers pass `{ homedir, cwd, projectRoot }`.
 // On Pi the `ExtensionContext` from `@earendil-works/pi-coding-agent` does
-// not currently expose a `projectRoot`; the consumer (parse-time compile
-// in a future plan) passes `ctx.cwd` as the `projectRoot` fallback.
+// not currently expose a `projectRoot`; the consumer (`compileIfPredicate`)
+// passes `ctx.cwd` as the `projectRoot` fallback.
 
 import path from "node:path";
 
@@ -476,7 +476,7 @@ function tokenizeName(segment: string): PathToken[] {
   let plain = "";
   let setsClose = true;
   let at = 0;
-  const push = (token: PathToken, end: number): void => {
+  function push(token: PathToken, end: number): void {
     if (plain !== "") {
       out.push({ kind: "literal", text: plain });
       plain = "";
@@ -484,7 +484,7 @@ function tokenizeName(segment: string): PathToken[] {
 
     out.push(token);
     at = end;
-  };
+  }
 
   while (at < segment.length) {
     const sign = segment.charAt(at);

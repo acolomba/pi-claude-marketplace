@@ -1,8 +1,8 @@
 Feature: Workflow agent steps
 
-  An agent step of a workflow runs with the plugin agent its agentType names, returns the
-  object its schema asks for, and runs in a git worktree of the project when it asks for
-  isolation. A scripted model and a local marketplace stand in.
+  An agent step of a workflow runs as its script asks: with a plugin agent, on a model, under a
+  phase and a label, with a schema, or in a git worktree. A failed agent gives null, and the run
+  record keeps the script's log lines. A scripted model and a local marketplace stand in.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source

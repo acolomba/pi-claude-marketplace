@@ -140,8 +140,8 @@ const PARTIAL_FLAG = "--partial";
 /** The reference prefix that selects the marketplace form. */
 const MARKETPLACE_PREFIX = "@";
 
-/** The prefix that finds the `model` field of a generated agent (AG-7). */
-const MODEL_FIELD_PREFIX = "  originalModel: ";
+/** The prefix that finds the `originalModel` field of a generated agent (D-CPL4-01). */
+const ORIGINAL_MODEL_PREFIX = "  originalModel: ";
 
 const USAGE =
   "Usage: /claude:plugin update [<plugin>@<marketplace> | @<marketplace>] " +
@@ -411,11 +411,11 @@ async function readGeneratedAgents(scopeRoot: string): Promise<GeneratedAgentPro
   const projected: GeneratedAgentProjection[] = [];
   for (const file of files) {
     const text = await readFile(path.join(agentsDir, file), "utf8");
-    const modelLine = text.split("\n").find((line) => line.startsWith(MODEL_FIELD_PREFIX));
+    const modelLine = text.split("\n").find((line) => line.startsWith(ORIGINAL_MODEL_PREFIX));
     projected.push(
       modelLine === undefined
         ? { file }
-        : { file, model: modelLine.slice(MODEL_FIELD_PREFIX.length) },
+        : { file, model: modelLine.slice(ORIGINAL_MODEL_PREFIX.length) },
     );
   }
 

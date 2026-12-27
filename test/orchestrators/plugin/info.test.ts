@@ -1086,6 +1086,49 @@ test("D-PL5-05: a hosted plugin source emits `    components: not resolved` like
   });
 });
 
+test("BAREPLUGINSRC-01: info --fetch does not read a bare `owner/repo` entry text as a git source", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [{ name: "bare", source: "owner/repo", version: "1.0.0" }],
+      },
+    });
+    const { gitOps, state: gitState } = createGitOps({});
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({
+      ctx,
+      run,
+      marketplace: "mp",
+      plugin: "bare",
+      scope: "user",
+      cwd,
+      fetch: true,
+      cloneCacheSeam: fetchSeamWith(gitOps),
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊘ bare v1.0.0 (unavailable) {unsupported source}",
+          "    components: not resolved",
+        ].join("\n"),
+      },
+    ]);
+    assert.deepStrictEqual(gitState.cloneCalls, []);
+    assert.deepStrictEqual(gitState.resolveRemoteRefCalls, []);
+  });
+});
+
 // ---------------------------------------------------------------------------
 // (e) both-scopes fan-out -- project-first per MSG-GR-3 / INFO-03.
 // ---------------------------------------------------------------------------

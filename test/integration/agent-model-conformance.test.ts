@@ -138,7 +138,7 @@ function userAgent(
   return [name, `---\n${lines.join("\n")}\n---\nRun the tools the task names.\n`];
 }
 
-/** pi-subagents runs a child in the background unless its start says `async: false`. */
+/** The options that the cases with several starts share. */
 const TABLE: Omit<RealStartsOptions, "starts" | "agents"> = {
   mcpProfile: "builtin",
   piPath: process.env.PATH ?? "",
@@ -154,7 +154,11 @@ const TABLE: Omit<RealStartsOptions, "starts" | "agents"> = {
   userAgents: [userAgent("own", SECOND_HAIKU), userAgent("bare", "claude-haiku-5-5")],
 };
 
-/** The `subagent` call that starts `agent` with the task `task`. */
+/**
+ * The `subagent` call that starts `agent` with the task `task`. pi-subagents
+ * runs a child in the background unless its start says `async: false`, so the
+ * call says it, and `members` can replace it.
+ */
 function launch(
   agent: string,
   task: string,
@@ -241,7 +245,7 @@ async function modelsOfStarts(options: RealStartsOptions): Promise<StartModels> 
 }
 
 test(
-  "D-CPL-08: an agent gets the model that its value selects where a tool call or a fork starts it, and elsewhere the model of its starter",
+  "D-CPL-08: an agent gets the model that its value selects where a tool call or a fork starts it, and not where a workflow or /run starts it",
   { timeout: 2 * FIXTURE_TIMEOUT_MS },
   async () => {
     // act

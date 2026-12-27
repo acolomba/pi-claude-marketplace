@@ -610,8 +610,8 @@ export function parsePluginSource(raw: unknown): ParsedSource {
  *
  * `parsePluginSource` keeps its wider rule, because it also reads what a user
  * types after `marketplace add`, the recorded source of a marketplace, and the
- * origin of a clone. Every reader of an entry's source uses this function, so
- * none reaches the network for a text that the resolver refuses.
+ * origin of a clone. Every caller that parses an entry's source uses this
+ * function, so none reaches the network for a text that the resolver refuses.
  */
 export function parseEntrySource(raw: unknown): ParsedSource {
   if (typeof raw !== "string" || raw.startsWith("./")) {

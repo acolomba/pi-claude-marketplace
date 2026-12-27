@@ -330,78 +330,72 @@ test("compiles known command and path-tool prefixes in stable row order", () => 
   assert.deepStrictEqual(compiledRows, expected);
 });
 
-for (const { prefix, hookTools, limitTools } of [
+// The tools that each path rule fires on, for a file under `src` and under `lib/src`.
+const pathRuleRows = [
+  { prefix: "Read", mode: "if", here: ["read"], below: [] },
   {
     prefix: "Read",
-    hookTools: ["read"],
-    limitTools: ["read", "grep", "find", "ls", "edit", "write"],
+    mode: "deny",
+    here: ["read", "grep", "find", "ls", "edit", "write"],
+    below: ["read", "grep", "find", "ls", "edit", "write"],
   },
-  { prefix: "Edit", hookTools: ["edit"], limitTools: ["edit", "write"] },
-  { prefix: "Write", hookTools: ["write"], limitTools: ["write"] },
-]) {
-  for (const { mode, tools, anyDepth } of [
-    { mode: "if", tools: hookTools, anyDepth: false },
-    { mode: "deny", tools: limitTools, anyDepth: true },
-  ] as const) {
-    test(`D-CPL4-09: ${prefix}(src/**) fires on ${tools.join(", ")} in the mode ${mode}, below lib too (${anyDepth})`, () => {
-      // arrange
-      const compileContext = {
-        homedir: "/home/plugin-user",
-        cwd: "/workspace/plugin",
-        projectRoot: "/workspace/plugin",
-      } satisfies CompileIfPredicateContext;
-      const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
-      const toolNames = ["bash", "read", "grep", "find", "ls", "edit", "write"];
-      const predicate = compileIfPredicate(
-        `${prefix}(src/**)`,
-        "PreToolUse",
-        compileContext,
-        undefined,
-        mode,
-      );
-      const firesOn = (path: string): string[] =>
-        toolNames.filter((toolName) =>
-          ifFires(predicate, { toolName, input: { path } }, extensionContext, "PreToolUse"),
-        );
+  { prefix: "Edit", mode: "if", here: ["edit"], below: [] },
+  { prefix: "Edit", mode: "deny", here: ["edit", "write"], below: ["edit", "write"] },
+  { prefix: "Write", mode: "if", here: ["write"], below: [] },
+  { prefix: "Write", mode: "deny", here: ["write"], below: ["write"] },
+] as const;
 
-      // act
-      const fired = { here: firesOn("src/a.ts"), below: firesOn("lib/src/a.ts") };
-
-      // assert
-      assert.deepStrictEqual(fired, { here: tools, below: anyDepth ? tools : [] });
+for (const { prefix, mode, here, below } of pathRuleRows) {
+  test(`D-CPL4-09: ${prefix}(src/**) in the mode ${mode} fires on [${here.join(", ")}] under src and [${below.join(", ")}] under lib/src`, () => {
+    // arrange
+    const compileContext = {
+      homedir: "/home/plugin-user",
+      cwd: "/workspace/plugin",
+      projectRoot: "/workspace/plugin",
+    } satisfies CompileIfPredicateContext;
+    const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
+    const toolNames = ["bash", "read", "grep", "find", "ls", "edit", "write"];
+    const predicate = compileIfPredicate(`${prefix}(src/**)`, "PreToolUse", compileContext, {
+      mode,
     });
+    const firesOn = (path: string): string[] =>
+      toolNames.filter((toolName) =>
+        ifFires(predicate, { toolName, input: { path } }, extensionContext, "PreToolUse"),
+      );
 
-    test(`D-CPL4-09: ${prefix}() fires on every call of ${tools.join(", ")} in the mode ${mode}`, () => {
-      // arrange
-      const compileContext = {
-        homedir: "/home/plugin-user",
-        cwd: "/workspace/plugin",
-        projectRoot: "/workspace/plugin",
-      } satisfies CompileIfPredicateContext;
-      const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
-      const toolNames = ["bash", "read", "grep", "find", "ls", "edit", "write"];
-      const predicate = compileIfPredicate(
-        `${prefix}()`,
+    // act
+    const fired = { here: firesOn("src/a.ts"), below: firesOn("lib/src/a.ts") };
+
+    // assert
+    assert.deepStrictEqual(fired, { here, below });
+  });
+}
+
+for (const { prefix, mode, here } of pathRuleRows) {
+  test(`D-CPL4-09: ${prefix}() fires on every call of ${here.join(", ")} in the mode ${mode}`, () => {
+    // arrange
+    const compileContext = {
+      homedir: "/home/plugin-user",
+      cwd: "/workspace/plugin",
+      projectRoot: "/workspace/plugin",
+    } satisfies CompileIfPredicateContext;
+    const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
+    const toolNames = ["bash", "read", "grep", "find", "ls", "edit", "write"];
+    const predicate = compileIfPredicate(`${prefix}()`, "PreToolUse", compileContext, { mode });
+
+    // act
+    const fired = toolNames.filter((toolName) =>
+      ifFires(
+        predicate,
+        { toolName, input: { path: "/elsewhere/a.ts" } },
+        extensionContext,
         "PreToolUse",
-        compileContext,
-        undefined,
-        mode,
-      );
+      ),
+    );
 
-      // act
-      const fired = toolNames.filter((toolName) =>
-        ifFires(
-          predicate,
-          { toolName, input: { path: "/elsewhere/a.ts" } },
-          extensionContext,
-          "PreToolUse",
-        ),
-      );
-
-      // assert
-      assert.deepStrictEqual(fired, tools);
-    });
-  }
+    // assert
+    assert.deepStrictEqual(fired, here);
+  });
 }
 
 test("partitions empty, unknown-prefix, and MCP boundary declarations", () => {
@@ -594,11 +588,11 @@ test("writes each fall-open line of a compile to the log it is given", () => {
 
   // act
   const predicates = [
-    compileIfPredicate(" ", "PreToolUse", compileContext, log),
-    compileIfPredicate("Bash(x)", "SessionStart", compileContext, log),
-    compileIfPredicate("Bash(git push", "PreToolUse", compileContext, log),
-    compileIfPredicate("Read(src/**)", "PreToolUse", compileContext, log),
-    compileIfPredicate("Grep(TODO)", "PreToolUse", compileContext, log),
+    compileIfPredicate(" ", "PreToolUse", compileContext, { log }),
+    compileIfPredicate("Bash(x)", "SessionStart", compileContext, { log }),
+    compileIfPredicate("Bash(git push", "PreToolUse", compileContext, { log }),
+    compileIfPredicate("Read(src/**)", "PreToolUse", compileContext, { log }),
+    compileIfPredicate("Grep(TODO)", "PreToolUse", compileContext, { log }),
   ];
 
   // assert
@@ -1549,13 +1543,9 @@ test("evaluates path membership, non-membership, absolute paths, and cwd fallbac
   } satisfies CompileIfPredicateContext;
   const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
   const sourcePredicate = compileIfPredicate("Read(src/**)", "PreToolUse", compileContext);
-  const cwdPredicate = compileIfPredicate(
-    "Read(./**)",
-    "PreToolUse",
-    compileContext,
-    undefined,
-    "deny",
-  );
+  const cwdPredicate = compileIfPredicate("Read(./**)", "PreToolUse", compileContext, {
+    mode: "deny",
+  });
   const rows = [
     {
       name: "relative member",

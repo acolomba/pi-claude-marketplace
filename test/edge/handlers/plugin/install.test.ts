@@ -134,7 +134,7 @@ function makeInstallHandler(): ReturnType<typeof makeRuntimeInstallHandler> {
   );
 }
 
-/** The prefix that finds the `model` field of a generated agent (AG-7). */
+/** The prefix that finds the `originalModel` field of a generated agent (AG-7). */
 const MODEL_FIELD_PREFIX = "  originalModel: ";
 
 const SKILL_SOURCE = "---\nname: tool\ndescription: A tool skill.\n---\n\nBody.\n";
@@ -465,8 +465,12 @@ test("writes the same agent file with and without the map-model flag (D-CPL4-01)
   const installFresh = async (args: string): Promise<string> => {
     await rm(workspace.userRoot, { force: true, recursive: true });
     await seedBothScopes(workspace);
-    const { ctx } = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 });
+    const { ctx, verifyBoundary } = createNotificationBoundary(1, {
+      value: workspace.cwd,
+      reads: 1,
+    });
     await makeInstallHandler()(args, ctx, runWithNothingLoaded());
+    verifyBoundary();
     return readFile(agentFile, "utf8");
   };
 

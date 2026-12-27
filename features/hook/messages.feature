@@ -285,7 +285,33 @@ Feature: Hook messages
       | info     | Operation stopped by hook: not now |
     Then the prompt the hook blocked reaches the model in no call
 
-  Scenario: A tool hook that stops the turn shows its stop reason, and the model reads the reason in the next turn
+  Scenario: A tool hook that stops the turn shows its stop reason
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher | form   | output                                 |
+      | guard | PreToolUse | Bash    | script | {"continue":false,"stopReason":"halt"} |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                      |
+      |       | bash | {"command": "echo from-model"} |
+    When the user prompts "run the echo"
+    Then the hooks record these runs:
+      | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the hooks show the user these messages:
+      | severity | text                                            |
+      | info     | PreToolUse:Bash hook stopped continuation: halt |
+    Then the model receives these calls:
+      | call | role | text         |
+      | 1    | user | run the echo |
+
+  Scenario: The model reads the reason of a tool hook that stopped the turn in the next turn
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -301,16 +327,7 @@ Feature: Hook messages
       | reply | tool | arguments                      |
       |       | bash | {"command": "echo from-model"} |
       | Done. |      |                                |
-    When the user prompts "run the echo"
-    Then the hooks record these runs:
-      | event      | session | tool name | tool use id  | tool input                    | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PreToolUse | first   | Bash      | {tool use 1} | {"command":"echo from-model"} | {project dir} |                 | guard     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-    Then the hooks show the user these messages:
-      | severity | text                                            |
-      | info     | PreToolUse:Bash hook stopped continuation: halt |
-    Then the model receives these calls:
-      | call | role | text         |
-      | 1    | user | run the echo |
+    Given the user has prompted "run the echo"
     When the user prompts "go on"
     Then the model receives these calls:
       | call | role        | text                                         |

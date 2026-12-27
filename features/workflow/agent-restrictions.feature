@@ -1,9 +1,8 @@
 Feature: Workflow agent restrictions
 
-  An install, an update, or an info notes when a workflow runs a plugin agent that restricts its
-  tools. Claude Code keeps that restriction. Here the workflow engine may not keep it, so the agent
-  may use tools that its own file does not allow (PG-SEC-01). A scripted model and a local
-  marketplace stand in for real ones.
+  An install, an update, or an info notes a workflow that runs a tool-restricted plugin agent.
+  Claude Code keeps that restriction, and here the workflow engine may not (PG-SEC-01). A scripted
+  model and a local marketplace stand in for real ones.
 
   Background:
     Given pi runs with the scripted model and these companions:

@@ -55,7 +55,8 @@
 // wins over that agent's own model in both lanes. The definition names it as
 // `<provider>/<id>`, never as the author wrote it, and a start with no model
 // keeps the agent's own. D-CPL4-04: a fork whose skill and agent name none
-// takes the model of `CLAUDE_CODE_SUBAGENT_MODEL`.
+// takes the model of `CLAUDE_CODE_SUBAGENT_MODEL`, except with the agent
+// `Explore` or `Plan`.
 //
 // D-RG6-03 / HEVT-06: the runner reports the start of a waiting fork, then the
 // end of a completed or a failed one, with Claude Code's name of the fork's
@@ -547,8 +548,8 @@ export function createForkRunner(
     return ended(ctx, child, waitEnd);
   };
 
-  // Registers the agent of a fork. A fork whose agent pi-subagents does not
-  // take runs in the session, so only a registered one warns of its model.
+  // Registers the agent of a fork. A fork whose agent does not register starts
+  // no child on its model, so only a registered one warns of the model.
   const register = (
     ctx: ExtensionContext,
     agent: string,

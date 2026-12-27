@@ -254,9 +254,9 @@ function normalizeBody(body: string): string {
  * `tools` present is an explicit, non-empty allowlist: this extension
  * installs no agent with an empty one, and the non-empty tuple encodes that
  * invariant (AG-11 -- convertAgent throws before reaching here on an empty
- * explicit list). `tools` absent means
- * the source agent omitted `tools:` -- the generated frontmatter omits the
- * allowlist so pi-subagents grants its default builtin tools.
+ * explicit list). `tools` absent means the source agent omitted `tools:` --
+ * the generated frontmatter omits the allowlist so pi-subagents grants its
+ * default builtin tools.
  * `excludeTools` (the Pi mapping of source `disallowedTools:`, non-empty
  * when present) narrows either one: pi-subagents applies it after it
  * resolves an explicit list, so beside `tools` it removes one tool of a

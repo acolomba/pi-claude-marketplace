@@ -6,11 +6,11 @@
 // `globalThis`, so the function that registers the handlers stands there, under
 // a symbol of this extension. A later load replaces it.
 //
-// T-04-15: any extension in Pi's process can reach the slot, as it can reach
+// Any extension in Pi's process can reach the slot, as it can reach
 // `process.env`. The value is checked each time it is read, and a value of
 // another shape counts as none.
 //
-// Each function takes the slot as a defaulted last parameter, so a test passes
+// Each exported function takes the slot as a defaulted last parameter, so a test passes
 // an object of its own. Production passes nothing.
 
 import { hookDebugLog } from "./debug-log.ts";

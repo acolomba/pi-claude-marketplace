@@ -96,21 +96,27 @@ for (const { words, settings, folders, project } of [
   });
 }
 
-for (const { words, settings, root } of [
-  { words: "a folder above it", settings: { repo: REPO }, root: path.join("..", "..") },
-  { words: "no folder", settings: {}, root: undefined },
-]) {
-  test(`D-CPL4-04: the project of a folder is ${words}`, async (t) => {
-    // arrange
-    const cwd = await createProject(t, settings);
+test("D-CPL4-04: the project of a folder can be a folder above it", async (t) => {
+  // arrange
+  const cwd = await createProject(t, { repo: REPO });
 
-    // act
-    const found = projectRootOf(cwd);
+  // act
+  const found = projectRootOf(cwd);
 
-    // assert
-    assert.strictEqual(found, root === undefined ? undefined : path.resolve(cwd, root));
-  });
-}
+  // assert
+  assert.strictEqual(found, path.resolve(cwd, "..", ".."));
+});
+
+test("D-CPL4-04: a folder without settings above it has no project", async (t) => {
+  // arrange
+  const cwd = await createProject(t, {});
+
+  // act
+  const found = projectRootOf(cwd);
+
+  // assert
+  assert.strictEqual(found, undefined);
+});
 
 test("D-CPL4-04: a project that Pi does not trust adds no settings", async (t) => {
   // arrange

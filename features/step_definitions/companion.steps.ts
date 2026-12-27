@@ -2,10 +2,11 @@
  * @fileoverview Steps about the companion extensions of a profile Pi:
  * starting it with the companions a scenario names (HAR-01, D-CF1-15), beside
  * extra models of the scripted provider (D-CPL-08), with a variable in its
- * environment (D-CPL4-04), in a trusted or an untrusted project (D-CF1-07, HAR-06), in a subdirectory of the
- * project whose name the scenario chooses, with a tool allowlist (D-RG4-01),
- * and starting it as a pi-subagents background child with no companion
- * (D-BG-10). Before pi starts, a scenario can write pi-subagents' settings so
+ * environment (D-CPL4-04), in a trusted or an untrusted project (D-CF1-07,
+ * HAR-06), in a subdirectory of the project whose name the scenario chooses,
+ * with a tool allowlist (D-RG4-01), and starting it as a pi-subagents
+ * background child with no companion (D-BG-10). Before pi starts, a scenario
+ * can write pi-subagents' settings so
  * that a foreground workflow runs its children in pi's own process (D-RG4-02).
  *
  * Each companion loads from the `pi.extensions` entry of its package in the
@@ -70,8 +71,8 @@ function modelsAndCompanionsOf(table: DataTable): { models: string[]; companions
 // project or not, in `start.workingSubdirectory` of the project when one is
 // named, with `start.toolAllowlist` when one is named, and with
 // `start.variables` in its environment, and asserts that each companion loaded
-// and that the variables arrived. The world loads them in a fixed order, whatever order the
-// scenario names them in (HAR-01).
+// and that the variables arrived. The world loads the companions in a fixed
+// order, whatever order the scenario names them in (HAR-01).
 async function startWithCompanions(
   world: ScenarioWorld,
   companionNames: readonly string[],

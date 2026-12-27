@@ -4,7 +4,7 @@
 // as in Claude Code: the login tokens of Claude Code, the file descriptors that
 // hold one, and every setting of the telemetry exporter, whose headers can hold
 // a key. Claude Code also removes the names with which it controls its own
-// process. They hold no secret, so they stay here.
+// process. Those names hold no secret, so this module keeps them.
 //
 // Pi's own environment is never changed: Pi reads it, and so does its Bash tool.
 

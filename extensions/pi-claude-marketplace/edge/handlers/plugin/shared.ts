@@ -156,6 +156,7 @@ function parsePositionalsWithFlags(
   };
 }
 
+/** What `parseInstallOrUpdateArgs` reads from the arguments of `install` or `update`. */
 export interface ParsedInstallOrUpdateArgs {
   readonly scope?: Scope;
   readonly nonFlagPositionals: readonly string[];

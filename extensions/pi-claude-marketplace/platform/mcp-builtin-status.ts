@@ -10,7 +10,7 @@
 // lists of Pi, within the view the parameter names: the registered servers and
 // the tool list. It does not read Pi's pending namespaces, whose promises fail
 // with the reason why a server did not connect. Pi leaves a server with the
-// exposure `direct` out of them. Pi registers
+// exposure `direct` out of the pending namespaces. Pi registers
 // every tool of a server in `getAllTools()` as soon as the server connects,
 // deferred ones included, under the namespace `mcp__<server>` with `-` folded
 // to `_` (Pi's `mcpNamespace`), and its `/mcp` manager re-registers every

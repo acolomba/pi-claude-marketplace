@@ -46,7 +46,7 @@ const MODEL_MAP: ReadonlyMap<string, string> = new Map([
   ["best", "claude-opus-5-6"],
 ]);
 
-/** The word `haiku` selects this model when the session runs on Bedrock (D-CPL4-02). */
+/** The first choice of the word `haiku` on the Bedrock provider (D-CPL4-02). */
 const BEDROCK_HAIKU = "claude-haiku-4-5";
 const BEDROCK_PROVIDER = "amazon-bedrock";
 

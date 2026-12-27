@@ -245,20 +245,20 @@ describe("parseInstallOrUpdateArgs", () => {
     {
       args: "alpha@official --map-model",
       expectedArgs: { nonFlagPositionals: ["alpha@official"], partial: false },
-      supplied: "the map-model flag on its own, which names none (D-CPL4-01)",
+      supplied: "the map-model flag on its own as no member (D-CPL4-01)",
     },
     {
       args: "alpha@official --partial",
       expectedArgs: { nonFlagPositionals: ["alpha@official"], partial: true },
-      supplied: "the partial flag on its own",
+      supplied: "the partial flag on its own as partial",
     },
     {
       args: "alpha@official --map-model --partial",
       expectedArgs: { nonFlagPositionals: ["alpha@official"], partial: true },
-      supplied: "both boolean flags together",
+      supplied: "both boolean flags together as partial only",
     },
   ]) {
-    test(`sets only the members named by ${supplied}`, () => {
+    test(`parses ${supplied}`, () => {
       // arrange
       const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
 

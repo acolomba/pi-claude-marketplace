@@ -1127,6 +1127,7 @@ Feature: Skill hooks
     Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply | tool | arguments                 |
+      |       | bash | {"command": "echo zero"}  |
       | Done. |      |                           |
       |       | bash | {"command": "echo one"}   |
       | Done. |      |                           |

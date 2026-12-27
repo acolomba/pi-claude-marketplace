@@ -66,10 +66,13 @@ import type { ReadScopeSettings } from "./scope-settings.ts";
 export const SUBAGENT_MODEL_VARIABLE = "CLAUDE_CODE_SUBAGENT_MODEL";
 
 /** What a start reads of the session that makes it. */
-export type AgentStartContext = Pick<
+export interface AgentStartContext extends Pick<
   ExtensionContext,
-  "cwd" | "isProjectTrusted" | "model" | "modelRegistry" | "scopedModels"
->;
+  "cwd" | "isProjectTrusted" | "model"
+> {
+  readonly modelRegistry: Pick<ExtensionContext["modelRegistry"], "getAll" | "getAvailable">;
+  readonly scopedModels: readonly Pick<ExtensionContext["scopedModels"][number], "model">[];
+}
 
 /** An agent that does not run on the model that its value names. */
 export interface AgentModelFallback {
@@ -182,8 +185,8 @@ async function installedAgent(
   place: AgentPlace,
 ): Promise<InstalledAgent | undefined> {
   try {
-    const agents = agentsPlace(place);
-    const found = await findInstalledAgent(requested, agents);
+    const searched = agentsPlace(place);
+    const found = await findInstalledAgent(requested, searched);
     if (found === undefined) {
       return undefined;
     }
@@ -195,7 +198,7 @@ async function installedAgent(
     const { generatedName } = row;
     return {
       file: row.targetPath,
-      projectRoot: agents.projectTrusted ? agents.cwd : undefined,
+      projectRoot: searched.projectTrusted ? searched.cwd : undefined,
       name: typeof name === "string" ? name : generatedName,
       generatedName,
       model: agentFileModel(row),
@@ -314,8 +317,8 @@ interface CallSources {
 type Fields = Readonly<Record<string, unknown>>;
 
 // pi-subagents reads the agents and the settings of the folder that the call
-// names, else those of its session. A step can name a folder of its own, from
-// the call's, and only the options of the call an `agentScope`.
+// names, else those of its session. A step can name a folder of its own, which
+// starts at the call's. Only the options of the call can name an `agentScope`.
 function placesOf(
   input: Fields,
   cwd: string,

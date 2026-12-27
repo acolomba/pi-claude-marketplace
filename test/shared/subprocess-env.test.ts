@@ -25,7 +25,7 @@ for (const name of [
   });
 }
 
-test("D-CPL4-08: keeps every variable that Claude Code keeps", () => {
+test("D-CPL4-08: keeps the other credentials and the names that only look like telemetry settings", () => {
   // arrange
   const inherited = {
     ANTHROPIC_API_KEY: "word",

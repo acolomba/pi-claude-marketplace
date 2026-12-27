@@ -128,7 +128,7 @@ interface SeededPlugin {
    * list orchestrator classifies as the cold `(remote)` bucket, from the
    * filesystem alone -- no network (RSTA-01 / NFR-5).
    */
-  readonly source?: unknown;
+  readonly source?: { readonly source: "url"; readonly url: string };
   /**
    * Write `defaultEnabled: false` on the manifest entry, which is what makes a
    * not-installed candidate row claim `{installs disabled}` (OUT-02).

@@ -190,7 +190,7 @@ const NO_CALL_IF: IfPredicate = { kind: "no-call" };
  * and forbids the reverse, so the domain side owns the shape and this
  * name stays exported for the bridge's own consumers.
  * The three fields drive `~`-prefix substitution (homedir),
- * cwd-anchored bare relative globs (cwd), and project-root-anchored
+ * cwd-anchored relative globs (cwd), and project-root-anchored
  * absolute patterns (projectRoot).
  *
  * D-61-03 substitute-cwd rule: when a Pi-side reader event
@@ -274,8 +274,8 @@ const TOOL_EVENT_MEMBERS_FOR_IF = new Set<string>(TOOL_EVENTS);
 
 /**
  * MATCH-03 parse-time entry. Pure and total: every failure path
- * collapses to MATCH_ALL_IF and writes a warning to `log`, the debug log
- * unless the caller passes its own. The function NEVER throws past its
+ * collapses to MATCH_ALL_IF and writes a warning to `opts.log`, the debug
+ * log unless the caller passes its own. The function NEVER throws past its
  * return type.
  *
  * Each compile path is guarded so a downstream compile throw (broken
@@ -296,7 +296,7 @@ const TOOL_EVENT_MEMBERS_FOR_IF = new Set<string>(TOOL_EVENTS);
  * `Grep` / `Glob` / `LS` / `MultiEdit` / `NotebookEdit` / `WebFetch` /
  * `Cd` / typos all fall open per D-61-02.
  *
- * `mode` names the user of the rule and matters for a path rule only
+ * `opts.mode` names the user of the rule and matters for a path rule only
  * (D-CPL4-09): it selects the rule's tools from `IF_PREFIX_TARGETS`, and
  * where `compilePathGlob` starts a pattern of the form `<name>/**`.
  */
@@ -304,9 +304,9 @@ export function compileIfPredicate(
   rawIf: string,
   claudeEvent: BucketAEvent,
   ctx: CompileIfPredicateContext,
-  log: (line: string) => void = hookDebugLog,
-  mode: PathRuleMode = "if",
+  opts: { readonly log?: (line: string) => void; readonly mode?: PathRuleMode } = {},
 ): IfPredicate {
+  const { log = hookDebugLog, mode = "if" } = opts;
   const trimmed = rawIf.trim();
   if (trimmed.length === 0) {
     log(`compileIfPredicate: empty if value on ${claudeEvent}; falling open`);

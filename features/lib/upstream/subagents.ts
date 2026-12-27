@@ -256,7 +256,8 @@ export const SUBAGENT_NOTICE_CUSTOM_TYPE = "subagent-notify";
 // The notice's first line: `Background task <status>: **<agent>**`.
 const NOTICE_HEADER_PATTERN = /^Background task \S+: \*\*([^*\n]+)\*\*/u;
 
-// The line around a notice that the model receives as a user message.
+// The opening line of the wrapper around a notice that the model receives as a
+// user message.
 const NOTICE_WRAPPER_PATTERN = /^<pi_subagents_notice [^\n]*>\n/u;
 
 /** The agent whose end the notice of pi-subagents in the user message `text` reports. */

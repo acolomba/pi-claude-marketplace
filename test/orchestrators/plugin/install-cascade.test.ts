@@ -2591,7 +2591,7 @@ for (const { label, source } of [
   test(`RESV-03 a constrained dependency whose marketplace entry has ${label} makes no tag query and reports no matching tag`, async (t) => {
     // arrange: neither git-backed nor path -- the fallthrough absent arm of
     // resolveMemberTagSource.
-    const environment = await createHermeticEnvironment(t, "install-cascade-npm-source-");
+    const environment = await createHermeticEnvironment(t, "install-cascade-untagged-source-");
     const state = await seedMarketplace(environment.cwd, ["bar", "foo"]);
     await overwriteManifestPluginSource(environment.cwd, "bar", source);
     const locations = locationsFor("project", environment.cwd);

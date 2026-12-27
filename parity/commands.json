@@ -50,7 +50,8 @@
       "scenarios": [
         "features/plugin/browse.feature :: A bare plugin command opens the terminal picker on both scopes' marketplaces with the plugins each offers and has installed (D-BG-1201)",
         "features/plugin/browse.feature :: Choosing User (global) in the terminal picker installs the plugin in the user scope (D-BG-1203)",
-        "features/plugin/browse.feature :: Choosing Disable in the terminal picker turns an installed plugin off, and choosing Enable turns it on again",
+        "features/plugin/browse.feature :: Choosing Disable in the terminal picker turns an installed plugin off",
+        "features/plugin/browse.feature :: Choosing Enable in the terminal picker turns a disabled plugin on",
         "features/plugin/browse.feature :: Choosing Uninstall in the terminal picker uninstalls the plugin"
       ],
       "limits": [

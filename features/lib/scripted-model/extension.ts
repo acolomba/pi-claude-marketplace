@@ -52,11 +52,11 @@
  *
  * When the harness directory holds the second-provider file at registration,
  * the extension also registers a provider of the named name that offers the
- * named models. One with a key plays the same script, so a scenario can show
- * which provider gets a call (D-CPL4-02). The key of one without a key names a
- * variable the sandbox never sets, so Pi lists the models in its registry and
- * counts their provider as one without a key (D-RG7-03), and no request
- * reaches that provider.
+ * named models. A provider with a key plays the same script, so a scenario can
+ * show which provider gets a call (D-CPL4-02). A provider without a key is
+ * registered with the name of a variable that the sandbox never sets. Pi then
+ * lists its models in the registry and counts it as a provider without a key
+ * (D-RG7-03), and no request reaches it.
  */
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";

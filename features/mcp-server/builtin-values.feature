@@ -76,7 +76,7 @@ Feature: MCP server builtin values
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
-    Given pi runs with the scripted model and a probe of the mcp servers registered with pi's built-in mcp
+    Given pi runs with the scripted model, a probe of the mcp servers registered with pi's built-in mcp, and the environment variable "ANTHROPIC_API_KEY" set to "set-by-the-user"
     When the user asks pi for the configs of the mcp servers registered with it
     Then pi holds these mcp server configs, apart from each stdio server's command and arguments:
       | name               | config                                                                                                                                                       |

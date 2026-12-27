@@ -16,8 +16,11 @@ import type { AgentsIndexRow } from "../../../extensions/pi-claude-marketplace/p
 
 const PLAIN = "pi-claude-marketplace-demo-plain";
 
-function rowOf(targetPath: string, members: Partial<AgentsIndexRow> = {}): AgentsIndexRow {
-  return { ...plainRow(targetPath), ...members } as AgentsIndexRow;
+function rowOf(
+  targetPath: string,
+  members: Partial<Pick<AgentsIndexRow, "generatedName" | "originalModel" | "warnings">> = {},
+): AgentsIndexRow {
+  return { ...plainRow(targetPath), ...members };
 }
 
 describe("findInstalledAgent", () => {
@@ -153,21 +156,27 @@ describe("findInstalledAgent", () => {
     const act = findInstalledAgent("demo:plain", { cwd, projectTrusted: true });
 
     // assert
-    await assert.rejects(act, Error);
+    await assert.rejects(act, (error: unknown) => {
+      assert.ok(error instanceof TypeError);
+      assert.ok(error.cause instanceof SyntaxError);
+      return true;
+    });
   });
 });
 
 describe("agentFileModel", () => {
-  for (const { words, originalModel, expected } of [
-    { words: "no value", originalModel: undefined, expected: { kind: "none" } },
-    { words: "inherit", originalModel: " Inherit ", expected: { kind: "session" } },
-    { words: "a word", originalModel: "Opus", expected: { kind: "value", value: "Opus" } },
+  for (const { words, members, expected } of [
+    { words: "no value", members: {}, expected: { kind: "none" } },
+    { words: "inherit", members: { originalModel: " Inherit " }, expected: { kind: "session" } },
+    {
+      words: "a word",
+      members: { originalModel: "Opus" },
+      expected: { kind: "value", value: "Opus" },
+    },
   ]) {
     test(`D-CPL-08: ${words} of the plugin gives the kind ${expected.kind}`, () => {
       // act
-      const model = agentFileModel(
-        rowOf("/agents/plain.md", originalModel ? { originalModel } : {}),
-      );
+      const model = agentFileModel(rowOf("/agents/plain.md", members));
 
       // assert
       assert.deepStrictEqual(model, expected);

@@ -462,18 +462,26 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     assert.deepStrictEqual(agent, expectedAgent);
   });
 
-  for (const { sourceModel, expectedModelLine, originalModel } of [
-    { sourceModel: undefined },
-    { sourceModel: "" },
-    { sourceModel: "   " },
-    { sourceModel: "inherit", expectedModelLine: 'model: ""', originalModel: "inherit" },
-    { sourceModel: " INHERIT ", expectedModelLine: 'model: ""', originalModel: " INHERIT " },
-    { sourceModel: "Sonnet[1M]", originalModel: "Sonnet[1M]" },
-    { sourceModel: " claude-haiku-5-5 ", originalModel: " claude-haiku-5-5 " },
-    { sourceModel: "gpt-5", originalModel: "gpt-5" },
-    { sourceModel: "claude-opus-4-7\ntools: bash", originalModel: "claude-opus-4-7\ntools: bash" },
+  for (const { sourceModel, expectedModelLines, originalModel } of [
+    { sourceModel: undefined, expectedModelLines: [] },
+    { sourceModel: "", expectedModelLines: [] },
+    { sourceModel: "   ", expectedModelLines: [] },
+    { sourceModel: "inherit", expectedModelLines: ['model: ""'], originalModel: "inherit" },
+    { sourceModel: " INHERIT ", expectedModelLines: ['model: ""'], originalModel: " INHERIT " },
+    { sourceModel: "Sonnet[1M]", expectedModelLines: [], originalModel: "Sonnet[1M]" },
+    {
+      sourceModel: " claude-haiku-5-5 ",
+      expectedModelLines: [],
+      originalModel: " claude-haiku-5-5 ",
+    },
+    { sourceModel: "gpt-5", expectedModelLines: [], originalModel: "gpt-5" },
+    {
+      sourceModel: "claude-opus-4-7\ntools: bash",
+      expectedModelLines: [],
+      originalModel: "claude-opus-4-7\ntools: bash",
+    },
   ]) {
-    test(`D-CPL4-01: the source model ${JSON.stringify(sourceModel)} gives ${expectedModelLine ?? "no model line"}, no warning, and the row the value ${String(originalModel)}`, () => {
+    test(`D-CPL4-01: the source model ${JSON.stringify(sourceModel)} gives the model lines ${JSON.stringify(expectedModelLines)}, originalModel ${JSON.stringify(originalModel)}, and no warning`, () => {
       // act
       const agent = convertAgent({
         pluginName: "acme",
@@ -510,7 +518,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
             "name: acme:reviewer",
             "description: Reviews files",
             "aliases: pi-claude-marketplace-acme-reviewer",
-            ...(expectedModelLine === undefined ? [] : [expectedModelLine]),
+            ...expectedModelLines,
             "tools: read",
             "systemPromptMode: replace",
             "inheritProjectContext: true",

@@ -64,10 +64,10 @@ function contextOf(seed: ContextSeed = {}): AgentStartContext {
     model: Object.hasOwn(seed, "model") ? seed.model : SCRIPTED,
     modelRegistry: {
       getAll: () => [...new Set([SCRIPTED, HAIKU, OPUS_WITHOUT_KEY, ...available])],
-      getAvailable: () => available,
+      getAvailable: () => [...available],
     },
     scopedModels: scoped.map((model) => ({ model })),
-  } as unknown as AgentStartContext;
+  };
 }
 
 /** The text of the file of an agent named demo:reviewer. */
@@ -456,9 +456,10 @@ describe("createAgentStarts", () => {
     });
   }
 
-  test("D-RG4-01: without a view it asks the tools of the session", async () => {
+  test("D-RG4-01: without a view it asks the tools of the session", async (t) => {
     // arrange
-    const pi = { getAllTools: () => [] } as unknown as ExtensionAPI;
+    const getAllTools = t.mock.fn(() => []);
+    const pi = { getAllTools } as unknown as ExtensionAPI;
 
     // act
     const starts = await createAgentStarts(pi).read(
@@ -468,6 +469,7 @@ describe("createAgentStarts", () => {
 
     // assert
     assert.deepStrictEqual(starts, []);
+    assert.strictEqual(getAllTools.mock.callCount(), 1);
   });
 
   for (const { words, seed, model } of [
@@ -599,8 +601,9 @@ describe("createAgentStarts", () => {
     const starts = await startsOf(t, input, { rows: [HAIKU_ROW] });
 
     // assert
+    const entries: readonly unknown[] = [task, step, member];
     assert.deepStrictEqual(
-      starts.map(({ fields, model }) => [[task, step, member].indexOf(fields as never), model]),
+      starts.map(({ fields, model }) => [entries.indexOf(fields), model]),
       [
         [0, "faux/claude-haiku-5-5"],
         [1, "faux/claude-haiku-5-5:high"],

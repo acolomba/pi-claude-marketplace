@@ -414,7 +414,7 @@ for (const { label, source } of [
   { label: "an npm", source: { kind: "npm", package: "@scope/alpha" } },
   { label: "a hosted", source: { kind: "hosted", raw: "https://h.example/alpha.json" } },
   { label: "an unrecognized", source: { source: "url", url: "ftp://example.com/alpha" } },
-  { label: "a text with no leading ./", source: "owner/repo" },
+  { label: "a bare-text", source: "owner/repo" },
 ]) {
   test(`NFR-5: ${label} source has no readable tree, so the entry answers`, async () => {
     // arrange

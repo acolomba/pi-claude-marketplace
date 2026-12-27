@@ -399,15 +399,15 @@ Feature: Plugin options
       | 1    | user | say done |
 
     Examples:
-      | declaration                           | fields                                         | default           | value         |
-      | the type string                       | "type": "string"                               | "fast"            | fast          |
-      | the type number                       | "type": "number"                               | 3                 | 3             |
-      | the type boolean                      | "type": "boolean"                              | true              | true          |
-      | the type directory                    | "type": "directory"                            | "/srv/data"       | /srv/data     |
-      | the type file                         | "type": "file"                                 | "/srv/data/a.txt" | /srv/data/a.txt |
-      | the type number with min and max      | "type": "number", "min": 1, "max": 5           | 4                 | 4             |
-      | the type string with a list of options | "type": "string", "options": ["slow", "fast"] | "slow"            | slow          |
-      | the type string with multiple values  | "type": "string", "multiple": true             | ["slow", "fast"]  | slow,fast     |
+      | declaration                            | fields                                        | default           | value           |
+      | the type string                        | "type": "string"                              | "fast"            | fast            |
+      | the type number                        | "type": "number"                              | 3                 | 3               |
+      | the type boolean                       | "type": "boolean"                             | true              | true            |
+      | the type directory                     | "type": "directory"                           | "/srv/data"       | /srv/data       |
+      | the type file                          | "type": "file"                                | "/srv/data/a.txt" | /srv/data/a.txt |
+      | the type number with min and max       | "type": "number", "min": 1, "max": 5          | 4                 | 4               |
+      | the type string with a list of options | "type": "string", "options": ["slow", "fast"] | "slow"            | slow            |
+      | the type string with multiple values   | "type": "string", "multiple": true            | ["slow", "fast"]  | slow,fast       |
 
   Scenario Outline: Info shows a plugin as unavailable when its option declares <fault>
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:

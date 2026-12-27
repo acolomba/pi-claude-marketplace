@@ -1088,6 +1088,6 @@ test("ignores a defer decision and reports it (D-CF5-11)", (t) => {
   assert.deepStrictEqual(hookOutcome, { kind: "noop" });
   assert.deepStrictEqual(
     consoleErrorSpy.mock.calls.map(({ arguments: consoleArguments }) => consoleArguments),
-    [["[hooks] wire-protocol: permissionDecision defer ignored (no deferred permission in Pi)"]],
+    [["[hooks] wire-protocol: permissionDecision defer ignored (the call is not put off)"]],
   );
 });

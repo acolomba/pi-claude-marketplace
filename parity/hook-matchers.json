@@ -8,7 +8,7 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/agent-tool.feature :: An if of Agent(*) runs on an Agent call and an if that names an agent runs on none",
-        "features/hook/agent-tool.feature :: An if of Agent or Task runs on an Agent call and not on a call of another tool"
+        "features/hook/agent-tool.feature :: An if of Agent or Task that names no agent runs on an Agent call and not on a call of another tool"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields"
@@ -303,7 +303,7 @@
       "capability": "Runs a hook on every start of a subagent when its `if` rule is `Agent` or `Agent(*)`, and on no call of another tool.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/hook/agent-tool.feature :: An if of Agent or Task runs on an Agent call and not on a call of another tool",
+        "features/hook/agent-tool.feature :: An if of Agent or Task that names no agent runs on an Agent call and not on a call of another tool",
         "features/hook/agent-tool.feature :: An if of Agent(*) runs on an Agent call and an if that names an agent runs on none"
       ],
       "limits": [
@@ -450,7 +450,7 @@
       "capability": "Reads `Task` and `Task(*)`, the older name of the `Agent` tool, as the same rule as `Agent`.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/hook/agent-tool.feature :: An if of Agent or Task runs on an Agent call and not on a call of another tool"
+        "features/hook/agent-tool.feature :: An if of Agent or Task that names no agent runs on an Agent call and not on a call of another tool"
       ],
       "limits": [
         {

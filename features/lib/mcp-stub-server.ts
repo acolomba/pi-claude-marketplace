@@ -10,9 +10,9 @@
  * declares the `resources` capability and offers one static text resource,
  * `stub://<name>` with the text `stub <name>`, through `resources/list` and
  * `resources/read` (D-PG9-10). When its environment sets
- * `STUB_DELAY_SECONDS`, it waits so long before it answers a `tools/call`.
- * Any other request gets an empty result, and a notification gets no reply. It appends every message
- * it receives to `<harness dir>/mcp-stub-requests.jsonl`, with the plugin and
+ * `STUB_DELAY_SECONDS`, it waits that many seconds before it answers a
+ * `tools/call`. Any other request gets an empty result, and a notification
+ * gets no reply. It appends every message it receives to `<harness dir>/mcp-stub-requests.jsonl`, with the plugin and
  * server names it was started for and the name of the tool it lists, writes
  * its pid to `<harness dir>/mcp-stub-<pid>.pid`, and exits when its stdin
  * closes. The harness directory lies in the sandbox home, which the adapter

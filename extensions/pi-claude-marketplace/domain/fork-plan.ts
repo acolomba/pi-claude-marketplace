@@ -44,7 +44,7 @@ export function forkFrontmatterOf(
   return {
     agent: typeof agent === "string" && agent !== "" ? agent : undefined,
     waits: WAITING_BACKGROUND_VALUES.has(background),
-    ...(Object.hasOwn(frontmatter, "model") && { namesModel: true }),
+    ...(Object.hasOwn(frontmatter, "model") ? { namesModel: true } : {}),
   };
 }
 

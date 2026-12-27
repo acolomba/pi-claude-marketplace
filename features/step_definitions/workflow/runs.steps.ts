@@ -132,6 +132,8 @@ function progressAgentRows(world: ScenarioWorld): string[][] {
   const agents = new Map<unknown, string[]>();
   for (const record of world.requireTurn().records) {
     const changed = progressOf(record)?.agents;
+    // The engine owns this shape, so the type is not checked here. A field that
+    // the engine renames fails the step's row comparison.
     for (const { id, phase, label } of Array.isArray(changed) ? (changed as ProgressAgent[]) : []) {
       agents.set(id, [phase ?? "", label]);
     }

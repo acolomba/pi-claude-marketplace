@@ -545,8 +545,8 @@ Feature: Hook configuration
       | Done. |
     When the user prompts "say done"
     Then the model receives these calls:
-      | call | role | text                                                     |
-      | 1    | user | say done                                                 |
+      | call | role | text                                                    |
+      | 1    | user | say done                                                |
       | 1    | user | UserPromptSubmit hook additional context: first\nsecond |
 
   Scenario: An if path condition selects the writes and the edits in the folder that its pattern names
@@ -676,22 +676,22 @@ Feature: Hook configuration
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool  | arguments                            |
-      |       | write | {"path":"a.txt","content":"one"}     |
-      |       | write | {"path":"lib/a.txt","content":"two"} |
+      | reply | tool  | arguments                                 |
+      |       | write | {"path":"a.txt","content":"one"}          |
+      |       | write | {"path":"lib/a.txt","content":"two"}      |
       |       | write | {"path":"src/lib/b.md","content":"three"} |
-      | Done. |       |                                      |
+      | Done. |       |                                           |
     When the user prompts "write the files"
     Then the hooks record these runs in any order:
-      | event      | session | tool name | tool use id  | tool input                                              | cwd           | transcript path | arguments  | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/a.txt","content":"one"}     | {project dir} |                 | any-letter | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/a.txt","content":"one"}     | {project dir} |                 | one-of     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/a.txt","content":"one"}     | {project dir} |                 | dot-slash  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | any-letter | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | one-of     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | dot-slash  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | end-of-dir  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
-      | PreToolUse | first   | Write     | {tool use 3} | {"file_path":"{project dir}/src/lib/b.md","content":"three"} | {project dir} |                 | end-of-dir  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | event      | session | tool name | tool use id  | tool input                                                   | cwd           | transcript path | arguments  | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/a.txt","content":"one"}          | {project dir} |                 | any-letter | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/a.txt","content":"one"}          | {project dir} |                 | one-of     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/a.txt","content":"one"}          | {project dir} |                 | dot-slash  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"}      | {project dir} |                 | any-letter | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"}      | {project dir} |                 | one-of     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"}      | {project dir} |                 | dot-slash  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"}      | {project dir} |                 | end-of-dir | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 3} | {"file_path":"{project dir}/src/lib/b.md","content":"three"} | {project dir} |                 | end-of-dir | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: An if condition selects the runs of the hooks after a call, and one command of a compound call is enough
     Given pi runs with the scripted model

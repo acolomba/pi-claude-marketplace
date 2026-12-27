@@ -169,7 +169,8 @@
       "capability": "Tells the user why a hook ended the turn with `continue` set to `false`, and stays in the conversation for Claude.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/hook/messages.feature :: A tool hook that stops the turn shows its stop reason, and the model reads the reason in the next turn",
+        "features/hook/messages.feature :: A tool hook that stops the turn shows its stop reason",
+        "features/hook/messages.feature :: The model reads the reason of a tool hook that stopped the turn in the next turn",
         "features/hook/messages.feature :: A prompt hook that stops the prompt shows its stop reason",
         "features/hook/messages.feature :: A stop hook that stops shows its stop reason"
       ],

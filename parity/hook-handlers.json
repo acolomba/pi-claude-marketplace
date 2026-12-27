@@ -449,7 +449,7 @@
       "state": "shipped",
       "scenarios": [
         "features/hook/process.feature :: An exec-form hook receives its arguments with Claude's path variables filled in",
-        "features/plugin/install.feature :: Updating a plugin keeps the files in its CLAUDE_PLUGIN_DATA directory"
+        "features/plugin/update.feature :: Updating a plugin keeps the files in its CLAUDE_PLUGIN_DATA directory"
       ],
       "note": "A hook of a skill does not get it, as in Claude Code.",
       "claudeCode": "2.1.358",

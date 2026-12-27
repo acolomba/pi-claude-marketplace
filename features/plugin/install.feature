@@ -234,6 +234,10 @@ Feature: Plugin install
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
+    When the user reloads pi
+    Then the session offers these skills:
+      | command           | description            |
+      | /skill:demo-skill | A skill of demo 1.0.0. |
 
   Scenario: Installing a path-source plugin whose directory is missing names it unavailable as source missing
     Given the marketplace "fixtures" publishes this manifest:
@@ -572,6 +576,8 @@ Feature: Plugin install
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | false   |
+    When the user reloads pi
+    Then the session offers no skills
 
   Scenario: Installing a plugin whose marketplace entry sets defaultEnabled to true enables it although its plugin.json sets it to false
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
@@ -597,25 +603,3 @@ Feature: Plugin install
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
-
-  Scenario: Updating a plugin keeps the files in its CLAUDE_PLUGIN_DATA directory
-    Given the published plugin "demo" of the marketplace "fixtures" has the skill "notes" described as "Reads the notes." with this body:
-      """
-      Read ${CLAUDE_PLUGIN_DATA}/notes.txt.
-      """
-    Given the user has run "/claude:plugin install demo@fixtures --scope project"
-    Given the data directory of "demo@fixtures" in the project scope holds the file "notes.txt" with the text "Kept by the user."
-    Given the marketplace "fixtures" offers these plugins:
-      | name | version |
-      | demo | 1.1.0   |
-    When the user runs "/claude:plugin update demo@fixtures --scope project"
-    Then the result has these fields:
-      | kind         | cascade |
-      | severity     | info    |
-      | needs reload | true    |
-    Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
-      | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.1.0 |
-    Then the data directory of "demo@fixtures" in the project scope holds these files:
-      | file      | text              |
-      | notes.txt | Kept by the user. |

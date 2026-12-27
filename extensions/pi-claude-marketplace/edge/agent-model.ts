@@ -189,7 +189,10 @@ export function registerAgentStarts(
   return registerAround(pi, createStarts(pi), notice.warn);
 }
 
-/** The same for a background child, which shows no warning. */
+/**
+ * Registers the same handlers for a background child, which shows no warning,
+ * and answers the function that registers the one after the hooks.
+ */
 export function registerBackgroundAgentStarts(
   pi: ExtensionAPI,
   createStarts: typeof createAgentStarts = createAgentStarts,

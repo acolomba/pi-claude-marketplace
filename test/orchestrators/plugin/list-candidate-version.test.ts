@@ -70,6 +70,34 @@ test("reports a git source with no mirror as cold", async (testContext) => {
   assert.deepStrictEqual(candidate, { kind: "cold" });
 });
 
+test("D-CPL4-08: a bare owner/repo text source is unavailable, not a cold git source", async (testContext) => {
+  // arrange
+  const environment = await candidateEnvironment(testContext);
+  const entry: ManifestPluginEntry = { name: "bare-plugin", source: "owner/repo" };
+
+  // act
+  const candidate = await resolveListCandidate(
+    entry,
+    {
+      marketplaceRoot: environment.marketplaceRoot,
+      marketplaceName: MARKETPLACE_NAME,
+      marketplaceSource: undefined,
+    },
+    environment.locations,
+  );
+
+  // assert
+  assert.deepStrictEqual(candidate, {
+    kind: "resolved",
+    resolved: {
+      state: "unavailable",
+      installable: false,
+      name: "bare-plugin",
+      notes: ['unsupported source kind: unknown (Invalid string: must start with "./")'],
+    },
+  });
+});
+
 test("VER-02: a path source takes the version its plugin.json declares over the entry's", async (testContext) => {
   // arrange
   const environment = await candidateEnvironment(testContext);

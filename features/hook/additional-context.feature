@@ -744,6 +744,7 @@ Feature: Hook additional context
       | 2    | user        | run the echo                                 |
       | 2    | assistant   | tool call bash {"command":"echo from-model"} |
       | 2    | tool result | bash returned: from-model\n                  |
+    Then the hooks show the user no messages
 
     Examples:
       | output                  |

@@ -176,26 +176,24 @@ describe("resolveAgentModel", () => {
       assert.deepStrictEqual(choice, expectedChoice);
     });
   }
-});
 
-describe("resolveAgentModel with a preferred provider", () => {
   const CORP_OPUS: ModelRef = { provider: "corp", id: "claude-opus-4-8" };
 
   for (const { words, provider, available, expected } of [
     {
-      words: "takes the family from that provider, not from the session",
+      words: "takes the family from a preferred provider, not from the session",
       provider: "corp",
       available: [OPUS_5_5, CORP_OPUS],
       expected: { kind: "model", model: CORP_OPUS, wanted: "claude-opus-5-6" },
     },
     {
-      words: "keeps the session's model when that provider lacks the family",
+      words: "keeps the session's model when the preferred provider lacks the family",
       provider: "faux",
       available: [OPUS_4_8, OPUS_5_5, SCRIPTED],
       expected: { kind: "model", model: OPUS_4_8 },
     },
     {
-      words: "keeps the session's model when that is the session's provider",
+      words: "keeps the session's model when the preferred provider is the session's",
       provider: "anthropic",
       available: [OPUS_4_8, OPUS_5_5],
       expected: { kind: "model", model: OPUS_4_8 },

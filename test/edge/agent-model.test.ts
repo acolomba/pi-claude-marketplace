@@ -110,14 +110,16 @@ describe("createAgentModelNotice", () => {
     });
 
     // assert
-    const [entry] = entries as { lines: string[] }[];
-    const [line = "", second] = entry?.lines ?? [];
-    assert.doesNotMatch(line, /\p{Cc}/u);
-    assert.ok(line.length < 300);
-    assert.strictEqual(second, "CLAUDE_CODE_SUBAGENT_MODEL names it.");
+    assert.deepStrictEqual(entries, [
+      warningOf(
+        REVIEWER_HEADER,
+        `pi has no model named "\\u001b[31m\\n${"a".repeat(58)}...".`,
+        "CLAUDE_CODE_SUBAGENT_MODEL names it.",
+      ),
+    ]);
   });
 
-  test("D-CPL4-05: the same agent and value warn once, and another value warns again", () => {
+  test("D-CPL4-05: the same agent and value warn once, and another value or agent warns again", () => {
     // arrange
     const entries: unknown[] = [];
     const notice = createAgentModelNotice(entryPi(entries));
@@ -126,11 +128,16 @@ describe("createAgentModelNotice", () => {
     notice.warn(RPC, FALLBACK);
     notice.warn(RPC, FALLBACK);
     notice.warn(RPC, { ...FALLBACK, written: "gpt-6" });
+    notice.warn(RPC, { ...FALLBACK, agent: "demo:planner" });
 
     // assert
     assert.deepStrictEqual(entries, [
       warningOf(REVIEWER_HEADER, 'pi has no model named "gpt-5".'),
       warningOf(REVIEWER_HEADER, 'pi has no model named "gpt-6".'),
+      warningOf(
+        "The agent demo:planner runs on this session's model.",
+        'pi has no model named "gpt-5".',
+      ),
     ]);
   });
 
@@ -145,7 +152,10 @@ describe("createAgentModelNotice", () => {
     notice.warn(RPC, FALLBACK);
 
     // assert
-    assert.strictEqual(entries.length, 2);
+    assert.deepStrictEqual(entries, [
+      warningOf(REVIEWER_HEADER, 'pi has no model named "gpt-5".'),
+      warningOf(REVIEWER_HEADER, 'pi has no model named "gpt-5".'),
+    ]);
   });
 
   test("D-CPL4-05: the warning shows a hidden character of an agent's name by its code point", () => {
@@ -157,9 +167,12 @@ describe("createAgentModelNotice", () => {
     notice.warn(RPC, { ...FALLBACK, agent: "demo\u001b[31m" });
 
     // assert
-    const [entry] = entries as { header: string }[];
-    assert.doesNotMatch(entry?.header ?? "", /\p{Cc}/u);
-    assert.match(entry?.header ?? "", /^The agent demo.*\[31m runs on this session's model\.$/);
+    assert.deepStrictEqual(entries, [
+      warningOf(
+        "The agent demo\\u{1B}[31m runs on this session's model.",
+        'pi has no model named "gpt-5".',
+      ),
+    ]);
   });
 
   test("T-04-39: the warning cuts a long name of an agent", () => {
@@ -171,8 +184,12 @@ describe("createAgentModelNotice", () => {
     notice.warn(RPC, { ...FALLBACK, agent: "a".repeat(5_000) });
 
     // assert
-    const [entry] = entries as { header: string }[];
-    assert.ok((entry?.header.length ?? 0) < 300);
+    assert.deepStrictEqual(entries, [
+      warningOf(
+        `The agent ${"a".repeat(200)} runs on this session's model.`,
+        'pi has no model named "gpt-5".',
+      ),
+    ]);
   });
 
   test("D-SG-35: the warning replaces a credential in the name of an agent before the cut", () => {
@@ -204,8 +221,7 @@ describe("createAgentModelNotice", () => {
     notice.warn(RPC, FALLBACK);
 
     // assert
-    assert.strictEqual(logged.length, 1);
-    assert.match(logged[0] ?? "", /agent model warning not shown/);
+    assert.deepStrictEqual(logged, ["[models] agent model warning not shown: stale"]);
   });
 });
 
@@ -319,7 +335,6 @@ function sessionWithHooks(read: AgentStarts["read"]): {
   const registerLast = registerAgentStarts(
     main.pi,
     recordingNotice([]),
-
     {},
     readersOf(read).create,
   );
@@ -352,7 +367,7 @@ describe("registerAgentStarts", () => {
   test("D-CPL-08: a call gets the model in its fields, and every other field stays", async () => {
     // arrange
     const main = handlerPi();
-    const { create } = readersOf(eachTask("faux/claude-haiku-5-5"));
+    const { create } = readersOf(eachTask(HAIKU));
     registerAgentStarts(main.pi, recordingNotice([]), {}, create)();
     const input = {
       async: false,
@@ -369,8 +384,8 @@ describe("registerAgentStarts", () => {
       async: false,
       model: "opus",
       tasks: [
-        { agent: "a", task: "Review.", model: "faux/claude-haiku-5-5", label: "x" },
-        { agent: "b", model: "faux/claude-haiku-5-5" },
+        { agent: "a", task: "Review.", model: HAIKU, label: "x" },
+        { agent: "b", model: HAIKU },
       ],
     });
   });
@@ -403,9 +418,10 @@ describe("registerAgentStarts", () => {
     const { create, made } = readersOf(eachTask("faux/scripted", FALLBACK));
     registerAgentStarts(main.pi, recordingNotice(calls), slot, create)();
     const input = { tasks: [{ agent: "a" }] };
+    const untrusted = { ...CTX, isProjectTrusted: () => false };
 
     // act
-    await main.fire("session_start", { type: "session_start" }, CTX);
+    await main.fire("session_start", { type: "session_start" }, untrusted);
     registerOfferedStarts(child.pi, slot)();
     await child.fire("tool_call", callOf(input), CTX);
 
@@ -417,13 +433,11 @@ describe("registerAgentStarts", () => {
       made.map(({ pi, sources }) => [pi === main.pi, sources?.projectTrusted]),
       [
         [true, undefined],
-        [false, true],
+        [false, false],
       ],
     );
   });
-});
 
-describe("the handlers around the hooks", () => {
   test("D-CPL4-04: the hooks see a call and its result as the model wrote them, and the tool gets the model", async () => {
     // arrange
     const { main, seen } = sessionWithHooks(eachTask(HAIKU));
@@ -557,13 +571,7 @@ describe("the handlers around the hooks", () => {
     // arrange
     const logged = captureDebugLog(t);
     const main = handlerPi();
-    registerAgentStarts(
-      main.pi,
-      recordingNotice([]),
-
-      {},
-      readersOf(eachTask(HAIKU)).create,
-    )();
+    registerAgentStarts(main.pi, recordingNotice([]), {}, readersOf(eachTask(HAIKU)).create)();
     await main.fire("tool_call", callOf({ tasks: [{ agent: "a" }] }), CTX);
     const input = { tasks: [() => undefined] };
     const result = { toolCallId: CALL_ID, input };
@@ -579,8 +587,9 @@ describe("the handlers around the hooks", () => {
 });
 
 describe("registerBackgroundAgentStarts", () => {
-  test("D-CPL-08: a background child writes the model and shows no warning", async () => {
+  test("D-CPL-08: a background child writes the model and shows no warning", async (t) => {
     // arrange
+    const logged = captureDebugLog(t);
     const child = handlerPi();
     const { create } = readersOf(eachTask("faux/scripted", FALLBACK));
     registerBackgroundAgentStarts(child.pi, create)();
@@ -593,5 +602,6 @@ describe("registerBackgroundAgentStarts", () => {
     assert.deepStrictEqual(answers, [undefined, undefined]);
     assert.deepStrictEqual(input, { tasks: [{ agent: "a", model: "faux/scripted" }] });
     assert.deepStrictEqual(child.events(), AROUND);
+    assert.deepStrictEqual(logged, []);
   });
 });

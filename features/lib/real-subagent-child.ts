@@ -1415,7 +1415,8 @@ function sentByChild(request: ProviderRequest, marker: string): boolean {
 }
 
 // Waits until each child of `start` sent the results of all its calls, until
-// the main Pi printed the refusal that `start` names, or until neither the provider nor the main Pi showed anything for `STALL_MS`.
+// the main Pi printed the refusal that `start` names, or until neither the
+// provider nor the main Pi showed anything for `STALL_MS`.
 async function awaitChildren(
   run: MainRun,
   { children, refusal }: RealStart,

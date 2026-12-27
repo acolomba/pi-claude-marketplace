@@ -1081,7 +1081,7 @@ for (const { line, originalModel, model, fallback } of [
   },
   { line: "", originalModel: undefined, model: undefined, fallback: undefined },
 ]) {
-  test(`D-CPL4-05: a fork of an agent with the model ${String(originalModel)} names ${String(model)}`, async (t) => {
+  test(`D-CPL4-05: a fork of an agent whose plugin wrote ${originalModel ?? "no model"} names ${model ?? "no model"}`, async (t) => {
     // arrange
     const cwd = await reviewerScope(t, line, originalModel);
     const warned: AgentModelFallback[] = [];
@@ -1107,7 +1107,7 @@ for (const { line, originalModel, model, fallback } of [
   });
 }
 
-test("D-CPL4-05: a runner without a warning runs a fork whose model pi does not know", async (t) => {
+test("D-CPL4-05: a runner without a warning runs a fork whose model Pi does not know", async (t) => {
   // arrange
   const cwd = await reviewerScope(t, "", "gpt-5");
   const { runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
@@ -1163,7 +1163,7 @@ for (const { words, fork, line, originalModel, start, model } of [
   start?: Partial<ForkStart>;
   model: string | undefined;
 }[]) {
-  test(`D-CPL4-04: with the variable haiku, a fork of ${words} names ${String(model)}`, async (t) => {
+  test(`D-CPL4-04: with the variable haiku, a fork of ${words} names ${model ?? "no model"}`, async (t) => {
     // arrange
     const cwd = await reviewerScope(t, line, originalModel);
     const { bus, runner } = runnerOn(

@@ -43,7 +43,6 @@ function yamlList(items: readonly string[]): string {
 
 /** The frontmatter block, with each provenance list item given as the file writes it. */
 function expectedFrontmatter(expected: {
-  readonly modelLine?: string;
   readonly toolsLine?: string;
   readonly inheritSkills: boolean;
   readonly async?: true;
@@ -52,7 +51,6 @@ function expectedFrontmatter(expected: {
   readonly droppedTools: readonly string[];
   readonly warnings: readonly string[];
 }): string {
-  const modelLine = expected.modelLine === undefined ? "" : `${expected.modelLine}\n`;
   const toolsLine = expected.toolsLine === undefined ? "" : `${expected.toolsLine}\n`;
   const originalModel =
     expected.originalModel === undefined ? "" : `  originalModel: ${expected.originalModel}\n`;
@@ -60,7 +58,7 @@ function expectedFrontmatter(expected: {
 name: acme:bot
 description: d
 aliases: pi-claude-marketplace-acme-bot
-${modelLine}${toolsLine}systemPromptMode: replace
+${toolsLine}systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${expected.inheritSkills}
 ${expected.async === true ? "async: true\n" : ""}${expected.memoryLines ?? ""}provenance:

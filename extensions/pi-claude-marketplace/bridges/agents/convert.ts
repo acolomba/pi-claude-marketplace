@@ -256,11 +256,12 @@ interface ModelMapping {
 }
 
 /**
- * AG-7 / D-CPL4-01: the `model:` line of an agent whose source names `raw`.
- * D-CPL-08: a value writes no line, and the start of the agent reads it from
- * `originalModel`. `inherit` writes `INHERIT_MODEL_VALUE`, so the agent runs on
- * the session's model and not on `subagents.defaultModel`, as Claude Code ranks
- * the field above its default subagent model (D-PG7-11, D-PG7-17).
+ * AG-7 / D-CPL4-01: what the source `model` value `raw` gives an agent. Only
+ * `inherit`, in any case, writes a `model:` line, `INHERIT_MODEL_VALUE`, so the
+ * agent runs on the session's model and not on `subagents.defaultModel`, as
+ * Claude Code ranks a frontmatter `inherit` above its default subagent model
+ * (D-PG7-11, D-PG7-17). Any other value writes no line, and the start of the
+ * agent reads it from `originalModel` (D-CPL-08). A blank value gives neither.
  */
 function modelMappingOf(raw: string | undefined): ModelMapping {
   const value = raw?.trim() ?? "";

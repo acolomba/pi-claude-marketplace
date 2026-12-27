@@ -1,8 +1,8 @@
 /**
  * @fileoverview Steps about running a bridged agent: the parts of the child's
- * system prompt that the agent file and the agent's memory file supply, and
- * the tools that pi-subagents offers the child the run starts (AGT-02), and
- * the notice that reports the end of a background run.
+ * system prompt that the agent file and the agent's memory file supply, the
+ * tools that pi-subagents offers the child the run starts (AGT-02), and the
+ * notice that reports the end of a background run.
  *
  * pi-subagents words the rest of a child's system prompt and adds tools of
  * its own, and a release may change either, so these steps state only what

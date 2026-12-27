@@ -516,8 +516,9 @@ const TRIED_FILES = [
   "#h.txt",
 ];
 
-// The files of a run of Claude Code 2.1.358 with the `if` of a hook. With the
-// rows of `PATTERNS`, the two tables hold each of the 59 patterns of that run.
+// Each row is about `TRIED_FILES`. A row selects the files that Claude Code
+// selects with the `if` of a hook, unless a comment on the row says otherwise
+// (D-CPL4-09).
 const TRIED: readonly PatternRow[] = [
   { raw: "src/**/a.ts", selects: ["src/deep/a.ts"] },
   { raw: "src/**/*.ts", selects: ["src/app.ts", "src/deep/a.ts", "src/a/b/c.ts"] },

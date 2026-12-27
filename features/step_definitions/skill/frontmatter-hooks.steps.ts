@@ -46,8 +46,9 @@ Given(
   },
 );
 
-// D-RG10-03: the first hook runs when the skill registers its hooks. The others
-// only count, because no scenario calls their tool.
+// D-RG10-03: the hook for the first tool shows whether the skill registered its
+// hooks. The others only add to the number of hooks, because no scenario calls
+// their tool.
 Given(
   "the published plugin {string} of the marketplace {string} has the skill {string} with a recording {string} hook for {string} and {int} more for {string}",
   async function (

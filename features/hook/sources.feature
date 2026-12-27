@@ -1285,11 +1285,14 @@ Feature: Hook sources
       }
       """
     Given the marketplace "fixtures" is added to the project scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope project"
-    Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply |
       | Done. |
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    When the user reloads pi
     When the user prompts "say done"
     Then the project directory holds the file "prompts.txt" with the text "ran"
     Then the model receives these calls:

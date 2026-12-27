@@ -167,7 +167,8 @@ export function requestedAgent({ fields: { agent } }: AgentEntry): string | unde
 }
 
 // The agents a call starts, as pi-subagents reads them. It starts no child for
-// an `agent` that is no string. A refine starts pi-subagents' `reviewer` agent, whatever agent it refines.
+// an `agent` that is no string. A refine starts pi-subagents' `reviewer` agent,
+// whatever agent it refines.
 function requestedAgents(event: ToolCallEvent): readonly string[] {
   if (event.toolName === REFINE_TOOL_NAME) {
     return [REFINE_AGENT];

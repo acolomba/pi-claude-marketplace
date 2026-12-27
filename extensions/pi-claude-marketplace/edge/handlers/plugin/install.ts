@@ -2,10 +2,8 @@
 //
 // Thin-shim handler factory for `/claude:plugin install <plugin>@<marketplace>`.
 //
-// To support its boolean flags, the shim follows the `list` handler's pattern:
-// call `parseArgs` directly, then scan `parsed.positional` for the boolean
-// flag(s), then split the remaining single non-flag positional via
-// `parsePluginRef`.
+// The shim reads its boolean flags through `parseInstallOrUpdateArgs`, then
+// splits the remaining single non-flag positional via `parsePluginRef`.
 //
 // Argument-parsing failures
 // route through `notifyUsageError` per MSG-NC-2 / MSG-SR-7 (sentence form
@@ -51,8 +49,8 @@ export function makeInstallHandler(
   const installPlugin = createInstallOperation(hooksRouting, completionCache);
   // fallow-ignore-next-line code-duplication -- reviewed: install and update share the same --local and --partial argument prologue on purpose, so each handler reads top to bottom
   return async (args, ctx, run): Promise<void> => {
-    // Shared scanner; see edge/handlers/shared.ts. The catalog-derived
-    // pass-through flags are consumed below; pass through verbatim.
+    // Shared scanner; see edge/handlers/shared.ts. It passes the catalog-derived
+    // pass-through flags on verbatim, and the parse below consumes them.
     const localFlag = extractLocalFlag(args, { ctx, run, usage: USAGE }, PASS_THROUGH_FLAGS);
     if (localFlag === undefined) {
       return;

@@ -180,7 +180,7 @@ const LIMIT_FLAG_ENTRY: FlagEntry = {
 };
 
 // D-CPL4-01: the handlers accept the flag, so that a script that passes it still
-// runs, and read nothing from it. Whether the flag goes is open.
+// runs, and read nothing from it.
 const MAP_MODEL_FLAG_ENTRY: FlagEntry = {
   name: "--map-model",
   description: "Accepted, but has no effect: an agent runs on the model of its file",
