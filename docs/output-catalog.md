@@ -6481,7 +6481,7 @@ No text repeats the saved value (D-PO1-09). When the model reads the skill or ru
 Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes.
 ```
 
-`uninstall`, `prune`, and `marketplace remove` delete saved options under the lock of the user scope, after the plugin is gone (D-PO4-06). When another process holds that lock, the plugin stays uninstalled, its row gets `{lock held}` with the severity `warning`, and its saved options stay (`features/plugin/uninstall.feature`). The line under the rows names the file and the entry to delete:
+`uninstall`, `prune`, and `marketplace remove` delete saved options under the lock of the user scope, after the plugin is gone (D-PO4-06). In the user scope, a held lock stops the command before it removes anything. After a removal from the project scope, another process can hold the lock of the user scope. Then the plugin stays uninstalled, its row gets `{lock held}` with the severity `warning`, and its saved options stay (`features/plugin/uninstall.feature`). The line under the rows names the file and the entry to delete:
 
 ```text
 Saved options for demo@fixtures may not have been deleted. To remove them, make sure that the user's claude-plugins.json is valid and writable, and then delete the entry "demo@fixtures" under "pluginConfigs".
