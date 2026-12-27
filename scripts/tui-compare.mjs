@@ -21,13 +21,7 @@ import {
 } from "../features/lib/plugin-picker.ts";
 
 import { cases, journeys } from "./tui-browser-cases.mjs";
-import {
-  checkRemovalForm,
-  obstruct,
-  removalPath,
-  withPair,
-  withReference,
-} from "./tui-reference.mjs";
+import { obstruct, withPair, withReference } from "./tui-reference.mjs";
 import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
 
 const deadline = 15_000;
@@ -773,7 +767,7 @@ function plainColumn(scenario, index, step) {
     return undefined;
   }
 
-  const position = index - (scenario.columns === 60 ? 12 : 6);
+  const position = index - (scenario.columns === 60 ? 13 : 7);
   const input = ["\r", "\x1b[C", ...(scenario.id === "M3-plain-cancel" ? ["\x1b[D"] : [])][
     position
   ];
@@ -790,7 +784,8 @@ function referenceStep(scenario, index, step) {
     : step;
 }
 
-// The title and the first line of each question, by the word of its button.
+// The title and the first line of each question, by the word of its button. A long question
+// scrolls, and then its first line ends with the arrow of the scrollbar.
 const questions = {
   Uninstall: ["  ‹ Uninstall app?", "    Project / Base · app"],
   Clear: ["  ‹ Clear all messages?", "    Delete all 2 messages of the history."],
@@ -804,7 +799,10 @@ function markPlainChoice(frame, column, changes) {
   if (
     !cells ||
     lines[3] !== title ||
-    lines.slice(4, 6).find(Boolean) !== text ||
+    lines
+      .slice(4, 6)
+      .find(Boolean)
+      ?.replace(/ +\u2191$/u, "") !== text ||
     !cells.slice(0, lines[row].length + 1).every((cell) => equal(cell.slice(1), blank.slice(1))) ||
     !equal(cells[column], blank)
   ) {
@@ -979,65 +977,6 @@ async function record(side, step, index, reference, host, frame) {
   return result;
 }
 
-async function removalStops(folder, scenario, index, pair, host, original, report) {
-  let frame = original;
-  const stops = [];
-  const entry = "removal options";
-  report.removal = { index, decision, entry, defaultPrune: true, stagedPrune: false, stops };
-  for (const [n, step] of removalPath.entries()) {
-    const lines = frame.raw.rows.map(rowText);
-    const control = checkRemovalForm(lines, step, scenario.unshipped);
-    if (!step.text) {
-      report.removal.destination = control;
-      return frame;
-    }
-
-    const after = index + "-removal-" + n;
-    const before = n === 0 ? index + "-expected" : stops.at(-1).after;
-    frame = await record(pair.expected, step, index, true, host);
-    await save(folder, after, frame);
-    stops.push({ control, before, input: frame.input, after });
-    assert.equal(checkTransition(frame, step, index, true), undefined);
-  }
-
-  assert.fail("missing Uninstall destination");
-}
-
-function needsRemovalControls(scenario, index, frames) {
-  if (scenario.id === "K10-remove") {
-    // Only the prescribed scoped path, including the optional size recovery.
-    const form = scenario.events.length - 7;
-    if (index !== form) {
-      return false;
-    }
-
-    const catalog = frames[index - 4].raw.rows.map(rowText);
-    const detail = frames[index - 1].raw.rows.map(rowText);
-    assert.equal(catalog[3], "  ‹ tools [project]");
-    assert.equal(detail[3], "  ‹ app");
-    assert.ok(detail.some((line) => /^ +Marketplace: +tools$/u.test(line)));
-    assert.ok(detail.some((line) => /^ +Scope: +project$/u.test(line)));
-    assert.ok(detail.includes("  ❯ Uninstall"));
-    assert.equal(scenario.events[index].text, "\r");
-    return true;
-  }
-
-  // P7 also opens an install form, so its removal form needs the whole path.
-  if (["P2", "P7", "Y4-remove"].includes(scenario.id)) {
-    const path = scenario.events.slice(index - 3, index + 1).map(({ name }) => name);
-    return equal(path, ["Enter", "End", "Up", "Enter"]);
-  }
-
-  return (
-    (scenario.id.startsWith("M3") ||
-      scenario.id === "M4-delete" ||
-      scenario.id === "S24" ||
-      scenario.id === "R11-dependent") &&
-    scenario.events[index].name === "Enter" &&
-    scenario.events[index - 1].name === "Up"
-  );
-}
-
 function checkPlainDestination(scenario, index, lines) {
   if (!plainRemoval(scenario)) {
     return;
@@ -1156,15 +1095,9 @@ async function live(folder, scenario, pair, report) {
       record(actual, step, index, false, rightHost, right.at(-1)?.normalized),
     ]).finally(() => restore?.());
     await pairEvidence(folder, index, a, b);
-    let shown = a;
-    if (needsRemovalControls(scenario, index, left)) {
-      assert.equal(checkTransition(a, step, index, true), undefined);
-      shown = await removalStops(folder, scenario, index, pair, leftHost, a, report);
-    }
-
     a.normalized = step.fails
-      ? await leaveFailure(folder, index, expected, leftHost, shown, report)
-      : await shownFrame(folder, scenario, index, expected, leftHost, shown);
+      ? await leaveFailure(folder, index, expected, leftHost, a, report)
+      : await shownFrame(folder, scenario, index, expected, leftHost, a);
 
     left.push(a);
     right.push(b);
@@ -1301,7 +1234,7 @@ const lengths = {
   R9: 7,
   R10: 3,
   "R11-agent": 8,
-  "R11-dependent": 10,
+  "R11-dependent": 11,
   "R12-disabled": 8,
   "R13-overflow": 14,
   D6: 7,
@@ -1340,23 +1273,26 @@ const lengths = {
   "K10-install": 13,
   "K10-reopen": 17,
   "K10-fresh": 9,
-  "K10-remove": 16,
+  "K10-remove": 17,
   "K10-refuse": 8,
   M1: 8,
   M2: 7,
   "M2-space": 5,
-  M3: 11,
-  "M3-confirm": 10,
-  "M3-plain-cancel": 13,
-  "M3-plain-confirm": 10,
-  "M3-orphan": 12,
-  "M3-left": 12,
-  "M3-arrows": 15,
-  "M3-tab": 13,
-  "M3-reverse": 13,
+  M3: 12,
+  "M3-confirm": 11,
+  "M3-plain-cancel": 14,
+  "M3-plain-confirm": 11,
+  "M3-orphan": 15,
+  "M3-left": 13,
+  "M3-arrows": 16,
+  "M3-tab": 14,
+  "M3-reverse": 14,
   "M4-cancel": 13,
   "M4-retain": 8,
-  "M4-delete": 7,
+  "M4-delete": 8,
+  "N30-options": 15,
+  "N33-delete": 11,
+  "N33-keep": 12,
   "M5-space-true": 4,
   "M5-space-false": 4,
   "M5-space-absent": 4,
@@ -1377,10 +1313,10 @@ const lengths = {
   N14: 8,
   N18: 9,
   P1: 9,
-  P2: 23,
+  P2: 24,
   P5: 17,
   P6: 14,
-  P7: 35,
+  P7: 36,
   P8: 12,
   "P7-notice": 8,
   P9: 24,
@@ -1396,7 +1332,7 @@ const lengths = {
   S11: 7,
   S20: 22,
   "S20-long": 11,
-  S24: 19,
+  S24: 20,
   T2: 21,
   T6: 16,
   T10: 10,
@@ -1530,7 +1466,7 @@ const lengths = {
   "Y1-fetch": 15,
   "Y2-install": 19,
   "Y3-gone": 10,
-  "Y4-remove": 22,
+  "Y4-remove": 23,
   "Y5-canceled": 12,
   "Y6-market": 15,
   "Y7-secret": 8,
@@ -1696,7 +1632,7 @@ function checkMarketplaceRoute({ id, events, fixture, restored }) {
   const suffix = {
     "K10-install": "Enter Enter Back Back Back Editor",
     "K10-reopen": "Enter Enter Back Back Back Enter Enter Back Back Editor",
-    "K10-remove": "End Up Enter Enter Right Enter Back Back Editor",
+    "K10-remove": "End Up Enter End Enter Right Enter Back Back Editor",
     "K10-refuse": "Enter",
     "K10-refuse-restored": "Back Back Back Editor",
   };
@@ -1745,6 +1681,7 @@ function checkPlainRoute(scenario) {
         "\x1b[F",
         "\x1b[A",
         "\r",
+        "\x1b[F",
         "\r",
         "\x1b[C",
         ...(confirm ? [] : ["\x1b[D"]),
@@ -1780,7 +1717,7 @@ function checkRoute(scenario) {
     assert.deepEqual(
       events.slice(1).map((step) => [step.text, !!step.unchanged]),
       [
-        ...["\x1b[C", "\r", "\x1b[F", "\x1b[A", "\r", ...(layered ? ["\x1b[B"] : []), "\r"].map(
+        ...["\x1b[C", "\r", "\x1b[F", "\x1b[A", "\r", layered ? "\x1b[B" : "\x1b[F", "\r"].map(
           (text) => [text, false],
         ),
         ...(id === "M4-cancel"
@@ -1799,7 +1736,7 @@ function checkRoute(scenario) {
 
   if (choices) {
     assert.deepEqual(
-      events.slice(7).map((step) => [step.text, !!step.unchanged]),
+      events.slice(8).map((step) => [step.text, !!step.unchanged]),
       [...choices, ["\r", false], ["\x1b", false], ["\x1b", false], ["\x1b", false]],
       "wrong removal keys in " + id,
     );
@@ -2476,8 +2413,8 @@ if (mode === "--negative") {
     const matrix = cases.flatMap((scenario) => [...journeys(scenario, true)]);
     const index = cases.findIndex(({ id }) => id === "M3-arrows");
     const scenario = cases[index];
-    const repeat = scenario.events[8];
-    const wrong = scenario.events.with(8, { ...repeat, text: "\x1b[D" });
+    const repeat = scenario.events[9];
+    const wrong = scenario.events.with(9, { ...repeat, text: "\x1b[D" });
     assert.throws(
       () => checkMatrix(cases.with(index, { ...scenario, events: wrong }), matrix),
       /wrong removal keys/,
@@ -2486,7 +2423,7 @@ if (mode === "--negative") {
     const plain = { normalized: { columns: 1, rows: [{ cells: [["U", 1, ""]] }] } };
     assert.equal(checkMovement(selected, selected, repeat), undefined);
     assert.equal(checkMovement(plain, selected, repeat).changed.kind, "cell");
-    assert.equal(checkMovement(selected, selected, scenario.events[9]).kind, "stale frame");
+    assert.equal(checkMovement(selected, selected, scenario.events[10]).kind, "stale frame");
   });
   test("a pointer target that is missing or stands twice sends no report", async () => {
     const press = { name: "Press", pointer: "press", target: "lint" };
@@ -2536,44 +2473,6 @@ if (mode === "--negative") {
       const failure = checkTransition(recordOf(text), step, 1, false, frame);
       assert.equal(failure?.kind, "input order", text);
     }
-  });
-  test("removal keys require each scoped target and an unchecked result", () => {
-    const form = [
-      "",
-      "",
-      "",
-      "  ‹ Uninstall · app",
-      "    Scope: Project (this repository)",
-      "    Configuration: Base",
-      "    [ ] Keep data",
-      "  ❯ [x] Prune unused dependencies",
-      "    Uninstall",
-      "",
-      "",
-    ];
-    for (const rows of [form, form.toSpliced(4, 0, "")]) {
-      assert.equal(
-        checkRemovalForm(rows, removalPath[1], everyName),
-        "[x] Prune unused dependencies",
-      );
-    }
-
-    assert.deepEqual(
-      removalPath.map((step) => step.text),
-      ["\x1b[B", " ", "\x1b[B", undefined],
-    );
-    assert.throws(() => checkRemovalForm(form, removalPath[0], everyName), /unexpected target/);
-    assert.throws(() => checkRemovalForm(form, removalPath[2], everyName), /unexpected target/);
-    assert.throws(
-      () => checkRemovalForm(form.with(7, "  ❯ Uninstall"), removalPath[1], everyName),
-      /unexpected target/,
-    );
-    assert.throws(
-      () => checkRemovalForm(form.with(4, "    Scope: User"), removalPath[1], everyName),
-      /unexpected target/,
-    );
-    const later = without("removal options");
-    assert.throws(() => checkRemovalForm(form, removalPath[1], later), /expired/);
   });
   test("inspection routes keep the file change and second selection before Info", () => {
     const blocked = cases.find((item) => item.id === "R9");
@@ -2981,7 +2880,7 @@ if (mode === "--negative") {
       checkRoute(route);
       assert.equal(environment(route).FORCE_COLOR, "0");
       assert.throws(() => checkRoute({ ...route, unstyled: false }), /capability/u);
-      const wrong = route.events.with(7, { name: "Right", text: "\x1b[D" });
+      const wrong = route.events.with(8, { name: "Right", text: "\x1b[D" });
       assert.throws(() => checkRoute({ ...route, events: wrong }), /removal keys/u);
     }
 
@@ -3006,12 +2905,17 @@ if (mode === "--negative") {
     const context = {
       id: routes[0].id,
       unshipped: everyName,
-      step: routes[0].events[6],
-      index: 6,
+      step: routes[0].events[7],
+      index: 7,
       unstyled: true,
     };
     assert.equal(compareCells(frame, cancel, context).failure, undefined);
     assert.ok(compareCells(frame, frame, context).failure);
+    const first = "    Project / Base · app";
+    const scrolled = await ask("  ‹ Uninstall app?", first.padEnd(56) + "↑", "Uninstall");
+    const chosen = structuredClone(scrolled);
+    chosen.rows[14].cells[2][0] = "❯";
+    assert.equal(compareCells(scrolled, chosen, context).failure, undefined);
     const history = "    Delete all 2 messages of the history.";
     const clear = await ask("  ‹ Clear all messages?", history, "Clear");
     const marked = structuredClone(clear);
@@ -3020,22 +2924,22 @@ if (mode === "--negative") {
     assert.ok(compareCells(clear, clear, context).failure);
     const mixed = await ask("  ‹ Uninstall app?", "    Project / Base · app", "Clear");
     assert.ok(compareCells(mixed, marked, context).failure);
-    for (const override of [{ id: "M3" }, { unstyled: false }, { index: 7 }, { index: 5 }]) {
+    for (const override of [{ id: "M3" }, { unstyled: false }, { index: 8 }, { index: 6 }]) {
       assert.ok(compareCells(frame, cancel, { ...context, ...override }).failure);
     }
 
-    const arrow = referenceStep(routes[0], 7, routes[0].events[7]);
+    const arrow = referenceStep(routes[0], 8, routes[0].events[8]);
     const record = {
-      index: 7,
+      index: 8,
       input: inputFor(arrow, true),
       start: 0,
       raw: frame,
       snapshot: { columns: 60, rows: 20, events: [] },
     };
-    assert.equal(checkTransition(record, arrow, 7, true).kind, "input order");
+    assert.equal(checkTransition(record, arrow, 8, true).kind, "input order");
     record.snapshot.events.push(record.input);
-    assert.equal(checkTransition(record, arrow, 7, true), undefined);
-    assert.equal(checkTransition(record, routes[0].events[7], 7, false).kind, "stale frame");
+    assert.equal(checkTransition(record, arrow, 8, true), undefined);
+    assert.equal(checkTransition(record, routes[0].events[8], 8, false).kind, "stale frame");
     const styled = structuredClone(frame);
     styled.rows[14].cells[4][2] = "Inverse";
     assert.ok(compareCells(styled, cancel, context).failure);
@@ -3101,6 +3005,8 @@ if (mode === "--negative") {
       ...routes,
       "N13",
       "N19",
+      "N30",
+      "N33",
       ...searches,
       ...facts,
       ...editing,

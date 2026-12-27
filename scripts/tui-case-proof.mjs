@@ -634,6 +634,16 @@ async function changeLocalPlugins(root, fault) {
   await replace(file, config);
 }
 
+async function changeSavedData(root, fault, text) {
+  const [, plugin, marketplace] = /of "([^"@]+)@([^"]+)" in the/u.exec(text);
+  const folder = path.join(root, "pi-claude-marketplace", "data", marketplace, plugin);
+  if (fault === "lingering data") {
+    return mkdir(folder);
+  }
+
+  await rename(path.join(folder, "notes.txt"), path.join(folder, "lost.txt"));
+}
+
 async function dropModel(root) {
   const file = path.join(root, "agents", "pi-claude-marketplace-app-helper.md");
   const agent = await readFile(file, "utf8");
@@ -677,6 +687,9 @@ async function inject(world, fault, text) {
         path.join(world.scopeRoot("user"), "mcp-adapter.json"),
         path.join(world.scopeRoot("user"), "missing-server"),
       );
+    case "lingering data":
+    case "lost data":
+      return changeSavedData(root, fault, text);
     case "lost model":
       return dropModel(root);
     case "double lock":

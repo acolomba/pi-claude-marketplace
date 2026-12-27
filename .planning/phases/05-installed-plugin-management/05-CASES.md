@@ -23,7 +23,7 @@ The letters are those of the inventory: E for Enable and Disable, U for Update, 
 
 ## Rules of the comparison
 
-`scripts/tui-unshipped.mjs` holds one entry for each control that the pin has and Pi does not have yet. The table of the entries is in [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md), "Rules of the comparison". `plugin updates` and `removal options` end in this phase. The other entries belong to later phases. No plan adds an entry or widens a rule.
+`scripts/tui-unshipped.mjs` holds one entry for each control that the pin has and Pi does not have yet. The table of the entries is in [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md), "Rules of the comparison". `plugin updates` ends in this phase, and `removal options` has ended: the form of a removal has every row of the pin. The other entries belong to later phases. No plan adds an entry or widens a rule.
 
 When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scripts/tui-reference.mjs` gives it to the pin from the fixture. The pin lays it out and moves over it with its own code, so both sides show one page and every cell is compared. The words come from the plans, never from the output of Pi.
 
@@ -32,6 +32,10 @@ When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scri
 | `(Local overrides Base)` in the Scope row | Wraps `layerTag` for a plugin whose two values of `enabled` differ. A marketplace keeps the words of the pin | D-05 |
 | `Open plugin` on the message of a change that Local overrides | Gives the message its plugin, and no Retry | TUI-S71: every message about a plugin leads to it |
 | `Dependencies:` and `Required by:` in Info | Adds the lines to `pluginInfo`, before the sentence about a remote or an unavailable plugin. The rule `nameDependencies` of the comparison is gone | PBC-04, and D-06 for `Required by:` |
+
+| ` Data kept.` after `Uninstalled app.` | `wordRemoval` adds it when `Keep data` was on | The command says it, and the pin does not |
+
+The first line of a question can end with the arrow of a scrollbar at 60x20, because the sentence about Prune made the question longer. `markPlainChoice` leaves out that arrow when it looks for the title and the first line of the question without inverse. Its self-test has such a frame.
 
 ### A newer version
 
@@ -65,6 +69,15 @@ The result of an Enable adds `Also enabled: ` with the plugins whose row has `de
 
 | H6-second | `app` 1.0.0 is in Project, and the User marketplace now offers 2.0.0 with a command. The page says `upgradable`, and `Install in User scope` shows `Status: available · Version: 2.0.0` and `Commands · supported` on both sides. It was a case of Pi only, compared with the installed version. The plugin of the route has no description: while `plugin updates` is an entry, the pin has two more rows on the page, and at 61x21 a description then moves the blank rows. The scenario has the description on both sides. When the entry goes, the route can take it too | `stale offer` |
 
+## Uninstall
+
+`edge/browser/removal-text.ts` holds the options of the form and the lines of the question. The options are in the form only while the plugin really goes. They travel in the selection, so the message of the removal shows them as `--keep-data` and `--prune`, and Retry asks with them.
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| N30-options | `app` is in Base alone. The form opens on `[ ] Keep data`, with `[x] Prune unused dependencies` below it. After `Space Down Space End Enter` the question says `Keep saved plugin data.` and `Leave unused dependency installations in place.` Cancel returns to the form with both choices as they were | `wrong check` |
+| N33-delete, N33-keep (only Pi) | `app` and its unused dependency `lib` each have a file in their data folder. By default both folders go. With `Keep data` both files keep their text | `lingering data`, `lost data` |
+
 ## Inventory rows
 
 The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype behavior". The third column names the one plan that owns the row. The numbers of the plans in the research are older.
@@ -94,10 +107,10 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 | R32 | Data folder with and without Keep data, and after a failure | 05-05 | |
 | R33 | Version change, omitted content, `Data kept.` | 05-05 | |
 | R34 | Works offline | 05-05 | |
-| N30 | Keep data off, Prune on, both absent while the other configuration declares it | 05-02 | |
+| N30 | Keep data off, Prune on, both absent while the other configuration declares it | 05-02 | N30-options. M4-cancel has the form of two configurations without the options |
 | N31 | The question: lists first, Cancel selected, scroll at 60×20 | 05-02 | |
 | N32 | It names prune members and dependents (D) | 05-02 | |
-| N33 | Data folder, also of pruned plugins | 05-02 | |
+| N33 | Data folder, also of pruned plugins | 05-02 | N33-delete and N33-keep, on the real disk |
 | N34 | More would go: refusal, fresh question. Fewer: proceeds | 05-02 | |
 | N35 | Undeclared dependency that is needed: reason, no button | 05-02 | |
 | N36 | Dependents are disabled after Reload | 05-02 | |

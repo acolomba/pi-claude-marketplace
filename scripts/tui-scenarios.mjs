@@ -35,14 +35,7 @@ import {
 
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
 import { scenarios } from "./tui-gherkin.mjs";
-import {
-  checkRemovalForm,
-  removalPath,
-  seed,
-  seedFailure,
-  seedResult,
-  withReference,
-} from "./tui-reference.mjs";
+import { seed, seedFailure, seedResult, withReference } from "./tui-reference.mjs";
 import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
 
 const absent = await unshippedControls();
@@ -918,10 +911,6 @@ async function replayScenario(Browser, scenario, fixture, setup, first, size, pa
     checkLayers(fixture, !scenario.name.endsWith("adds a retaining layer"), true);
   }
 
-  if (prunesWithApp(fixture)) {
-    await checkPruneDefault(Browser, fixture, size);
-  }
-
   let start = first;
   for (let end = first + 1; end <= steps.length; end++) {
     if (end === steps.length || steps[end].text.startsWith("the user opens the plugin picker")) {
@@ -966,61 +955,6 @@ function checkLayers(fixture, dual, initial) {
     { name: "spare", scope: "user" },
   ]);
   assert.deepEqual(fixture.plugins, [{ market: "tools", name: "app", version: "1.0.0" }]);
-}
-
-/** Whether the removal of app, which `checkPruneDefault` drives, can prune something. */
-function prunesWithApp({ installations }) {
-  return (
-    installations.some((p) => p.name === "app" && !p.autoInstalled) &&
-    installations.some((p) => p.autoInstalled)
-  );
-}
-
-// Preserve the checked default and its simulated effect in a separate run.
-// The shared scenario must still drive Cancel and confirmation with Prune off.
-async function checkPruneDefault(Browser, fixture, size) {
-  const app = new Browser(undefined, undefined, () => size, "empty");
-  const folder = await mkdtemp(path.join(tmpdir(), "pi-prune-default-"));
-  const frames = [];
-  function press(input) {
-    if (input) {
-      app.handleInput(input);
-    }
-
-    const rows = app.render();
-    frames.push({ input, rows, installed: [...app.installations.keys()].sort() });
-    return rows.map((line) => stripVTControlCharacters(line).trimEnd());
-  }
-
-  try {
-    seed(app, fixture);
-    press();
-    assert.match(press(pickerKeys.Right).join("\n"), /❯ ● app .*@tools {2}\[project\]/u);
-    assert.match(press(pickerKeys.Enter).join("\n"), /❯ Disable plugin/u);
-    assert.match(press(pickerKeys.End).join("\n"), /❯ Info/u);
-    assert.match(press(pickerKeys.Up).join("\n"), /❯ Uninstall/u);
-    checkRemovalForm(press(pickerKeys.Enter), { focus: 0, prune: true }, absent);
-    checkRemovalForm(press(pickerKeys.Down), { focus: 1, prune: true }, absent);
-    checkRemovalForm(press(pickerKeys.Down), { focus: 2, prune: true }, absent);
-    const preview = press(pickerKeys.Enter);
-    assert.equal(preview[3], "  ‹ Uninstall app?");
-    assert.ok(preview.includes("    Project / Base · app"));
-    assert.ok(preview.includes("      app@tools"));
-    assert.match(
-      preview.join("\n"),
-      /Prune unused dependency installations throughout this scope\./,
-    );
-    assert.ok(frames.at(-1).rows.some((line) => line.includes("\x1b[7m Cancel \x1b[0m")));
-    assert.deepEqual(press(pickerKeys.Right), preview);
-    assert.ok(frames.at(-1).rows.some((line) => line.includes("\x1b[7m Uninstall \x1b[0m")));
-    press(pickerKeys.Enter);
-    assert.deepEqual(frames.at(-1).installed, ["app@tools:user", "lib@tools:user"]);
-  } finally {
-    app.dispose();
-    const file = path.join(folder, "checked.json");
-    await writeFile(file, JSON.stringify({ fixture, frames }) + "\n", { mode: 0o600 });
-    process.stdout.write("Checked removal control: " + file + "\n");
-  }
 }
 
 function resizeTerminal(size, text) {
@@ -1813,6 +1747,7 @@ const onlyInPi = new Set([
   "The result of a finished action disappears after ten seconds",
   "The row above the hints counts the plugins that are done",
   "The terminal rejects browse arguments before opening the browser",
+  "Uninstall deletes or keeps the saved data as chosen",
   "Users can move, search and read Info while an installation runs",
 ]);
 
@@ -1931,22 +1866,6 @@ function pressKeys(app, sequence, isClosed, record) {
     app.render();
     record?.(key);
     passHiddenTab(app, pickerKeys[key]);
-    if (sharedRows(app).includes("❯ [ ] Keep data")) {
-      assert.match(sequence, /^(Right Enter )?End Up Enter( |$)/);
-      assert.equal(key, "Enter");
-      for (const step of removalPath) {
-        checkRemovalForm(
-          app.render().map((line) => stripVTControlCharacters(line).trimEnd()),
-          step,
-          absent,
-        );
-        if (step.text) {
-          app.handleInput(step.text);
-          record?.(step.name);
-        }
-      }
-    }
-
     stepToShown(app);
   }
 }

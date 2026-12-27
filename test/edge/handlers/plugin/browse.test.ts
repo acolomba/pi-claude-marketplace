@@ -1122,12 +1122,7 @@ for (const layer of ["neither", "base", "local", "both"] as const) {
     });
     browser.press(right);
     await browser.choose();
-    browser.press(down, enter);
-    if (layer === "both") {
-      browser.press(down);
-    }
-
-    const question = browser.press(enter);
+    const question = browser.press(down, enter, end, enter);
 
     // act
     await writeFile(paths.localConfigJsonPath, layer === "both" ? "{}" : config);
@@ -1138,7 +1133,10 @@ for (const layer of ["neither", "base", "local", "both"] as const) {
     assert.ok(question.includes(layer === "both" ? "Will retain:" : "Will uninstall:"));
     assert.deepStrictEqual(removals, [
       {
-        args: "alpha@official --scope project" + (layer === "local" ? " --local" : ""),
+        args:
+          "alpha@official --scope project" +
+          (layer === "local" ? " --local" : "") +
+          (layer === "both" ? "" : " --prune"),
         expectedRemoval: {
           marketplace: "official",
           plugin: "alpha",
@@ -1147,7 +1145,7 @@ for (const layer of ["neither", "base", "local", "both"] as const) {
           declared: layer !== "neither",
           retainedBy: layer === "both" ? "local" : null,
           keepData: layer === "both",
-          prune: false,
+          prune: layer !== "both",
         },
       },
     ]);
@@ -2018,7 +2016,7 @@ test("names dependents once without revealing nested removal errors", async (t) 
   });
   browser.press(right);
   await browser.choose();
-  browser.press(down, enter, enter, right);
+  browser.press(down, enter, end, enter, right);
 
   // act
   const rows = await browser.choose();
@@ -2029,6 +2027,35 @@ test("names dependents once without revealing nested removal errors", async (t) 
     /✓ Uninstalled alpha\. dependents unsatisfied.*required by lib@official/u,
   );
   assert.doesNotMatch(rows.join(" "), /private|token|causeChain|Error:/u);
+  await browser.close();
+});
+
+test("PBL-08: a removal that kept the data says so", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "kept");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const uninstall: SubcommandHandler = (_args, ctx, run) => {
+    const row = {
+      name: "alpha",
+      status: "uninstalled",
+      reasons: ["data kept"],
+      severity: "info",
+      needsReload: true,
+    } as const;
+    notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: [row] }] });
+    return Promise.resolve();
+  };
+
+  const browser = await mount(cwd, { pluginInfo: inspect, uninstall });
+  browser.press(right);
+  await browser.choose();
+  browser.press(down, enter, " ", end, enter, right);
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  assert.match(rows.join("\n"), /✓ Uninstalled alpha\. Data kept\.$/mu);
   await browser.close();
 });
 
@@ -2719,7 +2746,7 @@ test("a removal whose preview is out of date says to review it again", async (t)
   const browser = await mount(cwd, { pluginInfo: inspect, uninstall });
   browser.press(right);
   await browser.choose();
-  browser.press(down, enter, enter, right);
+  browser.press(down, enter, end, enter, right);
 
   // act
   const rows = await browser.choose();
@@ -2751,8 +2778,8 @@ for (const { action, args, first, open, again, isInstalled } of [
   },
   {
     action: "uninstall",
-    args: "alpha@official --scope project",
-    first: [right, enter, down, enter, enter, right],
+    args: "alpha@official --scope project --keep-data --prune",
+    first: [right, enter, down, enter, " ", end, enter, right],
     open: [escape, right, right],
     again: [right],
     isInstalled: true,

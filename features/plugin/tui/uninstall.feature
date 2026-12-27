@@ -17,7 +17,7 @@ Feature: Plugin TUI uninstall
     Given the user has run "/claude:plugin install lib@tools --scope project"
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -27,7 +27,8 @@ Feature: Plugin TUI uninstall
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall
       """
@@ -56,7 +57,7 @@ Feature: Plugin TUI uninstall
     Given the config and installation record bytes of the user scope are remembered
     Given the config and installation record bytes of the project scope are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -66,7 +67,8 @@ Feature: Plugin TUI uninstall
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall
       """
@@ -76,6 +78,8 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
+      [ ] Keep data
+      [x] Prune unused dependencies
       ❯ Uninstall
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -93,7 +97,7 @@ Feature: Plugin TUI uninstall
     Given the user has run "/claude:plugin install app@tools --scope user"
     Given the user has run "/claude:plugin install app@tools --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter End Up Enter Enter Right Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter End Enter Right Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ● app (installed)  @tools  [user]
@@ -123,7 +127,7 @@ Feature: Plugin TUI uninstall
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
       | lib@tools | 1.0.0   | true    |
-    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter Down Space End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -143,6 +147,8 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
+      [ ] Keep data
+      [ ] Prune unused dependencies
       ❯ Uninstall
       """
     Then both scopes' declarations and staged files are unchanged
@@ -169,6 +175,86 @@ Feature: Plugin TUI uninstall
       | kind  | name      |
       | skill | app-skill |
       | skill | lib-skill |
+
+  Scenario: Keep data and Prune are offered where a plugin really goes
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Keep data
+      [x] Prune unused dependencies
+      Uninstall
+      """
+    When the user presses "Space Down Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      [x] Keep data
+      ❯ [ ] Prune unused dependencies
+      Uninstall
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Keep saved plugin data.
+      Will uninstall:
+      app@tools
+      Any plugins that require this plugin will be disabled on the next load.
+      Leave unused dependency installations in place.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      [x] Keep data
+      [ ] Prune unused dependencies
+      ❯ Uninstall
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged
+
+  Scenario Outline: Uninstall deletes or keeps the saved data as chosen
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
+    Given the plugin "lib@tools" has written the file "notes.txt" with the text "Notes of lib" to its data directory in the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Up Enter <keys> Enter Right Enter" in the plugin browser
+    Then the browser reports "✓ Uninstalled app." and "No plugins installed." with reload
+    Then the installation record of the project scope holds no plugins
+    Then the uninstall has <fate> the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
+    Then the uninstall has <fate> the file "notes.txt" with the text "Notes of lib" of "lib@tools" in the project scope
+
+    Examples:
+      | keys      | fate    |
+      | End       | deleted |
+      | Space End | kept    |
 
   Scenario: Without inverse styling Cancel stays visible before Enter
     Given the marketplace "tools" is published as a dir source
@@ -206,9 +292,11 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
-      ❯ Uninstall
+      ❯ [ ] Keep data
+      [x] Prune unused dependencies
+      Uninstall
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the removal question shows these rows above the choices:
       """
       ‹ Uninstall app?
@@ -218,7 +306,8 @@ Feature: Plugin TUI uninstall
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       """
     Then the removal question marks "Cancel"
@@ -233,6 +322,8 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
+      [ ] Keep data
+      [x] Prune unused dependencies
       ❯ Uninstall
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -285,9 +376,11 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
-      ❯ Uninstall
+      ❯ [ ] Keep data
+      [x] Prune unused dependencies
+      Uninstall
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the removal question shows these rows above the choices:
       """
       ‹ Uninstall app?
@@ -297,7 +390,8 @@ Feature: Plugin TUI uninstall
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       """
     Then the removal question marks "Cancel"
@@ -343,7 +437,7 @@ Feature: Plugin TUI uninstall
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
-    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -353,7 +447,8 @@ Feature: Plugin TUI uninstall
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall
       """
@@ -366,6 +461,8 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
+      [ ] Keep data
+      [x] Prune unused dependencies
       ❯ Uninstall
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -553,7 +650,7 @@ Feature: Plugin TUI uninstall
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
-    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -563,7 +660,8 @@ Feature: Plugin TUI uninstall
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall
       """
@@ -582,6 +680,8 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
+      [ ] Keep data
+      [x] Prune unused dependencies
       ❯ Uninstall
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -609,7 +709,7 @@ Feature: Plugin TUI uninstall
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
-    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -619,7 +719,8 @@ Feature: Plugin TUI uninstall
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall
       """
@@ -634,6 +735,8 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
+      [ ] Keep data
+      [x] Prune unused dependencies
       ❯ Uninstall
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -661,7 +764,7 @@ Feature: Plugin TUI uninstall
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
-    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -671,7 +774,8 @@ Feature: Plugin TUI uninstall
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall
       """
@@ -686,6 +790,8 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
+      [ ] Keep data
+      [x] Prune unused dependencies
       ❯ Uninstall
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -843,9 +949,11 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
-      ❯ Uninstall
+      ❯ [ ] Keep data
+      [x] Prune unused dependencies
+      Uninstall
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -855,7 +963,8 @@ Feature: Plugin TUI uninstall
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall
       """
@@ -866,6 +975,8 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
+      [ ] Keep data
+      [x] Prune unused dependencies
       ❯ Uninstall
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -907,9 +1018,11 @@ Feature: Plugin TUI uninstall
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
-      ❯ Uninstall
+      ❯ [ ] Keep data
+      [x] Prune unused dependencies
+      Uninstall
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -919,7 +1032,8 @@ Feature: Plugin TUI uninstall
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall
       """

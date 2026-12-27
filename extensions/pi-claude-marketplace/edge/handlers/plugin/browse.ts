@@ -362,6 +362,10 @@ function targetNotes(row: ResolvedRow): string[] {
       return "Running agents requires pi-subagents. Install pi-subagents to use them.";
     }
 
+    if (reason === "data kept") {
+      return "Data kept.";
+    }
+
     return reason === "installs disabled" ? "This plugin installs disabled." : reason;
   });
 

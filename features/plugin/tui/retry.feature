@@ -345,7 +345,7 @@ Feature: Plugin TUI retry
     Given the user has run "/claude:plugin install app@tools --scope project"
     Given another process holds the state lock of the project scope
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter End Up Enter Enter Right Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter End Enter Right Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ app
@@ -369,7 +369,8 @@ Feature: Plugin TUI retry
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall
       """
@@ -379,7 +380,7 @@ Feature: Plugin TUI retry
     Then the plugin browser shows these rows:
       """
       ❯ ⊘ Uninstall failed for app: lock held.  [project]
-      /claude:plugin uninstall app@tools --scope project
+      /claude:plugin uninstall app@tools --scope project --prune
       1\u20131 of 1
       """
     When the user presses "Enter Down Enter" in the plugin browser
@@ -390,9 +391,9 @@ Feature: Plugin TUI retry
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Uninstalled app.  [project]
-      /claude:plugin uninstall app@tools --scope project
+      /claude:plugin uninstall app@tools --scope project --prune
       ⊘ Uninstall failed for app: lock held.  [project]
-      /claude:plugin uninstall app@tools --scope project
+      /claude:plugin uninstall app@tools --scope project --prune
       ✓ Uninstalled app.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
@@ -537,7 +538,7 @@ Feature: Plugin TUI retry
       ⊘ Disable failed for lib: lock held. See Messages.
       1\u20131 of 1
       """
-    When the user presses "Enter End Up Enter Enter Right Enter Escape Right Right Down Enter" in the plugin browser
+    When the user presses "Enter End Up Enter End Enter Right Enter Escape Right Right Down Enter" in the plugin browser
     Then the message offers these actions:
       """
       ❯ Open plugin
@@ -549,9 +550,9 @@ Feature: Plugin TUI retry
     Then the plugin browser shows these rows:
       """
       ❯ ✓ Uninstalled lib.  [project]
-      /claude:plugin uninstall lib@tools --scope project
+      /claude:plugin uninstall lib@tools --scope project --prune
       ⊘ Uninstall failed for lib: lock held.  [project]
-      /claude:plugin uninstall lib@tools --scope project
+      /claude:plugin uninstall lib@tools --scope project --prune
       ⊘ Disable failed for lib: lock held.  [project]
       /claude:plugin disable lib@tools --scope project
       ✓ Uninstalled lib.

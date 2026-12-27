@@ -68,6 +68,13 @@ import {
 } from "./operation.ts";
 import { PointerTracker } from "./pointer.ts";
 import {
+  chosenRemoval,
+  removalDefaults,
+  removalLabels,
+  removalLines,
+  type RemovalOptions,
+} from "./removal-text.ts";
+import {
   confirmedOffer,
   installScopes,
   isBatch,
@@ -142,6 +149,10 @@ export interface PluginSelection {
   /** Consent to an install without what Pi leaves out (PBL-03). */
   readonly partial?: boolean;
   readonly mapModel?: boolean;
+  /** Whether a removal leaves the saved data of what it uninstalls. */
+  readonly keepData?: boolean;
+  /** Whether a removal also takes the dependencies that nothing needs after it. */
+  readonly prune?: boolean;
   readonly expectedRemoval?: RemovalExpectation;
 }
 
@@ -155,6 +166,8 @@ export interface BulkFetch {
   readonly local?: undefined;
   readonly partial?: undefined;
   readonly mapModel?: undefined;
+  readonly keepData?: undefined;
+  readonly prune?: undefined;
   /** The only sources to fetch. A retry leaves out what is done (PBO-05). */
   readonly only?: readonly FetchedSource[] | undefined;
 }
@@ -315,13 +328,14 @@ interface Removal {
   readonly kind: "remove";
   readonly expectedRemoval: RemovalExpectation;
 }
-type Form = InstallOptions & {
-  readonly operation: Operation;
-  readonly detail: Detail;
-  readonly scopes: readonly Scope[];
-  scope: Scope;
-  local: boolean;
-} & ({ readonly kind: "form" } | Removal);
+type Form = InstallOptions &
+  RemovalOptions & {
+    readonly operation: Operation;
+    readonly detail: Detail;
+    readonly scopes: readonly Scope[];
+    scope: Scope;
+    local: boolean;
+  } & ({ readonly kind: "form" } | Removal);
 /** The form of the checked plugins. The lists and the checks say which these are (TUI-S45). */
 interface BatchForm extends InstallOptions {
   readonly kind: "batch";
@@ -542,8 +556,11 @@ function selectionOf(command: Command): Selection {
   }
 
   const { action, plugin, marketplace, scope, local = false } = command;
-  const { partial = false, mapModel = false } = command;
-  const chosen = chosenOptions({ partial, mapModel });
+  const { partial = false, mapModel = false, keepData = false, prune = false } = command;
+  const chosen = {
+    ...chosenOptions({ partial, mapModel }),
+    ...chosenRemoval({ keepData, prune, retainedBy: null }),
+  };
   return { action, plugin, marketplace, scope, local, ...chosen };
 }
 
@@ -554,19 +571,19 @@ function sourceScopes(markets: readonly MarketplaceEntry[]): readonly Scope[] {
   );
 }
 
-function removalPreview({ detail, scope, local }: Form): RemovalExpectation {
+function removalPreview({ detail, scope, local, ...options }: Form): RemovalExpectation {
   const { name, marketplace, layer } = detail.plugin;
   const other = local ? "base" : "local";
-  const retainedBy = isInBoth(detail.plugin) ? other : null;
+  const isKept = isInBoth(detail.plugin);
   return {
     plugin: name,
     marketplace,
     scope,
     local,
     declared: layer !== "none",
-    retainedBy,
-    keepData: retainedBy !== null,
-    prune: false,
+    retainedBy: isKept ? other : null,
+    keepData: isKept || options.keepData,
+    prune: !isKept && options.prune,
   };
 }
 
@@ -582,6 +599,21 @@ function boxOf(checked: boolean): string {
 /** Gives the box of a row a target of its own, which needs no second click (TUI-S35). */
 function boxed({ text, targets = [] }: Row, part: string, run: () => void): Row {
   return { text, targets: [{ x: 4, width: 3, part, run }, ...targets] };
+}
+
+/** An item with a box for each option that the user can turn on and off. */
+function boxItems<Name extends string>(
+  names: readonly Name[],
+  labels: Readonly<Record<Name, string>>,
+  options: Record<Name, boolean>,
+): Item[] {
+  return names.map((name) => ({
+    label: labels[name],
+    checked: options[name],
+    run: () => {
+      options[name] = !options[name];
+    },
+  }));
 }
 
 /** How the marker finds an item again after the lists changed. */
@@ -1285,6 +1317,7 @@ export class PluginBrowser {
         const scope = operation === "install" ? at(scopes, -1) : detail.plugin.scope;
         const form: Form = {
           ...noOptions,
+          ...removalDefaults,
           kind: "form",
           scope,
           scopes,
@@ -1439,7 +1472,7 @@ export class PluginBrowser {
 
     return [
       ...this.choiceItems(form, changeScope),
-      ...(operation === "install" ? this.optionItems(form) : []),
+      ...this.optionItems(form),
       {
         label: caption(operation),
         run: () => {
@@ -1683,15 +1716,15 @@ export class PluginBrowser {
       return [];
     }
   }
-  /** The two options of an installation (PBL-01). */
-  private optionItems(options: InstallOptions): Item[] {
-    return (["partial", "mapModel"] as const).map((name) => ({
-      label: optionLabels[name],
-      checked: options[name],
-      run: () => {
-        options[name] = !options[name];
-      },
-    }));
+  /** The options of an installation (PBL-01), or of a removal where the plugin really goes (PBL-08). */
+  private optionItems(form: Form | BatchForm): Item[] {
+    if (form.kind === "batch" || form.operation === "install") {
+      return boxItems(["partial", "mapModel"], optionLabels, form);
+    }
+
+    return form.operation === "uninstall" && !this.choicesOf(form).hasLayers
+      ? boxItems(["keepData", "prune"], removalLabels, form)
+      : [];
   }
   /** The plugin of a message in the scope of its operation, else in the one the user started from. */
   private subjectOf({ selection, from, installed }: Message): PluginEntry | undefined {
@@ -1914,7 +1947,7 @@ export class PluginBrowser {
         this.start(isDownloaded ? plain : selection, detail, this.subject(selection, plugin));
         this.redraw();
       } else {
-        const choice = { scope, scopes, local, partial, mapModel };
+        const choice = { ...removalDefaults, scope, scopes, local, partial, mapModel };
         this.openForm({ ...choice, kind: "form", operation: "install", detail });
         const request = partialRequest(clean(name), false);
         this.say(isSame ? request : "The offer changed. Check it again.", true);
@@ -1922,11 +1955,15 @@ export class PluginBrowser {
     });
   }
   /** Asks the question of a removal again, with a preview of what the lists say now. */
-  private askAgain({ scope, local = false }: PluginChange, plugin: PluginEntry): void {
+  private askAgain(
+    { scope, local = false, keepData = false, prune = false }: PluginChange,
+    plugin: PluginEntry,
+  ): void {
     this.push({ kind: "document", lines: [] });
     void this.inspect(plugin, (detail) => {
       const form = { operation: "uninstall", scope, scopes: [scope], local, detail } as const;
-      this.position = newPosition(removalPage({ ...noOptions, ...form, kind: "form" }));
+      const choice = { ...noOptions, ...form, keepData, prune };
+      this.position = newPosition(removalPage({ ...choice, kind: "form" }));
     });
   }
   private actions(page: Page): Item[] {
@@ -2030,7 +2067,10 @@ export class PluginBrowser {
 
     const command: PluginChange = {
       ...keyFor(detail.plugin, operation),
-      ...(form.kind === "remove" && { expectedRemoval: form.expectedRemoval }),
+      ...(form.kind === "remove" && {
+        expectedRemoval: form.expectedRemoval,
+        ...chosenRemoval(form.expectedRemoval),
+      }),
       scope,
       local,
     };
@@ -3264,36 +3304,6 @@ export class PluginBrowser {
     });
     return [...this.document(lines, space - 2), "", rowOf(...buttons)];
   }
-  private removal(form: Extract<Form, Removal>): string[] {
-    const { expectedRemoval: preview } = form;
-    const plugin = form.detail.plugin;
-    const lines = [
-      caption(preview.scope) +
-        (preview.local ? " / Local · " : " / Base · ") +
-        clean(preview.plugin),
-      preview.scope === "project"
-        ? "Applies to this repository. User installations are unchanged."
-        : "Applies to all projects using this User installation. Project installations are unchanged.",
-    ];
-    if (preview.retainedBy !== null) {
-      lines.push(
-        "Remove only this declaration. The other configuration still declares this plugin\u003b its installation and saved data remain. Pruning is skipped.",
-        "Will retain:",
-        "  " + pluginId(plugin),
-      );
-    } else {
-      lines.push(
-        "Delete saved plugin data.",
-        "Will uninstall:",
-        "  " + pluginId(plugin),
-        "Any plugins that require this plugin will be disabled on the next load.",
-        "Leave unused dependency installations in place.",
-        "Reload after removal to update the active session.",
-      );
-    }
-
-    return lines;
-  }
   private document(lines: readonly DocumentLine[], room: number): Line[] {
     const rows = lines.flatMap((line) => proseRows(line, this.width - 9));
     const visible = this.textWindow(rows, room);
@@ -3362,7 +3372,7 @@ export class PluginBrowser {
       case "batch":
         return this.form(page, space);
       case "remove":
-        return this.question(this.removal(page), space);
+        return this.question(removalLines(page.expectedRemoval), space);
       case "clear":
         return this.question(clearQuestion(this.options.session.messages.length), space);
     }

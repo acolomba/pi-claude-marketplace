@@ -179,14 +179,14 @@ Feature: Plugin TUI messages
     When the marketplace "tools" stops offering the plugin "app"
     When the user presses "Escape Left Left Enter" in the plugin browser
     When the user presses "End Up Enter" in the plugin browser
-    When the user presses "Enter Right Enter" in the plugin browser
+    When the user presses "End Enter Right Enter" in the plugin browser
     When the user presses "Right Right Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Message
       Uninstalled app.
       Scope: [project]
-      /claude:plugin uninstall app@tools --scope project
+      /claude:plugin uninstall app@tools --scope project --prune
       ❯ Dismiss message
       Changes applied. Reload now ^R
       """

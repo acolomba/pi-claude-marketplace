@@ -53,6 +53,16 @@ for (const { title, selection, expected } of [
     expected: "app@tools --scope project --local --partial --map-model",
   },
   {
+    title: "a removal that keeps the data",
+    selection: { ...base, action: "uninstall", keepData: true },
+    expected: "app@tools --scope project --keep-data",
+  },
+  {
+    title: "a removal from Local with both choices",
+    selection: { ...base, action: "uninstall", local: true, prune: true, keepData: true },
+    expected: "app@tools --scope project --local --keep-data --prune",
+  },
+  {
     title: "the plugins of a marketplace",
     selection: { action: "fetch", marketplace: "tools", scope: "user" },
     expected: "@tools --scope user",

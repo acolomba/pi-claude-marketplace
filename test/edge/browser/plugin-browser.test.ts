@@ -726,7 +726,7 @@ for (const { title, keys, choices } of [
         inverse: (text) => "<inverse>" + text + "</inverse>",
       },
     });
-    const question = await view.press(right, enter, down, enter, enter);
+    const question = await view.press(right, enter, down, enter, end, enter);
 
     // act
     const frames = [question, ...keys.map((input) => view.key(input))];
@@ -741,7 +741,7 @@ for (const { title, keys, choices } of [
       ),
       ["Cancel", ...choices].map((choice) => [choice]),
     );
-    assert.match(form, /Configuration: Base\n❯ Uninstall/u);
+    assert.match(form, /\[x\] Prune unused dependencies\n❯ Uninstall/u);
     assert.deepStrictEqual(
       view.calls.map((call) => call.action),
       ["info"],
@@ -769,7 +769,7 @@ for (const styled of [false, true]) {
         : "    Cancel  ❯ Uninstall ";
       const buttons = () =>
         view.browser.render(view.terminal.columns).filter((line) => line.includes("Cancel"));
-      await view.press(right, enter, down, enter, enter);
+      await view.press(right, enter, down, enter, end, enter);
 
       // act
       const frames = [buttons()];
@@ -813,14 +813,16 @@ test("defaults removal to Cancel and retains the other installation after confir
     refresh: () => Promise.resolve([market(), user]),
   });
   // act
-  const question = await view.press(right, enter, down, enter, enter);
+  const question = await view.press(right, enter, down, enter, end, enter);
   const cancelled = await view.press(down, enter);
   const remaining = await view.press(enter, right, right, enter);
   // assert
   assert.match(question, /Project \/ Base · fmt[\s\S]*Will uninstall:\nfmt@tools/u);
-  assert.match(question, /Leave unused dependency installations in place\.\nReload after removal/u);
-  assert.doesNotMatch(question, /Prune unused/u);
-  assert.match(cancelled, /Configuration: Base\n❯ Uninstall/u);
+  assert.match(question, /Prune unused dependency installations throughout this scope\./u);
+  assert.match(
+    cancelled,
+    /Configuration: Base\n\[ \] Keep data\n\[x\] Prune unused dependencies\n❯ Uninstall/u,
+  );
   assert.deepStrictEqual(
     view.calls.map((call) => call.action),
     ["info", "uninstall"],
@@ -829,6 +831,72 @@ test("defaults removal to Cancel and retains the other installation after confir
     remaining,
     /❯ ● fmt \(installed\) {2}@tools {2}\[user\]\nCode formatter\n✓ Uninstalled/u,
   );
+});
+
+for (const { title, keys, chosen, lines } of [
+  {
+    title: "deletes the data and prunes by default",
+    keys: [],
+    chosen: { keepData: false, prune: true },
+    lines: [/\nDelete saved plugin data\.\n/u, /\nPrune unused dependency installations/u],
+  },
+  {
+    title: "keeps the data and prunes",
+    keys: [" "],
+    chosen: { keepData: true, prune: true },
+    lines: [/\nKeep saved plugin data\.\n/u, /\nPrune unused dependency installations/u],
+  },
+  {
+    title: "keeps the data and the unused dependencies",
+    keys: [" ", down, " "],
+    chosen: { keepData: true, prune: false },
+    lines: [/\nKeep saved plugin data\.\n/u, /\nLeave unused dependency installations/u],
+  },
+]) {
+  test("PBL-08: a removal " + title, async () => {
+    // arrange
+    const view = setup([market([installed()])]);
+
+    // act
+    const question = await view.press(right, enter, down, enter, ...keys, end, enter);
+    await view.press(right, enter);
+
+    // assert
+    for (const line of lines) {
+      assert.match(question, line);
+    }
+
+    const { keepData, prune } = chosen;
+    assert.deepStrictEqual(view.calls[1], {
+      action: "uninstall",
+      plugin: "fmt",
+      marketplace: "tools",
+      scope: "project",
+      local: false,
+      ...(keepData && { keepData }),
+      ...(prune && { prune }),
+      expectedRemoval: {
+        plugin: "fmt",
+        marketplace: "tools",
+        scope: "project",
+        local: false,
+        declared: true,
+        retainedBy: null,
+        ...chosen,
+      },
+    });
+  });
+}
+
+test("PBL-08: a removal that keeps the installation offers no choices", async () => {
+  // arrange
+  const view = setup([market([installed({ layer: "both" })])]);
+
+  // act
+  const form = await view.press(right, enter, down, enter);
+
+  // assert
+  assert.match(form, /❯ Configuration: [^\n]*Local\nUninstall\n/u);
 });
 
 test("offers the Project destination on a User installation", async () => {
@@ -988,7 +1056,7 @@ for (const { title, before, after, selected } of [
     view.terminal.rows = 32;
 
     // act
-    const list = await view.press(enter, down, enter, enter, right, enter);
+    const list = await view.press(enter, down, enter, end, enter, right, enter);
     const tools = view.key(escape);
     const root = view.key(escape);
     view.key(escape);
@@ -1779,7 +1847,7 @@ for (const { title, own, namesake } of [
     });
 
     // act
-    const list = await view.press(right, down, down, enter, down, enter, enter, right, enter);
+    const list = await view.press(right, down, down, enter, down, enter, end, enter, right, enter);
 
     // assert
     assert.equal(view.calls.at(-1)?.marketplace, own.name);
@@ -2583,7 +2651,7 @@ test("confirms only the displayed Local removal during repeated Enter", async ()
     { action: "info", plugin: "fmt", marketplace: "tools", scope: "project" },
   ]);
   assert.match(after, /Uninstall preview changed/u);
-  assert.match(retry, /❯ Uninstall/u);
+  assert.match(retry, /❯ \[ \] Keep data\n\[x\] Prune unused dependencies\nUninstall/u);
 });
 
 test("scrolls the removal warning while Cancel remains selected", async () => {
@@ -2597,11 +2665,11 @@ test("scrolls the removal warning while Cancel remains selected", async () => {
   view.terminal.rows = 20;
 
   // act
-  const first = await view.press(right, enter, down, enter, enter);
+  const first = await view.press(right, enter, down, enter, end, enter);
   const last = await view.press(end);
 
   // assert
-  assert.match(first, /1\u201310 of 12/u);
+  assert.match(first, /1\u201310 of 14/u);
   assert.match(last, /Reload after removal[\s\S]*Cancel {4}Uninstall/u);
 });
 
@@ -2999,7 +3067,7 @@ for (const { title, action, before, after, inputs, keys, focused } of [
     before: mixed([], ["lib-a", "lib-b", "lib-c", "zoo"]),
     after: mixed(["lib-b"], ["lib-a", "lib-c", "zoo"]),
     inputs: [right],
-    keys: [enter, down, enter, enter, right, enter],
+    keys: [enter, down, enter, end, enter, right, enter],
     focused: "● lib-c (installed)  @tools  [project]",
   },
   {
@@ -3050,7 +3118,7 @@ test("TUI-S113: the search of a tab goes with its last record", async () => {
   await view.press(right, ...Array.from("app"), enter);
 
   // act
-  const removed = await view.press(enter, down, enter, enter, right, enter);
+  const removed = await view.press(enter, down, enter, end, enter, right, enter);
   await view.press(left, enter, enter, enter);
   const again = await view.press(escape, right);
 
@@ -3070,7 +3138,7 @@ test("the search of a catalog goes with its last plugin", async () => {
   await view.press(right, right, enter, down, enter, ...Array.from("app"), enter);
 
   // act
-  const removed = await view.press(enter, down, enter, enter, right, enter);
+  const removed = await view.press(enter, down, enter, end, enter, right, enter);
 
   // assert
   assert.equal(fieldRow(removed), undefined);
@@ -3888,7 +3956,8 @@ async function openRoute(
   return view;
 }
 
-const toRemoval = [right, enter, end, up, enter, enter];
+const toChoices = [right, enter, end, up, enter];
+const toRemoval = [...toChoices, end, enter];
 // The last key clears the result, and the reload stays due.
 const toReload = [enter, enter, enter, up];
 // An installation leaves one message.
@@ -3980,6 +4049,8 @@ const pointerTargets = [
   { title: "marked plugin of a batch", text: "❯ ○ app", route: toSelected, keys: [enter] },
   { title: "checkbox", text: "[ ] Unavailable", route: [filtersKey], keys: [down, down, " "] },
   { title: "checkbox label", text: "Unavailable", route: [filtersKey], keys: [down, down] },
+  { title: "box of Keep data", text: "[ ] Keep data", route: toChoices, keys: [" "] },
+  { title: "Prune option", text: "Prune unused", route: toChoices, keys: [down] },
   { title: "Cancel button", text: "Cancel", route: toRemoval, keys: [enter] },
   { title: "Uninstall button", text: "Uninstall \n", route: toRemoval, keys: [right, enter] },
   { title: "marked item of Settings", text: "Reload now", route: [left], keys: [enter] },
@@ -5365,7 +5436,7 @@ describe("Open plugin", () => {
 describe("a change of a plugin that a message led to over its marketplace", () => {
   const about = { action: "fetch", marketplace: "tools", scope: "project" } as const;
   const toPlugin = [right, right, right, enter, enter, enter, enter];
-  const toUninstall = [down, enter, enter, right, enter];
+  const toUninstall = [down, enter, end, enter, right, enter];
 
   /** The pages that Escape leads through, by their title or their marked row. */
   async function wayBack(view: View): Promise<string[]> {
@@ -5752,7 +5823,7 @@ describe("a refresh that fails after an operation", () => {
     });
 
     // act
-    const after = await view.press(right, enter, end, up, enter, enter, right, enter);
+    const after = await view.press(right, enter, end, up, enter, end, enter, right, enter);
 
     // assert
     assert.match(after, /‹ app\n[\s\S]*❯ Uninstall\n/u);
@@ -9268,7 +9339,14 @@ describe("Retry of a change", () => {
     {
       title: "a removal, after its question",
       markets: mixed([], ["fmt"]),
-      first: [right, enter, down, enter, enter, right, enter],
+      first: [right, enter, down, enter, end, enter, right, enter],
+      open: [escape, right, right, enter],
+      again: [right, enter],
+    },
+    {
+      title: "a removal that keeps the data and what it no longer needs",
+      markets: mixed([], ["fmt"]),
+      first: [right, enter, down, enter, " ", down, " ", end, enter, right, enter],
       open: [escape, right, right, enter],
       again: [right, enter],
     },
@@ -9534,7 +9612,7 @@ describe("Retry of a change", () => {
     });
 
     // act
-    const page = await view.press(right, enter, down, enter, enter, right, enter);
+    const page = await view.press(right, enter, down, enter, end, enter, right, enter);
 
     // assert
     assert.ok(page.includes("⊘ " + text + "\n"), page);
@@ -11505,7 +11583,7 @@ describe("checked plugins", () => {
     const into = await view.press(end, enter);
 
     // act
-    const page = await view.press(up, up, enter, enter, right, enter);
+    const page = await view.press(up, up, enter, end, enter, right, enter);
 
     // assert
     assert.match(into, /Scope: +project[\s\S]*✓ Installed app in Project scope\.\n/u);

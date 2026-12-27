@@ -24,7 +24,6 @@ export const unshipped = {
       "    Prune unused dependencies",
     ],
   },
-  "removal options": { rows: ["    [ ] Keep data", "    [ ] Prune unused dependencies"] },
   "marketplace actions": {
     rows: [
       "    Update marketplace",

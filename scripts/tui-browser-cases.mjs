@@ -536,7 +536,7 @@ const inspectProse = form + " Back End Enter " + cancel;
 const quoted = "Pi receives the raw marker and must keep it outside trusted rows.";
 const privateSource = "Only Pi reads the stored URL and checks the raw output for credentials.";
 
-function cancelRemoval(id, choices, fixture = twins, sequence = "X I Enter End Up Enter Enter") {
+function cancelRemoval(id, choices, fixture = twins, sequence = removal + "End Enter") {
   const question = route(
     id,
     fixture,
@@ -792,7 +792,7 @@ cases.push(
       [app, { ...lib, dependencies: ["app"] }],
       [held(project), held(project, false, lib)],
     ),
-    removal + "Enter Right Enter Exit",
+    removal + "End Enter Right Enter Exit",
     "Pi removes app, leaves lib installed and reports its unsatisfied dependency.",
   ),
   route(
@@ -1527,7 +1527,7 @@ cases.push(
       failure: lockHeld("Uninstall", project),
     },
     [
-      "X Right Enter End Up Enter Enter Right",
+      "X Right Enter End Up Enter End Enter Right",
       fails,
       "Back Right Right Enter Down Enter Enter Enter Down Enter Right Enter Exit",
     ],
@@ -1607,7 +1607,7 @@ cases.push(
   route(
     "K10-remove",
     scopedInstalled,
-    scopedDetail + " End Up Enter Enter Right Enter Back Back Exit",
+    scopedDetail + " End Up Enter End Enter Right Enter Back Back Exit",
   ),
   {
     ...route(
@@ -1635,14 +1635,30 @@ cases.push(
   ),
   route("M2", twins, "X I Enter Enter Enter Back Exit"),
   route("M2-space", twins, "X I Space Space Exit"),
-  route("M3", twins, "X I Enter End Up Enter Enter Enter Back Back Exit"),
-  route("M3-confirm", twins, "X I Enter End Up Enter Enter Right Enter Exit"),
+  route("M3", twins, removal + "End Enter Enter Back Back Exit"),
+  route("M3-confirm", twins, removal + "End Enter Right Enter Exit"),
   { ...cancelRemoval("M3-plain-cancel", [keys.Right, keys.Left]), unstyled: true },
   {
-    ...route("M3-plain-confirm", twins, "X I Enter End Up Enter Enter Right Enter Exit"),
+    ...route("M3-plain-confirm", twins, removal + "End Enter Right Enter Exit"),
     unstyled: true,
   },
-  route("M3-orphan", dependent, "X I Enter End Up Enter Enter Enter Enter Right Enter Exit"),
+  route("M3-orphan", dependent, removal + "Down Space End Enter Enter Enter Right Enter Exit"),
+  route(
+    "N30-options",
+    installedRepository,
+    "X Right Enter End Up Enter Space Down Space End Enter Enter Back Back Exit",
+  ),
+  ...[
+    ["N33-delete", ""],
+    ["N33-keep", "Space "],
+  ].map(([id, choice]) =>
+    route(
+      id,
+      installedRepository,
+      "X Right Enter End Up Enter " + choice + "End Enter Right Enter Exit",
+      "Only Pi has data on the disk, and a dependency whose data goes or stays too.",
+    ),
+  ),
   cancelRemoval("M3-left", [{ ...keys.Left, unchanged: true }]),
   cancelRemoval("M3-arrows", [
     keys.Right,
@@ -1654,7 +1670,7 @@ cases.push(
   cancelRemoval("M3-reverse", [keys["Shift+Tab"], keys["Shift+Tab"]]),
   cancelRemoval("M4-cancel", [{ ...keys.Left, unchanged: true }], layered, retain),
   route("M4-retain", layered, retain, race),
-  route("M4-delete", removalFixture(["base"]), "X I Enter End Up Enter Enter", race),
+  route("M4-delete", removalFixture(["base"]), removal + "End Enter", race),
   route("M5-space-true", layeredApp(true), "X I Space Exit"),
   route("M5-space-false", layeredApp(false), "X I Space Exit"),
   route("M5-space-absent", layeredApp(), "X I Space Exit"),
@@ -1807,7 +1823,7 @@ cases.push(
     [
       "X Right",
       typed("app"),
-      "Enter Enter End Up Enter Enter Right Enter",
+      "Enter Enter End Up Enter End Enter Right Enter",
       "Left Down Enter Enter Enter Back Right Exit",
     ],
     "Only Pi checks the installation record.",
@@ -1869,7 +1885,7 @@ cases.push(
     "P2",
     twins,
     [
-      "X I Enter End Up Enter Enter",
+      removal + "End Enter",
       pointer("press", "Uninstall", true),
       pointer("drag", "Cancel", true),
       pointer("release", "Uninstall", true),
@@ -1930,7 +1946,7 @@ cases.push(
       "Home Enter",
       ...click("( ) Local"),
       ...click("‹ Install · lint"),
-      "Back Right Enter End Up Enter Enter",
+      "Back Right Enter End Up Enter End Enter",
       ...click("Cancel"),
       "Back Back Exit",
     ],
@@ -2898,6 +2914,19 @@ const branches = [
     "uninstall",
     "Removing a plugin leaves its unused dependency installed as promised",
     [["M3-orphan", [], 16, "pruned dependency"]],
+  ],
+  [
+    "uninstall",
+    "Keep data and Prune are offered where a plugin really goes",
+    [["N30-options", [], 15, "wrong check"]],
+  ],
+  [
+    "uninstall",
+    "Uninstall deletes or keeps the saved data as chosen",
+    [
+      ["N33-delete", ["End", "deleted"], 12, "lingering data"],
+      ["N33-keep", ["Space End", "kept"], 12, "lost data"],
+    ],
   ],
   [
     "uninstall",

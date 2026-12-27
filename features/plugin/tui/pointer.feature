@@ -135,7 +135,7 @@ Feature: Plugin TUI pointer
     Given the user has run "/claude:plugin install app@tools --scope project"
     Given both scopes' declarations and staged files are remembered
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
-    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
     Then the removal question highlights "Cancel"
     When the user presses the pointer on "Uninstall"
     When the user drags the pointer to "Cancel"
@@ -294,7 +294,7 @@ Feature: Plugin TUI pointer
     Then the plugin browser marks the row "Configuration: ( ) Base  (x) Local"
     When the user clicks "‹ Install · lint" in the plugin browser
     When the user presses "Escape" in the plugin browser
-    When the user presses "Right Enter End Up Enter Enter" in the plugin browser
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
     Then the removal question highlights "Cancel"
     When the user clicks "Cancel" in the plugin browser
     Then the plugin browser marks the row "Uninstall"

@@ -469,9 +469,11 @@ Feature: Plugin TUI navigation
       ‹ Uninstall · app
       Scope: Project (this repository)
       Configuration: Base
-      ❯ Uninstall
+      ❯ [ ] Keep data
+      [x] Prune unused dependencies
+      Uninstall
       """
-    When the user presses "Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ‹ Uninstall app?
@@ -481,7 +483,7 @@ Feature: Plugin TUI navigation
       Will uninstall:
       app@tools
       Any plugins that require this plugin will be disabled on the next load.
-      Leave unused dependency installations in place.
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall
       """

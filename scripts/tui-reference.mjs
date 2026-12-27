@@ -33,7 +33,6 @@ import { publishOutputStyle } from "../features/lib/published-marketplace.ts";
 import { holdStateLock } from "../features/lib/state-lock-holder.ts";
 
 import { cases, referenceDescription } from "./tui-browser-cases.mjs";
-import { lacks } from "./tui-unshipped.mjs";
 
 const pin = "a0b0e3cbfb846f1d7d836abd227ca34d931dd849";
 const repo = path.resolve(import.meta.dirname, "..");
@@ -100,35 +99,6 @@ export async function withReference(run) {
     await symlink(path.join(repo, "node_modules"), path.join(tree, "node_modules"), "dir");
     return run({ root, pin, production: git("rev-parse", "HEAD").trim() });
   });
-}
-
-// TUI-S06 starts checked. Until the choice ships, compare the actual unchecked
-// path and require the entire scoped form before each reference-only key.
-export const removalPath = [
-  { focus: 0, prune: true, name: "Down", text: "\x1b[B" },
-  { focus: 1, prune: true, name: "Space", text: " " },
-  { focus: 1, prune: false, name: "Down", text: "\x1b[B" },
-  { focus: 2, prune: false },
-];
-
-export function checkRemovalForm(lines, { focus, prune }, names) {
-  assert.ok(lacks(names, "removal options"), "expired removal controls");
-  const actions = [
-    "[ ] Keep data",
-    (prune ? "[x]" : "[ ]") + " Prune unused dependencies",
-    "Uninstall",
-  ];
-  assert.deepEqual(
-    lines.slice(3, -2).filter(Boolean),
-    [
-      "  ‹ Uninstall · app",
-      "    Scope: Project (this repository)",
-      "    Configuration: Base",
-      ...actions.map((label, i) => (i === focus ? "  ❯ " : "    ") + label),
-    ],
-    "unexpected target",
-  );
-  return lines.find((line) => line.startsWith("  ❯ ")).slice(4);
 }
 
 /** What a marketplace offers now, after it moved on from the version that is installed. */
@@ -229,6 +199,7 @@ export function seed(app, fixture) {
   };
 
   nameNeeds(app);
+  wordRemoval(app);
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
     if (!layers) {
@@ -307,6 +278,15 @@ function nameOmissions(app, { name, market, reasons }) {
 
     app.detail.plugin.components = recordedComponents(app.detail.plugin.components);
     notify(text + " Omitted: " + reasons.toSorted().join(", ") + ".", false, ...args);
+  };
+}
+
+/** PBL-08: the command says when a removal kept the data, and the pin does not. */
+function wordRemoval(app) {
+  const notify = app.notify.bind(app);
+  app.notify = (text, ...args) => {
+    const keeps = /^Uninstalled \S+\.$/u.test(text) && app.target.keep;
+    notify(keeps ? text + " Data kept." : text, ...args);
   };
 }
 

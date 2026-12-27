@@ -407,7 +407,7 @@ Feature: Plugin TUI search
     When the user types "app" in the plugin browser
     When the user presses "Enter Enter" in the plugin browser
     When the user presses "End Up Enter" in the plugin browser
-    When the user presses "Enter Right Enter" in the plugin browser
+    When the user presses "End Enter Right Enter" in the plugin browser
     Then the plugin browser has no search field
     Then the plugin browser shows these rows:
       """
