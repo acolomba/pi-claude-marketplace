@@ -13,11 +13,12 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 
 ### Storage
 
-- [x] **OPTST-01**: A value that a user sets for a non-sensitive option is saved in the user scope's `claude-plugins.json`, under the plugin's `<plugin>@<marketplace>` id, and it survives `/reload` and a restart of Pi.
+- [x] **OPTST-01**: A value that a user sets for a non-sensitive option is saved in the user scope's `claude-plugins.json`, under the plugin and the source of its marketplace (OPTST-06), and it survives `/reload` and a restart of Pi.
 - [x] **OPTST-02**: A value of a sensitive option is saved in a separate user-scope file that only the user can read (mode 0600). It is never written to `claude-plugins.json`, `state.json`, `mcp-adapter.json`, or staged content.
 - [x] **OPTST-03**: Option values in a project's files are ignored. A plugin installed in project scope uses the values of the user scope.
 - [x] **OPTST-04**: No command output, notification, error, or debug line shows the value of a sensitive option.
 - [x] **OPTST-05**: When a store cannot be read or holds a value that the plugin's schema refuses, the parts of the plugin that name the option are refused with a reason, and the file is left as it was.
+- [ ] **OPTST-06**: Saved values and secrets are found by the plugin and the source of its marketplace, and the marketplace name is information only. A plugin from another source with the same plugin and marketplace names gets none of them, and one source written in two ways gives the same values (D-PO-06).
 
 ### Use of the values
 
@@ -100,6 +101,7 @@ gate passes on the final tree.
 | OPTST-03    | Phase 1 | Complete |
 | OPTST-04    | Phase 4 | Complete |
 | OPTST-05    | Phase 1 | Complete |
+| OPTST-06    | Phase 5 | Pending  |
 | OPTUSE-01   | Phase 1 | Complete |
 | OPTUSE-02   | Phase 2 | Complete |
 | OPTUSE-03   | Phase 2 | Complete |
@@ -130,8 +132,8 @@ gate passes on the final tree.
 
 **Coverage:**
 
-- Milestone requirements: 32 total
-- Mapped to phases: 32
+- Milestone requirements: 33 total
+- Mapped to phases: 33
 - Unmapped: 0
 
 ---
