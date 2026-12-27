@@ -163,3 +163,7 @@ No package was installed.
 - Commands: `claude plugin marketplace add <folder>`, `claude plugin install demo@mp` with `--config 'sec=s-${PROBE_PART}-${PROBE_NOPE:-fb}'` and the same form for `plain` with `p-`, `claude mcp list`, and `claude mcp get plugin:demo:web`. `PROBE_PART` was `blue`. Each command ended with exit code 0.
 - Result: the stdio server had `SEC=s-blue-fb` and `PLAIN=p-blue-fb`. Each request of the http server had `X-Sec: Bearer s-blue-fb` and `X-Plain: p-blue-fb`. `settings.json` held only `plain`.
 - Note: the stdio server started only after the throwaway configuration marked the folder as trusted.
+
+## Self-Check: PASSED
+
+The three task commits are in the history, the changed files exist, the two deleted files are gone, and the worktree is clean.
