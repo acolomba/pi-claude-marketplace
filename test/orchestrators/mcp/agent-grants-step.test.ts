@@ -162,6 +162,27 @@ test("MGRT-01 / D-PO2-05: with no active implementation, writes a changed value 
   verify(ctx);
 });
 
+test("D-PO-06: writes the value saved for the source of the marketplace and not that of another source", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  await seedOptionAgent(user, "adapter", cwd);
+  const pluginConfigs = {
+    [savedKey("demo@mp", "/elsewhere")]: { options: { note: "of another source" } },
+    [savedKey("demo@mp", cwd)]: { options: { note: "blue" } },
+  };
+  await writeFile(user.baseConfigJsonPath, JSON.stringify({ pluginConfigs }), "utf8");
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("none") }, NOT_A_CHILD);
+
+  // assert
+  assert.strictEqual(await readFile(agentPath(user), "utf8"), adapterBlock() + optionText("blue"));
+  verify(pi);
+  verify(ctx);
+});
+
 test("D-PO2-05 / D-PO2-08: with no active implementation and no text that names an option, changes no file", async (t) => {
   // arrange
   const { cwd, user } = await scopes(t);

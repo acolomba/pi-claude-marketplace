@@ -1640,3 +1640,130 @@ Feature: Plugin options
       """
     When the user reloads pi
     Then the session reports no results
+
+  Scenario: A marketplace that changes its name keeps the saved values of its plugins (D-PO-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin configure demo@fixtures mode=slow"
+    Given the user has run "/claude:plugin marketplace remove fixtures --scope user"
+    Given the marketplace "fixtures" publishes this manifest:
+      """
+      {
+        "name": "renamed",
+        "owner": { "name": "features" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/fixtures --scope user"
+    Given the user has run "/claude:plugin install demo@renamed --scope user"
+    When the user runs "/claude:plugin configure demo@renamed"
+    Then the result has these fields:
+      | kind         | plugin-options |
+      | severity     | info |
+      | needs reload | false |
+      | plugin       | demo@renamed |
+      | lists        | [{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"set"}]}] |
+
+  Scenario: An entry under the marketplace name gives no value (D-PO-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info |
+      | marketplace details autoupdate | false |
+      | marketplace name               | fixtures |
+      | marketplace scope              | user |
+      | needs reload                   | false |
+      | plugin components resolved     | true |
+      | plugin components skills       | demo-skill |
+      | plugin id                      | demo@fixtures |
+      | plugin name                    | demo |
+      | plugin options                 | [{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"not-set"}] |
+      | plugin reasons                 | |
+      | plugin status                  | available |
+      | plugin version                 | 1.0.0 |
+      | severity                       | info |
+
+  Scenario: A marketplace added by its manifest file gets the values that were saved for its folder (D-PO-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/fixtures/.claude-plugin/marketplace.json --scope user"
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures"
+    Then the result has these fields:
+      | kind         | plugin-options |
+      | severity     | info |
+      | needs reload | false |
+      | plugin       | demo@fixtures |
+      | lists        | [{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"set"}]}] |
+
+  Scenario: A GitHub marketplace added over SSH gets the values that were saved for its owner/repo address (D-PO-06)
+    Given the marketplace "tools" is published as a github source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@github.com/acme/tools": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the user's ssh authenticates to "github.com" as "acme"
+    Given the user has run "/claude:plugin marketplace add git@github.com:acme/tools.git --scope user"
+    Given the user has run "/claude:plugin install demo@tools --scope user"
+    When the user runs "/claude:plugin configure demo@tools"
+    Then the result has these fields:
+      | kind         | plugin-options |
+      | severity     | info |
+      | needs reload | false |
+      | plugin       | demo@tools |
+      | lists        | [{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"set"}]}] |

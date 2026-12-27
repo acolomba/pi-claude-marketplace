@@ -173,6 +173,31 @@ test("D-PG10-11: the user-scope apply sets one escaped variable per option of ea
   assert.deepStrictEqual(scope.reads, [scope.userRoot]);
 });
 
+test("D-PO-06: a variable holds the value saved for the source of the marketplace and not that of another source", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "two-sources");
+  await seedState(
+    scope.userRoot,
+    stateFor("user", "/marketplaces/catalog", {
+      alpha: optionsRecord("/plugins/alpha", true, { mode: option({ default: "fast" }) }),
+    }),
+  );
+  const pluginConfigs = {
+    [savedKey("alpha@catalog", "/elsewhere")]: { options: { mode: "of another source" } },
+    [savedKey("alpha@catalog", "/marketplaces/catalog")]: { options: { mode: "slow" } },
+  };
+  await writeFile(
+    path.join(scope.agentDir, "claude-plugins.json"),
+    JSON.stringify({ pluginConfigs }),
+  );
+
+  // act
+  await createPluginOptionVariables(scope.deps).applyUserScope();
+
+  // assert
+  assert.strictEqual(scope.env[ownedName("user", "catalog", "alpha", "mode")], "slow");
+});
+
 test("D-PG10-23: the load apply in a trusted project sets both scopes, two plugins with one key get two names, and a repeated apply changes nothing", async (t) => {
   // arrange
   const scope = await createOptionScope(t, "trusted");

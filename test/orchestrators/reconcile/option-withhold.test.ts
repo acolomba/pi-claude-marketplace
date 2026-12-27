@@ -126,6 +126,20 @@ function savedOptions(options: unknown): (cwd: string) => string {
     });
 }
 
+/** Gives the text of a config file that holds `token` for `demo@mp` from two sources (D-PO-06). */
+function savedForSources(tokens: {
+  readonly own: unknown;
+  readonly other: unknown;
+}): (cwd: string) => string {
+  return (cwd) =>
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("demo@mp", path.join(cwd, "other"))]: { options: { token: tokens.other } },
+        [savedKey("demo@mp", path.join(cwd, "mp"))]: { options: { token: tokens.own } },
+      },
+    });
+}
+
 describe("syncOptionServers", () => {
   for (const { title, userConfig, config, env, held } of [
     {
@@ -134,6 +148,20 @@ describe("syncOptionServers", () => {
       config: savedOptions({ token: "abc" }),
       env: {},
       held: false,
+    },
+    {
+      title: "releases a server whose option has a value for its own source, beside another source",
+      userConfig: TOKEN,
+      config: savedForSources({ own: "abc", other: { a: 1 } }),
+      env: {},
+      held: false,
+    },
+    {
+      title: "holds back a server whose option has a usable value only for another source",
+      userConfig: TOKEN,
+      config: savedForSources({ own: { a: 1 }, other: "abc" }),
+      env: {},
+      held: true,
     },
     {
       title: "holds back a server whose required option has no value",

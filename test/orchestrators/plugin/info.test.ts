@@ -2426,6 +2426,38 @@ async function saveOptionValues(
   await writeFile(baseConfigJsonPath, JSON.stringify({ pluginConfigs }), "utf8");
 }
 
+test("D-PO-06: info shows the values saved for the source of the marketplace and not those of another source", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedOptionsPlugin(home, cwd, {
+      depth: stringOption("Depth", {}),
+      url: stringOption("Url", {}),
+    });
+    const { baseConfigJsonPath } = locationsFor("user", cwd);
+    const pluginConfigs = {
+      [savedKey("p@mp", "/elsewhere")]: { options: { depth: "marked" } },
+      [keyOfP("user", cwd)]: { options: { url: "marked" } },
+    };
+    await writeFile(baseConfigJsonPath, JSON.stringify({ pluginConfigs }), "utf8");
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    skills: a",
+          "    options: depth (optional, not set), url (optional, set)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
 test("D-PO3-06: info of a plugin that is not installed gives no note on a saved value that does not fit", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
