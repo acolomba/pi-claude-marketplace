@@ -2969,6 +2969,31 @@ for (const { title, option, text } of [
     text: `  url -- Server token (set) (optional, set)${SET_VALUES_LINE}`,
   },
   {
+    title: "a title without the marks that turn the direction of the row",
+    option: {
+      key: "url",
+      title: "\u202eSer\u061cver\u200e \u200f\u202a\u202b\u202c\u202dU\u2066R\u2067L\u2068\u2069",
+      sensitive: false,
+      state: "set",
+    },
+    text: `  url -- Server URL (optional, set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "a title with a joined emoji as written",
+    option: {
+      key: "team",
+      title: "Team \u{1f469}\u200d\u{1f4bb}",
+      sensitive: false,
+      state: "set",
+    },
+    text: `  team -- Team \u{1f469}\u200d\u{1f4bb} (optional, set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "an option whose title holds only direction marks by its key alone",
+    option: { key: "url", title: "\u202e \u2069", sensitive: false, state: "not-set" },
+    text: `  url (optional, not set)${SET_VALUES_LINE}`,
+  },
+  {
     title: "a reason with a line break on one line",
     option: {
       key: "mode",
