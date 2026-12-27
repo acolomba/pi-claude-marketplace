@@ -7,7 +7,8 @@
 //
 // It also reads the two settings that give an agent a model of its own, because
 // they rank before the agent's file and behind it, and the settings that name
-// the provider for a model without one (D-CPL4-04).
+// the provider for a model without one (D-CPL4-04), and those that name folders
+// of agents (D-CPL-09).
 //
 // The `modelScope` of the project replaces the whole one of the user, as in
 // pi-subagents: a project that sets only a part of it takes over no other part.
@@ -133,6 +134,19 @@ function subagentsMember(settings: unknown, key: string): unknown {
 export function projectRootPolicyOf(settings: unknown): "nearest" | "git-root" | undefined {
   const policy = subagentsMember(settings, "projectRootResolution");
   return policy === "nearest" || policy === "git-root" ? policy : undefined;
+}
+
+/** The folders of agents that one settings file names under `key`. */
+export function subagentFoldersOf(
+  settings: unknown,
+  key: "agentScanDirs" | "agentExcludeDirs",
+): readonly string[] {
+  const folders: unknown = subagentsMember(settings, key);
+  return Array.isArray(folders)
+    ? folders.filter(
+        (folder): folder is string => typeof folder === "string" && folder.trim() !== "",
+      )
+    : [];
 }
 
 /** The two settings files in the order in which pi-subagents lets one win over the other. */

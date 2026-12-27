@@ -77,6 +77,8 @@ The second line can also be `pi has no model named "gpt-5".` or `The setting sub
 
 The file that this extension writes for an agent names no model. When a call of the tool `subagent` starts the agent, the extension writes the real model, such as `anthropic/claude-opus-5-6`, into that call (D-CPL-08). This holds for a call of the conversation, for each task of a call and each step of a chain, and for a call that another agent makes. In that last case, the model of the calling agent takes the place of the conversation's model. A skill or command with `context: fork` gets the model in the definition of its own agent. Pi's model list shows no model of this extension.
 
+Your own agent can have the name of an agent that a plugin installed. For example, a file in the `.pi/agents` folder of a trusted project comes before the installed agent of the user scope. If pi-subagents runs your file, the extension leaves the call as it is, and your agent keeps the model of its own file (D-CPL-09).
+
 These starts give the extension no place to write a model, so the agent runs on the model of the conversation, or on your `subagents.defaultModel`. No warning shows (`frontmatter.agent.model`):
 
 - `/run` of pi-subagents

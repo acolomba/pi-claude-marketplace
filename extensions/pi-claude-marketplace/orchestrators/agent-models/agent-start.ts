@@ -44,6 +44,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { agentEntries, requestedAgent } from "../run-settings/start-limits.ts";
 
+import { runsAgentFile } from "./agent-file.ts";
 import { agentFileModel, findInstalledAgent } from "./installed-agent.ts";
 import { projectRootOf, readScopeSettings } from "./scope-settings.ts";
 
@@ -165,6 +166,10 @@ function namedModel(text: string, source: ModelSource): AskedModel | undefined {
 
 /** An installed agent by the name that pi-subagents gives it, and the model of its file. */
 interface InstalledAgent {
+  /** The file that its plugin installed. */
+  readonly file: string;
+  /** The root of the project whose agents count beside it. */
+  readonly projectRoot: string | undefined;
   readonly name: string;
   readonly generatedName: string;
   readonly model: AgentFileModel;
@@ -177,7 +182,8 @@ async function installedAgent(
   place: AgentPlace,
 ): Promise<InstalledAgent | undefined> {
   try {
-    const found = await findInstalledAgent(requested, agentsPlace(place));
+    const agents = agentsPlace(place);
+    const found = await findInstalledAgent(requested, agents);
     if (found === undefined) {
       return undefined;
     }
@@ -188,6 +194,8 @@ async function installedAgent(
     const { name } = frontmatter;
     const { generatedName } = row;
     return {
+      file: row.targetPath,
+      projectRoot: agents.projectTrusted ? agents.cwd : undefined,
       name: typeof name === "string" ? name : generatedName,
       generatedName,
       model: agentFileModel(row),
@@ -363,6 +371,28 @@ function callModel(
     : "inherit";
 }
 
+// The installed agent that a start runs. An agent of the user with its name can
+// take its place, and the file of that one is not ours to read (D-CPL-09).
+async function runningAgent(
+  requested: string,
+  place: AgentPlace,
+  settingsIn: CallSources["settingsIn"],
+): Promise<InstalledAgent | undefined> {
+  const installed = await installedAgent(requested, place);
+  if (installed === undefined) {
+    return undefined;
+  }
+
+  const { file, name, projectRoot } = installed;
+  const runs = runsAgentFile(file, requested, name, {
+    projectRoot,
+    userScope: place.userScope,
+    // The folders that the user's settings exclude count for each start.
+    settings: settingsIn({ ...place, userScope: undefined }),
+  });
+  return runs ? installed : undefined;
+}
+
 async function startOf(
   entry: AgentEntry,
   index: number,
@@ -376,8 +406,7 @@ async function startOf(
   const { ctx, placeOf, settingsIn } = sources;
   const { fields, model: named } = entry;
   const place = placeOf(fields);
-  const installed = await installedAgent(requested, place);
-  // The file of an agent that no plugin installed is not ours to read.
+  const installed = await runningAgent(requested, place, settingsIn);
   if (typeof named !== "string" && installed === undefined) {
     return undefined;
   }

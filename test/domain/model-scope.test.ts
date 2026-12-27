@@ -6,6 +6,7 @@ import {
   modelScopeOf,
   projectRootPolicyOf,
   subagentDefaultModelOf,
+  subagentFoldersOf,
   subagentProviderOf,
 } from "../../extensions/pi-claude-marketplace/domain/model-scope.ts";
 
@@ -441,3 +442,22 @@ test("D-CPL4-04: without an agent only the preferred provider for all agents cou
   // assert
   assert.strictEqual(provider, "corp");
 });
+
+for (const { words, subagents, folders } of [
+  { words: "each text", subagents: { agentScanDirs: ["one", "~/two"] }, folders: ["one", "~/two"] },
+  {
+    words: "no blank text and no other value",
+    subagents: { agentScanDirs: ["one", " ", 2, null] },
+    folders: ["one"],
+  },
+  { words: "nothing of a value that is no list", subagents: { agentScanDirs: "one" }, folders: [] },
+  { words: "nothing without the setting", subagents: { agentExcludeDirs: ["one"] }, folders: [] },
+]) {
+  test(`D-CPL-09: agentScanDirs gives ${words}`, () => {
+    // act
+    const found = subagentFoldersOf({ subagents }, "agentScanDirs");
+
+    // assert
+    assert.deepStrictEqual(found, folders);
+  });
+}
