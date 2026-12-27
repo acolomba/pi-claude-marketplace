@@ -48,7 +48,7 @@
 // declaration of the anchor triple, republished here under the bridge's
 // own name (D-v1.0-01-11 puts that declaration in domain/). The path-glob
 // compiler consumes a homedir + cwd + projectRoot triple to anchor
-// `~`-prefixed patterns, bare relative globs (`src/**`), and absolute
+// `~`-prefixed patterns, relative globs (`src/**`), and absolute
 // project-root patterns (`/docs/**`). Pi's `ExtensionContext`
 // exposes only `cwd` today; callers pass `ctx.cwd` as the `projectRoot`
 // fallback so a future Pi version exposing a separate `projectRoot`
@@ -81,7 +81,12 @@ import type { McpToolIdentity } from "../../../domain/components/hooks/builtin-m
 import type { ResolveHookIfContext } from "../../../domain/components/hooks.ts";
 import type { ExtensionContext } from "../../../platform/pi-api.ts";
 import type { ParseResult } from "./bash.ts";
-import type { CompiledBashGlob, CompiledPathGlob, CompiledPowerShellGlob } from "./glob.ts";
+import type {
+  CompiledBashGlob,
+  CompiledPathGlob,
+  CompiledPowerShellGlob,
+  PathRuleMode,
+} from "./glob.ts";
 
 // ──────────────────────────────────────────────────────────────────────────
 // IfPredicate discriminated union
@@ -111,7 +116,8 @@ import type { CompiledBashGlob, CompiledPathGlob, CompiledPowerShellGlob } from 
  *                            on a `powershell` event and vice versa, since
  *                            both read `input.command`.
  *   - `path-tool`         -- check whether `event.toolName` is in the
- *                            cross-tool `piEvents` set, then consult
+ *                            `piEvents` set of the rule's user (a hook or a
+ *                            limit, D-CPL4-09), then consult
  *                            `pathGlob.testAbsolute(event.input.path
  *                            ?? ctx.cwd)`.
  *   - `mcp-literal`       -- names `event.toolName`; for a tool pi-mcp-adapter
@@ -189,9 +195,8 @@ const NO_CALL_IF: IfPredicate = { kind: "no-call" };
  *
  * D-61-03 substitute-cwd rule: when a Pi-side reader event
  * (`grep`/`find`/`ls`) carries no `input.path`, dispatch-time consult
- * substitutes `ctx.cwd` as the target path so a `Read(src/**)`
- * predicate still matches the implicit cwd-rooted scope upstream
- * documents.
+ * substitutes `ctx.cwd` as the target path so that a `Read(./**)` limit
+ * still matches the implicit cwd-rooted scope upstream documents.
  *
  * projectRoot fallback: Pi's `ExtensionContext` has no
  * `projectRoot` field; production call sites pass `ctx.cwd` for both
@@ -208,7 +213,9 @@ export type CompileIfPredicateContext = ResolveHookIfContext;
  *   `<Prefix>(<inner>)`  e.g.  `Bash(git push *)` / `Read(src/**)`
  * The prefix is the text before the first `(` and the inner pattern is the
  * text between it and the closing `)`. Inner may be empty; the per-prefix
- * compile decides what an empty inner means.
+ * compile decides what an empty inner means. An empty path pattern matches
+ * every path, so `Read()` holds for every call of the rule's tools
+ * (D-CPL4-09).
  */
 const IF_PREFIX_REGEX = /^[A-Za-z_]\w*\(.*\)$/;
 
@@ -287,17 +294,18 @@ const TOOL_EVENT_MEMBERS_FOR_IF = new Set<string>(TOOL_EVENTS);
  * The closed prefix set is exactly `Bash` / `PowerShell` / `Read` /
  * `Edit` / `Write` (D-61-03, HKPS-01), and `Agent` / `Task` (D-RG4-01);
  * `Grep` / `Glob` / `LS` / `MultiEdit` / `NotebookEdit` / `WebFetch` /
- * `Cd` / typos all fall open per D-61-02. The cross-tool semantic of upstream's
- * permission rules (`Read` covers all built-in readers, `Edit` all built-in
- * editors) is encoded in `IF_PREFIX_TARGETS`, so a `Read(src/**)` rule fires
- * on Pi `read`, `grep`, `find`, `ls` at dispatch time. In upstream's `if`
- * field, a rule selects only calls of the tool that it names.
+ * `Cd` / typos all fall open per D-61-02.
+ *
+ * `mode` names the user of the rule and matters for a path rule only
+ * (D-CPL4-09): it selects the rule's tools from `IF_PREFIX_TARGETS`, and
+ * where `compilePathGlob` starts a pattern of the form `<name>/**`.
  */
 export function compileIfPredicate(
   rawIf: string,
   claudeEvent: BucketAEvent,
   ctx: CompileIfPredicateContext,
   log: (line: string) => void = hookDebugLog,
+  mode: PathRuleMode = "if",
 ): IfPredicate {
   const trimmed = rawIf.trim();
   if (trimmed.length === 0) {
@@ -326,6 +334,7 @@ export function compileIfPredicate(
       trimmed.slice(open + 1, -1),
       ctx,
       log,
+      mode,
     );
   }
 
@@ -354,6 +363,7 @@ function compileIfPrefixForm(
   inner: string,
   ctx: CompileIfPredicateContext,
   log: (line: string) => void,
+  mode: PathRuleMode,
 ): IfPredicate {
   if (prefix === "Bash") {
     return {
@@ -378,8 +388,9 @@ function compileIfPrefixForm(
   if (prefix === "Read" || prefix === "Edit" || prefix === "Write") {
     const target = IF_PREFIX_TARGETS[prefix];
     try {
-      const pathGlob = compilePathGlob(inner, ctx);
-      return { kind: "path-tool", piEvents: target.piEvents, pathGlob, homedir: ctx.homedir };
+      const pathGlob = compilePathGlob(inner, ctx, mode);
+      const piEvents = mode === "deny" ? target.limitEvents : target.piEvents;
+      return { kind: "path-tool", piEvents, pathGlob, homedir: ctx.homedir };
     } catch (err) {
       log(
         `compileIfPredicate: ${prefix} path glob compile failed for "${raw}": ${errorMessage(err)}; falling open`,

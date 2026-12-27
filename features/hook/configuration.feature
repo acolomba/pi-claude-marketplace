@@ -579,6 +579,93 @@ Feature: Hook configuration
       | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/deep/b.txt","content":"two"}                    | {project dir} |                 | write-any-deep | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PreToolUse | first   | Edit      | {tool use 3} | {"file_path":"{project dir}/src/a.txt","old_string":"one","new_string":"three"} | {project dir} |                 | edit-src       | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
+  Scenario: An if path condition fires only on the tool that its rule names
+    Given pi runs with the scripted model and search tools
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event      | matcher     | if           |
+      | edits | PreToolUse | Write\|Edit | Edit(src/**) |
+      | reads | PreToolUse | Read\|Grep  | Read(src/**) |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                                          |
+      |       | write | {"path":"src/a.txt","content":"one"}                               |
+      |       | edit  | {"path":"src/a.txt","edits":[{"oldText":"one","newText":"three"}]} |
+      |       | read  | {"path":"src/a.txt"}                                               |
+      |       | grep  | {"pattern":"three","path":"src/a.txt"}                             |
+      | Done. |       |                                                                    |
+    When the user prompts "write, edit, read, and search the file"
+    Then the hooks record these runs in any order:
+      | event      | session | tool name | tool use id  | tool input                                                                      | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Edit      | {tool use 1} | {"file_path":"{project dir}/src/a.txt","old_string":"one","new_string":"three"} | {project dir} |                 | edits     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Read      | {tool use 2} | {"file_path":"{project dir}/src/a.txt"}                                         | {project dir} |                 | reads     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: An if path condition selects a file with no folder between, and every file below a folder that it names
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name      | event      | matcher | if                  |
+      | any-a     | PreToolUse | Write   | Write(**/a.txt)     |
+      | src-any-b | PreToolUse | Write   | Write(src/**/b.txt) |
+      | folder    | PreToolUse | Write   | Write(src)          |
+      | children  | PreToolUse | Write   | Write(src/*)        |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                   |
+      |       | write | {"path":"a.txt","content":"one"}            |
+      |       | write | {"path":"src/b.txt","content":"two"}        |
+      |       | write | {"path":"src/deep/c.txt","content":"three"} |
+      | Done. |       |                                             |
+    When the user prompts "write the files"
+    Then the hooks record these runs in any order:
+      | event      | session | tool name | tool use id  | tool input                                                     | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/a.txt","content":"one"}            | {project dir} |                 | any-a     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/src/b.txt","content":"two"}        | {project dir} |                 | src-any-b | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/src/b.txt","content":"two"}        | {project dir} |                 | folder    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/src/b.txt","content":"two"}        | {project dir} |                 | children  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 3} | {"file_path":"{project dir}/src/deep/c.txt","content":"three"} | {project dir} |                 | folder    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 3} | {"file_path":"{project dir}/src/deep/c.txt","content":"three"} | {project dir} |                 | children  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: An if path condition reads its signs and letter case as Claude Code does
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name       | event      | matcher | if              |
+      | any-letter | PreToolUse | Write   | Write(*.TX?)    |
+      | one-of     | PreToolUse | Write   | Write([ab].txt) |
+      | dot-slash  | PreToolUse | Write   | Write(./a.txt)  |
+      | excluded   | PreToolUse | Write   | Write(!a.txt)   |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                            |
+      |       | write | {"path":"a.txt","content":"one"}     |
+      |       | write | {"path":"lib/a.txt","content":"two"} |
+      | Done. |       |                                      |
+    When the user prompts "write the files"
+    Then the hooks record these runs in any order:
+      | event      | session | tool name | tool use id  | tool input                                              | cwd           | transcript path | arguments  | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/a.txt","content":"one"}     | {project dir} |                 | any-letter | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/a.txt","content":"one"}     | {project dir} |                 | one-of     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/a.txt","content":"one"}     | {project dir} |                 | dot-slash  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | any-letter | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | one-of     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | dot-slash  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
   Scenario: An if condition selects the runs of the hooks after a call, and one command of a compound call is enough
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
