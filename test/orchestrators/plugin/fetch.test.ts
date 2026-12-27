@@ -442,7 +442,7 @@ test("keeps a path source offline through the production defaults", async () => 
 });
 
 for (const source of ["acme/widgets", "https://example.com/acme/widgets.git"]) {
-  test(`BAREPLUGINSRC-01: clones nothing for the text source ${source}`, async () => {
+  test(`BAREPLUGINSRC-01: clones nothing for the text source ${source} and shows it as unavailable`, async () => {
     await withWorkspace(async ({ cwd }) => {
       // arrange
       const marketplace = await marketplaceRecord({
@@ -468,7 +468,9 @@ for (const source of ["acme/widgets", "https://example.com/acme/widgets.git"]) {
 
       // assert
       assert.deepStrictEqual(boundary.notifications, [
-        { message: "● marketplace [project]\n  ⊘ widgets v1.0.0 (skipped) {up-to-date}" },
+        {
+          message: "● marketplace [project]\n  ⊘ widgets v1.0.0 (unavailable) {unsupported source}",
+        },
       ]);
       assert.deepStrictEqual(cache.calls, []);
       assert.deepStrictEqual(git.schedule, []);

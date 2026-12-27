@@ -307,6 +307,29 @@ Feature: Plugin fetch
       | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
       | POST   | /acme/urlp.git/git-upload-pack                   | 200    |
 
+  Scenario Outline: Fetching a plugin whose source is a text without a leading ./ makes no request and reports it unavailable
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name":"tools","owner":{"name":"features"},"plugins":[{"name":"widgets","source":"<entry source>","version":"1.0.0"}]}
+      """
+    Given the marketplace "tools" is added to the project scope
+    When the user runs "/claude:plugin fetch widgets@tools --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name    | status      | reasons            | version |
+      | tools            | project           | widgets@tools | widgets | unavailable | unsupported source | 1.0.0   |
+    Then the git host receives no request
+    Then the project scope holds no git clones
+
+    Examples:
+      | entry source                    |
+      | acme/widgets                    |
+      | https://github.com/acme/widgets |
+
   Scenario: Fetching a path-source plugin makes no request and reports it up to date
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
