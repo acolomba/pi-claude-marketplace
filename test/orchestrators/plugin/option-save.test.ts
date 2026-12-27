@@ -69,14 +69,17 @@ async function createTree(t: TestContext, label: string): Promise<Tree> {
  */
 const LONGEST_WORD = `${"漢".repeat(43_681)}ab`;
 
-/** Records the plugin `demo@catalog` with `userConfig` in the scope of `loc`. */
+/**
+ * Records the plugin `demo@catalog` with `userConfig` in the scope of `loc`,
+ * from the marketplace folder `source`.
+ */
 async function seedDemo(
   loc: ScopedLocations,
   userConfig: PluginInstallRecord["userConfig"],
-  { version = "1.0.0", enabled = true } = {},
+  { version = "1.0.0", enabled = true, source = "/sources/catalog" } = {},
 ): Promise<void> {
-  const record = { ...pluginRecord("/sources/catalog/demo", enabled), userConfig, version };
-  await seedState(loc.extensionRoot, stateFor(loc.scope, "/sources/catalog", { demo: record }));
+  const record = { ...pluginRecord(`${source}/demo`, enabled), userConfig, version };
+  await seedState(loc.extensionRoot, stateFor(loc.scope, source, { demo: record }));
 }
 
 async function writeUserConfig(tree: Tree, config: unknown): Promise<string> {
@@ -1183,6 +1186,134 @@ async function storedValues(tree: Tree): Promise<{ config: unknown; secrets: unk
     secrets: await storedJson(tree.user.secretsJsonPath),
   };
 }
+
+/** Another folder whose marketplace has the name `catalog` too. */
+const SECOND_SOURCE = "/sources/second";
+const SECOND_DEMO = optionOwnerOf("demo", {
+  ...CATALOG,
+  marketplaceRoot: SECOND_SOURCE,
+  manifestPath: `${SECOND_SOURCE}/.claude-plugin/marketplace.json`,
+});
+
+for (const { label, pair } of [
+  { label: "an option", pair: { key: "mode", text: "slow" } },
+  { label: "a sensitive option", pair: { key: "token", text: SECRET } },
+  { label: "a text that no option takes", pair: { key: "count", text: MARKED } },
+]) {
+  test(`D-PO-06: saves nothing of ${label} for a plugin that the two scopes have from two sources`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "two-sources");
+    await seedDemo(tree.user, OPTIONS);
+    await seedDemo(tree.project, OPTIONS, { source: SECOND_SOURCE });
+    const config = await writeUserConfig(tree, {
+      ...DECLARED,
+      pluginConfigs: { [DEMO.key]: { options: { mode: "fast" } } },
+    });
+    const secrets = await writeSecrets(tree, { token: "dummy-value-8" });
+    const synced: Scope[] = [];
+
+    // act
+    const answer = await savePluginOptions(requestFor(tree, [pair]), ({ scope }) => {
+      synced.push(scope);
+      return Promise.resolve([]);
+    });
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      kind: "refused",
+      scope: "user",
+      reason: "source mismatch",
+      sentences: [
+        "The user scope and the project scope have demo@catalog from two different sources, so " +
+          "each has its own values. To save a value for one of them, run /claude:plugin install " +
+          "demo@catalog --scope user --config KEY=VALUE, or the same command with --scope project.",
+      ],
+    });
+    assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), config);
+    assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), secrets);
+    assert.deepStrictEqual(synced, []);
+  });
+}
+
+for (const { scope, owner } of [
+  { scope: "user", owner: DEMO },
+  { scope: "project", owner: SECOND_DEMO },
+] as const) {
+  test(`D-PO-06: saves for the source of the ${scope} scope a value that only the other source's option refuses, and syncs that scope alone`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "one-of-two-sources");
+    const accepting = { ...OPTIONS, count: { ...OPTIONS.count, max: 100 } };
+    await seedDemo(tree.user, scope === "user" ? accepting : OPTIONS);
+    await seedDemo(tree.project, scope === "project" ? accepting : OPTIONS, {
+      source: SECOND_SOURCE,
+    });
+    await writeUserConfig(tree, DECLARED);
+
+    // act
+    const answer = await savePluginOptions(
+      { ...requestFor(tree, [{ key: "count", text: "9" }]), scope },
+      (input) => Promise.resolve([noticeOf(input.scope)]),
+    );
+    const written = await storedJson(tree.user.baseConfigJsonPath);
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      kind: "saved",
+      scopes: [{ scope, version: "1.0.0", enabled: true, synced: true }],
+      notices: [noticeOf(scope)],
+    });
+    assert.deepStrictEqual(written, {
+      ...DECLARED,
+      pluginConfigs: { [owner.key]: { marketplace: "catalog", options: { count: 9 } } },
+    });
+  });
+}
+
+test("D-PO-06: a save for one scope judges and shows the other scope with the same source too", async (t) => {
+  // arrange
+  const tree = await createTree(t, "one-source-scope");
+  await seedDemo(tree.user, OPTIONS, { version: "2.0.0" });
+  await seedDemo(tree.project, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+
+  // act
+  const answer = await savePluginOptions(
+    { ...requestFor(tree, [{ key: "mode", text: "slow" }]), scope: "project" },
+    () => Promise.resolve([]),
+  );
+
+  // assert
+  assert.deepStrictEqual(answer, {
+    kind: "saved",
+    scopes: [
+      { scope: "user", version: "2.0.0", enabled: true, synced: true },
+      { scope: "project", version: "1.0.0", enabled: true, synced: true },
+    ],
+    notices: [],
+  });
+});
+
+test("D-PO-06: refuses as not installed a save for a scope that does not have the plugin", async (t) => {
+  // arrange
+  const tree = await createTree(t, "scope-without-record");
+  await seedDemo(tree.user, OPTIONS);
+  const before = await writeUserConfig(tree, DECLARED);
+
+  // act
+  const answer = await savePluginOptions({
+    ...requestFor(tree, [{ key: "mode", text: "slow" }]),
+    scope: "project",
+  });
+
+  // assert
+  assert.deepStrictEqual(answer, {
+    kind: "refused",
+    scope: "user",
+    reason: "not installed",
+    sentences: [],
+  });
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+});
 
 for (const { label, option, text, saved } of [
   { label: "a text", option: { type: "string" }, text: ` ${SECRET} `, saved: SECRET },

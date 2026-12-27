@@ -809,6 +809,38 @@ describe("reportInstallOptions", () => {
     });
   }
 
+  test("D-PO-06: saves for the source of the target scope while the user scope has another source", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-two-sources-");
+    await seedApp(cwd);
+    await seedState(
+      locationsFor("project", cwd).extensionRoot,
+      stateWith(pluginRecord({ userConfig: schema }), "/second"),
+    );
+
+    // act
+    const { details, reason } = await reportInstallOptions(
+      requestFor(cwd, {
+        optionValues: {
+          pairs: [{ key: "token", text: "marked" }],
+          faults: [],
+          projectTrusted: true,
+        },
+      }),
+      { schema, needsReload: true, notices: [] },
+    );
+    const written = JSON.parse(
+      await readFile(locationsFor("user", cwd).baseConfigJsonPath, "utf8"),
+    ) as Record<string, unknown>;
+
+    // assert
+    assert.strictEqual(reason, undefined);
+    assert.deepStrictEqual(details.unsetOptions, { count: 1, required: 0 });
+    assert.deepStrictEqual(written["pluginConfigs"], {
+      [savedKey("app@mp", "/second")]: { marketplace: "mp", options: { token: "marked" } },
+    });
+  });
+
   test("D-PO3-03: gives only the line on the save when it sets every option", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "install-results-save-every-option-");

@@ -329,6 +329,47 @@ Feature: Plugin configure
       { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "release": "3.10", "loud": "yes", "count": 5 } } }
       """
 
+  Scenario: Configure saves nothing for a plugin that the two scopes have from two sources (D-PO-06)
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "other" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "Someone else" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the config and installation record bytes of the user scope are remembered
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures mode=slow"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | source mismatch | user  | The user scope and the project scope have demo@fixtures from two different sources, so each has its own values. To save a value for one of them, run /claude:plugin install demo@fixtures --scope user --config KEY=VALUE, or the same command with --scope project. | false           |       |                  |
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the config and installation record bytes of the project scope are unchanged
+
   Scenario: Configure of a disabled plugin saves the value and asks for no reload (D-PO1-07)
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
@@ -860,6 +901,61 @@ Feature: Plugin configure
 
       Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
       """
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: The option list has one list for each source (D-PO-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "other" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "Someone else" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the config and installation record bytes of the user scope are remembered
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures"
+    Then the result has these fields:
+      | kind         | plugin-options |
+      | severity     | info |
+      | needs reload | false |
+      | plugin       | demo@fixtures |
+      | lists        | [{"scopes":["project"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"not-set"}]},{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"set"}]}] |
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged
 

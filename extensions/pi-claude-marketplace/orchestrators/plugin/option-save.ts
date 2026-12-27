@@ -31,8 +31,11 @@
 // first (D-PO1-06). The project scope counts only while Pi trusts the project
 // and the two scope roots are distinct (D-PG10-23, ISO-04).
 //
-// Both scopes can hold the plugin, in two versions. There is one set of values,
-// so a value must fit the option of each record that declares its key.
+// Both scopes can hold the plugin, in two versions. There is one set of values
+// for the plugin and the source of its marketplace, so a value must fit the
+// option of each record with that source that declares its key. Two scopes can
+// also have the plugin from two sources. Then only the user knows for which one
+// a value is, so a save that names no scope saves nothing (D-PO-06).
 //
 // No sentence repeats a value that the user typed or saved, nor a typed key that
 // can be a part of a value (D-PO1-09).
@@ -72,7 +75,11 @@ import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
 import { syncPluginOptionServers } from "../reconcile/option-withhold.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
 
-import { partialSaveSentence, undeclaredKeysSentence } from "./configure.messaging.ts";
+import {
+  partialSaveSentence,
+  twoSourcesSentence,
+  undeclaredKeysSentence,
+} from "./configure.messaging.ts";
 
 import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -95,6 +102,11 @@ export interface OptionSaveRequest {
   readonly marketplace: string;
   /** Pi's trust answer for `cwd`. */
   readonly projectTrusted: boolean;
+  /**
+   * The installation whose source gets the values. Without it, every
+   * installation must have one source (D-PO-06).
+   */
+  readonly scope?: Scope;
   /** The pairs in the order typed. The last pair of a key is the one that counts. */
   readonly pairs: readonly TypedOption[];
   /**
@@ -113,7 +125,7 @@ export interface OptionSyncFailure {
   readonly error: Error;
 }
 
-/** One scope that has the plugin, after a save. */
+/** One scope that has the plugin from the source of the values, after a save. */
 export interface SavedScope {
   readonly scope: Scope;
   readonly version: string;
@@ -126,12 +138,12 @@ export interface SavedScope {
 
 /** The closed-set reason of a save that judged the pairs, or tried to, and saved no value. */
 export type OptionSaveRefusal =
-  "not installed" | "invalid options" | ReturnType<typeof writeFailureReason>;
+  "not installed" | "source mismatch" | "invalid options" | ReturnType<typeof writeFailureReason>;
 
 /**
- * What a save gives: the scopes that have the plugin, of the user scope before
- * the project scope, and the notices of their servers; or why nothing was
- * saved. `partial` is a save whose secrets are saved and whose write of
+ * What a save gives: the scopes that have the plugin from the source of the
+ * values, the user scope before the project scope, and the notices of their
+ * servers; or why nothing was saved. `partial` is a save whose secrets are saved and whose write of
  * `claude-plugins.json` failed (D-PO4-03). `scope` is the scope whose record or
  * file refused, and `sentences` holds one text for each cause.
  */
@@ -473,8 +485,21 @@ async function writeValues(
 }
 
 /**
- * Judges the pairs against every record of the plugin, and saves each value in
- * its own file when no pair is refused. `current` is the loaded
+ * The installations that get the values: each one with the source of the target,
+ * which is the installation in `scope`, or else the first one (D-PO-06).
+ */
+function installationsToSave(
+  installed: readonly InstalledPlugin[],
+  scope: Scope | undefined,
+): readonly InstalledPlugin[] {
+  const target =
+    scope === undefined ? installed[0] : installed.find((candidate) => candidate.scope === scope);
+  return installed.filter(({ owner }) => owner.key === target?.owner.key);
+}
+
+/**
+ * Judges the pairs against every record of the plugin that has the source of
+ * the target, and saves each value in its own file when no pair is refused. `current` is the loaded
  * `claude-plugins.json`, which the write changes, so no edit slips in between.
  */
 async function saveOptions(
@@ -483,13 +508,18 @@ async function saveOptions(
   current: ScopeConfig,
   assertLockHeld: () => void,
 ): Promise<SaveOutcome> {
-  const installed = await installedPlugins(request, SCOPES);
+  const everywhere = await installedPlugins(request, SCOPES);
+  const installed = installationsToSave(everywhere, request.scope);
   const [first] = installed;
   if (first === undefined) {
     return refusedIn("user", "not installed", []);
   }
 
   const { owner } = first;
+  if (request.scope === undefined && installed.length < everywhere.length) {
+    return refusedIn("user", "source mismatch", [twoSourcesSentence(owner.id)]);
+  }
+
   const secretsFile = await loadSecretsFile(user);
   const unreadable = unreadableReasons(current, secretsFile, owner);
   if (unreadable.length > 0 || secretsFile.kind === "unreadable") {

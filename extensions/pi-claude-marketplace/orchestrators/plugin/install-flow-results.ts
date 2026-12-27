@@ -426,7 +426,7 @@ export async function reportInstallOptions(
     readonly notices: readonly McpConfigNotice[];
   },
 ): Promise<OptionsReport> {
-  const { cwd, plugin, marketplace, optionValues, notifications } = opts;
+  const { cwd, scope, plugin, marketplace, optionValues, notifications } = opts;
   const { schema, needsReload, notices } = installed;
   if (notifications?.mode === "orchestrated") {
     return { details: {}, notices };
@@ -436,7 +436,7 @@ export async function reportInstallOptions(
   const answer =
     optionValues === undefined
       ? undefined
-      : await savePluginOptions({ cwd, plugin, marketplace, ...optionValues });
+      : await savePluginOptions({ cwd, plugin, marketplace, scope, ...optionValues });
   // D-PO1-01: the user scope holds the saved values of a plugin of either scope.
   // The source that the target scope records says which ones count (D-PO-06).
   const [store, owner] = await Promise.all([

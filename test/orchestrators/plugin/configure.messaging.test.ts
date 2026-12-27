@@ -6,6 +6,7 @@ import {
   configuredRow,
   configureFailedRow,
   partialSaveSentence,
+  twoSourcesSentence,
   undeclaredKeysSentence,
   unsyncedRow,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
@@ -19,6 +20,19 @@ test("states the label and the reason policy of each configure status", () => {
       failed: { markers: false, contentReasons: true },
     },
   });
+});
+
+test("says how to save a value for each scope of a plugin from two sources (D-PO-06)", () => {
+  // act
+  const sentence = twoSourcesSentence("demo@fixtures");
+
+  // assert
+  assert.strictEqual(
+    sentence,
+    "The user scope and the project scope have demo@fixtures from two different sources, so each " +
+      "has its own values. To save a value for one of them, run /claude:plugin install " +
+      "demo@fixtures --scope user --config KEY=VALUE, or the same command with --scope project.",
+  );
 });
 
 describe("configuredRow", () => {

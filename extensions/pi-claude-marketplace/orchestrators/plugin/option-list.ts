@@ -6,8 +6,9 @@
 // The list only reads. It takes no lock, as `list` and `info` take none, and it
 // works for a disabled plugin too. It finds the records with the search of the
 // save, so the list and the save always speak of the same installations. A
-// plugin that it cannot read gets the row that a save gets. Two scopes whose
-// records declare the same options share one list.
+// plugin that it cannot read gets the row that a save gets. Two scopes that have
+// the plugin from one source, with the same options, share one list. Two sources
+// have two sets of values, so each has its own list (D-PO-06).
 //
 // The list says that an option is set and never what its value is (D-PO1-09).
 //
@@ -23,6 +24,7 @@ import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notifyPluginOptions } from "../../shared/notification-dispatch.ts";
 import { notifyWithContext } from "../../shared/notify-context.ts";
+import { OPTION_STORE_FILES } from "../../shared/option-remedies.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { notifyWriteRefusal } from "../reconcile/config-setting.ts";
 import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
@@ -30,6 +32,7 @@ import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
 import { CONFIGURE_CONTEXT, configureFailedRow } from "./configure.messaging.ts";
 import { installedPlugins } from "./option-save.ts";
 
+import type { OptionOwner } from "../../domain/option-values.ts";
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -46,9 +49,10 @@ export interface OptionListRequest {
   readonly scopes: readonly Scope[];
 }
 
-/** The options that the record of each scope in `scopes` declares. */
+/** The options that the record of each scope in `scopes` declares, and whose values they get. */
 interface Declaration {
   readonly scopes: Scope[];
+  readonly owner: OptionOwner;
   readonly schema: UserConfigSchema;
 }
 
@@ -104,15 +108,14 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
     return;
   }
 
-  const [first] = installed;
-  if (first === undefined) {
+  if (installed.length === 0) {
     notifyRefusal(request, "user", "not installed");
     return;
   }
 
   const id = `${plugin}@${marketplace}`;
   const declarations: Declaration[] = [];
-  for (const { scope, record } of installed) {
+  for (const { scope, record, owner } of installed) {
     // D-PG10-14: `null` records a plugin that declares no options.
     const declared = parseUserConfig(record.userConfig ?? {});
     if (declared.kind === "malformed") {
@@ -122,23 +125,26 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
     }
 
     const { schema } = declared;
-    const equal = declarations.find((other) => isDeepStrictEqual(other.schema, schema));
+    const equal = declarations.find(
+      (other) => other.owner.key === owner.key && isDeepStrictEqual(other.schema, schema),
+    );
     if (equal === undefined) {
-      declarations.push({ scopes: [scope], schema });
+      declarations.push({ scopes: [scope], owner, schema });
     } else {
       equal.scopes.push(scope);
     }
   }
 
-  const saved = (await readSavedOptions(locationsFor("user", cwd))).of(first.owner);
-  const lists = declarations.map(({ scopes, schema }) => ({
+  const store = await readSavedOptions(locationsFor("user", cwd));
+  const lists = declarations.map(({ scopes, owner, schema }) => ({
     scopes,
-    options: optionStatesOf(schema, saved),
+    options: optionStatesOf(schema, store.of(owner)),
   }));
+  const unread = new Set(declarations.flatMap(({ owner }) => unreadFilesOf(store.of(owner))));
   notifyPluginOptions(ctx, run, {
     kind: "plugin-options",
     plugin: id,
     lists,
-    unread: unreadFilesOf(saved),
+    unread: OPTION_STORE_FILES.filter((file) => unread.has(file)),
   });
 }
