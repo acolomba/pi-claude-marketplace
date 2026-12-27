@@ -352,3 +352,17 @@ for (const { words, user, project, expected } of [
     assert.strictEqual(model, expected);
   });
 }
+
+test("D-CPL4-09: the name of an agent in the setting counts without the spaces around it", () => {
+  // arrange
+  const settings = settingsWith({
+    enforce: true,
+    agents: { " demo:reader ": { allow: ["faux/*"] } },
+  });
+
+  // act
+  const verdict = verdictOf(settings, { ...PARENT, agent: "demo:reader" });
+
+  // assert
+  assert.deepStrictEqual(verdict?.allowed, ["scripted"]);
+});

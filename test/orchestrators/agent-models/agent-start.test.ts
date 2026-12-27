@@ -16,6 +16,7 @@ import { piModel } from "../../platform/pi-model-seed.ts";
 import type { HookToolView } from "../../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
 import type {
   AgentModelFallback,
+  AgentModelStart,
   AgentStartContext,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-start.ts";
 import type { AgentFileModel } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/installed-agent.ts";
@@ -57,7 +58,7 @@ function contextOf(seed: ContextSeed = {}): AgentStartContext {
       getAvailable: () => [SCRIPTED, HAIKU, ...VIRTUAL],
     },
     scopedModels: scoped.map((model) => ({ model })),
-    sessionManager: { getSessionFile: () => "/sessions/main.jsonl", getHeader: () => null },
+    sessionManager: { getBranch: () => [] },
   } as unknown as AgentStartContext;
 }
 
@@ -76,6 +77,14 @@ function reviewerRow(line: string | undefined, originalModel?: string): AgentsIn
 const UNKNOWN_ROW = reviewerRow("model: claude-plugins/openai/gpt-5", "openai/gpt-5");
 const HAIKU_ROW = reviewerRow("model: claude-plugins/haiku", "haiku");
 const NO_MODEL_ROW = reviewerRow(undefined);
+const INHERIT_ROW = reviewerRow("model:", "inherit");
+const UNUSABLE_ROW = reviewerRow("model:", "a model");
+const ON_HAIKU = "faux/claude-haiku-5-5";
+
+/** User settings that enforce the list of models `rule`. */
+function scopeOf(rule: object): unknown {
+  return { subagents: { modelScope: { enforce: true, ...rule } } };
+}
 
 const PI = {} as ExtensionAPI;
 
@@ -84,6 +93,8 @@ function toolsThat(own: boolean): Pick<HookToolView, "agentTool"> {
 }
 
 interface StartSeed extends ContextSeed {
+  /** Whether the children load the models of agents; they do without this member. */
+  readonly childrenKnow?: boolean;
   readonly rows?: readonly unknown[];
   readonly projectRows?: readonly unknown[];
   readonly user?: unknown;
@@ -91,12 +102,12 @@ interface StartSeed extends ContextSeed {
   readonly toolName?: string;
 }
 
-/** The fallbacks of a call with `input` in an environment with the agents of `seed`. */
-async function fallbacksOf(
+/** The starts of a call with `input` in an environment with the agents of `seed`. */
+async function startsOf(
   t: TestContext,
   input: Record<string, unknown>,
   seed: StartSeed = {},
-): Promise<readonly AgentModelFallback[]> {
+): Promise<readonly AgentModelStart[]> {
   const { cwd } = await createHermeticEnvironment(t, "agent-start-");
   await writeIndex(locationsFor("user", cwd), seed.rows ?? []);
   if (seed.projectRows !== undefined) {
@@ -104,11 +115,22 @@ async function fallbacksOf(
   }
 
   const settings = { user: seed.user, project: seed.project };
-  const starts = createAgentStarts(PI, () => settings, toolsThat(true));
-  return starts.fallbacks(
-    { toolName: seed.toolName ?? "subagent", input },
-    contextOf({ ...seed, cwd }),
-  );
+  const starts = createAgentStarts(PI, {
+    childrenKnow: () => seed.childrenKnow ?? true,
+    readSettings: () => settings,
+    tools: toolsThat(true),
+  });
+  return starts.read({ toolName: seed.toolName ?? "subagent", input }, contextOf({ ...seed, cwd }));
+}
+
+/** The fallbacks of {@link startsOf}. */
+async function fallbacksOf(
+  t: TestContext,
+  input: Record<string, unknown>,
+  seed: StartSeed = {},
+): Promise<readonly AgentModelFallback[]> {
+  const starts = await startsOf(t, input, seed);
+  return starts.flatMap(({ fallback }) => fallback ?? []);
 }
 
 const REVIEW = { agent: "demo:reviewer", task: TASK };
@@ -123,11 +145,11 @@ describe("createAgentStarts", () => {
     },
     {
       words: "a value that names no model",
-      row: reviewerRow("model:", "a model"),
+      row: UNUSABLE_ROW,
       expected: [{ agent: "demo:reviewer", written: "a model", reason: "unknown" }],
     },
     { words: "a model that can run", row: HAIKU_ROW, expected: [] },
-    { words: "the model of the session", row: reviewerRow("model:", "inherit"), expected: [] },
+    { words: "the model of the session", row: INHERIT_ROW, expected: [] },
     { words: "no model", row: NO_MODEL_ROW, expected: [] },
     {
       words: "the plain id of an earlier release",
@@ -369,13 +391,13 @@ describe("createAgentStarts", () => {
     test(`D-RG4-01: a ${toolName} call that is pi-subagents' own ${String(own)} reads nothing`, async () => {
       // arrange
       const ctx = {} as AgentStartContext;
-      const starts = createAgentStarts(PI, undefined, toolsThat(own));
+      const reader = createAgentStarts(PI, { childrenKnow: () => true, tools: toolsThat(own) });
 
       // act
-      const fallbacks = await starts.fallbacks({ toolName, input: REVIEW }, ctx);
+      const starts = await reader.read({ toolName, input: REVIEW }, ctx);
 
       // assert
-      assert.deepStrictEqual(fallbacks, []);
+      assert.deepStrictEqual(starts, []);
     });
   }
 
@@ -384,13 +406,241 @@ describe("createAgentStarts", () => {
     const pi = { getAllTools: () => [] } as unknown as ExtensionAPI;
 
     // act
-    const fallbacks = await createAgentStarts(pi).fallbacks(
+    const starts = await createAgentStarts(pi, { childrenKnow: () => true }).read(
       { toolName: "subagent", input: REVIEW },
       {} as AgentStartContext,
     );
 
     // assert
-    assert.deepStrictEqual(fallbacks, []);
+    assert.deepStrictEqual(starts, []);
+  });
+
+  for (const { words, seed, model } of [
+    { words: "children that know our models and no list", seed: {}, model: undefined },
+    {
+      words: "children without our models",
+      seed: { childrenKnow: false },
+      model: "faux/claude-haiku-5-5",
+    },
+    {
+      words: "a list with the model",
+      seed: { user: scopeOf({ allow: ["faux/*"] }) },
+      model: "faux/claude-haiku-5-5",
+    },
+    {
+      words: "a list of the agent's own with the model",
+      seed: { user: scopeOf({ agents: { " demo:reviewer ": { allow: ["faux/*"] } } }) },
+      model: "faux/claude-haiku-5-5",
+    },
+    {
+      words: "a list of the agent's own without the model",
+      seed: {
+        user: scopeOf({
+          allow: ["faux/*"],
+          agents: { "demo:reviewer": { allow: ["faux/scripted"] } },
+        }),
+      },
+      model: "inherit",
+    },
+    {
+      words: "a list that names only the session's model",
+      seed: { user: scopeOf({ allow: ["inherit"] }) },
+      model: "inherit",
+    },
+    {
+      words: "the models that the user scoped",
+      seed: { scoped: [HAIKU], user: scopeOf({ allow: ["scoped"] }) },
+      model: "faux/claude-haiku-5-5",
+    },
+    {
+      words: "a strict list without any model",
+      seed: { user: scopeOf({ strict: true, allow: ["other/*"] }) },
+      model: "inherit",
+    },
+    {
+      words: "a list that is not enforced",
+      seed: { user: scopeOf({ enforce: false, allow: ["faux/scripted"] }) },
+      model: undefined,
+    },
+  ] satisfies readonly { words: string; seed: StartSeed; model: string | undefined }[]) {
+    test(`D-CPL4-09: with ${words}, a call of an agent on haiku gets the model ${String(model)}`, async (t) => {
+      // act
+      const starts = await startsOf(t, REVIEW, { ...seed, rows: [HAIKU_ROW] });
+
+      // assert
+      assert.deepStrictEqual(
+        starts.map((start) => start.model),
+        [model],
+      );
+    });
+  }
+
+  for (const { words, row, input, model } of [
+    { words: "a file with inherit", row: INHERIT_ROW, input: REVIEW, model: undefined },
+    { words: "a file without a model", row: NO_MODEL_ROW, input: REVIEW, model: undefined },
+    { words: "an unusable value", row: UNUSABLE_ROW, input: REVIEW, model: undefined },
+    { words: "an unknown value", row: UNKNOWN_ROW, input: REVIEW, model: "inherit" },
+    {
+      words: "a level in the call",
+      row: UNKNOWN_ROW,
+      input: { ...REVIEW, model: "haiku:high" },
+      model: "faux/claude-haiku-5-5:high",
+    },
+    {
+      words: "a level in the call and no model with a key",
+      row: UNKNOWN_ROW,
+      input: { ...REVIEW, model: "opus:low" },
+      model: "faux/scripted:low",
+    },
+  ]) {
+    test(`D-CPL4-09: for children without our models, ${words} gives ${String(model)}`, async (t) => {
+      // act
+      const starts = await startsOf(t, input, { rows: [row], childrenKnow: false });
+
+      // assert
+      assert.deepStrictEqual(
+        starts.map((start) => start.model),
+        [model],
+      );
+    });
+  }
+
+  for (const { words, row, user, model } of [
+    { words: "the agent follows the session", row: INHERIT_ROW, user: undefined, model: ON_HAIKU },
+    { words: "the agent names no model", row: NO_MODEL_ROW, user: undefined, model: ON_HAIKU },
+    { words: "the value is unusable", row: UNUSABLE_ROW, user: undefined, model: ON_HAIKU },
+    { words: "the value is unknown", row: UNKNOWN_ROW, user: undefined, model: ON_HAIKU },
+    {
+      words: "a list leaves the session's real model out",
+      row: UNKNOWN_ROW,
+      user: scopeOf({ allow: ["claude-plugins/*"] }),
+      model: "inherit",
+    },
+    {
+      words: "a list leaves out the model that the agent follows",
+      row: INHERIT_ROW,
+      user: scopeOf({ allow: ["claude-plugins/*"] }),
+      model: undefined,
+    },
+  ]) {
+    test(`D-CPL4-09: in a session on one of our models, when ${words}, the call gets ${String(model)}`, async (t) => {
+      // act
+      const starts = await startsOf(t, REVIEW, {
+        rows: [row],
+        user,
+        childrenKnow: false,
+        model: VIRTUAL.find(({ id }) => id === "haiku"),
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        starts.map((start) => start.model),
+        [model],
+      );
+    });
+  }
+
+  test("D-CPL4-09: a subagent_launch call gets no model, because pi-subagents takes none", async (t) => {
+    // act
+    const starts = await startsOf(t, REVIEW, {
+      rows: [HAIKU_ROW],
+      toolName: "subagent_launch",
+      childrenKnow: false,
+    });
+
+    // assert
+    assert.deepStrictEqual(starts, [{ fields: REVIEW, model: undefined, fallback: undefined }]);
+  });
+
+  for (const { words, agentOverrides, expected } of [
+    { words: "a real model", agentOverrides: "faux/scripted", expected: [] },
+    { words: "one of our models", agentOverrides: "haiku", expected: ["faux/claude-haiku-5-5"] },
+  ]) {
+    test(`D-CPL4-04: an override with ${words} gives a call the models ${JSON.stringify(expected)}`, async (t) => {
+      // act
+      const starts = await startsOf(t, REVIEW, {
+        rows: [UNKNOWN_ROW],
+        childrenKnow: false,
+        user: {
+          subagents: { agentOverrides: { "demo:reviewer": { model: agentOverrides } } },
+        },
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        starts.map((start) => start.model),
+        expected,
+      );
+    });
+  }
+
+  test("D-CPL4-09: each entry of a call gets the model in its own fields", async (t) => {
+    // arrange
+    const task = { ...REVIEW };
+    const step = { ...REVIEW, model: "haiku:high" };
+    const member = { ...REVIEW };
+    const input = { tasks: [task], options: { chain: [step, { parallel: [member] }] } };
+
+    // act
+    const starts = await startsOf(t, input, { rows: [HAIKU_ROW], childrenKnow: false });
+
+    // assert
+    assert.deepStrictEqual(
+      starts.map(({ fields, model }) => [[task, step, member].indexOf(fields as never), model]),
+      [
+        [0, "faux/claude-haiku-5-5"],
+        [1, "faux/claude-haiku-5-5:high"],
+        [2, "faux/claude-haiku-5-5"],
+      ],
+    );
+  });
+
+  test("D-CPL4-09: a given folder and trust count before those of the session", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "agent-start-");
+    await writeIndex(locationsFor("project", cwd), [HAIKU_ROW]);
+    const asked: unknown[] = [];
+    const reader = createAgentStarts(PI, {
+      childrenKnow: () => false,
+      place: { cwd, projectTrusted: true },
+      readSettings: (...place) => {
+        asked.push(place);
+        return { user: undefined };
+      },
+      tools: toolsThat(true),
+    });
+
+    // act
+    const starts = await reader.read(
+      { toolName: "subagent", input: { tasks: [REVIEW, REVIEW] } },
+      contextOf({ projectTrusted: false }),
+    );
+
+    // assert
+    assert.deepStrictEqual(
+      starts.map(({ model }) => model),
+      ["faux/claude-haiku-5-5", "faux/claude-haiku-5-5"],
+    );
+    assert.deepStrictEqual(asked, [[cwd, true]]);
+  });
+
+  test("D-CPL4-09: settings that cannot be read make the read fail", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "agent-start-");
+    await writeIndex(locationsFor("user", cwd), [HAIKU_ROW]);
+    const reader = createAgentStarts(PI, {
+      childrenKnow: () => false,
+      readSettings: () => {
+        throw new SyntaxError("settings");
+      },
+      tools: toolsThat(true),
+    });
+
+    // act
+    const act = reader.read({ toolName: "subagent", input: REVIEW }, contextOf({ cwd }));
+
+    // assert
+    await assert.rejects(act, new SyntaxError("settings"));
   });
 });
 

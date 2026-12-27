@@ -125,6 +125,20 @@ Given(
   },
 );
 
+// D-CPL4-09: a model that the user's list leaves out stops the start.
+Given(
+  "pi-subagents refuses to run subagents on any model but these:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    assert.deepStrictEqual(table.raw()[0], ["model"]);
+    const allow = table.rows().flat();
+    await mergeUserSetting(this, ["subagents", "modelScope"], {
+      enforce: true,
+      strict: true,
+      allow,
+    });
+  },
+);
+
 // D-PG3-03: the text an earlier release generated for an installed agent,
 // such as the `async: false` line it once wrote for every ordinary agent. It
 // replaces the file the install wrote and keeps the agent's index row. The

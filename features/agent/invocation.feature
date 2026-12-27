@@ -788,7 +788,71 @@ Feature: Agent invocation
       | model        | reason                                            |
       | sonnet       | No provider with a key offers the model "sonnet". |
       | gpt-5        | pi has no model named "gpt-5".                    |
-      | openai/gpt-5 | pi has no model named "openai/gpt-5".                                             |
+      | openai/gpt-5 | pi has no model named "openai/gpt-5".              |
+
+  Scenario: An agent with a model starts in a session that denies extensions to its subagents
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and pi-subagents, and another extension denies extensions to its subagents
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | haiku | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      | The reviewer has ended.     |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-5-5 |
+      | 3    | faux/faux-1           |
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                |
+      | user        | Ask the reviewer to check the README.                                               |
+      | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | tool result | subagent returned: The README has no problems.                                      |
+
+  Scenario: An agent with a model runs on it while the user's settings allow subagents only some models
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | haiku | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi-subagents refuses to run subagents on any model but these:
+      | model                 |
+      | faux/faux-1           |
+      | faux/claude-haiku-5-5 |
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      | The reviewer has ended.     |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-5-5 |
+      | 3    | faux/faux-1           |
+    Then the model call 3 receives these messages:
+      | role        | text                                                                                |
+      | user        | Ask the reviewer to check the README.                                               |
+      | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | tool result | subagent returned: The README has no problems.                                      |
 
   Scenario: A call that names an effort runs the agent at that thinking level
     Given pi runs with a scripted model that reasons and these companions:

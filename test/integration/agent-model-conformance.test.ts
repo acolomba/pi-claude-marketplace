@@ -621,3 +621,83 @@ test(
     );
   },
 );
+
+test(
+  "D-CPL4-09: a call starts an agent on the real model that the user's subagents.modelScope allows",
+  { timeout: 3 * FIXTURE_TIMEOUT_MS },
+  async () => {
+    // arrange
+    const allow = [OPUS_4_8, HAIKU];
+    const strict = { modelScope: { enforce: true, strict: true, allow } };
+    const warned = { modelScope: { enforce: true, allow } };
+    const own = { enforce: true, agents: { "demo:haiku": { allow: [OPUS_4_8] } } };
+
+    // act
+    const models = await modelsOfStarts({
+      ...TABLE,
+      agents: AGENTS,
+      starts: {
+        "strict, a file, in the foreground": {
+          ...oneCall("demo:haiku", "real-front"),
+          subagentSettings: strict,
+        },
+        "strict, a file, in the background": oneCall("demo:haiku", "real-back", { async: true }),
+        "strict, a file, in tasks": {
+          calls: [
+            {
+              tool: "subagent",
+              arguments: {
+                tasks: [{ agent: "demo:haiku", task: taskText("real-tasks") }],
+                async: false,
+              },
+            },
+          ],
+          children: { [taskMarker("real-tasks")]: [BASH] },
+        },
+        "strict, a file with a model outside": oneCall("demo:older", "real-older"),
+        "strict, a call": oneCall("demo:plain", "real-called", { model: "haiku" }),
+        "strict, a child in the foreground": {
+          calls: [launch("demo:parent", "real-parent")],
+          children: {
+            [taskMarker("real-parent")]: [launch("demo:haiku", "real-nested")],
+            [taskMarker("real-nested")]: [BASH],
+          },
+        },
+        "strict, a child in the background": {
+          calls: [launch("demo:parent", "back-parent", { async: true })],
+          children: {
+            [taskMarker("back-parent")]: [launch("demo:haiku", "back-nested")],
+            [taskMarker("back-nested")]: [BASH],
+          },
+        },
+        "enforce, a call with a model outside": {
+          ...oneCall("demo:plain", "real-outside", { model: "sonnet" }),
+          subagentSettings: warned,
+        },
+        "a list of the agent's own": {
+          ...oneCall("demo:haiku", "real-own"),
+          subagentSettings: { modelScope: own },
+        },
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(models, {
+      "strict, a file, in the foreground": { [taskMarker("real-front")]: [HAIKU] },
+      "strict, a file, in the background": { [taskMarker("real-back")]: [HAIKU] },
+      "strict, a file, in tasks": { [taskMarker("real-tasks")]: [HAIKU] },
+      "strict, a file with a model outside": { [taskMarker("real-older")]: [OPUS_4_8] },
+      "strict, a call": { [taskMarker("real-called")]: [HAIKU] },
+      "strict, a child in the foreground": {
+        [taskMarker("real-parent")]: [HAIKU],
+        [taskMarker("real-nested")]: [HAIKU],
+      },
+      "strict, a child in the background": {
+        [taskMarker("back-parent")]: [HAIKU],
+        [taskMarker("back-nested")]: [HAIKU],
+      },
+      "enforce, a call with a model outside": { [taskMarker("real-outside")]: [OPUS_4_8] },
+      "a list of the agent's own": { [taskMarker("real-own")]: [OPUS_4_8] },
+    });
+  },
+);

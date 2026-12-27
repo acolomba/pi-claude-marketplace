@@ -136,7 +136,7 @@ function fieldsIn(list: unknown): readonly Fields[] {
 /** One place of a call where an agent can stand. */
 export interface AgentEntry {
   /** The fields of the place, which are those of the call's input. */
-  readonly fields: Readonly<Record<string, unknown>>;
+  readonly fields: Record<string, unknown>;
   /** The `model` of the place, else the one of the call around it. */
   readonly model: unknown;
 }
@@ -150,7 +150,7 @@ function entryOf(fields: Fields, around: unknown): AgentEntry {
  * agent can stand: the call itself, and each step of a `tasks` run or a chain
  * with the members of its `parallel` group, which can be a list or one template.
  */
-export function agentEntries(input: Readonly<Record<string, unknown>>): readonly AgentEntry[] {
+export function agentEntries(input: Record<string, unknown>): readonly AgentEntry[] {
   const call = entryOf(input, undefined);
   const chain = isFields(input.options) ? input.options.chain : undefined;
   const steps = [...fieldsIn(input.tasks), ...fieldsIn(chain)].flatMap((fields) => {

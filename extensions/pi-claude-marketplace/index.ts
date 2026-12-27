@@ -12,7 +12,11 @@ import {
   readHooksJson,
   startUnrefIdleTimer,
 } from "./bridges/hooks/index.ts";
-import { createAgentModelNotice, registerAgentStarts } from "./edge/agent-model.ts";
+import {
+  createAgentModelNotice,
+  registerAgentStarts,
+  registerBackgroundAgentStarts,
+} from "./edge/agent-model.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { registerCommandTool } from "./edge/command-tool.ts";
 import { registerForkOutput } from "./edge/fork-output.ts";
@@ -22,7 +26,6 @@ import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
-import { createAgentStarts } from "./orchestrators/agent-models/agent-start.ts";
 import { installedModelValues } from "./orchestrators/agent-models/installed-models.ts";
 import {
   createMainAgentModels,
@@ -102,6 +105,7 @@ import { openNotificationRun, requireNotificationMode } from "./shared/notificat
 import { createOwnModelSwitches } from "./shared/own-model-switch.ts";
 import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 
+import type { AgentModelNotice } from "./edge/agent-model.ts";
 import type { MainAgentModels } from "./orchestrators/agent-models/virtual-models.ts";
 import type { ForkBinding } from "./orchestrators/fork/fork-launch.ts";
 import type { ForkRunner } from "./orchestrators/fork/run-fork.ts";
@@ -129,6 +133,8 @@ interface ChildHooksOffering {
   ) => (subject: S, ctx: ExtensionContext) => R;
   /** Whether this load's own offer stands. */
   readonly stands: () => boolean;
+  /** Whether pi-subagents loads the entry of the children in the session of the last offer. */
+  readonly loadsEntry: () => boolean;
   /** What the children of this load did themselves, and those of the load that holds the offer. */
   readonly reports: OfferedReports;
   /** Ends all offers of this load. */
@@ -204,6 +210,7 @@ function createChildHooksOffering(
       return launch(subject, ctx);
     },
     stands,
+    loadsEntry: entry.registered,
     // D-FCH-04: a load inside a child has its offer refused, so the children
     // that it starts report to the main session. A load's own reports answer
     // first, because pi-subagents can still show a child or end a fork after
@@ -284,6 +291,24 @@ function registerInheritedAgentModels(pi: ExtensionAPI): void {
     registerBackgroundModels(pi);
   } catch (error: unknown) {
     hookDebugLog(`the models of agents are not registered: ${errorMessage(error)}`, "models");
+  }
+}
+
+/**
+ * D-CPL4-05, D-CPL4-09: registers the handler of the calls that start agents.
+ * It comes after the hooks and the tool limits, which judge a call as the model
+ * wrote it, and after the offer, whose answer it reads. A background child has
+ * no offer, and it shows no warning, because no user reads its notices.
+ */
+function registerAgentCalls(
+  pi: ExtensionAPI,
+  notice: AgentModelNotice,
+  childHooks: ChildHooksOffering | undefined,
+): void {
+  if (childHooks === undefined) {
+    registerBackgroundAgentStarts(pi);
+  } else {
+    registerAgentStarts(pi, notice, childHooks.loadsEntry);
   }
 }
 
@@ -438,9 +463,8 @@ export default async function claudeMarketplaceExtension(
   // so the hooks bridge stands aside for a workflow child that runs its own
   // events in a runner.
   const subagentBus = createSubagentBus(pi.events);
-  // D-CPL4-05: one memory of the warnings about the models of agents. A
-  // background child shows none, because no user reads its notices.
-  const agentModelNotice = child ? undefined : createAgentModelNotice(pi);
+  // D-CPL4-05: one memory of the warnings about the models of agents.
+  const agentModelNotice = createAgentModelNotice(pi);
   // FMRUN-04: one runner of the typed forks per extension load. Creating it
   // emits nothing and subscribes to nothing. A waiting fork's child judges
   // the tool limits of the skill and of the run open at the fork's start
@@ -452,7 +476,7 @@ export default async function claudeMarketplaceExtension(
     hooks: createForkHookObserver(hooksRuntime, pi),
     binding,
     offersHooks: childHooks?.stands,
-    warnFallback: agentModelNotice?.warn,
+    warnFallback: agentModelNotice.warn,
   });
   const forks: ForkRunner =
     childHooks === undefined
@@ -831,11 +855,7 @@ export default async function claudeMarketplaceExtension(
     registerChildHooksOffering(pi, childHooks);
   }
 
-  // D-CPL4-05: after the hooks and the tool limits, which judge a call as the
-  // model wrote it.
-  if (agentModelNotice !== undefined) {
-    registerAgentStarts(pi, createAgentStarts(pi), agentModelNotice);
-  }
+  registerAgentCalls(pi, agentModelNotice, childHooks);
 
   // D-RG6-04: in a pi-subagents child, the child entry of a limited fork
   // refuses every tool call until this mark says that the whole extension

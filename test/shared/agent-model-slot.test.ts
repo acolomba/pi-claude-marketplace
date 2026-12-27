@@ -4,8 +4,10 @@ import { describe, test } from "node:test";
 import {
   agentModelsOffered,
   offerAgentModels,
+  offerAgentStarts,
   offeredModelIds,
   registerOfferedModels,
+  registerOfferedStarts,
   rememberInheritedModel,
   rememberMainModel,
   rememberSessionModel,
@@ -14,6 +16,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 
+import type { ExtensionAPI } from "../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { AgentModelsPi } from "../../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
 
 // The name is the contract between two copies of this extension's modules.
@@ -47,6 +50,10 @@ const MALFORMED: ReadonlyArray<{ readonly label: string; readonly held: unknown 
   {
     label: "a function that is a text",
     held: { register: "x", ids: new Set(), sessions: new Map() },
+  },
+  {
+    label: "a handler that is a text",
+    held: { starts: "x", ids: new Set(), sessions: new Map() },
   },
   {
     label: "an inherited model of another type",
@@ -186,6 +193,51 @@ describe("registerOfferedModels", () => {
       assert.deepStrictEqual(lines, []);
     });
   }
+});
+
+describe("registerOfferedStarts", () => {
+  test("D-CPL4-09: the function in the slot gets the child's Pi API, and a later one replaces it", () => {
+    // arrange
+    const slot = {};
+    const pi = childPi as ExtensionAPI;
+    const asked: unknown[] = [];
+    offerAgentStarts(() => asked.push("first"), slot);
+    offerAgentStarts((api) => asked.push(api === pi), slot);
+
+    // act
+    registerOfferedStarts(pi, slot);
+
+    // assert
+    assert.deepStrictEqual(asked, [true]);
+  });
+
+  test("T-04-16: an empty slot registers nothing", (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+
+    // act
+    registerOfferedStarts(childPi as ExtensionAPI, {});
+
+    // assert
+    assert.deepStrictEqual(logged, []);
+  });
+
+  test("T-04-16: a function that throws leaves one debug line", (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const slot = {};
+    offerAgentStarts(() => {
+      throw new Error("no registry");
+    }, slot);
+
+    // act
+    registerOfferedStarts(childPi as ExtensionAPI, slot);
+
+    // assert
+    assert.deepStrictEqual(logged, [
+      "[models] the calls of a child keep their models: no registry",
+    ]);
+  });
 });
 
 describe("rememberSessionModel", () => {

@@ -542,18 +542,18 @@ function expectChildHooksListeners(
     .times(1);
 }
 
-// D-CPL4-05: the two listeners of the warnings about the models of agents,
-// which the factory registers after the offer, and none in a pi-subagents child.
+// D-CPL4-05, D-CPL4-09: the handler of the calls that start agents, which the
+// factory registers after the offer, and in a main session the listener that
+// ends the memory of its warnings.
 function expectAgentStartListeners(pi: ExtensionAPI): void {
-  if (process.env.PI_SUBAGENT_CHILD === "1") {
-    return;
+  if (process.env.PI_SUBAGENT_CHILD !== "1") {
+    when(() => {
+      pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("agent starts"));
+    })
+      .thenReturn()
+      .times(1);
   }
 
-  when(() => {
-    pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("agent starts forget"));
-  })
-    .thenReturn()
-    .times(1);
   when(() => {
     pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("agent starts call"));
   })

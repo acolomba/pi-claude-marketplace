@@ -185,6 +185,15 @@ function modelScopeValue({ user, project }: ModelScopeSettings): unknown {
     : subagentsMember(user, "modelScope");
 }
 
+// The list of one agent. pi-subagents trims the names in the setting.
+function agentMember(agents: unknown, agent: string): unknown {
+  const key =
+    typeof agents === "object" && agents !== null
+      ? Object.keys(agents).find((name) => name.trim() === agent)
+      : undefined;
+  return key === undefined ? undefined : objectMember(agents, key);
+}
+
 /**
  * The list of models that `settings` enforces for a subagent, or `undefined`
  * when it enforces none. The list for all agents and the one of
@@ -200,7 +209,7 @@ export function modelScopeOf(
   const own =
     sources.agent === undefined
       ? undefined
-      : ruleOf(objectMember(objectMember(value, "agents"), sources.agent));
+      : ruleOf(agentMember(objectMember(value, "agents"), sources.agent));
   const rules = [
     shared,
     ...(own === undefined
