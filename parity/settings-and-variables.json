@@ -537,6 +537,15 @@
       "source": "https://code.claude.com/docs/en/env-vars"
     },
     {
+      "id": "setting.key.additionalMarketplaces",
+      "capability": "Is another name for `extraKnownMarketplaces`, the marketplaces that Claude Code adds for a project or a user.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. `import` reads only `extraKnownMarketplaces`, and Claude Code itself advises that name while older versions read the same settings.",
+      "claudeCode": "2.1.358",
+      "source": "sdk.d.ts#Settings"
+    },
+    {
       "id": "setting.key.allowAllClaudeAiMcps",
       "capability": "Lets the MCP servers of a claude.ai account load beside the servers that an organization sets.",
       "state": "open",
@@ -648,6 +657,24 @@
       "note": "The setting here is `autoupdate` of a marketplace in `claude-plugins.json`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#extraknownmarketplaces"
+    },
+    {
+      "id": "setting.key.availableModels",
+      "capability": "Names the models that a user can choose, also for a subagent and for a skill that names a model.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "The setting has no effect here today. Proposed: deferred. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#availablemodels"
+    },
+    {
+      "id": "setting.key.bashEditDiffEnabled",
+      "capability": "Sets whether a `PostToolUse` hook gets the list of the files that changed while a Bash command ran: always with `true`, never with `false`.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. The list itself does not reach a hook here yet (`hook.input.PostToolUse.tool_response.bashEditDiff`). The variable `CLAUDE_CODE_BASH_EDIT_DIFF` does the same for one session.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#basheditdiffenabled"
     },
     {
       "id": "setting.key.blockedMarketplaces",
@@ -885,6 +912,15 @@
       "note": "The setting has no effect here today. Proposed: not applicable. These servers come from an administrator and not from a plugin, and Pi has no settings of an administrator.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#managedmcpservers"
+    },
+    {
+      "id": "setting.key.maxEffortLevel",
+      "capability": "Sets the highest effort at which a model runs, also when a skill or an agent asks for more.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "The setting has no effect here today. Proposed: deferred. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#maxeffortlevel"
     },
     {
       "id": "setting.key.outputStyle",

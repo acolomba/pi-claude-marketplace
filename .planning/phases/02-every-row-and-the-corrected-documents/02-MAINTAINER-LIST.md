@@ -56,13 +56,13 @@ These nine are question Q7.
 - skills (1): `skill.behavior.line-from-another-extension`
 - workflows (4): `workflow.behavior.clock-and-random-numbers`, `workflow.behavior.items-in-one-call`, `workflow.behavior.linked-script`, `workflow.behavior.meta-that-breaks-a-rule`
 
-**Deferred (21 rows, question Q9).** The capability can be built, and the advice is to wait.
+**Deferred (25 rows, question Q9).** The capability can be built, and the advice is to wait.
 
 - agents (1): `frontmatter.agent.color`
 - hook-handlers (4): `hook.env.CLAUDE_CODE_BASH_EDIT_DIFF`, `hook.env.CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME`, `hook.env.CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL`, `hook.env.CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY`
 - hook-tool-names (1): `hook.notification.auth_success`
 - plugin-components (1): `plugin.behavior.channel-answers-a-permission-question`
-- settings-and-variables (10): `env.var.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`, `env.var.CLAUDE_AUTO_BACKGROUND_TASKS`, `env.var.CLAUDE_CODE_DISABLE_FILE_MENTIONS`, `env.var.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND`, `env.var.CLAUDE_CODE_SUBAGENT_EFFORT`, `env.var.CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `env.var.CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS`, `env.var.MAX_STRUCTURED_OUTPUT_RETRIES`, `env.var.MCP_PROTOCOL_NEGOTIATION`, `env.var.MCP_SDK_GENERATION`
+- settings-and-variables (14): `env.var.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`, `env.var.CLAUDE_AUTO_BACKGROUND_TASKS`, `env.var.CLAUDE_CODE_DISABLE_FILE_MENTIONS`, `env.var.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND`, `env.var.CLAUDE_CODE_SUBAGENT_EFFORT`, `env.var.CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `env.var.CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS`, `env.var.MAX_STRUCTURED_OUTPUT_RETRIES`, `env.var.MCP_PROTOCOL_NEGOTIATION`, `env.var.MCP_SDK_GENERATION`, `setting.key.additionalMarketplaces`, `setting.key.availableModels`, `setting.key.bashEditDiffEnabled`, `setting.key.maxEffortLevel`
 - workflows (4): `workflow.agent.bashCommandClamp`, `workflow.agent.stallMs`, `workflow.global.workflow.scriptPath`, `workflow.meta.title`
 
 The rows that name PHEV-16 (40, and 2 limits) wait for question Q4: whether the extension builds features that Pi lacks, such as `/add-dir`, so that their hooks can run.
@@ -241,26 +241,26 @@ One text of the program is still wrong, and this phase did not change it. When a
 | hook-tool-names | 87 | 11 | 2 |
 | manifest | 60 | 25 | 8 |
 | marketplaces | 94 | 42 | 7 |
-| mcp-servers | 62 | 27 | 14 |
+| mcp-servers | 63 | 27 | 14 |
 | plugin-components | 49 | 27 | 6 |
-| settings-and-variables | 105 | 13 | 6 |
+| settings-and-variables | 109 | 13 | 6 |
 | skill-and-command-fields | 66 | 42 | 17 |
 | skills | 62 | 31 | 8 |
 | workflows | 58 | 27 | 8 |
-| **Total** | 1370 | 569 | 186 |
+| **Total** | 1375 | 569 | 186 |
 
 26 more rows are `open` with PLDG-10. Most of them work today, and no scenario proves it.
 
 ## What waits
 
-**To do:** nothing. The closed form of the gate refuses 1045 rows and limits today. The milestone can close when it refuses none.
+**To do:** nothing. The closed form of the gate refuses 1049 rows and limits today. The milestone can close when it refuses none.
 
 | What they wait for | Rows | Limits | Together |
 | --- | ---: | ---: | ---: |
-| An answer of yours (PLDG-09) | 162 | 80 | 242 |
+| An answer of yours (PLDG-09) | 166 | 80 | 246 |
 | A requirement of an area, built in its phase | 527 | 104 | 631 |
 | A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 146 | 146 |
 | A scenario, in Phase 24 (PLDG-10) | 26 | 0 | 26 |
-| **Together** | 715 | 330 | 1045 |
+| **Together** | 719 | 330 | 1049 |
 
-`waits` in `02-MAP.json` has the number for each requirement. 33 rows came later, when the check of new releases was built, and `02-MAP.json` does not count them.
+`waits` in `02-MAP.json` has the number for each requirement. 37 rows came later, when the check of new releases was built, and `02-MAP.json` does not count them.

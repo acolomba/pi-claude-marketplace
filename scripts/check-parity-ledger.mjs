@@ -68,7 +68,7 @@ const AREAS = new Map([
   ["marketplaces", 94],
   ["mcp-servers", 63],
   ["plugin-components", 49],
-  ["settings-and-variables", 105],
+  ["settings-and-variables", 109],
   ["skill-and-command-fields", 66],
   ["skills", 62],
   ["workflows", 58],

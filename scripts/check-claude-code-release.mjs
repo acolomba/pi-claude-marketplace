@@ -31,6 +31,13 @@ import { readLedger, rowProblems } from "./parity-ledger.mjs";
  *   an agent has its own table in the documentation (D-CPL3-04).
  * - A row whose id continues a known name is a part of that name, so an invented part passes. The
  *   report counts such rows.
+ * - The fields of a tool's input and of its response come from the tables and the text of the hooks
+ *   page, which leave out many tools. The check does not read the types in `sdk-tools.d.ts`. So a
+ *   change of another tool, or of the meaning of a field, is not seen.
+ * - A name under `namesWithNoRow` of the baseline has no row on purpose. A changed text of it shows
+ *   only when another row stands in for it. The report counts such names.
+ * - A new part of a setting, such as `worktree.baseRef`, asks for no row of its own. It shows only in
+ *   the text of its key, when that text is compared.
  * - The page of the tools leaves out old and limited ones. So a tool that Claude Code removed is not
  *   seen. The report counts the row of such a tool with the rows that nothing compares.
  * - A row under `rowsWithNoName` of the baseline has no name in a source either, so its end is not
@@ -146,6 +153,13 @@ const lateSection = (now, claudeCode) => ({
   ],
 });
 
+// A release that somebody withdrew, or a wrong baseline. The ledger describes a newer release, so
+// nothing else is judged.
+const olderSection = (newest, { claudeCode }) => ({
+  title: "The newest release is older than the baseline",
+  items: [{ text: `The newest one is Claude Code ${newest}, and the baseline is ${claudeCode}` }],
+});
+
 // Each error once, with the families that it leaves uncompared.
 const unreadTexts = (unread, lost) =>
   [...new Set([...unread.keys(), ...lost])].map((message) =>
@@ -173,7 +187,9 @@ function compareWithLedger(baseline, states, sources, { now, before, lost }) {
   const changed =
     now === undefined || before === undefined
       ? []
-      : changedTexts(before, now, ids, lost).filter(({ id }) => !found.noName.includes(id));
+      : changedTexts(before, now, ids, baseline, lost).filter(
+          ({ id }) => !found.noName.includes(id),
+        );
 
   return {
     counts: [comparedSection(compared), uncomparedSection(uncompared, ids.size)],
@@ -186,7 +202,8 @@ function compareWithLedger(baseline, states, sources, { now, before, lost }) {
   };
 }
 
-// The changelog informs a person only, so a lost one is no finding (D-CPL3-03).
+// The changelog informs a person only, so a lost one is no finding (D-CPL3-03). The baseline is not
+// raised without its last section, because the next run begins after the new baseline.
 function readChangelog(sources, baseline, now) {
   const lost = new Set();
 
@@ -200,7 +217,10 @@ function readChangelog(sources, baseline, now) {
 // What a person can do or read when no finding asks for anything.
 function noteSections(sources, baseline, now, count) {
   const isNewer = now !== undefined && compareVersions(now.claudeCode, baseline.claudeCode) > 0;
-  const raise = `The baseline can be raised to Claude Code ${now?.claudeCode} and the Agent SDK ${now?.version}`;
+  const changelog = isNewer ? [readChangelog(sources, baseline, now)] : [];
+  const raise = changelog.some(({ hasNewest }) => hasNewest)
+    ? `The baseline can be raised to Claude Code ${now?.claudeCode} and the Agent SDK ${now?.version}`
+    : `Do not raise the baseline yet, because the check found no changelog of Claude Code ${now?.claudeCode}`;
 
   return [
     {
@@ -212,17 +232,19 @@ function noteSections(sources, baseline, now, count) {
         ...(isNewer && count === 0 ? [{ text: raise }] : []),
       ],
     },
-    ...(isNewer ? [readChangelog(sources, baseline, now)] : []),
+    ...changelog,
   ];
 }
 
 const partsText = (parts) => (parts > 0 ? `, ${parts} of them only as a part of a name` : "");
+const acceptedText = (count) =>
+  count > 0 ? ` (${count} of them with a reason to have no row)` : "";
 
 const comparedSection = (compared) => ({
   title: "Names that need a row, and rows, by family",
-  items: compared.map(({ family, names, rows, parts }) => ({
+  items: compared.map(({ family, names, accepted, rows, parts }) => ({
     name: family,
-    text: `${names} and ${rows}${partsText(parts)}`,
+    text: `${names}${acceptedText(accepted)} and ${rows}${partsText(parts)}`,
   })),
 });
 
@@ -269,9 +291,16 @@ async function main() {
     now !== undefined &&
     claudeCode !== undefined &&
     compareVersions(now.claudeCode, claudeCode) < 0;
-  const { counts, findings } = isLate
-    ? { counts: [], findings: [lateSection(now, claudeCode)] }
-    : compareWithLedger(baseline, states, sources, { now, before, lost });
+  const newest = claudeCode ?? now?.claudeCode;
+  const isOlder = newest !== undefined && compareVersions(newest, baseline.claudeCode) < 0;
+  const alone = [
+    ...(isOlder ? [olderSection(newest, baseline)] : []),
+    ...(isLate ? [lateSection(now, claudeCode)] : []),
+  ];
+  const { counts, findings } =
+    alone.length > 0
+      ? { counts: [], findings: alone }
+      : compareWithLedger(baseline, states, sources, { now, before, lost });
   const count = findings.reduce((sum, { items }) => sum + items.length, 0);
   const release =
     now === undefined
