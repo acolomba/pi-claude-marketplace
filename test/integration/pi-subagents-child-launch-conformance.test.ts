@@ -134,7 +134,6 @@ function convertedFile(raw: RawAgentFrontmatter, mcpServerNames?: readonly strin
       body: "Body.\n",
     },
     sourceHash: "abc",
-    mapModel: false,
     mcpServerNames,
   }).fileContent;
 }

@@ -12,7 +12,7 @@
 // Model, tool, and thinking mappings are user contracts; owner tests assert
 // their exact converted output.
 
-import { aliasModel, fullModelId } from "../../domain/claude-model.ts";
+import { AGENT_MODEL_PROVIDER, agentModelOf } from "../../domain/agent-model.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { agentMemoryPath, declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
 import { effortWord } from "../../domain/run-settings.ts";
@@ -62,10 +62,10 @@ const SUPPORTED_SOURCE_FIELDS = new Set([
 ]);
 
 /**
- * D-PG7-17: the `model:` value written for a source `inherit`, an empty quoted
- * string. pi-subagents reads it as an empty model, which keeps
- * `subagents.defaultModel` off the agent and runs the child on the parent's
- * model. The workflow engine reads an empty model as no model, so an
+ * D-PG7-17: the `model:` value written for a source `inherit`, and for a value
+ * that names no model (D-CPL4-01), an empty quoted string. pi-subagents reads
+ * it as an empty model, which keeps `subagents.defaultModel` off the agent and
+ * runs the child on the parent's model. The workflow engine reads an empty model as no model, so an
  * `agent({agentType})` step runs as it does for an agent with no `model:`.
  * The engine reads `model: inherit` as a model ID and fails the step.
  */
@@ -254,42 +254,28 @@ function dedupePreservingOrder(values: readonly string[]): string[] {
 interface ModelMapping {
   readonly emit: string | undefined;
   readonly originalModel: string | undefined;
-  readonly warning: string | undefined;
 }
 
 /**
- * AG-7 / D-CF4-07 as amended: the model a source `model` selects, read as
- * Claude Code reads it. The value is trimmed. D-PG7-11 / PG-AGENT-07a:
- * `inherit`, in any case, writes `INHERIT_MODEL_VALUE` whatever the flag
- * is, so the agent runs on the session's model and not on
- * `subagents.defaultModel`, as Claude Code ranks a frontmatter `inherit`
- * above its default subagent model (D-PG7-17). Any other value maps only when
- * `mapModelFlag` is set: an alias through MODEL_MAP, a full `claude-` ID
- * passing through. `originalModel` keeps the source value of what is mapped.
+ * AG-7 / D-CPL4-01: the `model:` line of an agent whose source names `raw`.
+ * D-CPL4-09: a name of a model gives the virtual model of this extension that
+ * stands for it, and the real model is chosen when the agent starts.
+ * `inherit`, and a value that names no model, write `INHERIT_MODEL_VALUE`, so
+ * the agent runs on the session's model and not on `subagents.defaultModel`,
+ * as Claude Code ranks the field above its default subagent model (D-PG7-11,
+ * D-PG7-17). `originalModel` keeps every source value but a blank one.
  */
-function mapModel(raw: string | undefined, mapModelFlag: boolean): ModelMapping {
-  const value = raw?.trim() ?? "";
-  if (raw === undefined || value === "") {
-    return { emit: undefined, originalModel: undefined, warning: undefined };
+function modelMappingOf(raw: string | undefined): ModelMapping {
+  const model = agentModelOf(raw);
+  switch (model.kind) {
+    case "none":
+      return { emit: undefined, originalModel: undefined };
+    case "inherit":
+    case "unusable":
+      return { emit: INHERIT_MODEL_VALUE, originalModel: raw };
+    case "model":
+      return { emit: `${AGENT_MODEL_PROVIDER}/${model.id}`, originalModel: raw };
   }
-
-  if (value.toLowerCase() === "inherit") {
-    return { emit: INHERIT_MODEL_VALUE, originalModel: raw, warning: undefined };
-  }
-
-  if (!mapModelFlag) {
-    return { emit: undefined, originalModel: undefined, warning: undefined };
-  }
-
-  const emit = aliasModel(value) ?? fullModelId(value);
-  return {
-    emit,
-    originalModel: raw,
-    warning:
-      emit === undefined
-        ? `unknown model "${raw}" -- omitted from generated frontmatter`
-        : undefined,
-  };
 }
 
 /**
@@ -805,17 +791,6 @@ export interface ConvertAgentInput {
   discovered: DiscoveredAgent;
   sourceHash: string;
   /**
-   * AG-7 opt-in. When false (the default at the call sites), the AG-7
-   * model-mapping table is NOT consulted and the generated frontmatter
-   * omits `model:` (Pi picks its own default), except that a source
-   * `inherit` is always written as `model: ""` (D-PG7-11, D-PG7-17,
-   * PG-AGENT-07a). When true (only passed when the user supplies
-   * `--map-model` on install/update), the mapping table applies. The
-   * marketplace autoupdate cascade never passes this flag, so
-   * cascade-driven re-installs write no other `model:`.
-   */
-  mapModel: boolean;
-  /**
    * SUB-02: the install cwd (project root) substituted for
    * `${CLAUDE_PROJECT_DIR}` in the agent body. Supplied only for
    * project-scope installs; absent leaves the token literal (pass-through).
@@ -898,7 +873,6 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     referenceNames,
     discovered,
     sourceHash,
-    mapModel: mapModelFlag,
     projectDir,
     options,
     mcpServerNames,
@@ -923,15 +897,8 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     warnings.push("source description was missing or empty -- using fallback");
   }
 
-  // 2. Model mapping. AG-7 is opt-in: when `mapModel` is false the
-  //    generated frontmatter omits `model:` (no mapping, no originalModel
-  //    provenance, no unknown-model warning), except that a source
-  //    `inherit` is always written (D-PG7-11, PG-AGENT-07a). When true the
-  //    mapping table applies.
-  const modelResult = mapModel(raw.model, mapModelFlag);
-  if (modelResult.warning !== undefined) {
-    warnings.push(modelResult.warning);
-  }
+  // 2. Model mapping (D-CPL4-01)
+  const modelResult = modelMappingOf(raw.model);
 
   // 3. Tools mapping
   const memory = agentMemory(pluginName, discovered);

@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import {
-  aliasModel,
-  fullModelId,
-  resolveClaudeModel,
-} from "../../extensions/pi-claude-marketplace/domain/claude-model.ts";
+import { resolveClaudeModel } from "../../extensions/pi-claude-marketplace/domain/claude-model.ts";
 
 import type {
   ModelChoice,
@@ -117,6 +113,9 @@ for (const raw of [
   "gpt-5",
   "claude-sonnet-9-9",
   "claude-sonnet-5-5:batch",
+  "claude-haiku-5-5:high",
+  "claude-haiku 5-5",
+  "Claude-haiku-5-5",
   "haiku[1m][1m]",
   "other/model-y",
 ]) {
@@ -576,40 +575,3 @@ test("D-RG7-02: two providers equal on every key keep Pi's registry order", () =
   // assert
   assert.deepStrictEqual(choice, chosen("cloudflare/claude-sonnet-5-6"));
 });
-
-for (const { word, mapped } of [
-  { word: "sonnet", mapped: "claude-sonnet-5-6" },
-  { word: "opusplan", mapped: "claude-sonnet-5-6" },
-  { word: "opus", mapped: "claude-opus-5-6" },
-  { word: "haiku", mapped: "claude-haiku-5-5" },
-  { word: "fable", mapped: "claude-fable-5-2" },
-  { word: "best", mapped: "claude-opus-5-6" },
-  { word: "Opus[1M]", mapped: "claude-opus-5-6" },
-  { word: "claude-opus-5-5", mapped: undefined },
-  { word: "inherit", mapped: undefined },
-]) {
-  test(`D-CF4-07: aliasModel maps ${JSON.stringify(word)} to ${String(mapped)}`, () => {
-    // act
-    const alias = aliasModel(word);
-
-    // assert
-    assert.strictEqual(alias, mapped);
-  });
-}
-
-for (const { value, id } of [
-  { value: "claude-opus-4-7", id: "claude-opus-4-7" },
-  { value: "claude-opus-4-7[1m]", id: "claude-opus-4-7[1m]" },
-  { value: "claude-opus-4-7:high", id: undefined },
-  { value: "claude-opus 4", id: undefined },
-  { value: "gpt-5", id: undefined },
-  { value: "Claude-opus-4-7", id: undefined },
-]) {
-  test(`D-CF4-07: fullModelId passes ${JSON.stringify(value)} as ${String(id)}`, () => {
-    // act
-    const passed = fullModelId(value);
-
-    // assert
-    assert.strictEqual(passed, id);
-  });
-}

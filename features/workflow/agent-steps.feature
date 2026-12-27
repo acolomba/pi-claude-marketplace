@@ -25,7 +25,7 @@ Feature: Workflow agent steps
       return await agent("Answer the task.", {agentType:"demo:helper"});
       """
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user --map-model"
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply       | tool | arguments |
@@ -38,6 +38,32 @@ Feature: Workflow agent steps
     Then the model calls run on these models:
       | call | model       |
       | 1    | faux/faux-1 |
+
+  Scenario: A workflow step that names a plugin agent runs on the model of that agent
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion            |
+      | pi-subagents         |
+      | pi-dynamic-workflows |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description       | model | body                       |
+      | helper.md | helper | Answers the task. | haiku | Answer as the helper does. |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/ask.js" with this text:
+      """
+      export const meta = {name:"ask",description:"Asks the helper."};
+
+      return await agent("Answer the task.", {agentType:"demo:helper"});
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply       | tool | arguments |
+      | The answer. |      |           |
+    When the user runs the workflow command "/demo:ask", whose agent steps the model answers
+    Then the workflow run ends with the status "completed" and the result "The answer."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
 
   Scenario: A workflow step on a plugin agent whose quoted description holds a colon runs on the agent's body
     Given pi runs with the scripted model and these companions:

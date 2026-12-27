@@ -33,7 +33,6 @@ function agentInput(raw: RawAgentFrontmatter): GrantFormInput {
       body: "Body content.\n",
     },
     sourceHash: "abc",
-    mapModel: false,
     options: undefined,
   };
 }
@@ -44,19 +43,24 @@ function yamlList(items: readonly string[]): string {
 
 /** The frontmatter block, with each provenance list item given as the file writes it. */
 function expectedFrontmatter(expected: {
+  readonly modelLine?: string;
   readonly toolsLine?: string;
   readonly inheritSkills: boolean;
   readonly async?: true;
   readonly memoryLines?: string;
+  readonly originalModel?: string;
   readonly droppedTools: readonly string[];
   readonly warnings: readonly string[];
 }): string {
+  const modelLine = expected.modelLine === undefined ? "" : `${expected.modelLine}\n`;
   const toolsLine = expected.toolsLine === undefined ? "" : `${expected.toolsLine}\n`;
+  const originalModel =
+    expected.originalModel === undefined ? "" : `  originalModel: ${expected.originalModel}\n`;
   return `---
 name: acme:bot
 description: d
 aliases: pi-claude-marketplace-acme-bot
-${toolsLine}systemPromptMode: replace
+${modelLine}${toolsLine}systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${expected.inheritSkills}
 advertise: true
@@ -65,7 +69,7 @@ ${expected.async === true ? "async: true\n" : ""}${expected.memoryLines ?? ""}pr
   sourcePlugin: acme
   sourceAgent: bot
   sourcePath: /abs/path/source.md
-  droppedFields: []
+${originalModel}  droppedFields: []
   droppedTools:${yamlList(expected.droppedTools)}
   warnings:${yamlList(expected.warnings)}
 ---
@@ -122,6 +126,46 @@ test("MGRT-01: a built-in run writes the built-in form and records both forms on
       },
     },
   });
+});
+
+test("D-CPL4-01: both stored forms of an agent with a model name that model", () => {
+  // arrange
+  const input = agentInput({
+    description: "d",
+    model: "opus",
+    tools: "Read, mcp__plugin_acme_db__query",
+  });
+  const model = { modelLine: "model: claude-plugins/opus", originalModel: "opus" };
+
+  // act
+  const { agent, recorded } = convertAgentGrantForms(input, {
+    active: "adapter",
+    declaredMcpServers: { db: { command: "node" } },
+  });
+
+  // assert
+  assert.strictEqual(agent.originalModel, "opus");
+  assert.deepStrictEqual(
+    [recorded.mcpForms.adapter?.frontmatter, recorded.mcpForms.builtin?.frontmatter],
+    [
+      expectedFrontmatter({
+        ...model,
+        toolsLine: "tools: read,mcp:plugin_acme_db_/query",
+        inheritSkills: false,
+        async: true,
+        droppedTools: [],
+        warnings: [ADAPTER_ASYNC_WARNING_ITEM],
+      }),
+      expectedFrontmatter({
+        ...model,
+        toolsLine: "tools: read,mcp:plugin_acme_db/query",
+        inheritSkills: false,
+        async: true,
+        droppedTools: [],
+        warnings: [BUILTIN_ASYNC_WARNING_ITEM],
+      }),
+    ],
+  );
 });
 
 for (const active of ["adapter", "none"] as const) {

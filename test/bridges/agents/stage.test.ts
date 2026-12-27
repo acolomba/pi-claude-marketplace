@@ -540,7 +540,7 @@ Helper body.
 name: acme:bot
 description: A bot agent
 aliases: pi-claude-marketplace-acme-bot
-model: claude-sonnet-5-6
+model: claude-plugins/sonnet
 tools: read,bash,edit
 systemPromptMode: replace
 inheritProjectContext: true
@@ -573,7 +573,6 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       knownSkills: ["acme-helper"],
-      mapModel: true,
       mcpGrantForms: { active: "none", declaredMcpServers: {} },
     });
 
@@ -959,7 +958,6 @@ Worker body.
     const noisySource = `---
 name: noisy
 description: Noisy agent
-model: future-model
 tools: Read,WebFetch
 priority: high
 ---
@@ -989,10 +987,6 @@ Duplicate body.
         kind: "hygiene",
         message: `agent index corruption (entry dropped): ${locations.agentsIndexPath}.agents[0]: row failed schema validation (entry dropped) -- <root>: must have required properties marketplace, sourceAgent, generatedName, sourcePath, targetPath, sourceHash, droppedFields, droppedTools, warnings, mcpImplementation, mcpForms`,
       },
-      {
-        kind: "hygiene",
-        message: '[noisy] unknown model "future-model" -- omitted from generated frontmatter',
-      },
       { kind: "hygiene", message: "[noisy] dropped fields: priority" },
       { kind: "hygiene", message: "[noisy] dropped tools: WebFetch" },
       {
@@ -1011,7 +1005,6 @@ Duplicate body.
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mapModel: true,
       mcpGrantForms: { active: "none", declaredMcpServers: {} },
     });
 
@@ -1075,7 +1068,6 @@ Mixed body.
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mapModel: false,
       mcpGrantForms: { active: "none", declaredMcpServers: {} },
     });
 
@@ -1678,7 +1670,7 @@ provenance:
 name: acme:bot
 description: A bot agent
 aliases: pi-claude-marketplace-acme-bot
-model: claude-sonnet-5-6
+model: claude-plugins/sonnet
 tools: read,bash,edit
 systemPromptMode: replace
 inheritProjectContext: true
@@ -1742,7 +1734,6 @@ provenance:
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       knownSkills: ["acme-helper"],
-      mapModel: true,
       mcpGrantForms: { active: "none", declaredMcpServers: {} },
     });
 

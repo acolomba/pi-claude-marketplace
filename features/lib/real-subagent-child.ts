@@ -228,11 +228,6 @@ export interface RealChildAgent {
    * the child; with none, a plain prompt launches it.
    */
   readonly launchingSkillLimits?: string;
-  /**
-   * The `model` that the harness writes into the agent's generated file after
-   * the install, in place of the one that the install wrote.
-   */
-  readonly installedModel?: string;
   /** The `model` of the `subagent` call that launches the child. */
   readonly callModel?: string;
 }
@@ -270,8 +265,6 @@ export interface RealChildFixtureOptions {
   readonly mainModel?: string;
   /** The models of a second provider, `SECOND_PROVIDER`. */
   readonly secondProviderModels?: readonly string[];
-  /** Installs the plugin with `--map-model`, which keeps the `model` of each agent. */
-  readonly mapModel?: true;
   /** Only the main Pi loads this extension: the user's settings do not name it. */
   readonly onlyMainLoadsExtension?: true;
   /** Agent files of the user's own, as name and text, beside those of the plugin. */
@@ -1132,7 +1125,7 @@ async function withMainRun<T>(
       environment: { TMPDIR: fixture.temporaryDirectory },
       session: { kind: "saved" },
     });
-    const mainSession = await installPlugin(pi, fixture, agents, options);
+    const mainSession = await installPlugin(pi, fixture, options);
     const result = await body({
       fixture,
       provider,
@@ -1162,50 +1155,24 @@ async function sessionOfPi(pi: PiProcess): Promise<{ readonly id: string; readon
   return { id: data.sessionId, file: data.sessionFile };
 }
 
-// Writes the `installedModel` of each agent into the frontmatter of the file
-// that the install generated for it.
-async function writeInstalledModels(
-  agentDir: string,
-  agents: readonly RealChildAgent[],
-): Promise<void> {
-  const directory = path.join(agentDir, "agents");
-  for (const { name, installedModel } of agents) {
-    if (installedModel === undefined) {
-      continue;
-    }
-
-    const file = (await readdir(directory)).find((entry) => entry.endsWith(`-${name}.md`));
-    assert.ok(file !== undefined, `the install generated a file for the agent ${name}`);
-    const text = await readFile(path.join(directory, file), "utf8");
-    const [, frontmatter = "", body = ""] = /^---\n([\s\S]*?\n)---\n([\s\S]*)$/u.exec(text) ?? [];
-    const lines = frontmatter.split("\n").filter((line) => !line.startsWith("model:"));
-    await writeFile(
-      path.join(directory, file),
-      `---\nmodel: ${installedModel}\n${lines.join("\n")}---\n${body}`,
-    );
-  }
-}
-
 // Installs the plugin through `/claude:plugin` and starts a new session on
 // `mainModel`, returning that session's id and file, which must lie in the
 // fixture, and the id of the session that the new session ended.
 async function installPlugin(
   pi: PiProcess,
   fixture: Fixture,
-  agents: readonly RealChildAgent[],
-  { mainModel = MODEL, mapModel }: RealChildFixtureOptions,
+  { mainModel = MODEL }: RealChildFixtureOptions,
 ): Promise<MainSession> {
   await expectSuccess(pi, { type: "set_model", provider: PROVIDER, modelId: MODEL });
   const startup = await sessionOfPi(pi);
   for (const command of [
     `/claude:plugin marketplace add ${fixture.marketplace} --scope user`,
-    `/claude:plugin install ${PLUGIN}@${MARKETPLACE} --scope user${mapModel === true ? " --map-model" : ""}`,
+    `/claude:plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
   ]) {
     const severities = (await runCommandPayloads(pi, command)).map(({ severity }) => severity);
     assert.ok(!severities.includes("error"), `${command} failed: ${severities.join(", ")}`);
   }
 
-  await writeInstalledModels(fixture.sandbox.agentDir, agents);
   await startSession(pi);
   await expectSuccess(pi, { type: "set_model", provider: PROVIDER, modelId: mainModel });
   const main = await sessionOfPi(pi);

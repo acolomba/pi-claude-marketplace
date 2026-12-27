@@ -31,9 +31,6 @@ import {
  * Pi 1.5.1 or later, which the peer floor guarantees. `opusplan` runs a
  * subagent on sonnet, because its plan-mode upgrade to opus applies only to
  * a session that inherits it.
- * D-PG1-04: pi-subagents 0.87.0+ keeps a provider-qualified ID on that
- * provider, while a bare ID resolves in the session registry with its provider
- * preferred.
  */
 const MODEL_MAP: ReadonlyMap<string, string> = new Map([
   ["sonnet", "claude-sonnet-5-6"],
@@ -82,7 +79,7 @@ const LONG_CONTEXT_SUFFIX = "[1m]";
  * D-CF4-07 as amended: Claude Code matches its aliases case-insensitively,
  * and one trailing `[1m]` selects the same model with a longer context.
  */
-export function aliasModel(value: string): string | undefined {
+function aliasModel(value: string): string | undefined {
   const lower = value.toLowerCase();
   const alias = lower.endsWith(LONG_CONTEXT_SUFFIX)
     ? lower.slice(0, -LONG_CONTEXT_SUFFIX.length)
@@ -91,13 +88,11 @@ export function aliasModel(value: string): string | undefined {
 }
 
 /**
- * D-CF4-07 as amended: Claude Code sends any other value as a model ID. Only
- * a `claude-` ID with no whitespace and no `:` passes through, because
- * pi-subagents reads a `:` suffix as a thinking level (T-04-06). D-PG1-04:
- * pi-subagents 0.87.0+ resolves bare IDs in the session's model registry,
- * preferring the session's provider.
+ * D-CF4-07 as amended: Claude Code sends any other value as a model id. Only
+ * a `claude-` id with no whitespace and no `:` counts as one here, because Pi
+ * reads a `:` suffix as a thinking level (T-04-06).
  */
-export function fullModelId(value: string): string | undefined {
+function fullModelId(value: string): string | undefined {
   return value.startsWith("claude-") && !/[\s:]/.test(value) ? value : undefined;
 }
 

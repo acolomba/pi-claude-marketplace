@@ -1539,11 +1539,6 @@ async function runInstallLedgerBody(
         knownSkills: installCtx.stagedSkillNames,
         skillSources: installCtx.stagedSkillRecords,
         referenceNames: generatedNames,
-        // AG-7 opt-in: `--map-model` on /claude:plugin install threads
-        // the flag down to here. When the user did not pass the flag
-        // we explicitly default to false so generated agents omit
-        // `model:` (the default behavior).
-        mapModel: opts.mapModel ?? false,
         // MGRT-01: the file gets the active implementation's grant form, and
         // the row stores both forms so a later switch can swap them. The run
         // snapshot is the only source of the active implementation (D-05).

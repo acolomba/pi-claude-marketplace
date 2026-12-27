@@ -727,7 +727,7 @@
       "capability": "Runs the agent on the model of the conversation that starts it when `model` is `inherit`.",
       "state": "shipped",
       "scenarios": [
-        "features/agent/frontmatter.feature :: A source model of inherit runs the child on the session's model over pi-subagents' default model without --map-model"
+        "features/agent/frontmatter.feature :: A source model of inherit runs the child on the session's model over pi-subagents' default model"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#choose-a-model"
