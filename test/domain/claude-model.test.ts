@@ -421,6 +421,14 @@ for (const { label, all, keyed, session, raw, expected } of [
     expected: chosen("amazon-bedrock/anthropic.claude-haiku-4-5"),
   },
   {
+    label: "haiku starts at the newest one of another provider when Bedrock has none",
+    all: ["anthropic/claude-haiku-4-5", "anthropic/claude-haiku-5-5"],
+    keyed: ["anthropic"],
+    session: "amazon-bedrock/us.anthropic.claude-opus-4-6-v1",
+    raw: "haiku",
+    expected: chosen("anthropic/claude-haiku-5-5"),
+  },
+  {
     label: "haiku takes 5.5 before 3.5 in a session on Bedrock without 4.5",
     all: [
       "amazon-bedrock/anthropic.claude-3-5-haiku-20241022-v1:0",

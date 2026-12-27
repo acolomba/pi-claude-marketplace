@@ -363,7 +363,7 @@ export function resolveClaudeModel<M extends ModelRef>(
     }
   }
 
-  const { others } = namesToTry(value, provider);
+  const { others } = namesToTry(value, undefined);
   const isOwn = (model: M): boolean => first.includes(model.provider);
   const namedBy = (model: M): readonly MappedName[] =>
     isOwn(model) ? namesToTry(value, model.provider).own : others;
