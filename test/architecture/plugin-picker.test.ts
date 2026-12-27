@@ -114,11 +114,11 @@ function createFakeTerminal(
 }
 
 describe("pickerControls", () => {
-  test("lists the controls above the field without the ones that Pi does not offer", () => {
+  test("lists the controls above the field as they are drawn", () => {
     // arrange
     const lines = [
       "  Plugins  Browse",
-      "    Scope ^S: (x) All  ( ) Project  ( ) User   Add marketplace ^N   Actions ^A",
+      "    Scope ^S: (x) All  ( ) Project  ( ) User   Actions ^A",
       "    Filters (2) ^F   Bootstrap ^B",
       "    Clear messages ^L",
       "  ❯ ⌕ Filters ^F",
@@ -130,8 +130,8 @@ describe("pickerControls", () => {
 
     // assert
     assert.deepStrictEqual(controls, [
-      "Scope ^S: (x) All  ( ) Project  ( ) User",
-      "Filters (2) ^F",
+      "Scope ^S: (x) All  ( ) Project  ( ) User   Actions ^A",
+      "Filters (2) ^F   Bootstrap ^B",
       "Clear messages ^L",
     ]);
   });

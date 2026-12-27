@@ -35,7 +35,7 @@ import {
 
 import { catalogSource, referenceDescription } from "./tui-browser-cases.mjs";
 import { scenarios } from "./tui-gherkin.mjs";
-import { seed, seedFailure, seedResult, withReference } from "./tui-reference.mjs";
+import { leaveOut, seed, seedFailure, seedResult, withReference } from "./tui-reference.mjs";
 import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
 
 const absent = await unshippedControls();
@@ -87,7 +87,7 @@ function writtenServer(server, entry) {
   };
 }
 
-function leaveOut(plugin, component, reason) {
+function omitPart(plugin, component, reason) {
   plugin.partial = true;
   plugin.components ??= [{ kind: "Skills", state: "supported" }];
   plugin.components.push({ state: "unsupported", ...component });
@@ -113,7 +113,7 @@ function readRepositories(steps) {
     const [[server, { type }]] = servers;
     if (part === ".mcp.json") {
       assert.equal(type, "ws");
-      leaveOut(support, { kind: "MCP server: " + server, reason: type }, "unsupported mcp");
+      omitPart(support, { kind: "MCP server: " + server, reason: type }, "unsupported mcp");
     } else {
       assert.equal(part + " " + type, 'file ".claude-plugin/plugin.json" bogus');
       Object.assign(support, { blocked: true, reasons: ["malformed mcp"] });
@@ -144,7 +144,7 @@ function readLeftOut(offers, step) {
   if (part === "these hooks") {
     for (const { event, matcher } of table(step)) {
       assert.equal(matcher, "");
-      leaveOut(plugin, { kind: "Hook: " + event }, "unsupported hooks");
+      omitPart(plugin, { kind: "Hook: " + event }, "unsupported hooks");
     }
 
     return;
@@ -155,7 +155,7 @@ function readLeftOut(offers, step) {
     const [[server, entry], ...others] = Object.entries(file.mcpServers);
     assert.deepEqual(others, []);
     if (entry.type === "ws") {
-      leaveOut(plugin, { kind: "MCP server: " + server, reason: entry.type }, "unsupported mcp");
+      omitPart(plugin, { kind: "MCP server: " + server, reason: entry.type }, "unsupported mcp");
     } else {
       Object.assign(plugin, writtenServer(server, entry));
     }
@@ -520,33 +520,13 @@ function hiddenLabels(app, lines) {
   return new Set(hidden.map(({ line }) => line.trim()));
 }
 
-/** Gives the two texts that name marketplace actions the words that Pi has without them. */
-function withoutMarketplaceActions(rows) {
-  if (!lacks(absent, "marketplace actions")) {
-    return rows;
-  }
-
-  if (rows[0] === "❯ Bootstrap ^B") {
-    assert.deepEqual(rows, [
-      "❯ Bootstrap ^B",
-      "No marketplaces. Run Bootstrap, or add one in Marketplaces.",
-    ]);
-    return ["No marketplaces. After closing, run", "/claude:plugin marketplace add <source>"];
-  }
-
-  const text = "No plugins in your marketplaces. Add a marketplace, or update the ones you have.";
-  return rows.map((row) => row.replace(text, "No plugins in your marketplaces. See Installed."));
-}
-
 function sharedRows(app) {
   const lines = pageLines(app);
   const hidden = hiddenLabels(app, lines);
-  const rows = withoutMarketplaceActions(
-    lines
-      .filter((line) => !isControlRow(line))
-      .map((line) => withoutFreeBox(line).trim())
-      .filter((line) => line && !hidden.has(line)),
-  );
+  const rows = lines
+    .filter((line) => !isControlRow(line))
+    .map((line) => withoutFreeBox(line).trim())
+    .filter((line) => line && !hidden.has(line));
 
   // D-PBT-07. Only the pin lists the newly installed app last.
   if (rows[0] === "‹ tools [project]") {
@@ -703,6 +683,7 @@ async function replayChoice(Browser, fixture, size, steps, palette, confirm) {
   let first;
   try {
     seed(app, fixture);
+    leaveOut(app, absent);
     record("Open");
     const expected = structuredClone([app.installations, app.declarations]);
     for (const { text, argument } of steps) {
@@ -1613,6 +1594,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
   );
   try {
     seed(app, fixture);
+    leaveOut(app, absent);
     seedNotes(app, fixture);
     app.render();
     const checkEffect = effectCheck(app, fixture, steps);
@@ -1834,9 +1816,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const selected = all.filter((s) => !onlyInPi.has(s.name) && wanted.test(s.name));
   assert.ok(selected.length, "empty reference selection");
 
-  await withReference(async ({ root, pin }) => {
-    const url = path.join(root, pin, ".planning/spikes/029-plugin-browser-terminal/terminal.mjs");
-    const { BrowserPrototype, ansiPalette } = await import(pathToFileURL(url).href);
+  await withReference(async ({ renderer }) => {
+    const { BrowserPrototype, ansiPalette } = await import(pathToFileURL(renderer).href);
     for (const scenario of selected) {
       await test([scenario.name, ...scenario.example].join(" "), () =>
         replay(BrowserPrototype, scenario, ansiPalette),
@@ -1912,8 +1893,7 @@ function stepToShown(app) {
       .find((line) => line.startsWith("  ❯ "))
       ?.slice(4)
       .trimEnd();
-    // A control row of a tab, such as Bootstrap ^B, is no item of its list.
-    if (!marked || marked.includes("^") || !hiddenLabels(app, lines).has(marked)) {
+    if (!marked || !hiddenLabels(app, lines).has(marked)) {
       return;
     }
 

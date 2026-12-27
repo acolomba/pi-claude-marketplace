@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rename, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { isDeepStrictEqual as equal, stripVTControlCharacters } from "node:util";
 
 import { truncateToWidth } from "@earendil-works/pi-tui";
@@ -21,7 +22,7 @@ import {
 } from "../features/lib/plugin-picker.ts";
 
 import { cases, journeys } from "./tui-browser-cases.mjs";
-import { obstruct, withPair, withReference } from "./tui-reference.mjs";
+import { leaveOut, obstruct, seed, withPair, withReference } from "./tui-reference.mjs";
 import { lacks, pinTabs, unshipped, unshippedControls, unshippedRows } from "./tui-unshipped.mjs";
 
 const deadline = 15_000;
@@ -365,9 +366,8 @@ function stepToShown(frame, step, context) {
   const texts = frame.rows.map(rowText);
   const marked = texts.find((row) => row.startsWith("  ❯ "))?.replace("❯", " ");
   const rows = texts.map((row) => row.replace(/^ {2}❯ /u, "    "));
-  // A control row of a tab, such as Bootstrap ^B, is no item of its list.
   const isHidden = unshippedRows(context.unshipped, rows, tab).some(({ line }) => line === marked);
-  return isHidden && !marked.includes("^") ? { ...down, row: marked } : undefined;
+  return isHidden ? { ...down, row: marked } : undefined;
 }
 
 // Takes cells out of the strip. The free cells land before the logo, or at the end of the row.
@@ -471,45 +471,6 @@ function plainRow(text, columns) {
   return { wrapped: false, cells };
 }
 
-function stageNoOffers(frame, context, changes) {
-  const rows = frame.rows;
-  const start = [3, 4, 5].find((i) => rowText(rows[i]).startsWith("    No plugins "));
-  if (
-    !start ||
-    !lacks(context.unshipped, "marketplace actions") ||
-    rows.slice(3, start).some(rowText)
-  ) {
-    return;
-  }
-
-  const text = rows
-    .slice(start, start + 2)
-    .map((row) => rowText(row).trim())
-    .join(" ")
-    .trim();
-  if (text !== "No plugins in your marketplaces. Add a marketplace, or update the ones you have.") {
-    return;
-  }
-
-  const guidance = "No plugins in your marketplaces. See Installed.";
-  const style = rows[start].cells[4].slice(1);
-  const cells = Array(frame.columns).fill(blank);
-  cells.splice(2, guidance.length + 2, ...[...("  " + guidance)].map((c) => [c, ...style]));
-  const last = rowText(rows[start + 1]) ? start + 1 : start;
-  const removed = rows.slice(3, last + 1);
-  rows.fill({ wrapped: false, cells: Array(frame.columns).fill(blank) }, 3, last + 1);
-  rows[3] = { wrapped: false, cells };
-  changes.push({
-    ...context,
-    decision,
-    control: "Add or update marketplaces",
-    entry: "marketplace actions",
-    row: 4,
-    removed,
-    inserted: rows.slice(3, last + 1),
-  });
-}
-
 // Check the exact pinned value before changing its order. On a narrow terminal
 // the final name is clipped, so use the reload notice to identify the new list.
 function alphabeticalSummary(frame, { id }, changes) {
@@ -605,74 +566,12 @@ function nameFetch(frame, context, changes) {
 
 function stageLocal(frame, tab, context, changes) {
   alphabeticalSummary(frame, context, changes);
-  // At 60 and 61 columns Filters with a count starts the second row of controls.
-  const wrappedFilters = rowText(frame.rows[4]).startsWith("    Filters (");
-  const isMarkets = rowText(frame.rows[3]).includes("Add marketplace");
-  const markets = { entry: "marketplace actions" };
-  for (const rule of [
-    { ...markets, label: "Bootstrap ^B" },
-    ...(isMarkets ? [{ ...markets, label: "Actions ^A" }] : []),
-    { ...markets, label: "Add marketplace ^N" },
-  ]) {
-    const change = applyControl(
-      frame,
-      { ...rule, find: "   " + rule.label, line: wrappedFilters ? 4 : 3 },
-      context,
-    );
-    if (change) {
-      changes.push(change);
-    }
-  }
-
   const texts = frame.rows.map(rowText);
   for (const { entry, line } of unshippedRows(context.unshipped, texts, tab)) {
     omitRow(frame, line, { entry }, context, changes);
   }
 
-  stageNoOffers(frame, context, changes);
   nameCompanion(frame, context, changes);
-}
-
-function stageEmpty(frame, context, changes) {
-  const rows = frame.rows;
-  if (
-    !lacks(context.unshipped, "marketplace actions") ||
-    rowText(rows[3]) !== "  ❯ Bootstrap ^B" ||
-    rowText(rows.at(-2)) !== "  Enter select"
-  ) {
-    return;
-  }
-
-  const start = rows.length >= 24 ? 5 : 4;
-  const lines = rows.slice(start, start + 2).map((row) => rowText(row).trim());
-  if (lines.join(" ").trim() !== "No marketplaces. Run Bootstrap, or add one in Marketplaces.") {
-    return;
-  }
-
-  const style = rows[start].cells[4].slice(1);
-  const guidance = [
-    "No marketplaces. After closing, run",
-    "/claude:plugin marketplace add <source>",
-  ];
-  const replacement = guidance.map((text) => {
-    const cells = Array(frame.columns).fill(blank);
-    cells.splice(2, text.length + 2, ...[...("  " + text)].map((c) => [c, ...style]));
-    return { wrapped: false, cells };
-  });
-  const cleared = { wrapped: false, cells: Array(frame.columns).fill(blank) };
-  const removed = rows.splice(3, 3, ...replacement, cleared);
-  const [hint] = rows.splice(-2, 1, cleared);
-  changes.push({
-    ...context,
-    decision,
-    control: "Bootstrap ^B",
-    entry: "marketplace actions",
-    row: 4,
-    removed,
-    inserted: replacement,
-    hint,
-    hintRow: rows.length - 1,
-  });
 }
 
 function staged(expected, context) {
@@ -688,12 +587,7 @@ function staged(expected, context) {
     // A strip without its hidden tabs no longer names the selected one.
     const tab = selectedTab(frame);
     hideTabs(frame, context, changes);
-    if (context.id !== "E1") {
-      stageLocal(frame, tab, context, changes);
-    } else {
-      stageEmpty(frame, context, changes);
-    }
-
+    stageLocal(frame, tab, context, changes);
     for (const rule of hints) {
       const find = unshipped[rule.entry].hint;
       const change = applyControl(frame, { ...rule, find, label: find.slice(3) }, context);
@@ -1975,6 +1869,41 @@ async function focusControl(folder, scenario, frames) {
 
 const everyName = Object.keys(unshipped);
 
+/** Runs `check` with a function that opens the pin, without a terminal, for a fixture and some entries. */
+function withPin(check) {
+  return withReference(async (source) => {
+    const { BrowserPrototype } = await import(pathToFileURL(source.renderer).href);
+    const opened = [];
+    try {
+      await check((fixture, names) => {
+        const app = new BrowserPrototype(
+          undefined,
+          () => {},
+          () => ({ columns: 100, rows: 32 }),
+          "empty",
+        );
+        opened.push(app);
+        seed(app, { ...fixture, marketRoot: "/markets" });
+        leaveOut(app, names);
+        return app;
+      });
+    } finally {
+      for (const app of opened) {
+        app.dispose();
+      }
+    }
+  });
+}
+
+const plainRows = (app) => app.render().map((line) => stripVTControlCharacters(line).trimEnd());
+
+const listed = {
+  markets: [{ name: "tools", scope: "project" }],
+  plugins: [{ name: "app", market: "tools", version: "1.0.0" }],
+  installations: [{ name: "app", market: "tools", version: "1.0.0", scope: "project" }],
+  declarations: [],
+};
+
 /** Every entry but these, as after the change that ships their controls. */
 function without(...shipped) {
   assert.deepEqual(
@@ -2658,8 +2587,11 @@ if (mode === "--negative") {
       }
     }
 
-    // One rule takes out the rows of every entry. The next test draws each of them.
-    const ruled = everyName.filter((name) => named.has(name) || unshipped[name].rows?.length);
+    // One rule takes out the keys of every entry, and one the rows. Tests below draw each of them.
+    const ruled = everyName.filter((name) => {
+      const { keys, rows } = unshipped[name];
+      return named.has(name) || keys || rows?.length;
+    });
     assert.deepEqual(ruled, everyName);
     assert.deepEqual(
       [...named].filter((name) => !everyName.includes(name)),
@@ -2689,6 +2621,92 @@ if (mode === "--negative") {
       }
     }
   });
+  test("each key that Pi lacks leaves its tabs with its entry, and stays without it", async () => {
+    const letters = {
+      "ctrl+a": "Actions ^A",
+      "ctrl+b": "Bootstrap ^B",
+      "ctrl+n": "Add marketplace ^N",
+    };
+    const keyed = Object.entries(unshipped).flatMap(([name, { keys = {} }]) =>
+      Object.entries(keys).flatMap(([key, tabs]) => tabs.map((tab) => ({ name, key, tab }))),
+    );
+    assert.ok(keyed.length);
+    await withPin(async (open) => {
+      for (const { name, key, tab } of keyed) {
+        const press = (names) => {
+          const app = open(listed, names);
+          app.tab = pinTabs.indexOf(tab);
+          const drawn = plainRows(app).join("\n").includes(letters[key]);
+          app.handleInput(String.fromCharCode(key.charCodeAt(5) - 96));
+          return [drawn, app.page];
+        };
+
+        assert.deepEqual(press(everyName), [false, "root"], key + " on " + tab);
+        const [drawn, page] = press(without(name));
+        assert.equal(drawn, true, key + " on " + tab);
+        assert.notEqual(page, "root", key + " on " + tab);
+      }
+
+      const app = open(listed, everyName);
+      app.tab = pinTabs.indexOf("Installed");
+      assert.ok(plainRows(app).some((row) => row.endsWith("   Actions ^A")));
+    });
+  });
+  test("the first control that Pi has takes the marker of an empty browser", async () => {
+    const { fixture } = cases.find(({ id }) => id === "E1");
+    const guidance = [
+      "No marketplaces. After closing, run",
+      "/claude:plugin marketplace add <source>",
+    ];
+    await withPin((open) => {
+      const rows = (tab, names) => {
+        const app = open(fixture, names);
+        app.tab = pinTabs.indexOf(tab);
+        return plainRows(app)
+          .slice(3, -3)
+          .map((row) => row.trim())
+          .filter(Boolean);
+      };
+
+      for (const tab of ["Browse", "Marketplaces"]) {
+        assert.deepEqual(rows(tab, everyName), guidance);
+        const names = without("bootstrap");
+        assert.deepEqual(rows(tab, names), ["❯ Bootstrap ^B", ...guidance]);
+        const add = without("bootstrap", "add marketplace");
+        assert.match(
+          rows(tab, add)[0],
+          /^❯ (?:Bootstrap \^B|Add marketplace \^N {3}Bootstrap \^B)$/u,
+        );
+        assert.match(rows(tab, add)[1], /^No marketplaces\. .*Bootstrap/u);
+      }
+    });
+  });
+  test("a sentence of an empty list names no control that Pi lacks", async () => {
+    const { fixture } = cases.find(({ id }) => id === "E3");
+    await withPin((open) => {
+      const sentence = (page, names) => {
+        const app = open(fixture, names);
+        if (page) {
+          app.go(page, { market: app.markets[0] });
+        }
+
+        return app.emptyText();
+      };
+
+      const lead = "No plugins in your marketplaces. ";
+      assert.equal(sentence(undefined, everyName), lead + "See Installed.");
+      assert.equal(sentence("market-plugins", everyName), "No plugins in this marketplace.");
+      const names = without("marketplace actions");
+      assert.equal(
+        sentence(undefined, names),
+        lead + "Add a marketplace, or update the ones you have.",
+      );
+      assert.match(
+        sentence("market-plugins", names),
+        / Update marketplace refreshes its catalog\.$/u,
+      );
+    });
+  });
   test("the marker of the pin leaves the rows that Pi does not have yet", async () => {
     const enter = { name: "Enter", text: "\r" };
     const next = async (rows, names = everyName) =>
@@ -2705,7 +2723,6 @@ if (mode === "--negative") {
       undefined,
     );
     assert.equal(await next(["  ❯ Uninstall"]), undefined);
-    assert.equal(await next(["  ❯ Bootstrap ^B"]), undefined);
   });
   test("only Messages says fetch where the pin says info --fetch", async () => {
     const command = "/claude:plugin info --fetch ghp@gits --scope project";
@@ -2821,40 +2838,6 @@ if (mode === "--negative") {
     const moved = await frame("lint\x1b[7m \x1b[0m");
     const { kind, row, column } = compareCells(expected, moved, context).failure;
     assert.deepEqual([kind, row, column], ["cell", 4, 10]);
-  });
-  test("a wrapped Filters control keeps its place without Bootstrap", async () => {
-    const lines = [
-      "\x1b[2;1H  Plugins  Browse",
-      "\x1b[4;1H    Scope ^S: (x) All  ( ) Project  ( ) User",
-      "\x1b[5;1H    Filters (2) ^F   Bootstrap ^B",
-      "\x1b[6;1H    ⌕ Search plugins…",
-    ];
-    for (const [columns, rows] of [
-      [60, 20],
-      [61, 21],
-    ]) {
-      const frame = await replay([
-        { kind: "resize", columns, rows },
-        { kind: "output", text: lines.join("") },
-      ]);
-      const { frame: approved, changes } = staged(frame, { id: "F9", unshipped: everyName });
-      assert.deepEqual(
-        changes.map(({ control, row }) => [control, row]),
-        [["Bootstrap ^B", 5]],
-      );
-      assert.deepEqual(
-        [3, 4, 5].map((index) => rowText(approved.rows[index])),
-        [
-          "    Scope ^S: (x) All  ( ) Project  ( ) User",
-          "    Filters (2) ^F",
-          "    ⌕ Search plugins…",
-        ],
-      );
-      const wrong = structuredClone(approved);
-      wrong.rows[4].cells[13][0] = "1";
-      const { row, column } = difference(approved, wrong);
-      assert.deepEqual([row, column], [5, 14]);
-    }
   });
   test("the alphabetical summary adjustment preserves every other cell", async () => {
     const frame = await replay([

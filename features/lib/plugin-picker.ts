@@ -297,14 +297,11 @@ export function isControlRow(line: string): boolean {
   );
 }
 
-/**
- * The controls above the search field, as drawn. The approved design has more
- * controls on these rows, and a control that Pi does not offer yet is left out.
- */
+/** The controls above the search field, as drawn. */
 export function pickerControls(lines: readonly string[]): string[] {
   return lines
     .filter((line) => isControlRow(line) && !/^ {2}[❯ ] ⌕ /u.test(line))
-    .map((line) => line.replace(/ {3}(?:Add marketplace \^N|Bootstrap \^B).*$/u, "").trim());
+    .map((line) => line.trim());
 }
 
 /** The search field as the terminal draws it. */

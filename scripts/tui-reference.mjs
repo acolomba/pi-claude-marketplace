@@ -33,6 +33,7 @@ import { publishOutputStyle } from "../features/lib/published-marketplace.ts";
 import { holdStateLock } from "../features/lib/state-lock-holder.ts";
 
 import { cases, referenceDescription } from "./tui-browser-cases.mjs";
+import { lacks, pinTabs, unshipped, unshippedControls } from "./tui-unshipped.mjs";
 
 const pin = "a0b0e3cbfb846f1d7d836abd227ca34d931dd849";
 const repo = path.resolve(import.meta.dirname, "..");
@@ -97,7 +98,8 @@ export async function withReference(run) {
     execFileSync("tar", ["-xf", archive, "-C", tree], { timeout: 60_000 });
     await verifyTree(tree);
     await symlink(path.join(repo, "node_modules"), path.join(tree, "node_modules"), "dir");
-    return run({ root, pin, production: git("rev-parse", "HEAD").trim() });
+    const production = git("rev-parse", "HEAD").trim();
+    return run({ root, pin, production, renderer: path.join(tree, renderer) });
   });
 }
 
@@ -118,6 +120,45 @@ function currentOffer(plugin, installations) {
     components: candidateComponents ?? plugin.components,
     partial: candidatePartial ?? plugin.partial,
   };
+}
+
+const noMarketplaces =
+  "No marketplaces. After closing, run\n/claude:plugin marketplace add <source>";
+
+/** The sentence of Pi for one of the pin that names a control of `names`. */
+function emptyTextWithout(names, text) {
+  if (lacks(names, "add marketplace") && /^No marketplaces\. .*Bootstrap/u.test(text)) {
+    return noMarketplaces;
+  }
+
+  if (!lacks(names, "marketplace actions")) {
+    return text;
+  }
+
+  return text
+    .replace("Add a marketplace, or update the ones you have.", "See Installed.")
+    .replace(" Update marketplace refreshes its catalog.", "");
+}
+
+/**
+ * Takes out of the pin what the entries `names` of `tui-unshipped.mjs` say that Pi lacks: the
+ * controls above a list with their keys, and the sentences that name one. The pin then lays
+ * out, marks and runs the controls that are left. Without a marketplace the first one of them
+ * has the marker.
+ */
+export function leaveOut(app, names) {
+  const controls = app.controls.bind(app);
+  app.controls = () => {
+    const tab = pinTabs[app.tab];
+    const left = controls().filter(
+      ({ key }) => !names.some((name) => unshipped[name].keys?.[key]?.includes(tab)),
+    );
+    const isEmpty = !app.markets.length && ["Browse", "Marketplaces"].includes(tab);
+    return isEmpty ? left.map((control, i) => ({ ...control, primary: i === 0 })) : left;
+  };
+
+  const emptyText = app.emptyText.bind(app);
+  app.emptyText = () => emptyTextWithout(names, emptyText());
 }
 
 export function seed(app, fixture) {
@@ -777,6 +818,7 @@ export default async function registerReference(pi) {
             themePalette(theme),
           );
           seed(app, fixture);
+          leaveOut(app, fixture.unshipped);
           seedResult(app, fixture);
           seedFailure(app, fixture.failure);
           return app;
@@ -1166,6 +1208,7 @@ function namesMirrors({ failure }, home) {
 
 export function withPair(source, fixture, options, run) {
   assert.equal(options.reference, undefined, "only the expected terminal may select the reference");
+  assert.ok(options.unshipped, "the pin needs the names of what Pi lacks");
   return temporary(path.join(tmpdir(), "pi-actual-"), (actualRoot) =>
     temporary(path.join(source.root, "expected-"), async (root) => {
       // The source label is fixture data. Only production reads that directory.
@@ -1185,6 +1228,7 @@ export function withPair(source, fixture, options, run) {
           plugins,
           markets,
           marketRoot,
+          unshipped: options.unshipped,
           ...namesMirrors(fixture, home),
         }),
       );
@@ -1232,7 +1276,8 @@ export async function obstruct({ home, cwd }, { lock, skill, repositories = [] }
 
 async function probe(source, scenario, context) {
   const { id, fixture, events } = scenario;
-  await withPair(source, fixture, { theme: "dark" }, async ({ expected, actual }) => {
+  const options = { theme: "dark", unshipped: await unshippedControls() };
+  await withPair(source, fixture, options, async ({ expected, actual }) => {
     const production = actual.tui;
     const reference = expected.tui;
     const mark = production.markOutput();
