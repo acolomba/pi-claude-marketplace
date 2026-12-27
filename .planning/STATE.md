@@ -73,6 +73,7 @@ Last activity: 2026-12-26 — Phase 02 complete, transitioned to Phase 03
 | Phase | State | Resume |
 |-------|-------|--------|
 | - | none | - |
+| 3 | verification_deferred_human: 12 of 12 verified, and one judgment waits for the maintainer (the common reason of the 147 settings that have no row). The maintainer asked for one review before the pull request, so Phase 4 goes on and Phase 3 is closed at that review | /gsd-verify-work 3 |
 
 ## Known Risk Worth Revisiting
 
