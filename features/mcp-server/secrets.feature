@@ -1,9 +1,10 @@
 Feature: MCP server secrets
 
-  A plugin's MCP server gets the secret that its env or its headers name. Under pi-mcp-adapter, the
-  server's entry holds a command that prints the secret when the server connects, and no secret. Stub
-  servers and a scripted model stand in for the real ones, and their answers and requests show the
-  values.
+  A plugin's MCP server gets the secret that its fields name. Under pi-mcp-adapter, the entry of a
+  server with a secret in its env or its headers holds a command that prints the secret when the
+  server connects, and no secret. A server with a secret in its command, its arguments, or its address
+  has no entry. Stub servers and a scripted model stand in for the real ones, and their answers and
+  requests show the values.
 
   # A secret that the model reads in an answer has six characters, because a longer one would read as
   # [secret] there.
@@ -1006,3 +1007,207 @@ Feature: MCP server secrets
       | adapter | user        | call the stub                                                                 |
       | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}} |
       | adapter | tool result | mcp returned: echo:ping                                                       |
+
+  @mcp
+  Scenario: A remote server gets the saved secret that its address names (OPTSEC-01, OPTSEC-03, D-PO5-01)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the http mcp server "web" whose address ends with "?key=${user_config.token}"
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=core-7", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the http mcp server "web" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "web" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the web server"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                                                                     |
+      |         | user        | call the web server                                                                                                                      |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_web__echo","args":{"text":"ping"}}                                                               |
+      | adapter | tool result | mcp returned: echo:ping                                                                                                                  |
+      | builtin | assistant   | tool call tool_search {"query":"mcp__plugin_demo_web__echo","limit":1}                                                                   |
+      | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_web__echo: Echoes the text it is given. |
+      | builtin | assistant   | tool call mcp__plugin_demo_web__echo {"text":"ping"}                                                                                     |
+      | builtin | tool result | mcp__plugin_demo_web__echo returned: echo:ping                                                                                           |
+    Then every request that the http mcp server "web" receives has the path and query "/mcp?key=core-7"
+
+  @mcp
+  Scenario: A server gets the saved secret that its command names (OPTSEC-01, OPTSEC-03, D-PO5-01)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "tagged" with these fields:
+      """
+      {"command": "${user_config.token}"}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=node", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                                                                        |
+      |         | user        | call the stub                                                                                                                               |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                               |
+      | adapter | tool result | mcp returned: echo:ping                                                                                                                     |
+      | builtin | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
+      | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
+      | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
+      | builtin | tool result | mcp__plugin_demo_tagged__echo returned: echo:ping                                                                                           |
+    Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
+      """
+      {
+        "mcpServers": {}
+      }
+
+      """
+
+  @mcp
+  Scenario: A server that waits for a required secret in its arguments starts with it after configure and a reload (D-PO5-01, D-PO1-07)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.token}/demo"}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the scripted model and the mcp implementation
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the command reports these results:
+      | kind               | severity | needs reload | advisories                                                                                            | unset options count | unset options required | notices                                                                                                                                                            |
+      | cascade            | info     | true         | 1 userConfig option not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. | 1                   | 1                      |                                                                                                                                                                    |
+      | mcp-config-notices | warning  | false        |                                                                                                       |                     |                        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","marketplace":"fixtures","names":["token"],"reason":"unset"}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+    When the user runs "/claude:plugin configure demo@fixtures token=core-7"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | user  | 1.0.0   |
+    When the user reloads pi
+    Then the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "core-7/demo"
+    When the user prompts "call the stub"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                                                                        |
+      |         | user        | call the stub                                                                                                                               |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                               |
+      | adapter | tool result | mcp returned: echo:ping                                                                                                                     |
+      | builtin | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
+      | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
+      | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
+      | builtin | tool result | mcp__plugin_demo_tagged__echo returned: echo:ping                                                                                           |
+
+  @adapter-only
+  Scenario: Only the secrets file holds the secret of a server that runs without an entry (OPTSEC-02, D-PO5-01)
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | other | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.token}/demo"}}}}
+      """
+    Given the published plugin "other" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"witness": {"stub": {"env": {"STUB_ENVIRONMENT_FILE": "server-environment.txt"}}}}}
+      """
+    Given the published plugin "other" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [
+        { "type": "command", "command": "env > \"$HOME/harness/hook-environment.txt\"" }
+      ] }] } }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=dummy-value-7", which did not fail
+    Given the user has run "/claude:plugin install other@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model, the mcp implementation, and its debug log on, and saves its session
+    Given the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "dummy-value-7/demo"
+    Given the mcp implementation has listed the tools of the stub mcp server "witness" of the plugin "other"
+    Given the scripted model calls the tool "echo" of these mcp servers through the mcp implementation, then calls bash with "awk 'BEGIN { for (name in ENVIRON) count += ENVIRON[name] ~ /dummy-value-[0-9]/; print count + 0 }'", and replies "Done.":
+      | plugin | server  | arguments       |
+      | demo   | tagged  | {"text":"ping"} |
+      | other  | witness | {"text":"pong"} |
+    When the user prompts "call both servers"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                                                             |
+      | adapter | user        | call both servers                                                                                                                |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                    |
+      | adapter | tool result | mcp returned: echo:ping                                                                                                          |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_other_witness__echo","args":{"text":"pong"}}                                                  |
+      | adapter | tool result | mcp returned: echo:pong                                                                                                          |
+      | adapter | assistant   | tool call bash {"command":"awk 'BEGIN { for (name in ENVIRON) count += ENVIRON[name] ~ /dummy-value-[0-9]/; print count + 0 }'"} |
+      | adapter | tool result | bash returned: 0\n                                                                                                               |
+    Then these files of the harness folder each hold the environment of a process in the scenario's home:
+      | file                   |
+      | server-environment.txt |
+      | hook-environment.txt   |
+    Then of all files below the home, the agent folder, and the project, these hold "dummy-value-7":
+      | file                                    |
+      | {agent dir}/claude-plugins.secrets.json |
+      | {home}/harness/mcp-stub-requests.jsonl  |
+
+  @mcp
+  Scenario: A server is held back while a secret would turn its argument into a home path (D-PG10-11, D-PO5-03)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "tagged" with these fields:
+      """
+      {"env": {"STUB_TAG": "v1"}, "args": ["${user_config.token}"]}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the scripted model and the mcp implementation
+    When the user runs "/claude:plugin install demo@fixtures --scope user --config token=~/x"
+    Then the command reports these results:
+      | kind               | severity | needs reload | advisories           | notices                                                                                                                                                                |
+      | cascade            | info     | true         | Configuration saved. |                                                                                                                                                                        |
+      | mcp-config-notices | warning  | false        |                      | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","marketplace":"fixtures","names":["token"],"reason":"home-path"}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+    When the user reloads pi
+    Then no stub mcp server receives a message

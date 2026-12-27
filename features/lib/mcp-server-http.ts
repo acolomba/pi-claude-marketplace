@@ -8,10 +8,10 @@
  * a `POST` body that holds no JSON-RPC message with `400` and a JSON-RPC parse
  * error, and any other HTTP method with `405`, which the client accepts for its
  * optional event stream. It lists one `echo` tool and answers a `tools/call`
- * with `echo:<text>`. It appends every request it receives, with its HTTP
- * method, its JSON-RPC method and params, and its headers, to
- * `<harness dir>/mcp-server-http-requests.jsonl`, so a scenario sees the
- * headers the server received. The profile Pi creates the harness directory
+ * with `echo:<text>`. It answers at every path. It appends every request it
+ * receives, with its HTTP method, its path and query, its JSON-RPC method and
+ * params, and its headers, to `<harness dir>/mcp-server-http-requests.jsonl`,
+ * so a scenario sees the address and the headers the server received. The profile Pi creates the harness directory
  * before it starts, and every request comes from that Pi, so the server never
  * creates it. This module registers nothing.
  */
@@ -30,12 +30,13 @@ const REQUESTS_FILE = "mcp-server-http-requests.jsonl";
 
 /**
  * One request an HTTP MCP server received, as it logged it: the server's
- * name, the HTTP method, the JSON-RPC method and params of a POST body, and
- * every header, by its lower-case name.
+ * name, the HTTP method, the path and query as sent, the JSON-RPC method and
+ * params of a POST body, and every header, by its lower-case name.
  */
 export interface McpHttpRequest {
   readonly server: string;
   readonly httpMethod: string;
+  readonly pathAndQuery: string;
   readonly rpcMethod?: string;
   readonly params?: unknown;
   readonly headers: Readonly<Record<string, string>>;
@@ -125,14 +126,21 @@ function isStringRecord(value: unknown): value is Readonly<Record<string, string
 
 // A logged line as a request, failing on a line this module did not write.
 function loggedRequest(line: unknown): McpHttpRequest {
-  const { server, httpMethod, rpcMethod, params, headers } = isRecord(line) ? line : {};
-  if (typeof server !== "string" || typeof httpMethod !== "string" || !isStringRecord(headers)) {
+  const fields = isRecord(line) ? line : {};
+  const { server, httpMethod, pathAndQuery, rpcMethod, params, headers } = fields;
+  if (
+    typeof server !== "string" ||
+    typeof httpMethod !== "string" ||
+    typeof pathAndQuery !== "string" ||
+    !isStringRecord(headers)
+  ) {
     throw new Error(`invalid HTTP MCP server request record: ${JSON.stringify(line)}`);
   }
 
   return {
     server,
     httpMethod,
+    pathAndQuery,
     ...(typeof rpcMethod === "string" ? { rpcMethod } : {}),
     ...(params === undefined ? {} : { params }),
     headers,
@@ -250,6 +258,7 @@ export class McpHttpServer {
       const record = {
         server: this.name,
         httpMethod,
+        pathAndQuery: request.url,
         rpcMethod: message?.method,
         params: message?.params,
         headers,
