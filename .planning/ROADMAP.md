@@ -361,6 +361,7 @@ Plans:
   3. A plugin whose `engines` range does not fit is not installed or updated, and an older release that fits is taken. An optional dependency installs with its plugin, and the user can remove it alone (PMNF-03).
   4. One bad entry leaves the rest of the catalog usable, a renamed plugin moves to its new name, and `marketplace info` shows the catalog's own description and version (PMNF-04).
   5. A plugin with an unrelated `settings.json` installs without `--partial`, `info` names each manifest field that nothing reads, and `binaries` has its effect or a decision ID (PMNF-05, PMNF-06).
+  6. `update` leaves a git plugin alone while the version that it names stays the same, and moves one that names none (PMNF-07).
 **Plans**: TBD
 
 #### Phase 6: Hook Matching and Sources
@@ -426,6 +427,7 @@ Plans:
   4. A `Notification` hook for `permission_prompt` runs when a permission dialog waits for the user (PHEV-12).
   5. An `Interrupt` hook runs when the user stops a run, and not when a hook ended it (PHEV-09).
   6. A `PermissionDenied` hook runs when a permission rule of pi-subagents lets a model deny a call of a subagent, or the trial names the gap (PHEV-15).
+  7. A `SubagentStop` hook that needs more than one second still keeps the subagent working (PHRN-15).
 **Plans**: TBD
 
 #### Phase 10: Shell Environment and Watch Hooks
@@ -518,7 +520,7 @@ Plans:
   2. An agent with `isolation: worktree` changes files in a worktree of its own and leaves the user's checkout as it was, or PAGT-08 is closed with the maintainer's decision ID (PAGT-08).
   3. The `disallowed-tools` of a skill hold for the user's own MCP servers and in every child, also one in Pi's own process, and the skill's effort reaches a child whose agent sets none (PSKL-02, PHRN-09).
   4. A fork waits when background tasks are off, offers the plugin's MCP tools, can start another fork, and ends with Claude Code's text (PSKL-10).
-  5. The path rules of `disallowed-tools` also hold for the results of `grep` and `find`, for a path through a symbolic link, and for the file commands and redirections in Bash that Claude Code reads, or the ledger names what stays open and why (PHRN-09).
+  5. The path rules of `disallowed-tools` also hold for the results of `grep` and `find`, and for the file commands and redirections in Bash that Claude Code reads. A symbolic link is treated as Claude Code treats it (PHRN-09, D-CPL-09).
 **Plans**: TBD
 
 #### Phase 16: Output Styles and the Main Agent
@@ -595,6 +597,7 @@ Plans:
   3. `disable --all`, the enabled, disabled, and data-size views of `list`, and the `errors`, `manage`, and `stats` views work (PCMD-03).
   4. A plugin author starts, checks, and tags a plugin, or PCMD-04 has a decision ID (PCMD-04).
   5. After an install the new components work with no separate `/reload`, or PCMD-05 has a decision ID. The variables limit the wait and turn updates off (PCMD-05, PCMD-06).
+  6. `disable --scope project` turns off a plugin of the user scope in that project only, and `enable` turns it on again (PCMD-07).
 **Plans**: TBD
 
 #### Phase 21: MCP Servers
@@ -612,6 +615,7 @@ Plans:
   4. The user names a resource with `@<server>:<uri>` in a prompt, and the skills that a server offers are skills of the plugin (PMCP-04).
   5. The MCP time limits and the environment rule hold, and the tool permission fields work or have a decision ID (PMCP-05, PMCP-06).
   6. An `Elicitation` hook answers a request of a plugin's server, and an `ElicitationResult` hook sees the user's answer, under both MCP implementations (PHEV-14).
+  7. The user's `allowedMcpServers` and `deniedMcpServers` decide which servers of a plugin run (PMCP-14).
 **Plans**: TBD
 
 #### Phase 22: Workflows
@@ -658,10 +662,6 @@ Plans:
   3. The audit form of the gate finds no open row: each one is shipped, declined or deferred by the maintainer, or a named gap.
   4. `AGENTS.md` says that a parity milestone is audited against the ledger, and the milestone skill and the compatibility research skill use it (PLDG-08).
   5. Each row that is not applicable has a reason and a decision that the maintainer approved (PLDG-09).
-  6. `update` leaves a git plugin alone while the version that it names stays the same, and moves one that names none (PMNF-07).
-  7. A `SubagentStop` hook that needs more than one second still keeps the subagent working (PHRN-15).
-  8. `disable --scope project` turns off a plugin of the user scope in that project only, and `enable` turns it on again (PCMD-07).
-  9. The user's `allowedMcpServers` and `deniedMcpServers` decide which servers of a plugin run (PMCP-14).
 **Plans**: TBD
 
 <details>
