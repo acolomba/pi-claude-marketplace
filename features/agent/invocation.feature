@@ -799,6 +799,75 @@ Feature: Agent invocation
       | 4    | faux/claude-opus-5-5 |
       | 5    | faux/claude-opus-4-8 |
 
+  Scenario: An agent that names a Claude family runs on the user's model of that family, and pi offers only the user's own models
+    Given pi runs with the scripted model, these extra models, and these companions:
+      | kind      | name                 |
+      | model     | claude-opus-5-6      |
+      | companion | pi-subagents         |
+      | companion | pi-dynamic-workflows |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model           | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | opus            | Review the files named in the task. |
+      | planner.md  | planner  | Plans the work.                | claude-opus-5-5 | Plan the work that the task names.  |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                           |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems.     |          |                                                                     |
+      | The reviewer found no problems. |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the turn reports no diagnostic
+    Then the model calls run on these models:
+      | call | model                |
+      | 1    | faux/faux-1          |
+      | 2    | faux/claude-opus-5-6 |
+      | 3    | faux/faux-1          |
+    Then pi offers these models:
+      | model                |
+      | faux/faux-1          |
+      | faux/claude-opus-5-6 |
+
+  Scenario: An agent that names a Claude family runs on the conversation's model when pi has only OpenAI models, with one warning
+    Given pi runs with the scripted model, these extra models, and these companions:
+      | kind      | name         |
+      | model     | gpt-6-sol    |
+      | model     | gpt-6.1-sol  |
+      | companion | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | opus  | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                              |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false}    |
+      | The README has no problems. |          |                                                                        |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the changelog.","async":false} |
+      | The changelog has none.     |          |                                                                        |
+      | Neither file has a problem. |          |                                                                        |
+    When the user switches the model to "gpt-6-sol" and prompts "Ask the reviewer to check the README, then the changelog."
+    Then the turn reports this warning diagnostic:
+      | header | The agent demo:reviewer runs on this session's model. |
+      | line   | No provider with a key offers the model "opus".       |
+    Then the model calls run on these models:
+      | call | model          |
+      | 1    | faux/gpt-6-sol |
+      | 2    | faux/gpt-6-sol |
+      | 3    | faux/gpt-6-sol |
+      | 4    | faux/gpt-6-sol |
+      | 5    | faux/gpt-6-sol |
+
   Scenario: An agent whose model id holds a colon runs on that model
     Given pi runs with the scripted model, the extra model "helper:free", and these companions:
       | companion    |

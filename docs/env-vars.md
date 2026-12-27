@@ -38,7 +38,6 @@ Legend: **S** = install-time substitution · **E** = runtime env injection · **
 | `PI_CLAUDE_MARKETPLACE_OPTION_<hash>` (pi-only) | --          | --     | --       | --     | E◊   | E◊    | --         | E‡      |
 | `PI_CLAUDE_MARKETPLACE_EMPTY` (pi-only)         | --          | --     | --       | --     | E    | E     | --         | E‡      |
 | `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS` (pi-only)  | --          | --     | --       | --     | E    | E     | --         | E‡      |
-| `PI_CLAUDE_MARKETPLACE_AGENT_MODELS` (pi-only)  | --          | --     | --       | --     | E    | E     | --         | E‡      |
 | `AI_AGENT`                                      | ✓           | --     | --       | --     | E¶   | E¶    | --         | E¶      |
 | `CLAUDE_CODE_REMOTE`                            | ✓           | --     | --       | --     | --   | ✗     | --         | --      |
 
@@ -288,17 +287,6 @@ This extension sets `PI_CLAUDE_MARKETPLACE_EMPTY` to the empty string on Pi's pr
 A skill or command can limit tools with `disallowed-tools` for the run that it starts. While such a run is open, this extension sets `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS` on Pi's process to a JSON list of the run's rules, such as `["Write","Bash(rm *)"]`. It removes the variable when the run ends, when the next run starts, and at every `session_start` (D-RG5-07). A pi-subagents background child copies Pi's environment when it starts, so a background child that the run starts gets the run's limits. A foreground child gets none of them, and no child gets the run's effort. Do not set the variable yourself. Bash children, hook children, and MCP servers that start during the run inherit the variable too, and nothing reads it there.
 
 Only a Pi that pi-subagents starts as a background child (`PI_SUBAGENT_CHILD=1`) reads the variable, once, when the extension loads. Any other Pi ignores it. The child refuses each tool that an inherited rule names, also when no skill runs in the child. A rule on a whole tool refuses the call before the hooks run, with `Error: No such tool available: <tool>. <tool> is disabled for this session, in subagents as well as here.` A rule with a pattern, such as `Bash(rm *)`, refuses with the same text as in the main session. When the value of `PI_CLAUDE_MARKETPLACE_RUN_SETTINGS` is longer than 65,536 bytes, is not JSON, or is not a list of strings, the child cannot read the limits, so it refuses every tool call with `The inherited tool limits cannot be read, so every tool call is refused.` The extension never writes a list longer than 65,536 bytes: it removes the variable instead. While that run lasts, each `Agent` call is refused, because its limits could not reach a background child.
-
-### Pi-only `PI_CLAUDE_MARKETPLACE_AGENT_MODELS`
-
-This extension registers models of the provider `claude-plugins` with Pi. Each one stands for a Claude name that the file of a plugin agent can hold, and it runs on a real model when the agent starts (D-CPL4-09). A pi-subagents background child is a process of its own, so it gets two facts through `PI_CLAUDE_MARKETPLACE_AGENT_MODELS`. The value is a JSON object, such as `{"parent":"anthropic/claude-opus-5-6","ids":["claude-opus-4-8-or-nearest"]}`:
-
-- `parent` is the real model of the session that starts the child, as `provider/id`. The value has no `parent` while that model is not known.
-- `ids` lists the models that the installed agents name. The six words `opus`, `sonnet`, `haiku`, `fable`, `best`, and `opusplan` are not in the list, because each child registers them without it.
-
-The main Pi writes the variable when a session starts, when the model changes, and before each call that starts an agent. It does so only while pi-subagents or the workflow engine is loaded, and only while Pi has another model with a key. It removes the variable at the end of the session. When another session is still open in the same Pi, the variable then names that session's model. A child that starts an agent writes its own model for the time of that call, also when a hook refuses the call. With several such calls open, the main session's model comes back after the last one. Do not set the variable yourself. Bash children, hook children, and MCP servers inherit it too, and nothing reads it there.
-
-Only a Pi that pi-subagents starts as a background child (`PI_SUBAGENT_CHILD=1`) reads the variable, once, when it loads. The value holds at most 200 ids and 16,384 bytes. The extension leaves out the ids over these limits, in the order of their names, and an agent that names one of them does not start in the background. When the value is larger, is not JSON, or has another shape, the child reads neither fact and still registers the six words.
 
 ### `AI_AGENT`
 

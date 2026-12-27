@@ -1,7 +1,7 @@
 /**
  * @fileoverview Steps about the companion extensions of a profile Pi:
  * starting it with the companions a scenario names (HAR-01, D-CF1-15), beside
- * extra models of the scripted provider (D-CPL4-09), with a variable in its
+ * extra models of the scripted provider (D-CPL-08), with a variable in its
  * environment (D-CPL4-04), in a trusted or an untrusted project (D-CF1-07, HAR-06), in a subdirectory of the
  * project whose name the scenario chooses, with a tool allowlist (D-RG4-01),
  * and starting it as a pi-subagents background child with no companion
@@ -82,7 +82,6 @@ async function startWithCompanions(
     readonly reasoningModel?: true;
     readonly models?: readonly string[];
     readonly secondProvider?: SecondProvider;
-    readonly session?: "saved";
     readonly variables?: Readonly<Record<string, string>>;
   } = {},
 ): Promise<void> {
@@ -155,7 +154,7 @@ Given(
   },
 );
 
-// D-CPL4-09: a plugin's agent runs on one of several models of a family.
+// D-CPL-08: a plugin's agent runs on one of several models of a family.
 Given(
   "pi runs with the scripted model, these extra models, and these companions:",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
@@ -192,16 +191,6 @@ Given(
       models,
       variables: { [name]: value },
     });
-  },
-);
-
-// D-RG7-04: a restart continues a session of a Pi with companions.
-Given(
-  "pi runs with the scripted model, these extra models, and these companions, and saves its session:",
-  { timeout: PROFILE_PI_START_TIMEOUT_MS },
-  async function (this: ScenarioWorld, table: DataTable) {
-    const { models, companions } = modelsAndCompanionsOf(table);
-    await startWithCompanions(this, companions, "trusted", { models, session: "saved" });
   },
 );
 

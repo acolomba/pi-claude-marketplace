@@ -15,7 +15,7 @@
 // first, after the older ones. So a prompt goes to another provider only when
 // the session's has no model of the family. The step never leaves the family.
 //
-// D-CPL4-09: Claude Code keeps an agent on the version of the session's model
+// D-CPL4-03: Claude Code keeps an agent on the version of the session's model
 // when the agent names that model's family. The rule does not hold for a skill
 // or a hook, so it is not here.
 //
@@ -83,11 +83,7 @@ const LONG_CONTEXT_SUFFIX = "[1m]";
  * and one trailing `[1m]` selects the same model with a longer context.
  */
 function aliasModel(value: string): string | undefined {
-  const lower = value.toLowerCase();
-  const alias = lower.endsWith(LONG_CONTEXT_SUFFIX)
-    ? lower.slice(0, -LONG_CONTEXT_SUFFIX.length)
-    : lower;
-  return MODEL_MAP.get(alias);
+  return MODEL_MAP.get(withoutLongContext(value).toLowerCase());
 }
 
 /**
@@ -97,6 +93,17 @@ function aliasModel(value: string): string | undefined {
  */
 function fullModelId(value: string): string | undefined {
   return value.startsWith("claude-") && !/[\s:]/.test(value) ? value : undefined;
+}
+
+function withoutLongContext(value: string): string {
+  return value.toLowerCase().endsWith(LONG_CONTEXT_SUFFIX)
+    ? value.slice(0, -LONG_CONTEXT_SUFFIX.length)
+    : value;
+}
+
+/** Whether `value` is a word of the table or a full `claude-` id. */
+export function namesClaudeModel(value: string): boolean {
+  return aliasModel(value) !== undefined || fullModelId(withoutLongContext(value)) !== undefined;
 }
 
 /** The models that a resolve reads: the session's, all of Pi's, and those with a key. */
@@ -109,7 +116,7 @@ export interface ModelSnapshot<M> {
 /**
  * What a `model` value gives a run: no model, a model, or why no model can run.
  * `wanted` is the name that the value asked for, and it is there only when the
- * model has another version. Callers write it to the debug log (D-CPL4-09).
+ * model has another version. Callers write it to the debug log (D-CPL4-02).
  */
 export type ModelChoice<M> =
   | { readonly kind: "none" }
@@ -202,12 +209,9 @@ interface NamesToTry {
  * session's provider also hold the newer versions of a full id.
  */
 function namesToTry(value: string, sessionProvider: string | undefined): NamesToTry {
-  const plain = value.toLowerCase().endsWith(LONG_CONTEXT_SUFFIX)
-    ? value.slice(0, -LONG_CONTEXT_SUFFIX.length)
-    : value;
   const alias = aliasModel(value);
   const bedrockHaiku = alias === MODEL_MAP.get("haiku") && sessionProvider === BEDROCK_PROVIDER;
-  const mapped = bedrockHaiku ? BEDROCK_HAIKU : (alias ?? fullModelId(plain));
+  const mapped = bedrockHaiku ? BEDROCK_HAIKU : (alias ?? fullModelId(withoutLongContext(value)));
   if (mapped === undefined) {
     return { own: [], others: [] };
   }

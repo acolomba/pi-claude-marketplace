@@ -78,16 +78,13 @@ import {
   readForkLaunch,
   setForkLaunch,
 } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
-import { locationsFor } from "../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
   STATE_SCHEMA_VERSION,
 } from "../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { startingModel } from "../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
 import { publishChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 import { scopeRootsSharedText } from "../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 
-import { agentPath, storedRow, writeIndex } from "./bridges/agents/agent-grant-seeds.ts";
 import {
   buildInstalledPluginRecord,
   mergeMarketplaceIntoState,
@@ -107,12 +104,10 @@ import type {
   ExtensionAPI,
   ExtensionCommandContext,
   ExtensionContext,
-  ExtensionVirtualModel,
   InputEvent,
   InputEventResult,
   MessageStartEvent,
   ModelSelectEvent,
-  PiModel,
   ResourcesDiscoverEvent,
   ResourcesDiscoverResult,
   SessionBeforeCompactEvent,
@@ -259,8 +254,7 @@ const CWD_READ_PLUGIN_OPTIONS = 7;
 const CWD_READS_PER_DISCOVER = 8;
 
 const CHILD_HOOKS_SLOT = Symbol.for("pi-claude-marketplace.child-hooks.v1");
-const AGENT_MODELS_SLOT = Symbol.for("pi-claude-marketplace.agent-models.v1");
-const AGENT_MODELS_VARIABLE = "PI_CLAUDE_MARKETPLACE_AGENT_MODELS";
+const AGENT_STARTS_SLOT = Symbol.for("pi-claude-marketplace.agent-starts.v1");
 const REQUIRED_CHILD_EXTENSIONS = Symbol.for("pi-subagents.required-child-extensions.v1");
 
 /** The start of every option variable name the extension owns (D-PG10-23). */
@@ -405,10 +399,9 @@ async function createHermeticScope(t: TestContext, label: string): Promise<Herme
       restoreEnv(key, previous);
     }
 
-    // D-FCH-01, D-FCH-02, D-CPL4-09: what a load offers to its children outlives the case.
+    // D-FCH-01, D-FCH-02, D-CPL4-04: what a load offers to its children outlives the case.
     Reflect.deleteProperty(globalThis, CHILD_HOOKS_SLOT);
-    Reflect.deleteProperty(globalThis, AGENT_MODELS_SLOT);
-    Reflect.deleteProperty(process.env, AGENT_MODELS_VARIABLE);
+    Reflect.deleteProperty(globalThis, AGENT_STARTS_SLOT);
     Reflect.deleteProperty(globalThis, REQUIRED_CHILD_EXTENSIONS);
 
     await rm(processRoot, { recursive: true, force: true });
@@ -426,67 +419,6 @@ function expectSkillHookReplay(pi: ExtensionAPI): void {
       .thenReturn()
       .times(1);
   }
-}
-
-// D-CPL4-09, D-RG7-04: the listeners of the models of agents. A main session
-// registers them before the run settings, whose heal can give the session back
-// one of these models. A pi-subagents child registers them after the MCP
-// session steps, with the six words. The factory of the other session kind has
-// no such registration at the place that `session` names.
-function expectAgentModelListeners(pi: ExtensionAPI, session: "main" | "child"): void {
-  const child = process.env.PI_SUBAGENT_CHILD === "1";
-  if (child !== (session === "child")) {
-    return;
-  }
-
-  when(() => {
-    pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("agent models call"));
-  })
-    .thenReturn()
-    .times(1);
-  if (child) {
-    when(() => {
-      pi.registerVirtualModel(It.isAny() as ExtensionVirtualModel);
-    })
-      .thenReturn()
-      .times(6);
-    when(() => {
-      pi.on(
-        "before_agent_start",
-        It.willCapture<EventListener<BeforeAgentStartEvent>>("agent models own model"),
-      );
-    })
-      .thenReturn()
-      .times(1);
-    when(() => {
-      pi.on("tool_execution_end", It.willCapture("agent models call end"));
-    })
-      .thenReturn()
-      .times(1);
-  }
-
-  when(() => {
-    pi.on(
-      "session_shutdown",
-      It.willCapture<EventListener<SessionShutdownEvent>>("agent models end"),
-    );
-  })
-    .thenReturn()
-    .times(1);
-  if (child) {
-    return;
-  }
-
-  when(() => {
-    pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("agent models"));
-  })
-    .thenReturn()
-    .times(1);
-  when(() => {
-    pi.on("model_select", It.willCapture<EventListener<ModelSelectEvent>>("agent models switch"));
-  })
-    .thenReturn()
-    .times(1);
 }
 
 // D-RG9-01: the four listeners of the idle clock, which the hooks bridge
@@ -565,7 +497,7 @@ function expectAgentStartListeners(pi: ExtensionAPI): void {
     .times(1);
 }
 
-// D-CPL4-05, D-CPL4-09: the handler of the calls that start agents, which the
+// D-CPL4-05, D-CPL-08: the handler of the calls that start agents, which the
 // factory registers after the offer.
 function expectLastAgentStartListener(pi: ExtensionAPI): void {
   when(() => {
@@ -686,7 +618,6 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
-  expectAgentModelListeners(pi, "main");
   const runSettingsHealListener = It.willCapture<RunSettingsHealListener>("run settings heal");
   when(() => {
     pi.on("session_start", runSettingsHealListener);
@@ -825,7 +756,6 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
-  expectAgentModelListeners(pi, "child");
   const backgroundInputListener =
     It.willCapture<BackgroundInputListener>("background update input");
   when(() => {
@@ -4548,166 +4478,30 @@ test("D-FCH-02: a pi-subagents background child offers nothing and reads no repo
   assert.strictEqual(child.runtime.childReports, undefined);
 });
 
-/** A session of the whole extension beside pi-subagents, and the models it registered. */
-interface ModelSession {
-  readonly cwd: string;
-  readonly models: ExtensionVirtualModel[];
-  readonly fire: (payload: { readonly type: string }) => Promise<void>;
+for (const { words, env, offers } of [
+  { words: "a main session offers", env: {}, offers: "function" },
+  {
+    words: "a pi-subagents background child does not offer",
+    env: { PI_SUBAGENT_CHILD: "1" },
+    offers: "undefined",
+  },
+]) {
+  test(`D-CPL4-04: ${words} the handlers of the calls that start agents to its children`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "agent-starts");
+    setEnvForCase(t, env);
+    const { pi, events } = makeMockPi([{ name: "subagent" }]);
+    await claudeMarketplaceExtension(pi);
+    const ctx = Object.assign(makeCtx(cwd).ctx, {
+      sessionManager: SessionManager.inMemory(cwd, { id: "main-session" }),
+    });
+
+    // act
+    for (const handler of events.get("session_start") ?? []) {
+      await handler({ type: "session_start", reason: "startup" }, ctx);
+    }
+
+    // assert
+    assert.strictEqual(typeof Reflect.get(globalThis, AGENT_STARTS_SLOT), offers);
+  });
 }
-
-async function modelSession(
-  t: TestContext,
-  available: () => readonly PiModel[],
-): Promise<ModelSession> {
-  const { cwd } = await createHermeticScope(t, "agent-models");
-  const { pi, events } = makeMockPi([{ name: "subagent" }]);
-  const models: ExtensionVirtualModel[] = [];
-  Object.assign(pi, {
-    registerVirtualModel: (model: ExtensionVirtualModel) => {
-      models.push(model);
-    },
-  });
-  await claudeMarketplaceExtension(pi);
-  const ctx = Object.assign(makeCtx(cwd).ctx, {
-    model: fauxModel("claude-opus-4-8"),
-    modelRegistry: { getAvailable: available, getAll: available },
-    sessionManager: SessionManager.inMemory(cwd, { id: "main-session" }),
-  });
-  return {
-    cwd,
-    models,
-    fire: async (payload) => {
-      for (const handler of events.get(payload.type) ?? []) {
-        await handler(payload, ctx);
-      }
-    },
-  };
-}
-
-test("D-CPL4-09: the factory registers no model, and the start of the session registers the models of agents", async (t) => {
-  // arrange
-  const session = await modelSession(t, () => [fauxModel("claude-opus-4-8")]);
-  const atFactory = session.models.length;
-
-  // act
-  await session.fire(Object.assign({ type: "session_start" }, { reason: "startup" }));
-
-  // assert
-  assert.strictEqual(atFactory, 0);
-  assert.deepStrictEqual(
-    session.models.map(({ provider, id }) => `${provider}/${id}`),
-    ["opus", "sonnet", "haiku", "fable", "best", "opusplan"].map((id) => `claude-plugins/${id}`),
-  );
-  assert.strictEqual(startingModel(undefined), "faux/claude-opus-4-8");
-});
-
-test("D-CPL4-09: a call that starts agents registers the model of an agent that was installed after the session started", async (t) => {
-  // arrange
-  const session = await modelSession(t, () => [fauxModel("claude-opus-4-8")]);
-  await session.fire(Object.assign({ type: "session_start" }, { reason: "startup" }));
-  const user = locationsFor("user", session.cwd);
-  await writeIndex(user, [
-    { ...storedRow(agentPath(user), "adapter"), originalModel: "claude-opus-5-5" },
-  ]);
-  const counts: number[] = [];
-
-  // act
-  await session.fire(STATUS_TOOL_CALL);
-  counts.push(session.models.length);
-  await session.fire(SUBAGENT_TOOL_CALL);
-
-  // assert
-  assert.deepStrictEqual(counts, [6]);
-  assert.deepStrictEqual(
-    session.models.slice(6).map(({ id }) => id),
-    ["claude-opus-5-5-or-nearest"],
-  );
-  assert.strictEqual(
-    process.env[AGENT_MODELS_VARIABLE],
-    '{"parent":"faux/claude-opus-4-8","ids":["claude-opus-5-5-or-nearest"]}',
-  );
-});
-
-test("D-CPL4-09: the end of the session takes the variable for the background children back", async (t) => {
-  // arrange
-  const session = await modelSession(t, () => [fauxModel("claude-opus-4-8")]);
-  await session.fire(Object.assign({ type: "session_start" }, { reason: "startup" }));
-
-  // act
-  await session.fire({ type: "session_shutdown" });
-
-  // assert
-  assert.strictEqual(process.env[AGENT_MODELS_VARIABLE], undefined);
-});
-
-test("D-CPL4-09: a pi-subagents background child registers the models that it inherits in the factory", async (t) => {
-  // arrange
-  setEnvForCase(t, {
-    PI_SUBAGENT_CHILD: "1",
-    [AGENT_MODELS_VARIABLE]: '{"parent":"faux/claude-opus-4-8","ids":["faux/a"]}',
-  });
-
-  // act
-  const session = await modelSession(t, () => []);
-
-  // assert
-  assert.deepStrictEqual(
-    session.models.map(({ id }) => id),
-    ["opus", "sonnet", "haiku", "fable", "best", "opusplan", "faux/a"],
-  );
-  assert.strictEqual(startingModel(undefined), "faux/claude-opus-4-8");
-});
-
-test("NFR-2: a background child loads when Pi refuses the models, with one debug line", async (t) => {
-  // arrange
-  await createHermeticScope(t, "refused-models");
-  setEnvForCase(t, { PI_SUBAGENT_CHILD: "1" });
-  const logged = captureDebugLog(t);
-  const { pi } = makeMockPi([]);
-  Object.assign(pi, {
-    registerVirtualModel: () => {
-      throw new Error("no registry");
-    },
-  });
-
-  // act
-  await claudeMarketplaceExtension(pi);
-
-  // assert
-  assert.deepStrictEqual(
-    logged.filter((line) => line.startsWith("[models]")),
-    ["[models] the models of agents are not registered: no registry"],
-  );
-});
-
-test("D-CPL4-03: a switch of the model gives the next agent the new one", async (t) => {
-  // arrange
-  const session = await modelSession(t, () => [fauxModel("faux-1")]);
-  await session.fire(Object.assign({ type: "session_start" }, { reason: "startup" }));
-
-  // act
-  await session.fire(
-    Object.assign({ type: "model_select" }, { model: fauxModel("faux-1"), source: "set" }),
-  );
-
-  // assert
-  assert.strictEqual(startingModel(undefined), "faux/faux-1");
-});
-
-test("NFR-2: a registry that cannot be read leaves one debug line and lets the session start", async (t) => {
-  // arrange
-  const session = await modelSession(t, () => {
-    throw new Error("no registry");
-  });
-  const logged = captureDebugLog(t);
-
-  // act
-  await session.fire(Object.assign({ type: "session_start" }, { reason: "startup" }));
-
-  // assert
-  assert.deepStrictEqual(session.models, []);
-  assert.deepStrictEqual(
-    logged.filter((line) => line.startsWith("[models]")),
-    ["[models] the models of agents are not registered: no registry"],
-  );
-});

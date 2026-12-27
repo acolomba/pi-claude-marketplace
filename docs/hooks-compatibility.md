@@ -326,7 +326,7 @@ The scenarios in [`features/hook/prompt-expansion.feature`](../features/hook/pro
 
 ### PostModelSwitch
 
-`PostModelSwitch` hooks run after the session model changes. The bridge runs them on Pi's `model_select` event, and once more when you resume a saved session on another model (D-RG3-04). Pi has already changed the model when the event comes, so a hook cannot stop the switch, as upstream. The bridge does not wait for the hooks: a switch never waits for a hook. A hook input and a matcher always get the name of a real model, such as `claude-opus-5-6`, also when the session runs on a `claude-plugins` model of this extension, such as `claude-plugins/opus` (D-CPL4-09). The upstream contract and the probes are in [`docs/research/claude-model-switch-hooks.md`](research/claude-model-switch-hooks.md).
+`PostModelSwitch` hooks run after the session model changes. The bridge runs them on Pi's `model_select` event, and once more when you resume a saved session on another model (D-RG3-04). Pi has already changed the model when the event comes, so a hook cannot stop the switch, as upstream. The bridge does not wait for the hooks: a switch never waits for a hook. The upstream contract and the probes are in [`docs/research/claude-model-switch-hooks.md`](research/claude-model-switch-hooks.md).
 
 The `source` of a switch (D-RG3-04):
 
@@ -434,7 +434,7 @@ The input and the response take Claude Code's field names, and a field with no s
 | `tool_response` of a completed child   | `status: "completed"`, `prompt`, `agentId` (the child's Pi session id), `agentType`, `content` with the child's final text, `resolvedModel`, and `totalDurationMs` and `totalToolUseCount` from the child's last update |
 | `tool_response` of a background launch | `isAsync: true`, `status: "async_launched"`, and `prompt`                                                                                                                                                               |
 
-A hook never gets a `claude-plugins` model of this extension in these fields (D-CPL4-09). When the call names one, `tool_input.model` holds the name that a plugin writes for it, such as `opus` for `claude-plugins/opus`. `resolvedModel` is the real model of the agent's last answer, such as `anthropic/claude-opus-5-6`, and is left out when no update named it.
+`tool_input.model` holds the model as the call named it, such as `opus`, and it is left out when the call named none. That holds also when this extension gives the agent a [real model](agents-compatibility.md#which-starts-get-the-model) (D-CPL4-04). `resolvedModel` is that real model, such as `anthropic/claude-opus-5-6`.
 
 `updatedInput` maps back by the same table, and every other field of the Pi input stays as it was. The response leaves out `totalTokens` and `usage`, although pi-subagents 0.91.0 reports the usage of a finished child. It also leaves out `toolStats` and `outputFile`, and a background launch's response has no `agentId` (SAGAP-05). Not built yet (`hook.input.PostToolUse.tool_response.Agent`, `hook.input.PostToolUse.tool_response.Agent.usage`, `hook.input.PostToolUse.tool_response.Agent.outputFile`, `hook.input.PostToolUse.tool_response.Agent.agentId`). A failed call runs `PostToolUseFailure` with the error text.
 
@@ -1011,7 +1011,7 @@ By default Pi looks for Haiku with a configured key on the session's provider. I
 
 To choose a model, put `"model": "sonnet"` or an exact `provider/id` in the hook. An exact name selects that configured Pi model. The name rule (D-RG7-02) recognizes `sonnet`, `opusplan`, `opus`, `haiku`, `fable` and `best` in any letter case. It also accepts `claude-` IDs without whitespace or a colon. It removes one `[1m]` marker. `inherit`, `default` and an empty value select no explicit model.
 
-If the session's provider lacks the version that a name selects, Pi uses the next older version of the same family there, as for a [skill](skills-commands-compatibility.md#the-names). For a full ID without an older version there, Pi uses the nearest newer one. Only when that provider has no model of the family with a key does the request go to another provider with a key. This step shows no notice, and only a debug line records it (D-CPL4-09).
+If the session's provider lacks the version that a name selects, Pi uses the next older version of the same family there, as for a [skill](skills-commands-compatibility.md#the-names). For a full ID without an older version there, Pi uses the nearest newer one. Only when that provider has no model of the family with a key does the request go to another provider with a key. This step shows no notice, and only a debug line records it (D-CPL4-02).
 
 Among the models of one version on a provider, Pi prefers the exact mapped ID, then an ID ending in the mapped name. The session model's ID prefix and finally registry order break remaining ties. Pi does no fuzzy search. An unavailable explicit choice produces a debug message and falls back to the default. Without a runnable model, Pi makes no call and reports `No model is available`.
 

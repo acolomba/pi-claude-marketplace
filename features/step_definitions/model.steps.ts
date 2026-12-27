@@ -402,14 +402,6 @@ async function keepTerminalSwitchTurn(
   world.recordTurn({ prompt: keys, disposition: "interactive", records: [], logs });
 }
 
-// D-CPL4-09: the model is `provider/id`, or an id of the scripted provider.
-Given(
-  "the user has switched the model to {string}",
-  async function (this: ScenarioWorld, model: string) {
-    await this.switchModel(model);
-  },
-);
-
 // A setup switch keeps no turn.
 Given(
   "the user has switched the model to {string} and waited for {int} hook run(s)",
@@ -823,6 +815,19 @@ Then("pi's model is {string}", async function (this: ScenarioWorld, model: strin
       model: held === undefined ? undefined : `${held.provider}/${held.id}`,
     },
     { success: true, model },
+  );
+});
+
+// Every model that Pi offers in `/model` and cycles through, in its order.
+Then("pi offers these models:", async function (this: ScenarioWorld, table: DataTable) {
+  const { response } = await this.pi.request({ type: "get_available_models" });
+  assert.strictEqual(response.success, true, JSON.stringify(response));
+  const { models } = response.data as {
+    readonly models: readonly { readonly provider: string; readonly id: string }[];
+  };
+  assert.deepStrictEqual(
+    [["model"], ...models.map(({ provider, id }) => [`${provider}/${id}`])],
+    table.raw(),
   );
 });
 

@@ -1067,14 +1067,14 @@ function modelsContext(cwd: string): ExtensionContext {
 
 for (const { line, originalModel, model, fallback } of [
   {
-    line: "model: claude-plugins/haiku\n",
+    line: "",
     originalModel: "haiku",
     model: "faux/claude-haiku-5-5",
     fallback: undefined,
   },
   { line: "model:\n", originalModel: "inherit", model: "faux/scripted", fallback: undefined },
   {
-    line: "model:\n",
+    line: "",
     originalModel: "gpt-5",
     model: "faux/scripted",
     fallback: { agent: "demo:reviewer", written: "gpt-5", reason: "unknown" },
@@ -1109,7 +1109,7 @@ for (const { line, originalModel, model, fallback } of [
 
 test("D-CPL4-05: a runner without a warning runs a fork whose model pi does not know", async (t) => {
   // arrange
-  const cwd = await reviewerScope(t, "model:\n", "gpt-5");
+  const cwd = await reviewerScope(t, "", "gpt-5");
   const { runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
 
   // act
@@ -1138,8 +1138,9 @@ for (const { words, fork, line, originalModel, start, model } of [
   {
     words: "a plugin agent of an earlier release with a model",
     fork: { agent: "demo:reviewer" },
-    line: "model: claude-opus-5-5\n",
-    model: "claude-opus-5-5",
+    line: "model: claude-haiku-4-5\n",
+    originalModel: "claude-haiku-5-5",
+    model: ON_HAIKU,
   },
   { words: "Explore", fork: { agent: "Explore" }, model: undefined },
   { words: "Plan", fork: { agent: "Plan" }, model: undefined },

@@ -2,12 +2,8 @@
 // input of a pi-subagents call that starts one child, and the decode of a
 // hook's rewrite of it. Only an event that carries the `hookAgentCall` fact
 // gets them, so a foreign tool registered as `Agent` keeps its own input.
-// D-CPL4-09: a call can name a model of a plugin's agent, which exists only in
-// Pi, so a hook reads the value that this model stands for.
 
 import { isDeepStrictEqual } from "node:util";
-
-import { outsideModelName } from "../../domain/agent-model.ts";
 
 import { accepted, toHookToolInput, UNSAFE_KEYS } from "./tool-input.ts";
 
@@ -31,7 +27,7 @@ function toAgentToolInput(input: unknown): Record<string, unknown> {
     ...(typeof input.task === "string" ? { prompt: input.task } : {}),
     ...(typeof input.agent === "string" ? { subagent_type: input.agent } : {}),
     ...(typeof input.async === "boolean" ? { run_in_background: input.async } : {}),
-    ...(typeof input.model === "string" ? { model: outsideModelName(input.model) } : {}),
+    ...(typeof input.model === "string" ? { model: input.model } : {}),
   };
 }
 
@@ -107,8 +103,7 @@ function withOptional(native: Record<string, unknown>, key: string, value: unkno
  * pi-subagents' input: a copy of `originalInput` with `task`, `agent`,
  * `async`, and `model` replaced, an absent `run_in_background` or `model`
  * removing its key, and every other key kept. `description` is accepted and
- * dropped. A `model` equal to the one hooks were given keeps the original one,
- * and a rewrite equal to the input hooks were given keeps the original
+ * dropped. A rewrite equal to the input hooks were given keeps the original
  * object (D-RG4-03).
  *
  * HMAT-03: for a `launch` call, the rewrite may change only `prompt`, which
@@ -128,8 +123,7 @@ export function decodeAgentToolInput(
     return { kind: "ignored", category: "field" };
   }
 
-  const shown = toAgentToolInput(originalInput);
-  if (isDeepStrictEqual(candidate, shown)) {
+  if (isDeepStrictEqual(candidate, toAgentToolInput(originalInput))) {
     return accepted(originalInput);
   }
 
@@ -147,9 +141,6 @@ export function decodeAgentToolInput(
     agent: candidate.subagent_type,
   };
   withOptional(native, "async", candidate.run_in_background);
-  if (candidate.model !== shown.model) {
-    withOptional(native, "model", candidate.model);
-  }
-
+  withOptional(native, "model", candidate.model);
   return accepted(native);
 }

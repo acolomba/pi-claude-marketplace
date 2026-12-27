@@ -539,7 +539,6 @@ Helper body.
 name: acme:bot
 description: A bot agent
 aliases: pi-claude-marketplace-acme-bot
-model: claude-plugins/sonnet
 tools: read,bash,edit
 systemPromptMode: replace
 inheritProjectContext: true
@@ -1662,7 +1661,6 @@ provenance:
 name: acme:bot
 description: A bot agent
 aliases: pi-claude-marketplace-acme-bot
-model: claude-plugins/sonnet
 tools: read,bash,edit
 systemPromptMode: replace
 inheritProjectContext: true

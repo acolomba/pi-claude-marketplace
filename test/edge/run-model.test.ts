@@ -144,7 +144,7 @@ for (const { raw, shown } of [
   { raw: "opus", shown: '"opus"' },
   { raw: "\topus\t", shown: '"\\topus\\t"' },
 ]) {
-  test(`D-CPL4-09: ${shown} gives an older version with one debug line and no notice`, (t) => {
+  test(`D-CPL4-02: ${shown} gives an older version with one debug line and no notice`, (t) => {
     // arrange
     const diagnostics = captureDebugLog(t);
     const pi = strictPi();
@@ -304,59 +304,6 @@ test("NFR-2: a registry read that throws a value that is no Error gives no model
   assert.deepStrictEqual(diagnostics, ["[run-settings] model lookup failed: string"]);
   verify(pi);
   verify(inner);
-});
-
-/**
- * A context of a session on the agent model of the family opus, which its
- * registry lists first beside `others`, each with a key.
- */
-function agentModelContext(others: readonly RegistryModel[]): ExtensionContext {
-  const session = registryModel("opus", "claude-plugins");
-  const models = [session, registryModel("haiku", "claude-plugins"), ...others];
-  return {
-    mode: "rpc",
-    model: session,
-    modelRegistry: { getAll: () => [...models], getAvailable: () => [...models] },
-    sessionManager: { getBranch: () => [] },
-  } as unknown as ExtensionContext;
-}
-
-test("D-CPL4-09: a start in a session on an agent model prefers the provider of the real model behind it", () => {
-  // arrange
-  const pi = strictPi();
-  const haiku = registryModel("claude-haiku-5-5", "faux");
-  const ctx = agentModelContext([
-    registryModel("claude-haiku-5-5", "other"),
-    haiku,
-    registryModel("claude-opus-5-6", "faux"),
-  ]);
-
-  // act
-  const target = resolveRunModel(pi, ctx, "haiku", SKILL, invocationId);
-
-  // assert
-  assert.strictEqual(target, haiku);
-  verify(pi);
-});
-
-test("D-CPL4-09: a value that names an agent model gives no model and one warning", () => {
-  // arrange
-  const pi = strictPi();
-  expectNoticeRun(pi);
-  expectWarning(
-    pi,
-    SKILL,
-    "The skill /skill:demo-review runs on this session's model.",
-    'pi has no model named "claude-plugins/haiku".',
-  );
-  const ctx = agentModelContext([registryModel("claude-opus-5-6", "faux")]);
-
-  // act
-  const target = resolveRunModel(pi, ctx, "claude-plugins/haiku", SKILL, invocationId);
-
-  // assert
-  assert.strictEqual(target, undefined);
-  verify(pi);
 });
 
 test("NFR-2: a warning that throws gives no model and one debug line", (t) => {

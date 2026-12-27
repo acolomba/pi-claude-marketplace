@@ -6,7 +6,8 @@ import { describe, test } from "node:test";
 import {
   createAgentStarts,
   forkAgentModel,
-  forkVariableModel,
+  SUBAGENT_MODEL_VARIABLE,
+  subagentModelVariable,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-start.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { plainRow, sameGrantForms, writeIndex } from "../../bridges/agents/agent-grant-seeds.ts";
@@ -35,7 +36,6 @@ function modelOf(provider: string, id: string): PiModel {
 const SCRIPTED = modelOf("faux", "scripted");
 const HAIKU = modelOf("faux", "claude-haiku-5-5");
 const OPUS_WITHOUT_KEY = modelOf("anthropic", "claude-opus-5-5");
-const VIRTUAL = ["opus", "sonnet", "haiku"].map((id) => modelOf("claude-plugins", id));
 
 const TASK = "Review the change.";
 const GENERATED = "pi-claude-marketplace-demo-reviewer";
@@ -56,31 +56,29 @@ function contextOf(seed: ContextSeed = {}): AgentStartContext {
     isProjectTrusted: () => projectTrusted,
     model: Object.hasOwn(seed, "model") ? seed.model : SCRIPTED,
     modelRegistry: {
-      getAll: () => [SCRIPTED, HAIKU, OPUS_WITHOUT_KEY, ...VIRTUAL],
-      getAvailable: () => [SCRIPTED, HAIKU, ...VIRTUAL],
+      getAll: () => [SCRIPTED, HAIKU, OPUS_WITHOUT_KEY],
+      getAvailable: () => [SCRIPTED, HAIKU],
     },
     scopedModels: scoped.map((model) => ({ model })),
-    sessionManager: { getBranch: () => [] },
   } as unknown as AgentStartContext;
 }
 
-/** The row of the agent demo:reviewer whose file has the `model` line `line`. */
-function reviewerRow(line: string | undefined, originalModel?: string): AgentsIndexRow {
-  const lines = ["---", "name: demo:reviewer", ...(line === undefined ? [] : [line]), "---", ""];
+/** The row of the agent demo:reviewer to which its plugin gave `originalModel`. */
+function reviewerRow(originalModel?: string): AgentsIndexRow {
   return {
     ...plainRow("/agents/reviewer.md"),
     sourceAgent: "reviewer",
     generatedName: GENERATED,
     ...(originalModel === undefined ? {} : { originalModel }),
-    ...sameGrantForms(lines.join("\n")),
+    ...sameGrantForms("---\nname: demo:reviewer\n---\n"),
   };
 }
 
-const UNKNOWN_ROW = reviewerRow("model: claude-plugins/openai/gpt-5", "openai/gpt-5");
-const HAIKU_ROW = reviewerRow("model: claude-plugins/haiku", "haiku");
-const NO_MODEL_ROW = reviewerRow(undefined);
-const INHERIT_ROW = reviewerRow("model:", "inherit");
-const UNUSABLE_ROW = reviewerRow("model:", "a model");
+const UNKNOWN_ROW = reviewerRow("openai/gpt-5");
+const HAIKU_ROW = reviewerRow("haiku");
+const NO_MODEL_ROW = reviewerRow();
+const INHERIT_ROW = reviewerRow("inherit");
+const UNUSABLE_ROW = reviewerRow("a model");
 const ON_HAIKU = "faux/claude-haiku-5-5";
 
 /** User settings that enforce the list of models `rule`. */
@@ -95,8 +93,6 @@ function toolsThat(own: boolean): Pick<HookToolView, "agentTool"> {
 }
 
 interface StartSeed extends ContextSeed {
-  /** Whether the children load the models of agents; they do without this member. */
-  readonly childrenKnow?: boolean;
   readonly rows?: readonly unknown[];
   readonly projectRows?: readonly unknown[];
   readonly user?: unknown;
@@ -125,7 +121,6 @@ async function startsOf(
 
   const settings = { user: seed.user, project: seed.project };
   const starts = createAgentStarts(PI, {
-    childrenKnow: () => seed.childrenKnow ?? true,
     env: envOf(seed.variable),
     readSettings: () => settings,
     tools: toolsThat(true),
@@ -150,7 +145,7 @@ describe("createAgentStarts", () => {
     { words: "a value that pi does not know", row: UNKNOWN_ROW, expected: [UNKNOWN] },
     {
       words: "a model without a key",
-      row: reviewerRow("model: claude-plugins/opus", "opus"),
+      row: reviewerRow("opus"),
       expected: [OPUS_FALLBACK],
     },
     {
@@ -161,13 +156,8 @@ describe("createAgentStarts", () => {
     { words: "a model that can run", row: HAIKU_ROW, expected: [] },
     { words: "the model of the session", row: INHERIT_ROW, expected: [] },
     { words: "no model", row: NO_MODEL_ROW, expected: [] },
-    {
-      words: "the plain id of an earlier release",
-      row: reviewerRow("model: claude-opus-5-5", "opus"),
-      expected: [],
-    },
   ]) {
-    test(`D-CPL4-05: an agent whose file has ${words} falls back ${expected.length} times`, async (t) => {
+    test(`D-CPL4-05: an agent whose plugin gives it ${words} falls back ${expected.length} times`, async (t) => {
       // act
       const fallbacks = await fallbacksOf(t, REVIEW, { rows: [row] });
 
@@ -212,27 +202,64 @@ describe("createAgentStarts", () => {
     });
   }
 
-  for (const model of ["claude-plugins/opus", "Claude-Plugins/OPUS", "opus:high", "opus"]) {
-    test(`D-CPL4-05: the model ${model} of a call is ours`, async (t) => {
+  for (const model of ["opus", " OPUS ", "opus[1m]", "opus:high"]) {
+    test(`D-CPL-08: the model ${model} of a call names a Claude model`, async (t) => {
       // act
       const fallbacks = await fallbacksOf(t, { ...REVIEW, model }, { rows: [HAIKU_ROW] });
 
       // assert
-      assert.deepStrictEqual(fallbacks, [OPUS_FALLBACK]);
+      const written = model.trim().replace(":high", "");
+      assert.deepStrictEqual(fallbacks, [{ ...OPUS_FALLBACK, written }]);
     });
   }
 
-  for (const model of ["faux/claude-haiku-5-5", "claude-haiku-5-5", "nowhere", "inherit", " "]) {
-    test(`D-CPL4-05: the model ${JSON.stringify(model)} of a call is not ours`, async (t) => {
+  test("D-CPL4-02: a version that the provider lacks writes one debug line and no fallback", async (t) => {
+    // arrange
+    const lines = captureDebugLog(t);
+
+    // act
+    const starts = await startsOf(t, REVIEW, { rows: [reviewerRow("claude-haiku-4-5")] });
+
+    // assert
+    assert.deepStrictEqual(
+      starts.map(({ model, fallback }) => ({ model, fallback })),
+      [{ model: ON_HAIKU, fallback: undefined }],
+    );
+    assert.deepStrictEqual(lines, [
+      "[models] the model of an agent is faux/claude-haiku-5-5: faux has no claude-haiku-4-5 that can run",
+    ]);
+  });
+
+  for (const model of [
+    "faux/claude-haiku-5-5",
+    "claude-haiku-5-5",
+    "claude-haiku-5-5:high",
+    "nowhere",
+    "inherit",
+    " ",
+  ]) {
+    test(`D-CPL-08: the model ${JSON.stringify(model)} of a call is left to pi-subagents`, async (t) => {
       // act
-      const fallbacks = await fallbacksOf(t, { ...REVIEW, model }, { rows: [UNKNOWN_ROW] });
+      const starts = await startsOf(t, { ...REVIEW, model }, { rows: [UNKNOWN_ROW] });
 
       // assert
-      assert.deepStrictEqual(fallbacks, []);
+      assert.deepStrictEqual(starts, []);
     });
   }
 
-  test("D-CPL4-05: an agent of no plugin counts when the call names one of our models", async (t) => {
+  test("D-CPL-08: an id that one other provider offers is left to pi-subagents", async (t) => {
+    // act
+    const starts = await startsOf(
+      t,
+      { ...REVIEW, model: "claude-haiku-5-5" },
+      { rows: [UNKNOWN_ROW], model: OPUS_WITHOUT_KEY },
+    );
+
+    // assert
+    assert.deepStrictEqual(starts, []);
+  });
+
+  test("D-CPL4-05: an agent of no plugin counts when the call names a Claude model", async (t) => {
     // act
     const fallbacks = await fallbacksOf(t, { agent: " scout ", task: TASK, model: "opus" });
 
@@ -297,7 +324,7 @@ describe("createAgentStarts", () => {
       const fallbacks = await fallbacksOf(t, REVIEW, {
         projectTrusted,
         rows: [UNKNOWN_ROW],
-        projectRows: [reviewerRow("model: claude-plugins/opus", "opus")],
+        projectRows: [reviewerRow("opus")],
       });
 
       // assert
@@ -309,7 +336,7 @@ describe("createAgentStarts", () => {
     // arrange
     const row = {
       ...UNKNOWN_ROW,
-      ...sameGrantForms("---\nmodel: claude-plugins/openai/gpt-5\n---\n"),
+      ...sameGrantForms("---\nadvertise: false\n---\n"),
     };
 
     // act
@@ -383,25 +410,15 @@ describe("createAgentStarts", () => {
     assert.match(logged[0] ?? "", /the agent of a call cannot be looked up: the user scope's/);
   });
 
-  test("D-RG4-04: the agent of a subagent_launch call counts", async (t) => {
-    // act
-    const fallbacks = await fallbacksOf(t, REVIEW, {
-      rows: [UNKNOWN_ROW],
-      toolName: "subagent_launch",
-    });
-
-    // assert
-    assert.deepStrictEqual(fallbacks, [UNKNOWN]);
-  });
-
   for (const { toolName, own } of [
     { toolName: "bash", own: true },
+    { toolName: "subagent_launch", own: true },
     { toolName: "subagent", own: false },
   ]) {
     test(`D-RG4-01: a ${toolName} call that is pi-subagents' own ${String(own)} reads nothing`, async () => {
       // arrange
       const ctx = {} as AgentStartContext;
-      const reader = createAgentStarts(PI, { childrenKnow: () => true, tools: toolsThat(own) });
+      const reader = createAgentStarts(PI, { tools: toolsThat(own) });
 
       // act
       const starts = await reader.read({ toolName, input: REVIEW }, ctx);
@@ -416,7 +433,7 @@ describe("createAgentStarts", () => {
     const pi = { getAllTools: () => [] } as unknown as ExtensionAPI;
 
     // act
-    const starts = await createAgentStarts(pi, { childrenKnow: () => true }).read(
+    const starts = await createAgentStarts(pi).read(
       { toolName: "subagent", input: REVIEW },
       {} as AgentStartContext,
     );
@@ -426,12 +443,7 @@ describe("createAgentStarts", () => {
   });
 
   for (const { words, seed, model } of [
-    { words: "children that know our models and no list", seed: {}, model: undefined },
-    {
-      words: "children without our models",
-      seed: { childrenKnow: false },
-      model: "faux/claude-haiku-5-5",
-    },
+    { words: "no list", seed: {}, model: "faux/claude-haiku-5-5" },
     {
       words: "a list with the model",
       seed: { user: scopeOf({ allow: ["faux/*"] }) },
@@ -470,10 +482,10 @@ describe("createAgentStarts", () => {
     {
       words: "a list that is not enforced",
       seed: { user: scopeOf({ enforce: false, allow: ["faux/scripted"] }) },
-      model: undefined,
+      model: "faux/claude-haiku-5-5",
     },
-  ] satisfies readonly { words: string; seed: StartSeed; model: string | undefined }[]) {
-    test(`D-CPL4-09: with ${words}, a call of an agent on haiku gets the model ${String(model)}`, async (t) => {
+  ] satisfies readonly { words: string; seed: StartSeed; model: string }[]) {
+    test(`D-CPL-08: with ${words}, a call of an agent on haiku gets the model ${model}`, async (t) => {
       // act
       const starts = await startsOf(t, REVIEW, { ...seed, rows: [HAIKU_ROW] });
 
@@ -485,10 +497,8 @@ describe("createAgentStarts", () => {
     });
   }
 
-  for (const { words, row, input, model } of [
-    { words: "a file with inherit", row: INHERIT_ROW, input: REVIEW, model: undefined },
-    { words: "a file without a model", row: NO_MODEL_ROW, input: REVIEW, model: undefined },
-    { words: "an unusable value", row: UNUSABLE_ROW, input: REVIEW, model: undefined },
+  for (const { words, row, input, user, model } of [
+    { words: "an unusable value", row: UNUSABLE_ROW, input: REVIEW, model: "inherit" },
     { words: "an unknown value", row: UNKNOWN_ROW, input: REVIEW, model: "inherit" },
     {
       words: "a level in the call",
@@ -502,45 +512,24 @@ describe("createAgentStarts", () => {
       input: { ...REVIEW, model: "opus:low" },
       model: "faux/scripted:low",
     },
-  ]) {
-    test(`D-CPL4-09: for children without our models, ${words} gives ${String(model)}`, async (t) => {
-      // act
-      const starts = await startsOf(t, input, { rows: [row], childrenKnow: false });
-
-      // assert
-      assert.deepStrictEqual(
-        starts.map((start) => start.model),
-        [model],
-      );
-    });
-  }
-
-  for (const { words, row, user, model } of [
-    { words: "the agent follows the session", row: INHERIT_ROW, user: undefined, model: ON_HAIKU },
-    { words: "the agent names no model", row: NO_MODEL_ROW, user: undefined, model: ON_HAIKU },
-    { words: "the value is unusable", row: UNUSABLE_ROW, user: undefined, model: ON_HAIKU },
-    { words: "the value is unknown", row: UNKNOWN_ROW, user: undefined, model: ON_HAIKU },
     {
-      words: "a list leaves the session's real model out",
+      words: "a level in the call and a list of only the session's model",
       row: UNKNOWN_ROW,
-      user: scopeOf({ allow: ["claude-plugins/*"] }),
+      input: { ...REVIEW, model: "haiku:high" },
+      user: scopeOf({ allow: ["faux/scripted"] }),
+      model: "faux/scripted:high",
+    },
+    {
+      words: "a level in the call and a list without any model",
+      row: UNKNOWN_ROW,
+      input: { ...REVIEW, model: "haiku:high" },
+      user: scopeOf({ allow: ["other/*"] }),
       model: "inherit",
     },
-    {
-      words: "a list leaves out the model that the agent follows",
-      row: INHERIT_ROW,
-      user: scopeOf({ allow: ["claude-plugins/*"] }),
-      model: undefined,
-    },
   ]) {
-    test(`D-CPL4-09: in a session on one of our models, when ${words}, the call gets ${String(model)}`, async (t) => {
+    test(`D-CPL-08: ${words} gives the call ${model}`, async (t) => {
       // act
-      const starts = await startsOf(t, REVIEW, {
-        rows: [row],
-        user,
-        childrenKnow: false,
-        model: VIRTUAL.find(({ id }) => id === "haiku"),
-      });
+      const starts = await startsOf(t, input, { rows: [row], user });
 
       // assert
       assert.deepStrictEqual(
@@ -549,37 +538,15 @@ describe("createAgentStarts", () => {
       );
     });
   }
-
-  test("D-CPL4-09: a subagent_launch call gets no model, because pi-subagents takes none", async (t) => {
-    // act
-    const starts = await startsOf(t, REVIEW, {
-      rows: [HAIKU_ROW],
-      toolName: "subagent_launch",
-      childrenKnow: false,
-    });
-
-    // assert
-    assert.deepStrictEqual(starts, [
-      {
-        fields: REVIEW,
-        index: 0,
-        agents: [REVIEW.agent, REVIEW.agent, GENERATED],
-        asked: undefined,
-        model: undefined,
-        fallback: undefined,
-      },
-    ]);
-  });
 
   for (const { words, agentOverrides, expected } of [
     { words: "a real model", agentOverrides: "faux/scripted", expected: [] },
-    { words: "one of our models", agentOverrides: "haiku", expected: ["faux/claude-haiku-5-5"] },
+    { words: "a Claude model", agentOverrides: "haiku", expected: ["faux/claude-haiku-5-5"] },
   ]) {
     test(`D-CPL4-04: an override with ${words} gives a call the models ${JSON.stringify(expected)}`, async (t) => {
       // act
       const starts = await startsOf(t, REVIEW, {
         rows: [UNKNOWN_ROW],
-        childrenKnow: false,
         user: {
           subagents: { agentOverrides: { "demo:reviewer": { model: agentOverrides } } },
         },
@@ -593,7 +560,7 @@ describe("createAgentStarts", () => {
     });
   }
 
-  test("D-CPL4-09: each entry of a call gets the model in its own fields", async (t) => {
+  test("D-CPL-08: each entry of a call gets the model in its own fields", async (t) => {
     // arrange
     const task = { ...REVIEW };
     const step = { ...REVIEW, model: "haiku:high" };
@@ -601,7 +568,7 @@ describe("createAgentStarts", () => {
     const input = { tasks: [task], options: { chain: [step, { parallel: [member] }] } };
 
     // act
-    const starts = await startsOf(t, input, { rows: [HAIKU_ROW], childrenKnow: false });
+    const starts = await startsOf(t, input, { rows: [HAIKU_ROW] });
 
     // assert
     assert.deepStrictEqual(
@@ -614,13 +581,12 @@ describe("createAgentStarts", () => {
     );
   });
 
-  test("D-CPL4-09: a given trust counts before that of the session, and the settings of a folder are read once", async (t) => {
+  test("D-CPL-08: a given trust counts before that of the session, and the settings of a folder are read once", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "agent-start-");
     await writeIndex(locationsFor("project", cwd), [HAIKU_ROW]);
     const asked: unknown[] = [];
     const reader = createAgentStarts(PI, {
-      childrenKnow: () => false,
       projectTrusted: true,
       env: {},
       readSettings: (...place) => {
@@ -644,12 +610,11 @@ describe("createAgentStarts", () => {
     assert.deepStrictEqual(asked, [[cwd, true]]);
   });
 
-  test("D-CPL4-09: settings that cannot be read make the read fail", async (t) => {
+  test("D-CPL-08: settings that cannot be read make the read fail", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "agent-start-");
     await writeIndex(locationsFor("user", cwd), [HAIKU_ROW]);
     const reader = createAgentStarts(PI, {
-      childrenKnow: () => false,
       readSettings: () => {
         throw new SyntaxError("settings");
       },
@@ -679,8 +644,7 @@ describe("the place that a call names", () => {
         { ...REVIEW, options },
         {
           rows: [HAIKU_ROW],
-          projectRows: [reviewerRow("model: claude-plugins/faux/scripted", "faux/scripted")],
-          childrenKnow: false,
+          projectRows: [reviewerRow("faux/scripted")],
         },
       );
 
@@ -728,7 +692,6 @@ describe("the place that a call names", () => {
       await writeIndex(locationsFor("project", other), [NO_MODEL_ROW]);
       const folders: string[] = [];
       const reader = createAgentStarts(PI, {
-        childrenKnow: () => true,
         env: envOf("haiku"),
         readSettings: (folder) => {
           folders.push(folder);
@@ -754,11 +717,8 @@ describe("the variable CLAUDE_CODE_SUBAGENT_MODEL", () => {
   for (const { words, variable, model } of [
     { words: "a word", variable: "haiku", model: ON_HAIKU },
     { words: "a full id", variable: " claude-haiku-5-5 ", model: ON_HAIKU },
-    { words: "no value", variable: undefined, model: undefined },
-    { words: "only spaces", variable: "  ", model: undefined },
-    { words: "inherit", variable: " Inherit ", model: undefined },
   ]) {
-    test(`D-CPL4-04: with ${words} in the variable, an agent without a model gets ${String(model)}`, async (t) => {
+    test(`D-CPL4-04: with ${words} in the variable, an agent without a model gets ${model}`, async (t) => {
       // act
       const starts = await startsOf(t, REVIEW, { rows: [NO_MODEL_ROW], variable });
 
@@ -770,47 +730,33 @@ describe("the variable CLAUDE_CODE_SUBAGENT_MODEL", () => {
     });
   }
 
-  for (const { words, input, seed, models } of [
-    { words: "an agent with inherit", seed: { rows: [INHERIT_ROW] }, models: [undefined] },
+  for (const { words, input, seed, models = [] } of [
+    { words: "an agent with inherit", seed: { rows: [INHERIT_ROW] } },
     {
       words: "an agent with an unusable value",
       seed: { rows: [UNUSABLE_ROW] },
-      models: [undefined],
-    },
-    { words: "an agent with a model", seed: { rows: [HAIKU_ROW] }, models: [undefined] },
-    {
-      words: "an agent whose plugin wrote a model that its file does not have",
-      seed: { rows: [reviewerRow(undefined, "opus")] },
-      models: [undefined],
+      models: ["inherit"],
     },
     {
-      words: "an agent of an earlier release",
-      seed: { rows: [reviewerRow("model: claude-opus-5-5", "opus")] },
-      models: [],
+      words: "an agent with a model",
+      seed: { rows: [reviewerRow("faux/scripted")] },
+      models: ["faux/scripted"],
     },
-    { words: "an agent that no plugin installed", seed: {}, models: [] },
+    { words: "an agent that no plugin installed", seed: {} },
     {
       words: "a call with a model",
       input: { ...REVIEW, model: "faux/scripted" },
       seed: { rows: [NO_MODEL_ROW] },
-      models: [],
     },
     {
       words: "a call with an empty model",
       input: { ...REVIEW, model: "" },
       seed: { rows: [NO_MODEL_ROW] },
-      models: [undefined],
     },
     {
       words: "a task under a call with a model",
       input: { model: "faux/scripted", tasks: [REVIEW] },
       seed: { rows: [NO_MODEL_ROW] },
-      models: [],
-    },
-    {
-      words: "a launch of a child",
-      seed: { rows: [NO_MODEL_ROW], toolName: "subagent_launch" },
-      models: [undefined],
     },
     {
       words: "an override of the agent",
@@ -818,7 +764,6 @@ describe("the variable CLAUDE_CODE_SUBAGENT_MODEL", () => {
         rows: [NO_MODEL_ROW],
         user: { subagents: { agentOverrides: { "demo:reviewer": { model: "faux/scripted" } } } },
       },
-      models: [],
     },
     {
       words: "an override of the agent for the provider",
@@ -830,7 +775,6 @@ describe("the variable CLAUDE_CODE_SUBAGENT_MODEL", () => {
           },
         },
       },
-      models: [],
     },
     {
       words: "an override with false",
@@ -838,13 +782,12 @@ describe("the variable CLAUDE_CODE_SUBAGENT_MODEL", () => {
         rows: [NO_MODEL_ROW],
         user: { subagents: { agentOverrides: { "demo:reviewer": { model: false } } } },
       },
-      models: [undefined],
     },
   ] satisfies readonly {
     words: string;
     input?: Record<string, unknown>;
     seed: StartSeed;
-    models: readonly undefined[];
+    models?: readonly string[];
   }[]) {
     test(`D-CPL4-04: the variable does not decide for ${words}`, async (t) => {
       // act
@@ -904,9 +847,9 @@ describe("the variable CLAUDE_CODE_SUBAGENT_MODEL", () => {
       start: { model: "inherit", fallback: { ...UNKNOWN, source: "variable" } },
     },
     {
-      words: "a model without a key in a session on one of our models",
-      seed: { variable: "opus", model: VIRTUAL.find(({ id }) => id === "haiku") },
-      start: { model: ON_HAIKU, fallback: { ...OPUS_FALLBACK, source: "variable" } },
+      words: "a model without a key",
+      seed: { variable: "opus" },
+      start: { model: "inherit", fallback: { ...OPUS_FALLBACK, source: "variable" } },
     },
     {
       words: "a list that leaves out the model",
@@ -950,11 +893,10 @@ describe("forkAgentModel", () => {
   for (const { words, model, expected } of [
     { words: "no file", model: undefined, expected: undefined },
     { words: "no model", model: { kind: "none" }, expected: undefined },
-    { words: "an id of an earlier release", model: { kind: "real" }, expected: undefined },
     { words: "an empty model", model: { kind: "session" }, expected: "faux/scripted" },
     {
-      words: "one of our models",
-      model: { kind: "virtual", value: "haiku", written: "haiku" },
+      words: "a Claude family",
+      model: { kind: "value", value: "haiku" },
       expected: "faux/claude-haiku-5-5",
     },
   ] satisfies readonly {
@@ -964,34 +906,39 @@ describe("forkAgentModel", () => {
   }[]) {
     test(`D-CPL4-05: a fork of an agent with ${words} names ${expected ?? "no model"}`, () => {
       // act
-      const answer = forkAgentModel("demo:reviewer", model, contextOf(), settings);
+      const answer = forkAgentModel("demo:reviewer", { model }, contextOf(), settings);
 
       // assert
       assert.deepStrictEqual(answer, { model: expected, fallback: undefined });
     });
   }
 
-  for (const model of [
-    { kind: "virtual", value: "openai/gpt-5", written: "openai/gpt-5" },
-    { kind: "unusable", written: "openai/gpt-5" },
-  ] satisfies readonly AgentFileModel[]) {
-    test(`D-CPL4-05: a fork whose value is ${model.kind} and unknown names the session's model and falls back`, () => {
-      // act
-      const answer = forkAgentModel("demo:reviewer", model, contextOf(), settings);
+  test("D-CPL4-05: a fork whose value is unknown names the session's model and falls back", () => {
+    // act
+    const answer = forkAgentModel(
+      "demo:reviewer",
+      { model: { kind: "value", value: "openai/gpt-5" } },
+      contextOf(),
+      settings,
+    );
 
-      // assert
-      assert.deepStrictEqual(answer, { model: "faux/scripted", fallback: UNKNOWN });
-    });
-  }
+    // assert
+    assert.deepStrictEqual(answer, { model: "faux/scripted", fallback: UNKNOWN });
+  });
 
   test("D-CPL4-04: a fork that a strict list leaves without a model asks for the session's", () => {
     // arrange
     const modelScope = { enforce: true, strict: true, allow: ["other/*"] };
 
     // act
-    const answer = forkAgentModel("demo:reviewer", { kind: "session" }, contextOf(), () => ({
-      user: { subagents: { modelScope } },
-    }));
+    const answer = forkAgentModel(
+      "demo:reviewer",
+      { model: { kind: "session" } },
+      contextOf(),
+      () => ({
+        user: { subagents: { modelScope } },
+      }),
+    );
 
     // assert
     assert.deepStrictEqual(answer, { model: "inherit", fallback: undefined });
@@ -1005,7 +952,11 @@ describe("forkAgentModel", () => {
     const logged = captureDebugLog(t);
 
     // act
-    const answer = forkAgentModel("demo:reviewer", { kind: "session" }, contextOf({ cwd }));
+    const answer = forkAgentModel(
+      "demo:reviewer",
+      { model: { kind: "session" } },
+      contextOf({ cwd }),
+    );
 
     // assert
     assert.deepStrictEqual(answer, { model: undefined, fallback: undefined });
@@ -1014,7 +965,7 @@ describe("forkAgentModel", () => {
   });
 });
 
-describe("forkVariableModel", () => {
+describe("the variable for a fork", () => {
   for (const { words, variable, seed, user, expected } of [
     {
       words: "a word gives its model",
@@ -1050,36 +1001,34 @@ describe("forkVariableModel", () => {
   }[]) {
     test(`D-CPL4-04: ${words}`, () => {
       // act
-      const answer = forkVariableModel("demo:reviewer", contextOf(seed), envOf(variable), () => ({
-        user,
-      }));
+      const answer = forkAgentModel(
+        "demo:reviewer",
+        { model: { kind: "none" }, variable },
+        contextOf(seed),
+        () => ({
+          user,
+        }),
+      );
 
       // assert
       assert.deepStrictEqual(answer, expected);
     });
   }
+});
 
-  test("D-CPL4-04: without the variable the definition stays, and nothing is read", () => {
-    // act
-    const answer = forkVariableModel("demo:reviewer", {} as AgentStartContext, {}, () => {
-      throw new Error("read");
+describe("subagentModelVariable", () => {
+  for (const { words, value, expected } of [
+    { words: "a word", value: " haiku ", expected: "haiku" },
+    { words: "no value", value: undefined, expected: undefined },
+    { words: "only spaces", value: "  ", expected: undefined },
+    { words: "inherit", value: " Inherit ", expected: undefined },
+  ]) {
+    test(`D-CPL4-04: ${words} in the variable reads as ${String(expected)}`, () => {
+      // act
+      const variable = subagentModelVariable({ [SUBAGENT_MODEL_VARIABLE]: value });
+
+      // assert
+      assert.strictEqual(variable, expected);
     });
-
-    // assert
-    assert.deepStrictEqual(answer, { model: undefined, fallback: undefined });
-  });
-
-  test("T-04-32: settings that cannot be read keep the definition and leave one debug line", (t) => {
-    // arrange
-    const logged = captureDebugLog(t);
-
-    // act
-    const answer = forkVariableModel("demo:reviewer", contextOf(), envOf("haiku"), () => {
-      throw new SyntaxError("settings");
-    });
-
-    // assert
-    assert.deepStrictEqual(answer, { model: undefined, fallback: undefined });
-    assert.deepStrictEqual(logged, ["[models] the model of a fork is not known: settings"]);
-  });
+  }
 });

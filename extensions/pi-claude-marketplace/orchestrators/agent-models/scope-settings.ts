@@ -1,18 +1,11 @@
 // orchestrators/agent-models/scope-settings.ts
 //
-// D-CPL4-09: the settings that pi-subagents reads its list of models from. Pi
-// gives an extension the settings of the user and of the project merged, while
-// pi-subagents takes the whole list of the project when the project has one.
-// So the router reads the two files itself, and finds the project as
-// `findConfiguredProjectRoot` of pi-subagents' `src/agents/agents.js` does.
-//
-// It is a file of its own beside the router, because a child without this
-// extension compiles both. The router answers Pi at once, so the reads are
-// synchronous, as those of pi-subagents are.
-//
-// pi-subagents starts nothing with a settings file that it cannot read. A file
-// can also break while a subagent runs, and the router must not lift the
-// user's list then, so its reader remembers what each file held (T-04-34).
+// D-CPL-08: the settings that pi-subagents reads the models of agents and its
+// list of models from. Pi gives an extension the settings of the user and of
+// the project merged, while pi-subagents takes the whole list of the project
+// when the project has one. So the starts read the two files themselves, and
+// find the project as `findConfiguredProjectRoot` of pi-subagents'
+// `src/agents/agents.js` does.
 
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import os from "node:os";
@@ -20,15 +13,11 @@ import path from "node:path";
 
 import { projectRootPolicyOf } from "../../domain/model-scope.ts";
 import { getAgentDir } from "../../platform/pi-api.ts";
-import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import type { ModelScopeSettings } from "../../domain/model-scope.ts";
 
 /** Reads the settings that hold for the subagents of a session in `cwd`. */
 export type ReadScopeSettings = (cwd: string, projectTrusted: boolean) => ModelScopeSettings;
-
-/** Reads the settings file in `directory`, or gives `undefined` without one. */
-type ReadSettings = (directory: string) => unknown;
 
 function readSettings(directory: string): unknown {
   const file = path.join(directory, "settings.json");
@@ -69,16 +58,13 @@ function holdsGit(folder: string): boolean {
 /**
  * The project of `cwd` for pi-subagents, or `undefined` for none: the nearest
  * folder, unless the settings of one of the folders name the root of the git
- * checkout. It throws what `read` throws.
+ * checkout. It throws for a settings file that it cannot read.
  */
-export function projectRootOf(
-  cwd: string,
-  read: (directory: string) => unknown = readSettings,
-): string | undefined {
+export function projectRootOf(cwd: string): string | undefined {
   const roots = projectRoots(cwd);
   const [nearest] = roots;
   for (const [index, root] of roots.entries()) {
-    const policy = projectRootPolicyOf(read(path.join(root, ".pi")));
+    const policy = projectRootPolicyOf(readSettings(path.join(root, ".pi")));
     if (policy === "nearest") {
       return nearest;
     }
@@ -95,42 +81,12 @@ export function projectRootOf(
   return nearest;
 }
 
-/** The settings of the user, and those of the project of `cwd` when Pi trusts it, as `read` gives them. */
-function scopeSettingsOf(
-  cwd: string,
-  projectTrusted: boolean,
-  read: ReadSettings,
-): ModelScopeSettings {
-  const user = read(getAgentDir());
-  const root = projectTrusted ? projectRootOf(cwd, read) : undefined;
-  return root === undefined ? { user } : { user, project: read(path.join(root, ".pi")) };
-}
-
-/** Reads the settings as pi-subagents does. It throws for a file that it cannot read. */
-export function readScopeSettings(cwd: string, projectTrusted: boolean): ModelScopeSettings {
-  return scopeSettingsOf(cwd, projectTrusted, readSettings);
-}
-
 /**
- * T-04-34: creates a reader that goes on with the last content of a file that
- * it cannot read any more. A file that it never could read counts as absent.
- * Each failed read leaves one debug line, without the text of the error,
- * because that can quote the file.
+ * The settings of the user, and those of the project of `cwd` when Pi trusts
+ * it. It throws for a file that it cannot read, as pi-subagents does.
  */
-export function createScopeSettingsReader(): ReadScopeSettings {
-  const known = new Map<string, unknown>();
-  function read(directory: string): unknown {
-    try {
-      known.set(directory, readSettings(directory));
-    } catch {
-      hookDebugLog(
-        `a settings file with subagents.modelScope cannot be read, so ${known.has(directory) ? "its last content counts" : "it counts as absent"}`,
-        "models",
-      );
-    }
-
-    return known.get(directory);
-  }
-
-  return (cwd, projectTrusted) => scopeSettingsOf(cwd, projectTrusted, read);
+export function readScopeSettings(cwd: string, projectTrusted: boolean): ModelScopeSettings {
+  const user = readSettings(getAgentDir());
+  const root = projectTrusted ? projectRootOf(cwd) : undefined;
+  return root === undefined ? { user } : { user, project: readSettings(path.join(root, ".pi")) };
 }

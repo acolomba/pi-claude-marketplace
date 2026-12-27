@@ -41,7 +41,6 @@ interface SessionModel {
 
 const FAUX = piModel(true);
 const HAIKU: PiModel = { ...piModel(true, { high: null }), id: "claude-haiku-5-5" };
-const AGENT_OPUS: PiModel = { ...piModel(true), provider: "claude-plugins", id: "opus" };
 const OPUS: PiModel = { ...piModel(false), id: "claude-opus-5-5" };
 
 /** The models of an open entry while a typed start's switch to HAIKU holds. */
@@ -783,22 +782,6 @@ describe("sessionStarted", () => {
     );
   });
 
-  test("D-RG7-04, D-CPL4-09: a session on a model of the plugin agents is back on it after a run that a crash ended", async () => {
-    // arrange
-    const level = sessionLevel("high", undefined, { model: HAIKU });
-    const record = createRunRecord(level.pi, { env: {}, ownSwitches: createOwnModelSwitches() });
-
-    // act
-    await record.sessionStarted(
-      branchOf({ ...OPEN_ON_HAIKU, restoreModel: { provider: "claude-plugins", id: "opus" } }),
-      HAIKU,
-      registryLookup(level.calls, [AGENT_OPUS, HAIKU]),
-    );
-
-    // assert
-    assert.strictEqual(level.model(), AGENT_OPUS);
-  });
-
   test("D-RG7-04: the heal keeps a level the user chose after the run on the model it gives back", async () => {
     // arrange
     const level = sessionLevel("low", undefined, { model: HAIKU, levelAtSwitch: "minimal" });
@@ -1489,22 +1472,6 @@ describe("a typed start on a model", () => {
           `entry ${JSON.stringify({ state: "closed" })}`,
         ],
       },
-    );
-  });
-
-  test("D-RG7-04, D-CPL4-09: the end of the run gives a session on a model of the plugin agents that model back", async () => {
-    // arrange
-    const level = sessionLevel("low", undefined, { model: AGENT_OPUS });
-    const record = typedRecord(level, { effort: undefined, limits: [] }, HAIKU);
-    await record.messageStarted(REVIEW, AGENT_OPUS);
-
-    // act
-    await record.settle(level.model());
-
-    // assert
-    assert.deepStrictEqual(
-      { model: level.model(), switches: level.calls.filter((call) => call.startsWith("model ")) },
-      { model: AGENT_OPUS, switches: ["model claude-haiku-5-5", "model opus"] },
     );
   });
 

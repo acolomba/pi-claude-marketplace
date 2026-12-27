@@ -141,7 +141,7 @@ const PARTIAL_FLAG = "--partial";
 const MARKETPLACE_PREFIX = "@";
 
 /** The prefix that finds the `model` field of a generated agent (AG-7). */
-const MODEL_FIELD_PREFIX = "model: ";
+const MODEL_FIELD_PREFIX = "  originalModel: ";
 
 const USAGE =
   "Usage: /claude:plugin update [<plugin>@<marketplace> | @<marketplace>] " +
@@ -157,9 +157,8 @@ function createUpdateHandler(): ReturnType<typeof makeUpdateHandler> {
 }
 
 /**
- * One agent per agent-bearing plugin, declaring a source model, so its
- * generated file has a `model:` line whether or not `--map-model` is given
- * (D-CPL4-01).
+ * One agent per agent-bearing plugin, declaring a source model, which its
+ * generated file records whether or not `--map-model` is given (D-CPL4-01).
  */
 const AGENT_SOURCE =
   "---\nname: scout\ndescription: A scout agent.\nmodel: sonnet\ntools: Read\n---\n\nScout body.\n";
@@ -375,7 +374,7 @@ interface InstallRecordProjection {
   readonly agents: readonly string[];
 }
 
-/** One generated agent file, with its `model:` value when it has one. */
+/** One generated agent file, with the model that its plugin gave the agent. */
 interface GeneratedAgentProjection {
   readonly file: string;
   readonly model?: string;
@@ -469,7 +468,7 @@ async function readFootprint(workspace: HermeticWorkspace): Promise<Footprint> {
 
 const ONE_AGENT_FILE = "pi-claude-marketplace-one-scout.md";
 const DEGRADED_AGENT_FILE = "pi-claude-marketplace-degraded-scout.md";
-const AGENT_MODEL = "claude-plugins/sonnet";
+const AGENT_MODEL = "sonnet";
 
 const ONE_STALE: InstallRecordProjection = {
   marketplace: "alpha",
@@ -732,7 +731,7 @@ for (const { args, expectedFootprint, label, summary } of [
 // All four combinations of the two booleans, against a plugin whose
 // new source declares an unsupported component kind. The gate-widening flag
 // decides whether anything materialises; `--map-model` changes nothing about
-// the re-staged agent, which names its model either way (D-CPL4-01).
+// the re-staged agent, which records its model either way (D-CPL4-01).
 // ---------------------------------------------------------------------------
 
 const DEGRADED_STALE: InstallRecordProjection = {

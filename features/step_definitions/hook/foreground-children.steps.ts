@@ -48,7 +48,7 @@ Given(
   },
 );
 
-// D-CPL4-09: a subagent of such a session does not load the models of agents.
+// D-CPL-08: no extension loads in a subagent of such a session.
 Given(
   "pi runs with the scripted model, the extra model {string}, and pi-subagents, and another extension denies extensions to its subagents",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },

@@ -158,48 +158,14 @@ describe("findInstalledAgent", () => {
 });
 
 describe("agentFileModel", () => {
-  for (const { words, frontmatter, originalModel, expected } of [
-    { words: "no line", frontmatter: {}, originalModel: undefined, expected: { kind: "none" } },
-    {
-      words: "an empty line for inherit",
-      frontmatter: { model: null },
-      originalModel: "inherit",
-      expected: { kind: "session" },
-    },
-    {
-      words: "an empty text",
-      frontmatter: { model: "" },
-      originalModel: undefined,
-      expected: { kind: "session" },
-    },
-    {
-      words: "an empty line for a value that names no model",
-      frontmatter: { model: null },
-      originalModel: "a model",
-      expected: { kind: "unusable", written: "a model" },
-    },
-    {
-      words: "one of our models",
-      frontmatter: { model: "claude-plugins/opus" },
-      originalModel: "Opus",
-      expected: { kind: "virtual", value: "opus", written: "Opus" },
-    },
-    {
-      words: "one of our models without the plugin's value",
-      frontmatter: { model: "claude-plugins/opus" },
-      originalModel: undefined,
-      expected: { kind: "virtual", value: "opus", written: "opus" },
-    },
-    {
-      words: "the id that an earlier release wrote",
-      frontmatter: { model: "claude-opus-5-5" },
-      originalModel: "opus",
-      expected: { kind: "real" },
-    },
+  for (const { words, originalModel, expected } of [
+    { words: "no value", originalModel: undefined, expected: { kind: "none" } },
+    { words: "inherit", originalModel: " Inherit ", expected: { kind: "session" } },
+    { words: "a word", originalModel: "Opus", expected: { kind: "value", value: "Opus" } },
   ]) {
-    test(`D-CPL4-05: ${words} gives the kind ${expected.kind}`, () => {
+    test(`D-CPL-08: ${words} of the plugin gives the kind ${expected.kind}`, () => {
       // act
-      const model = agentFileModel(frontmatter, originalModel);
+      const model = agentFileModel(originalModel === undefined ? {} : { originalModel });
 
       // assert
       assert.deepStrictEqual(model, expected);

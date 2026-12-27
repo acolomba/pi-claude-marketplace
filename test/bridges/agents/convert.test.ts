@@ -172,7 +172,7 @@ describe("convertAgent", () => {
       sourceFields: {
         model: "sonnet",
       },
-      expectedMapping: "model: claude-plugins/sonnet\ntools: read\n",
+      expectedMapping: "tools: read\n",
       expectedModelProvenance: "  originalModel: sonnet\n",
       expectedOriginalModel: {
         originalModel: "sonnet",
@@ -183,7 +183,7 @@ describe("convertAgent", () => {
       sourceFields: {
         model: "opus",
       },
-      expectedMapping: "model: claude-plugins/opus\ntools: read\n",
+      expectedMapping: "tools: read\n",
       expectedModelProvenance: "  originalModel: opus\n",
       expectedOriginalModel: {
         originalModel: "opus",
@@ -194,7 +194,7 @@ describe("convertAgent", () => {
       sourceFields: {
         model: "haiku",
       },
-      expectedMapping: "model: claude-plugins/haiku\ntools: read\n",
+      expectedMapping: "tools: read\n",
       expectedModelProvenance: "  originalModel: haiku\n",
       expectedOriginalModel: {
         originalModel: "haiku",
@@ -381,7 +381,6 @@ Review files.
 name: spec-tree:changes-reviewer
 description: Reviews changes
 aliases: pi-claude-marketplace-spec-tree-changes-reviewer
-model: claude-plugins/sonnet
 tools: bash,read
 thinking: high
 skills: spec-tree-review-changes
@@ -463,40 +462,18 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     assert.deepStrictEqual(agent, expectedAgent);
   });
 
-  for (const { sourceModel, expectedModelLine } of [
-    { sourceModel: undefined, expectedModelLine: undefined },
-    { sourceModel: "", expectedModelLine: undefined },
-    { sourceModel: "   ", expectedModelLine: undefined },
-    { sourceModel: "inherit", expectedModelLine: 'model: ""' },
-    { sourceModel: " INHERIT ", expectedModelLine: 'model: ""' },
-    { sourceModel: "sonnet", expectedModelLine: "model: claude-plugins/sonnet" },
-    { sourceModel: "SONNET", expectedModelLine: "model: claude-plugins/sonnet" },
-    { sourceModel: "opusplan", expectedModelLine: "model: claude-plugins/opusplan" },
-    { sourceModel: "Sonnet[1M]", expectedModelLine: "model: claude-plugins/sonnet-1m" },
-    { sourceModel: "opus", expectedModelLine: "model: claude-plugins/opus" },
-    { sourceModel: "haiku", expectedModelLine: "model: claude-plugins/haiku" },
-    { sourceModel: "fable", expectedModelLine: "model: claude-plugins/fable" },
-    { sourceModel: "best", expectedModelLine: "model: claude-plugins/best" },
-    {
-      sourceModel: "claude-opus-4-7",
-      expectedModelLine: "model: claude-plugins/claude-opus-4-7-or-nearest",
-    },
-    {
-      sourceModel: " claude-haiku-5-5 ",
-      expectedModelLine: "model: claude-plugins/claude-haiku-5-5-or-nearest",
-    },
-    {
-      sourceModel: "openrouter/anthropic/claude-haiku-5.5:free",
-      expectedModelLine: "model: claude-plugins/openrouter/anthropic/claude-haiku-5.5%3Afree",
-    },
-    { sourceModel: "gpt-5", expectedModelLine: 'model: ""' },
-    { sourceModel: "claude-x:high", expectedModelLine: 'model: ""' },
-    { sourceModel: "Claude-Opus-4-7", expectedModelLine: 'model: ""' },
-    { sourceModel: "claude opus", expectedModelLine: 'model: ""' },
-    { sourceModel: "claude-opus-4-7\ntools: bash", expectedModelLine: 'model: ""' },
-    { sourceModel: `claude-${"x".repeat(200)}`, expectedModelLine: 'model: ""' },
+  for (const { sourceModel, expectedModelLine, originalModel } of [
+    { sourceModel: undefined },
+    { sourceModel: "" },
+    { sourceModel: "   " },
+    { sourceModel: "inherit", expectedModelLine: 'model: ""', originalModel: "inherit" },
+    { sourceModel: " INHERIT ", expectedModelLine: 'model: ""', originalModel: " INHERIT " },
+    { sourceModel: "Sonnet[1M]", originalModel: "Sonnet[1M]" },
+    { sourceModel: " claude-haiku-5-5 ", originalModel: " claude-haiku-5-5 " },
+    { sourceModel: "gpt-5", originalModel: "gpt-5" },
+    { sourceModel: "claude-opus-4-7\ntools: bash", originalModel: "claude-opus-4-7\ntools: bash" },
   ]) {
-    test(`D-CPL4-01: the source model ${JSON.stringify(sourceModel)} gives ${expectedModelLine ?? "no model line"}, no warning, and the row its value`, () => {
+    test(`D-CPL4-01: the source model ${JSON.stringify(sourceModel)} gives ${expectedModelLine ?? "no model line"}, no warning, and the row the value ${String(originalModel)}`, () => {
       // act
       const agent = convertAgent({
         pluginName: "acme",
@@ -540,7 +517,7 @@ Keep \${CLAUDE_SKILL_DIR} literal.
             "inheritSkills: false",
             "provenance:",
           ],
-          originalModel: expectedModelLine === undefined ? undefined : sourceModel,
+          originalModel,
           warnings: [],
           droppedFields: [],
           droppedTools: [],

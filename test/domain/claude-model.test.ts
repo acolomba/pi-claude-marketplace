@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { resolveClaudeModel } from "../../extensions/pi-claude-marketplace/domain/claude-model.ts";
+import {
+  namesClaudeModel,
+  resolveClaudeModel,
+} from "../../extensions/pi-claude-marketplace/domain/claude-model.ts";
 
 import type {
   ModelChoice,
@@ -688,3 +691,23 @@ test("D-RG7-02: two providers equal on every key keep Pi's registry order", () =
   // assert
   assert.deepStrictEqual(choice, chosen("cloudflare/claude-sonnet-5-6"));
 });
+
+for (const { value, expected } of [
+  { value: "opus", expected: true },
+  { value: "Best", expected: true },
+  { value: "sonnet[1m]", expected: true },
+  { value: "claude-opus-4-8", expected: true },
+  { value: "claude-sonnet-5-6[1m]", expected: true },
+  { value: "inherit", expected: false },
+  { value: "gpt-5", expected: false },
+  { value: "anthropic/claude-opus-5-6", expected: false },
+  { value: "claude-opus-5-6:high", expected: false },
+]) {
+  test(`D-CPL-08: ${JSON.stringify(value)} ${expected ? "names" : "does not name"} a Claude model`, () => {
+    // act
+    const names = namesClaudeModel(value);
+
+    // assert
+    assert.strictEqual(names, expected);
+  });
+}

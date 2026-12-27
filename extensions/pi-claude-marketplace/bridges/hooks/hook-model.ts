@@ -1,4 +1,3 @@
-import { physicalModels, realModel } from "../../domain/agent-model.ts";
 import { resolveClaudeModel } from "../../domain/claude-model.ts";
 import { shownValue } from "../../domain/invocation-frontmatter.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -11,7 +10,7 @@ export type RegistryModel = ReturnType<ExtensionContext["modelRegistry"]["getAll
 
 /**
  * The model of a choice, with one debug line when it has another version than
- * the wanted one (D-CPL4-09). `cause` says who lacks that version, and the
+ * the wanted one (D-CPL4-02). `cause` says who lacks that version, and the
  * line puts its name right after it.
  */
 function chosenModel(
@@ -30,22 +29,19 @@ function chosenModel(
  * D-RG12-02: an explicit choice can go to another provider, when this session's has no model of
  * the family. Defaults stay on this session's provider.
  * D-CPL4-02: the default can be an older Haiku of that provider.
- * D-CPL4-09: a hook never runs on a model of the plugin agents, and a session
- * on one of them counts with the real model behind it.
  */
 export function selectPromptModel(
   raw: unknown,
   ctx: ExtensionContext,
   handlerType: "prompt" | "agent" = "prompt",
 ): RegistryModel | undefined {
-  const { modelRegistry } = ctx;
-  const session = realModel(ctx.model, ctx);
+  const { model: session, modelRegistry } = ctx;
   if (!session) {
     return undefined;
   }
 
-  const all = physicalModels(modelRegistry.getAll());
-  const available = physicalModels(modelRegistry.getAvailable());
+  const all = modelRegistry.getAll();
+  const available = modelRegistry.getAvailable();
   const sameProvider = (candidate: typeof session) => candidate.provider === session.provider;
   const local = available.filter(sameProvider);
   const sessionModel = local.find((candidate) => candidate.id === session.id);
