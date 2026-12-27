@@ -6339,3 +6339,11 @@ Put off by the maintainer on 2026-12-27 (D-CPL-06), who may look at it again lat
 | Background sessions with a view of their own | `Notification`, types `agent_needs_input` and `agent_completed` | not estimated |
 | The wait for a usage limit to reset | `Notification`, types `quota_auto_resume_*` | not estimated |
 | Agent teams | `TeammateIdle` | large |
+
+## SLOTTRUST-01: with several open sessions in one process, a child can get the project trust of another session
+
+Noted 2026-12-27 (parity-ledger, Phase 4, review of the models of agents). Found by reading, not by a run. Each `session_start` writes the function of `registerAgentStarts` (`edge/agent-model.ts`) into the one slot of `shared/agent-model-slot.ts`, with the project trust of that session. When session A is open and session B starts, the next child of A that runs in Pi's own process gets the trust of B. So an agent that this child starts can follow the `agentOverrides` in the settings of a project that A does not trust, or miss those of a project that A trusts. Only the model of that agent is affected, and only in a program that keeps several Pi sessions open in one process.
+
+The rule of `shared/child-hooks-slot.ts`, where the first open session holds the slot, only turns the fault around: the children of B then get the trust of A. A full fix keeps one function for each open session and lets the child find the session that launched it. The entry `child-hooks.ts` registers its handlers while the child loads, before it has a session, so the choice must wait for the first call.
+
+**When to pick up:** with the next change to one of the two slots.
