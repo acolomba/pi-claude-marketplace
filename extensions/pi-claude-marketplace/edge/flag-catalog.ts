@@ -180,6 +180,15 @@ const LIMIT_FLAG_ENTRY: FlagEntry = {
   complete: true,
 };
 
+// D-PO3-03, D-PO3-07: `--config` takes one `KEY=VALUE` pair. The edge takes the
+// flag and its pairs out of an install line before any other step reads it.
+const CONFIG_FLAG_ENTRY: FlagEntry = {
+  name: "--config",
+  description: "Set an option of the plugin, KEY=VALUE",
+  parse: true,
+  complete: true,
+};
+
 const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   install: [
     // AG-7 opt-in: `--map-model` surfaces as a completion suggestion.
@@ -198,6 +207,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
       complete: true,
     },
     WRITE_TARGET_FLAG_ENTRY,
+    CONFIG_FLAG_ENTRY,
   ],
   update: [
     {
@@ -309,7 +319,7 @@ export const RESET_KEEP_DATA_FLAG = RESET_KEEP_DATA_FLAG_ENTRY.name;
 export const LIMIT_FLAG = LIMIT_FLAG_ENTRY.name;
 
 /** D-PO3-03: the flag of install that takes one `KEY=VALUE` pair. */
-export const CONFIG_FLAG = "--config";
+export const CONFIG_FLAG = CONFIG_FLAG_ENTRY.name;
 
 /**
  * Whether an argument is `--config` in one of the forms that a user types: the
@@ -345,8 +355,12 @@ export function parseFlagNames(verb: CatalogVerb): Set<string> {
 /**
  * The parse-accepted long flags a handler passes through `extractLocalFlag`
  * for downstream consumption -- the verb's parse-set minus the scope-target
- * flag (which `extractLocalFlag` consumes itself).
+ * flag (which `extractLocalFlag` consumes itself) and minus `--config`, whose
+ * pairs leave the line before that scan (D-PO3-03). The scanner that install
+ * and update share would take it as a flag without a value.
  */
 export function passThroughFlagNames(verb: CatalogVerb): readonly string[] {
-  return CATALOG[verb].filter((f) => f.parse && f.name !== SCOPE_TARGET_FLAG).map((f) => f.name);
+  return CATALOG[verb]
+    .filter((f) => f.parse && f.name !== SCOPE_TARGET_FLAG && f.name !== CONFIG_FLAG)
+    .map((f) => f.name);
 }

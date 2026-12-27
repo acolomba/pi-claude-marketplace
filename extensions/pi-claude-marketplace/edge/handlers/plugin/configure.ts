@@ -10,6 +10,7 @@
 import { configurePlugin } from "../../../orchestrators/plugin/configure.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { tokenizeArgs } from "../../args.ts";
+import { isConfigFlag } from "../../flag-catalog.ts";
 
 import { QUOTE_REFUSED, quotesEncloseWholeValues, splitOptionPair } from "./option-pairs.ts";
 import { splitPluginMarketplaceRef, type PluginMarketplaceRef } from "./shared.ts";
@@ -21,6 +22,9 @@ const USAGE = "Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE 
 
 const FLAG_REFUSED =
   "configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.";
+const CONFIG_FLAG_REFUSED =
+  "configure does not take --config. " +
+  "Put the plugin reference first, then one or more KEY=VALUE pairs.";
 const REF_MISSING = "A <plugin>@<marketplace> reference is required.";
 const REF_REFUSED = "The first argument must be a <plugin>@<marketplace> reference.";
 const PAIR_MISSING = "At least one KEY=VALUE pair is required.";
@@ -42,7 +46,8 @@ function refused(message: string): ParsedLine {
 
 /** The parts of the line, or the sentence that refuses it. */
 function parseConfigureLine(args: string): ParsedLine {
-  const [ref, ...rest] = tokenizeArgs(args).map((token) => token.value);
+  const line = tokenizeArgs(args).map((token) => token.value);
+  const [ref, ...rest] = line;
   if (ref === undefined) {
     return refused(REF_MISSING);
   }
@@ -51,7 +56,12 @@ function parseConfigureLine(args: string): ParsedLine {
     return refused(QUOTE_REFUSED);
   }
 
-  if (ref.startsWith("-") || rest.some((argument) => argument.startsWith("-"))) {
+  // D-PO3-03: the flag of install is a likely slip here, so it is named.
+  if (line.some(isConfigFlag)) {
+    return refused(CONFIG_FLAG_REFUSED);
+  }
+
+  if (line.some((argument) => argument.startsWith("-"))) {
     return refused(FLAG_REFUSED);
   }
 

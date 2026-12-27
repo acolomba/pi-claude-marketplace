@@ -31,6 +31,7 @@ import test from "node:test";
 
 import {
   completionFlagEntries,
+  CONFIG_FLAG,
   DRY_RUN_FLAG,
   isCatalogVerb,
   KEEP_DATA_FLAG,
@@ -140,6 +141,7 @@ for (const { argument, isConfig } of [
   { argument: "--config mode=slow", isConfig: true },
   { argument: "--config\tmode=slow", isConfig: true },
   { argument: "--configure", isConfig: false },
+  { argument: "--config-file=mode", isConfig: false },
   { argument: "mode=--config", isConfig: false },
   { argument: "config", isConfig: false },
 ]) {
@@ -314,6 +316,27 @@ test("WR-01 / D-NBC-01: RESET_KEEP_DATA_FLAG is the one name reset passes throug
   // assert
   assert.deepStrictEqual(passThroughNames, expectedPassThroughNames);
   assert.deepStrictEqual(entries, expectedEntries);
+});
+
+test("D-PO3-03: install parses and offers CONFIG_FLAG, and passes it to no scanner that update shares", () => {
+  // act
+  const offered = completionFlagEntries("install").at(-1);
+  const verbs = (["install", "update"] as const).map((verb) => ({
+    verb,
+    parses: parseFlagNames(verb).has("--config"),
+    passes: passThroughFlagNames(verb).includes("--config"),
+  }));
+
+  // assert
+  assert.strictEqual(CONFIG_FLAG, "--config");
+  assert.deepStrictEqual(offered, {
+    name: "--config",
+    description: "Set an option of the plugin, KEY=VALUE",
+  });
+  assert.deepStrictEqual(verbs, [
+    { verb: "install", parses: true, passes: false },
+    { verb: "update", parses: false, passes: false },
+  ]);
 });
 
 test("passThroughFlagNames keeps the remaining parse-accepted flags in catalog declaration order", () => {

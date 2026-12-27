@@ -587,7 +587,44 @@ test("TC-3 prepends the global scope flag before a verb's own completable flags"
       description:
         "Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json)",
     },
+    {
+      label: "--config",
+      value: "install --config ",
+      description: "Set an option of the plugin, KEY=VALUE",
+    },
   ]);
+});
+
+for (const prefix of [
+  "install --config ",
+  "install --config -",
+  "install fresh@hub --config ",
+  "install fresh@hub --config mode=",
+]) {
+  test(`D-PO3-07: offers an empty list after the option flag for ${JSON.stringify(prefix)}`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(suggestions, []);
+  });
+}
+
+test("D-PO3-07: still offers the flags of a verb that does not take the option flag after it", async (t) => {
+  // arrange
+  const { completionCache, resolver } = seedResolver(t);
+
+  // act
+  const suggestions = await getArgumentCompletions("enable --config -", resolver, completionCache);
+
+  // assert
+  assert.deepStrictEqual(
+    suggestions?.map(({ label }) => label),
+    ["--scope", "--local"],
+  );
 });
 
 test("TC-3 offers only scope and preview flags for standalone prune", async (t) => {
@@ -1291,6 +1328,10 @@ for (const { typed, labels, runs } of [
   { typed: "install --partial", labels: ["--partial"], runs: false },
   { typed: "install fresh@hub", labels: ["fresh@hub"], runs: true },
   { typed: "install @hub", labels: [], runs: false },
+  { typed: "install fresh@hub --config", labels: ["--config"], runs: false },
+  { typed: "install --config mode=slow --partial", labels: ["--partial"], runs: false },
+  { typed: "install --config mode=slow fresh@hub", labels: ["fresh@hub"], runs: true },
+  { typed: "install fresh@hub --config mode=slow --partial", labels: ["--partial"], runs: true },
   { typed: "uninstall", labels: ["held@hub"], runs: false },
   { typed: "info", labels: ["held@hub"], runs: false },
   { typed: "enable", labels: ["held@hub"], runs: false },

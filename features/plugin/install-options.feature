@@ -499,3 +499,84 @@ Feature: Plugin install options
       | id            |
       | demo@fixtures |
     Then the config bytes of the user scope are unchanged
+
+  Scenario Outline: Install refuses a line with a pair that it cannot read and repeats nothing from it (D-PO3-03, D-PO1-09)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin install <arguments>"
+    Then the result has these fields:
+      | kind         | usage-error                                                                                                                               |
+      | severity     | error                                                                                                                                     |
+      | needs reload | false                                                                                                                                     |
+      | message      | <message>                                                                                                                                 |
+      | usage        | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...] |
+    Then no result of the command contains "dummy-value-7"
+    Then the config and installation record bytes of the user scope are unchanged
+
+    Examples:
+      | arguments                                                   | message                                                                                                                  |
+      | demo@fixtures --config token=dummy-value-7 --config         | --config needs a KEY=VALUE pair after it.                                                                                |
+      | demo@fixtures --config token=dummy-value-7 --config --local | --config needs a KEY=VALUE pair after it.                                                                                |
+      | demo@fixtures --config=token=dummy-value-7                  | Write --config and its KEY=VALUE pair as two words, with a space between them.                                           |
+      | demo@fixtures --config token=two dummy-value-7              | install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with spaces.        |
+      | demo@fixtures --config token=dummy-value-7'                 | Quotes must enclose a whole value. To type a value that holds a quote, enclose it in the other kind, such as KEY="it's". |
+      | demo@fixtures --config token=dummy-value-7 --colour         | install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with spaces.        |
+      | demo@fixtures --conf=token=dummy-value-7                    | install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with spaces.        |
+      | demo@fixtures --config mode=slow --scope dummy-value-7      | install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with spaces.        |
+      | --config token=dummy-value-7                                | install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with spaces.        |
+      | token=dummy-value-7 --config mode=slow                      | install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with spaces.        |
+      | demo@fixtures other@fixtures --config token=dummy-value-7   | install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with spaces.        |
+
+  Scenario: An install line with a refused value shows no typed value in pi's json mode (D-PO3-03, D-PO1-09)
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --config token=dummy-value-7 --config mode=dummy-value-8" in pi's json mode
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                                                                                                                                                    |
+      | severity               | warning                                                                                                                                                                                                                                                                    |
+      | needs reload           | true                                                                                                                                                                                                                                                                       |
+      | summary                | A plugin operation needs attention.                                                                                                                                                                                                                                        |
+      | unset options count    | 2                                                                                                                                                                                                                                                                          |
+      | unset options required | 1                                                                                                                                                                                                                                                                          |
+      | advisories             | --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE., mode must be one of: fast, slow, 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons         | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed | invalid options | user  | 1.0.0   |
+    Then no result of the command contains "dummy-value"
+
+  Scenario: A failed install line shows no typed value in pi's json mode (D-PO3-03, D-PO1-09)
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install other@fixtures --config token=dummy-value-7" in pi's json mode
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id             | name  | status | reasons         | scope | leaks | rollback partial | cause chain                                         | cause truncated |
+      | fixtures         | user              | other@fixtures | other | failed | not in manifest | user  |       |                  | Plugin "other" not found in marketplace "fixtures". | false           |
+    Then no result of the command contains "dummy-value"
+
+  Scenario: An install line with an unquoted blank in a value shows no typed value in pi's json mode (D-PO3-03, D-PO1-09)
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install demo@fixtures --config token=two dummy-value-7" in pi's json mode
+    Then the result has these fields:
+      | kind         | usage-error                                                                                                                               |
+      | severity     | error                                                                                                                                     |
+      | needs reload | false                                                                                                                                     |
+      | message      | install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with spaces.                         |
+      | usage        | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...] |
+    Then no result of the command contains "dummy-value"
+
+  Scenario Outline: An install line shows no typed value in pi's terminal (D-PO3-03, D-PO1-09)
+    Given the marketplace "fixtures" is added to the user scope
+    When the user runs "/claude:plugin install <arguments>" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      <result>
+      """
+
+    Examples:
+      | arguments                                                              | result                                                                                                                                                                                                                                                                                                                                                                                                                        |
+      | demo@fixtures --config token=dummy-value-7 --config mode=dummy-value-8 | Warning: A plugin operation needs attention.\n\n● fixtures [user]\n  ● demo v1.0.0 (installed) {invalid options}\n\n--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures\nKEY=VALUE.\nmode must be one of: fast, slow\n2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.\n\n/reload to pick up changes |
+      | demo@fixtures --config token=two dummy-value-7                         | Error: install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with\nspaces.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]\n[--config KEY=VALUE ...]                                                                                                                                                       |
+      | other@fixtures --config token=dummy-value-7                            | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ other (failed) {not in manifest}\n    cause: Plugin "other" not found in marketplace "fixtures".                                                                                                                                                                                                                                                              |

@@ -21,6 +21,9 @@ const USAGE = "Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE 
 
 const FLAG_SENTENCE =
   "configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.";
+const CONFIG_FLAG_SENTENCE =
+  "configure does not take --config. " +
+  "Put the plugin reference first, then one or more KEY=VALUE pairs.";
 const REF_SENTENCE = "The first argument must be a <plugin>@<marketplace> reference.";
 const PAIR_SENTENCE =
   "Each argument after the plugin reference must be a KEY=VALUE pair. " +
@@ -116,6 +119,21 @@ for (const { label, args, sentence } of [
   { label: "a flag before the pairs", args: "demo@tools --marked a=b", sentence: FLAG_SENTENCE },
   { label: "a flag with a value", args: "demo@tools a=b --marked=x", sentence: FLAG_SENTENCE },
   { label: "a flag as the reference", args: "--marked demo@tools a=b", sentence: FLAG_SENTENCE },
+  {
+    label: "the option flag of install before the reference",
+    args: "--config a=marked demo@tools",
+    sentence: CONFIG_FLAG_SENTENCE,
+  },
+  {
+    label: "the option flag of install after the reference",
+    args: "demo@tools --config a=marked",
+    sentence: CONFIG_FLAG_SENTENCE,
+  },
+  {
+    label: "the option flag of install joined with a pair, beside another flag",
+    args: "demo@tools --marked --config=a=marked",
+    sentence: CONFIG_FLAG_SENTENCE,
+  },
 ]) {
   test(`D-PO1-09: rejects ${label} with a sentence that repeats no argument`, async () => {
     // arrange

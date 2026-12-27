@@ -33,7 +33,7 @@ import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE =
-  "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]";
+  "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]";
 
 // The downstream-consumed pass-through flags (`--map-model` / `--partial`,
 // D-65-05) derive from the catalog's install parse-set; `--local` is consumed

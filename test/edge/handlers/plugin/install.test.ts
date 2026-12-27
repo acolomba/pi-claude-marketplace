@@ -764,7 +764,7 @@ for (const { args, label, summary, sentence = MISSING_REFERENCE } of [
     // assert
     assert.deepStrictEqual(notifications, [
       {
-        message: `${sentence}\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]`,
+        message: `${sentence}\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]`,
         severity: "error",
       },
     ]);
@@ -779,42 +779,42 @@ for (const { args, expectedMessage, label, summary } of [
     label: "ref-no-separator",
     summary: "a reference carrying no separator",
     expectedMessage:
-      'Invalid <plugin>@<marketplace> ref: "no-at-sign".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]',
+      'Invalid <plugin>@<marketplace> ref: "no-at-sign".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
   {
     args: "@mp",
     label: "ref-leading-separator",
     summary: "a reference opening at the separator",
     expectedMessage:
-      'Invalid <plugin>@<marketplace> ref: "@mp".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]',
+      'Invalid <plugin>@<marketplace> ref: "@mp".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
   {
     args: "alpha@",
     label: "ref-trailing-separator",
     summary: "a reference ending at the separator",
     expectedMessage:
-      'Invalid <plugin>@<marketplace> ref: "alpha@".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]',
+      'Invalid <plugin>@<marketplace> ref: "alpha@".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
   {
     args: "@",
     label: "ref-lone-separator",
     summary: "a reference holding only the separator",
     expectedMessage:
-      'Invalid <plugin>@<marketplace> ref: "@".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]',
+      'Invalid <plugin>@<marketplace> ref: "@".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
   {
     args: '""',
     label: "ref-empty",
     summary: "an empty reference",
     expectedMessage:
-      "Plugin name must not be empty.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]",
+      "Plugin name must not be empty.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
   },
   {
     args: "'   '",
     label: "ref-blank",
     summary: "a blank reference",
     expectedMessage:
-      "Plugin name must not be empty.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]",
+      "Plugin name must not be empty.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
   },
 ]) {
   test(`rejects ${summary} with its usage error and never reaches the install workflow (PI-1, USE-07)`, async (t) => {
@@ -848,7 +848,7 @@ test("names an unrecognised long flag the first scan claims and never reaches th
   assert.deepStrictEqual(notifications, [
     {
       message:
-        'Unknown flag: "--frobnicate".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]',
+        'Unknown flag: "--frobnicate".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
       severity: "error",
     },
   ]);
@@ -870,7 +870,7 @@ test("names an unrecognised long flag that survives the first scan and is claime
   assert.deepStrictEqual(notifications, [
     {
       message:
-        'Unknown flag: "--frobnicate".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]',
+        'Unknown flag: "--frobnicate".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
       severity: "error",
     },
   ]);
@@ -884,14 +884,14 @@ for (const { args, expectedMessage, label, summary } of [
     label: "scope-value-ordinary",
     summary: "an ordinary token in the scope-value position",
     expectedMessage:
-      'Invalid --scope value: "bogus". Must be "user" or "project".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]',
+      'Invalid --scope value: "bogus". Must be "user" or "project".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
   {
     args: "alpha@mp --scope --frobnicate",
     label: "scope-value-long-flag",
     summary: "a long flag in the scope-value position",
     expectedMessage:
-      'Invalid --scope value: "--frobnicate". Must be "user" or "project".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]',
+      'Invalid --scope value: "--frobnicate". Must be "user" or "project".\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]',
   },
 ]) {
   test(`carries the tokenizer's own sentence for ${summary} and never reaches the install workflow (MSG-NC-2)`, async (t) => {
@@ -924,7 +924,7 @@ test("D-PO3-03: refuses a line whose --config has no pair and never reaches the 
   assert.deepStrictEqual(notifications, [
     {
       message:
-        "--config needs a KEY=VALUE pair after it.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]",
+        "--config needs a KEY=VALUE pair after it.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
       severity: "error",
     },
   ]);
@@ -972,7 +972,7 @@ for (const mode of ["json", "rpc"] as const) {
             needsReload: false,
             message,
             usage:
-              "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]",
+              "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
           },
         },
       ]);

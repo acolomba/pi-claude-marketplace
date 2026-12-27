@@ -109,3 +109,87 @@ Feature: Plugin command completion
 
       /reload to pick up changes
       """
+
+  Scenario: Tab offers --config after a plugin to install (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user types "/claude:plugin install demo@fixtures --" in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin install demo@fixtures --" typed and a menu of these arguments:
+      | argument                                                                                                             |
+      | --scope                         Scope: user or project                                                               |
+      | --map-model                     Enable model field mapping in generated agents (default: omit)                       |
+      | --partial                       Install over collisions and unsupported components (not unavailable)                 |
+      | --local                         Write to the local config (claude-plugins.local.json), not the base config (claude-p |
+      | --config                        Set an option of the plugin, KEY=VALUE                                               |
+
+  Scenario: After --config completion offers nothing, and Enter runs a complete install line as typed (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user types "/claude:plugin install demo@fixtures --config " in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin install demo@fixtures --config" typed and no menu
+    When the user types "mode=slow" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (installed)
+
+      Configuration saved.
+
+      /reload to pick up changes
+      """
+
+  Scenario: Before the plugin too, completion offers nothing after --config, and Enter runs the complete line (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    When the user types "/claude:plugin install --config " in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin install --config" typed and no menu
+    When the user types "mode=slow demo@fixtures" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      ● fixtures [user]
+        ● demo v1.0.0 (installed)
+
+      Configuration saved.
+
+      /reload to pick up changes
+      """

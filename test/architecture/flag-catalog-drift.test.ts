@@ -178,7 +178,7 @@ test("catalog vs handler: RSTA-07 list carries --remote; FTCH-03 info carries --
 // `Record<CatalogVerb, ...>` shape makes a new catalog verb a compile error
 // here until its row is added.
 const HANDLER_ACCEPTED_PARSE_SETS: Record<CatalogVerb, readonly string[]> = {
-  install: ["--local", "--map-model", "--partial"],
+  install: ["--config", "--local", "--map-model", "--partial"],
   update: ["--local", "--map-model", "--partial"],
   list: ["--available", "--installed", "--partial", "--remote", "--unavailable"],
   info: ["--fetch"],
@@ -264,7 +264,7 @@ const TOP_LEVEL_USAGE_FLAGS: Record<
   CatalogVerb,
   { readonly documented: readonly string[]; readonly omitted: readonly string[] }
 > = {
-  install: { documented: [], omitted: ["--local", "--map-model", "--partial"] },
+  install: { documented: [], omitted: ["--config", "--local", "--map-model", "--partial"] },
   update: { documented: [], omitted: ["--local", "--map-model", "--partial"] },
   list: {
     documented: [],

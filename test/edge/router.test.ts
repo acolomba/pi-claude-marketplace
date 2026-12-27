@@ -773,6 +773,112 @@ test("hands the quotes and flags of the remainder to the handler untouched", asy
   verify(handlers);
 });
 
+for (const { label, line, handler, args } of [
+  {
+    label: "ends the line at the option flag that stands alone",
+    line: "update demo@tools --config a=marked --scope user",
+    handler: "update",
+    args: "demo@tools --config",
+  },
+  {
+    label: "ends the line at the option flag joined with its pair",
+    line: "enable  demo@tools   --config=a=marked --local",
+    handler: "enable",
+    args: "demo@tools   --config",
+  },
+  {
+    label: "ends the line at the option flag in quotes with its pair",
+    line: `list '--config a=marked' --scope user`,
+    handler: "list",
+    args: "--config",
+  },
+  {
+    label: "ends the line of a marketplace command at the option flag",
+    line: "marketplace remove tools --config a=marked --local",
+    handler: "marketplaceRemove",
+    args: "tools --config",
+  },
+  {
+    label: "hands install the option flag and its pairs as typed",
+    line: `install demo@tools --config a="two words"  --config=b=1`,
+    handler: "install",
+    args: `demo@tools --config a="two words"  --config=b=1`,
+  },
+  {
+    label: "hands configure the option flag and its pair as typed",
+    line: "  configure demo@tools  --config a=1",
+    handler: "configure",
+    args: "demo@tools  --config a=1",
+  },
+  {
+    label: "keeps a flag that only begins like the option flag",
+    line: "update demo@tools --configure=a  --scope user",
+    handler: "update",
+    args: "demo@tools --configure=a  --scope user",
+  },
+  {
+    label: "keeps a quoted argument that holds the option flag after other text",
+    line: `search 'the --config flag'  --scope user`,
+    handler: "search",
+    args: `'the --config flag'  --scope user`,
+  },
+] satisfies readonly { label: string; line: string; handler: HandlerName; args: string }[]) {
+  test(`D-PO3-03: ${label}`, async () => {
+    // arrange
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
+    const run = runWithNothingLoaded();
+    const handlers = mock<SubcommandHandlers>({ exactParams: true, name: "subcommand handlers" });
+    when(() => handlers[handler](args, ctx, run)).thenResolve(undefined);
+
+    // act
+    await routeClaudePlugin(line, handlers, ctx, run);
+
+    // assert
+    assert.deepStrictEqual(notifications, []);
+    verifyBoundary();
+    verify(handlers);
+  });
+}
+
+for (const { label, line, message } of [
+  {
+    label: "the option flag alone before the subcommand",
+    line: "--config a=marked update",
+    message: 'Unknown subcommand: "--config".',
+  },
+  {
+    label: "the option flag joined with its pair before install",
+    line: "--config=a=marked install demo@tools",
+    message: 'Unknown subcommand: "--config".',
+  },
+  {
+    label: "the option flag in quotes with its pair",
+    line: `"--config a=marked"`,
+    message: 'Unknown subcommand: "--config".',
+  },
+  {
+    label: "the option flag before a marketplace subcommand",
+    line: "marketplace --config=a=marked add",
+    message: 'Unknown marketplace subcommand: "--config".',
+  },
+  {
+    label: "the option flag after marketplace help",
+    line: "market help --config=a=marked",
+    message: 'Unknown flag: "--config".',
+  },
+]) {
+  test(`D-PO1-09: names ${label} and nothing that stands after it`, () => {
+    // arrange
+    const handlers = mock<SubcommandHandlers>({ exactParams: true, name: "subcommand handlers" });
+
+    // act
+    const route = selectClaudePluginRoute(line, handlers, { hasUI: false });
+
+    // assert
+    assert.partialDeepStrictEqual(route, { message });
+  });
+}
+
 test("hands the handler an empty argument text when the subcommand carries no remainder", async () => {
   // arrange
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);

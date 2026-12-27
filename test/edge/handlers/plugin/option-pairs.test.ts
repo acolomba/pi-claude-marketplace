@@ -106,9 +106,16 @@ describe("takeConfigPairs", () => {
       faults: [],
     },
     {
-      label: "a pair that follows no flag as an argument that stays",
-      args: "demo@tools a=1",
-      residualArgs: "demo@tools a=1",
+      label: "every other flag of install beside a pair",
+      args: "--local demo@tools --map-model --config a=1 --partial --scope user",
+      residualArgs: "--local demo@tools --map-model --partial --scope user",
+      pairs: [{ key: "a", text: "1" }],
+      faults: [],
+    },
+    {
+      label: "a marketplace name that holds the text of the flag",
+      args: "demo@tools--config",
+      residualArgs: "demo@tools--config",
       pairs: [],
       faults: [],
     },
@@ -167,6 +174,35 @@ describe("takeConfigPairs", () => {
 
       // assert
       assert.deepStrictEqual(taken, { kind: "refused", message });
+    });
+  }
+
+  for (const { label, args } of [
+    { label: "no reference", args: "--config a=marked" },
+    { label: "a pair in the place of the reference", args: "a=marked --config b=2" },
+    { label: "a pair that holds a reference", args: "a=marked@tools" },
+    { label: "a pair that follows no flag", args: "demo@tools a=marked" },
+    { label: "a second reference", args: "demo@tools other@tools --config a=marked" },
+    { label: "the rest of a value with a blank", args: "demo@tools --config a=two marked" },
+    { label: "a reference with no marketplace", args: "marked --config a=1" },
+    { label: "an empty reference", args: "'' --config a=marked" },
+    { label: "an unknown flag", args: "demo@tools --marked --config a=1" },
+    { label: "a misspelled flag with its pair", args: "demo@tools --conf=a=marked" },
+    { label: "a flag in the place of the reference", args: "--marked@tools --config a=1" },
+    { label: "a scope that does not exist", args: "demo@tools --scope marked --config a=1" },
+    { label: "a scope with no value", args: "demo@tools --config a=marked --scope" },
+  ]) {
+    test(`D-PO1-09: refuses ${label} with one sentence that repeats nothing`, () => {
+      // act
+      const taken = takeConfigPairs(args);
+
+      // assert
+      assert.deepStrictEqual(taken, {
+        kind: "refused",
+        message:
+          "install takes one <plugin>@<marketplace> reference and its flags. " +
+          "Put quotes around a --config value with spaces.",
+      });
     });
   }
 });
