@@ -58,8 +58,16 @@ marketplaces in one persistent terminal browser backed by real command results.
 - Users can check several plugins and install them in one go. The result names
   or counts each plugin, and Retry covers only what is left.
 
+**Validated in [Phase 5](phases/05-installed-plugin-management/05-VERIFICATION.md) on 2026-12-27**
+
+- Users can enable, disable, update, reinstall and uninstall a plugin, and
+  update or reinstall several at once. Prune removes unused dependencies.
+- The question before a removal names what goes, what still needs it and what
+  happens to saved data. An update asks again before it leaves out a part that
+  the browser did not name.
+
 **Remaining features**
-- Complete plugin lifecycle and marketplace management.
+- Complete marketplace management.
   Preview the offered version, compatibility and destructive consequences.
 - Keep Browse selections separate from Pending. Show Apply before a
   nonempty plan. Support Autoapply, Import and Reset.
@@ -3711,4 +3719,4 @@ _Last updated: 2026-12-24 after D-PFL-02 raised the Pi floor to 1.11.0 and D-CPR
 
 _Last updated: 2026-12-26 after D-BND-01, D-BND-02, D-ALM-01, and D-CMR-01 recorded the decisions of PRs #392 to #394, which were made outside GSD, and after the merges of PRs #380 and #391 were noted._
 
-_Last updated: 2026-12-26 after Phase 4 of plugin-browser-tui passed acceptance._
+_Last updated: 2026-12-27 after Phase 5 of plugin-browser-tui passed acceptance._

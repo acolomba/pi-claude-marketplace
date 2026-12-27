@@ -44,7 +44,7 @@ batches, maintenance and recovery. Phase numbering starts again at 1.
 - [x] **Phase 2: Search and Navigation** - Search the complete catalog and keep your place across tabs, filters and terminal sizes. (completed 2026-12-24)
 - [x] **Phase 3: Fetch, Messages and Reload** - Follow slow operations, recover from failures and activate real changes. (completed 2026-12-25)
 - [x] **Phase 4: Compatibility and Batch Installs** - Review the offered version and install selected plugins with explicit choices. (completed 2026-12-26)
-- [ ] **Phase 5: Installed Plugin Management** - Change installed records and review the consequences of removing plugins or dependencies.
+- [x] **Phase 5: Installed Plugin Management** - Change installed records and review the consequences of removing plugins or dependencies. (completed 2026-12-27)
 - [ ] **Phase 6: Marketplace Management** - Add, inspect, refresh and remove marketplaces in the intended scopes.
 - [ ] **Phase 7: Pending and Autoapply** - Apply a complete scoped plan and control which settings Pi inherits.
 - [ ] **Phase 8: Import, Reset and Command Help** - Bring in existing plugins, recover incompatible scopes and follow the shipped help.
@@ -311,7 +311,7 @@ Plans:
   3. Uninstall previews the current consequences with Cancel focused, Prune checked and Keep data available when relevant. Confirming preserves required records, data and dependencies. A retry presents a fresh preview.
   4. A scoped Prune dry run identifies eligible orphans. Execution removes only those still eligible and protects explicit roots and dependencies of disabled plugins.
 
-**Plans**: 9/9 plans executed in 9 waves
+**Plans**: 9/9 plans complete in 9 waves
 **UI hint**: yes
 
 Plans:
@@ -397,7 +397,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 2. Search and Navigation | 9/9 | Complete    | 2026-12-24 |
 | 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
-| 5. Installed Plugin Management | 9/9 | In Progress | - |
+| 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
 | 6. Marketplace Management | 0/TBD | Not started | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |

@@ -113,10 +113,10 @@ The production extension must work independently of files in `.planning/`.
 - [x] **PBL-03**: Partial requires explicit consent and identifies omissions. Map model applies the selected mapping. Unsupported components, structural failures and runtime requirements produce their distinct outcomes.
 - [x] **PBL-04**: Browse selection survives filtering, paging and tab changes. The install shortcut includes eligible hidden selections and reports their count. Users can inspect a batch and return without losing options.
 - [x] **PBL-05**: Batch installation accounts for every selected item. Installed or unavailable items leave the selection. Recoverable failures remain eligible without reinstalling successes.
-- [ ] **PBL-06**: Space and the detail action enable or disable the intended installed record. Users see the effective state, including any overriding layer and dependency consequences.
-- [ ] **PBL-07**: Update and Reinstall target one plugin, a marketplace or the selected scopes and configurations. Honor supported options, disabled records, partial upgrades, skipped work and version changes. Reinstall offers Keep data, as `reinstall --keep-data` does (D-RG17-17).
-- [ ] **PBL-08**: Uninstall previews the actual consequences, offers Keep data when relevant and starts with Prune checked. Cancel has focus. Confirming preserves records, data and dependencies that remain required.
-- [ ] **PBL-09**: Prune supports a scoped dry run and execution. Only eligible orphan dependencies disappear, including when disabled dependents or explicit roots must be retained.
+- [x] **PBL-06**: Space and the detail action enable or disable the intended installed record. Users see the effective state, including any overriding layer and dependency consequences.
+- [x] **PBL-07**: Update and Reinstall target one plugin, a marketplace or the selected scopes and configurations. Honor supported options, disabled records, partial upgrades, skipped work and version changes. Reinstall offers Keep data, as `reinstall --keep-data` does (D-RG17-17).
+- [x] **PBL-08**: Uninstall previews the actual consequences, offers Keep data when relevant and starts with Prune checked. Cancel has focus. Confirming preserves records, data and dependencies that remain required.
+- [x] **PBL-09**: Prune supports a scoped dry run and execution. Only eligible orphan dependencies disappear, including when disabled dependents or explicit roots must be retained.
 
 ### Marketplace management (PBM)
 
@@ -202,10 +202,10 @@ The production extension must work independently of files in `.planning/`.
 | PBL-03 | Phase 4 | Complete |
 | PBL-04 | Phase 4 | Complete |
 | PBL-05 | Phase 4 | Complete |
-| PBL-06 | Phase 5 | Pending |
-| PBL-07 | Phase 5 | Pending |
-| PBL-08 | Phase 5 | Pending |
-| PBL-09 | Phase 5 | Pending |
+| PBL-06 | Phase 5 | Complete |
+| PBL-07 | Phase 5 | Complete |
+| PBL-08 | Phase 5 | Complete |
+| PBL-09 | Phase 5 | Complete |
 | PBM-01 | Phase 6 | Pending |
 | PBM-02 | Phase 6 | Pending |
 | PBM-03 | Phase 6 | Pending |
