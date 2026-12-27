@@ -242,7 +242,6 @@ export interface InstallLedgerOptions {
   readonly cwd: string;
   readonly marketplace: string;
   readonly plugin: string;
-  readonly mapModel?: boolean;
   readonly partial?: boolean;
   /**
    * D-P3-11 / D-P3-13: the MCP implementation whose view of the resolution the

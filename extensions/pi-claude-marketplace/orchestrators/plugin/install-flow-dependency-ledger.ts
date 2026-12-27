@@ -96,10 +96,9 @@ import type { PreparedPluginUpdate } from "./update-preflight.ts";
  * MISS-01 / D-09-05: what a reload's missing-dependency step needs to install
  * one dependency and its own closure. No `notifications` field -- the entry
  * point never notifies (RECON-04's single `notify()` belongs to
- * `applyReconcile`) -- and no `applyDefaultEnabled`, `local`, `mapModel`,
- * `partial` or `pinVersionOverride`: none of DFEN-04's landed-disabled arm,
- * D-04-02's config write, or a caller-supplied version pin applies on this
- * path.
+ * `applyReconcile`) -- and no `applyDefaultEnabled`, `local`, `partial` or
+ * `pinVersionOverride`: none of DFEN-04's landed-disabled arm, D-04-02's
+ * config write, or a caller-supplied version pin applies on this path.
  */
 export interface InstallMissingDependencyOptions {
   readonly ctx: NotificationContext;

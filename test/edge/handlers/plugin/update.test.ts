@@ -3,7 +3,7 @@
 // This shim is the only one that crosses THREE TARGET FORMS with a flag
 // matrix: no positional selects every installed plugin, a leading-separator
 // reference selects one marketplace, and a `<plugin>@<marketplace>` reference
-// selects one plugin. The same two catalog-derived downstream booleans
+// selects one plugin. The same two catalog-derived booleans
 // (`--map-model`, `--partial`), the scope-target flag and the global scope flag
 // ride all three. A cross product is the shape where a row that differs only in
 // a dimension the module ignores passes whatever the module does, so every row
@@ -23,15 +23,15 @@
 //   * a quoted long flag survives the FIRST scan (which splits on whitespace and
 //     sees a token opening with a quote character) and is claimed by the SECOND
 //     (which runs after the tokenizer strips quotes). That is one route into the
-//     early return after the shared map-model parse; an unrecognised scope value
+//     early return after the shared argument parse; an unrecognised scope value
 //     is the other, because the tokenizer's throw is caught inside the same
 //     shared parse and surfaces as the same `undefined`.
 //
 // Coverage cannot see a data field, so each flag is classified by WHAT it
 // changes and every value-carrying member is pinned against a hand-authored
 // expectation rather than left to a branch count:
-//   * `--map-model` -> accepted, and the `model:` line of the re-staged agent
-//     is the same with and without it (D-CPL4-01);
+//   * `--map-model` -> accepted, and no member of the update request names it,
+//     so the re-staged agent is the same with and without it (D-CPL4-01);
 //   * `--partial` -> `partial: true`, observed as whether a plugin whose new
 //     source declares an unsupported component kind updates at all (D-65-05);
 //   * the scope-target flag -> `local: true`, observed as whether a plugin only
@@ -92,7 +92,7 @@
 // union, so a missing-arm plant has no target here. No case asserts the absence
 // of direct process output (fallow owns that), none re-proves the
 // shared flag scan owned by test/edge/handlers/shared.test.ts, none re-proves
-// the map-model parse owned by test/edge/handlers/plugin/shared.test.ts, none
+// the argument parse owned by test/edge/handlers/plugin/shared.test.ts, none
 // restates the tokenizer diagnostics owned by test/edge/args.test.ts, and none
 // re-pins the catalog's per-verb flag sets owned by
 // test/edge/flag-catalog.test.ts.
@@ -126,13 +126,13 @@ import type { ScopeConfig } from "../../../../extensions/pi-claude-marketplace/p
 import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 /**
- * The two downstream booleans as a user types them. Written out rather than
- * read positionally off the catalog's pass-through derivation: the two names
- * are NOT interchangeable here (one widens the candidate gate, the other adds a
- * field to the re-staged agent), so a positional read would silently swap the
- * matrix's behavior columns if the catalog order changed, and a read by name is
- * the literal with extra steps. The scope-target flag has no such hazard -- the
- * catalog exports it as a single named constant, so it is taken from there.
+ * The two booleans as a user types them. Written out rather than read
+ * positionally off the catalog's pass-through derivation: the two names are NOT
+ * interchangeable here (one widens the candidate gate, the other has no
+ * effect), so a positional read would silently swap the matrix's behavior
+ * columns if the catalog order changed, and a read by name is the literal with
+ * extra steps. The scope-target flag has no such hazard -- the catalog exports
+ * it as a single named constant, so it is taken from there.
  */
 const MAP_MODEL_FLAG = "--map-model";
 const PARTIAL_FLAG = "--partial";
@@ -140,7 +140,7 @@ const PARTIAL_FLAG = "--partial";
 /** The reference prefix that selects the marketplace form. */
 const MARKETPLACE_PREFIX = "@";
 
-/** The frontmatter field the AG-7 mapping emits, and the prefix that finds it. */
+/** The prefix that finds the `model` field of a generated agent (AG-7). */
 const MODEL_FIELD_PREFIX = "model: ";
 
 const USAGE =
@@ -347,7 +347,7 @@ async function seedBothScopes(workspace: HermeticWorkspace): Promise<void> {
 }
 
 /**
- * The downstream-boolean fixture: one plugin whose NEW source declares an
+ * The boolean-flag fixture: one plugin whose NEW source declares an
  * unsupported component kind, so the candidate gate refuses it unless the
  * gate-widening flag is supplied, and which carries a model-bearing agent so
  * the arm that does materialise shows its generated file.
@@ -580,7 +580,7 @@ const PROJECT_ONE_UPDATED: ScopeFootprint = {
   agents: [{ file: ONE_AGENT_FILE, model: AGENT_MODEL }],
 };
 
-test("forwards the exact direct update request through the required update operation", async (t) => {
+test("forwards the exact direct update request, with nothing of the map-model flag, through the required update operation (D-CPL4-01)", async (t) => {
   // arrange
   const workspace = await createHermeticWorkspace(t, "forward-operation");
   const { ctx } = createNotificationBoundary(1, {
@@ -607,7 +607,6 @@ test("forwards the exact direct update request through the required update opera
       cwd: workspace.cwd,
       target: { kind: "plugin", plugin: "one", marketplace: "alpha" },
       scope: "project",
-      mapModel: true,
       partial: true,
       local: true,
     },
@@ -730,7 +729,7 @@ for (const { args, expectedFootprint, label, summary } of [
 }
 
 // ---------------------------------------------------------------------------
-// All four combinations of the two downstream booleans, against a plugin whose
+// All four combinations of the two booleans, against a plugin whose
 // new source declares an unsupported component kind. The gate-widening flag
 // decides whether anything materialises; `--map-model` changes nothing about
 // the re-staged agent, which names its model either way (D-CPL4-01).
@@ -777,13 +776,13 @@ for (const { args, expectedFootprint, label, summary } of [
   {
     args: "degraded@alpha",
     label: "matrix-neither",
-    summary: "neither downstream flag leaves the candidate refused",
+    summary: "neither boolean flag leaves the candidate refused",
     expectedFootprint: DEGRADED_REFUSED,
   },
   {
     args: `degraded@alpha ${MAP_MODEL_FLAG}`,
     label: "matrix-map-model",
-    summary: "the model-mapping flag alone does not widen the candidate gate",
+    summary: "the map-model flag alone does not widen the candidate gate",
     expectedFootprint: DEGRADED_REFUSED,
   },
   {
@@ -795,7 +794,7 @@ for (const { args, expectedFootprint, label, summary } of [
   {
     args: `degraded@alpha ${PARTIAL_FLAG} ${MAP_MODEL_FLAG}`,
     label: "matrix-both",
-    summary: "both downstream flags re-stage the agent with the same model",
+    summary: "both boolean flags re-stage the agent with the same model",
     expectedFootprint: degradedUpdated([{ file: DEGRADED_AGENT_FILE, model: AGENT_MODEL }]),
   },
 ] satisfies readonly {
@@ -804,7 +803,7 @@ for (const { args, expectedFootprint, label, summary } of [
   label: string;
   summary: string;
 }[]) {
-  test(`forwards the downstream flags so that ${summary} (D-65-05)`, async (t) => {
+  test(`reads the boolean flags so that ${summary} (D-65-05)`, async (t) => {
     // arrange
     const workspace = await createHermeticWorkspace(t, label);
     await seedDegraded(workspace);
@@ -856,7 +855,7 @@ for (const { args, expectedAgents, label, position } of [
   {
     args: `one@alpha ${MAP_MODEL_FLAG} ${SCOPE_TARGET_FLAG} ${PARTIAL_FLAG}`,
     label: "target-between",
-    position: "between the two downstream flags",
+    position: "between the two boolean flags",
     expectedAgents: [{ file: ONE_AGENT_FILE, model: AGENT_MODEL }],
   },
 ] satisfies readonly {

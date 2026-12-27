@@ -25,6 +25,15 @@ Feature: Plugin update
       | marketplace name | marketplace scope | id            | name | status  | reasons | scope   | from  | to    |
       | fixtures         | project           | demo@fixtures | demo | updated |         | project | 1.0.0 | 1.1.0 |
 
+  Scenario: Update completes its flags
+    When the user requests plugin completions for "update -"
+    Then the plugin completion set for "update -" contains these suggestions:
+      | label       | value                 | description                                                                                      |
+      | --scope     | "update --scope "     | Scope: user or project                                                                           |
+      | --map-model | "update --map-model " | Accepted, but has no effect: an agent runs on the model of its file                              |
+      | --partial   | "update --partial "   | Install over collisions and unsupported components (not unavailable)                             |
+      | --local     | "update --local "     | Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json) |
+
   Scenario: Updating to a version with a prompt hook on SessionStart names the hook type mismatch
     Given the marketplace "fixtures" offers these plugins:
       | name | version |

@@ -69,9 +69,8 @@ export interface DependencyMoveContext {
    * The judge reads them; the move after it reads the mirror the judge left.
    */
   readonly policy: MaterializationPolicy;
-  /** The command's `--partial` and `--map-model`, cascade-wide as on an install. */
+  /** The command's `--partial`, cascade-wide as on an install. */
   readonly partial?: boolean;
-  readonly mapModel?: boolean;
   /** D-SG-19: the operation's GitHub transport context, so a move clones as the command does. */
   readonly transportContext?: NonNullable<PreparePluginUpdateOptions["transportContext"]>;
   /** D-SI-02: reads the other claimants' records, as the command does. */
@@ -177,7 +176,6 @@ function moveArgs(
     requesters: request.requesters,
     excludedVersions: request.excludedVersions,
     ...(context.partial !== undefined && { partial: context.partial }),
-    ...(context.mapModel !== undefined && { mapModel: context.mapModel }),
     ...(context.transportContext !== undefined && { transportContext: context.transportContext }),
     ...(context.readWorkflowClaims !== undefined && {
       readWorkflowClaims: context.readWorkflowClaims,

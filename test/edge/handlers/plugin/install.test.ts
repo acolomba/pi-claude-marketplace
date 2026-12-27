@@ -1,11 +1,11 @@
 // Owner for edge/handlers/plugin/install.ts (MOD-09).
 //
 // This shim carries the largest flag matrix in the handler tier: one plugin
-// reference, two catalog-derived downstream booleans (`--map-model`,
-// `--partial`), the scope-target flag, and the global scope flag. It runs TWO
-// long-flag scanners in sequence -- the shared `extractLocalFlag`, then
-// `parseMapModelArgs`'s own positional scan -- and each has its own rejection
-// channel.
+// reference, two catalog-derived booleans (`--map-model`, `--partial`), the
+// scope-target flag, and the global scope flag. It runs TWO long-flag scanners
+// in sequence -- the shared `extractLocalFlag`, then
+// `parseInstallOrUpdateArgs`'s own positional scan -- and each has its own
+// rejection channel.
 //
 // Which parser a module calls decides its arity and flag answers, so the following holds:
 //   * the handler's own `nonFlagPositionals.length !== 1` guard rejects ZERO,
@@ -26,8 +26,8 @@
 // Coverage cannot see a data field, so every flag is classified by what it
 // changes and each VALUE-carrying member is pinned against a hand-authored
 // expectation rather than left to a branch count:
-//   * `--map-model` -> accepted, and the `model:` line of the generated agent
-//     is the same with and without it (D-CPL4-01);
+//   * `--map-model` -> accepted, and the generated agent file is the same with
+//     and without it (D-CPL4-01);
 //   * `--partial` -> `partial: true`, observed as whether a partially-available
 //     plugin materialises at all (D-65-03);
 //   * the scope-target flag -> `local: true`, observed as which of the scope's
@@ -83,13 +83,13 @@
 // contains no `switch` and no closed-union dispatch, so a missing-arm plant has
 // no target here. No case asserts the absence of direct process output (ESLint
 // and fallow own that), none re-proves the shared flag scan owned by
-// test/edge/handlers/shared.test.ts, none re-proves the map-model parse owned
+// test/edge/handlers/shared.test.ts, none re-proves the argument parse owned
 // by test/edge/handlers/plugin/shared.test.ts, none restates the tokenizer
 // diagnostics owned by test/edge/args.test.ts, and none re-pins the catalog's
 // per-verb flag sets owned by test/edge/flag-catalog.test.ts.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -116,13 +116,13 @@ import type { ScopeConfig } from "../../../../extensions/pi-claude-marketplace/p
 import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 /**
- * The two downstream booleans as a user types them. Written out rather than
- * taken positionally off the catalog's pass-through derivation: the two names
- * are NOT interchangeable here (one selects the install gate, the other the
- * generated agent's model field), so a positional read would silently swap the
- * matrix's two behavior columns if the catalog order changed, and a read by name
- * is the literal with extra steps. The scope-target flag has no such hazard --
- * the catalog exports it as a single named constant, so it is taken from there.
+ * The two booleans as a user types them. Written out rather than taken
+ * positionally off the catalog's pass-through derivation: the two names are NOT
+ * interchangeable here (one selects the install gate, the other has no effect),
+ * so a positional read would silently swap the matrix's two behavior columns if
+ * the catalog order changed, and a read by name is the literal with extra
+ * steps. The scope-target flag has no such hazard -- the catalog exports it as
+ * a single named constant, so it is taken from there.
  */
 const MAP_MODEL_FLAG = "--map-model";
 const PARTIAL_FLAG = "--partial";
@@ -134,7 +134,7 @@ function makeInstallHandler(): ReturnType<typeof makeRuntimeInstallHandler> {
   );
 }
 
-/** The frontmatter field the AG-7 mapping emits, and the prefix that finds it. */
+/** The prefix that finds the `model` field of a generated agent (AG-7). */
 const MODEL_FIELD_PREFIX = "model: ";
 
 const SKILL_SOURCE = "---\nname: tool\ndescription: A tool skill.\n---\n\nBody.\n";
@@ -387,20 +387,20 @@ const DEGRADED_USER_DECLARATION: ScopeConfig = {
 };
 
 // ---------------------------------------------------------------------------
-// The flag matrix: all four combinations of the two downstream booleans.
+// The flag matrix: all four combinations of the two booleans.
 // ---------------------------------------------------------------------------
 
 for (const { args, expectedFootprint, label, summary } of [
   {
     args: "degraded@mp",
     label: "matrix-neither",
-    summary: "neither downstream flag",
+    summary: "neither boolean flag",
     expectedFootprint: NOTHING_MATERIALIZED,
   },
   {
     args: `degraded@mp ${MAP_MODEL_FLAG}`,
     label: "matrix-map-model",
-    summary: "the model-mapping flag alone",
+    summary: "the map-model flag alone",
     expectedFootprint: NOTHING_MATERIALIZED,
   },
   {
@@ -420,7 +420,7 @@ for (const { args, expectedFootprint, label, summary } of [
   {
     args: `degraded@mp ${PARTIAL_FLAG} ${MAP_MODEL_FLAG}`,
     label: "matrix-both",
-    summary: "both downstream flags",
+    summary: "both boolean flags",
     expectedFootprint: {
       project: EMPTY_SCOPE,
       user: {
@@ -457,6 +457,27 @@ for (const { args, expectedFootprint, label, summary } of [
     verifyBoundary();
   });
 }
+
+test("writes the same agent file with and without the map-model flag (D-CPL4-01)", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "map-model-file");
+  const agentFile = path.join(workspace.userRoot, "agents", ALPHA_AGENT_FILE);
+  const installFresh = async (args: string): Promise<string> => {
+    await rm(workspace.userRoot, { force: true, recursive: true });
+    await seedBothScopes(workspace);
+    const { ctx } = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 });
+    await makeInstallHandler()(args, ctx, runWithNothingLoaded());
+    return readFile(agentFile, "utf8");
+  };
+
+  const withoutFlag = await installFresh("alpha@mp");
+
+  // act
+  const withFlag = await installFresh(`alpha@mp ${MAP_MODEL_FLAG}`);
+
+  // assert
+  assert.strictEqual(withFlag, withoutFlag);
+});
 
 // ---------------------------------------------------------------------------
 // The scope member, and the default an omitted scope flag reaches the workflow
@@ -551,7 +572,7 @@ for (const { args, expectedAgents, label, position } of [
   {
     args: `alpha@mp ${MAP_MODEL_FLAG} ${SCOPE_TARGET_FLAG} ${PARTIAL_FLAG}`,
     label: "target-between",
-    position: "between the two downstream flags",
+    position: "between the two boolean flags",
     expectedAgents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
   },
 ] satisfies readonly {
@@ -672,7 +693,7 @@ for (const { args, label, summary, sentence = MISSING_REFERENCE } of [
   {
     args: `${MAP_MODEL_FLAG} ${PARTIAL_FLAG}`,
     label: "arity-flags-only",
-    summary: "both downstream flags with no reference",
+    summary: "both boolean flags with no reference",
   },
   {
     args: "alpha@mp degraded@mp",
