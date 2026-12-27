@@ -85,6 +85,7 @@ import {
 } from "../../bridges/commands/index.ts";
 import { removeHookConfig, writeHookConfig } from "../../bridges/hooks/index.ts";
 import {
+  memoryServerKeys,
   prepareStageMcpServers,
   replacePreparedMcp,
   rollbackMcpReplacement,
@@ -1568,6 +1569,13 @@ async function runInstallLedgerBody(
         mcpGrantForms: {
           active: opts.run.softDeps.mcpImplementation,
           declaredMcpServers: installCtx.resolved.declaredMcpServers,
+          // D-PO5-04: the servers that the mcp phase writes no entry for.
+          memoryServers: memoryServerKeys({
+            pluginName: installCtx.plugin,
+            servers: Object.entries(installCtx.resolved.mcpServers),
+            options: installCtx.options,
+            env: opts.env,
+          }),
         },
         // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
         cwd: installCtx.cwd,

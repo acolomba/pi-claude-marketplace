@@ -41,7 +41,7 @@ import path from "node:path";
 
 import writeFileAtomic from "write-file-atomic";
 
-import { mcpOptionBlock, runsFromMemory } from "../../domain/claude-mcp-variables.ts";
+import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { unenforcedToolRules } from "../../domain/mcp-server-features.ts";
 import { foldedMcpServerKey, generatedMcpServerKey } from "../../domain/name.ts";
 import { atomicWriteJson } from "../../shared/atomic-json.ts";
@@ -71,6 +71,7 @@ import { adapterSubstitution } from "./adapter-substitution.ts";
 import { walkMcpSources, type McpSourceWalk } from "./collision-slots.ts";
 import { entryFieldsDroppedNotices } from "./entry-fields-notice.ts";
 import { isOwnedBy, isPlainObject, pluginSetFieldsOf } from "./marker.ts";
+import { memoryServerKeys } from "./memory-route.ts";
 import { optionBlockedNotice } from "./option-blocked-notice.ts";
 import { withHeldBackState } from "./option-withhold.ts";
 import { safeSet } from "./safe-set.ts";
@@ -287,14 +288,12 @@ interface ServerPlaces {
  */
 function serverPlaces(
   keyed: Readonly<Record<string, unknown>>,
-  { options, env }: StageMcpInput,
+  memory: ReadonlySet<string>,
 ): ServerPlaces {
   const inFile: Record<string, unknown> = {};
   const inMemory: Record<string, unknown> = {};
   for (const [key, config] of Object.entries(keyed)) {
-    const memory =
-      mcpOptionBlock(config, options, env) === undefined && runsFromMemory(config, options);
-    safeSet(memory ? inMemory : inFile, key, config);
+    safeSet(memory.has(key) ? inMemory : inFile, key, config);
   }
 
   return { inFile, inMemory };
@@ -689,7 +688,9 @@ export async function prepareStageMcpServers(given: StageMcpInput): Promise<Prep
     marketplaceName,
   });
 
-  const places = serverPlaces(keyed, input);
+  const { options, env } = given;
+  const servers = Object.entries(input.servers);
+  const places = serverPlaces(keyed, memoryServerKeys({ pluginName, servers, options, env }));
   const { next, warnings, notices } = stagedEntries(input, config, keyed, places);
 
   // W-05: callers read `recorded` to populate state.json. `sourcePath`

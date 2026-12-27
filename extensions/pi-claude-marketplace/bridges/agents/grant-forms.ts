@@ -24,15 +24,24 @@
 //      selectors it cannot resolve, under both implementations. `list` and
 //      `info` mark the plugin for the server the new implementation cannot
 //      run.
+//   5. D-PO5-04: a file that takes the adapter form of an agent that grants a
+//      server without an entry holds the memory form in its place. That form
+//      comes from the stored adapter form (`memory-grants.ts`), and the row
+//      records it beside the two forms.
 
 import { serverOptionKeys } from "../../domain/claude-mcp-variables.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { storedGrantForms } from "../../persistence/agents-index-io.ts";
 
 import { convertAgent, convertAgentForm } from "./convert.ts";
+import { memoryGrantForm } from "./memory-grants.ts";
 
 import type { McpImplementationId } from "../../domain/mcp-implementation.ts";
-import type { AgentGrantForm, StoredGrantForms } from "../../persistence/agents-index-io.ts";
+import type {
+  AgentGrantForm,
+  AgentMemoryForm,
+  StoredGrantForms,
+} from "../../persistence/agents-index-io.ts";
 import type { ConvertAgentInput } from "./convert.ts";
 import type { ConvertedAgent, StageAgentsInput } from "./types.ts";
 
@@ -49,7 +58,9 @@ export type GrantFormInput = Omit<
  * built-in form when the active implementation is built-in and the adapter
  * form otherwise (`none` included). `recorded` always holds the row's
  * `mcpImplementation` and `mcpForms`: the file's form, and the other form
- * whenever it converts, even when its block is the same (RMV-05).
+ * whenever it converts, even when its block is the same (RMV-05). `memoryForm`
+ * is there when the file holds that form in place of the adapter form
+ * (D-PO5-04).
  */
 export function convertAgentGrantForms(
   input: GrantFormInput,
@@ -57,6 +68,7 @@ export function convertAgentGrantForms(
 ): {
   readonly agent: ConvertedAgent;
   readonly recorded: StoredGrantForms;
+  readonly memoryForm?: AgentMemoryForm;
 } {
   // MGRT-01: with no active implementation the file gets the adapter form.
   const fileForm: McpImplementationId =
@@ -64,13 +76,13 @@ export function convertAgentGrantForms(
   const otherForm: McpImplementationId = fileForm === "builtin" ? "adapter" : "builtin";
   const agent = convertAgent(formInput(input, fileForm, grantForms.declaredMcpServers));
   const other = convertAgentForm(formInput(input, otherForm, grantForms.declaredMcpServers));
+  const held = storedForm(agent);
+  const memoryForm =
+    fileForm === "adapter" ? memoryGrantForm(held, grantForms.memoryServers) : undefined;
   return {
     agent,
-    recorded: storedGrantForms(
-      fileForm,
-      storedForm(agent),
-      other === undefined ? undefined : storedForm(other),
-    ),
+    recorded: storedGrantForms(fileForm, held, other === undefined ? undefined : storedForm(other)),
+    ...(memoryForm !== undefined && { memoryForm }),
   };
 }
 

@@ -116,11 +116,15 @@ export interface StageAgentsInput {
    * declared servers its implementation runs, writes the active
    * implementation's form (`none` writes the adapter form), and records both
    * forms on the agent's index row (RMV-05). A plugin that declares no MCP
-   * server passes an empty `declaredMcpServers`.
+   * server passes an empty `declaredMcpServers`. `memoryServers` are the keys of
+   * the servers that run without an entry in `mcp-adapter.json`; an agent that
+   * grants one of them gets the memory form in place of the adapter form
+   * (D-PO5-04).
    */
   readonly mcpGrantForms: {
     readonly active: ActiveMcpImplementation;
     readonly declaredMcpServers: Readonly<Record<string, unknown>>;
+    readonly memoryServers: ReadonlySet<string>;
   };
   /**
    * D-CF4-04: the skills phase's recorded rows. The stage reads each row's

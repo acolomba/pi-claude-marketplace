@@ -29,6 +29,23 @@ const AGENTS_INDEX_MCP_FORM_SCHEMA = Type.Object({
 });
 
 /**
+ * D-PO5-04: the form that an agent file holds while a server that the agent
+ * grants runs without an entry in `mcp-adapter.json`. It holds its whole
+ * block, so a release that writes another text still knows the file as its own
+ * (AG-5). `agent` is the name that the file declares. `leftOut` names, by server
+ * key, the single tools that the agent does not get; an empty list stands for
+ * the whole server. `starts` is false when no tool of the agent's list is left.
+ */
+const AGENTS_INDEX_MEMORY_FORM_SCHEMA = Type.Object({
+  frontmatter: Type.String(),
+  warnings: Type.Array(Type.String()),
+  droppedTools: Type.Array(Type.String()),
+  agent: Type.String(),
+  leftOut: Type.Array(Type.Object({ server: Type.String(), tools: Type.Array(Type.String()) })),
+  starts: Type.Boolean(),
+});
+
+/**
  * D-PO2-05: what a session start needs to write new option values into an
  * agent file. `template` is the file's text after its frontmatter block, with
  * each option reference in place of its value. `writtenHash` is the sha256 of
@@ -47,17 +64,19 @@ const AGENTS_INDEX_OPTION_BODY_SCHEMA = Type.Object({
 /**
  * AG-2: per-row schema for agents-index.json.
  *
- * Every field except `originalModel` and `optionBody` is required so the AG-4
- * per-row validator can drop malformed rows without crashing the load. A row
- * has an `optionBody` only when its agent's text names an option of its
- * plugin. A row without one stays valid at schemaVersion 1, and a session
- * start never writes its agent's text again (D-PO2-08). String arrays
+ * Every field except `originalModel`, `optionBody`, and `memoryForm` is
+ * required so the AG-4 per-row validator can drop malformed rows without
+ * crashing the load. A row has an `optionBody` only when its agent's text names
+ * an option of its plugin. A row without one stays valid at schemaVersion 1,
+ * and a session start never writes its agent's text again (D-PO2-08). A row
+ * has a `memoryForm` only while its file holds that form, and it counts only
+ * beside `mcpImplementation: "adapter"` (D-PO5-04). String arrays
  * default to empty arrays (not optional) -- the CALLER materializes `[]`
  * rather than relying on schema-level absence.
  *
  * MGRT-01 / D-MB-03 / RMV-05: `mcpImplementation` names the grant form the
- * agent file holds now; `mcpForms` holds the form of each implementation that
- * rendered the agent, so a load after a switch can swap the file's
+ * agent file holds now, or the one that its `memoryForm` comes from; `mcpForms`
+ * holds the form of each implementation that rendered the agent, so a load after a switch can swap the file's
  * frontmatter block for the active implementation's. The stage writes both on
  * every row, so a row without them is an AG-4 corruption. Each member of
  * `mcpForms` stays optional: the other implementation's form is absent when
@@ -82,6 +101,7 @@ const AGENTS_INDEX_ENTRY_SCHEMA = Type.Object({
     builtin: Type.Optional(AGENTS_INDEX_MCP_FORM_SCHEMA),
   }),
   optionBody: Type.Optional(AGENTS_INDEX_OPTION_BODY_SCHEMA),
+  memoryForm: Type.Optional(AGENTS_INDEX_MEMORY_FORM_SCHEMA),
 });
 
 /**

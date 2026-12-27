@@ -205,6 +205,36 @@ export function swappedRow(row: AgentsIndexEntry, active: "adapter" | "builtin")
   };
 }
 
+/** The block of an agent that grants the whole server `stub` through pi-mcp-adapter. */
+export function wholeGrantBlock(): string {
+  return agentBlock("tools: read,mcp:plugin_demo_stub_", [ADAPTER_ASYNC]);
+}
+
+/** The block of the same agent while the server runs without an entry (D-PO5-04). */
+export function memoryBlock(): string {
+  return agentBlock("tools: read,mcp__plugin_demo_stub_", [ADAPTER_ASYNC]);
+}
+
+/**
+ * A row of an agent that grants the whole server `stub`. Its file holds the
+ * memory form, because the server runs without an entry (D-PO5-04).
+ */
+export function memoryRow(targetPath: string): AgentsIndexRow {
+  const adapter = { ...adapterForm(NAME), frontmatter: wholeGrantBlock() };
+  return {
+    ...helperRow(targetPath, adapter, NAME),
+    mcpImplementation: "adapter",
+    mcpForms: { adapter, builtin: builtinForm() },
+    memoryForm: {
+      ...adapter,
+      frontmatter: memoryBlock(),
+      agent: NAME,
+      leftOut: [],
+      starts: true,
+    },
+  };
+}
+
 /** A row written before MGRT-01: no stored forms; its file holds the adapter form. */
 export function legacyRow(
   targetPath: string,

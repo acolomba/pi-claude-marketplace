@@ -454,6 +454,47 @@ describe("AGENTS_INDEX_ENTRY_VALIDATOR option body", () => {
   }
 });
 
+describe("AGENTS_INDEX_ENTRY_VALIDATOR memory form", () => {
+  const memoryForm = {
+    ...ADAPTER_FORM,
+    agent: "demo:runner",
+    leftOut: [
+      { server: "plugin_demo_stub_", tools: ["echo"] },
+      { server: "plugin_demo_docs_", tools: [] },
+    ],
+    starts: true,
+  };
+
+  test("D-PO5-04: accepts a row that stores the form of its agent without the entry of a server", () => {
+    // act
+    const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check({ ...MGRT_ROW, memoryForm });
+
+    // assert
+    assert.strictEqual(isAccepted, true);
+  });
+
+  for (const { label, changed } of [
+    { label: "no block", changed: { frontmatter: undefined } },
+    { label: "no warnings", changed: { warnings: undefined } },
+    { label: "no dropped tools", changed: { droppedTools: undefined } },
+    { label: "no agent name", changed: { agent: undefined } },
+    { label: "no list of the grants left out", changed: { leftOut: undefined } },
+    { label: "a grant left out without its tools", changed: { leftOut: [{ server: "stub" }] } },
+    { label: "a start that is no boolean", changed: { starts: "yes" } },
+  ]) {
+    test(`D-PO5-04: rejects a row whose memory form has ${label}`, () => {
+      // act
+      const isAccepted = AGENTS_INDEX_ENTRY_VALIDATOR.Check({
+        ...MGRT_ROW,
+        memoryForm: { ...memoryForm, ...changed },
+      });
+
+      // assert
+      assert.strictEqual(isAccepted, false);
+    });
+  }
+});
+
 describe("AGENTS_INDEX_VALIDATOR", () => {
   test("accepts a version 1 document with an empty agents array", () => {
     // arrange

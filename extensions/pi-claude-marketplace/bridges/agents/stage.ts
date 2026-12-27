@@ -224,7 +224,11 @@ export async function prepareStagePluginAgents(
   try {
     await assertPathInside(locations.agentsStagingDir, stagingDir, "agents staging dir");
 
-    for (const { agent: c, recorded: grantForms } of conversions) {
+    for (const { agent: c, recorded: grantForms, memoryForm } of conversions) {
+      // D-PO5-04: the form that the file holds. The text of the agent follows the
+      // block of either form.
+      const held = memoryForm ?? c;
+      const content = held.frontmatter + c.fileContent.slice(c.frontmatter.length);
       const stagedFile = path.join(stagingDir, c.generatedName + ".md");
       // eslint-disable-next-line no-await-in-loop -- staging cleanup in the catch needs no write in flight
       await assertPathInside(stagingDir, stagedFile, "staged agent file");
@@ -233,7 +237,7 @@ export async function prepareStagePluginAgents(
       await assertPathInside(locations.agentsDir, targetFile, "agent target path");
 
       // eslint-disable-next-line no-await-in-loop -- staging cleanup in the catch needs no write in flight
-      await writeFile(stagedFile, c.fileContent, "utf8");
+      await writeFile(stagedFile, content, "utf8");
       stagedFilePaths.push({ from: stagedFile, to: targetFile });
 
       // Step 8: build new index entry.
@@ -248,9 +252,10 @@ export async function prepareStagePluginAgents(
         ...optionalOriginalModel(c.originalModel),
         ...(c.optionBody !== undefined && { optionBody: c.optionBody }),
         droppedFields: [...c.droppedFields],
-        droppedTools: [...c.droppedTools],
-        warnings: [...c.warnings],
+        droppedTools: [...held.droppedTools],
+        warnings: [...held.warnings],
         ...grantForms,
+        ...(memoryForm !== undefined && { memoryForm }),
       };
       newEntries.push(entry);
     }

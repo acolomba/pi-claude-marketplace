@@ -146,7 +146,7 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     const leak = await commitPreparedAgents(createRemovalOps(), prepared);
 
@@ -211,7 +211,11 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "adapter", declaredMcpServers: { db: { command: "node" } } },
+      mcpGrantForms: {
+        active: "adapter",
+        declaredMcpServers: { db: { command: "node" } },
+        memoryServers: new Set<string>(),
+      },
     });
 
     // assert
@@ -271,7 +275,11 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "builtin", declaredMcpServers: { db: { command: "node" } } },
+      mcpGrantForms: {
+        active: "builtin",
+        declaredMcpServers: { db: { command: "node" } },
+        memoryServers: new Set<string>(),
+      },
     });
     const leak = await commitPreparedAgents(createRemovalOps(), prepared);
 
@@ -319,6 +327,7 @@ describe("prepareStagePluginAgents", () => {
           db: { command: "node" },
           web: { type: "sse", url: "https://web.example/sse" },
         },
+        memoryServers: new Set<string>(),
       },
     });
 
@@ -346,7 +355,11 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "builtin", declaredMcpServers: { db: { command: "node" } } },
+      mcpGrantForms: {
+        active: "builtin",
+        declaredMcpServers: { db: { command: "node" } },
+        memoryServers: new Set<string>(),
+      },
     });
 
     // assert
@@ -375,7 +388,7 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -408,7 +421,7 @@ describe("prepareStagePluginAgents", () => {
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       knownSkills: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     const cleanupLeak = await commitPreparedAgents(createRemovalOps(), prepared);
 
@@ -456,7 +469,7 @@ describe("prepareStagePluginAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir, generatedAgentsDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -575,7 +588,7 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       agentsDirs: [agentsSourceDir],
       knownSkills: ["acme-helper"],
       mapModel: true,
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -637,7 +650,7 @@ You are a bot. Read from ${pluginRoot}/data and ${locations.scopeRoot}.
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -711,7 +724,7 @@ Read \${CLAUDE_PROJECT_DIR} and ${pluginRoot}.
       skillSources: [
         { generatedName: "acme-rules", sourcePath: skillSource, targetPath: skillTarget },
       ],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -781,7 +794,7 @@ Work in /work/app; see /skill:acme-rules.
       skillSources: [
         { generatedName: "acme-rules", sourcePath: skillSource, targetPath: skillTarget },
       ],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
     const staged = await readFile(
@@ -827,7 +840,7 @@ Work in /work/app; see /skill:acme-rules.
       pluginDataDir: tree.pluginDataDir,
       agentsDirs: [tree.agentsSourceDir],
       knownSkills: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -850,6 +863,59 @@ Work in /work/app; see /skill:acme-rules.
       ],
     );
   });
+
+  for (const { active, heldGrant, storesMemoryForm } of [
+    { active: "adapter", heldGrant: "mcp__plugin_acme_db_", storesMemoryForm: true },
+    { active: "none", heldGrant: "mcp__plugin_acme_db_", storesMemoryForm: true },
+    { active: "builtin", heldGrant: "mcp:plugin_acme_db", storesMemoryForm: false },
+  ] as const) {
+    test(`D-PO5-04: an active implementation of ${active} writes ${heldGrant} for a whole grant of a server without an entry`, async (t) => {
+      // arrange
+      const tree = await createStageTree(t, "agents-stage-memory-form-");
+      await writeFile(
+        path.join(tree.agentsSourceDir, "bot.md"),
+        "---\nname: bot\ndescription: Bot\ntools: Read, mcp__plugin_acme_db\n---\nBot ${user_config.mode}.\n",
+      );
+
+      // act
+      const prepared = await prepareStagePluginAgents(createRemovalOps(), {
+        locations: tree.locations,
+        cwd: tree.locations.scopeRoot,
+        options: { ...resolveOptions({}), values: new Map([["mode", "fast"]]) },
+        marketplaceName: "catalog",
+        pluginName: "acme",
+        pluginRoot: tree.pluginRoot,
+        pluginDataDir: tree.pluginDataDir,
+        agentsDirs: [tree.agentsSourceDir],
+        knownSkills: [],
+        mcpGrantForms: {
+          active,
+          declaredMcpServers: { db: { command: "node" } },
+          memoryServers: new Set(["plugin_acme_db_"]),
+        },
+      });
+      await commitPreparedAgents(createRemovalOps(), prepared);
+
+      // assert
+      const text = await readFile(
+        path.join(tree.locations.agentsDir, "pi-claude-marketplace-acme-bot.md"),
+        "utf8",
+      );
+      const { agents } = await loadAgentsIndex(tree.locations);
+      const [row] = agents;
+      assert.ok(row !== undefined);
+      const heldBlock =
+        row.memoryForm?.frontmatter ?? row.mcpForms[row.mcpImplementation]?.frontmatter;
+      assert.strictEqual(text, `${heldBlock}\nBot fast.\n`);
+      assert.deepStrictEqual(
+        text.split("\n").filter((line) => line.startsWith("tools:")),
+        [`tools: read,${heldGrant}`],
+      );
+      assert.deepStrictEqual(Object.keys(row.mcpForms).sort(), ["adapter", "builtin"]);
+      assert.match(row.mcpForms.adapter?.frontmatter ?? "", /^tools: read,mcp:plugin_acme_db_$/m);
+      assert.strictEqual(Object.hasOwn(row, "memoryForm"), storesMemoryForm);
+    });
+  }
 
   test("D-CF4-04: stages without reading a skill source when no agent declares skills", async (t) => {
     // arrange
@@ -882,7 +948,7 @@ Work in /work/app; see /skill:acme-rules.
           targetPath: path.join(locations.skillsTargetDir, "acme-missing"),
         },
       ],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -942,7 +1008,7 @@ Bot body.
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       knownSkills: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -1071,7 +1137,7 @@ Duplicate body.
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       mapModel: true,
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -1135,7 +1201,7 @@ Mixed body.
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
       mapModel: false,
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -1216,7 +1282,7 @@ Review files.
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // assert
@@ -1294,7 +1360,11 @@ Review files.
           pluginRoot,
           pluginDataDir,
           agentsDirs: [agentsSourceDir],
-          mcpGrantForms: { active: "none", declaredMcpServers: {} },
+          mcpGrantForms: {
+            active: "none",
+            declaredMcpServers: {},
+            memoryServers: new Set<string>(),
+          },
         }),
       (error: unknown) => {
         assert.ok(error instanceof AgentOwnershipConflictError);
@@ -1345,7 +1415,7 @@ Review files.
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     }).then(
       () => undefined,
       (reason: unknown) => reason,
@@ -1436,7 +1506,7 @@ describe("commitPreparedAgents", () => {
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
-        mcpGrantForms: { active: "none", declaredMcpServers: {} },
+        mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
       });
       assert.strictEqual(prepared.kind, "staged");
       const frontmatter = readOnlyFrontmatter("acme-reviewer", "Prefixed reviewer", sourcePath);
@@ -1499,7 +1569,7 @@ describe("commitPreparedAgents", () => {
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
-        mcpGrantForms: { active: "none", declaredMcpServers: {} },
+        mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
       });
       const retryLeak = await commitPreparedAgents(createRemovalOps(), retried);
 
@@ -1657,7 +1727,7 @@ describe("commitPreparedAgents", () => {
         pluginRoot,
         pluginDataDir,
         agentsDirs: [agentsSourceDir],
-        mcpGrantForms: { active: "none", declaredMcpServers: {} },
+        mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
       });
       assert.strictEqual(prepared.kind, "staged");
       await occupyAfter(newTarget);
@@ -1802,7 +1872,7 @@ provenance:
       agentsDirs: [agentsSourceDir],
       knownSkills: ["acme-helper"],
       mapModel: true,
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -1898,7 +1968,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -1990,7 +2060,11 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "adapter", declaredMcpServers: { db: { command: "node" } } },
+      mcpGrantForms: {
+        active: "adapter",
+        declaredMcpServers: { db: { command: "node" } },
+        memoryServers: new Set<string>(),
+      },
     });
 
     // act
@@ -2039,7 +2113,11 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "builtin", declaredMcpServers: { db: { command: "node" } } },
+      mcpGrantForms: {
+        active: "builtin",
+        declaredMcpServers: { db: { command: "node" } },
+        memoryServers: new Set<string>(),
+      },
     });
 
     // act
@@ -2101,12 +2179,12 @@ provenance:
       createRemovalOps(),
       await prepareStagePluginAgents(createRemovalOps(), {
         ...stageInput,
-        mcpGrantForms: { active: "builtin", declaredMcpServers },
+        mcpGrantForms: { active: "builtin", declaredMcpServers, memoryServers: new Set<string>() },
       }),
     );
     const prepared = await prepareStagePluginAgents(createRemovalOps(), {
       ...stageInput,
-      mcpGrantForms: { active: "adapter", declaredMcpServers },
+      mcpGrantForms: { active: "adapter", declaredMcpServers, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2195,7 +2273,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2273,7 +2351,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
     await rm(previousTarget);
@@ -2327,7 +2405,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
     await mkdir(locations.agentsDir, { recursive: true });
@@ -2377,7 +2455,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
     await mkdir(locations.agentsDir, { recursive: true });
@@ -2484,7 +2562,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2566,7 +2644,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2633,7 +2711,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
 
@@ -2704,7 +2782,7 @@ provenance:
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
 
@@ -2748,7 +2826,7 @@ describe("assertAgentCommitTargets", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2784,7 +2862,7 @@ describe("assertAgentCommitTargets", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
 
@@ -2824,7 +2902,7 @@ describe("abortPreparedAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
 
     // act
@@ -2855,7 +2933,7 @@ describe("abortPreparedAgents", () => {
       pluginRoot,
       pluginDataDir,
       agentsDirs: [agentsSourceDir],
-      mcpGrantForms: { active: "none", declaredMcpServers: {} },
+      mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
     });
     assert.strictEqual(prepared.kind, "staged");
 

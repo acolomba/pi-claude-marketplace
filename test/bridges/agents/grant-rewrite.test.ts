@@ -24,6 +24,8 @@ import {
   heldOnlyRow,
   indexPath,
   legacyRow,
+  memoryBlock,
+  memoryRow,
   NAME,
   optionText,
   OTHER_NAME,
@@ -679,6 +681,40 @@ describe("rewriteAgents", () => {
     assert.strictEqual(needed, false);
     assert.strictEqual(await readFile(target, "utf8"), text);
     assert.strictEqual(await readFile(indexPath(locations), "utf8"), indexBefore);
+  });
+});
+
+describe("rewriteAgents memory form", () => {
+  test("D-PO5-04 / MGRT-01: a switch to the built-in form replaces the memory block, keeps both base forms, and drops the memory form", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const row = memoryRow(agentPath(locations));
+    await writeAgent(agentPath(locations), memoryBlock() + BODY);
+    await writeIndex(locations, [row]);
+
+    // act
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
+
+    // assert
+    const { memoryForm: _left, ...base } = row;
+    assert.strictEqual(await readFile(agentPath(locations), "utf8"), builtinBlock() + BODY);
+    assert.deepStrictEqual(await readIndexRows(locations), [swappedRow(base, "builtin")]);
+  });
+
+  test("AG-5 / D-PO5-04: a file that the user edited keeps its bytes and its row keeps the memory form", async (t) => {
+    // arrange
+    const locations = await userScope(t);
+    const row = memoryRow(agentPath(locations));
+    const edited = memoryBlock().replace("Helps with", "Edited by hand,") + BODY;
+    await writeAgent(agentPath(locations), edited);
+    await writeIndex(locations, [row]);
+
+    // act
+    await rewriteAgents(locations, grantsOnly("builtin"), createRemovalOps(), lockHeld);
+
+    // assert
+    assert.strictEqual(await readFile(agentPath(locations), "utf8"), edited);
+    assert.deepStrictEqual(await readIndexRows(locations), [row]);
   });
 });
 

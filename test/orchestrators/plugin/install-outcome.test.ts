@@ -3865,6 +3865,59 @@ test("MGRT-01: an install with no MCP implementation stages pi-mcp-adapter's gra
   ]);
 });
 
+for (const { label, server, grant } of [
+  {
+    label: "an argument, so the agent gets the server's own tool",
+    server: { command: "node", args: ["${user_config.token}"] },
+    grant: "mcp__plugin_empty_db_",
+  },
+  {
+    label: "the environment, so the agent keeps the server's selector",
+    server: { command: "node", env: { TOKEN: "${user_config.token}" } },
+    grant: "mcp:plugin_empty_db_",
+  },
+]) {
+  test(`D-PO5-04: an install tells the agents of a server with a secret in ${label}`, async (t) => {
+    // arrange
+    const environment = await createHermeticEnvironment(t, "install-outcome-memory-grant-");
+    const key = savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"));
+    await writeFile(
+      locationsFor("user", environment.cwd).secretsJsonPath,
+      JSON.stringify({ pluginSecrets: { [key]: { options: { token: "core-7" } } } }),
+      { mode: 0o600 },
+    );
+    const seeded = await seedPlugin(environment.cwd, {
+      pluginJson: {
+        userConfig: {
+          token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+        },
+      },
+      mcpServers: { db: server },
+    });
+    await writeAgent(seeded.pluginRoot, "bot", "Read, mcp__plugin_empty_db");
+    const locations = locationsFor("project", environment.cwd);
+
+    // act
+    const ledgerOutcome = await runInstallLedger(seeded.state, locations, {
+      ctx: notificationContext(),
+      run: runWithNothingLoaded(),
+      cwd: environment.cwd,
+      marketplace: "marketplace",
+      plugin: "empty",
+      scope: "project",
+      consentView: "none",
+      removalOps: createRemovalOps(),
+      env: {},
+    });
+
+    // assert
+    assert.ok(ledgerOutcome.kind === "installed");
+    assert.deepStrictEqual(await generatedAgentToolLines(locations, "bot"), [
+      `tools: read,${grant}`,
+    ]);
+  });
+}
+
 test("D-PL1-03: an agents duplicate joins the discovery warnings and a conversion note the hygiene warnings", async (t) => {
   // arrange
   const environment = await createHermeticEnvironment(t, "install-outcome-tagged-warnings-");

@@ -703,12 +703,24 @@ When(
   },
 );
 
+// D-PO5-04: the same run with an MCP server whose argument names a secret that
+// the user saved before the install, so the server runs without an entry.
+When(
+  "pi-subagents, with its async-by-default setting {word}, launches from a main pi session a real child of each of these agents of a plugin with a stub mcp server whose argument names the saved secret {string}, whose hooks record every event and whose stop hook would send a main session back:",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async function (this: ScenarioWorld, asyncByDefault: string, secret: string, table: DataTable) {
+    await runRealChildren(this, asyncByDefault, table, {
+      mcpArgumentSecret: { key: "token", value: secret },
+    });
+  },
+);
+
 // Launches a real child of each agent of `table` and keeps the run.
 async function runRealChildren(
   world: ScenarioWorld,
   asyncByDefault: string,
   table: DataTable,
-  server: { readonly mcpAlwaysLoad?: true } = {},
+  server: Pick<RealChildFixtureOptions, "mcpAlwaysLoad" | "mcpArgumentSecret"> = {},
 ): Promise<void> {
   const observed = await runRealSubagentChild({
     ...(await realChildFixture(world)),

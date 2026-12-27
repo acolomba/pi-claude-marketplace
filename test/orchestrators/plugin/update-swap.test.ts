@@ -4102,6 +4102,62 @@ test("MGRT-01 / D-MB-03: a swap whose arguments name no MCP implementation resta
   });
 });
 
+for (const { label, server, grant } of [
+  {
+    label: "an argument, so the agent gets the server's own tool",
+    server: { command: "srv", args: ["${user_config.token}"] },
+    grant: "mcp__plugin_hello_db_",
+  },
+  {
+    label: "the environment, so the agent keeps the server's selector",
+    server: { command: "srv", env: { TOKEN: "${user_config.token}" } },
+    grant: "mcp:plugin_hello_db_",
+  },
+]) {
+  test(`D-PO5-04: a swap tells the agents of a server with a secret in ${label}`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "update-swap-memory-grant-");
+    await writeFile(
+      locationsFor("user", cwd).secretsJsonPath,
+      JSON.stringify({
+        pluginSecrets: {
+          [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options: { token: "core-7" } },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const args = await seedOptionsUpdate(
+      cwd,
+      { mode: { ...MODE_OPTION, default: "fast" } },
+      { token: { ...MODE_OPTION, sensitive: true } },
+    );
+    const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
+    await writeFile(
+      path.join(pluginRoot, ".mcp.json"),
+      JSON.stringify({ mcpServers: { db: server } }),
+    );
+    await mkdir(path.join(pluginRoot, "agents"), { recursive: true });
+    await writeFile(
+      path.join(pluginRoot, "agents", "bot.md"),
+      "---\nname: bot\ndescription: Queries.\ntools: Read, mcp__plugin_hello_db\n---\n\nBody.\n",
+    );
+
+    // act
+    const outcome = await swapPluginUpdate(args, await preflightOf(args), UPDATE_POLICY);
+
+    // assert
+    assert.strictEqual(outcome.partition, "updated");
+    const text = await readFile(
+      path.join(args.locations.agentsDir, "pi-claude-marketplace-hello-bot.md"),
+      "utf8",
+    );
+    assert.deepStrictEqual(
+      text.split("\n").filter((line) => line.startsWith("tools:")),
+      [`tools: read,${grant}`],
+    );
+  });
+}
+
 /**
  * D-PG3-03: seeds `hello` 2.0.0 shipping the ordinary agent `bot`, and an
  * install of 1.0.0 whose generated file and index row hold the bytes an

@@ -68,6 +68,16 @@ const adapterRowWithBuiltinFormOnly = {
 // @ts-expect-error AGENTIDXFORM-01: a row that records the adapter must store the adapter form
 void (adapterRowWithBuiltinFormOnly satisfies AgentsIndexRow);
 
+/** The form of an agent whose server runs without an entry (D-PO5-04). */
+const MEMORY_FORM = {
+  frontmatter: PLAIN_BLOCK,
+  warnings: ["a warning"],
+  droppedTools: ["WebFetch"],
+  agent: "demo:runner",
+  leftOut: [{ server: "plugin_demo_stub_", tools: ["echo"] }],
+  starts: false,
+};
+
 describe("loadAgentsIndex", () => {
   test("returns the complete empty version-1 view when the file is missing", async (t) => {
     // arrange
@@ -273,6 +283,55 @@ describe("loadAgentsIndex", () => {
 
     // assert
     assert.deepStrictEqual(index, { schemaVersion: 1, agents: [stored], corruptions: [] });
+  });
+
+  test("D-PO5-04: a save and a load keep the memory form of a row", async (t) => {
+    // arrange
+    const directory = await mkdtemp(path.join(os.tmpdir(), "agents-index-memory-form-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const locations = locationsFor("project", directory);
+    const stored: AgentsIndexRow = {
+      ...row,
+      ...sameGrantForms(PLAIN_BLOCK),
+      memoryForm: MEMORY_FORM,
+    };
+    await saveAgentsIndex(locations, { schemaVersion: 1, agents: [stored] });
+
+    // act
+    const index = await loadAgentsIndex(locations);
+
+    // assert
+    assert.deepStrictEqual(index, { schemaVersion: 1, agents: [stored], corruptions: [] });
+  });
+
+  test("AG-4 / D-PO5-04: a load drops a row whose memory form does not say whether the agent starts", async (t) => {
+    // arrange
+    const directory = await mkdtemp(path.join(os.tmpdir(), "agents-index-memory-form-"));
+    t.after(() => rm(directory, { recursive: true, force: true }));
+    const locations = locationsFor("project", directory);
+    const indexPath = path.join(locations.extensionRoot, "agents-index.json");
+    const { starts: _starts, ...incomplete } = MEMORY_FORM;
+    await mkdir(locations.extensionRoot, { recursive: true });
+    await writeFile(
+      indexPath,
+      JSON.stringify({
+        schemaVersion: 1,
+        agents: [{ ...row, ...sameGrantForms(PLAIN_BLOCK), memoryForm: incomplete }],
+      }),
+      "utf8",
+    );
+
+    // act
+    const index = await loadAgentsIndex(locations);
+
+    // assert
+    assert.deepStrictEqual(index, {
+      schemaVersion: 1,
+      agents: [],
+      corruptions: [
+        `${indexPath}.agents[0]: row failed schema validation (entry dropped) -- /memoryForm: must have required properties starts`,
+      ],
+    });
   });
 
   test("retains malformed JSON as the parse failure cause", async (t) => {

@@ -74,6 +74,7 @@ import { removeHookConfig, writeHookConfig } from "../../bridges/hooks/index.ts"
 import {
   abortPreparedMcp,
   commitPreparedMcp,
+  memoryServerKeys,
   prepareStageMcpServers,
 } from "../../bridges/mcp/index.ts";
 import {
@@ -562,6 +563,13 @@ async function prepareUpdateAgents(
       // ANAME-02: each form maps the declared servers its implementation runs.
       active: args.mcpImplementation,
       declaredMcpServers: installable.declaredMcpServers,
+      // D-PO5-04: the servers that this update writes no entry for.
+      memoryServers: memoryServerKeys({
+        pluginName: args.plugin,
+        servers: Object.entries(installable.mcpServers),
+        options: inputs.options,
+        env: args.env,
+      }),
     },
     // SUB-02: project-scope ${CLAUDE_PROJECT_DIR} resolves to the install cwd.
     cwd: args.cwd,

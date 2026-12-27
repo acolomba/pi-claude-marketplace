@@ -17,6 +17,7 @@ export {
   rollbackMcpReplacement,
 } from "./stage.ts";
 export { unstageMcpServers } from "./unstage.ts";
+export { memoryServerKeys } from "./memory-route.ts";
 export { optionBlockedNotice } from "./option-blocked-notice.ts";
 export { syncWithheldOptionServers } from "./option-withhold.ts";
 export type { OwnerServerFacts } from "./option-withhold.ts";

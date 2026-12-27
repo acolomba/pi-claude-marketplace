@@ -490,6 +490,68 @@ export function emitGeneratedAgentFrontmatter(input: {
   return "---\n" + lines.join("\n") + "\n---\n";
 }
 
+/** The parts of a generated block that say which tools the agent gets. */
+export interface GeneratedAgentGrants {
+  /** The declared name, such as `demo:runner`. */
+  readonly name: string;
+  /** The entries of the tools list; absent for an agent without one. */
+  readonly tools: readonly string[] | undefined;
+  readonly excludeTools: readonly string[];
+}
+
+// The top-level lines of a generated block, up to its provenance. A text that
+// is no generated block gives none.
+function topLevelLines(lines: readonly string[]): readonly string[] {
+  return lines.slice(0, Math.max(lines.indexOf("provenance:"), 0));
+}
+
+/**
+ * D-PO5-04: the grants of a block that `emitGeneratedAgentFrontmatter` wrote,
+ * read as pi-subagents reads them: from the lines that start with their key,
+ * with one pair of quote marks taken off a name. Each other text of the block
+ * is indented, so no line of it reads as a key. Pi's YAML reader is not used,
+ * because a name that holds a quote mark can make it refuse the whole block
+ * (`nameScalar`).
+ */
+export function readGeneratedAgentGrants(block: string): GeneratedAgentGrants {
+  const lines = topLevelLines(block.split("\n"));
+  const valueOf = (key: string): string | undefined =>
+    lines.find((line) => line.startsWith(`${key}: `))?.slice(key.length + 2);
+  return {
+    name: (valueOf("name") ?? "").replace(/^"(.*)"$/u, "$1"),
+    tools: valueOf("tools")?.split(","),
+    excludeTools: valueOf("excludeTools")?.split(",") ?? [],
+  };
+}
+
+/**
+ * D-PO5-04: the generated block `block` with `tools` as its tools list and
+ * `warnings` added to the end of its warnings. Every other byte stays, because a
+ * stored block can come from another release, which `emitGeneratedAgentFrontmatter`
+ * would write in another way. The block must hold a tools list.
+ */
+export function withGeneratedAgentGrants(
+  block: string,
+  tools: readonly string[],
+  warnings: readonly string[],
+): string {
+  const lines = block.split("\n");
+  const toolsLine = topLevelLines(lines).findIndex((line) => line.startsWith("tools: "));
+  const end = lines.lastIndexOf("---");
+  const changed = [
+    ...lines.slice(0, toolsLine),
+    `tools: ${tools.join(",")}`,
+    ...lines.slice(toolsLine + 1, end),
+  ];
+  // The warnings are the last list of a block, and an empty one is one line.
+  if (warnings.length > 0 && changed.at(-1) === "  warnings: []") {
+    changed.splice(-1, 1, "  warnings:");
+  }
+
+  pushProvenanceItems(changed, warnings);
+  return [...changed, ...lines.slice(end)].join("\n");
+}
+
 /**
  * Append a provenance list field to the `provenance` mapping. An empty list
  * renders inline as `  <key>: []`; a non-empty list renders as a YAML block
@@ -504,6 +566,10 @@ function pushProvenanceList(lines: string[], key: string, values: readonly strin
   }
 
   lines.push(`  ${key}:`);
+  pushProvenanceItems(lines, values);
+}
+
+function pushProvenanceItems(lines: string[], values: readonly string[]): void {
   for (const value of values) {
     lines.push(`    - ${provenanceScalar(value)}`);
   }

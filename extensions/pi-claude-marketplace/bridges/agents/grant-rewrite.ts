@@ -11,7 +11,9 @@
 //
 // The agents index stores each form a row's agent renders to (its
 // frontmatter block, warnings, and dropped tools) and names the form the file
-// holds. The body is the same under both forms. So a swap replaces the
+// holds. While a server that the agent grants has no entry, the file holds a
+// third form, and the row stores that one too (`memoryForm`, D-PO5-04). The body
+// is the same under every form. So a swap replaces the
 // recorded block at the start of the file, a changed value replaces the body
 // after it, and neither touches the other part.
 //
@@ -145,9 +147,14 @@ function swapTo(
   return { recorded, active };
 }
 
-/** The form that the row records its file holds, which is always stored (AGENTIDXFORM-01). */
+/**
+ * The form that the row records its file holds, which is always stored
+ * (AGENTIDXFORM-01): its memory form when it has one (D-PO5-04).
+ */
 function recordedForm(row: AgentsIndexRow): AgentGrantForm {
-  return row.mcpImplementation === "adapter" ? row.mcpForms.adapter : row.mcpForms.builtin;
+  return row.mcpImplementation === "adapter"
+    ? (row.memoryForm ?? row.mcpForms.adapter)
+    : row.mcpForms.builtin;
 }
 
 /**
@@ -400,15 +407,19 @@ async function replaceAgentFile(
   await rename(staged, row.targetPath);
 }
 
-/** The row once it records `active`, with that form's warnings and dropped tools. */
+/**
+ * The row once it records `active`, with that form's warnings and dropped
+ * tools. The row keeps the stored form of the implementation it leaves, and
+ * its memory form goes, because no file holds it then (D-PO5-04).
+ */
 function rowForActive(
-  row: AgentsIndexRow,
+  { memoryForm: _left, ...row }: AgentsIndexRow,
   active: McpImplementationId,
   swap: FormSwap,
 ): AgentsIndexRow {
   return {
     ...row,
-    ...storedGrantForms(active, swap.active, swap.recorded),
+    ...storedGrantForms(active, swap.active, row.mcpForms[row.mcpImplementation]),
     warnings: [...swap.active.warnings],
     droppedTools: [...swap.active.droppedTools],
   };

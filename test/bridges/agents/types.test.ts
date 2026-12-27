@@ -74,13 +74,17 @@ const stageAgentsInput: StageAgentsInput = {
   mapModel: true,
   cwd: "/project",
   options: undefined,
-  mcpGrantForms: { active: "none", declaredMcpServers: {} },
+  mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
 } satisfies StageAgentsInput;
 void stageAgentsInput;
 
 const stageAgentsInputWithGrantForms: StageAgentsInput = {
   ...stageAgentsInput,
-  mcpGrantForms: { active: "builtin", declaredMcpServers: { db: { command: "node" } } },
+  mcpGrantForms: {
+    active: "builtin",
+    declaredMcpServers: { db: { command: "node" } },
+    memoryServers: new Set<string>(),
+  },
 } satisfies StageAgentsInput;
 void stageAgentsInputWithGrantForms;
 
@@ -201,7 +205,7 @@ const stageAgentsInputWithoutCwd: StageAgentsInput = {
   pluginRoot: "/plugin",
   pluginDataDir: "/data/official/acme",
   agentsDirs: [],
-  mcpGrantForms: { active: "none", declaredMcpServers: {} },
+  mcpGrantForms: { active: "none", declaredMcpServers: {}, memoryServers: new Set<string>() },
 };
 void stageAgentsInputWithoutCwd;
 const { mcpGrantForms: _grantForms, ...stageAgentsInputWithoutGrantForms } = stageAgentsInput;
