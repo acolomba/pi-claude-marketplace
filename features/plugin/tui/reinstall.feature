@@ -3,6 +3,87 @@ Feature: Plugin TUI reinstall
   Reinstall repairs one installed plugin from its page and asks first about its saved data.
   Local plugins and git repositories in isolated Pi sessions stand in for published ones.
 
+  Scenario: The form of a reinstall opens on Keep data and says what happens without it
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | both | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install both@tools --scope project"
+    Given the user has run "/claude:plugin install both@tools --scope project --local"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | both | 1.0.0   |
+      | lib  | 2.0.0   |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Disable plugin
+      Update now
+      Reinstall
+      Uninstall
+      Info
+      """
+    When the user notes both scopes' declarations and staged files
+    When the user presses "Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Keep data
+      Without it, the plugin's saved data is deleted.
+      Reinstall
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [x] Keep data
+      Without it, the plugin's saved data is deleted.
+      Reinstall
+      """
+    When the user presses "Escape Escape Down Enter Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · both
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ [ ] Keep data
+      Without it, the plugin's saved data is deleted.
+      Reinstall
+      """
+    When the user presses "Escape Escape Down Enter Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall · lib
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Keep data
+      Without it, the plugin's saved data is deleted.
+      The offered version leaves parts out: unsupported hooks.
+      Reinstall
+      """
+    Then both scopes' declarations and staged files are unchanged
+
   Scenario Outline: Reinstall deletes or keeps the saved data as chosen
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
@@ -88,3 +169,78 @@ Feature: Plugin TUI reinstall
       """
     Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
     Then both scopes' declarations and staged files are unchanged
+
+  Scenario: Reinstall names both versions and what it left out
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 2.0.0   |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Down Enter" in the plugin browser
+    When the user presses "Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lib
+      Status:       ◉ partially installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      2.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills
+      Disable plugin
+      Update now
+      ❯ Reinstall
+      Uninstall
+      Info
+      ✓ Reinstalled lib: 1.0.0 → 2.0.0. Unsupported content left out; see Info. Data kept.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 2.0.0   | true    |
+
+  Scenario: Reinstall needs no network
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    Given the user has deleted the installed skills of "app@gits" in the project scope
+    Given the git host answers 503 for the plugin "app"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Down Enter" in the plugin browser
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      Update now
+      ❯ Reinstall
+      Uninstall
+      Fetch
+      Info
+      ✓ Reinstalled app.
+      Changes applied. Reload now ^R
+      """
+    Then the git host receives no request
+    Then the staged skills directory of the project scope holds these files:
+      | file | text |
+      | app-skill/ | |
+      | app-skill/SKILL.md | ---\nname: app-skill\ndescription: A skill of app 1.0.0.\npi-claude-marketplace: {"names":["app:app-skill","app-skill"],"pluginRoot":"{project dir}/.pi/pi-claude-marketplace/plugin-clones/aac23a0f5f30-{app revision 1}","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/gits/app"}\n---\n\nVersion 1.0.0.\n |

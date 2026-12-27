@@ -1019,6 +1019,30 @@ cases.push(
     "X Right Enter Down Enter Home End Back Back Exit",
     "The message of the pin has a Retry that Pi does not have yet. The comparison ends in the form.",
   ),
+  route(
+    "R31-form",
+    catalog(
+      [{ ...tools(project), layers: twoLayers }],
+      [app, bareLib, util],
+      [
+        { ...held(project), layers: twoLayers },
+        { ...held(project, false, bareLib), ...newerInPart },
+        held(project, false, util),
+      ],
+    ),
+    openReinstall + "Enter Back Back " + "Down Enter Down Down Enter Back Back ".repeat(2) + "Exit",
+  ),
+  route(
+    "R33-moves",
+    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    openReinstall + "Space End Enter Back Exit",
+  ),
+  route(
+    "R34-offline",
+    catalog([gits(project)], [{ ...ghp, components: [] }], [held(project, false, ghp)]),
+    openReinstall + "End Enter Back Exit",
+    "Only Pi has a host that counts its requests.",
+  ),
   ...[
     ["R32-delete", ""],
     ["R32-keep", "Enter "],
@@ -3930,6 +3954,17 @@ const branches = [
       ],
     ],
   ],
+  [
+    "reinstall",
+    "The form of a reinstall opens on Keep data and says what happens without it",
+    [["R31-form", [], 22, "lost omission"]],
+  ],
+  [
+    "reinstall",
+    "Reinstall names both versions and what it left out",
+    [["R33-moves", [], 10, "lost versions"]],
+  ],
+  ["reinstall", "Reinstall needs no network", [["R34-offline", [], 12, "unexpected request"]]],
   [
     "reinstall",
     "A reinstall that fails keeps the saved data",

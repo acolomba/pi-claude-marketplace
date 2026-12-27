@@ -35,7 +35,7 @@ import {
   updateOutcome,
   updateText,
 } from "../../browser/change-outcome.ts";
-import { installOutcome, unavailableText } from "../../browser/install-outcome.ts";
+import { installOutcome, omissions, unavailableText } from "../../browser/install-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
@@ -662,10 +662,15 @@ function refusedResult(
 /** What a reinstall left out and what it kept, before what else its command said. */
 function reinstallNotes(target: ActionRow, facts: readonly (ActionRow | string)[]): string[] {
   const { row } = target;
-  const isKept = row.reasons.includes("data kept");
-  const reasons = row.reasons.filter((reason) => reason !== "data kept");
+  const omitted = omissions.filter((reason) => row.reasons.includes(reason));
+  const reasons = row.reasons.filter(
+    (reason) => reason !== "data kept" && !omitted.includes(reason),
+  );
+  const hasParts = omitted.some((reason) => reason !== "options not set");
   return [
-    ...(isKept ? ["Data kept."] : []),
+    ...(hasParts ? ["Unsupported content left out; see Info."] : []),
+    ...omissionNotes(omitted.filter((reason) => reason === "options not set")),
+    ...(row.reasons.includes("data kept") ? ["Data kept."] : []),
     ...targetNotes({ ...row, reasons }),
     ...otherNotes(target, facts),
   ];

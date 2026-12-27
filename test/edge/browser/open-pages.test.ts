@@ -250,6 +250,21 @@ describe("renewInspection", () => {
     });
   }
 
+  test("D-RG17-17: gives the form of a reinstall another offer, and keeps its choices", () => {
+    // arrange
+    const offer: PluginInfoRow = { ...info, version: "2" };
+    const options = { ...choices, partial: false, keepData: true };
+    const form = { kind: "form", operation: "reinstall", detail, ...options } as const;
+    const renewed = [{ page: form }];
+
+    // act
+    renewInspection(renewed, { plugin: current, info: read, offer });
+
+    // assert
+    const now = { kind: "detail", plugin: current, info: read, offer };
+    assert.deepStrictEqual(renewed, [{ page: { ...form, detail: now } }]);
+  });
+
   for (const [title, other] of [
     ["name", { name: "lib" }],
     ["marketplace", { marketplace: "more" }],

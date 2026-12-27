@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { versionLine } from "../../../extensions/pi-claude-marketplace/edge/browser/update-form.ts";
+import {
+  omissionLine,
+  versionLine,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/update-form.ts";
+
+import type { PluginInfoRow } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 describe("versionLine", () => {
   for (const { title, installed, offer, expected } of [
@@ -58,4 +63,47 @@ describe("versionLine", () => {
     // assert
     assert.equal(line, "Update available: 1.0.0 → 2.0.0 [31m");
   });
+});
+
+describe("omissionLine", () => {
+  const row = { name: "app", componentsResolved: false } as const;
+  const partial = { ...row, status: "partially-available" } as const;
+  const lead = "The offered version leaves parts out: ";
+  for (const { title, offer, expected } of [
+    { title: "nothing of an offer that nobody knows", offer: undefined, expected: "" },
+    {
+      title: "nothing of an offer that Pi can use whole",
+      offer: { ...row, status: "available", reasons: ["requires mcp"] },
+      expected: "",
+    },
+    {
+      title: "nothing of a plugin that is not installed in part from this offer",
+      offer: { ...row, status: "partially-installed", reasons: ["unsupported hooks"] },
+      expected: "",
+    },
+    {
+      title: "the one kind that is left out",
+      offer: { ...partial, reasons: ["unsupported hooks"] },
+      expected: lead + "unsupported hooks.",
+    },
+    {
+      title: "several kinds, and no option without a value",
+      offer: { ...partial, reasons: ["lsp", "options not set", "unsupported mcp"] },
+      expected: lead + "lsp, unsupported mcp.",
+    },
+    {
+      title: "nothing when only an option has no value",
+      offer: { ...partial, reasons: ["options not set"] },
+      expected: "",
+    },
+    { title: "nothing without a reason", offer: partial, expected: "" },
+  ] satisfies { title: string; offer: PluginInfoRow | undefined; expected: string }[]) {
+    test("D-RG17-17: says " + title, () => {
+      // act
+      const line = omissionLine(offer);
+
+      // assert
+      assert.equal(line, expected);
+    });
+  }
 });

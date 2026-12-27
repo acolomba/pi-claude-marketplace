@@ -13647,4 +13647,94 @@ describe("Reinstall", () => {
     assert.match(form, /‹ Reinstall · fmt\n/u);
     assert.equal(focusedRow(form), "❯ [ ] Keep data");
   });
+
+  const omitted = "The offered version leaves parts out: unsupported hooks.";
+  const inPart = {
+    name: "fmt",
+    status: "partially-available",
+    version: "2.0.0",
+    reasons: ["unsupported hooks"],
+    componentsResolved: false,
+  } as const satisfies PluginInfoRow;
+
+  test("D-RG17-17: the form says below the data what the offered version leaves out", async () => {
+    // arrange
+    const checks: unknown[] = [];
+    const view = setup([market([installed({ layer: "both" })])], {
+      async perform(selection, check) {
+        checks.push(check);
+        return { ...(await answer(selection)), offer: inPart };
+      },
+    });
+
+    // act
+    const form = await view.press(...toForm);
+
+    // assert
+    assert.ok(form.includes("\n" + warning + "\n" + omitted + "\nReinstall\n"), form);
+    assert.equal(focusedRow(form), "❯ [ ] Keep data");
+    assert.deepStrictEqual(checks.at(-1), { kind: "update" });
+  });
+
+  test("D-RG17-17: a late read gives the open form the new offer and keeps its choice", async () => {
+    // arrange
+    const go = delayedCommand();
+    const late = delayedCommand();
+    const entry = installed({ status: "upgradable" });
+    const lists = [market([plugin({ name: "app" }), entry])];
+    let reads: "at once" | "late" = "at once";
+    const view = setup(lists, {
+      refresh: () => Promise.resolve(lists),
+      perform(selection) {
+        if (selection.action !== "info") {
+          return go.promise;
+        }
+
+        return reads === "late" ? late.promise : answer(selection);
+      },
+    });
+    // The page of the plugin is open while the installation of another one ends.
+    await view.press(...toInstall, escape, escape, right, enter);
+    reads = "late";
+    go.resolve(outcome());
+    await setImmediate();
+    reads = "at once";
+    const before = await view.press(down, down, enter, enter);
+
+    // act
+    const info = {
+      name: "fmt",
+      status: "installed",
+      componentsResolved: true,
+      components: {},
+    } as const;
+    late.resolve(outcome({ info, offer: inPart }));
+    await setImmediate();
+
+    // assert
+    const form = view.screen();
+    assert.match(before, /‹ Reinstall · fmt\n/u);
+    assert.doesNotMatch(before, /leaves parts out/u);
+    assert.ok(form.includes("\n" + warning + "\n" + omitted + "\nReinstall\n"), form);
+    assert.equal(focusedRow(form), "❯ [x] Keep data");
+  });
+
+  test("D-RG17-17: the result names the scope of a twin before the versions", async () => {
+    // arrange
+    const twins = [
+      market([installed()]),
+      market([installed({ scope: "user" })], { scope: "user" }),
+    ];
+    const change = { kind: "reinstalled", from: "1.0.0", to: "2.0.0" } as const;
+    const view = setup(twins, {
+      perform: (selection) =>
+        selection.action === "info" ? answer(selection) : Promise.resolve(outcome({ change })),
+    });
+
+    // act
+    const page = await view.press(...toForm, end, enter);
+
+    // assert
+    assert.match(page, /\n✓ Reinstalled fmt in Project scope: 1\.0\.0 → 2\.0\.0\.\n/u);
+  });
 });

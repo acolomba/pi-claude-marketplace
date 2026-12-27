@@ -211,7 +211,8 @@ const rowFaults = {
       return lines.with(said, lines[said].replace(sentence, ""));
     }
 
-    const row = lines.findIndex((line) => /^ +\u2296 (?:Hook|MCP server): /u.test(line));
+    const part = /^ +(?:\u2296 (?:Hook|MCP server): |The offered version leaves parts out: )/u;
+    const row = lines.findIndex((line) => part.test(line));
     assert.ok(row >= 0, "nothing is left out");
     return lines.toSpliced(row, 1);
   },

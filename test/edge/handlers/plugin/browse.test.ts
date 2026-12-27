@@ -1797,6 +1797,21 @@ for (const { title, row, expected } of [
     expected: "✓ Reinstalled alpha. Data kept.",
   },
   {
+    title: "both versions and what it left out, before the data",
+    row: {
+      ...reinstalledRow,
+      version: "2.0.0",
+      reasons: ["data kept", "unsupported hooks", "lsp"],
+    },
+    expected:
+      "✓ Reinstalled alpha: 1.0.0 → 2.0.0. Unsupported content left out; see Info. Data kept.",
+  },
+  {
+    title: "that an option has no value",
+    row: { ...reinstalledRow, reasons: ["options not set"] },
+    expected: "✓ Reinstalled alpha. Some options are not set.",
+  },
+  {
     title: "the other reasons of its row after the data",
     row: { ...reinstalledRow, reasons: ["dependency enabled", "data kept"] },
     expected: "✓ Reinstalled alpha. Data kept. dependency enabled",

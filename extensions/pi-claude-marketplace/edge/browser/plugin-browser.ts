@@ -100,7 +100,7 @@ import {
 import { isTypable, shownCommands, shownText } from "./shown-command.ts";
 import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
 import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
-import { versionLine } from "./update-form.ts";
+import { omissionLine, versionLine } from "./update-form.ts";
 import {
   offsetAt,
   pageMove,
@@ -574,7 +574,8 @@ function summaryOf({ action, partial }: Command, target: string, outcome: Outcom
   }
 
   if (success) {
-    const step = change?.kind === "updated" ? versionStep(change) : "";
+    const isMoved = change?.kind === "updated" || change?.kind === "reinstalled";
+    const step = isMoved ? versionStep(change) : "";
     return words[action].done + " " + target + step + ".";
   }
 
@@ -3393,7 +3394,9 @@ export class PluginBrowser {
     }
 
     if (form.kind === "form" && form.operation === "reinstall") {
-      const notes = proseRows(dataWarning, this.width - 9);
+      const notes = [dataWarning, omissionLine(form.detail.offer)].flatMap((text) =>
+        text ? proseRows(text, this.width - 9) : [],
+      );
       rows.splice(
         -1,
         0,

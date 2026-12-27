@@ -94,11 +94,12 @@ export function renewPages(positions: readonly OpenPage[], records: Records): vo
 
 /**
  * Gives the open pages of a plugin what was just read about it, also the form of its
- * update. The form of an installation has an offer of its own. PBL-07: the consent to
+ * update or its reinstall. The form of an installation has an offer of its own. PBL-07: the consent to
  * leave parts out belongs to one offer, so another offer ends it.
  */
 // fallow-ignore-next-line private-type-leak -- The same page types as those of `renewPages`.
 export function renewInspection(positions: readonly OpenPage[], current: InspectedPlugin): void {
+  const isMove = (operation: string) => operation === "update" || operation === "reinstall";
   const isOf = ({ plugin }: InspectedPlugin) =>
     same(plugin, current.plugin) && plugin.scope === current.plugin.scope;
   for (const position of positions) {
@@ -107,7 +108,7 @@ export function renewInspection(positions: readonly OpenPage[], current: Inspect
       position.page = { ...page, ...current };
     } else if (page.kind === "info" && page.of.kind === "detail" && isOf(page.of)) {
       position.page = { ...page, of: { ...page.of, ...current } };
-    } else if (page.kind === "form" && page.operation === "update" && isOf(page.detail)) {
+    } else if (page.kind === "form" && isMove(page.operation) && isOf(page.detail)) {
       const isSame = isDeepStrictEqual(page.detail.offer, current.offer);
       const detail = { ...page.detail, ...current };
       position.page = { ...page, detail, ...(!isSame && { partial: false }) };

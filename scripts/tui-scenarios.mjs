@@ -1753,6 +1753,7 @@ const onlyInPi = new Set([
   "Plugins of a removed marketplace are no longer checked",
   "Print mode leaves both browser commands silent",
   "Reinstall deletes or keeps the saved data as chosen",
+  "Reinstall needs no network",
   "Reloading Pi after browser exit leaves one usable browser",
   "Retry after a cancellation fetches only the rest",
   "Retry asks again when Partial would leave out more",
