@@ -72,6 +72,31 @@ Feature: Skill invocation
       | call | role | text                                                                                                                                                                                                                                          |
       | 1    | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nStatus: ok\n</skill> |
 
+  Scenario: A context command in a skill does not get the telemetry and token variables that Claude Code removes
+    Given pi runs with a scripted model that reasons and inherits these variables:
+      | name                       | value              |
+      | OTEL_EXPORTER_OTLP_HEADERS | header-of-the-user |
+      | CLAUDE_CODE_OAUTH_TOKEN    | login-of-the-user  |
+      | REVIEW_LANGUAGE            | french             |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "status" described as "Reports the status." with this body:
+      """
+      Status: !`echo "[$OTEL_EXPORTER_OTLP_HEADERS] [$CLAUDE_CODE_OAUTH_TOKEN] [$REVIEW_LANGUAGE]"`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "/skill:demo-status"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                      |
+      | 1    | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nStatus: [] [] [french]\n</skill> |
+
   Scenario: A failing context command stops the skill and reports Claude Code's message
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

@@ -10,6 +10,7 @@ import { PLUGIN_HOOK_ORIGIN } from "../../../extensions/pi-claude-marketplace/br
 import { asAbsolutePluginRoot } from "../../../extensions/pi-claude-marketplace/domain/plugin-root.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { withoutRemovedVariables } from "../../../extensions/pi-claude-marketplace/shared/subprocess-env.ts";
 
 import type { RoutingEntry } from "../../../extensions/pi-claude-marketplace/bridges/hooks/routing-state.ts";
 import type { HookDispatchContext } from "../../../extensions/pi-claude-marketplace/bridges/hooks/translation-context.ts";
@@ -57,7 +58,7 @@ test("applies every SessionStart environment precedence layer", async (t) => {
   process.env.CLAUDE_ENV_FILE = "process-env-file";
   delete process.env.CLAUDE_CODE_REMOTE;
   process.env.P112_HOOK_ENV_INHERITED = "inherited-value";
-  const { CLAUDE_EFFORT: _inheritedEffort, ...processInput } = process.env;
+  const { CLAUDE_EFFORT: _inheritedEffort, ...processInput } = withoutRemovedVariables(process.env);
   const entry = {
     scope: "project",
     marketplace: "catalog",
@@ -174,7 +175,7 @@ test("omits event-specific keys while preserving a user-scope inherited key", as
   delete process.env.CLAUDE_ENV_FILE;
   delete process.env.CLAUDE_CODE_REMOTE;
   process.env.P112_HOOK_ENV_UNKNOWN = "inherited-unknown-value";
-  const { CLAUDE_EFFORT: _inheritedEffort, ...processInput } = process.env;
+  const { CLAUDE_EFFORT: _inheritedEffort, ...processInput } = withoutRemovedVariables(process.env);
   const entry = {
     scope: "user",
     marketplace: "catalog",
@@ -467,6 +468,49 @@ test("D-PG10-10: exports each option that has a default as CLAUDE_PLUGIN_OPTION_
     CLAUDE_PLUGIN_OPTION_RETRIES: "3",
     CLAUDE_PLUGIN_OPTION_DRY_RUN: "false",
   });
+});
+
+test("D-CPL4-08: leaves out inherited token and telemetry variables and keeps what the extension adds", async (t) => {
+  // arrange
+  const inherited = {
+    CLAUDE_CODE_OAUTH_TOKEN: "login-of-the-user",
+    OTEL_EXPORTER_OTLP_HEADERS: "header-of-the-user",
+    REVIEW_LANGUAGE: "french",
+  };
+  const priorEnvironment = Object.keys(inherited).map((key) => ({
+    key,
+    existed: Object.hasOwn(process.env, key),
+    value: process.env[key],
+  }));
+  t.after(() => {
+    for (const prior of priorEnvironment) {
+      if (prior.existed) {
+        process.env[prior.key] = prior.value;
+      } else {
+        Reflect.deleteProperty(process.env, prior.key);
+      }
+    }
+  });
+  Object.assign(process.env, inherited);
+  const entry = optionEntry(
+    resolveOptions({
+      otel_mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+    }),
+  );
+  const locations = locationsFor("project", "/scope/project-options");
+
+  // act
+  const environment = await prepareHookEnv(entry, OPTION_CONTEXT, locations, {
+    OTEL_SERVICE_NAME: "lane-value",
+  });
+
+  // assert
+  assert.strictEqual(Object.hasOwn(environment, "CLAUDE_CODE_OAUTH_TOKEN"), false);
+  assert.strictEqual(Object.hasOwn(environment, "OTEL_EXPORTER_OTLP_HEADERS"), false);
+  assert.strictEqual(environment.REVIEW_LANGUAGE, "french");
+  assert.strictEqual(environment.CLAUDE_PLUGIN_OPTION_OTEL_MODE, "fast");
+  assert.strictEqual(environment.OTEL_SERVICE_NAME, "lane-value");
+  assert.strictEqual(process.env.CLAUDE_CODE_OAUTH_TOKEN, "login-of-the-user");
 });
 
 test("D-PG10-10: exports no option variable for a plugin that declares no options", async () => {

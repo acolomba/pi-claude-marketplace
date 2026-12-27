@@ -299,6 +299,34 @@ describe("createPromptShellRunner", () => {
     assert.deepStrictEqual(groupSignals, []);
   });
 
+  for (const { where, host, tokenName } of [
+    { where: "Linux", host: linuxHost(), tokenName: "CLAUDE_CODE_OAUTH_TOKEN" },
+    { where: "Windows", host: windowsHost({}, [GIT_BASH]), tokenName: "claude_code_oauth_token" },
+  ]) {
+    test(`D-CPL4-08: on ${where}, starts the shell without the token and telemetry variables`, async () => {
+      // arrange
+      const shellProcess = new ShellProcess(4242);
+      const launches: Launch[] = [];
+      const runPromptShell = recordingRunner(shellProcess, host, launches);
+      const env = {
+        [tokenName]: "login-of-the-user",
+        OTEL_EXPORTER_OTLP_HEADERS: "header-of-the-user",
+        HOME: "/home/user",
+      };
+
+      // act
+      const pending = runPromptShell({ command: "env", shell: "bash", cwd: "/work", env });
+      shellProcess.close(0);
+      await pending;
+
+      // assert
+      assert.deepStrictEqual(
+        launches.map(([, , options]) => options.env),
+        [{ HOME: "/home/user" }],
+      );
+    });
+  }
+
   for (const { where, host, shell, file, args, detached } of [
     {
       where: "Linux",
