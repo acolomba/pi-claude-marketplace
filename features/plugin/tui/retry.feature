@@ -1741,6 +1741,83 @@ Feature: Plugin TUI retry
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: Retry of the last plugin shows the offer that needs Partial now
+    Given the marketplace "gits" is published as a url source
+    Given the marketplace "gits" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install lib@gits --scope project"
+    Given the git host answers 404 for the marketplace "gits"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Enter Down Enter" in the plugin browser
+    When the user presses "Escape Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Update failed: network error.
+      gits [project]: network error.
+      404 on https://{git host}/acme/gits.git
+      git ls-remote failed: repository-not-found, exit code 128
+      git printed: fatal: repository 'https://{git host}/acme/gits.git/' not found
+      lib@gits [project]: not started.
+      Scope: [project]
+      /claude:plugin update --scope project
+      ❯ Retry
+      Dismiss message
+      """
+    When the marketplace "gits" offers these plugins:
+      | name | version |
+      | lib  | 3.0.0   |
+    When the published plugin "lib" of the marketplace "gits" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the git host serves the marketplace "gits" again
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · lib
+      Update available: 1.0.0 → 3.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      ❯ Update
+      ⊘ lib needs Partial. Info lists what it omits.
+      """
+    When the user presses "Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● lib@gits [project]
+      Version: 1.0.0
+      Status: partially upgradable
+      No description provided.
+      Skills · supported
+      Update available: 1.0.0 → 3.0.0
+      The current installation is supported. Updating introduces unsupported content:
+      ⊖ Hook: ConfigChange · unsupported
+      Skills · supported
+      """
+    When the user presses "Escape Home Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Updated lib: 1.0.0 → 3.0.0. Omitted: unsupported hooks.  [project]
+      /claude:plugin update lib@gits --scope project --partial
+      ⊘ lib needs Partial. Info lists what it omits.  [project]
+      /claude:plugin update lib@gits --scope project
+      ⊘ Update failed: network error.  [project]
+      /claude:plugin update --scope project
+      ✓ Updated lib: 1.0.0 → 3.0.0. Omitted: unsupported hooks.
+      1-3 of 3   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@gits | 3.0.0   | true    |
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Retry after several plugins runs only what is left
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

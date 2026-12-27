@@ -10836,6 +10836,48 @@ describe("Retry of an update or a reinstall", () => {
     assert.deepStrictEqual(again, older);
   });
 
+  for (const kind of ["needs-partial", "offer-changed"] as const) {
+    /** A new attempt that ends with a refusal. The reads after it answer as `after` says. */
+    async function refused(after: () => Promise<BrowserResult>) {
+      const refusal = { change: { kind }, text: "Refused.", success: false, reload: false };
+      const { view, ran, state } = mover(inPart, locked, refusal);
+      await view.press(right, enter, down, enter, end, enter, ...toMessage);
+      const { read } = state;
+      state.read = () => (ran.length < 2 ? read() : after());
+      return { view, shown: await view.press(down, enter) };
+    }
+
+    const third: PluginInfoRow = {
+      ...offered({ status: "partially-available", version: "3.0.0" }),
+      reasons: ["unsupported hooks"],
+    };
+    const readThird = () => Promise.resolve(outcome({ info: facts, offer: third }));
+
+    test(
+      "PBL-07: a retried update that ends with " + kind + " shows the offer of now",
+      async () => {
+        // act
+        const { view, shown } = await refused(readThird);
+        const info = await view.press(end, up, enter);
+
+        // assert
+        assert.match(shown, /‹ Update · fmt\nUpdate available: 1\.0\.0 → 3\.0\.0\n/u);
+        assert.match(info, /‹ Info\n[\s\S]*→ 3\.0\.0\n[\s\S]*⊘ unsupported hooks\n/u);
+      },
+    );
+
+    test("PBL-07: a failed read after " + kind + " leaves no older offer", async () => {
+      // act
+      const { view, shown } = await refused(() => Promise.reject(new Error("broken")));
+      const info = await view.press(end, up, enter);
+
+      // assert
+      assert.match(shown, /\nInstalled: 1\.0\.0\. The offered version is not known/u);
+      assert.match(info, /‹ Info\n/u);
+      assert.doesNotMatch(info, /2\.0\.0/u);
+    });
+  }
+
   test("PBL-07: a retried update whose offer changed asks in its form, and only the answer runs", async () => {
     // arrange
     const text = "The offer changed. Check it again.";
@@ -15059,6 +15101,22 @@ describe("Update now", () => {
     // assert
     assert.match(page, /‹ fmt\n/u);
     assert.equal(view.screen(), page);
+  });
+
+  test("PBL-07: a failed read after a declined update leaves no older offer in an open Info", async () => {
+    // arrange
+    const { view, held } = decliner(() => Promise.reject(new Error("broken")));
+    await view.press(right, enter, down, enter, " ", end, enter, escape, end, enter);
+    const before = view.screen();
+
+    // act
+    held.resolve(undefined);
+    await setImmediate();
+
+    // assert
+    assert.match(before, /‹ Info\n[\s\S]*\nUpdate available: 1\.0\.0 → 2\.0\.0\n/u);
+    assert.match(view.screen(), /‹ Info\n/u);
+    assert.doesNotMatch(view.screen(), /Update available/u);
   });
 
   test("PBL-07: a declined update opens no form for a user who left it", async () => {

@@ -636,9 +636,14 @@ function isUnshown({ change }: Outcome): boolean {
   return change?.kind === "offer-changed";
 }
 
+/** Whether an update stopped for a consent that its form did not get (PBL-07). */
+function isUnagreed(outcome: Outcome): boolean {
+  return isUnshown(outcome) || outcome.change?.kind === "needs-partial";
+}
+
 /** Whether the same form can still make the change, with another choice or a new offer. */
 function asksForChoice(outcome: Outcome): boolean {
-  return isOverridden(outcome) || isUnshown(outcome) || outcome.change?.kind === "needs-partial";
+  return isOverridden(outcome) || isUnagreed(outcome);
 }
 
 /** The first line of a result. */
@@ -1163,11 +1168,13 @@ export class PluginBrowser {
    * goes on meanwhile, and a failed read changes nothing. The form of an installation
    * reads its own offer, so this is for the page behind it and for the form of an update or a reinstall. A
    * read that began before such a form opened can lack its offer, and then reads again.
+   * PBL-07: when the command refused what a form showed, a failed read leaves no offer,
+   * because the known one is old.
    */
-  private async inspectOpen(): Promise<void> {
+  private async inspectOpen(isRefused = false): Promise<void> {
     const { markets } = this;
-    const page = this.positions().find(({ page: { kind } }) => kind === "detail")?.page;
-    const plugin = page?.kind === "detail" && this.find(page.plugin, page.plugin.scope);
+    const known = this.positions().find(({ page: { kind } }) => kind === "detail")?.page;
+    const plugin = known?.kind === "detail" && this.find(known.plugin, known.plugin.scope);
     if (!plugin) {
       return;
     }
@@ -1197,6 +1204,9 @@ export class PluginBrowser {
       if (this.page !== shown) {
         this.redraw();
       }
+    } else if (isRefused) {
+      renewInspection(this.positions(), { ...known, offer: undefined });
+      this.redraw();
     }
   }
   /** Every open page, with the one that shows at the end. */
@@ -1563,17 +1573,16 @@ export class PluginBrowser {
    * PBL-07: reads what the marketplace offers now and opens the form of an update or a
    * reinstall. A failed read opens it too, because the command reads the marketplace again
    * anyway. The form of a reinstall opens on the choice about the saved data, so that nobody
-   * deletes the data with two presses of Enter (D-RG17-17).
+   * deletes the data with two presses of Enter (D-RG17-17). A form that is open already can
+   * keep its marker with `kept`.
    */
-  private openMove(form: Form): Promise<void> {
+  private openMove(form: Form, kept?: string): Promise<void> {
     const open = (detail: Detail) => {
       const isPartial = detail.offer !== undefined && needsPartial(detail.offer.status);
       const mark = isPartial ? optionLabels.partial : caption(form.operation);
+      const usual = form.operation === "reinstall" ? removalLabels.keepData : mark;
       this.position = newPosition({ ...form, detail });
-      this.markAction(
-        this.position,
-        form.operation === "reinstall" ? removalLabels.keepData : mark,
-      );
+      this.markAction(this.position, kept ?? usual);
     };
 
     const { detail } = form;
@@ -2850,14 +2859,14 @@ export class PluginBrowser {
       return true;
     }
 
-    if (isUnshown(outcome) && isUpdateForm(this.page)) {
-      await this.askForUpdate(this.page);
+    if (await this.askForUpdate(outcome)) {
       return true;
     }
 
     await this.readOpenForm(form, isThere);
-    if (markets) {
-      void this.inspectOpen();
+    const isRefused = isUnagreed(outcome);
+    if (markets || isRefused) {
+      void this.inspectOpen(isRefused);
     }
 
     return true;
@@ -2877,16 +2886,25 @@ export class PluginBrowser {
     }
   }
   /**
-   * PBL-07: the form of an update that would leave out more than it showed reads the new
-   * offer and asks again. The consent was for the old offer, so it ends. The other choices
-   * stay. The page behind gets the same read, so nothing has to draw the form again.
+   * PBL-07: the form of an update that would leave out more than it showed, or that has no
+   * consent, reads the new offer and asks again. A consent for the old offer ends. The other
+   * choices stay. The page behind gets the same read, so nothing has to draw the form again.
+   * Returns false when no such form asks.
    */
-  private async askForUpdate(form: Form): Promise<void> {
-    await this.openMove({ ...form, partial: false });
+  private async askForUpdate(outcome: Outcome): Promise<boolean> {
+    const form = this.page;
+    if (!isUnagreed(outcome) || !isUpdateForm(form)) {
+      return false;
+    }
+
+    const mark = idOf(this.actions(form)[this.position.cursor]);
+    await this.openMove({ ...form, partial: false }, isUnshown(outcome) ? undefined : mark);
     const { page } = this;
     if (isUpdateForm(page)) {
       renewInspection(this.stack, page.detail);
     }
+
+    return true;
   }
   /**
    * PBL-03: the form to stay on, when its source got something that Pi leaves out
