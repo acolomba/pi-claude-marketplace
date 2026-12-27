@@ -147,16 +147,11 @@
     {
       "id": "agent.behavior.call-sets-model-effort-and-folder",
       "capability": "Lets the call that starts an agent choose the model, the effort, and the folder of that one run.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
         "features/agent/invocation.feature :: A call that names a model and a folder runs the agent on that model in that folder",
-        "features/agent/invocation.feature :: A call that names an effort runs the agent at that thinking level"
-      ],
-      "limits": [
-        {
-          "text": "The call must name a model of Pi. pi-subagents refuses an alias of Claude Code, such as `haiku`.",
-          "requirement": "PMDL-01"
-        }
+        "features/agent/invocation.feature :: A call that names an effort runs the agent at that thinking level",
+        "features/agent/invocation.feature :: A call that names a Claude family runs the agent on a model of that family"
       ],
       "note": "On Pi, the call names the effort at the end of the model, as in `<provider>/<model>:high`. The documentation of Claude Code does not say whether its call takes a folder. The program holds a text about it.",
       "claudeCode": "2.1.358",
