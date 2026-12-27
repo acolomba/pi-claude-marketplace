@@ -48,7 +48,9 @@ Given("pi offers the session and prompt hook models", async function (this: Scen
     assert.ok(model && typeof model === "object" && "provider" in model && "id" in model);
     return [model.provider, model.id];
   });
-  assert.deepStrictEqual(ids, [
+  // With pi-subagents, pi also offers the models of agents (D-CPL4-09).
+  const real = ids.filter(([provider]) => provider !== "claude-plugins");
+  assert.deepStrictEqual(real, [
     ["faux", "faux-1"],
     ["faux", "claude-opus-4-6"],
     ["faux", EVALUATOR],
