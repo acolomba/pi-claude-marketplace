@@ -31,21 +31,22 @@
 
 import path from "node:path";
 
+import { CREDENTIAL_BASE_URL_NAMES } from "./claude-credential-denylist.ts";
 import {
-  CREDENTIAL_BASE_URL_NAMES,
-  matchesPlainNamePattern,
-  matchesRemoteSinkNamePattern,
-  PLAIN_DENIED_NAMES,
-  REMOTE_SINK_DENIED_NAMES,
-  valueCarriesCredential,
-} from "./claude-credential-denylist.ts";
+  CLAUDE_VARIABLE,
+  DEFAULT_SEPARATOR,
+  fillOptionValue,
+  isDeniedVariable,
+  ownEnvValue,
+} from "./claude-variable-fill.ts";
 import { OWNED_VARIABLE_PREFIX, refusalsOf, replaceUserConfigReferences } from "./user-config.ts";
 
+import type { ClaudeEnv, FieldClass } from "./claude-variable-fill.ts";
 import type { RefusedOption } from "./option-values.ts";
 import type { ResolvedOptions } from "./user-config.ts";
 
-/** The environment Claude's rule reads at install time. */
-export type ClaudeEnv = Readonly<Record<string, string | undefined>>;
+export { fillOptionValue } from "./claude-variable-fill.ts";
+export type { ClaudeEnv, FieldClass } from "./claude-variable-fill.ts";
 
 /**
  * One piece of an expanded value: literal text, or a `${NAME}` reference kept
@@ -68,12 +69,6 @@ export interface ClaudeBuiltins {
   readonly projectDir: string | undefined;
 }
 
-/**
- * Which deny-list a field uses (AVAR-05): `remote` for `url` and `headers`,
- * `plain` for `command`, `args` and `env`.
- */
-export type FieldClass = "plain" | "remote";
-
 /** A deny-listed reference written as the empty string, and whether it was set. */
 export interface WithheldReference {
   readonly name: string;
@@ -90,13 +85,6 @@ export interface ExpandedValue {
   readonly missing: readonly string[];
   readonly withheld: readonly WithheldReference[];
 }
-
-// Claude Code's grammar, verbatim, so it can be compared with
-// Claude Code's.
-// eslint-disable-next-line sonarjs/concise-regex -- kept verbatim from Claude Code
-const CLAUDE_VARIABLE = /\$\{([A-Za-z_][A-Za-z0-9_]*(?::-[^}]*)?)\}/g;
-
-const DEFAULT_SEPARATOR = ":-";
 
 function replaceBuiltins(raw: string, builtins: ClaudeBuiltins): string {
   // Function replacers insert each path literally, so `$&` in a path stays text.
@@ -115,25 +103,6 @@ interface ScanState {
   readonly builtins: ClaudeBuiltins;
   readonly missing: string[];
   readonly withheld: WithheldReference[];
-}
-
-// An own string property only, so `${constructor}` reads as unset.
-function valueOf(env: ClaudeEnv, name: string): string | undefined {
-  const value = Object.hasOwn(env, name) ? env[name] : undefined;
-  return typeof value === "string" ? value : undefined;
-}
-
-// AVAR-05: Claude's `oq` deny test. Membership reads the uppercase name.
-function isDenied(fieldClass: FieldClass, upper: string, value: string | undefined): boolean {
-  if (fieldClass === "plain") {
-    return PLAIN_DENIED_NAMES.has(upper) || matchesPlainNamePattern(upper);
-  }
-
-  return (
-    REMOTE_SINK_DENIED_NAMES.has(upper) ||
-    matchesRemoteSinkNamePattern(upper) ||
-    (value !== undefined && CREDENTIAL_BASE_URL_NAMES.has(upper) && valueCarriesCredential(value))
-  );
 }
 
 // AVAR-05: a remote field always writes `""`, ignoring a default. A plain
@@ -203,9 +172,9 @@ function segmentFor(inner: string, state: ScanState): Segment {
     return ref;
   }
 
-  const value = valueOf(state.env, name);
+  const value = ownEnvValue(state.env, name);
   const upper = name.toUpperCase();
-  if (isDenied(state.fieldClass, upper, value)) {
+  if (isDeniedVariable(state.fieldClass, upper, value)) {
     return deniedSegment(name, defaultText, value, state);
   }
 
@@ -223,41 +192,6 @@ function segmentFor(inner: string, state: ScanState): Segment {
 
   state.missing.push(name);
   return ref;
-}
-
-// D-PO1-05: the names that an option's value never fills, in upper case. They
-// are Claude Code's own variables and this extension's, among which is the
-// process variable of each option of every plugin.
-const NEVER_FILLED_PREFIXES = ["CLAUDE_", "PI_CLAUDE_MARKETPLACE_"] as const;
-
-/**
- * D-PO1-05 / AVAR-05: fills each `${NAME}` and `${NAME:-default}` in the value
- * of one plugin option, in one scan by Claude Code's grammar. A set variable
- * gives its value, and an unset one its default, or else the text stays as
- * written. A set variable that the deny-list of one of `fieldClasses`
- * withholds gives the empty string. A variable of Claude Code or of this
- * extension stays as written. Nothing that is filled in is read again, and
- * nothing is reported: a name inside a value belongs to the value (D-PO1-09).
- */
-export function fillOptionValue(
-  text: string,
-  env: ClaudeEnv,
-  fieldClasses: readonly FieldClass[],
-): string {
-  return text.replace(CLAUDE_VARIABLE, (matched, inner: string) => {
-    const [name = "", ...rest] = inner.split(DEFAULT_SEPARATOR);
-    const upper = name.toUpperCase();
-    if (NEVER_FILLED_PREFIXES.some((prefix) => upper.startsWith(prefix))) {
-      return matched;
-    }
-
-    const value = valueOf(env, name);
-    if (value === undefined) {
-      return rest.length === 0 ? matched : rest.join(DEFAULT_SEPARATOR);
-    }
-
-    return fieldClasses.some((fieldClass) => isDenied(fieldClass, upper, value)) ? "" : value;
-  });
 }
 
 /**
@@ -622,7 +556,7 @@ function leadingText(
   }
 
   const { name, fallback = "" } = segment;
-  const text = env === undefined ? name : (valueOf(env, name) ?? fallback);
+  const text = env === undefined ? name : (ownEnvValue(env, name) ?? fallback);
   return options.get(name) ?? { text };
 }
 

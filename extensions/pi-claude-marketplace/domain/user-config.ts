@@ -36,8 +36,8 @@ import {
   longTextRefusal,
   savedOptionText,
   savedSecretText,
+  UNDECLARED_OPTION,
   unreadFilesOf,
-  type OptionRule,
   type RefusedOption,
   type SavedOptionText,
   type SavedPluginOptions,
@@ -338,9 +338,6 @@ const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
 type SavedValues = ReadonlyMap<string, unknown>;
 
 const NO_VALUES: SavedValues = new Map();
-
-/** The rule of a saved key that the plugin does not declare: any text, or a list of texts. */
-const UNDECLARED_OPTION: OptionRule = { type: "string", multiple: true };
 
 /** The parts of a result that `resolveOptions` builds. */
 interface OptionDraft {

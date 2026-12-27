@@ -6,10 +6,10 @@
 // by the plugin and the source of its marketplace, as in `claude-plugins.json`
 // (D-PO-06), and its secrets stand in the member `options`.
 //
-// OPTST-04: every text in this file can be a secret. The message of the JSON
-// parser holds a piece of the text, and the message of a failed read can end up
-// in a log. So the reader drops the error that it catches, gives a fixed reason
-// that names the file and the member, and writes no debug line.
+// OPTST-04: every text in this file can be a secret. `jsonObjectIn` drops the
+// error of the JSON parser, whose message holds a piece of the text, and the
+// reader drops the error of a failed read. It gives a fixed reason that names the
+// file and the member, and writes no debug line.
 //
 // One write replaces the secrets of every plugin. So a writer never reads the
 // file itself: it takes the content that `loadSecretsFile` gave under the lock
@@ -21,7 +21,7 @@ import { readFile } from "node:fs/promises";
 
 import {
   changedStore,
-  isJsonObject,
+  jsonObjectIn,
   type EntryChange,
   type SecretsFile,
 } from "../domain/option-stores.ts";
@@ -44,10 +44,10 @@ const UNREADABLE_FILE: SecretsFile = {
 export async function loadSecretsFile(user: ScopedLocations): Promise<SecretsFile> {
   const filePath = user.secretsJsonPath;
   try {
-    const content: unknown = JSON.parse(await readFile(filePath, "utf8"));
-    return isJsonObject(content) ? { kind: "read", content } : UNREADABLE_FILE;
+    const content = jsonObjectIn(await readFile(filePath, "utf8"));
+    return content === undefined ? UNREADABLE_FILE : { kind: "read", content };
   } catch {
-    // The caught error can hold a piece of a secret, so it goes nowhere.
+    // The caught error can end up in a log, so it goes nowhere.
     return (await missingPolicyFile(filePath)) ? { kind: "absent" } : UNREADABLE_FILE;
   }
 }

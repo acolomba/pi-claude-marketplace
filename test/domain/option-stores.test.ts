@@ -3,7 +3,7 @@ import { describe, test } from "node:test";
 
 import {
   changedStore,
-  isJsonObject,
+  jsonObjectIn,
   savedOptionsIn,
   secretsOf,
   type EntryChange,
@@ -105,19 +105,25 @@ function wrongLevels(
   ];
 }
 
-describe("isJsonObject", () => {
-  for (const { label, parsed, isObject } of [
-    { label: "an object", parsed: { a: 1 }, isObject: true },
-    { label: "a list", parsed: [1], isObject: false },
-    { label: "null", parsed: null, isObject: false },
-    { label: "a text", parsed: "text", isObject: false },
+describe("jsonObjectIn", () => {
+  for (const { label, text, object } of [
+    { label: "the object of a JSON text", text: '{ "a": [1] }', object: { a: [1] } },
+    { label: "nothing for a list", text: "[1]", object: undefined },
+    { label: "nothing for null", text: "null", object: undefined },
+    { label: "nothing for a JSON text that is no object", text: '"a"', object: undefined },
+    {
+      label: "nothing for a text that is no JSON",
+      text: `{ "token": ${SECRET} }`,
+      object: undefined,
+    },
+    { label: "nothing for an empty text", text: "", object: undefined },
   ]) {
-    test(`answers ${String(isObject)} for ${label} (D-PO4-02)`, () => {
+    test(`gives ${label} and never throws (D-PO4-05)`, () => {
       // act
-      const answer = isJsonObject(parsed);
+      const found = jsonObjectIn(text);
 
       // assert
-      assert.strictEqual(answer, isObject);
+      assert.deepStrictEqual(found, object);
     });
   }
 });

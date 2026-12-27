@@ -85,6 +85,9 @@ export const PATH_LEDGER_ENV = "PI_CLAUDE_MARKETPLACE_PATH";
  */
 export const ADAPTER_EMPTY_ENV = "PI_CLAUDE_MARKETPLACE_EMPTY";
 
+/** AVAR-03: the text that splits adapter syntax. pi-mcp-adapter expands it to nothing. */
+export const ADAPTER_SPLIT_TOKEN = `{env:${ADAPTER_EMPTY_ENV}}`;
+
 // pi-mcp-adapter's two variable markers. The adapter re-scans a value it
 // inserts, so a marker inside an exported value would expand a variable.
 const ADAPTER_MARKER = /\$env:|\{env:/;

@@ -4,6 +4,7 @@ import { describe, test, type TestContext } from "node:test";
 
 import {
   ADAPTER_EMPTY_ENV,
+  ADAPTER_SPLIT_TOKEN,
   applyMcpAdapterEnv,
   applyOptionLedger,
   applyPathLedger,
@@ -191,6 +192,16 @@ describe("ADAPTER_EMPTY_ENV", () => {
 
     // assert
     assert.strictEqual(emptyKey, expectedEmptyKey);
+  });
+});
+
+describe("ADAPTER_SPLIT_TOKEN", () => {
+  test("AVAR-03: is the adapter's reference to the reserved empty variable", () => {
+    // act
+    const token = ADAPTER_SPLIT_TOKEN;
+
+    // assert
+    assert.strictEqual(token, "{env:PI_CLAUDE_MARKETPLACE_EMPTY}");
   });
 });
 

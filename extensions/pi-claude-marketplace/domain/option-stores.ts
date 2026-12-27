@@ -42,8 +42,21 @@ export interface SavedOptions {
 }
 
 /** Tells whether a parsed value is an object with members, and not a list or null. */
-export function isJsonObject(value: unknown): value is Readonly<Record<string, unknown>> {
+function isJsonObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The object in the JSON text of a file, or nothing for another text. The error
+ * of the parser holds a piece of the text, so it goes nowhere (D-PO4-05).
+ */
+export function jsonObjectIn(text: string): Readonly<Record<string, unknown>> | undefined {
+  try {
+    const content: unknown = JSON.parse(text);
+    return isJsonObject(content) ? content : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The three levels that lead to the values of one plugin. A level that the file lacks is absent. */
