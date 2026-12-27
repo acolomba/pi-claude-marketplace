@@ -169,3 +169,6 @@ Feature: Marketplace usage errors
       | help --config=token=dummy-value-7                  | Unknown flag: "--config". | Usage: /claude:plugin marketplace help                                                    |
       | help --config token=dummy-value-7                  | Unknown flag: "--config". | Usage: /claude:plugin marketplace help                                                    |
       | info fixtures --config --scope token=dummy-value-7 | Unknown flag: "--config". | Usage: /claude:plugin marketplace info <name> [--scope user\|project]                     |
+      | add './tools --config token=dummy-value-7'         | Unknown flag: "--config". | Usage: /claude:plugin marketplace add <source> [--scope user\|project] [--local]          |
+      | remove 'fixtures --config token=dummy-value-7'     | Unknown flag: "--config". | Usage: /claude:plugin marketplace <remove\|rm> <name> [--scope user\|project] [--local]   |
+      | update 'fixtures --config=token=dummy-value-7      | Unknown flag: "--config". | Usage: /claude:plugin marketplace update [<name>] [--scope user\|project]                 |

@@ -6,7 +6,7 @@
 // the line, because a mistyped argument can be the rest of a secret (D-PO1-09).
 
 import { parseArgs, tokenizeArgs } from "../../args.ts";
-import { CONFIG_FLAG, isConfigFlag, parseFlagNames } from "../../flag-catalog.ts";
+import { CONFIG_FLAG, holdsConfigFlag, isConfigFlag, parseFlagNames } from "../../flag-catalog.ts";
 
 import { splitPluginMarketplaceRef } from "./shared.ts";
 
@@ -119,7 +119,7 @@ export type InstallPairs =
  * Whether the line without its pairs is one plugin reference and flags of
  * install, with a scope that exists. No reference and no such flag holds an
  * equals sign, so an argument with one is a pair whose flag is missing or
- * mistyped.
+ * mistyped. A reference that holds `--config` after a blank is a line in quotes.
  */
 function isPlainInstallLine(residualArgs: string): boolean {
   let positional: readonly string[];
@@ -135,6 +135,7 @@ function isPlainInstallLine(residualArgs: string): boolean {
     others.length === 0 &&
     !ref.startsWith("--") &&
     !ref.includes("=") &&
+    !holdsConfigFlag(ref) &&
     splitPluginMarketplaceRef(ref) !== undefined
   );
 }

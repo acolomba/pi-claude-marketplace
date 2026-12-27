@@ -35,6 +35,7 @@ import {
   DRY_RUN_FLAG,
   isCatalogVerb,
   KEEP_DATA_FLAG,
+  holdsConfigFlag,
   isConfigFlag,
   LIMIT_FLAG,
   parseFlagNames,
@@ -151,6 +152,25 @@ for (const { argument, isConfig } of [
 
     // assert
     assert.strictEqual(answer, isConfig);
+  });
+}
+
+for (const { argument, holds } of [
+  { argument: "--config mode=slow", holds: true },
+  { argument: "demo@tools --config mode=slow", holds: true },
+  { argument: "demo@tools\t--config=mode=slow", holds: true },
+  { argument: "demo@tools\n--config", holds: true },
+  { argument: "demo@tools--config mode=slow", holds: false },
+  { argument: "./my --configs/dir", holds: false },
+  { argument: "./my --config-files", holds: false },
+  { argument: "./my files", holds: false },
+]) {
+  test(`D-PO1-09: holdsConfigFlag gives ${holds} for ${JSON.stringify(argument)}`, () => {
+    // act
+    const answer = holdsConfigFlag(argument);
+
+    // assert
+    assert.strictEqual(answer, holds);
   });
 }
 

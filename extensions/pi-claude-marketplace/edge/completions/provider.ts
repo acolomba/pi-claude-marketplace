@@ -396,7 +396,7 @@ interface InstallLine extends TypedLine {
   readonly words: readonly string[];
 }
 
-function holdsConfigFlag(tokens: readonly string[], typed: string): boolean {
+function isInstallWithConfigFlag(tokens: readonly string[], typed: string): boolean {
   return tokens[0] === "install" && typed.includes(CONFIG_FLAG);
 }
 
@@ -452,7 +452,7 @@ export async function getArgumentCompletions(
   }
 
   // Branch 1b (D-PO3-03): an install line whose pairs stay as typed.
-  if (holdsConfigFlag(tokens, prefix)) {
+  if (isInstallWithConfigFlag(tokens, prefix)) {
     return installPairCompletions(prefix, resolver, completionCache);
   }
 
@@ -575,7 +575,7 @@ function readWords(typed: string): {
   readonly current: string;
 } {
   const input = readCompletionInput(typed);
-  const line = holdsConfigFlag(input.tokens, typed) ? readInstallLine(typed) : undefined;
+  const line = isInstallWithConfigFlag(input.tokens, typed) ? readInstallLine(typed) : undefined;
   return line === undefined ? input : { tokens: line.words, current: line.current };
 }
 

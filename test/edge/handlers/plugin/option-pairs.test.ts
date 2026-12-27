@@ -185,6 +185,7 @@ describe("takeConfigPairs", () => {
     { label: "a second reference", args: "demo@tools other@tools --config a=marked" },
     { label: "the rest of a value with a blank", args: "demo@tools --config a=two marked" },
     { label: "a reference with no marketplace", args: "marked --config a=1" },
+    { label: "the flag in the quotes of the reference", args: "'demo@tools --config marked'" },
     { label: "an empty reference", args: "'' --config a=marked" },
     { label: "an unknown flag", args: "demo@tools --marked --config a=1" },
     { label: "a misspelled flag with its pair", args: "demo@tools --conf=a=marked" },
