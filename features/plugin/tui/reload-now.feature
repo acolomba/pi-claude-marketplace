@@ -25,6 +25,7 @@ Feature: Plugin TUI reload now
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ✓ Installed app.
@@ -165,6 +166,7 @@ Feature: Plugin TUI reload now
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       Fetch
       ❯ Info

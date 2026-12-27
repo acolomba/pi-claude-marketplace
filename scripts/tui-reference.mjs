@@ -201,6 +201,7 @@ export function seed(app, fixture) {
   nameNeeds(app);
   wordRemoval(app);
   wordUpdate(app);
+  wordReinstall(app);
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
     if (!layers) {
@@ -356,21 +357,73 @@ function wordUpdate(app) {
     }
 
     // The pin made a new record. Its intent still has the one from before the update.
-    const { version, candidateVersion, candidatePartial, candidateComponents, name, market } =
-      intent.detail.subject;
+    const { version, candidateVersion, name, market } = intent.detail.subject;
     const step = ": " + version + " \u2192 " + candidateVersion + ".";
-    const kinds = ["Hook", "MCP server"].filter(
-      (kind) =>
-        candidatePartial &&
-        candidateComponents.some(
-          (c) => c.state === "unsupported" && c.kind.startsWith(kind + ": "),
-        ),
-    );
-    assert.equal(kinds.length > 0, !!candidatePartial, "the pin cannot word what is left out");
-    const words = kinds.map((kind) => "unsupported " + (kind === "Hook" ? "hooks" : "mcp"));
+    const words = omittedWords(intent.detail.subject);
     keepRecorded(app, name + "@" + market);
     const omitted = words.length ? " Omitted: " + words.join(", ") + "." : "";
     notify(text.replace(/\.$/u, step) + omitted, error, command, intent, ...args);
+  };
+}
+
+/** The words of the command for the parts that Pi leaves out of the offered version. */
+function omittedWords({ candidatePartial, candidateComponents }) {
+  const kinds = ["Hook", "MCP server"].filter(
+    (kind) =>
+      candidatePartial &&
+      candidateComponents.some((c) => c.state === "unsupported" && c.kind.startsWith(kind + ": ")),
+  );
+  assert.equal(kinds.length > 0, !!candidatePartial, "the pin cannot word what is left out");
+  return kinds.map((kind) => "unsupported " + (kind === "Hook" ? "hooks" : "mcp"));
+}
+
+/**
+ * D-RG17-17: a reinstall deletes the saved data. The pin reinstalls at once, or asks for the
+ * configuration alone. Only Pi asks about the data first, says what the offered version leaves
+ * out, and names in the result what it kept.
+ */
+function wordReinstall(app) {
+  const isForm = ({ operation, subject } = {}) => operation === "reinstall" && !!subject?.market;
+  const items = app.items.bind(app);
+  app.items = () => {
+    const rows = items();
+    if (app.page !== "operation" || !isForm(app.detail)) {
+      return rows;
+    }
+
+    const words = omittedWords(app.detail.subject);
+    const added = [
+      { ...app.toggle("Keep data", "keep"), match: true },
+      app.reference("Without it, the plugin's saved data is deleted."),
+      ...(words.length > 0
+        ? [app.reference("The offered version leaves parts out: " + words.join(", ") + ".")]
+        : []),
+    ];
+    return rows.toSpliced(-1, 0, ...added);
+  };
+
+  const open = app.openOperation.bind(app);
+  app.openOperation = (operation, subject, ...args) => {
+    const didRun = open(operation, subject, ...args);
+    if (isForm({ operation, subject })) {
+      app.seekAction = "match";
+    }
+
+    return didRun;
+  };
+
+  const notify = app.notify.bind(app);
+  app.notify = (text, error, command, intent, ...args) => {
+    const isDone = !error && text.startsWith("Reinstalled ") && isForm(intent?.detail);
+    if (!isDone) {
+      notify(text, error, command, intent, ...args);
+      return;
+    }
+
+    const { name, market } = intent.detail.subject;
+    keepRecorded(app, name + "@" + market);
+    const kept = app.target.keep ? " Data kept." : "";
+    notify(text + kept, error, command, intent, ...args);
   };
 }
 

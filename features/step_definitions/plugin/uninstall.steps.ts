@@ -33,7 +33,7 @@ Then(
 );
 
 Then(
-  "the uninstall has {word} the file {string} with the text {string} of {string} in the {word} scope",
+  "the uninstall/reinstall has {word} the file {string} with the text {string} of {string} in the {word} scope",
   async function (
     this: ScenarioWorld,
     fate: string,

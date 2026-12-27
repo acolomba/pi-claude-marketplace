@@ -510,45 +510,6 @@ function stageNoOffers(frame, context, changes) {
   });
 }
 
-function stageDetails(frame, context, changes) {
-  const rows = frame.rows;
-  // Both rows of the result stand below the actions.
-  const start = ["R13-overflow", "R14-long"].includes(context.id)
-    ? "  ✓ See Messages. Installed app. Running agents requires"
-    : "  ✓ Installed app. Running agents requires pi-subagents.";
-  const companion =
-    ["R11-agent", "R13-overflow", "R14-control", "R14-short", "R14-long"].includes(context.id) &&
-    rowText(rows[8]) === "  Installed components: Skills, Agents" &&
-    rowText(rows[15]) === start;
-  // The page has a blank row less on the pin only beside a fourth action of its own.
-  const fourthAction =
-    context.id === "Z5-journey"
-      ? /^ {4}Fetch$/u
-      : /^ {2}(?: {2}|❯ )Install in (User|Project) scope$/u;
-  if (
-    frame.columns === 60 &&
-    rows.length === 20 &&
-    lacks(context.unshipped, "plugin updates") &&
-    changes.some((c) => c.control === "Reinstall") &&
-    (companion ||
-      (/^ {2}Installed components: Skills(, MCP servers)?$/.test(rowText(rows[8])) &&
-        rows.some((row) => fourthAction.test(rowText(row)))))
-  ) {
-    const [free] = rows.splice(companion ? 14 : 15, 1);
-    assert.equal(rowText(free), "");
-    rows.splice(8, 0, free);
-    changes.push({
-      ...context,
-      decision,
-      entry: "plugin updates",
-      control: "Reinstall (component spacing)",
-      row: 9,
-      through: companion ? 15 : 16,
-      shiftRows: 1,
-    });
-  }
-}
-
 // Check the exact pinned value before changing its order. On a narrow terminal
 // the final name is clipped, so use the reload notice to identify the new list.
 function alphabeticalSummary(frame, { id }, changes) {
@@ -678,7 +639,6 @@ function stageLocal(frame, tab, context, changes) {
     omitRow(frame, line, { entry }, context, changes);
   }
 
-  stageDetails(frame, context, changes);
   stageNoOffers(frame, context, changes);
   nameCompanion(frame, context, changes);
 }
@@ -1260,6 +1220,9 @@ const lengths = {
   "U39-disabled": 8,
   "U40-held": 8,
   "U40-locked": 10,
+  "R32-delete": 12,
+  "R32-keep": 13,
+  "R32-failed": 10,
   "X32-closed": 7,
   "H7-offer": 13,
   "H8-options": 6,
@@ -2412,10 +2375,13 @@ if (mode === "--negative") {
     const warning = "  ⊘ app stays installed: uninstall it from Local too.";
     const frame = await replay([
       { kind: "resize", columns: 60, rows: 20 },
-      { kind: "output", text: "\x1b[10;1H    Reinstall\r\n  ❯ Uninstall\x1b[17;1H" + warning },
+      {
+        kind: "output",
+        text: "\x1b[10;1H    Remove marketplace\r\n  ❯ Uninstall\x1b[17;1H" + warning,
+      },
     ]);
     const original = structuredClone(frame.rows[16]);
-    omitRow(frame, "    Reinstall", { entry: "plugin updates" }, {}, []);
+    omitRow(frame, "    Remove marketplace", { entry: "marketplace actions" }, {}, []);
     assert.equal(rowText(frame.rows[9]), "  ❯ Uninstall");
     assert.equal(rowText(original), warning);
     assert.deepEqual(frame.rows[16], original);
@@ -3049,6 +3015,7 @@ if (mode === "--negative") {
       ...["H1", "H3", "H4", "H5", "H6", "H7", "H8"],
       ...["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"],
       ...["Q1", "Q2", "Q3", "U1", "U2", "V5"],
+      "R32",
       ...["E32", "E33", "E34", "E35", "E36"],
       "G1",
       "G2",

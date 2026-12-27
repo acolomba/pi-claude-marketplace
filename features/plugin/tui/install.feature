@@ -77,6 +77,7 @@ Feature: Plugin TUI install
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ✓ Installed lint.
@@ -194,6 +195,7 @@ Feature: Plugin TUI install
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ✓ Installed lint.
@@ -332,6 +334,7 @@ Feature: Plugin TUI install
       Installed components: Skills, MCP servers
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       Install in Project scope
       ❯ Info
@@ -416,6 +419,7 @@ Feature: Plugin TUI install
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       Fetch
       ❯ Info

@@ -44,6 +44,7 @@ Feature: Plugin TUI installed
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       """
@@ -58,6 +59,7 @@ Feature: Plugin TUI installed
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       """
@@ -93,6 +95,7 @@ Feature: Plugin TUI installed
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       """
@@ -176,6 +179,7 @@ Feature: Plugin TUI installed
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       """
@@ -210,6 +214,7 @@ Feature: Plugin TUI installed
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       """
@@ -246,6 +251,7 @@ Feature: Plugin TUI installed
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       ✓ Enabled app in Project scope.
@@ -419,7 +425,7 @@ Feature: Plugin TUI installed
       Version:      1.0.0
       Installed components: Skills
       ❯ <next> plugin
-      Update now
+      <changes>
       Uninstall
       Info
       ✓ <action>d app in <layer>.
@@ -435,10 +441,10 @@ Feature: Plugin TUI installed
     Then the plugin picker attempts to lock the project scope 1 time during confirmation
 
     Examples:
-      | local | prepare | active | action  | layer | enabled | choice               | status      | next    | layers               |
-      | true  | enable  | true   | Disable | Local | false   | ( ) Base  (x) Local  | ◍ disabled  | Enable  | Local overrides Base |
-      | false | disable | false  | Enable  | Local | true    | ( ) Base  (x) Local  | ● installed | Disable | Base, Local          |
-      |       | enable  | true   | Disable | Base  | false   | (x) Base  ( ) Local  | ◍ disabled  | Enable  | Base, Local          |
+      | local | prepare | active | action  | layer | enabled | choice               | status      | next    | changes               | layers               |
+      | true  | enable  | true   | Disable | Local | false   | ( ) Base  (x) Local  | ◍ disabled  | Enable  | Update now            | Local overrides Base |
+      | false | disable | false  | Enable  | Local | true    | ( ) Base  (x) Local  | ● installed | Disable | Update now\nReinstall | Base, Local          |
+      |       | enable  | true   | Disable | Base  | false   | (x) Base  ( ) Local  | ◍ disabled  | Enable  | Update now            | Base, Local          |
 
   Scenario: Choosing the configuration that Local overrides changes nothing
     Given the marketplace "spare" is published as a dir source

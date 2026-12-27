@@ -40,6 +40,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       """
@@ -109,6 +110,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       """
@@ -164,6 +166,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       """
@@ -218,6 +221,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Info
       ✓ Updated app: 1.0.0 → 2.0.0.
@@ -242,6 +246,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Info
       ✓ app is already up to date.
@@ -292,6 +297,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Fetch
       Info
@@ -335,6 +341,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Info
       ✓ app is already up to date.
@@ -402,6 +409,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Info
       ✓ Updated lib: 1.0.0 → 2.0.0. Omitted: unsupported hooks.
@@ -477,6 +485,7 @@ Feature: Plugin TUI update
       Installed components: Skills · unsupported: MCP server: live
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Fetch
       Info
@@ -552,6 +561,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Fetch
       Info
@@ -607,6 +617,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Fetch
       Info
@@ -677,6 +688,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Info
       ✓ Updated app: 1.0.0 → 2.0.0. Omitted: unsupported hooks.
@@ -835,6 +847,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Info
       ⊘ app stays at 1.0.0: version 2.0.0 falls outside what the combined range admits (^1.0.0) -- required by "top@tools".
@@ -866,6 +879,7 @@ Feature: Plugin TUI update
       Installed components: Skills
       Disable plugin
       ❯ Update now
+      Reinstall
       Uninstall
       Info
       ⊘ Update failed for app: lock held.

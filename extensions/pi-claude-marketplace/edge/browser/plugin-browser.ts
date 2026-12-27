@@ -70,6 +70,7 @@ import {
 import { PointerTracker } from "./pointer.ts";
 import {
   chosenRemoval,
+  dataWarning,
   removalDefaults,
   removalLabels,
   removalQuestion,
@@ -143,7 +144,7 @@ import type { ListWindow, ScrollState, Sheet, SheetPlace } from "./viewport.ts";
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
 export type PickerAction =
-  "install" | "uninstall" | "info" | "enable" | "disable" | "update" | "fetch";
+  "install" | "uninstall" | "info" | "enable" | "disable" | "update" | "reinstall" | "fetch";
 export interface PluginSelection {
   readonly action: PickerAction;
   readonly plugin: string;
@@ -153,7 +154,7 @@ export interface PluginSelection {
   /** Consent to an install without what Pi leaves out (PBL-03). */
   readonly partial?: boolean;
   readonly mapModel?: boolean;
-  /** Whether a removal leaves the saved data of what it uninstalls. */
+  /** Whether a removal or a reinstall leaves the saved data (D-RG17-17). */
   readonly keepData?: boolean;
   /** Whether a removal also takes the dependencies that nothing needs after it. */
   readonly prune?: boolean;
@@ -463,6 +464,7 @@ const updateLabel = "Update now";
 const resultLabels = new Map<PickerAction, string>([
   ["fetch", "Fetch"],
   ["update", updateLabel],
+  ["reinstall", "Reinstall"],
 ]);
 const scopeChoices = ["all", "project", "user"] as const;
 const pageSteps: Record<string, 1 | -1> = { pageDown: 1, pageUp: -1 };
@@ -509,7 +511,8 @@ function initialLocal(plugin: PluginEntry, operation: Operation): boolean {
     return plugin.toggleLocal;
   }
 
-  return (operation === "uninstall" || operation === "update") && plugin.layer === "local";
+  const isMove = operation === "update" || operation === "reinstall";
+  return (operation === "uninstall" || isMove) && plugin.layer === "local";
 }
 
 /** Ends when a stopped batch waits no longer for a read. */
@@ -1348,6 +1351,10 @@ export class PluginBrowser {
       items.push(
         this.operation(detail, action, caption(action) + " plugin", [p.scope]),
         this.operation(detail, "update", updateLabel, [p.scope]),
+        // A reinstall leaves a disabled plugin as it is, so its page does not offer one.
+        ...(p.status === "disabled"
+          ? []
+          : [this.operation(detail, "reinstall", "Reinstall", [p.scope])]),
         this.operation(detail, "uninstall", "Uninstall", [p.scope]),
       );
     }
@@ -1398,9 +1405,9 @@ export class PluginBrowser {
         if (operation === "install") {
           this.push({ kind: "document", lines: [] });
           this.readOffer({ ...form, kind: "form" }, detail.plugin);
-        } else if (operation === "update") {
+        } else if (operation === "update" || operation === "reinstall") {
           this.push({ kind: "document", lines: [] });
-          void this.openUpdate(form);
+          void this.openMove(form);
         } else if (
           operation !== "uninstall" &&
           scopes.length === 1 &&
@@ -1420,14 +1427,20 @@ export class PluginBrowser {
     });
   }
   /**
-   * PBL-07: reads what the marketplace offers now and opens the form of an update. A failed
-   * read opens it too, because the command reads the marketplace again anyway.
+   * PBL-07: reads what the marketplace offers now and opens the form of an update or a
+   * reinstall. A failed read opens it too, because the command reads the marketplace again
+   * anyway. The form of a reinstall opens on the choice about the saved data, so that nobody
+   * deletes the data with two presses of Enter (D-RG17-17).
    */
-  private openUpdate(form: Form): Promise<void> {
+  private openMove(form: Form): Promise<void> {
     const open = (detail: Detail) => {
       const isPartial = detail.offer !== undefined && needsPartial(detail.offer.status);
+      const mark = isPartial ? optionLabels.partial : caption(form.operation);
       this.position = newPosition({ ...form, detail });
-      this.markAction(this.position, isPartial ? optionLabels.partial : caption(form.operation));
+      this.markAction(
+        this.position,
+        form.operation === "reinstall" ? removalLabels.keepData : mark,
+      );
     };
 
     const { detail } = form;
@@ -1808,12 +1821,16 @@ export class PluginBrowser {
     }
   }
   /**
-   * The options of an installation (PBL-01) or an update (PBL-07), or of a removal where the
-   * plugin really goes (PBL-08).
+   * The options of an installation (PBL-01), an update (PBL-07) or a reinstall, or of a
+   * removal where the plugin really goes (PBL-08).
    */
   private optionItems(form: Form | BatchForm): Item[] {
     if (form.kind === "batch" || form.operation === "install" || form.operation === "update") {
       return boxItems(["partial", "mapModel"], optionLabels, form);
+    }
+
+    if (form.operation === "reinstall") {
+      return boxItems(["keepData"], removalLabels, form);
     }
 
     return form.operation === "uninstall" && !this.choicesOf(form).hasLayers
@@ -1957,7 +1974,7 @@ export class PluginBrowser {
       this.begin(selection, this.subject(selection, plugin), (work) =>
         this.execute(selection, work),
       );
-    } else {
+    } else if (action === "enable" || action === "disable") {
       this.change(selection, plugin);
     }
   }
@@ -2188,6 +2205,7 @@ export class PluginBrowser {
       scope,
       local,
       ...(operation === "update" && chosenOptions(form)),
+      ...(operation === "reinstall" && form.keepData && { keepData: true }),
     };
     this.start(command, detail, subject);
   }
@@ -2521,7 +2539,7 @@ export class PluginBrowser {
    * stay. The page behind gets the same read, so nothing has to draw the form again.
    */
   private async askForUpdate(form: Form): Promise<void> {
-    await this.openUpdate({ ...form, partial: false });
+    await this.openMove({ ...form, partial: false });
     const { page } = this;
     if (isUpdateForm(page)) {
       renewInspection(this.stack, page.detail);
@@ -3372,6 +3390,15 @@ export class PluginBrowser {
     const isFetch = form.kind === "form" && form.operation === "fetch";
     if (!isFetch && !hasLayers) {
       rows.splice(1, 0, ["    Configuration: " + (local ? "Local" : "Base")]);
+    }
+
+    if (form.kind === "form" && form.operation === "reinstall") {
+      const notes = proseRows(dataWarning, this.width - 9);
+      rows.splice(
+        -1,
+        0,
+        notes.map((line) => "    " + line),
+      );
     }
 
     return rows.flat();

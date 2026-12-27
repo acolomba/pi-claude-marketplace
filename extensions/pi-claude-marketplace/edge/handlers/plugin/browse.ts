@@ -30,6 +30,8 @@ import { listOf } from "../../browser/batch.ts";
 import {
   changeOutcome,
   changeText,
+  lacksVersion,
+  reinstallOutcome,
   updateOutcome,
   updateText,
 } from "../../browser/change-outcome.ts";
@@ -44,7 +46,6 @@ import {
   type PluginEntry,
   type PluginSelection,
   type PickerResult,
-  type UpdateCheck,
 } from "../../browser/plugin-browser.ts";
 import { commandArgs, isTypable, selectionFlags } from "../../browser/shown-command.ts";
 import { offeredPluginCount } from "../../marketplace-counts.ts";
@@ -87,6 +88,7 @@ export interface BrowseActionHandlers {
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
   readonly update: UpdateHandler;
+  readonly reinstall: SubcommandHandler;
   readonly fetch: FetchHandler;
   readonly reload: SubcommandHandler;
 }
@@ -657,28 +659,48 @@ function refusedResult(
     : undefined;
 }
 
-/** Reads the row of an Update. Another row of the command never decides. */
-function updateResult(
+/** What a reinstall left out and what it kept, before what else its command said. */
+function reinstallNotes(target: ActionRow, facts: readonly (ActionRow | string)[]): string[] {
+  const { row } = target;
+  const isKept = row.reasons.includes("data kept");
+  const reasons = row.reasons.filter((reason) => reason !== "data kept");
+  return [
+    ...(isKept ? ["Data kept."] : []),
+    ...targetNotes({ ...row, reasons }),
+    ...otherNotes(target, facts),
+  ];
+}
+
+/**
+ * Reads the row of an Update or a Reinstall. Another row of the command never decides.
+ * `recorded` is the version of the record after the command, once somebody read it.
+ */
+function moveResult(
+  action: "update" | "reinstall",
   target: ActionRow,
   facts: readonly (ActionRow | string)[],
   fallback: BrowserResult,
+  recorded?: string,
 ): BrowserResult {
   const { row, marketplace } = target;
-  const change = updateOutcome(row);
-  // UPDT-02: names the plugin whose range held the update back, or chose an older version.
+  const isUpdate = action === "update";
+  const change = isUpdate ? updateOutcome(row, recorded) : reinstallOutcome(row, recorded);
+  // UPDT-02: names the plugin whose range held the move back, or chose an older version.
   const causes = row.failure?.cause?.causeChain ?? [];
-  if (change?.kind === "updated") {
-    const notes = [...partialNotes(target, facts), ...causes.map((cause) => cause + ".")];
+  if (change?.kind === "updated" || change?.kind === "reinstalled") {
+    const done = isUpdate ? partialNotes(target, facts) : reinstallNotes(target, facts);
+    const notes = [...done, ...causes.map((cause) => cause + ".")];
     return { ...fallback, change, success: true, notes };
   }
 
   if (change) {
     const text = updateText(change, row.name, marketplace, causes);
-    const unchanged = change.kind === "current" || change.kind === "recorded";
+    const unchanged = ["current", "recorded", "disabled"].includes(change.kind);
     return { ...fallback, change, text, unchanged, notes: otherNotes(target, facts) };
   }
 
-  if (row.status === "failed" && row.reasons.length > 0) {
+  const isFailed = row.status === "failed" || row.status === "manual recovery";
+  if (isFailed && row.reasons.length > 0) {
     return changeFailure(target, facts, fallback);
   }
 
@@ -688,7 +710,7 @@ function updateResult(
 /**
  * The row that says how a command ended for the plugin of `selection`. An update that
  * fails before it comes to the plugin names the failed row after the marketplace, or after
- * itself. A row of another plugin never counts.
+ * itself, and a reinstall names it after itself. A row of another plugin never counts.
  */
 function targetRow(
   facts: readonly (ActionRow | string)[],
@@ -698,28 +720,34 @@ function targetRow(
   const own = rows.find(
     (fact) => fact.marketplace === marketplace && fact.scope === scope && fact.row.name === plugin,
   );
-  if (own || action !== "update") {
-    return own;
-  }
-
   const names = [marketplace, "(update)"];
-  return rows.find(
-    (fact) =>
-      fact.row.status === "failed" &&
-      fact.row.name === fact.marketplace &&
-      names.includes(fact.row.name),
-  );
+  const isOfCommand = ({ row, marketplace: block }: ActionRow) =>
+    (action === "reinstall" && row.name === "(reinstall)") ||
+    (action === "update" && row.name === block && names.includes(row.name));
+  return own ?? rows.find((fact) => fact.row.status === "failed" && isOfCommand(fact));
 }
 
-function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]): BrowserResult {
-  const text = textOf(items);
+/** What the command shows about the plugin, when it answered for the asked marketplace. */
+function shownInfo(
+  items: readonly TuiPresentation[],
+  { marketplace, scope }: PluginSelection,
+): BrowserResult["info"] {
   const outcome = items.find((item) => item.isOutcome)?.presentation;
-  const info =
-    outcome?.kind === "plugin-info" &&
-    outcome.message.marketplaceScope === selection.scope &&
-    outcome.message.marketplaceName === selection.marketplace
-      ? outcome.message.plugin
-      : undefined;
+  return outcome?.kind === "plugin-info" &&
+    outcome.message.marketplaceScope === scope &&
+    outcome.message.marketplaceName === marketplace
+    ? outcome.message.plugin
+    : undefined;
+}
+
+/** Reads how a command ended. `recorded` is the version of its plugin after it, when known. */
+function resultFor(
+  selection: PluginSelection,
+  items: readonly TuiPresentation[],
+  recorded?: string,
+): BrowserResult {
+  const text = textOf(items);
+  const info = shownInfo(items, selection);
   const reload = items.some(({ presentation }) =>
     "envelope" in presentation
       ? presentation.envelope.needsReload
@@ -741,8 +769,8 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
     return fetchResult(row, facts, fallback);
   }
 
-  if (selection.action === "update") {
-    return updateResult(target, facts, fallback);
+  if (selection.action === "update" || selection.action === "reinstall") {
+    return moveResult(selection.action, target, facts, fallback, recorded);
   }
 
   const refused = refusedResult(selection.action, target, facts, fallback);
@@ -1006,25 +1034,24 @@ export function makeBrowseHandler(
     }
 
     /**
-     * Runs an update against the offer that its form showed. The row of a disabled plugin
-     * does not name the version, so the record tells it. That read uses no network.
+     * Runs an update against the offer that its form showed, or a reinstall. A row that says
+     * why the plugin stayed can leave out the version, so the record tells it. That read uses
+     * no network.
      */
-    async function updatePlugin(
+    async function movePlugin(
       selection: PluginSelection,
-      { shownOffer }: UpdateCheck,
+      shownOffer?: ShownOffer,
     ): Promise<BrowserResult> {
       const items = await runSelection(handlers, selection, ctx, run, { shownOffer });
       const result = resultFor(selection, items);
-      const { plugin, marketplace, scope } = selection;
-      if (result.change?.kind !== "recorded") {
+      if (!lacksVersion(result.change)) {
         return result;
       }
 
+      const { plugin, marketplace, scope } = selection;
       const lookup = { action: "info", plugin, marketplace, scope } as const;
       const read = await runSelection(handlers, lookup, ctx, run);
-      const { info } = resultFor(lookup, read);
-      const change = { ...result.change, version: info?.version };
-      return { ...result, change, text: updateText(change, plugin, marketplace) };
+      return resultFor(selection, items, resultFor(lookup, read).info?.version);
     }
 
     let opened: PluginBrowser | undefined;
@@ -1051,10 +1078,14 @@ export function makeBrowseHandler(
 
               if (selection.action === "update") {
                 assert(check?.kind === "update");
-                return updatePlugin(selection, check);
+                return movePlugin(selection, check.shownOffer);
               }
 
               assert(check?.kind === undefined);
+              if (selection.action === "reinstall") {
+                return movePlugin(selection);
+              }
+
               const checked = check && (await checkOffer(selection, check));
               if (checked?.result) {
                 return checked.result;

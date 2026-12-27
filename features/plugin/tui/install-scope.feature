@@ -117,6 +117,7 @@ Feature: Plugin TUI install scope
       Installed components: Skills, Commands
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       Install in User scope
       ❯ Info
@@ -211,6 +212,7 @@ Feature: Plugin TUI install scope
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ✓ Installed app in <destination> scope.
@@ -296,6 +298,7 @@ Feature: Plugin TUI install scope
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       Install in User scope
       ❯ Info
@@ -341,6 +344,7 @@ Feature: Plugin TUI install scope
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Install in User scope
       Info

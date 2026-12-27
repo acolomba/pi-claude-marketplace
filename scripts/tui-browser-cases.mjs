@@ -185,6 +185,7 @@ const held = (scope, local = false, plugin = app, enabled = true) => ({
 const twins = catalog([tools(user)], [app], [held(project), held(user)]);
 const unasked = { autoInstalled: true };
 const removeFirst = "X Right Enter End Up Enter End Enter ";
+const openReinstall = "X Right Enter Down Down Enter ";
 /** One marketplace whose plugins are all installed: name, dependencies and record facts. */
 const needed = (rows) =>
   catalog(
@@ -1016,6 +1017,23 @@ cases.push(
     "U40-locked",
     catalog([tools(user)], [app], [{ ...held(user), ...newer }]),
     "X Right Enter Down Enter Home End Back Back Exit",
+    "The message of the pin has a Retry that Pi does not have yet. The comparison ends in the form.",
+  ),
+  ...[
+    ["R32-delete", ""],
+    ["R32-keep", "Enter "],
+  ].map(([id, choice]) =>
+    route(
+      id,
+      catalog([tools(project)], [app], [held(project)]),
+      openReinstall + choice + "End Enter Back Right Right Exit",
+      "Only Pi has data on the disk, and staged files to repair.",
+    ),
+  ),
+  route(
+    "R32-failed",
+    catalog([tools(project)], [app], [held(project)]),
+    openReinstall + "End Back Back Exit",
     "The message of the pin has a Retry that Pi does not have yet. The comparison ends in the form.",
   ),
   route(
@@ -3288,6 +3306,7 @@ const branches = [
           "( ) Base  (x) Local",
           "◍ disabled",
           "Enable",
+          "Update now",
           "Local overrides Base",
         ],
         18,
@@ -3305,6 +3324,7 @@ const branches = [
           "( ) Base  (x) Local",
           "● installed",
           "Disable",
+          "Update now\nReinstall",
           "Base, Local",
         ],
         23,
@@ -3322,6 +3342,7 @@ const branches = [
           "(x) Base  ( ) Local",
           "◍ disabled",
           "Enable",
+          "Update now",
           "Base, Local",
         ],
         18,
@@ -3880,6 +3901,39 @@ const branches = [
     "update",
     "An update while another Pi works changes nothing",
     [["U40-locked", [], 12, "newer version"]],
+  ],
+  [
+    "reinstall",
+    "Reinstall deletes or keeps the saved data as chosen",
+    [
+      [
+        "R32-delete",
+        [
+          "End",
+          "deleted",
+          "✓ Reinstalled app.",
+          "/claude:plugin reinstall app@tools --scope project",
+        ],
+        12,
+        "lingering data",
+      ],
+      [
+        "R32-keep",
+        [
+          "Enter End",
+          "kept",
+          "✓ Reinstalled app. Data kept.",
+          "/claude:plugin reinstall app@tools --scope project --keep-data",
+        ],
+        12,
+        "lost data",
+      ],
+    ],
+  ],
+  [
+    "reinstall",
+    "A reinstall that fails keeps the saved data",
+    [["R32-failed", [], 12, "lost data"]],
   ],
   ["install-scope", "Another scope shows its own offer", [["H7-offer", [], 10, "stale offer"]]],
   ["plugin-info", "Info shows which components Pi leaves out", [["D6", [], 12, "false support"]]],

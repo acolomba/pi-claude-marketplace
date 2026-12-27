@@ -536,6 +536,7 @@ Feature: Plugin TUI uninstall
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       ❯ Uninstall
       Info
       ⊘ app stays installed: uninstall it from Local too.
@@ -617,6 +618,7 @@ Feature: Plugin TUI uninstall
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       ❯ Uninstall
       Info
       ⊘ app stays installed: uninstall it from Base too.

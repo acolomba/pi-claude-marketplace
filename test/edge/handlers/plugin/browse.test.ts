@@ -138,6 +138,10 @@ function createMockActionHandlers(): {
     exactParams: true,
     name: "update handler",
   });
+  const reinstallHandler = mock<SubcommandHandler>({
+    exactParams: true,
+    name: "reinstall handler",
+  });
   const fetchHandler = mock<FetchHandler>({
     exactParams: true,
     name: "fetch handler",
@@ -155,6 +159,7 @@ function createMockActionHandlers(): {
       enable: enableHandler,
       disable: disableHandler,
       update: updateHandler,
+      reinstall: reinstallHandler,
       fetch: fetchHandler,
       reload: reloadHandler,
     },
@@ -1131,7 +1136,7 @@ for (const layer of ["neither", "base", "local", "both"] as const) {
     });
     browser.press(right);
     await browser.choose();
-    browser.press(down, down, enter, end);
+    browser.press(down, down, down, enter, end);
     const question = await browser.choose();
 
     // act
@@ -1209,7 +1214,7 @@ for (const [keys, reason, notice] of [
       });
       browser.press(right);
       await browser.choose();
-      browser.press(down, down, enter, ...keys, down);
+      browser.press(down, down, down, enter, ...keys, down);
       await browser.choose();
       browser.press(right);
 
@@ -1715,6 +1720,158 @@ test("PBL-07: an update that lacks consent keeps its form", async (t) => {
   assert.equal(shown[0], "‹ Update · alpha");
   assert.ok(shown.includes("❯ Update"), shown.join("\n"));
   assert.equal(shown.at(-1), "⊘ alpha needs Partial. Info lists what it omits.");
+});
+
+/** Reinstalls alpha from its page with `keys` in the form. Returns the arguments and the result. */
+async function reinstallOfAlpha(
+  t: TestContext,
+  rows: PluginNotificationMessage[],
+  keys: readonly string[] = [],
+  pluginInfo: BrowseActionHandlers["pluginInfo"] = inspect,
+) {
+  const { cwd } = await createHermeticScope(t, "reinstall");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const calls: string[] = [];
+  const browser = await mount(cwd, {
+    pluginInfo,
+    reinstall: (args, ctx, run) => {
+      calls.push(args);
+      notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: rows }] });
+      return Promise.resolve();
+    },
+  });
+  browser.press(right);
+  await browser.choose();
+  browser.press(down, down);
+  await browser.choose();
+  browser.press(...keys, end);
+  const shown = await browser.choose();
+  await browser.close();
+  return { calls, shown };
+}
+
+const reinstalledRow = {
+  name: "alpha",
+  status: "reinstalled",
+  from: "1.0.0",
+  version: "1.0.0",
+  dependencies: [],
+  severity: "info",
+  needsReload: true,
+} as const satisfies PluginNotificationMessage;
+
+for (const [title, keys, args] of [
+  ["without Keep data", [], "alpha@official --scope project"],
+  ["with Keep data", [" "], "alpha@official --scope project --keep-data"],
+] as const) {
+  test("D-RG17-17: a reinstall runs " + title, async (t) => {
+    // act
+    const { calls } = await reinstallOfAlpha(t, [reinstalledRow], keys);
+
+    // assert
+    assert.deepStrictEqual(calls, [args]);
+  });
+}
+
+const stayedRow = {
+  name: "alpha",
+  status: "skipped",
+  severity: "warning",
+  needsReload: false,
+} as const;
+const brokenRow = {
+  name: "alpha",
+  status: "failed",
+  severity: "error",
+  needsReload: false,
+} as const;
+for (const { title, row, expected } of [
+  {
+    title: "nothing about an equal version",
+    row: reinstalledRow,
+    expected: "✓ Reinstalled alpha.",
+  },
+  {
+    title: "that the data is still there",
+    row: { ...reinstalledRow, reasons: ["data kept"] },
+    expected: "✓ Reinstalled alpha. Data kept.",
+  },
+  {
+    title: "the other reasons of its row after the data",
+    row: { ...reinstalledRow, reasons: ["dependency enabled", "data kept"] },
+    expected: "✓ Reinstalled alpha. Data kept. dependency enabled",
+  },
+  {
+    title: "whose range chose an older version than the newest",
+    row: { ...reinstalledRow, cause: new Error('constrained to ^1.0.0 -- required by "a@b"') },
+    expected: '✓ Reinstalled alpha. constrained to ^1.0.0 -- required by "a@b".',
+  },
+  {
+    title: "that a disabled plugin stays as it is",
+    row: { ...stayedRow, severity: "info", reasons: ["already disabled"] },
+    expected: "✓ alpha is disabled: nothing reinstalled.",
+  },
+  {
+    title: "why it failed",
+    row: { ...brokenRow, reasons: ["lock held"] },
+    expected: "⊘ Reinstall failed for alpha: lock held.",
+  },
+  {
+    title: "why it failed before it came to the plugin",
+    row: { ...brokenRow, name: "(reinstall)", reasons: ["unreadable"] },
+    expected: "⊘ Reinstall failed for alpha: unreadable.",
+  },
+  {
+    title: "that a person must repair what it left",
+    row: { ...brokenRow, status: "manual recovery", reasons: ["rollback partial"] },
+    expected: "⊘ Reinstall failed for alpha: rollback partial.",
+  },
+] satisfies { title: string; row: PluginNotificationMessage; expected: string }[]) {
+  test("D-RG17-17: a reinstall says " + title, async (t) => {
+    // act
+    const { shown } = await reinstallOfAlpha(t, [row]);
+
+    // assert
+    const isDone = expected.startsWith("✓ Reinstalled");
+    const rows = [expected, ...(isDone ? ["Changes applied. Reload now ^R"] : [])];
+    assert.deepStrictEqual(shown.slice(-1 - rows.length), ["Info", ...rows]);
+    assert.ok(shown.includes("❯ Reinstall"), shown.join("\n"));
+  });
+}
+
+for (const [title, reasons, expected] of [
+  [
+    "another plugin holds it back",
+    ["dependents constrain"],
+    '⊘ alpha stays at 1.5.0: required by "a@b".',
+  ],
+  [
+    "the marketplace offers it no more",
+    ["not in manifest"],
+    "⊘ alpha stays at 1.5.0. official does not offer it any more.",
+  ],
+] as const) {
+  test("D-RG17-17: a reinstall reads the installed version when " + title, async (t) => {
+    // arrange
+    const infos = infoOf({ offer: {}, record: () => ({ version: "1.5.0" }) });
+    const row = { ...stayedRow, reasons, cause: new Error('required by "a@b"') };
+
+    // act
+    const { shown } = await reinstallOfAlpha(t, [row], [], infos);
+
+    // assert
+    assert.equal(shown.at(-1), expected);
+  });
+}
+
+test("D-RG17-17: a failed row of another command says nothing of a reinstall", async (t) => {
+  // act
+  const { shown } = await reinstallOfAlpha(t, [
+    { ...brokenRow, name: "official", reasons: ["unreadable"] },
+  ]);
+
+  // assert
+  assert.match(String(shown.at(-1)), /^⊘ A plugin operation has failed\./u);
 });
 
 for (const { title, offer, expected } of [
@@ -2442,7 +2599,7 @@ for (const { title, reasons, holders, others = [], notes } of [
     const browser = await mount(cwd, { pluginInfo: inspect, uninstall });
     browser.press(right);
     await browser.choose();
-    browser.press(down, down, enter, end);
+    browser.press(down, down, down, enter, end);
     await browser.choose();
     browser.press(right);
 
@@ -3144,7 +3301,7 @@ test("PBL-08: a removal whose preview is out of date asks again and says why", a
   const browser = await mount(cwd, { pluginInfo: inspect, uninstall });
   browser.press(right);
   await browser.choose();
-  browser.press(down, down, enter, end);
+  browser.press(down, down, down, enter, end);
   await browser.choose();
   browser.press(right);
 
@@ -3180,7 +3337,7 @@ for (const { action, args, first, open, again, isInstalled } of [
   {
     action: "uninstall",
     args: "alpha@official --scope project --keep-data --prune",
-    first: [right, enter, down, down, enter, " ", end, enter, right],
+    first: [right, enter, down, down, down, enter, " ", end, enter, right],
     open: [escape, right, right],
     again: [right],
     isInstalled: true,

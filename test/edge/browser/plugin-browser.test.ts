@@ -409,7 +409,7 @@ test("keeps a missing source in Installed and in its scoped marketplace", async 
   assert.match(actions, /Installed:\s+fmt/u);
   assert.match(detail, /Version:\s+unknown/u);
   assert.match(detail, /Installed components: Skills, MCP servers/u);
-  assert.match(detail, /❯ Disable plugin\nUpdate now\nUninstall\nInfo/u);
+  assert.match(detail, /❯ Disable plugin\nUpdate now\nReinstall\nUninstall\nInfo/u);
 });
 
 test("sorts Browse by plugin name across scopes and marketplaces", () => {
@@ -726,7 +726,7 @@ for (const { title, keys, choices } of [
         inverse: (text) => "<inverse>" + text + "</inverse>",
       },
     });
-    const question = await view.press(right, enter, down, down, enter, end, enter);
+    const question = await view.press(right, enter, down, down, down, enter, end, enter);
 
     // act
     const frames = [question, ...keys.map((input) => view.key(input))];
@@ -769,7 +769,7 @@ for (const styled of [false, true]) {
         : "    Cancel  ❯ Uninstall ";
       const buttons = () =>
         view.browser.render(view.terminal.columns).filter((line) => line.includes("Cancel"));
-      await view.press(right, enter, down, down, enter, end, enter);
+      await view.press(right, enter, down, down, down, enter, end, enter);
 
       // act
       const frames = [buttons()];
@@ -813,7 +813,7 @@ test("defaults removal to Cancel and retains the other installation after confir
     refresh: () => Promise.resolve([market(), user]),
   });
   // act
-  const question = await view.press(right, enter, down, down, enter, end, enter);
+  const question = await view.press(right, enter, down, down, down, enter, end, enter);
   const cancelled = await view.press(down, enter);
   const remaining = await view.press(enter, right, right, enter);
   // assert
@@ -858,7 +858,7 @@ for (const { title, keys, chosen, lines } of [
     const view = setup([market([installed()])]);
 
     // act
-    const question = await view.press(right, enter, down, down, enter, ...keys, end, enter);
+    const question = await view.press(right, enter, down, down, down, enter, ...keys, end, enter);
     await view.press(right, enter);
 
     // assert
@@ -917,7 +917,7 @@ describe("the question of a removal", () => {
           known({ pruned: ["lib@tools"], plugins: [{ key: "top@tools", enabled: true }] }),
         ),
       );
-      await view.press(right, enter, down, down, enter);
+      await view.press(right, enter, down, down, down, enter);
 
       // act
       const question = await view.press(down, ...(prune ? [] : [" "]), end, enter);
@@ -948,7 +948,7 @@ describe("the question of a removal", () => {
       // arrange
       let isKnown = false;
       const view = reading(() => (isKnown ? read() : Promise.resolve(undefined)));
-      await view.press(right, enter, down, down, enter, end);
+      await view.press(right, enter, down, down, down, enter, end);
       isKnown = true;
 
       // act
@@ -971,7 +971,7 @@ describe("the question of a removal", () => {
     const held = delayedCommand<Read | undefined>();
     let read = Promise.resolve<Read | undefined>(undefined);
     const view = reading(() => read);
-    await view.press(right, enter, down, down, enter, end);
+    await view.press(right, enter, down, down, down, enter, end);
     read = held.promise;
 
     // act
@@ -1007,7 +1007,7 @@ describe("the question of a removal", () => {
           return Promise.resolve(changed);
         },
       });
-      await view.press(right, enter, down, down, enter, " ", end, enter);
+      await view.press(right, enter, down, down, down, enter, " ", end, enter);
 
       // act
       const page = await view.press(right, enter);
@@ -1027,7 +1027,7 @@ test("PBL-08: a removal that keeps the installation offers no choices", async ()
   const view = setup([market([installed({ layer: "both" })])]);
 
   // act
-  const form = await view.press(right, enter, down, down, enter);
+  const form = await view.press(right, enter, down, down, down, enter);
 
   // assert
   assert.match(form, /❯ Configuration: [^\n]*Local\nUninstall\n/u);
@@ -1190,7 +1190,7 @@ for (const { title, before, after, selected } of [
     view.terminal.rows = 32;
 
     // act
-    const list = await view.press(enter, down, down, enter, end, enter, right, enter);
+    const list = await view.press(enter, down, down, down, enter, end, enter, right, enter);
     const tools = view.key(escape);
     const root = view.key(escape);
     view.key(escape);
@@ -1234,6 +1234,7 @@ test("rebinds a retained installation and follows its marketplace through two re
     enter,
     enter,
     enter,
+    down,
     down,
     down,
     enter,
@@ -1552,7 +1553,7 @@ for (const { title, list, before, after, focus, toInfo, status, runtime } of [
     list: [right],
     before: { entry: disabled, state: undefined },
     after: { entry: enabled, state: "not loaded" },
-    focus: "❯ Disable plugin\nUpdate now\nUninstall\nInfo\n✓ Enabled fmt.",
+    focus: "❯ Disable plugin\nUpdate now\nReinstall\nUninstall\nInfo\n✓ Enabled fmt.",
     toInfo: [end, enter],
     status: "Status: installed",
     runtime: ["Runtime: MCP server: api · not loaded"],
@@ -1562,7 +1563,7 @@ for (const { title, list, before, after, focus, toInfo, status, runtime } of [
     list: [enter],
     before: { entry: offered, state: undefined },
     after: { entry: enabled, state: "not loaded" },
-    focus: "Disable plugin\nUpdate now\nUninstall\n❯ Info\n✓ Installed fmt.",
+    focus: "Disable plugin\nUpdate now\nReinstall\nUninstall\n❯ Info\n✓ Installed fmt.",
     toInfo: [enter],
     status: "Status: installed",
     runtime: ["Runtime: MCP server: api · not loaded"],
@@ -1989,6 +1990,7 @@ for (const { title, own, namesake } of [
       enter,
       down,
       down,
+      down,
       enter,
       end,
       enter,
@@ -2279,7 +2281,7 @@ test("PBC-04: a crowded page of a partial installation keeps its last action in 
   // assert
   assert.match(
     screen,
-    /see Info\.\n(?:.+\n){1,2}.*Disable plugin\nUpdate now\nUninstall\nInstall in Project scope\nInfo\n⊘ Refused/u,
+    /see Info\.\n(?:.+\n){1,2}.*Disable plugin\nUpdate now\nReinstall\nUninstall\nInstall in Project scope\nInfo\n⊘ Refused/u,
   );
   assert.equal(view.browser.render(60).length, 20);
 });
@@ -2486,7 +2488,7 @@ test("keeps the installed version on its own page after a second install", async
       ),
   });
   // act
-  const form = await view.press(right, enter, down, down, down, enter);
+  const form = await view.press(right, enter, down, down, down, down, enter);
   const after = await view.press(enter);
   // assert
   assert.match(form, /Status: available · Version: 2/u);
@@ -2520,7 +2522,7 @@ test("names User after installing from a Project record", async () => {
       Promise.resolve([first, market([installed({ scope: "user" })], { scope: "user" })]),
   });
   // act
-  const after = await view.press(right, enter, down, down, down, enter, enter);
+  const after = await view.press(right, enter, down, down, down, down, enter, enter);
   // assert
   assert.match(after, /Scope: +project/u);
   assert.match(after, /❯ Info\n✓ Installed fmt in User scope\./u);
@@ -2708,7 +2710,7 @@ test("a retained removal keeps focus and an earlier reload reminder", async () =
         ]),
       ]),
   });
-  await view.press(right, " ", enter, down, down, enter, down, enter, right);
+  await view.press(right, " ", enter, down, down, down, enter, down, enter, right);
 
   // act
   const detail = await view.press(enter);
@@ -2725,7 +2727,7 @@ test("selects the Local declaration when both configurations declare an installa
   const view = setup([market([installed({ layer: "both", scope: "user" })], { scope: "user" })]);
 
   // act
-  const form = await view.press(right, enter, down, down, enter, right);
+  const form = await view.press(right, enter, down, down, down, enter, right);
   const question = await view.press(down, enter);
 
   // assert
@@ -2738,7 +2740,7 @@ test("confirms that removing Base retains the Local declaration and data", async
   const view = setup([market([installed({ layer: "both" })])]);
 
   // act
-  const question = await view.press(right, enter, down, down, enter, down, enter);
+  const question = await view.press(right, enter, down, down, down, enter, down, enter);
   await view.press(right, enter);
 
   // assert
@@ -2765,7 +2767,7 @@ test("confirms only the displayed Local removal during repeated Enter", async ()
     perform: ({ action }) => (action === "info" ? Promise.resolve(outcome()) : pending.promise),
     refresh: () => Promise.resolve([market([installed()])]),
   });
-  const question = await view.press(right, enter, down, down, enter, right, down, enter);
+  const question = await view.press(right, enter, down, down, down, enter, right, down, enter);
 
   // act
   view.key(right);
@@ -2814,7 +2816,7 @@ test("scrolls the removal warning while Cancel remains selected", async () => {
   view.terminal.rows = 20;
 
   // act
-  const first = await view.press(right, enter, down, down, enter, end, enter);
+  const first = await view.press(right, enter, down, down, down, enter, end, enter);
   const last = await view.press(end);
 
   // assert
@@ -3216,7 +3218,7 @@ for (const { title, action, before, after, inputs, keys, focused } of [
     before: mixed([], ["lib-a", "lib-b", "lib-c", "zoo"]),
     after: mixed(["lib-b"], ["lib-a", "lib-c", "zoo"]),
     inputs: [right],
-    keys: [enter, down, down, enter, end, enter, right, enter],
+    keys: [enter, down, down, down, enter, end, enter, right, enter],
     focused: "● lib-c (installed)  @tools  [project]",
   },
   {
@@ -3267,7 +3269,7 @@ test("TUI-S113: the search of a tab goes with its last record", async () => {
   await view.press(right, ...Array.from("app"), enter);
 
   // act
-  const removed = await view.press(enter, down, down, enter, end, enter, right, enter);
+  const removed = await view.press(enter, down, down, down, enter, end, enter, right, enter);
   await view.press(left, enter, enter, enter);
   const again = await view.press(escape, right);
 
@@ -3287,7 +3289,7 @@ test("the search of a catalog goes with its last plugin", async () => {
   await view.press(right, right, enter, down, enter, ...Array.from("app"), enter);
 
   // act
-  const removed = await view.press(enter, down, down, enter, end, enter, right, enter);
+  const removed = await view.press(enter, down, down, down, enter, end, enter, right, enter);
 
   // assert
   assert.equal(fieldRow(removed), undefined);
@@ -4107,6 +4109,7 @@ async function openRoute(
 
 const toChoices = [right, enter, end, up, enter];
 const toRemoval = [...toChoices, end, enter];
+const toReinstall = [right, enter, down, down, enter];
 // The last key clears the result, and the reload stays due.
 const toReload = [enter, enter, enter, up];
 // An installation leaves one message.
@@ -4200,6 +4203,24 @@ const pointerTargets = [
   { title: "checkbox label", text: "Unavailable", route: [filtersKey], keys: [down, down] },
   { title: "box of Keep data", text: "[ ] Keep data", route: toChoices, keys: [" "] },
   { title: "Prune option", text: "Prune unused", route: toChoices, keys: [down] },
+  {
+    title: "box of Keep data in a reinstall",
+    text: "[ ] Keep data",
+    route: toReinstall,
+    keys: [" "],
+  },
+  {
+    title: "marked Keep data of a reinstall",
+    text: "Keep data",
+    route: toReinstall,
+    keys: [enter],
+  },
+  {
+    title: "marked Reinstall on its form",
+    text: "❯ Reinstall",
+    route: [...toReinstall, end],
+    keys: [enter],
+  },
   { title: "Cancel button", text: "Cancel", route: toRemoval, keys: [enter] },
   { title: "Uninstall button", text: "Uninstall \n", route: toRemoval, keys: [right, enter] },
   { title: "marked item of Settings", text: "Reload now", route: [left], keys: [enter] },
@@ -5092,7 +5113,7 @@ describe("a text that does not fit", () => {
 
 describe("a click while a notice of two rows shows", () => {
   // The page fits exactly without the notice.
-  const small = { columns: 60, rows: 21 };
+  const small = { columns: 60, rows: 22 };
   async function openNotice() {
     const view = setup([market([installed()])], {
       perform: ({ action }) =>
@@ -5586,7 +5607,7 @@ describe("Open plugin", () => {
 describe("a change of a plugin that a message led to over its marketplace", () => {
   const about = { action: "fetch", marketplace: "tools", scope: "project" } as const;
   const toPlugin = [right, right, right, enter, enter, enter, enter];
-  const toUninstall = [down, down, enter, end, enter, right, enter];
+  const toUninstall = [down, down, down, enter, end, enter, right, enter];
 
   /** The pages that Escape leads through, by their title or their marked row. */
   async function wayBack(view: View): Promise<string[]> {
@@ -6944,7 +6965,7 @@ describe("a second operation while one runs", () => {
     install: { start: toInstall, row: "Installing app…" },
     disable: { start: [...toHeld, enter, down, enter], row: "Disabling held…" },
     uninstall: {
-      start: [...toHeld, down, down, enter, down, enter, right, enter],
+      start: [...toHeld, down, down, down, enter, down, enter, right, enter],
       row: "Uninstalling held…",
     },
   };
@@ -6974,12 +6995,13 @@ describe("a second operation while one runs", () => {
       act: press(enter),
     },
     { name: "Disable plugin", keys: [...toLists, ...toHeld], act: press(enter) },
-    { name: "Uninstall", keys: [...toLists, ...toHeld, down, down], act: press(enter) },
+    { name: "Uninstall", keys: [...toLists, ...toHeld, down, down, down], act: press(enter) },
     {
       name: "Uninstall by click",
-      keys: [...toLists, ...toHeld, down, down],
+      keys: [...toLists, ...toHeld, down, down, down],
       act: pressOn("Uninstall"),
     },
+    { name: "Reinstall", keys: [...toLists, ...toHeld, down, down], act: press(enter) },
     { name: "Enable plugin", keys: [...toLists, right, down, enter], act: press(enter) },
     { name: "Space on Installed", keys: [...toLists, right], act: press(" ") },
     { name: "Reload now by key", act: press(reloadKey) },
@@ -7044,6 +7066,12 @@ describe("a second operation while one runs", () => {
       },
       ["Updated held: 1.0.0 \u2192 2.0.0. Omitted: unsupported hooks."],
     ],
+    [
+      "reinstall",
+      [...toHeld, down, down, enter, end, enter],
+      { change: { kind: "reinstalled" }, notes: ["Data kept."] },
+      ["Reinstalled held. Data kept."],
+    ],
   ] satisfies [string, string[], Partial<BrowserResult>, string[]][]) {
     test("PBO-03: " + verb + " has no Cancel, and it ends after the browser closes", async () => {
       // arrange
@@ -7067,7 +7095,10 @@ describe("a second operation while one runs", () => {
       await settled;
 
       // assert
-      assert.match(working, /\n(?:Enabling|Disabling|Uninstalling|Updating) (?:off|held)…\n/u);
+      assert.match(
+        working,
+        /\n(?:Enabling|Disabling|Uninstalling|Updating|Reinstalling) (?:off|held)…\n/u,
+      );
       assert.equal(after, working);
       assert.doesNotMatch(working, /\^X/u);
       assert.match(refused, new RegExp("\nStill " + verb.slice(0, -1), "u"));
@@ -7117,7 +7148,9 @@ describe("Fetch", () => {
   const inUser = (entry: PluginEntry) => market([{ ...entry, scope: "user" }], { scope: "user" });
   /** The controls of a plugin page, with the marker. */
   const menuOf = (screen: string) =>
-    screen.match(/^(?:❯ )?(?:Install|Disable plugin|Update now|Uninstall|Fetch|Info)(?=$| in )/gmu);
+    screen.match(
+      /^(?:❯ )?(?:Install|Disable plugin|Update now|Reinstall|Uninstall|Fetch|Info)(?=$| in )/gmu,
+    );
 
   /** A browser whose lists are `after` when the fetch has ended with `changes`. */
   const fetching = (
@@ -7150,7 +7183,7 @@ describe("Fetch", () => {
       title: "an installed plugin that can change",
       entry: installed({ fetchable: true }),
       keys: [right, enter],
-      expected: ["❯ Disable plugin", "Update now", "Uninstall", "Fetch", "Info"],
+      expected: ["❯ Disable plugin", "Update now", "Reinstall", "Uninstall", "Fetch", "Info"],
     },
     {
       title: "a plugin with nothing to fetch",
@@ -7184,6 +7217,7 @@ describe("Fetch", () => {
     assert.deepStrictEqual(menuOf(page), [
       "❯ Disable plugin",
       "Update now",
+      "Reinstall",
       "Uninstall",
       "Install",
       "Info",
@@ -9193,7 +9227,7 @@ describe("the marker of a user who stays where the operation started", () => {
       success: true,
       before: fetchable,
       after: installed({ ...held, status: "disabled" }),
-      moves: [down, down],
+      moves: [down, down, down],
       marked: "❯ Uninstall",
     },
     {
@@ -9549,14 +9583,14 @@ describe("Retry of a change", () => {
     {
       title: "a removal, after its question",
       markets: mixed([], ["fmt"]),
-      first: [right, enter, down, down, enter, end, enter, right, enter],
+      first: [right, enter, down, down, down, enter, end, enter, right, enter],
       open: [escape, right, right, enter],
       again: [right, enter],
     },
     {
       title: "a removal that keeps the data and what it no longer needs",
       markets: mixed([], ["fmt"]),
-      first: [right, enter, down, down, enter, " ", down, " ", end, enter, right, enter],
+      first: [right, enter, down, down, down, enter, " ", down, " ", end, enter, right, enter],
       open: [escape, right, right, enter],
       again: [right, enter],
     },
@@ -9823,7 +9857,7 @@ describe("Retry of a change", () => {
     });
 
     // act
-    const page = await view.press(right, enter, down, down, enter, end, enter, right, enter);
+    const page = await view.press(right, enter, down, down, down, enter, end, enter, right, enter);
 
     // assert
     assert.ok(page.includes("⊘ " + text + "\n"), page);
@@ -10974,7 +11008,7 @@ describe("Retry keeps to what the user agreed to", () => {
       });
 
       // act
-      const form = await view.press(right, enter, down, down, down, enter);
+      const form = await view.press(right, enter, down, down, down, down, enter);
       await view.press(end, enter);
 
       // assert
@@ -13495,5 +13529,122 @@ describe("Update now", () => {
     const page = view.screen();
     assert.match(page, /‹ fmt\n/u);
     assert.ok(page.includes(changedText), page);
+  });
+});
+
+describe("Reinstall", () => {
+  const warning = "Without it, the plugin's saved data is deleted.";
+  const toForm = toReinstall;
+  const reinstalled = { change: { kind: "reinstalled" } } as const;
+  function reinstaller(
+    entry: PluginEntry,
+    result: Partial<BrowserResult> = reinstalled,
+    read: typeof answer = answer,
+  ) {
+    return setup([market([entry])], {
+      perform: (selection) =>
+        selection.action === "info" ? read(selection) : Promise.resolve(outcome(result)),
+    });
+  }
+
+  const reinstalls = ({ calls }: View) => calls.filter(({ action }) => action === "reinstall");
+
+  for (const { title, layer, configuration } of [
+    { title: "Base", layer: "base", configuration: "Base" },
+    { title: "Local", layer: "local", configuration: "Local" },
+    { title: "both configurations", layer: "both", configuration: "(x) Base  ( ) Local" },
+  ] as const) {
+    test("D-RG17-17: the form for " + title + " opens on Keep data, which is off", async () => {
+      // arrange
+      const view = reinstaller(installed({ layer }));
+
+      // act
+      const form = await view.press(...toForm);
+      const checked = await view.press(enter);
+
+      // assert
+      const rows = ["Configuration: " + configuration, "❯ [ ] Keep data", warning, "Reinstall"];
+      assert.match(form, /‹ Reinstall · fmt\nScope: Project \(this repository\)\n/u);
+      assert.ok(form.includes("\n" + rows.join("\n") + "\n"), form);
+      assert.equal(focusedRow(checked), "❯ [x] Keep data");
+      assert.deepStrictEqual(reinstalls(view), []);
+    });
+  }
+
+  for (const { title, layer, keys, options } of [
+    { title: "Base", layer: "base", keys: [end, enter], options: { local: false } },
+    { title: "Local", layer: "local", keys: [end, enter], options: { local: true } },
+    {
+      title: "Local with the data kept",
+      layer: "both",
+      keys: [" ", up, right, end, enter],
+      options: { local: true, keepData: true },
+    },
+    {
+      title: "Base after Keep data was taken back",
+      layer: "both",
+      keys: [" ", " ", end, enter],
+      options: { local: false },
+    },
+  ] as const) {
+    test("D-RG17-17: a reinstall of " + title + " sends what the form shows", async () => {
+      // arrange
+      const view = reinstaller(installed({ layer }));
+      await view.press(...toForm);
+
+      // act
+      const page = await view.press(...keys);
+
+      // assert
+      const key = { plugin: "fmt", marketplace: "tools", scope: "project" };
+      assert.deepStrictEqual(reinstalls(view), [{ action: "reinstall", ...key, ...options }]);
+      assert.match(page, /‹ fmt\n[\s\S]*\n✓ Reinstalled fmt\.\nChanges applied\./u);
+      assert.equal(focusedRow(page), "❯ Reinstall");
+    });
+  }
+
+  test("D-RG17-17: a failed reinstall offers no Retry", async () => {
+    // arrange
+    const failure = { reason: "lock held", causes: [] };
+    const view = reinstaller(installed(), { success: false, reload: false, failure });
+
+    // act
+    const page = await view.press(...toForm, end, enter);
+    const message = await view.press(escape, right, right, enter);
+
+    // assert
+    assert.equal(focusedRow(page), "❯ Reinstall");
+    assert.match(page, /\n⊘ Reinstall failed for fmt: lock held\.\n/u);
+    assert.doesNotMatch(page, /Retry|Reload now/u);
+    assert.match(message, /\n❯ Open plugin\nDismiss message\n/u);
+  });
+
+  test("ENBL-05: only an enabled plugin has Reinstall on its page", async () => {
+    // arrange
+    const lists = [market([installed({ status: "disabled" })])];
+    const view = setup(lists, { refresh: () => Promise.resolve([market([installed()])]) });
+
+    // act
+    const off = await view.press(right, enter);
+    const on = await view.press(enter);
+
+    // assert
+    assert.match(off, /\n❯ Enable plugin\nUpdate now\nUninstall\nInfo\n/u);
+    assert.match(on, /\n❯ Disable plugin\nUpdate now\nReinstall\nUninstall\nInfo\n/u);
+  });
+
+  test("D-RG17-17: the form opens also when its read fails", async () => {
+    // arrange
+    let read = answer;
+    const view = reinstaller(installed(), reinstalled, (selection) => read(selection));
+    await view.press(right, enter, down, down);
+    read = () => Promise.reject(new Error("broken"));
+
+    // act
+    const form = await view.press(enter);
+
+    // assert
+    assert.match(form, /‹ Reinstall · fmt\n/u);
+    assert.equal(focusedRow(form), "❯ [ ] Keep data");
   });
 });

@@ -185,6 +185,7 @@ Feature: Plugin TUI browse
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       """
@@ -247,6 +248,7 @@ Feature: Plugin TUI browse
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Install in Project scope
       Info
@@ -262,6 +264,7 @@ Feature: Plugin TUI browse
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Install in User scope
       Info

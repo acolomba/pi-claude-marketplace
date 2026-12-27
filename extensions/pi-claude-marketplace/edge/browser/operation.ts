@@ -13,6 +13,7 @@ export const words = {
   enable: { now: "Enabling", done: "Enabled" },
   disable: { now: "Disabling", done: "Disabled" },
   update: { now: "Updating", done: "Updated" },
+  reinstall: { now: "Reinstalling", done: "Reinstalled" },
   uninstall: { now: "Uninstalling", done: "Uninstalled" },
   fetch: { now: "Fetching", done: "Fetched" },
 } as const;

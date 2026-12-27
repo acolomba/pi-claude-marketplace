@@ -402,6 +402,7 @@ Feature: Plugin TUI install many
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       Install in Project scope
       ❯ Info
@@ -441,6 +442,7 @@ Feature: Plugin TUI install many
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       Install in Project scope
       ❯ Info
@@ -476,6 +478,7 @@ Feature: Plugin TUI install many
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       Install in Project scope
       ❯ Info

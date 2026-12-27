@@ -198,6 +198,7 @@ Feature: Plugin TUI install results
       Installed components: Skills, Agents
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ✓ See Messages. Installed app. Running agents requires
@@ -671,6 +672,7 @@ Feature: Plugin TUI install results
       Installed components: Skills, Agents
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ✓ Installed app. Running agents requires pi-subagents. Install pi-subagents to use them.
@@ -846,6 +848,7 @@ Feature: Plugin TUI install results
       Installed components: Skills, Agents
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ✓ Installed app. Running agents requires pi-subagents. Install pi-subagents to use them.
@@ -1081,6 +1084,7 @@ Feature: Plugin TUI install results
       Installed components: Skills, Agents
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ✓ See Messages. Installed app. Running agents requires
@@ -1267,6 +1271,7 @@ Feature: Plugin TUI install results
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ✓ Installed app. lib@tools: Omitted: unsupported hooks.

@@ -220,8 +220,8 @@ export function retrySelection(
     return remainingInstalls(selection, unfinished, markets);
   }
 
-  // Nobody can tell yet what a new attempt of an update would find.
-  if (selection.action === "update") {
+  // Nobody can tell yet what a new attempt of an update or a reinstall would find.
+  if (selection.action === "update" || selection.action === "reinstall") {
     return undefined;
   }
 

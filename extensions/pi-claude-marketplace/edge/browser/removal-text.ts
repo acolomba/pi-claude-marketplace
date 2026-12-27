@@ -20,6 +20,9 @@ export const removalLabels = {
   prune: "Prune unused dependencies",
 } as const;
 
+/** What stands below `Keep data` in the form of a reinstall, which has no question (D-RG17-17). */
+export const dataWarning = "Without it, the plugin's saved data is deleted.";
+
 /** The choices that are on, as a command names them. The removal of one declaration has none. */
 export function chosenRemoval({
   retainedBy,

@@ -87,7 +87,7 @@ function failed(selection: Selection, changes: Partial<Message> = {}): Message {
 }
 
 const change = (
-  action: "install" | "enable" | "disable" | "uninstall" | "update" | "fetch",
+  action: "install" | "enable" | "disable" | "uninstall" | "update" | "reinstall" | "fetch",
   scope: Scope = "project",
   local = false,
 ) => ({ action, plugin: "app", marketplace: "tools", scope, local }) as const;
@@ -357,6 +357,8 @@ describe("retrySelection", () => {
     ["an update of an installed plugin", change("update"), [market([installed()])]],
     ["an update of a disabled plugin", change("update"), [market([disabled()])]],
     ["an update while the catalog cannot be read", change("update"), [unread]],
+    ["a reinstall of an installed plugin", change("reinstall"), [market([installed()])]],
+    ["a reinstall while the catalog cannot be read", change("reinstall"), [unread]],
   ] satisfies [string, Selection, MarketplaceEntry[]][]) {
     test("PBO-05: does not offer " + title, () => {
       // arrange

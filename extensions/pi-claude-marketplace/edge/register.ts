@@ -199,6 +199,7 @@ export function registerClaudePluginCommand(
   const enable = makeEnableDisableHandler(true, hooksRouting);
   const disable = makeEnableDisableHandler(false, hooksRouting);
   const update = makeUpdateHandler(updatePlugins);
+  const reinstall = makeReinstallHandler(reinstallPlugins);
   const fetch = makeFetchHandler();
   const list = makeListHandler(deps.completionCache);
   // RELOADCMD-D1: Pi makes a fresh command context for each invocation
@@ -218,6 +219,7 @@ export function registerClaudePluginCommand(
       enable,
       disable,
       update,
+      reinstall,
       fetch,
       reload: makeReloadHandler(requestReload, "browser"),
     },
@@ -232,7 +234,7 @@ export function registerClaudePluginCommand(
     prune,
     update,
     fetch,
-    reinstall: makeReinstallHandler(reinstallPlugins),
+    reinstall,
     list,
     pluginInfo,
     search: makeSearchHandler(deps.completionCache),

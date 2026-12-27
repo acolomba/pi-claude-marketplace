@@ -356,6 +356,7 @@ Feature: Plugin TUI retry
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       ❯ Uninstall
       Info
       ⊘ Uninstall failed for app: lock held. See Messages.
@@ -440,6 +441,7 @@ Feature: Plugin TUI retry
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       ❯ Uninstall
       Info
       ⊘ Uninstall failed for app: lock held. See Messages.

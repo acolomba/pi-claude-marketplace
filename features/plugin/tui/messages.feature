@@ -148,6 +148,7 @@ Feature: Plugin TUI messages
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       Changes applied. Reload now ^R
@@ -389,6 +390,7 @@ Feature: Plugin TUI messages
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       ❯ Uninstall
       Info
       ⊘ app stays installed: uninstall it from Local too.
@@ -404,6 +406,7 @@ Feature: Plugin TUI messages
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ⊘ app stays installed: uninstall it from Local too.
@@ -493,6 +496,7 @@ Feature: Plugin TUI messages
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       ❯ Info
       ✓ Installed app.
@@ -510,6 +514,7 @@ Feature: Plugin TUI messages
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       ⊘ Disable failed for app: lock held. See Messages.

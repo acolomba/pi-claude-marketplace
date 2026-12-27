@@ -404,6 +404,7 @@ Feature: Plugin TUI selection
       Installed components: Skills
       Disable plugin
       Update now
+      Reinstall
       Uninstall
       Install in User scope
       ❯ Info

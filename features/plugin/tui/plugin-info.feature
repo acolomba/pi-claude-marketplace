@@ -550,6 +550,7 @@ Feature: Plugin TUI plugin info
       Installed components: Skills
       ❯ Disable plugin
       Update now
+      Reinstall
       Uninstall
       Info
       ⊘ Disable failed for lib: unreadable. See Messages.

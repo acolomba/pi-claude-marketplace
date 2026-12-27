@@ -4,6 +4,8 @@ import { describe, test } from "node:test";
 import {
   changeOutcome,
   changeText,
+  lacksVersion,
+  reinstallOutcome,
   updateOutcome,
   updateText,
   versionStep,
@@ -11,6 +13,7 @@ import {
 
 import type {
   ChangeOutcome,
+  ReinstallOutcome,
   UpdateOutcome,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/change-outcome.ts";
 import type { ResolvedRow } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
@@ -134,7 +137,7 @@ describe("updateOutcome", () => {
     {
       title: "that a disabled plugin got the offered version into its record",
       ended: { ...row, status: "skipped", reasons: ["already disabled"] },
-      expected: { kind: "recorded" },
+      expected: { kind: "recorded", version: "2.0.0" },
     },
     {
       title: "that a version leaves out a part that the form did not show",
@@ -153,6 +156,11 @@ describe("updateOutcome", () => {
       expected: { kind: "held", version: "1.0.0" },
     },
     {
+      title: "the version of the record when a held row does not name it",
+      ended: { ...row, status: "skipped", severity: "warning", reasons: ["dependents constrain"] },
+      expected: { kind: "held", version: "2.0.0" },
+    },
+    {
       title: "nothing in a plugin that was left out for another reason",
       ended: { ...row, status: "skipped", severity: "warning", reasons: ["not installed"] },
       expected: undefined,
@@ -165,10 +173,74 @@ describe("updateOutcome", () => {
   ] satisfies { title: string; ended: ResolvedRow; expected: UpdateOutcome | undefined }[]) {
     test("PBL-07: reads " + title, () => {
       // act
-      const outcome = updateOutcome(ended);
+      const outcome = updateOutcome(ended, "2.0.0");
 
       // assert
       assert.deepStrictEqual(outcome, expected);
+    });
+  }
+});
+
+describe("reinstallOutcome", () => {
+  const row = { name: "app", severity: "info", needsReload: false } as const;
+  for (const { title, ended, expected } of [
+    {
+      title: "both versions of a reinstalled plugin",
+      ended: { ...row, status: "reinstalled", from: "1.0.0", version: "2.0.0", reasons: [] },
+      expected: { kind: "reinstalled", from: "1.0.0", to: "2.0.0" },
+    },
+    {
+      title: "that a disabled plugin stays as it is",
+      ended: { ...row, status: "skipped", reasons: ["already disabled"] },
+      expected: { kind: "disabled" },
+    },
+    {
+      title: "that another plugin holds the version back",
+      ended: { ...row, status: "skipped", severity: "warning", reasons: ["dependents constrain"] },
+      expected: { kind: "held", version: "1.5.0" },
+    },
+    {
+      title: "that the marketplace offers the plugin no more",
+      ended: { ...row, status: "skipped", severity: "warning", reasons: ["not in manifest"] },
+      expected: { kind: "gone", version: "1.5.0" },
+    },
+    {
+      title: "nothing in a plugin that was left out for another reason",
+      ended: { ...row, status: "skipped", severity: "warning", reasons: ["not installed"] },
+      expected: undefined,
+    },
+    {
+      title: "nothing in a failure",
+      ended: { ...row, status: "failed", severity: "error", reasons: ["already disabled"] },
+      expected: undefined,
+    },
+  ] satisfies { title: string; ended: ResolvedRow; expected: ReinstallOutcome | undefined }[]) {
+    test("ENBL-05, D-RG17-17: reads " + title, () => {
+      // act
+      const outcome = reinstallOutcome(ended, "1.5.0");
+
+      // assert
+      assert.deepStrictEqual(outcome, expected);
+    });
+  }
+});
+
+describe("lacksVersion", () => {
+  for (const [change, expected] of [
+    [undefined, false],
+    [{ kind: "current" }, false],
+    [{ kind: "reinstalled" }, false],
+    [{ kind: "recorded" }, true],
+    [{ kind: "held" }, true],
+    [{ kind: "gone" }, true],
+    [{ kind: "held", version: "1.0.0" }, false],
+  ] as const) {
+    test(`PBL-07: is ${String(expected)} for ${JSON.stringify(change) ?? "no outcome"}`, () => {
+      // act
+      const lacks = lacksVersion(change);
+
+      // assert
+      assert.equal(lacks, expected);
     });
   }
 });
@@ -182,6 +254,7 @@ describe("updateText", () => {
       { kind: "recorded", version: "2.0.0" },
       "app is disabled: version 2.0.0 recorded, nothing installed.",
     ],
+    [{ kind: "disabled" }, "app is disabled: nothing reinstalled."],
     [{ kind: "recorded" }, "app is disabled: the offered version is recorded, nothing installed."],
     [{ kind: "gone", version: "1.0.0" }, "app stays at 1.0.0. tools does not offer it any more."],
     [
