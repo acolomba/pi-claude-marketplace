@@ -275,7 +275,7 @@ Plans:
   5. Each of these behaviors has a cucumber scenario that fails without the change.
   6. A plugin whose marketplace has the same name but another source gets no saved value and no secret, in hooks, content, and MCP servers. One source written in two ways gives the same values (OPTST-06, D-PO-06). This is built before a server gets a secret.
 
-**Plans**: 9/13 plans executed
+**Plans**: 10/13 plans executed
 
 Plans:
 
@@ -308,7 +308,7 @@ Plans:
 
 **Wave 7** *(blocked on Wave 6 completion)*
 
-- [ ] 05-10-PLAN.md — A load reports a taken name, and scenarios prove load order, first turn, trust, and autoapply
+- [x] 05-10-PLAN.md — A load reports a taken name, and scenarios prove load order, first turn, trust, and autoapply
 
 **Wave 8** *(blocked on Wave 7 completion)*
 
@@ -489,7 +489,7 @@ Plans:
 | 2. Saved Values in Skills, Commands, and Agents | 5/5 | Complete    | 2026-12-26 |
 | 3. Install Values and Unset Options | 7/7 | Complete    | 2026-12-27 |
 | 4. Secrets File and Lifecycle | 9/9 | Complete    | 2026-12-27 |
-| 5. Secrets in MCP Servers | 9/13 | In Progress | - |
+| 5. Secrets in MCP Servers | 10/13 | In Progress | - |
 | 6. Documents | 0/TBD | Not started | - |
 
 ## Carried Forward
