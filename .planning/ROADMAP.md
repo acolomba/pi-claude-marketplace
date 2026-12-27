@@ -293,15 +293,15 @@ Plans:
   2. When a release has a capability that the ledger does not hold, or lacks one that the ledger holds, the run is red and its summary names it. A trial run with one known event taken out of the ledger shows this (PLDG-04).
   3. When an extraction returns nothing or loses its place in the source, the run is red and says so in other words than for a missing row (PLDG-04).
   4. Each capability that the first run finds and the ledger lacked has a row with a state before Phase 4 starts.
-**Plans**: 0/3 plans executed
+**Plans**: 3/3 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 03-01-PLAN.md — Build the release check from end to end for one family of the ledger, the hook events: the download, the comparison in both directions, the findings, the sources that it could not read, and the weekly workflow.
-- [ ] 03-02-PLAN.md — Give each capability that the release check finds, and the ledger lacks, a row with a state: 12 capabilities that the documentation lists in full, and those of 22 environment variables that change what a plugin does.
+- [x] 03-01-PLAN.md — Build the release check from end to end for one family of the ledger, the hook events: the download, the comparison in both directions, the findings, the sources that it could not read, and the weekly workflow.
+- [x] 03-02-PLAN.md — Give each capability that the release check finds, and the ledger lacks, a row with a state: 12 capabilities that the documentation lists in full, and those of 22 environment variables that change what a plugin does.
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 03-03-PLAN.md — Compare every family that a source lists completely, see a changed type of a name that the ledger holds, and tell a person what to do when the run is red.
+- [x] 03-03-PLAN.md — Compare every family that a source lists completely, see a changed type of a name that the ledger holds, and tell a person what to do when the run is red.
 
 #### Phase 4: Current Models
 
@@ -317,29 +317,29 @@ Plans:
   3. A `PostModelSwitch` hook that names `claude-opus-5-6` or `claude-sonnet-5-6` runs on a switch to that model, a hook for another model does not, and the install reports no matcher mismatch for these names (PMDL-02).
   4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a subagent runs on that model wherever Claude Code lets the variable decide (PMDL-03).
   5. An agent runs on the model of its frontmatter with no flag, or PMDL-04 is closed with the maintainer's decision ID (PMDL-04).
-**Plans**: 0/9 plans executed
+**Plans**: 9/9 plans executed
 
 Plans:
 **Wave 1**
-- [ ] 04-01-PLAN.md — Select the current Claude models: `opus` and `sonnet` mean version 5.6, a provider that lacks it gives the next older version of the family, and a hook matcher can name the 5.6 models.
-- [ ] 04-02-PLAN.md — Refuse a plugin source that lacks `./`, before anything goes to a git host, and keep the token and telemetry variables away from hooks and `!` commands.
-- [ ] 04-03-PLAN.md — Match the paths of an `if` rule and of `disallowed-tools` as Claude Code does, and run a hook only for the tool that its rule names.
+- [x] 04-01-PLAN.md — Select the current Claude models: `opus` and `sonnet` mean version 5.6, a provider that lacks it gives the next older version of the family, and a hook matcher can name the 5.6 models.
+- [x] 04-02-PLAN.md — Refuse a plugin source that lacks `./`, before anything goes to a git host, and keep the token and telemetry variables away from hooks and `!` commands.
+- [x] 04-03-PLAN.md — Match the paths of an `if` rule and of `disallowed-tools` as Claude Code does, and run a hook only for the tool that its rule names.
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 04-04-PLAN.md — Choose the real model when a subagent starts, with virtual models of Pi that keep to the user's model scope, and prove it with real subagents for each way to start one.
+- [x] 04-04-PLAN.md — Choose the real model when a subagent starts, with virtual models of Pi that keep to the user's model scope, and prove it with real subagents for each way to start one.
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 04-05-PLAN.md — Keep the new models out of hook inputs, skills, and prompt hooks, which need a real one, and record the route with its limits.
+- [x] 04-05-PLAN.md — Keep the new models out of hook inputs, skills, and prompt hooks, which need a real one, and record the route with its limits.
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 04-06-PLAN.md — Run every plugin agent on the model of its file with no flag, as a fork and as a step of a workflow too.
+- [x] 04-06-PLAN.md — Run every plugin agent on the model of its file with no flag, as a fork and as a step of a workflow too.
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 04-07-PLAN.md — Warn once when the model of an agent cannot run, and put the real model into a call under a capability ceiling and under the user's model scope.
+- [x] 04-07-PLAN.md — Warn once when the model of an agent cannot run, and put the real model into a call under a capability ceiling and under the user's model scope.
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 04-08-PLAN.md — Accept `--map-model` without any effect, in every layer, in both README files, and in the requirements document.
-- [ ] 04-09-PLAN.md — Let `CLAUDE_CODE_SUBAGENT_MODEL` select the model of plugin agents and forks where neither the call nor a file names one.
+- [x] 04-08-PLAN.md — Accept `--map-model` without any effect, in every layer, in both README files, and in the requirements document.
+- [x] 04-09-PLAN.md — Let `CLAUDE_CODE_SUBAGENT_MODEL` select the model of plugin agents and forks where neither the call nor a file names one.
 
 #### Phase 5: Plugin Names, Manifest, and Catalog
 
@@ -809,8 +809,8 @@ Plans:
 | --- | --- | --- | --- |
 | 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
 | 2. Every Row and the Corrected Documents | 22/22 | Complete    | 2026-12-26 |
-| 3. Release Check | 0/TBD | Not started | - |
-| 4. Current Models | 0/TBD | Not started | - |
+| 3. Release Check | 3/3 | Waits for the maintainer | - |
+| 4. Current Models | 9/9 | Waits for the maintainer | - |
 | 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |
 | 6. Hook Matching and Sources | 0/TBD | Not started | - |
 | 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |

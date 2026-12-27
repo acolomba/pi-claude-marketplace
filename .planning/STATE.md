@@ -72,7 +72,8 @@ Last activity: 2026-12-26 — Phase 02 complete, transitioned to Phase 03
 
 | Phase | State | Resume |
 |-------|-------|--------|
-| 3 | verification_deferred_human: 12 of 12 verified, and one judgment waits for the maintainer (the common reason of the 147 settings that have no row). The maintainer asked for one review before the pull request, so Phase 4 goes on and Phase 3 is closed at that review | /gsd-verify-work 3 |
+| 3 | verification_deferred_human: 12 of 12 verified, and one judgment waits for the maintainer (the common reason of the 147 settings that have no row). The maintainer asked for one review before the pull request, so Phase 4 goes on and Phase 3 is closed at that review. Phase 4 changed files that its verification covers, so the verifier must run again first | /gsd-execute-phase 3 |
+| 4 | verification_deferred_human: 14 of 15 verified, no gap. The maintainer has to accept the two limits of `CLAUDE_CODE_SUBAGENT_MODEL` (criterion 4) and the provider order of D-CPL4-02 (criterion 1), and has two manual checks. Q20 to Q26 of the review file hold them | /gsd-verify-work 4 |
 
 ## Known Risk Worth Revisiting
 
