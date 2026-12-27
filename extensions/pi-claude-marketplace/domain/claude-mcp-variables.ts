@@ -567,6 +567,24 @@ export function serverOptionKeys(server: unknown): readonly string[] {
   return namedOptionKeys(scannedFields(server)?.values ?? []);
 }
 
+/**
+ * D-PO5-03: whether `command`, `args`, or `url` of a raw plugin MCP server
+ * config names a secret with a value. An entry in `mcp-adapter.json` cannot give
+ * a secret to such a field, so pi-mcp-adapter runs the server from its memory.
+ */
+export function runsFromMemory(
+  server: unknown,
+  options: Pick<ResolvedOptions, "values" | "mcpValues" | "sensitive"> | undefined,
+): boolean {
+  const fields = scannedFields(server);
+  if (options === undefined || fields === undefined) {
+    return false;
+  }
+
+  const secrets = serverSecretsOf(options);
+  return namedOptionKeys(fields.direct).some((key) => secrets.has(key));
+}
+
 function namedOptionKeys(values: readonly string[]): string[] {
   const named = new Set<string>();
   for (const raw of values) {

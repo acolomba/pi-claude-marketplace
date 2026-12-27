@@ -40,9 +40,10 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { notifyHookNotice } from "../../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../../shared/notification-run.ts";
+import { settlesWithin } from "../../shared/settles-within.ts";
 
 import { HOOK_AGENT_PREFIX } from "./agent-delegation.ts";
-import { createHooksHydration, settlesWithin } from "./event-router.ts";
+import { createHooksHydration } from "./event-router.ts";
 import { createHooksRuntime } from "./runtime.ts";
 
 import type {

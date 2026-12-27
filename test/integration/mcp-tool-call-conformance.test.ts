@@ -7,26 +7,16 @@
 // start when the adapter loads last and works at the load that follows.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { resolveCompanion } from "../../features/lib/companions.ts";
 import { HOOK_MCP_TOOL_SERVER, writeStubAnswers } from "../../features/lib/hook-mcp-tool-server.ts";
-import {
-  adapterCredentialStoreEnvironment,
-  writeAdapterOnboardingSeed,
-} from "../../features/lib/mcp-implementation.ts";
-import { PiProcess } from "../../features/lib/pi-process.ts";
 import { within } from "../../features/lib/subagent-hook-session.ts";
-import { harnessDirectory } from "../../features/lib/turn-records.ts";
 
 import { MCP_TOOL_CALL_PROBE } from "./mcp-tool-call-probe.ts";
+import { createProbeSandbox } from "./probe-pi.ts";
 
 import type { ProbeCall, ProbeRow, ProbeText } from "./mcp-tool-call-probe.ts";
-import type { TestContext } from "node:test";
 
 // The first answer waits for Pi's start, which compiles both extensions, and
 // for the adapter's own wait on its servers.
@@ -58,68 +48,15 @@ const LARGE_RESULTS = [
 
 const PROBE_EXTENSION = fileURLToPath(new URL("mcp-tool-call-probe.ts", import.meta.url));
 
-// Starts a Pi that loads the probe before the adapter, with three servers of
-// the user, and registers its stop and the sandbox's removal with `t`.
-async function startProbePi(t: TestContext): Promise<PiProcess> {
-  const adapter = await resolveCompanion("pi-mcp-adapter");
-  // The onboarding seed goes only into a root with this prefix.
-  const root = await realpath(await mkdtemp(path.join(tmpdir(), "pi-cm-features-mcp-call-")));
-  let pi: PiProcess | undefined = undefined;
-  t.after(async () => {
-    try {
-      await pi?.stop();
-    } finally {
-      await rm(root, { recursive: true, force: true });
-    }
-  });
-  const home = path.join(root, "home");
-  const agentDir = path.join(home, ".pi", "agent");
-  const cwd = path.join(root, "project");
-  const temporaryDirectory = path.join(home, "tmp");
-  const harness = harnessDirectory(home);
-  await mkdir(agentDir, { recursive: true });
-  await mkdir(cwd);
-  await mkdir(temporaryDirectory);
-  await mkdir(harness);
-  await writeStubAnswers(harness, "user", "scripted", [
-    { characters: 16_000 },
-    { characters: 17_000 },
-    { characters: 60_000 },
-    ...LARGE_RESULTS.map((result) => ({ result })),
-  ]);
-  await writeFile(
-    path.join(agentDir, "mcp-adapter.json"),
-    JSON.stringify({
-      mcpServers: {
-        scripted: {
-          command: process.execPath,
-          args: [HOOK_MCP_TOOL_SERVER, "echo", "user", "scripted"],
-        },
-        plain: { command: process.execPath, args: [HOOK_MCP_TOOL_SERVER, "echo"] },
-        exits: { command: process.execPath, args: ["--eval", ""] },
-      },
-    }),
-  );
-  await writeAdapterOnboardingSeed(agentDir, adapter.version);
-  const certificates = path.join(root, "no-extra-certificates.pem");
-  await writeFile(certificates, "");
-  pi = await PiProcess.start(
-    { home, agentDir, cwd },
-    {
-      NODE_EXTRA_CA_CERTS: certificates,
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_CONFIG_GLOBAL: path.join(home, ".gitconfig"),
-      GIT_SSL_CAINFO: certificates,
-      PATH: process.env.PATH ?? "",
-    },
-    {
-      realExtension: PROBE_EXTENSION,
-      extensions: [adapter.entry],
-      environment: { TMPDIR: temporaryDirectory, ...adapterCredentialStoreEnvironment() },
-    },
-  );
-  return pi;
-}
+// The servers of the user that the probe calls.
+const USER_SERVERS = {
+  scripted: {
+    command: process.execPath,
+    args: [HOOK_MCP_TOOL_SERVER, "echo", "user", "scripted"],
+  },
+  plain: { command: process.execPath, args: [HOOK_MCP_TOOL_SERVER, "echo"] },
+  exits: { command: process.execPath, args: ["--eval", ""] },
+};
 
 // Leaves out what the adapter may word as it likes: the notice that stands in
 // for an answer over its limit, the text that stands in for a part that is no
@@ -159,7 +96,18 @@ test("D-RG14-01: the installed pi-mcp-adapter answers each call as the client re
     { name: "21 parts", server: "scripted", tool: "echo", text: "" },
     { name: "an image", server: "plain", tool: "echo", text: "image" },
   ];
-  const pi = await startProbePi(t);
+  const sandbox = await createProbeSandbox(t);
+  await writeStubAnswers(sandbox.harness, "user", "scripted", [
+    { characters: 16_000 },
+    { characters: 17_000 },
+    { characters: 60_000 },
+    ...LARGE_RESULTS.map((result) => ({ result })),
+  ]);
+  const pi = await sandbox.start({
+    probe: PROBE_EXTENSION,
+    first: "probe",
+    userServers: USER_SERVERS,
+  });
 
   // act
   const { entries, extensionErrors } = await within(

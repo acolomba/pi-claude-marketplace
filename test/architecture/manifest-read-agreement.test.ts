@@ -22,7 +22,7 @@
  *     install cascade resolves a plugin's dependencies through. It answers the
  *     same question `info` renders, against the same planted tree, so the two
  *     cannot disagree about which file declares what a plugin depends on.
- *   - `bridges/mcp/builtin-description.ts::readBuiltinServerDescription`, the
+ *   - `bridges/mcp/builtin-description.ts::readServerDescription`, the
  *     description Pi's built-in MCP shows for a plugin's servers, which it
  *     reads from the first manifest location present. Each planted manifest
  *     describes the plugin by its own location, so the returned text names
@@ -43,7 +43,7 @@ import { devNull, tmpdir } from "node:os";
 import path from "node:path";
 import test, { type TestContext } from "node:test";
 
-import { readBuiltinServerDescription } from "../../extensions/pi-claude-marketplace/bridges/mcp/builtin-description.ts";
+import { readServerDescription } from "../../extensions/pi-claude-marketplace/bridges/mcp/builtin-description.ts";
 import {
   requireInstallable,
   resolveStrict,
@@ -109,7 +109,7 @@ async function plantPlugin(
  * the `marketplace.json` that lists the plugin, as an in-place path source.
  */
 async function readDescription(marketplaceRoot: string): Promise<string | undefined> {
-  return readBuiltinServerDescription({
+  return readServerDescription({
     manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
     marketplaceRoot,
     pluginName: ENTRY.name,

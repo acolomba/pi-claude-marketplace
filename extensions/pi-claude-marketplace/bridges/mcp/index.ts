@@ -20,7 +20,7 @@ export { unstageMcpServers } from "./unstage.ts";
 export { optionBlockedNotice } from "./option-blocked-notice.ts";
 export { syncWithheldOptionServers } from "./option-withhold.ts";
 export type { OwnerServerFacts } from "./option-withhold.ts";
-export { readBuiltinServerDescription } from "./builtin-description.ts";
+export { readServerDescription } from "./builtin-description.ts";
 export { builtinServerConfig } from "./builtin-entry.ts";
 export { readMcpJsonServerNamespaces } from "./builtin-overrides.ts";
 export { syncBuiltinRegistrations } from "./builtin-registration.ts";

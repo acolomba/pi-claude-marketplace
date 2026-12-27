@@ -9,8 +9,9 @@
 // Claude's rule in `domain/claude-mcp-variables.ts`, and the `McpFieldEncoder`
 // of the implementation that runs the server writes the result in that
 // implementation's encoding: `adapterFieldEncoder` below, over
-// `adapter-escape.ts`, for pi-mcp-adapter, and `builtin-escape.ts` for Pi's
-// built-in MCP. The `env` values under `CLAUDE_PLUGIN_ROOT` and
+// `adapter-escape.ts`, for an entry of pi-mcp-adapter's file,
+// `RUNTIME_FIELD_ENCODER` below for a server in the adapter's memory (D-PO5-03), and
+// `builtin-escape.ts` for Pi's built-in MCP. The `env` values under `CLAUDE_PLUGIN_ROOT` and
 // `CLAUDE_PLUGIN_DATA` and every `oauth` value go through the encoder as
 // literal text. Every other field, every key and every non-string value is
 // copied unchanged. Bridge-local by design: shared/vars.ts owns content
@@ -50,8 +51,9 @@ export type SecretFieldWriter = (
  * reference to the option's process variable, which `names` gives by key for
  * one plugin, so no option value is written, and `secretField` writes a value
  * of `env` or `headers` that names a secret (D-PO5-02). `text` writes the
- * option's MCP value (D-PG10-12), its variable names filled by the rule of the
- * field (D-PO1-05).
+ * option's value, a secret too, its variable names filled by the rule of the
+ * field (D-PO1-05). It serves the configs that stay in memory: those of Pi's
+ * built-in MCP (D-PG10-12) and the definitions for pi-mcp-adapter (D-PO5-03).
  */
 export type McpOptionForm =
   | {
@@ -93,6 +95,18 @@ export function adapterFieldEncoder(
     optionForm: { kind: "reference", names, secretField },
   };
 }
+
+/**
+ * D-PO5-03: pi-mcp-adapter's encoder for a definition that stays in its memory.
+ * A reference that the plugin wrote stays one, for the adapter to expand. An
+ * option is text, and the escapes keep the adapter from expanding a marker or
+ * running a command in it.
+ */
+export const RUNTIME_FIELD_ENCODER: McpFieldEncoder = {
+  expanded: serializeSegments,
+  literal: serializeLiteral,
+  optionForm: { kind: "text" },
+};
 
 /**
  * Resolution context for one staged entry. `pluginRoot` / `pluginData` are the
@@ -155,7 +169,7 @@ interface FieldRule {
   readonly fieldClass: FieldClass;
   /** The `secret` flag of `McpFieldEncoder`. */
   readonly secret: boolean;
-  /** Whether the field can hold a plugin's secret (D-PO5-01). */
+  /** Whether the field of an entry in a file can hold a plugin's secret (D-PO5-01). */
   readonly takesSecrets: boolean;
 }
 
@@ -167,6 +181,10 @@ const HEADERS_RULE: FieldRule = { fieldClass: "remote", secret: true, takesSecre
 // D-PG10-21: a plugin that declares no `userConfig` gets no option pass.
 // D-PO5-01: this one pass has the secrets beside the MCP values. No other place
 // joins the two maps, because the process variables come from `mcpValues`.
+// D-PO5-03: the text form gives a secret to every field, because its configs
+// stay in memory. `builtinServerConfig` asks `mcpOptionBlock` first, which still
+// blocks a server of Pi's built-in MCP with a secret in `command`, `args`, or
+// `url`.
 function optionPass(
   form: McpOptionForm,
   options: ResolvedOptions | undefined,
@@ -176,9 +194,13 @@ function optionPass(
     return undefined;
   }
 
-  const secrets = takesSecrets ? serverSecretsOf(options) : new Map<string, string>();
+  const secrets = serverSecretsOf(options);
   return form.kind === "reference"
-    ? { form: "reference", names: form.names, secrets: new Set(secrets.keys()) }
+    ? {
+        form: "reference",
+        names: form.names,
+        secrets: new Set(takesSecrets ? secrets.keys() : []),
+      }
     : { form: "text", mcpValues: new Map([...options.mcpValues, ...secrets]) };
 }
 
