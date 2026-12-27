@@ -507,10 +507,13 @@ function tokenizeName(segment: string): PathToken[] {
 }
 
 /**
- * The tokens of a pattern's segments. `**` as a whole segment stands for zero
- * or more folders, and at the end for everything below.
+ * The tokens of a pattern's names. `**` as a whole name stands for zero or
+ * more folders, and alone for every path. Claude Code takes a `/**` off the
+ * end of a rule before it matches, so `dir/**` names the folder `dir`, and
+ * with it every file below.
  */
-function tokenizePath(segments: readonly string[]): PathToken[] {
+function tokenizePath(names: readonly string[]): PathToken[] {
+  const segments = names.length > 1 && names.at(-1) === GLOBSTAR ? names.slice(0, -1) : names;
   return segments.flatMap((segment, index): PathToken[] => {
     const last = index === segments.length - 1;
     if (segment === GLOBSTAR) {
@@ -719,6 +722,15 @@ function stripBase(absoluteBase: string, absPath: string): string | null {
   return null;
 }
 
+/**
+ * An absolute path below the root of the filesystem, as Claude Code writes it
+ * for a `//` rule: `c:/a` is `c/a`, because the drive of a Windows path counts
+ * as a folder, and a network path starts with the name of its server.
+ */
+function belowFilesystemRoot(absPath: string): string {
+  return absPath.replace(/^([a-z]):/u, "$1").replace(/^\/+/u, "");
+}
+
 // A path of the platform of `pathApi` with `/` separators, as a glob reads it.
 function slashed(p: string, pathApi: typeof path): string {
   return p.split(pathApi.sep).join("/");
@@ -764,7 +776,9 @@ export function compilePathGlob(
         return true;
       }
 
-      const tail = stripBase(foldedBase, slashed(absPath, pathApi).toLowerCase());
+      const file = slashed(absPath, pathApi).toLowerCase();
+      const tail =
+        anchor.kind === "filesystem-root" ? belowFilesystemRoot(file) : stripBase(foldedBase, file);
       return tail !== null && namesPath(tokens, tail);
     },
   };

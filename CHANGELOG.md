@@ -20,6 +20,8 @@
   - A `prompt` or `agent` hook without a model now uses an older Haiku if the session's provider lacks the newest one.
   - Path rules in a hook's `if` and in `disallowed-tools` now also select files in the project folder and below a named folder, such as `server.key` for `**/*.key`.
   - `disallowed-tools: Read(<path>)` now also refuses edits and writes of the file.
+  - `disallowed-tools: Read(secrets/**)` now also refuses a search of the folder `secrets` itself.
+  - On Windows, a path rule that starts with `//`, such as `//c/**/.env`, now matches files.
   - A hook with `if: Edit(...)` no longer runs on a write, and one with `Read(...)` no longer on a search. Add a hook with `Write(...)`, or one for searches without `if`.
   - A plugin source such as `plugins/formatter` no longer installs the GitHub repository of that name. Marketplace authors must write `./plugins/formatter`.
   - A plugin that you installed through such a source keeps the files of that repository. `/claude:plugin update` shows it as `{no longer installable}`. Read its files, and uninstall it if you do not trust them.

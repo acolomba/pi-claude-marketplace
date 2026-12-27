@@ -28,7 +28,8 @@
       "state": "shipped-with-limit",
       "scenarios": [
         "features/hook/configuration.feature :: An if path condition selects the writes and the edits in the folder that its pattern names",
-        "features/hook/configuration.feature :: An if path condition selects a file with no folder between, and every file below a folder that it names"
+        "features/hook/configuration.feature :: An if path condition selects a file with no folder between, and every file below a folder that it names",
+        "features/hook/configuration.feature :: An if path condition that ends in /** also selects a file that has the name of its folder"
       ],
       "limits": [
         {
