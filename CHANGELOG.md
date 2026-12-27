@@ -9,6 +9,9 @@
   - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if no provider with a key offers their own version.
   - A `PostModelSwitch` hook can now name `claude-opus-5-6` or `claude-sonnet-5-6` in its matcher.
   - A `prompt` or `agent` hook without a model now uses an older Haiku if the session's provider lacks the newest one.
+  - Path rules in a hook's `if` and in `disallowed-tools` now also select files in the project folder and below a named folder, such as `server.key` for `**/*.key`.
+  - `disallowed-tools: Read(<path>)` now also refuses edits and writes of the file.
+  - A hook with `if: Edit(...)` no longer runs on a write, and one with `Read(...)` no longer on a search. Add a hook with `Write(...)`, or one for searches without `if`.
 
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 

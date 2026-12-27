@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { IF_PREFIX_TARGETS } from "../../../extensions/pi-claude-marketplace/domain/components/hook-if-targets.ts";
 
-test("maps every permission prefix to its complete Pi target", () => {
+test("maps every permission prefix to its Pi tools in an if field and as a limit", () => {
   // arrange
   const expectedTargets = {
     Bash: {
@@ -15,15 +15,18 @@ test("maps every permission prefix to its complete Pi target", () => {
       extractTarget: "command",
     },
     Read: {
-      piEvents: new Set(["read", "grep", "find", "ls"]),
+      piEvents: new Set(["read"]),
+      limitEvents: new Set(["read", "grep", "find", "ls", "edit", "write"]),
       extractTarget: "path",
     },
     Edit: {
-      piEvents: new Set(["edit", "write"]),
+      piEvents: new Set(["edit"]),
+      limitEvents: new Set(["edit", "write"]),
       extractTarget: "path",
     },
     Write: {
       piEvents: new Set(["write"]),
+      limitEvents: new Set(["write"]),
       extractTarget: "path",
     },
   };

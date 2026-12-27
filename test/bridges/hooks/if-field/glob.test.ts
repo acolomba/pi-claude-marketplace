@@ -405,21 +405,112 @@ describe("compilePowerShellGlob", () => {
   }
 });
 
+const WORK = { homedir: "/home/reader", cwd: "/work", projectRoot: "/work" };
+const SRC_HERE = ["src/a.ts", "src/app.ts", "src/deep/a.ts", "src/deep/app.ts"];
+const SRC_ANYWHERE = ["a/src/a.ts", "lib/src/a.ts", ...SRC_HERE];
+const FILES = [
+  "x.ts",
+  "x.js",
+  "a.txt",
+  "[a].txt",
+  "!x.ts",
+  "#x.ts",
+  "a/x.ts",
+  ...SRC_ANYWHERE,
+  "srcs/a.ts",
+];
+
+// Each row holds the files of `FILES` that a pattern selects in a hook's `if`,
+// and in `disallowed-tools` where that differs.
+const PATTERNS: readonly {
+  readonly raw: string;
+  readonly selects: readonly string[];
+  readonly limits?: readonly string[];
+}[] = [
+  { raw: "**/x.ts", selects: ["x.ts", "a/x.ts"] },
+  { raw: "a/**/x.ts", selects: ["a/x.ts"] },
+  { raw: "src/**/app.ts", selects: ["src/app.ts", "src/deep/app.ts"] },
+  { raw: "**/src/**", selects: SRC_ANYWHERE },
+  { raw: "**/src", selects: SRC_ANYWHERE },
+  { raw: "src", selects: SRC_ANYWHERE },
+  { raw: "src/", selects: SRC_ANYWHERE },
+  { raw: "./src", selects: SRC_ANYWHERE },
+  { raw: "/src", selects: SRC_HERE },
+  { raw: "src/*", selects: SRC_HERE },
+  { raw: "/src/*", selects: SRC_HERE },
+  { raw: "src/**", selects: SRC_HERE, limits: SRC_ANYWHERE },
+  { raw: "./src/**", selects: SRC_HERE, limits: SRC_ANYWHERE },
+  { raw: "SRC/**", selects: SRC_HERE, limits: SRC_ANYWHERE },
+  { raw: "src/**/", selects: SRC_HERE, limits: SRC_ANYWHERE },
+  { raw: "/src/**", selects: SRC_HERE },
+  { raw: "a/src/**", selects: ["a/src/a.ts"] },
+  { raw: "x.ts", selects: ["x.ts", "a/x.ts"] },
+  { raw: "./x.ts", selects: ["x.ts", "a/x.ts"] },
+  { raw: "/x.ts", selects: ["x.ts"] },
+  { raw: "X.TS", selects: ["x.ts", "a/x.ts"] },
+  { raw: "Src/App.ts", selects: ["src/app.ts"] },
+  { raw: "src/**.ts", selects: ["src/a.ts", "src/app.ts"] },
+  { raw: "x.?s", selects: ["x.ts", "x.js", "a/x.ts"] },
+  { raw: "x.[jt]s", selects: ["x.ts", "x.js", "a/x.ts"] },
+  {
+    raw: "[a-c]*",
+    selects: [
+      "a.txt",
+      "a/x.ts",
+      "a/src/a.ts",
+      "lib/src/a.ts",
+      "src/a.ts",
+      "src/app.ts",
+      "src/deep/a.ts",
+      "src/deep/app.ts",
+      "srcs/a.ts",
+    ],
+  },
+  { raw: "[!a-w].ts", selects: ["x.ts", "a/x.ts"] },
+  { raw: "[a].txt", selects: ["a.txt"] },
+  { raw: "\\[a\\].txt", selects: ["[a].txt"] },
+  { raw: "src?a.ts", selects: [] },
+  { raw: "src[/]a.ts", selects: [] },
+  { raw: "src//a.ts", selects: ["src/a.ts"] },
+  { raw: "src/a.ts ", selects: ["src/a.ts"] },
+  { raw: "!x.ts", selects: [] },
+  { raw: "./!x.ts", selects: [] },
+  { raw: "\\!x.ts", selects: ["!x.ts"] },
+  { raw: "#x.ts", selects: [] },
+  { raw: "\\#x.ts", selects: ["#x.ts"] },
+  { raw: "src/{app,x}.ts", selects: [] },
+  { raw: "src/***/app.ts", selects: [] },
+  { raw: "***", selects: [] },
+  { raw: "src/../x.ts", selects: [] },
+  { raw: "../x.ts", selects: [] },
+  { raw: "**", selects: FILES },
+  { raw: "*", selects: FILES },
+  { raw: "**/**", selects: FILES },
+];
+
 describe("compilePathGlob", () => {
   test("compiles a normalized contained path glob into complete metadata", () => {
     // arrange
     const expectedMetadata = {
-      raw: "./src/**/report-*.ts",
+      raw: "./src/**/report-*.[JT]?",
       anchor: { kind: "cwd" },
       absoluteBase: "/workspace/project",
       tokens: [
         { kind: "literal", text: "src" },
         { kind: "slash" },
-        { kind: "globstar" },
-        { kind: "slash" },
+        { kind: "folders" },
         { kind: "literal", text: "report-" },
         { kind: "star" },
-        { kind: "literal", text: ".ts" },
+        { kind: "literal", text: "." },
+        {
+          kind: "one",
+          negated: false,
+          ranges: [
+            { from: "j", to: "j" },
+            { from: "t", to: "t" },
+          ],
+        },
+        { kind: "one", negated: true, ranges: [] },
       ],
     };
     const expectedMatches = {
@@ -428,11 +519,15 @@ describe("compilePathGlob", () => {
     };
 
     // act
-    const pathGlob = compilePathGlob("./src/**/report-*.ts", {
-      homedir: "/home/reader",
-      cwd: "/workspace/./project",
-      projectRoot: "/workspace/root",
-    });
+    const pathGlob = compilePathGlob(
+      "./src/**/report-*.[JT]?",
+      {
+        homedir: "/home/reader",
+        cwd: "/workspace/./project",
+        projectRoot: "/workspace/root",
+      },
+      "if",
+    );
     const metadata = {
       raw: pathGlob.raw,
       anchor: pathGlob.anchor,
@@ -457,12 +552,7 @@ describe("compilePathGlob", () => {
         raw: "//var/**",
         anchor: { kind: "filesystem-root" },
         absoluteBase: "",
-        tokens: [
-          { kind: "slash" },
-          { kind: "literal", text: "var" },
-          { kind: "slash" },
-          { kind: "globstar" },
-        ],
+        tokens: [{ kind: "literal", text: "var" }, { kind: "slash" }, { kind: "rest" }],
       },
       paths: {
         zeroSegments: "/var/",
@@ -501,7 +591,7 @@ describe("compilePathGlob", () => {
       },
     },
     {
-      title: "resolves dot slash to the normalized cwd base",
+      title: "resolves a dot slash before several names to the normalized cwd base",
       raw: "./src/*.ts",
       expectedMetadata: {
         raw: "./src/*.ts",
@@ -532,7 +622,7 @@ describe("compilePathGlob", () => {
         raw: "/docs/**",
         anchor: { kind: "project-root" },
         absoluteBase: "/workspace/root",
-        tokens: [{ kind: "literal", text: "docs" }, { kind: "slash" }, { kind: "globstar" }],
+        tokens: [{ kind: "literal", text: "docs" }, { kind: "slash" }, { kind: "rest" }],
       },
       paths: {
         zeroSegments: "/workspace/root/docs/",
@@ -552,7 +642,7 @@ describe("compilePathGlob", () => {
         raw: "src/**",
         anchor: { kind: "cwd" },
         absoluteBase: "/workspace/project",
-        tokens: [{ kind: "literal", text: "src" }, { kind: "slash" }, { kind: "globstar" }],
+        tokens: [{ kind: "literal", text: "src" }, { kind: "slash" }, { kind: "rest" }],
       },
       paths: {
         zeroSegments: "/workspace/project/src/",
@@ -566,13 +656,13 @@ describe("compilePathGlob", () => {
       },
     },
     {
-      title: "resolves a bare name to an any-depth cwd scan",
+      title: "resolves one name to an any-depth cwd scan",
       raw: ".env",
       expectedMetadata: {
         raw: ".env",
         anchor: { kind: "gitignore-bare" },
         absoluteBase: "/workspace/project",
-        tokens: [{ kind: "literal", text: ".env" }],
+        tokens: [{ kind: "folders" }, { kind: "literal", text: ".env" }],
       },
       paths: {
         root: "/workspace/project/.env",
@@ -594,11 +684,15 @@ describe("compilePathGlob", () => {
       const expectedPathMatches = expectedMatches;
 
       // act
-      const pathGlob = compilePathGlob(raw, {
-        homedir: "/home/reader/../reader",
-        cwd: "/workspace/project/../project",
-        projectRoot: "/workspace/root/../root",
-      });
+      const pathGlob = compilePathGlob(
+        raw,
+        {
+          homedir: "/home/reader/../reader",
+          cwd: "/workspace/project/../project",
+          projectRoot: "/workspace/root/../root",
+        },
+        "if",
+      );
       const compiledMetadata = {
         raw: pathGlob.raw,
         anchor: pathGlob.anchor,
@@ -628,10 +722,10 @@ describe("compilePathGlob", () => {
         tokens: [{ kind: "literal", text: "home.txt" }],
       },
       {
-        raw: "./cwd.txt",
-        anchor: { kind: "cwd" },
+        raw: "./dot.txt",
+        anchor: { kind: "gitignore-bare" },
         absoluteBase: "/same/base",
-        tokens: [{ kind: "literal", text: "cwd.txt" }],
+        tokens: [{ kind: "folders" }, { kind: "literal", text: "dot.txt" }],
       },
       {
         raw: "/project.txt",
@@ -653,18 +747,18 @@ describe("compilePathGlob", () => {
         raw: "bare.txt",
         anchor: { kind: "gitignore-bare" },
         absoluteBase: "/same/base",
-        tokens: [{ kind: "literal", text: "bare.txt" }],
+        tokens: [{ kind: "folders" }, { kind: "literal", text: "bare.txt" }],
       },
     ];
 
     // act
-    const metadata = ["~/home.txt", "./cwd.txt", "/project.txt", "dir/file.txt", "bare.txt"].map(
+    const metadata = ["~/home.txt", "./dot.txt", "/project.txt", "dir/file.txt", "bare.txt"].map(
       (raw) => {
-        const pathGlob = compilePathGlob(raw, {
-          homedir: "/same/./base",
-          cwd: "/same/./base",
-          projectRoot: "/same/./base",
-        });
+        const pathGlob = compilePathGlob(
+          raw,
+          { homedir: "/same/./base", cwd: "/same/./base", projectRoot: "/same/./base" },
+          "if",
+        );
         return {
           raw: pathGlob.raw,
           anchor: pathGlob.anchor,
@@ -678,177 +772,163 @@ describe("compilePathGlob", () => {
     assert.deepStrictEqual(metadata, expectedMetadata);
   });
 
-  test("accepts an empty pattern and empty anchor base without throwing", () => {
+  for (const raw of ["", " "]) {
+    test(`matches every path with the empty pattern ${JSON.stringify(raw)}`, () => {
+      // arrange
+      const pathGlob = compilePathGlob(raw, WORK, "if");
+
+      // act
+      const matches = ["/work", "/work/a.txt", "/other/a.txt"].map((file) =>
+        pathGlob.testAbsolute(file),
+      );
+
+      // assert
+      assert.deepStrictEqual(matches, [true, true, true]);
+    });
+  }
+
+  for (const { raw, folder, below } of [
+    { raw: "./", folder: true, below: false },
+    { raw: "**", folder: true, below: true },
+    { raw: "*", folder: true, below: true },
+    { raw: "?", folder: false, below: true },
+    { raw: "a", folder: false, below: true },
+  ]) {
+    test(`matches ${raw} against the working directory (${folder}) and a file in it (${below})`, () => {
+      // arrange
+      const pathGlob = compilePathGlob(raw, WORK, "if");
+
+      // act
+      const matches = {
+        folder: pathGlob.testAbsolute("/work"),
+        below: pathGlob.testAbsolute("/work/a"),
+      };
+
+      // assert
+      assert.deepStrictEqual(matches, { folder, below });
+    });
+  }
+
+  for (const { raw, file } of [
+    { raw: "src/*.ts", file: "/src/a.ts" },
+    { raw: "/src/*.ts", file: "/src/a.ts" },
+    { raw: "~/src/*.ts", file: "/src/a.ts" },
+    { raw: "//src/*.ts", file: "/src/a.ts" },
+  ]) {
+    test(`matches ${raw} below an anchor that is the root of the filesystem`, () => {
+      // arrange
+      const pathGlob = compilePathGlob(raw, { homedir: "/", cwd: "/", projectRoot: "/" }, "if");
+
+      // act
+      const matched = pathGlob.testAbsolute(file);
+
+      // assert
+      assert.strictEqual(matched, true);
+    });
+  }
+
+  for (const { raw, selects, limits } of PATTERNS) {
+    for (const { mode, expectedFiles } of [
+      { mode: "if", expectedFiles: selects },
+      { mode: "deny", expectedFiles: limits ?? selects },
+    ] as const) {
+      test(`D-CPL4-09: ${JSON.stringify(raw)} selects its files in the mode ${mode}`, () => {
+        // arrange
+        const pathGlob = compilePathGlob(raw, WORK, mode);
+
+        // act
+        const files = FILES.filter((file) => pathGlob.testAbsolute(`/work/${file}`));
+
+        // assert
+        assert.deepStrictEqual(files, expectedFiles);
+      });
+
+      test(`D-CPL4-09: ${JSON.stringify(raw)} selects the same Windows files in the mode ${mode}`, () => {
+        // arrange
+        const pathGlob = compilePathGlob(
+          raw,
+          { homedir: "C:\\Users\\me", cwd: "C:\\work", projectRoot: "C:\\work" },
+          mode,
+          path.win32,
+        );
+
+        // act
+        const files = FILES.filter((file) =>
+          pathGlob.testAbsolute(`c:\\Work\\${file.replaceAll("/", "\\")}`),
+        );
+
+        // assert
+        assert.deepStrictEqual(files, expectedFiles);
+      });
+    }
+  }
+
+  for (const { raw, selects } of [
+    { raw: "[a-c]", selects: ["a", "b", "c"] },
+    { raw: "[c-a]", selects: [] },
+    { raw: "[!a-c]", selects: ["d", "-", "]", "[", "!", "?"] },
+    { raw: "[^a-c]", selects: ["d", "-", "]", "[", "!", "?"] },
+    { raw: "[a-]", selects: ["a", "-"] },
+    { raw: "[]a]", selects: ["a", "]"] },
+    { raw: "[!]a]", selects: ["b", "c", "d", "-", "[", "!", "?"] },
+    { raw: "[a\\]b]", selects: ["a", "b", "]"] },
+    { raw: "[\\!a]", selects: ["a", "!"] },
+    { raw: "\\[", selects: ["["] },
+    { raw: "\\?", selects: ["?"] },
+    { raw: "[", selects: ["["] },
+    { raw: "[]", selects: ["[]"] },
+    { raw: "[a", selects: ["[a"] },
+    { raw: "[[a?", selects: ["[[ab"] },
+    { raw: "[a-", selects: ["[a-"] },
+    { raw: "b\\", selects: ["b\\"] },
+    { raw: "c\\ ", selects: ["c "] },
+  ]) {
+    test(`reads the signs of ${JSON.stringify(raw)} and leaves the plain letters`, () => {
+      // arrange
+      const names = [
+        ...["a", "b", "c", "d", "-", "]", "[", "!", "?"],
+        ...["[]", "[a", "[[ab", "[a-", "b\\", "c "],
+      ];
+      const pathGlob = compilePathGlob(raw, WORK, "if");
+
+      // act
+      const selected = names.filter((name) => pathGlob.testAbsolute(`/work/${name}`));
+
+      // assert
+      assert.deepStrictEqual(selected, selects);
+    });
+  }
+
+  for (const { raw, folder, last } of [
+    { raw: `./${"**/".repeat(12)}z`, folder: "d/", last: "z" },
+    { raw: `${"**/a/".repeat(400)}z`, folder: "a/", last: "z" },
+    { raw: `${"*a".repeat(400)}z`, folder: "aa", last: "z" },
+  ]) {
+    test(`judges the ${raw.length} characters of ${raw.slice(0, 12)}... against a long path in one pass`, () => {
+      // arrange
+      const pathGlob = compilePathGlob(raw, WORK, "if");
+      const long = `/work/${folder.repeat(500)}`;
+
+      // act
+      const matches = {
+        withoutEnd: pathGlob.testAbsolute(`${long}y`),
+        withEnd: pathGlob.testAbsolute(`${long}${last}`),
+      };
+
+      // assert
+      assert.deepStrictEqual(matches, { withoutEnd: false, withEnd: true });
+    });
+  }
+
+  test("reads a pattern of many unclosed sets as plain letters in one pass", () => {
     // arrange
-    const expectedMetadata = {
-      raw: "",
-      anchor: { kind: "gitignore-bare" },
-      absoluteBase: "",
-      tokens: [],
-    };
-    const expectedMatches = {
-      emptyPath: true,
-      rootSeparator: true,
-      namedPath: false,
-    };
+    const raw = "[".repeat(100_000);
 
     // act
-    const pathGlob = compilePathGlob("", {
-      homedir: "",
-      cwd: "",
-      projectRoot: "",
-    });
-    const metadata = {
-      raw: pathGlob.raw,
-      anchor: pathGlob.anchor,
-      absoluteBase: pathGlob.absoluteBase,
-      tokens: pathGlob.tokens,
-    };
-    const matches = {
-      emptyPath: pathGlob.testAbsolute(""),
-      rootSeparator: pathGlob.testAbsolute("/"),
-      namedPath: pathGlob.testAbsolute("/file.txt"),
-    };
+    const pathGlob = compilePathGlob(raw, WORK, "deny");
 
     // assert
-    assert.deepStrictEqual(metadata, expectedMetadata);
-    assert.deepStrictEqual(matches, expectedMatches);
-  });
-
-  test("keeps star matches inside one adjacent path segment", () => {
-    // arrange
-    const expectedMetadata = {
-      raw: "./*/file",
-      anchor: { kind: "cwd" },
-      absoluteBase: "/workspace/project",
-      tokens: [{ kind: "star" }, { kind: "slash" }, { kind: "literal", text: "file" }],
-    };
-    const expectedMatches = {
-      zeroCharacters: true,
-      oneSegment: true,
-      multipleSegments: false,
-      missingTail: false,
-    };
-
-    // act
-    const pathGlob = compilePathGlob("./*/file", {
-      homedir: "/home/reader",
-      cwd: "/workspace/project",
-      projectRoot: "/workspace/root",
-    });
-    const metadata = {
-      raw: pathGlob.raw,
-      anchor: pathGlob.anchor,
-      absoluteBase: pathGlob.absoluteBase,
-      tokens: pathGlob.tokens,
-    };
-    const matches = {
-      zeroCharacters: pathGlob.testAbsolute("/workspace/project//file"),
-      oneSegment: pathGlob.testAbsolute("/workspace/project/src/file"),
-      multipleSegments: pathGlob.testAbsolute("/workspace/project/src/deep/file"),
-      missingTail: pathGlob.testAbsolute("/workspace/project/src/other"),
-    };
-
-    // assert
-    assert.deepStrictEqual(metadata, expectedMetadata);
-    assert.deepStrictEqual(matches, expectedMatches);
-  });
-
-  test("matches adjacent globstars across zero and multiple segments", () => {
-    // arrange
-    const expectedMetadata = {
-      raw: "./**/**",
-      anchor: { kind: "cwd" },
-      absoluteBase: "/workspace/project",
-      tokens: [{ kind: "globstar" }, { kind: "slash" }, { kind: "globstar" }],
-    };
-    const expectedMatches = {
-      zeroSegments: true,
-      multipleSegments: true,
-      missingSeparator: false,
-    };
-
-    // act
-    const pathGlob = compilePathGlob("./**/**", {
-      homedir: "/home/reader",
-      cwd: "/workspace/project",
-      projectRoot: "/workspace/root",
-    });
-    const metadata = {
-      raw: pathGlob.raw,
-      anchor: pathGlob.anchor,
-      absoluteBase: pathGlob.absoluteBase,
-      tokens: pathGlob.tokens,
-    };
-    const matches = {
-      zeroSegments: pathGlob.testAbsolute("/workspace/project//"),
-      multipleSegments: pathGlob.testAbsolute("/workspace/project/a/b/c"),
-      missingSeparator: pathGlob.testAbsolute("/workspace/project/single"),
-    };
-
-    // assert
-    assert.deepStrictEqual(metadata, expectedMetadata);
-    assert.deepStrictEqual(matches, expectedMatches);
-  });
-
-  test("judges many globstars against a deep path in one pass", () => {
-    // arrange
-    const pathGlob = compilePathGlob(`./${"**/".repeat(12)}z`, {
-      homedir: "/home/reader",
-      cwd: "/workspace/project",
-      projectRoot: "/workspace/root",
-    });
-    const deep = `/workspace/project/${"d/".repeat(300)}`;
-    const expectedMatches = { withoutZ: false, withZ: true };
-
-    // act
-    const matches = {
-      withoutZ: pathGlob.testAbsolute(`${deep}y`),
-      withZ: pathGlob.testAbsolute(`${deep}z`),
-    };
-
-    // assert
-    assert.deepStrictEqual(matches, expectedMatches);
-  });
-
-  test("tokenizes a globstar followed immediately by a star", () => {
-    // arrange
-    const expectedMetadata = {
-      raw: "./***/file",
-      anchor: { kind: "cwd" },
-      absoluteBase: "/workspace/project",
-      tokens: [
-        { kind: "globstar" },
-        { kind: "star" },
-        { kind: "slash" },
-        { kind: "literal", text: "file" },
-      ],
-    };
-    const expectedMatches = {
-      segment: true,
-      noSlash: false,
-    };
-
-    // act
-    const pathGlob = compilePathGlob("./***/file", {
-      homedir: "/home/reader",
-      cwd: "/workspace/project",
-      projectRoot: "/workspace/root",
-    });
-    const metadata = {
-      raw: pathGlob.raw,
-      anchor: pathGlob.anchor,
-      absoluteBase: pathGlob.absoluteBase,
-      tokens: pathGlob.tokens,
-    };
-    const matches = {
-      segment: pathGlob.testAbsolute("/workspace/project/segment/file"),
-      noSlash: pathGlob.testAbsolute("/workspace/project/file"),
-    };
-
-    // assert
-    assert.deepStrictEqual(metadata, expectedMetadata);
-    assert.deepStrictEqual(matches, expectedMatches);
+    assert.deepStrictEqual(pathGlob.tokens, [{ kind: "folders" }, { kind: "literal", text: raw }]);
   });
 
   for (const { raw, file, fires } of [
@@ -864,6 +944,7 @@ describe("compilePathGlob", () => {
       const pathGlob = compilePathGlob(
         raw,
         { homedir: "C:\\Users\\me", cwd: "C:\\work", projectRoot: "C:\\work" },
+        "if",
         path.win32,
       );
 

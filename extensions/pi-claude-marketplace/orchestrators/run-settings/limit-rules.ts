@@ -4,7 +4,9 @@
 // tool by Claude Code's name, case-sensitive. The Pi tool comes from
 // `CLAUDE_TO_PI_TOOL_NAMES`. A rule with a specifier is read by the hooks'
 // `if` compiler; a rule that it cannot read limits the whole tool, because a
-// limit must not fail open.
+// limit must not fail open. A path rule is compiled in the mode of a limit, so
+// it covers more tools than in an `if`, and `<name>/**` holds at any depth, as
+// in a deny rule of Claude Code (D-CPL4-09).
 //
 // D-RG17-06: `*` limits every tool. It stands for the rule of each tool that
 // has one, so a call gets the text of its own rule, and one more limit holds
@@ -53,9 +55,13 @@ export interface CommandLimit {
   readonly predicate: IfPredicate;
 }
 
-/** A `Read(<path>)`, `Edit(<path>)`, or `Write(<path>)` limit: the paths that match. */
+/**
+ * A `Read(<path>)`, `Edit(<path>)`, or `Write(<path>)` limit: the paths that
+ * match, with the tool that the rule names.
+ */
 export interface PathLimit {
   readonly kind: "path";
+  readonly claudeName: string;
   readonly predicate: IfPredicate;
 }
 
@@ -263,18 +269,20 @@ function compileLimit(rule: string, ctx: () => CompileIfPredicateContext): ToolL
   }
 
   // The compiler's line holds the rule, which may carry a secret.
-  const predicate = compileIfPredicate(rule, "PreToolUse", ctx(), () => {
+  const log = (): void => {
     hookDebugLog(
       `a ${claudeName} limit that the specifier compiler cannot read limits every call`,
       "run-settings",
     );
-  });
+  };
+
+  const predicate = compileIfPredicate(rule, "PreToolUse", ctx(), log, "deny");
   if (predicate === MATCH_ALL_IF) {
     return whole;
   }
 
   return predicate.kind === "path-tool"
-    ? { kind: "path", predicate }
+    ? { kind: "path", claudeName, predicate }
     : { kind: "command", claudeName, piName, predicate };
 }
 

@@ -151,12 +151,12 @@ test("compiles and evaluates a Read path declaration", () => {
   const expectedOutcome = {
     predicate: {
       kind: "path-tool",
-      piEvents: ["read", "grep", "find", "ls"],
+      piEvents: ["read"],
       pathGlob: {
         raw: "src/**",
         anchor: { kind: "cwd" },
         absoluteBase: "/workspace/plugin",
-        tokens: [{ kind: "literal", text: "src" }, { kind: "slash" }, { kind: "globstar" }],
+        tokens: [{ kind: "literal", text: "src" }, { kind: "slash" }, { kind: "rest" }],
       },
       homedir: compileContext.homedir,
     },
@@ -264,7 +264,7 @@ test("compiles known command and path-tool prefixes in stable row order", () => 
     {
       declaration: "Read(src/**)",
       kind: "path-tool",
-      piEvents: ["read", "grep", "find", "ls"],
+      piEvents: ["read"],
       raw: "src/**",
       trailingWordBoundary: undefined,
       isCommandNameOnly: undefined,
@@ -272,7 +272,7 @@ test("compiles known command and path-tool prefixes in stable row order", () => 
     {
       declaration: "Edit(src/**)",
       kind: "path-tool",
-      piEvents: ["edit", "write"],
+      piEvents: ["edit"],
       raw: "src/**",
       trailingWordBoundary: undefined,
       isCommandNameOnly: undefined,
@@ -329,6 +329,80 @@ test("compiles known command and path-tool prefixes in stable row order", () => 
   // assert
   assert.deepStrictEqual(compiledRows, expected);
 });
+
+for (const { prefix, hookTools, limitTools } of [
+  {
+    prefix: "Read",
+    hookTools: ["read"],
+    limitTools: ["read", "grep", "find", "ls", "edit", "write"],
+  },
+  { prefix: "Edit", hookTools: ["edit"], limitTools: ["edit", "write"] },
+  { prefix: "Write", hookTools: ["write"], limitTools: ["write"] },
+]) {
+  for (const { mode, tools, anyDepth } of [
+    { mode: "if", tools: hookTools, anyDepth: false },
+    { mode: "deny", tools: limitTools, anyDepth: true },
+  ] as const) {
+    test(`D-CPL4-09: ${prefix}(src/**) fires on ${tools.join(", ")} in the mode ${mode}, below lib too (${anyDepth})`, () => {
+      // arrange
+      const compileContext = {
+        homedir: "/home/plugin-user",
+        cwd: "/workspace/plugin",
+        projectRoot: "/workspace/plugin",
+      } satisfies CompileIfPredicateContext;
+      const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
+      const toolNames = ["bash", "read", "grep", "find", "ls", "edit", "write"];
+      const predicate = compileIfPredicate(
+        `${prefix}(src/**)`,
+        "PreToolUse",
+        compileContext,
+        undefined,
+        mode,
+      );
+      const firesOn = (path: string): string[] =>
+        toolNames.filter((toolName) =>
+          ifFires(predicate, { toolName, input: { path } }, extensionContext, "PreToolUse"),
+        );
+
+      // act
+      const fired = { here: firesOn("src/a.ts"), below: firesOn("lib/src/a.ts") };
+
+      // assert
+      assert.deepStrictEqual(fired, { here: tools, below: anyDepth ? tools : [] });
+    });
+
+    test(`D-CPL4-09: ${prefix}() fires on every call of ${tools.join(", ")} in the mode ${mode}`, () => {
+      // arrange
+      const compileContext = {
+        homedir: "/home/plugin-user",
+        cwd: "/workspace/plugin",
+        projectRoot: "/workspace/plugin",
+      } satisfies CompileIfPredicateContext;
+      const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
+      const toolNames = ["bash", "read", "grep", "find", "ls", "edit", "write"];
+      const predicate = compileIfPredicate(
+        `${prefix}()`,
+        "PreToolUse",
+        compileContext,
+        undefined,
+        mode,
+      );
+
+      // act
+      const fired = toolNames.filter((toolName) =>
+        ifFires(
+          predicate,
+          { toolName, input: { path: "/elsewhere/a.ts" } },
+          extensionContext,
+          "PreToolUse",
+        ),
+      );
+
+      // assert
+      assert.deepStrictEqual(fired, tools);
+    });
+  }
+}
 
 test("partitions empty, unknown-prefix, and MCP boundary declarations", () => {
   // arrange
@@ -1475,7 +1549,13 @@ test("evaluates path membership, non-membership, absolute paths, and cwd fallbac
   } satisfies CompileIfPredicateContext;
   const extensionContext = { cwd: compileContext.cwd, mode: "print" } as ExtensionContext;
   const sourcePredicate = compileIfPredicate("Read(src/**)", "PreToolUse", compileContext);
-  const cwdPredicate = compileIfPredicate("Read(./**)", "PreToolUse", compileContext);
+  const cwdPredicate = compileIfPredicate(
+    "Read(./**)",
+    "PreToolUse",
+    compileContext,
+    undefined,
+    "deny",
+  );
   const rows = [
     {
       name: "relative member",
@@ -1485,12 +1565,12 @@ test("evaluates path membership, non-membership, absolute paths, and cwd fallbac
     {
       name: "absolute member",
       predicate: sourcePredicate,
-      event: { toolName: "grep", input: { path: "/workspace/plugin/src/runtime.ts" } },
+      event: { toolName: "read", input: { path: "/workspace/plugin/src/runtime.ts" } },
     },
     {
       name: "path non-member",
       predicate: sourcePredicate,
-      event: { toolName: "find", input: { path: "docs/runtime.md" } },
+      event: { toolName: "read", input: { path: "docs/runtime.md" } },
     },
     {
       name: "unknown tool",
@@ -1520,7 +1600,7 @@ test("evaluates path membership, non-membership, absolute paths, and cwd fallbac
     {
       name: "missing path outside source pattern",
       predicate: sourcePredicate,
-      event: { toolName: "grep", input: {} },
+      event: { toolName: "read", input: {} },
     },
   ] as const;
   const expected = [
