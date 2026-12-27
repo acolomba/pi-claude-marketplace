@@ -37,7 +37,7 @@ Feature: Plugin TUI update
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       ❯ Disable plugin
       Update now
       Reinstall
@@ -107,7 +107,7 @@ Feature: Plugin TUI update
       Marketplace:  gits
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       ❯ Disable plugin
       Update now
       Reinstall
@@ -163,7 +163,7 @@ Feature: Plugin TUI update
       Scope:        project
       Version:      1.0.0
       Update introduces unsupported content; see Info.
-      Installed components: Skills
+      Components: Skills
       ❯ Disable plugin
       Update now
       Reinstall
@@ -248,7 +248,7 @@ Feature: Plugin TUI update
       Scope:        project
       Version:      1.0.0
       Installed without its unsupported content; see Info.
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -334,7 +334,7 @@ Feature: Plugin TUI update
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -458,7 +458,7 @@ Feature: Plugin TUI update
       Scope:        project
       Version:      hash-21ab7af87769
       Installed without its unsupported content; see Info.
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -487,7 +487,7 @@ Feature: Plugin TUI update
       Marketplace:  tools
       Scope:        project
       Version:      2.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -512,7 +512,7 @@ Feature: Plugin TUI update
       Marketplace:  tools
       Scope:        project
       Version:      2.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -563,7 +563,7 @@ Feature: Plugin TUI update
       Marketplace:  gits
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -607,7 +607,7 @@ Feature: Plugin TUI update
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -714,7 +714,7 @@ Feature: Plugin TUI update
       Scope:        project
       Version:      2.0.0
       Installed without its unsupported content; see Info.
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -790,7 +790,7 @@ Feature: Plugin TUI update
       Scope:        project
       Version:      3.0.0
       Installed without its unsupported content; see Info.
-      Installed components: Skills · unsupported: MCP server: live
+      Components: Skills · unsupported: MCP server: live
       Disable plugin
       ❯ Update now
       Reinstall
@@ -866,7 +866,7 @@ Feature: Plugin TUI update
       Scope:        project
       Version:      3.0.0
       Installed without its unsupported content; see Info.
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -922,7 +922,7 @@ Feature: Plugin TUI update
       Marketplace:  gits
       Scope:        project
       Version:      3.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -993,7 +993,7 @@ Feature: Plugin TUI update
       Scope:        project
       Version:      2.0.0
       Installed without its unsupported content; see Info.
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -1072,7 +1072,7 @@ Feature: Plugin TUI update
       Marketplace:  gits
       Scope:        project
       Version:      3.0.0
-      Installed components: Skills
+      Components: Skills
       Enable plugin
       ❯ Update now
       Uninstall
@@ -1152,7 +1152,7 @@ Feature: Plugin TUI update
       Marketplace:  tools
       Scope:        project
       Version:      2.0.0
-      Installed components: Skills
+      Components: Skills
       Enable plugin
       ❯ Update now
       Uninstall
@@ -1188,7 +1188,7 @@ Feature: Plugin TUI update
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -1239,7 +1239,7 @@ Feature: Plugin TUI update
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -1269,7 +1269,7 @@ Feature: Plugin TUI update
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall

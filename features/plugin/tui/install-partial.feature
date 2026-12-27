@@ -83,7 +83,7 @@ Feature: Plugin TUI install partial
       Scope:        project
       Version:      1.0.0
       Installed without its unsupported content; see Info.
-      Installed components: Skills · unsupported: MCP server: live
+      Components: Skills · unsupported: MCP server: live
       Disable plugin
       Update now
       Reinstall
@@ -189,7 +189,7 @@ Feature: Plugin TUI install partial
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills, Agents
+      Components: Skills, Agents
       Disable plugin
       Update now
       Reinstall
@@ -355,7 +355,7 @@ Feature: Plugin TUI install partial
       Scope:        project
       Version:      1.0.0
       Some options are not set; see Info.
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
@@ -484,7 +484,7 @@ Feature: Plugin TUI install partial
       Scope:        project
       Version:      1.0.0
       Installed without its unsupported content; see Info.
-      Installed components: Skills · unsupported: MCP server: live
+      Components: Skills · unsupported: MCP server: live
       Disable plugin
       Update now
       Reinstall
@@ -559,7 +559,7 @@ Feature: Plugin TUI install partial
       Scope:        project
       Version:      1.0.0
       Installed without its unsupported content; see Info.
-      Installed components: Skills · unsupported: MCP server: live
+      Components: Skills · unsupported: MCP server: live
       Disable plugin
       Update now
       Reinstall
@@ -625,7 +625,7 @@ Feature: Plugin TUI install partial
       Scope:        project
       Version:      1.0.0
       Installed without its unsupported content; see Info.
-      Installed components: Skills · unsupported: MCP server: live
+      Components: Skills · unsupported: MCP server: live
       Disable plugin
       Update now
       Reinstall

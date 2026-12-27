@@ -399,7 +399,7 @@ Feature: Plugin TUI install many
       Marketplace:  tools
       Scope:        user
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
@@ -439,7 +439,7 @@ Feature: Plugin TUI install many
       Marketplace:  tools
       Scope:        user
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
@@ -475,7 +475,7 @@ Feature: Plugin TUI install many
       Marketplace:  tools
       Scope:        user
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall

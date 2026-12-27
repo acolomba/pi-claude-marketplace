@@ -22,7 +22,7 @@ Feature: Plugin TUI reload now
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
@@ -163,7 +163,7 @@ Feature: Plugin TUI reload now
       Marketplace:  gits
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
@@ -305,7 +305,7 @@ Feature: Plugin TUI reload now
       Marketplace:  tools
       Scope:        project
       Version:      2.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       ❯ Update now
       Reinstall
@@ -322,7 +322,7 @@ Feature: Plugin TUI reload now
       Marketplace:  tools
       Scope:        project
       Version:      2.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       ❯ Reinstall

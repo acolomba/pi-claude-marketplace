@@ -385,7 +385,7 @@ Feature: Plugin TUI plugin info
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills, MCP servers
+      Components: Skills, MCP servers
       ❯ Enable plugin
       Update now
       Uninstall
@@ -547,7 +547,7 @@ Feature: Plugin TUI plugin info
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       ❯ Disable plugin
       Update now
       Reinstall

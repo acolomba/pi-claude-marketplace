@@ -182,7 +182,7 @@ Feature: Plugin TUI browse
       Marketplace:  extras
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       ❯ Disable plugin
       Update now
       Reinstall
@@ -245,7 +245,7 @@ Feature: Plugin TUI browse
       Marketplace:  tools
       Scope:        user
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       ❯ Disable plugin
       Update now
       Reinstall
@@ -261,7 +261,7 @@ Feature: Plugin TUI browse
       Marketplace:  tools
       Scope:        project
       Version:      2.0.0
-      Installed components: Skills
+      Components: Skills
       ❯ Disable plugin
       Update now
       Reinstall

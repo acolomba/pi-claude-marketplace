@@ -33,7 +33,7 @@ Feature: Plugin TUI reinstall
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       ❯ Disable plugin
       Update now
       Reinstall
@@ -112,7 +112,7 @@ Feature: Plugin TUI reinstall
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       ❯ Reinstall
@@ -159,7 +159,7 @@ Feature: Plugin TUI reinstall
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       ❯ Reinstall
@@ -194,7 +194,7 @@ Feature: Plugin TUI reinstall
       Scope:        project
       Version:      2.0.0
       Installed without its unsupported content; see Info.
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       ❯ Reinstall
@@ -229,7 +229,7 @@ Feature: Plugin TUI reinstall
       Marketplace:  gits
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       ❯ Reinstall

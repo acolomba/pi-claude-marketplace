@@ -98,8 +98,11 @@ function leftOut(info: PluginInfoRow): { readonly name: string; readonly feature
   return [...hooks, ...servers];
 }
 
-/** Names on one row what Pi runs and what it leaves out. */
-export function componentSummary({ plugin, info }: InspectedPlugin): string {
+/**
+ * Names on one row what Pi runs and what it leaves out. D-PBT-08: the row says what the
+ * plugin is, so it is the same for an offer, an installed plugin and a disabled one.
+ */
+export function componentSummary(info: PluginInfoRow): string {
   const kept = supportedKinds(info).join(", ");
   const lost = leftOut(info)
     .map(({ name }) => name)
@@ -108,8 +111,7 @@ export function componentSummary({ plugin, info }: InspectedPlugin): string {
     return lost && "Unsupported components: " + lost;
   }
 
-  const lead = plugin.installed ? "Installed components: " : "Components: ";
-  return lead + kept + (lost && " · unsupported: " + lost);
+  return "Components: " + kept + (lost && " · unsupported: " + lost);
 }
 
 /** The sentence that the info command writes about required options without a default. */

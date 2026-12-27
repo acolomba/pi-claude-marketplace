@@ -3688,7 +3688,7 @@ export class PluginBrowser {
 
     fields.push(["Version", p.version ?? "unknown"]);
     const description = clean(info.description ?? p.description ?? "");
-    const summary = componentSummary(detail);
+    const summary = componentSummary(detail.info);
     const note = pageNote(detail);
     const width = this.width - 3;
     const body = description ? proseRows(description, width) : [];

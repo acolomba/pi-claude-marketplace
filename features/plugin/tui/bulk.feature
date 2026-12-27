@@ -25,7 +25,7 @@ Feature: Plugin TUI bulk
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall

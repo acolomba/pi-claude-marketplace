@@ -877,40 +877,35 @@ describe("componentSummary", () => {
     hooks: [lenient("ConfigChange", false)],
     mcp: [{ name: "plugin:app:live", unsupportedFeature: "ws" }],
   };
-  for (const { title, installed, components, expected } of [
+  for (const { title, components, expected } of [
     {
-      title: "an offer in part",
-      installed: false,
+      title: "a plugin in part",
       components: { ...left, skills: ["app-skill"] },
       expected: "Components: Skills · unsupported: Hook: ConfigChange, MCP server: live",
     },
     {
-      title: "an installation in part",
-      installed: true,
+      title: "several kinds, the skills first,",
       components: { ...left, agents: ["helper"], skills: ["app-skill"] },
-      expected:
-        "Installed components: Skills, Agents · unsupported: Hook: ConfigChange, MCP server: live",
+      expected: "Components: Skills, Agents · unsupported: Hook: ConfigChange, MCP server: live",
     },
     {
-      title: "a whole offer",
-      installed: false,
+      title: "a plugin without unsupported parts",
       components: { skills: ["app-skill"] },
       expected: "Components: Skills",
     },
     {
       title: "nothing that Pi runs",
-      installed: true,
       components: left,
       expected: "Unsupported components: Hook: ConfigChange, MCP server: live",
     },
-    { title: "no component", installed: false, components: {}, expected: "" },
+    { title: "no component", components: {}, expected: "" },
   ]) {
     test("PBC-04: the page of a plugin sums up " + title, () => {
       // arrange
-      const detail = { plugin: plugin({ installed }), info: resolved(components) };
+      const info = resolved(components);
 
       // act
-      const summary = componentSummary(detail);
+      const summary = componentSummary(info);
 
       // assert
       assert.equal(summary, expected);

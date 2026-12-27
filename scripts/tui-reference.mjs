@@ -18,7 +18,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
 
 import { runGit } from "../features/lib/hermetic-git.ts";
 import {
@@ -198,6 +198,7 @@ export function seed(app, fixture) {
     notify(text, error, command, isRefused ? refusal : intent, scope);
   };
 
+  nameComponents(app);
   nameNeeds(app);
   wordRemoval(app);
   wordUpdate(app);
@@ -228,6 +229,32 @@ export function seed(app, fixture) {
       }
     }
   }
+}
+
+/**
+ * D-PBT-08: the page says `Components:` whatever the state of the plugin is. The pin says
+ * `Installed components:` for an installed one, and cuts that row at the same width.
+ */
+function nameComponents(app) {
+  const label = "Installed components: ";
+  const render = app.render.bind(app);
+  app.render = (width = app.size().columns) =>
+    render(width).map((line) => {
+      const at = line.indexOf(label);
+      if (at < 0) {
+        return line;
+      }
+
+      const { components } = app.detail.plugin;
+      const kinds = (isLost) =>
+        components
+          .filter(({ state }) => (state === "unsupported") === isLost)
+          .map(({ kind }) => kind)
+          .join(", ");
+      const lost = kinds(true);
+      const text = "Components: " + kinds(false) + (lost && " · unsupported: " + lost);
+      return line.slice(0, at) + truncateToWidth(text, width - 3, "…");
+    });
 }
 
 /** The full names of what a record needs. */

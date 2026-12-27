@@ -415,7 +415,7 @@ test("keeps a missing source in Installed and in its scoped marketplace", async 
   assert.match(root, /No plugins to install/u);
   assert.match(actions, /Installed:\s+fmt/u);
   assert.match(detail, /Version:\s+unknown/u);
-  assert.match(detail, /Installed components: Skills, MCP servers/u);
+  assert.match(detail, /^Components: Skills, MCP servers$/mu);
   assert.match(detail, /❯ Disable plugin\nUpdate now\nReinstall\nUninstall\nInfo/u);
 });
 
@@ -2223,14 +2223,14 @@ for (const { title, rows, facts } of [
     );
     assert.deepStrictEqual(
       pageRows(view).filter((row) => row !== ""),
-      [...facts, "Code formatter", "Installed components: Skills", ...actions],
+      [...facts, "Code formatter", "Components: Skills", ...actions],
     );
   });
 }
 
-for (const { status, held, summary } of [
-  { status: "partially-available", held: plugin(), summary: "Components: " },
-  { status: "partially-installed", held: installed(), summary: "Installed components: " },
+for (const { status, held } of [
+  { status: "partially-available", held: plugin() },
+  { status: "partially-installed", held: installed() },
 ] as const) {
   test("PBC-04: the page and Info of a plugin name what Pi leaves out, " + status, async () => {
     // arrange
@@ -2244,7 +2244,7 @@ for (const { status, held, summary } of [
     const info = await view.press(end, enter);
 
     // assert
-    assert.ok(page.includes(summary + "Skills · unsupported: MCP server: live\n"), page);
+    assert.ok(page.includes("\nComponents: Skills · unsupported: MCP server: live\n"), page);
     assert.match(
       info,
       /\nSkills · supported\n⊖ MCP server: live · unsupported \u2014 ws\n⊘ unsupported mcp\n/u,

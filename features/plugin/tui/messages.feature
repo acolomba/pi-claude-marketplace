@@ -145,7 +145,7 @@ Feature: Plugin TUI messages
       Marketplace:  tools
       Scope:        project (Local)
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       ❯ Disable plugin
       Update now
       Reinstall
@@ -387,7 +387,7 @@ Feature: Plugin TUI messages
       Marketplace:  tools
       Scope:        project (Local)
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
@@ -403,7 +403,7 @@ Feature: Plugin TUI messages
       Marketplace:  tools
       Scope:        project (Local)
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
@@ -493,7 +493,7 @@ Feature: Plugin TUI messages
       Marketplace:  gits
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
@@ -511,7 +511,7 @@ Feature: Plugin TUI messages
       Marketplace:  gits
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       ❯ Disable plugin
       Update now
       Reinstall

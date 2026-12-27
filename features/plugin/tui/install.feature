@@ -74,7 +74,7 @@ Feature: Plugin TUI install
       Marketplace:  extras
       Scope:        project
       Version:      2.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
@@ -192,7 +192,7 @@ Feature: Plugin TUI install
       Marketplace:  extras
       Scope:        project
       Version:      2.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
@@ -331,7 +331,7 @@ Feature: Plugin TUI install
       Marketplace:  tools
       Scope:        user
       Version:      1.0.0
-      Installed components: Skills, MCP servers
+      Components: Skills, MCP servers
       Disable plugin
       Update now
       Reinstall
@@ -416,7 +416,7 @@ Feature: Plugin TUI install
       Marketplace:  gits
       Scope:        project
       Version:      1.0.0
-      Installed components: Skills
+      Components: Skills
       Disable plugin
       Update now
       Reinstall
