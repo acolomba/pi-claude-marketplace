@@ -793,7 +793,7 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | --- | --- |
 | No red run | V30-journey passed in Pi and on the pin the first time that its steps were right. No defect between two areas came up. Its proof is the fault run |
 | Faults and clean run | `0509/rec1`: the fault failed at the step with the four messages, and the clean run passed |
-| V30-journey in all 16 folders | 16 of 16 matched. `shard-j9-0.log` to `shard-j9-3.log` |
+| V30-journey in all 16 folders | 16 of 16 matched, and again on the last code of this phase, see "Final evidence" |
 
 ### Sessions by hand
 
@@ -816,3 +816,40 @@ The error about the stale context is no defect of the browser: the typed command
 | --- | --- |
 | R14-long before the repair | 5 of 12 clean runs failed at the page of `app` with `{unparseable}`. A count of the readers of the held pipe gave two in every run of R14-long and one in every run of R14-short. The second one was `readDependents`. A pipe serves one reader, so the other one read an empty catalog. `0507/r14-base-*.log`, `0507/fds.log` |
 | R14-long after the repair | All reads of the catalog now wait for the one read of the pipe. The scenario did not change. 12 of 12 clean runs passed, and 6 of 6 fault runs failed at their own step. `0507/r14-clean-*.log`, `0507/r14-fault-*.log` |
+
+## Final evidence
+
+**Open. The full run on the final tree is still to come.** The code review and the security audit come first, because both can change code. Nothing below is a full run, and no line of it may count as one.
+
+The full run has to hold:
+
+| Check | Expected |
+| --- | --- |
+| `tui-compare.mjs`, every folder of `--all` | 5,786 folders and 73,831 transitions, none missing, none twice, none failed. 356 routes have 16 folders. Six have 15, because they start at 60x20: K4-59x20, K4-60x19, K4-59x19, K4-59x20-Exit, K4-60x19-Interrupt and L6 |
+| Cucumber with faults and without, both profiles | Four streams. adapter 373 and builtin 20 proofs fail at their named step and pass without the fault |
+| Ledger | 393 rows, equal to the replay of the streams |
+| Everything in the next table | Again, on that tree |
+
+The numbers come from the tool, on this tree. A new case or a new size changes them.
+
+Until then there are these runs, all on revision `962af46be27e2f93979513bd107bf4657bbd8179` with Node v26.15.1, on 2026-12-27. It is the last commit that changes code or tests.
+
+| Check | Result |
+| --- | --- |
+| `tui-reference.mjs --probe` | Exit code 0, 31 seconds |
+| `tui-scenarios.mjs` | 236 of 236 shared scenarios on the pin |
+| `tui-compare.mjs --self-test` | 38 of 38, 60 seconds |
+| `npm run test:tui` | 2 of 2, dark and light. Both failed on `90c21531c`, because `scripts/tui-verify.mjs` still expected the page without `Reinstall` and Installed without `Actions ^A` |
+| All 361 cases at the first size and at 60x20 | 716 names, 718 of 718 folders, 10,519 of 10,519 steps, none twice, none failed. Seven parts, 332 seconds |
+| V30-journey and N31-names in the other 14 folders each | 28 of 28 folders, 598 of 598 steps |
+| V30-journey in Pi, with its fault and without | It fails at step 26, the four messages, and passes without the fault. The replayed row is equal to the ledger |
+| `tui-browser-cases.mjs --test-audit` | 6 of 6 |
+| `tui-browser-cases.mjs --audit-cases`, without streams | adapter 373, builtin 20 |
+| `git diff --exit-code c58db3405` over the features of the typed commands | Exit code 0 |
+| `npm run test:modules` | Exit code 0 |
+
+Both sizes: `/var/tmp/pbt/pi-tui-compare-IPFDN8`, `-kqKE6X`, `-CtRuTK`, `-OOYz7z`, `-l9Uu6W`, `-Gyslsm` and `-EAzHi6`. V30-journey: `-TOhRGD`, `-g9yjGw`, `-mD8poQ`, `-26yArX`, `-kYzna5` and `-OstiSs`. N31-names: `-gS8R18`, `-gKapMt`, `-C8E3yU`, `-q1wqtg`, `-Ud7PhB` and `-OLTBY8`. The logs and the messages of the fault run are in `/var/tmp/pbt/0509/final`.
+
+I searched these reports for `password`, `token=`, a URL with a password, the shapes of provider tokens and the real home folder. `token=` stands there masked or with invented values of the fixtures, and the only URL with a password is `alice:demo@example.test` from a fixture. The only path of the home folder is that of this checkout.
+
+A folder takes about 4 MB on average, and one of 120x40 about 6 MB. So the full comparison needs about 22 GB.
