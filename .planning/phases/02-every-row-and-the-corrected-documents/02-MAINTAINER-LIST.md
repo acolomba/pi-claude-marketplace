@@ -69,11 +69,12 @@ The rows that name PHEV-16 (40, and 2 limits) wait for question Q4: whether the 
 
 ## Limits that need a yes or a no
 
-**To do:** say for each line whether the difference may stay. With a yes, the limit names your decision. With a no, it gets a requirement. 80 limits in 63 rows wait here. A line without a decision has never been decided. A line that ends with a question number stands in the question file too.
+**To do:** say for each line whether the difference may stay. With a yes, the limit names your decision. With a no, it gets a requirement. 81 limits in 64 rows wait here. A line without a decision has never been decided. A line that ends with a question number stands in the question file too.
 
 | The difference | Rows | Decision that the gate refuses |
 | --- | --- | --- |
 | The extension turns no agent notes off for `CLAUDE_CODE_DISABLE_AUTO_MEMORY`. | `frontmatter.agent.memory` | D-RG15-01 |
+| With no provider that offers its model, an agent runs on the model of the conversation, and in Claude Code it fails. | `frontmatter.agent.model` | D-CPL4-03, which PROJECT.md does not hold yet |
 | Agents start agents down to two levels, and Claude Code goes to three. | `agent.behavior.agents-start-agents` | none that the gate refuses. D-PG7-10 decides it, and its reason is wrong (see below). |
 | A web address counts as a catalog file only with `https://` and an end in `.json`. | `cli.plugin.marketplace.add`, `marketplace.source.url.url`, `marketplace.behavior.hosted-catalog` | D-PL5-04, D-PL5-36, D-SG-17 |
 | `marketplace remove` keeps a plugin that another plugin needs, or refuses. | `cli.plugin.marketplace.remove` | none |
@@ -228,7 +229,7 @@ One text of the program is still wrong, and this phase did not change it. When a
 
 | Area | Rows | Work, with or without a limit | Of these, with thin evidence |
 | --- | ---: | ---: | ---: |
-| agents | 76 | 31 | 9 |
+| agents | 76 | 33 | 9 |
 | commands | 76 | 28 | 4 |
 | hook-events | 41 | 15 | 4 |
 | hook-handlers | 105 | 69 | 19 |
@@ -247,7 +248,7 @@ One text of the program is still wrong, and this phase did not change it. When a
 | skill-and-command-fields | 66 | 43 | 17 |
 | skills | 62 | 31 | 8 |
 | workflows | 58 | 27 | 8 |
-| **Total** | 1379 | 572 | 186 |
+| **Total** | 1379 | 574 | 186 |
 
 26 more rows are `open` with PLDG-10. Most of them work today, and no scenario proves it.
 
@@ -257,10 +258,10 @@ One text of the program is still wrong, and this phase did not change it. When a
 
 | What they wait for | Rows | Limits | Together |
 | --- | ---: | ---: | ---: |
-| An answer of yours (PLDG-09) | 170 | 80 | 250 |
-| A requirement of an area, built in its phase | 524 | 103 | 627 |
-| A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 123 | 123 |
+| An answer of yours (PLDG-09) | 170 | 81 | 251 |
+| A requirement of an area, built in its phase | 522 | 103 | 625 |
+| A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 124 | 124 |
 | A scenario, in Phase 24 (PLDG-10) | 26 | 0 | 26 |
-| **Together** | 720 | 306 | 1026 |
+| **Together** | 718 | 308 | 1026 |
 
 `waits` in `02-MAP.json` has the number for each requirement. 42 rows came later, when the check of new releases was built, and `02-MAP.json` does not count them.

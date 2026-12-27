@@ -290,9 +290,17 @@
     {
       "id": "agent.behavior.model-by-family",
       "capability": "Chooses the model of an agent whose `model` names a family, such as `opus`, when the agent starts. An agent of the family of the conversation runs on the model of the conversation.",
-      "state": "open",
-      "requirement": "PMDL-01",
-      "note": "Today only an install with `--map-model` reads the field, and it writes one fixed model into the agent.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/agent/invocation.feature :: An agent runs on the newest model of the family that its file names, also when pi gets it after the install",
+        "features/agent/invocation.feature :: An agent of the family of the conversation runs on its model, and an agent that names a version runs on that version"
+      ],
+      "limits": [
+        {
+          "text": "In a background process that several agents share, an agent that one of them starts in the background can follow the model of another one.",
+          "requirement": "PLDG-07"
+        }
+      ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#which-version-a-model-alias-selects"
     },
@@ -716,9 +724,19 @@
     {
       "id": "frontmatter.agent.model",
       "capability": "Runs the agent on the model that the field names: `sonnet`, `opus`, `haiku`, `fable`, or the full id of a model.",
-      "state": "open",
-      "requirement": "PMDL-04",
-      "note": "Today the agent runs on the model of the conversation, unless the user installs the plugin with `--map-model`. The value `inherit` needs no flag and has its own row.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/agent/frontmatter.feature :: An agent's model is listed as the model of this extension that stands for it",
+        "features/agent/invocation.feature :: An agent runs on the newest model of the family that its file names, also when pi gets it after the install",
+        "features/agent/invocation.feature :: An agent of the family of the conversation runs on its model, and an agent that names a version runs on that version"
+      ],
+      "limits": [
+        {
+          "text": "With no provider that offers the model, the agent runs on the model of the conversation. In Claude Code it fails.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "Pi's lists show a model of this extension, such as `claude-plugins/opus`, which stands for the model that runs. The value `inherit` has its own row.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#choose-a-model"
     },
