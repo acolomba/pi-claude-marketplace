@@ -31,6 +31,7 @@ import { bulkReport } from "../../browser/bulk-outcome.ts";
 import {
   changeOutcome,
   changeText,
+  failureOf,
   lacksVersion,
   reinstallOutcome,
   updateOutcome,
@@ -61,6 +62,7 @@ import type {
   FetchProgress,
 } from "../../../orchestrators/plugin/fetch.ts";
 import type { ShownOffer } from "../../../orchestrators/plugin/omitted-parts.ts";
+import type { UpdateProgress } from "../../../orchestrators/plugin/update-preflight.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
@@ -217,12 +219,14 @@ interface RunOptions {
   readonly control?: FetchControl | undefined;
   /** PBL-07: what the form of an update showed. */
   readonly shownOffer?: ShownOffer | undefined;
+  /** Follows an update of several plugins. */
+  readonly onProgress?: (event: UpdateProgress) => void;
 }
 
 function selectedHandler(
   handlers: BrowseActionHandlers,
   selection: PickerResult,
-  { offerOnly, control, shownOffer = {} }: RunOptions,
+  { offerOnly, control, shownOffer = {}, onProgress }: RunOptions,
 ): SubcommandHandler {
   if (selection.action === "fetch") {
     // PBO-03: the abort scope holds this one call. The reads after it are outside.
@@ -249,7 +253,7 @@ function selectedHandler(
   if (selection.action === "update") {
     // For one plugin, an omission that no offer showed declines. The Partial of several is
     // a consent to every omission, as in the typed command, so that has no shown offer.
-    const browser = selection.plugin === undefined ? {} : { shownOffer };
+    const browser = onProgress ? { onProgress } : { shownOffer };
     return (input, context, capture, view) =>
       handlers.update(input, context, capture, view, browser);
   }
@@ -392,14 +396,19 @@ function targetNotes(row: ResolvedRow): string[] {
   return notes;
 }
 
+function cascadeRows({ presentation }: TuiPresentation): CommandRow[] {
+  return presentation.kind === "cascade"
+    ? presentation.marketplaces.flatMap((block) =>
+        block.plugins.map((row) => ({ marketplace: block.name, scope: block.scope, row })),
+      )
+    : [];
+}
+
 function actionFacts(items: readonly TuiPresentation[]): (CommandRow | string)[] {
-  return items.flatMap<CommandRow | string>(({ presentation, text, severity }) => {
+  return items.flatMap<CommandRow | string>((item) => {
+    const { presentation, text, severity } = item;
     if (presentation.kind === "cascade") {
-      const members = presentation.envelope.noOp
-        ? []
-        : presentation.marketplaces.flatMap((block) =>
-            block.plugins.map((row) => ({ marketplace: block.name, scope: block.scope, row })),
-          );
+      const members = presentation.envelope.noOp ? [] : cascadeRows(item);
       return [...members, ...(presentation.advisories ?? [])];
     }
 
@@ -447,21 +456,6 @@ function fetchResult(
   }
 
   return row.status === "failed" ? { ...fallback, notes, failure: failureOf(row) } : fallback;
-}
-
-/** Why a row failed: its reasons, its causes, and what the command could not undo. */
-function failureOf({ reasons, failure }: ResolvedRow): NonNullable<BrowserResult["failure"]> {
-  // Each failed row gets one, also without a cause.
-  assert(failure);
-  const causes = [
-    ...(failure.cause?.causeChain ?? []),
-    ...failure.leaks.map((leak) => "leaked: " + leak),
-    ...failure.rollbackPartial.flatMap((entry) => [
-      `[${entry.phase}] (rollback failed)`,
-      ...(entry.cause?.causeChain ?? []),
-    ]),
-  ];
-  return { reason: reasons.join(", "), causes };
 }
 
 /** The catalogs that a fetch could not read. Such a block has a reason and no plugins. */
@@ -756,12 +750,14 @@ function needsReload(items: readonly TuiPresentation[]): boolean {
 }
 
 /** Reads an update of several plugins. Without a report its result is the text of the command. */
-function updateResult(items: readonly TuiPresentation[]): BrowserResult {
-  const rows = actionFacts(items).filter((fact) => typeof fact !== "string");
-  const isIdle = items.some(({ presentation }) =>
-    presentation.kind === "cascade" ? presentation.envelope.noOp : false,
-  );
-  const bulk = rows.length || isIdle ? bulkReport(rows) : undefined;
+function updateResult(
+  items: readonly TuiPresentation[],
+  events: readonly UpdateProgress[],
+): BrowserResult {
+  // A command that updated nothing can still have rows, such as those that need Partial.
+  const rows = items.flatMap(cascadeRows);
+  const notes = actionFacts(items).filter((fact) => typeof fact === "string");
+  const bulk = bulkReport(rows, events, notes);
   const reload = needsReload(items);
   return { text: textOf(items), info: undefined, success: false, reload, bulk };
 }
@@ -1075,6 +1071,21 @@ export function makeBrowseHandler(
       return resultFor(selection, items, resultFor(lookup, read).info?.version);
     }
 
+    /** Runs an update of several plugins and keeps its events, which name what never began. */
+    async function updateSeveral(
+      selection: PickerResult,
+      follow: (event: UpdateProgress) => void,
+    ): Promise<BrowserResult> {
+      const events: UpdateProgress[] = [];
+      const items = await runSelection(handlers, selection, ctx, run, {
+        onProgress(event) {
+          events.push(event);
+          follow(event);
+        },
+      });
+      return updateResult(items, events);
+    }
+
     let opened: PluginBrowser | undefined;
     let next: "reload" | undefined;
     try {
@@ -1092,10 +1103,11 @@ export function makeBrowseHandler(
                 );
               }
 
-              if (selection.plugin === undefined) {
-                assert(selection.action === "update");
-                return updateResult(await runSelection(handlers, selection, ctx, run));
+              if (check?.kind === "bulk") {
+                return updateSeveral(selection, check.onProgress);
               }
+
+              assert(selection.plugin !== undefined);
 
               if (selection.action === "info" && (!check || check.kind === "update")) {
                 return inspectPlugin(selection, check !== undefined);

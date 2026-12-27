@@ -5,6 +5,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { clean, cut } from "./browser-text.ts";
 
 import type { FetchedSource, FetchProgress } from "../../orchestrators/plugin/fetch.ts";
+import type { UpdateProgress } from "../../orchestrators/plugin/update-preflight.ts";
 import type { Scope } from "../../shared/types.ts";
 
 /** Each action as the browser says it while it runs and once it is done. */
@@ -20,7 +21,7 @@ export const words = {
 
 /**
  * How far an operation on several plugins is. Of a fetch only the sources that need
- * git count, and of an install only the plugins that run.
+ * git count, of an install only the plugins that run, and of an update every target.
  */
 export interface Progress {
   readonly current: string;
@@ -54,13 +55,14 @@ export interface Work {
   isCanceling?: boolean;
 }
 
-/** Takes an event of a fetch into its row. */
+/** Takes an event of a fetch or of an update into its row. */
 export function progressAfter(
   progress: Progress | undefined,
-  event: FetchProgress,
+  event: FetchProgress | UpdateProgress,
 ): Progress | undefined {
   if (event.kind === "started") {
-    return { current: "", done: 0, total: event.sources.length };
+    const { length } = "targets" in event ? event.targets : event.sources;
+    return { current: "", done: 0, total: length };
   }
 
   if (!progress) {
@@ -68,7 +70,7 @@ export function progressAfter(
   }
 
   return event.kind === "begun"
-    ? { ...progress, current: clean(nameOf(event.source)) }
+    ? { ...progress, current: clean(nameOf("target" in event ? event.target : event.source)) }
     : { ...progress, done: progress.done + 1 };
 }
 

@@ -616,9 +616,12 @@ test("forwards the exact direct update request through the required update opera
   ]);
 });
 
+const follower = (): void => undefined;
+
 for (const [title, browser, expected] of [
   ["the offer that the browser showed", { shownOffer: {} }, { shownOffer: {} }],
   ["nothing about an offer that the browser left out", {}, {}],
+  ["a follower of its targets", { onProgress: follower }, { onProgress: follower }],
 ] as const) {
   test("PBL-07: gives the update " + title, async (t) => {
     // arrange

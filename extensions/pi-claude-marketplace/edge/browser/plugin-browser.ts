@@ -38,7 +38,7 @@ import {
   nearestAction,
 } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
-import { bulkText } from "./bulk-outcome.ts";
+import { bulkText, isStuck } from "./bulk-outcome.ts";
 import { versionStep } from "./change-outcome.ts";
 import { emptyHints, installHint, pluginHints } from "./footer-hints.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
@@ -122,6 +122,7 @@ import type {
 import type { ShownOffer } from "../../orchestrators/plugin/omitted-parts.ts";
 import type { InstalledDependents } from "../../orchestrators/plugin/removal-preview.ts";
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
+import type { UpdateProgress } from "../../orchestrators/plugin/update-preflight.ts";
 import type { Theme } from "../../platform/pi-api.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -309,6 +310,12 @@ export interface UpdateCheck {
   readonly shownOffer?: ShownOffer;
 }
 
+/** What an update of several plugins does while it runs. Nothing can stop it. */
+export interface BulkCheck {
+  readonly kind: "bulk";
+  readonly onProgress: (event: UpdateProgress) => void;
+}
+
 export interface PluginBrowserOptions {
   readonly tui: {
     readonly terminal: { readonly rows: number; readonly columns: number };
@@ -320,7 +327,7 @@ export interface PluginBrowserOptions {
   /** Runs a command. A fetch gets a control, which nothing else may have (PBO-03). */
   readonly perform: (
     selection: PickerResult,
-    check?: OfferCheck | UpdateCheck,
+    check?: OfferCheck | UpdateCheck | BulkCheck,
     control?: FetchControl,
   ) => Promise<BrowserResult>;
   readonly session: BrowserSession;
@@ -632,7 +639,7 @@ function endOf(command: Command, target: string, outcome: Outcome): FetchEnd {
   }
 
   if (bulk && isBulkChange(command)) {
-    return bulkText(bulk, market);
+    return bulkText(bulk, command, market);
   }
 
   return {
@@ -2512,6 +2519,16 @@ export class PluginBrowser {
     work.isCanceling = true;
     return true;
   }
+  /** The work of an update outlives its browser, so its row draws in the one that is open. */
+  private followerOf(work: Work): BulkCheck {
+    return {
+      kind: "bulk",
+      onProgress: (event) => {
+        work.progress = progressAfter(work.progress, event);
+        this.options.session.view?.renderOpen();
+      },
+    };
+  }
   private async execute(
     command: TypedCommand,
     work: Work,
@@ -2539,7 +2556,8 @@ export class PluginBrowser {
         ? confirmedOffer(check.confirmed, check.source)
         : undefined;
     try {
-      const outcome = await this.options.perform(command, check, control);
+      const follower = isBulkChange(command) ? this.followerOf(work) : check;
+      const outcome = await this.options.perform(command, follower, control);
       return { ...outcome, unfinished, confirmed };
     } catch {
       const text = "Command failed unexpectedly.";
@@ -2620,7 +2638,10 @@ export class PluginBrowser {
     }
 
     this.endNotice();
-    const pointer = this.retrySelection(message, this.markets) !== undefined;
+    // Only the message of a command on several plugins has the reasons.
+    const hasReasons = message.isError && isBulkChange(command);
+    text += hasReasons ? " See Messages." : "";
+    const pointer = !hasReasons && this.retrySelection(message, this.markets) !== undefined;
     this.notice = { text, isError: message.isError, pointer, waits, presented: false };
     work.isRunning = false;
     this.own = work;
@@ -2685,14 +2706,16 @@ export class PluginBrowser {
   }
   /**
    * Whether the form stays for another attempt: that of a batch that installed nothing
-   * and left plugins on it, and one whose other choice can make the change. The
-   * question of a removal stays when it has to name more.
+   * and left plugins on it, one whose other choice can make the change, and that of
+   * several plugins of which none moved and one failed or was not started. The question
+   * of a removal stays when it has to name more.
    */
   private keepsForm(outcome: Outcome): boolean {
     const { page } = this;
     return (
       (page.kind === "batch" && outcome.installed?.length === 0) ||
       (page.kind === "form" && asksForChoice(outcome)) ||
+      (page.kind === "change" && outcome.bulk !== undefined && isStuck(outcome.bulk)) ||
       (page.kind === "remove" &&
         isOutdated(outcome) &&
         this.find(page.detail.plugin, page.scope)?.installed === true)

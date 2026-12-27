@@ -19,6 +19,7 @@ import { parseMapModelArgs, parsePluginTarget } from "./shared.ts";
 
 import type { ShownOffer } from "../../../orchestrators/plugin/omitted-parts.ts";
 import type { UpdatePluginsFn } from "../../../orchestrators/plugin/update-flow.ts";
+import type { UpdateProgress } from "../../../orchestrators/plugin/update-preflight.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE =
@@ -32,6 +33,8 @@ const PASS_THROUGH_FLAGS = passThroughFlagNames("update");
 /** PBL-07: what the browser adds to the typed command. */
 export interface BrowserUpdate {
   readonly shownOffer?: ShownOffer;
+  /** Follows an update of several plugins. */
+  readonly onProgress?: (event: UpdateProgress) => void;
 }
 
 export type UpdateHandler = (
@@ -76,6 +79,7 @@ export function makeUpdateHandler(updatePlugins: UpdatePluginsFn): UpdateHandler
       ...(partial && { partial: true }),
       ...(localFlag.local && { local: true }),
       ...(browser?.shownOffer !== undefined && { shownOffer: browser.shownOffer }),
+      ...(browser?.onProgress !== undefined && { onProgress: browser.onProgress }),
     });
   };
 }

@@ -41,6 +41,8 @@ import type {
   FetchedSource,
   FetchProgress,
 } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
+import type { UpdateTarget } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
+import type { PluginUpdateOutcome } from "../../../../extensions/pi-claude-marketplace/orchestrators/types.ts";
 import type { ExtensionState } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
@@ -1473,7 +1475,6 @@ test("PBL-07: an update runs with the options of its form, in the order of the t
   ]);
 });
 
-/** Info of alpha, whose offer read and whose read after the update end as `answers` says. */
 /** Runs an update of several plugins, from the actions or from the page of the marketplace. */
 async function updateOfSeveral(
   t: TestContext,
@@ -1486,7 +1487,7 @@ async function updateOfSeveral(
   const session = createBrowserSession();
   const handlers = {
     update: (...given: Parameters<typeof update>) => {
-      calls.push([given[0], given[4]]);
+      calls.push([given[0], Object.keys(given[4] ?? {})]);
       return update(...given);
     },
   };
@@ -1531,22 +1532,37 @@ for (const { title, keys, args } of [
     const { calls } = await updateOfSeveral(t, sayNothing, keys);
 
     // assert
-    assert.deepStrictEqual(calls, [[args, {}]]);
+    assert.deepStrictEqual(calls, [[args, ["onProgress"]]]);
   });
 }
 
-/** A command that changes nothing and prints `rows` for the marketplace. */
+const alphaTarget: UpdateTarget = { scope: "project", marketplace: "official", plugin: "alpha" };
+
+/** A command on alpha that ends as `outcome` says and prints what `print` does. */
 const updateThat =
-  (plugins: PluginNotificationMessage[]): BrowseActionHandlers["update"] =>
-  (_args, ctx, run) => {
-    notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins }] });
+  (
+    outcome: PluginUpdateOutcome["partition"],
+    print: (...given: Parameters<BrowseActionHandlers["update"]>) => void,
+  ): BrowseActionHandlers["update"] =>
+  (...given) => {
+    const follow = given[4]?.onProgress;
+    follow?.({ kind: "started", targets: [alphaTarget] });
+    follow?.({ kind: "begun", target: alphaTarget });
+    follow?.({ kind: "settled", target: alphaTarget, outcome });
+    print(...given);
     return Promise.resolve();
   };
+
+const ofAlpha = (plugins: PluginNotificationMessage[]) => ({
+  marketplaces: [{ name: "official", scope: "project" as const, plugins }],
+});
 
 for (const { title, update, expected } of [
   {
     title: "comes from its rows",
-    update: updateThat([updatedRow]),
+    update: updateThat("updated", (_args, ctx, run) => {
+      notify(ctx, run, ofAlpha([updatedRow]));
+    }),
     expected: {
       lines: ["Updated 1 plugin.", "alpha@official [project]: 1.0.0 \u2192 2.0.0."],
       isError: false,
@@ -1555,11 +1571,49 @@ for (const { title, update, expected } of [
   },
   {
     title: "says that everything is up to date",
-    update: (_args, ctx, run) => {
+    update: updateThat("unchanged", (_args, ctx, run) => {
       emitUpdateNoOpCascade(ctx, run, { marketplaces: [] }, {});
-      return Promise.resolve();
-    },
+    }),
     expected: { lines: ["Already up to date."], isError: false, reload: false },
+  },
+  {
+    title: "reads the rows of a command that updated nothing",
+    update: updateThat("skipped", (_args, ctx, run) => {
+      const row = { name: "alpha", status: "partially-upgradable", reasons: ["lsp"] } as const;
+      emitUpdateNoOpCascade(
+        ctx,
+        run,
+        ofAlpha([{ ...row, severity: "info", needsReload: false }]),
+        {},
+      );
+    }),
+    expected: {
+      lines: [
+        "Nothing updated. Needs Partial: alpha.",
+        "alpha@official [project]: needs Partial (lsp).",
+      ],
+      isError: false,
+      reload: false,
+    },
+  },
+  {
+    title: "keeps what else the command said",
+    update: updateThat("unchanged", (_args, ctx, run) => {
+      emitUpdateNoOpCascade(ctx, run, { marketplaces: [] }, {});
+      notifyDiagnostic(ctx, run, "Said beside it.", ["hook"]);
+    }),
+    expected: {
+      lines: ["Already up to date.", "\u26a0 Said beside it.  hook"],
+      isError: false,
+      reload: false,
+    },
+  },
+  {
+    title: "is the text of the command when its rows leave out a plugin that moved",
+    update: updateThat("updated", (_args, ctx, run) => {
+      notify(ctx, run, { marketplaces: [] });
+    }),
+    expected: { lines: ["(no marketplaces)"], isError: true, reload: false },
   },
   {
     title: "is the text of the command and an error when nothing else can be read",
@@ -1594,6 +1648,7 @@ test("PBL-07: an update of a marketplace that no command can name runs nothing",
   );
 });
 
+/** Info of alpha, whose offer read and whose read after the update end as `answers` says. */
 function infoOf(answers: {
   readonly offer: Partial<PluginInfoRow> | "nothing";
   readonly record?: () => Partial<PluginInfoRow>;

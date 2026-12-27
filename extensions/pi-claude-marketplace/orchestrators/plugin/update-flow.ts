@@ -177,6 +177,7 @@ import type {
   MaterializationPolicy,
   UpdatePluginsOptions,
   UpdatePluginsTarget,
+  UpdateTarget,
 } from "./update-preflight.ts";
 import type {
   CascadeThreePhaseArgs,
@@ -482,6 +483,11 @@ interface DirectRunScoped {
   readonly clones: UpdateCloneNotes;
 }
 
+/** The names of a target for a caller that follows the update. */
+function followed({ scope, marketplace, plugin }: ResolvedTarget): UpdateTarget {
+  return { scope, marketplace, plugin };
+}
+
 /**
  * PUP-1..9 direct entrypoint. Enumerates targets per PUP-1 three forms,
  * runs PUP-2 syncCloneOnce per (scope, marketplace) pair, then drives each
@@ -519,6 +525,8 @@ async function updatePluginsWith(
     return;
   }
 
+  const follow = opts.onProgress ?? (() => undefined);
+  follow({ kind: "started", targets: targets.map(followed) });
   if (targets.length === 0) {
     notifyUpdateNoOpWithContext(ctx, run, UPDATE_CONTEXT, [], cardinality);
     return;
@@ -555,6 +563,8 @@ async function updatePluginsWith(
   // FORM -- a `<plugin>@<mp>` target is single-target (omits the tally), while
   // the `@<marketplace>` and bare forms are bulk (emit the tally).
   for (const t of targets) {
+    const target = followed(t);
+    follow({ kind: "begun", target });
     try {
       // eslint-disable-next-line no-await-in-loop -- syncs each marketplace once; a sync failure aborts the batch
       await syncs.syncOnce(t.scope, t.marketplace, t.locations);
@@ -620,6 +630,7 @@ async function updatePluginsWith(
     } catch (err) {
       // GHB-03: an invalid GitHub base override fails the whole command.
       rethrowInvalidGitHubBaseUrl(err);
+      follow({ kind: "settled", target, outcome: "failed" });
       // PUP-9 direct path: phase-2-or-earlier throws (including PI-14
       // PathContainmentError, ST-9 stale-version, prep-phase errors) surface
       // via a single notify with a synthetic PluginFailedMessage
@@ -649,6 +660,7 @@ async function updatePluginsWith(
       return;
     }
 
+    follow({ kind: "settled", target, outcome: outcome.partition });
     // CR-01: phase-3a aggregate failures already fire `notifyDirectFailure`
     // inline from `runThreePhaseUpdate` (with `reasonOverride: "rollback
     // partial"` and the structural `rollbackPartial[]` children). We must

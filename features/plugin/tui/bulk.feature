@@ -119,3 +119,182 @@ Feature: Plugin TUI bulk
       ❯ Dismiss message
       Changes applied. Reload now ^R
       """
+
+  Scenario: An update of several plugins says how far it is
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    Given the user has run "/claude:plugin install ghp@gits --scope project"
+    Given the marketplace "gits" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | ghp  | github      | ghp        | false  |
+    Given the git repository "ghp" holds these plugins:
+      | name | version | path |
+      | ghp  | 2.0.0   |      |
+    Given the git host holds its answer for the plugin "ghp"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Enter" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Updating ghp@gits: 1 of 2 done"
+    Then the git host is holding a request for "ghp"
+    When the user presses "Ctrl+X" while the browser works and sees "Updating ghp@gits: 1 of 2 done"
+    Then the browser says "Updating ghp@gits: 1 of 2 done" above its hints
+    When the git host gives its answer for the plugin "ghp"
+    Then the plugin browser waits until it says "✓ Updated 2 plugins."
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      Fetch plugins
+      ✓ Updated 2 plugins.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | app@gits | 2.0.0   | true    |
+      | ghp@gits | 2.0.0   | true    |
+
+  Scenario: The result of a bulk update names each plugin by its cause
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   |              |
+      | lib  | 1.0.0   |              |
+      | off  | 1.0.0   |              |
+      | dep  | 1.0.0   |              |
+      | top  | 1.0.0   | dep@^1.0.0   |
+      | gone | 1.0.0   |              |
+      | bad  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the user has run "/claude:plugin install off@tools --scope project"
+    Given the user has run "/claude:plugin disable off@tools --scope project"
+    Given the user has run "/claude:plugin install top@tools --scope project"
+    Given the user has run "/claude:plugin install gone@tools --scope project"
+    Given the user has run "/claude:plugin install bad@tools --scope project"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 2.0.0   |              |
+      | lib  | 2.0.0   |              |
+      | off  | 2.0.0   |              |
+      | dep  | 2.0.0   |              |
+      | top  | 1.0.0   | dep@^1.0.0   |
+      | bad  | 2.0.0   |              |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the marketplace "tools" no longer holds the files of the plugin "bad"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      ⊘ Updated 1 plugin. Needs Partial: lib. Disabled, not installed: off. No longer offered: gone. Held: dep. Failed:
+      bad. See Messages.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Updated 1 plugin. Needs Partial: lib. Disabled, not installed: off. No longer offered: gone. Held: dep. Failed:
+      bad.
+      app@tools [project]: 1.0.0 → 2.0.0.
+      lib@tools [project]: needs Partial (unsupported hooks).
+      off@tools [project]: disabled. The offered version is recorded, nothing installed.
+      dep@tools [project]: stays at 1.0.0.
+      version 2.0.0 falls outside what the combined range admits (^1.0.0) -- required by "top@tools"
+      gone@tools [project]: not offered any more.
+      bad@tools [project]: source missing.
+      Scope: [project] [user]
+      /claude:plugin update
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 2.0.0   | true    |
+      | bad@tools  | 1.0.0   | true    |
+      | dep@tools  | 1.0.0   | true    |
+      | gone@tools | 1.0.0   | true    |
+      | lib@tools  | 1.0.0   | true    |
+      | off@tools  | 2.0.0   | false   |
+      | top@tools  | 1.0.0   | true    |
+
+  Scenario: A bulk update that stops names what it did not start
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "gits" is published as a url source
+    Given the marketplace "gits" offers these plugins:
+      | name | version |
+      | one  | 1.0.0   |
+      | two  | 1.0.0   |
+    Given the marketplace "gits" is added to the user scope
+    Given the marketplace "more" is published as a dir source
+    Given the marketplace "more" offers these plugins:
+      | name  | version |
+      | three | 1.0.0   |
+    Given the marketplace "more" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install one@gits --scope user"
+    Given the user has run "/claude:plugin install two@gits --scope user"
+    Given the user has run "/claude:plugin install three@more --scope user"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the marketplace "more" offers these plugins:
+      | name  | version |
+      | three | 2.0.0   |
+    Given the git host answers 404 for the marketplace "gits"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the files of the user scope are remembered
+    When the user presses "Right Ctrl+A Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      ⊘ Updated 1 plugin. Failed: gits. Not started: one, two, three. See Messages.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+    Then the files of the user scope are unchanged
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Updated 1 plugin. Failed: gits. Not started: one, two, three.
+      gits [user]: network error.
+      404 on https://{git host}/acme/gits.git
+      git ls-remote failed: repository-not-found, exit code 128
+      git printed: fatal: repository 'https://{git host}/acme/gits.git/' not found
+      app@tools [project]: 1.0.0 → 2.0.0.
+      one@gits [user]: not started.
+      two@gits [user]: not started.
+      three@more [user]: not started.
+      Scope: [project] [user]
+      /claude:plugin update
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

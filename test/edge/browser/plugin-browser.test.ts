@@ -19,11 +19,16 @@ import {
 import { pickerBoxes, withoutFreeBox } from "../../../features/lib/plugin-picker.ts";
 
 import type { Message } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
+import type { BulkMember } from "../../../extensions/pi-claude-marketplace/edge/browser/bulk-outcome.ts";
 import type {
   FetchControl,
   FetchedSource,
   FetchProgress,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
+import type {
+  UpdateProgress,
+  UpdateTarget,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 import type {
   McpServerStatus,
   PluginInfoRow,
@@ -7994,7 +7999,18 @@ describe("Update of several plugins", () => {
   const toMarketUpdate = [...toMarket, down, enter];
   const all = "Configurations: (x) All  ( ) Local only";
   const boxes = ["[ ] Partial (omit unsupported components)", "[ ] Map model (Claude to Pi)"];
-  const done = { success: false, bulk: { members: [] } };
+  const ended = (name: string, kind: BulkMember["kind"]): BulkMember => ({
+    name,
+    kind,
+    reasons: kind === "failed" ? ["network error"] : [],
+    isPartial: false,
+    lines: kind === "current" ? [] : [name + ": " + kind + "."],
+  });
+  const endedAs = (...members: BulkMember[]) => ({
+    success: false,
+    bulk: { members, notes: ["A notice."] },
+  });
+  const done = endedAs(ended("held", "current"));
   /** A browser whose command ends as `changes` say. */
   const updating = (markets: MarketplaceEntry[], changes: Partial<BrowserResult> = done) =>
     setup(markets, { perform: () => Promise.resolve(outcome({ reload: false, ...changes })) });
@@ -8135,6 +8151,147 @@ describe("Update of several plugins", () => {
 
     // assert
     assert.ok(page.includes("⊘ A gate refused it."), page);
+  });
+
+  for (const { title, keys = toUpdate, members, text, page } of [
+    {
+      title: "that moved something goes back",
+      members: [ended("app", "updated"), ended("lib", "failed"), ended("web", "not-started")],
+      text: "\u2298 Updated 1 plugin. Failed: lib. Not started: web. See Messages.",
+      page: "\u2039 Plugin actions",
+    },
+    {
+      title: "that only another plugin holds back goes back",
+      members: [ended("dep", "held")],
+      text: "\u2298 Nothing updated. Held: dep. See Messages.",
+      page: "\u2039 Plugin actions",
+    },
+    {
+      title: "that failed keeps its form",
+      members: [ended("lib", "failed")],
+      text: "\u2298 Update failed: network error. See Messages.",
+      page: "\u2039 Update plugins",
+    },
+    {
+      title: "of a marketplace that failed keeps its form",
+      keys: [...toMarketUpdate, end],
+      members: [ended("lib", "failed"), ended("web", "not-started")],
+      text: "\u2298 Update failed for tools in Project scope: network error. See Messages.",
+      page: "\u2039 Update plugins \u00b7 tools",
+    },
+    {
+      title: "that needs Partial goes back",
+      members: [ended("lib", "needs-partial")],
+      text: "\u2713 Nothing updated. Needs Partial: lib.",
+      page: "\u2039 Plugin actions",
+    },
+  ] satisfies {
+    title: string;
+    keys?: string[];
+    members: BulkMember[];
+    text: string;
+    page: string;
+  }[]) {
+    test("PBL-07: an update " + title, async () => {
+      // arrange
+      const view = updating(twice, endedAs(...members));
+
+      // act
+      const shown = await view.press(...keys, enter);
+
+      // assert
+      const lines = shown.split("\n");
+      assert.ok(lines.includes(page), shown);
+      assert.ok(lines.includes(text), shown);
+      assert.deepStrictEqual(view.session.messages[0]?.lines, [
+        text.slice(2).replace(" See Messages.", ""),
+        ...members.flatMap(({ lines: own }) => own),
+        "A notice.",
+      ]);
+    });
+  }
+
+  test("PBL-07: a long error of several plugins still ends with See Messages", async () => {
+    // arrange
+    const names = ["one", "two", "three"].map((name) => name + "-with-a-long-name");
+    const members = names.map((name) => ended(name, "held"));
+    const view = updating([market([held])], endedAs(...members));
+
+    // act
+    const shown = await view.press(...toUpdate, enter);
+
+    // assert
+    assert.match(
+      shown,
+      /\n\u2298 Nothing updated\. Held: [^\n]*\n?[^\n]*\sSee\sMessages\.\n\u2191/u,
+    );
+  });
+
+  /** An update that runs, and what sends its events. */
+  function following() {
+    const go = delayedCommand();
+    let follow: ((event: UpdateProgress) => void) | undefined;
+    const view = setup(twice, {
+      perform: (_selection, check, control) => {
+        assert(check?.kind === "bulk");
+        assert.equal(control, undefined);
+        follow = check.onProgress;
+        return go.promise;
+      },
+    });
+    const send = (...events: UpdateProgress[]) => {
+      assert(follow);
+      const before = view.frames();
+      events.forEach(follow);
+      return { screen: view.screen(), drawn: view.frames() > before };
+    };
+
+    return { view, go, send };
+  }
+
+  const inProject = (name: string): UpdateTarget => ({
+    scope: "project",
+    marketplace: "tools",
+    plugin: name,
+  });
+
+  test("PBO-02: the row of an update counts its plugins and nothing stops it", async () => {
+    // arrange
+    const { view, go, send } = following();
+    await view.press(...toUpdate, enter);
+
+    // act
+    const { screen, drawn } = send(
+      { kind: "started", targets: [inProject("app"), inProject("held")] },
+      { kind: "begun", target: inProject("app") },
+      { kind: "settled", target: inProject("app"), outcome: "updated" },
+      { kind: "begun", target: inProject("held") },
+    );
+    const after = await view.press("\x18");
+
+    // assert
+    const row = "Updating held@tools: 1 of 2 done";
+    assert.ok(drawn);
+    assert.ok(screen.split("\n").includes(row), screen);
+    assert.ok(after.split("\n").includes(row), after);
+    go.resolve(outcome({ reload: false, ...done }));
+    await setImmediate();
+  });
+
+  test("PBO-02: an update goes on after its browser closed", async () => {
+    // arrange
+    const { view, go, send } = following();
+    await view.press(...toUpdate, enter, escape, escape, escape);
+
+    // act
+    const { drawn } = send({ kind: "started", targets: [inProject("held")] });
+
+    // assert
+    assert.equal(drawn, false);
+    assert.equal(view.exits(), 1);
+    go.resolve(outcome({ reload: false, ...done }));
+    await setImmediate();
+    assert.equal(view.session.messages.length, 1);
   });
 
   test("PBL-07: no message offers the same update again", async () => {

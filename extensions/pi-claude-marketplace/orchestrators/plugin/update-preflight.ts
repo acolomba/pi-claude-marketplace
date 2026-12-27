@@ -81,6 +81,7 @@ import type { RenameOps } from "../marketplace/clone-swap.ts";
 import type { GitAuthBundle, GitHubSshOps, GitOps } from "../marketplace/shared.ts";
 import type {
   PluginUpdateFailedOutcome,
+  PluginUpdateOutcome,
   PluginUpdateSkippedOutcome,
   PluginUpdateUnchangedOutcome,
   UpdateConstraintDisclosure,
@@ -110,6 +111,28 @@ export interface UpdateCloneCacheSeam {
 }
 
 /** Direct update request validated and classified by the update flow. */
+/** One installed plugin that an update command covers. */
+export interface UpdateTarget {
+  readonly scope: Scope;
+  readonly marketplace: string;
+  readonly plugin: string;
+}
+
+/**
+ * What a followed update says while it runs (PBL-07). `started` comes once, with every
+ * target in the order of the update, also when there is none. Then each target is `begun`
+ * and `settled`. A marketplace that cannot be synced ends the command, so its target and
+ * every later one never settle, and only the row of the marketplace says why.
+ */
+export type UpdateProgress =
+  | { readonly kind: "started"; readonly targets: readonly UpdateTarget[] }
+  | { readonly kind: "begun"; readonly target: UpdateTarget }
+  | {
+      readonly kind: "settled";
+      readonly target: UpdateTarget;
+      readonly outcome: PluginUpdateOutcome["partition"];
+    };
+
 export interface UpdatePluginsOptions {
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
@@ -125,6 +148,8 @@ export interface UpdatePluginsOptions {
   readonly partial?: boolean;
   /** PBL-07: the offer that the form of the browser showed; the typed command has none. */
   readonly shownOffer?: ShownOffer;
+  /** PBL-07: follows the targets for the browser; the typed command has none. */
+  readonly onProgress?: (event: UpdateProgress) => void;
   /**
    * D-SG-19: the command's GitHub transport context, which every plugin clone
    * and `ls-remote` of the command shares. The update root creates one when

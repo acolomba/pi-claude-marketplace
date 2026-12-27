@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import {
   changeOutcome,
   changeText,
+  failureOf,
   lacksVersion,
   reinstallOutcome,
   updateOutcome,
@@ -24,6 +25,45 @@ import type {
 
 type Action = Parameters<typeof changeOutcome>[0];
 type Status = PluginNotificationMessage["status"];
+
+describe("failureOf", () => {
+  const row = {
+    name: "app",
+    status: "failed",
+    severity: "error",
+    needsReload: false,
+    reasons: ["source missing", "lock held"],
+  } as const;
+  for (const { title, failure, causes } of [
+    { title: "only its reasons", failure: { leaks: [], rollbackPartial: [] }, causes: [] },
+    {
+      title: "its causes and what the command could not undo",
+      failure: {
+        cause: { causeChain: ["no folder"], truncated: false },
+        leaks: ["a file"],
+        rollbackPartial: [
+          { phase: "skills", cause: { causeChain: ["no rename"], truncated: false } },
+          { phase: "agents" },
+        ],
+      },
+      causes: [
+        "no folder",
+        "leaked: a file",
+        "[skills] (rollback failed)",
+        "no rename",
+        "[agents] (rollback failed)",
+      ],
+    },
+  ] satisfies { title: string; failure: ResolvedRow["failure"]; causes: string[] }[]) {
+    test("PBO-05: a failed row gives " + title, () => {
+      // act
+      const result = failureOf({ ...row, failure });
+
+      // assert
+      assert.deepStrictEqual(result, { reason: "source missing, lock held", causes });
+    });
+  }
+});
 
 describe("changeOutcome", () => {
   for (const [action, status, reasons, expected] of [

@@ -20,6 +20,7 @@ import type {
   FetchedSource,
   FetchProgress,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/fetch.ts";
+import type { UpdateProgress } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/update-preflight.ts";
 
 const longName = "a-plugin-with-a-very-long-name";
 const source = (plugin: string, marketplace = "gits"): FetchedSource => ({
@@ -144,6 +145,33 @@ test("PBO-02: the row of a fetch follows its events and counts what ended, in an
     "Fetching one@gits: 1 of 2 done",
     "Fetching two@gits: 1 of 2 done",
     "Fetching two@gits: 2 of 2 done",
+  ]);
+});
+
+test("PBL-07: the row of an update follows its events and counts what ended, in any way", () => {
+  // arrange
+  const events: UpdateProgress[] = [
+    { kind: "started", targets: [one, two] },
+    { kind: "begun", target: one },
+    { kind: "settled", target: one, outcome: "failed" },
+    { kind: "begun", target: two },
+  ];
+  const work = fetchWork({ verb: "Updating", target: "plugins", cancel: undefined });
+
+  // act
+  const rows = [workRow(work, 57)];
+  for (const event of events) {
+    work.progress = progressAfter(work.progress, event);
+    rows.push(workRow(work, 57));
+  }
+
+  // assert
+  assert.deepStrictEqual(rows, [
+    "Updating plugins\u2026",
+    "Updating plugins\u2026",
+    "Updating one@gits: 0 of 2 done",
+    "Updating one@gits: 1 of 2 done",
+    "Updating two@gits: 1 of 2 done",
   ]);
 });
 

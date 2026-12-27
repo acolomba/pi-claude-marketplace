@@ -3,6 +3,8 @@
  * its row and never from its text.
  */
 
+import assert from "node:assert/strict";
+
 import { shownVersion } from "./browser-text.ts";
 import { omissions } from "./install-outcome.ts";
 
@@ -54,6 +56,24 @@ export type ReinstallOutcome =
   | Extract<UpdateOutcome, { readonly kind: "held" | "gone" }>;
 
 export type ChangeOutcome = Refusal | UpdateOutcome | ReinstallOutcome;
+
+/** Why a row failed: its reasons, its causes, and what the command could not undo. */
+export function failureOf({ reasons, failure }: ResolvedRow): {
+  readonly reason: string;
+  readonly causes: readonly string[];
+} {
+  // Each failed row gets one, also without a cause.
+  assert(failure);
+  const causes = [
+    ...(failure.cause?.causeChain ?? []),
+    ...failure.leaks.map((leak) => "leaked: " + leak),
+    ...failure.rollbackPartial.flatMap((entry) => [
+      `[${entry.phase}] (rollback failed)`,
+      ...(entry.cause?.causeChain ?? []),
+    ]),
+  ];
+  return { reason: reasons.join(", "), causes };
+}
 
 /** Returns nothing for a row whose reasons are all that there is to say. */
 export function changeOutcome(
