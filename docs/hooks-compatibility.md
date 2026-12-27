@@ -326,7 +326,7 @@ The scenarios in [`features/hook/prompt-expansion.feature`](../features/hook/pro
 
 ### PostModelSwitch
 
-`PostModelSwitch` hooks run after the session model changes. The bridge runs them on Pi's `model_select` event, and once more when you resume a saved session on another model (D-RG3-04). Pi has already changed the model when the event comes, so a hook cannot stop the switch, as upstream. The bridge does not wait for the hooks: a switch never waits for a hook. The upstream contract and the probes are in [`docs/research/claude-model-switch-hooks.md`](research/claude-model-switch-hooks.md).
+`PostModelSwitch` hooks run after the session model changes. The bridge runs them on Pi's `model_select` event, and once more when you resume a saved session on another model (D-RG3-04). Pi has already changed the model when the event comes, so a hook cannot stop the switch, as upstream. The bridge does not wait for the hooks: a switch never waits for a hook. A hook input and a matcher always get the name of a real model, such as `claude-opus-5-6`, also when the session runs on a `claude-plugins` model of this extension, such as `claude-plugins/opus` (D-CPL4-09). The upstream contract and the probes are in [`docs/research/claude-model-switch-hooks.md`](research/claude-model-switch-hooks.md).
 
 The `source` of a switch (D-RG3-04):
 
