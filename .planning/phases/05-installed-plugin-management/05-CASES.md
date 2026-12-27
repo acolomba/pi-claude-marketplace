@@ -915,20 +915,39 @@ The findings and the red results are in [05-REVIEW-FIX-3.md](05-REVIEW-FIX-3.md)
 
 ## Final evidence
 
-**Open. The full run on the final tree is still to come.** The code review is done, and the fixes of its four reports are in. The security audit comes first, because it can change code. Nothing below is a full run, and no line of it may count as one.
+The runs used Node v26.15.1 on Linux, on 2026-12-27. The code of the extension and every feature are those of `c1f6d3d44524401a0de0c0428359fbe90c26e647`. Two commits came after it, and both change only the tools of the proofs:
 
-The full run has to hold:
+- `47302d262` corrects the fault of V9-user and V9-project. The helper for a newer version stopped before the fault, because it expected a single plugin. So the first four Cucumber streams did not count, and all four ran again on this commit.
+- `262898f84` renews eight line numbers in the ledger. The steps, the faults and the results are the same.
 
-| Check | Expected |
-| --- | --- |
-| `tui-compare.mjs`, every folder of `--all` | 6,090 folders and 77,133 transitions, none missing, none twice, none failed. 375 routes have 16 folders. Six have 15, because they start at 60x20: K4-59x20, K4-60x19, K4-59x19, K4-59x20-Exit, K4-60x19-Interrupt and L6 |
-| Cucumber with faults and without, both profiles | Four streams. adapter 392 and builtin 21 proofs fail at their named step and pass without the fault |
-| Ledger | 413 rows, equal to the replay of the streams |
-| Everything in the next table | Again, on that tree |
+The comparison does not load the changed files.
 
-The numbers come from the tool, on this tree. A new case or a new size changes them.
+| Check | Revision | Result |
+| --- | --- | --- |
+| `tui-reference.mjs --probe` | `c1f6d3d44` | Exit code 0, 31 seconds |
+| `tui-scenarios.mjs` | `c1f6d3d44` | 236 of 236 shared scenarios on the pin, 6 seconds |
+| `tui-compare.mjs --self-test` | `c1f6d3d44` | 38 of 38, 60 seconds |
+| `npm run test:tui` | `c1f6d3d44` | 2 of 2, dark and light, 17 seconds |
+| `tui-compare.mjs`, every folder of `--all` in seven parts | `c1f6d3d44` | 6,090 of 6,090 folders, 77,133 of 77,133 transitions, none missing, none twice, none failed. 2,562 seconds |
+| Cucumber with faults | `47302d262` | adapter 392 of 392 and builtin 21 of 21 fail with an assertion at their named step |
+| Cucumber without faults | `47302d262` | adapter 392 of 392 scenarios and 9,283 steps, builtin 21 of 21 and 461 steps |
+| `tui-browser-cases.mjs --audit-cases`, with and without the reports | the ledger of `262898f84` | adapter 392, builtin 21 |
+| `tui-browser-cases.mjs --test-audit` | `47302d262` | Exit code 0 |
+| Ledger | `262898f84` | 413 rows. The replay of the reports is equal to it |
+| `git diff --exit-code c58db3405` over the features of the typed commands | `c1f6d3d44` | Exit code 0 |
+| Every part of `npm run check` | `262898f84` | Exit code 0: static checks, unpaired and integration tests, direct coverage, and Cucumber with adapter 3,904 of 3,904 and builtin 293 of 293 scenarios |
 
-Until then there are these runs, on revision `2acb23d1f63aad166615ec9eec11f136a1901a73` with Node v26.15.1, on 2026-12-27. It is the last commit that changes code or tests.
+Four Cucumber streams: `/var/tmp/pbt/browser-cases.IHX0Gv`
+
+Parts of the comparison: `/var/tmp/pbt/pi-tui-compare-8C9Cva`, `-CyxBLy`, `-f8Iqda`, `-lZJKaE`, `-lo47oq`, `-mp8Ua2` and `-wEBem5`. The logs of the other checks are in `/var/tmp/pbt/evid5`, `/var/tmp/pbt/evid5b` and `/var/tmp/pbt/check-0602`.
+
+375 routes have 16 folders. Six have 15, because they start at 60x20: K4-59x20, K4-60x19, K4-59x19, K4-59x20-Exit, K4-60x19-Interrupt and L6.
+
+I searched the reports of these runs for `password`, `token=`, a URL with a password, the shapes of provider tokens and the real home folder. `token=` stands there masked or with invented values of the fixtures, and the only URL with a password is `alice:demo@example.test` from a fixture. The only path of the home folder is that of this checkout. The user accepted that on 2026-12-25 for local reports. The reports are not committed.
+
+### Earlier runs
+
+Before the full run there were these, on revision `2acb23d1f63aad166615ec9eec11f136a1901a73` with Node v26.15.1, on 2026-12-27. It is the last commit that changes code or tests.
 
 | Check | Result |
 | --- | --- |
