@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-- Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`.
+- Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`. (#398)
 
   - An agent now runs on the `model` of its file. This can cost more or less than the model of the conversation. `--map-model` has no effect any more.
   - An agent that you installed earlier changes with `reinstall` or with the next update of its plugin, also an automatic one.
