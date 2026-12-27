@@ -261,9 +261,15 @@ function proxyRefusal(
     : refuse(call.tool);
 }
 
-// Whether pi-mcp-adapter registered `tool`. Pi's commands are read here and not
-// in the probe, because the probe answers a failed read as no adapter.
-function isAdapterTool(pi: PiTools, tool: ListedTool): boolean {
+/**
+ * D-RG17-06: whether pi-mcp-adapter registered `tool`, whatever its name is. Pi's
+ * commands are read here and not in the probe, because the probe answers a
+ * failed read as no adapter. A read that throws throws.
+ */
+export function isAdapterTool(
+  pi: Pick<PiTools, "getCommands">,
+  tool: ReturnType<PiTools["getAllTools"]>[number],
+): boolean {
   const commands = pi
     .getCommands()
     .filter((command) => command.sourceInfo.path === tool.sourceInfo.path);

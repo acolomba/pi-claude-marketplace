@@ -1,0 +1,118 @@
+// edge/secret-results.ts
+//
+// D-PO5-06: replaces the user's secrets in the results of MCP tools. Pi runs the
+// handlers of an event in the order of their registration and saves the result
+// after the last one. So this handler registers before the hooks bridge, and a
+// PostToolUse hook, the model, and the session file get the replaced result.
+//
+// A server keeps the secret that it started with, so the secrets of the session's
+// start are read then, before the user can replace one.
+//
+// The result of any other tool stays as it is: a model that reads the secrets
+// file with bash gets its text.
+
+import {
+  isMcpProxyToolName,
+  MCP_TOOL_PREFIX,
+} from "../domain/components/hooks/builtin-mcp-tool-names.ts";
+import { isAdapterTool } from "../orchestrators/run-settings/mcp-limits.ts";
+import { BUILTIN_MCP_SOURCE_PATH } from "../platform/pi-api.ts";
+import { hookDebugLog } from "../shared/debug-log.ts";
+import { redactSecrets, secretSpellings } from "../shared/redact-secrets.ts";
+
+import type { SecretValues } from "../orchestrators/secret-values.ts";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+  ToolResultEvent,
+  ToolResultEventResult,
+} from "../platform/pi-api.ts";
+
+/** The members of a result that Pi saves, or that a hook reads. */
+type ResultMembers = Pick<ToolResultEvent, "content" | "details" | "structuredContent">;
+
+/**
+ * Whether an MCP server or pi-mcp-adapter's proxy gave the result of `toolName`.
+ * The adapter can give a tool a name without `mcp__`, so the source of the tool
+ * decides then (D-RG17-06). The name comes first, and Pi's tool list is read for
+ * another name only.
+ */
+function isMcpTool(pi: ExtensionAPI, toolName: string): boolean {
+  if (toolName.startsWith(MCP_TOOL_PREFIX) || isMcpProxyToolName(toolName)) {
+    return true;
+  }
+
+  const listed = pi.getAllTools().find((tool) => tool.name === toolName);
+  return (
+    listed !== undefined &&
+    (listed.sourceInfo.path === BUILTIN_MCP_SOURCE_PATH || isAdapterTool(pi, listed))
+  );
+}
+
+/**
+ * The replaced members of `event`, or `undefined` when none holds a secret. All
+ * of them come back together, because Pi drops the structured content of a
+ * result whose content changes alone.
+ */
+function replacedResult(
+  event: ToolResultEvent,
+  spellings: readonly string[],
+): ToolResultEventResult | undefined {
+  const { content, details, structuredContent }: ResultMembers = event;
+  // The replacement changes texts only, so each member keeps its shape.
+  const shown = {
+    content: redactSecrets(content, spellings) as typeof content,
+    details: redactSecrets(details, spellings),
+    structuredContent: redactSecrets(structuredContent, spellings) as typeof structuredContent,
+  };
+  if (
+    shown.content === content &&
+    shown.details === details &&
+    shown.structuredContent === structuredContent
+  ) {
+    return undefined;
+  }
+
+  return {
+    content: shown.content,
+    details: shown.details,
+    ...(shown.structuredContent === undefined
+      ? {}
+      : { structuredContent: shown.structuredContent }),
+  };
+}
+
+/** NFR-2 / D-PO1-09: the debug line of a failure, which holds no text of its error. */
+function logFailure(what: string, err: unknown): void {
+  hookDebugLog(`${what}: ${err instanceof Error ? err.name : typeof err}`, "mcp");
+}
+
+/**
+ * Registers the handler that puts `[secret]` in the place of each secret that
+ * `secrets` knows, and the one that reads them at the start of a session. NFR-2:
+ * neither throws, and an unexpected failure leaves one debug line and the
+ * result as it was.
+ */
+export function registerSecretResults(pi: ExtensionAPI, secrets: SecretValues): void {
+  const known = (ctx: ExtensionContext): Promise<ReadonlySet<string>> =>
+    secrets.known(ctx.cwd, ctx.isProjectTrusted());
+
+  pi.on("session_start", async (_event, ctx) => {
+    try {
+      await known(ctx);
+    } catch (err) {
+      logFailure("the secrets of a session's start were not read", err);
+    }
+  });
+
+  pi.on("tool_result", async (event, ctx) => {
+    try {
+      return isMcpTool(pi, event.toolName)
+        ? replacedResult(event, secretSpellings(await known(ctx)))
+        : undefined;
+    } catch (err) {
+      logFailure("secrets in a tool result were not replaced", err);
+      return undefined;
+    }
+  });
+}

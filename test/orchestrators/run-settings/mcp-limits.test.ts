@@ -4,6 +4,7 @@ import { test } from "node:test";
 import { verify } from "strong-mock";
 
 import {
+  isAdapterTool,
   mcpRefusal,
   noSuchTool,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/mcp-limits.ts";
@@ -660,5 +661,29 @@ for (const { label, pi } of [
         ),
       RangeError,
     );
+  });
+}
+
+for (const { label, tool, commands, expected } of [
+  { label: "a tool of its own package", tool: adapterProxyTool(), commands: [], expected: true },
+  {
+    label: "a tool from the path of its command",
+    tool: toolOf("srv_echo", forkAdapterCommand()),
+    commands: [forkAdapterCommand()],
+    expected: true,
+  },
+  {
+    label: "a tool of another extension",
+    tool: toolInfo("srv_echo"),
+    commands: [forkAdapterCommand()],
+    expected: false,
+  },
+]) {
+  test(`D-RG17-06: ${label} ${expected ? "is" : "is not"} pi-mcp-adapter's`, () => {
+    // act
+    const answer = isAdapterTool(piWith([tool], commands), tool);
+
+    // assert
+    assert.strictEqual(answer, expected);
   });
 }

@@ -17,6 +17,7 @@ import { commandToolPorts, registerCommandTool } from "./edge/command-tool.ts";
 import { registerForkOutput } from "./edge/fork-output.ts";
 import { registerClaudeMarketplaceTools, registerClaudePluginCommand } from "./edge/register.ts";
 import { registerRunSettings, registerRunSettingsEarly } from "./edge/run-settings.ts";
+import { registerSecretResults } from "./edge/secret-results.ts";
 import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import {
@@ -73,7 +74,8 @@ import { readChildLimits } from "./orchestrators/run-settings/child-limits.ts";
 import { createRunRecord } from "./orchestrators/run-settings/run-record.ts";
 import { agentStart } from "./orchestrators/run-settings/start-limits.ts";
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
-import { scopeRootsProbe } from "./orchestrators/scope-roots.ts";
+import { projectScopeLoads, scopeRootsProbe } from "./orchestrators/scope-roots.ts";
+import { createSecretValues } from "./orchestrators/secret-values.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { createSkillHookSession, NO_SKILL_HOOK_STARTER } from "./orchestrators/skill-hooks.ts";
 import { invokeBridgedSkill } from "./orchestrators/skill-invocation.ts";
@@ -438,6 +440,16 @@ export default async function claudeMarketplaceExtension(
   // bridge, so no PreToolUse hook runs for a limited MCP call.
   const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits);
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
+  // D-PO5-06: Pi runs the handlers of an event in the order of their
+  // registration, and a PostToolUse hook must get the result of an MCP tool
+  // without the user's secrets. So this handler registers before the hooks bridge.
+  const secretValues = createSecretValues({
+    loadState,
+    readSavedOptions,
+    projectScopeLoads,
+    env: process.env,
+  });
+  registerSecretResults(pi, secretValues);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   const hooksHydration = createHooksHydration(hooksRuntime, HOOKS_HYDRATION);
   // RECON-01..05: one reconcile apply operation and one load reconcile step

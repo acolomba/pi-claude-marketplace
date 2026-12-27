@@ -12,9 +12,9 @@
 // handler.
 //
 // The mock consumes session_start expectations in declaration order. The session
-// environment capture is fourth in the main session, after run settings,
-// the hooks bridge and skill hook replay. In a child it is third because
-// the child skips replay.
+// environment capture is fifth in the main session, after run settings, the
+// secrets of tool results (D-PO5-06), the hooks bridge and skill hook replay.
+// In a child it is fourth because the child skips replay.
 //
 // The same holds for the background update's two listeners: its `input`
 // listener is the SEVENTH `input` expectation and its `session_shutdown`
@@ -173,7 +173,8 @@ type InputListener = (
   ctx: ExtensionContext,
 ) => InputEventResult | Promise<InputEventResult>;
 
-type SkillReadListener = (
+/** A `tool_result` listener that answers a result it changes. */
+type ToolResultListener = (
   event: ToolResultEvent,
   ctx: ExtensionContext,
 ) => Promise<ToolResultEventResult | undefined> | undefined;
@@ -217,12 +218,14 @@ interface LoadedExtension {
   readonly toolCall: ToolCallListener;
   /** The capture of the `input` listener registered first, the typed refusal's. */
   readonly typedRefusalInput: { readonly value: TypedRefusalInputListener | undefined };
+  /** The capture of the `tool_result` listener registered first, the one of the secrets. */
+  readonly secretResult: { readonly value: ToolResultListener | undefined };
   /** The run settings' early and late `tool_call` listeners, in that order. */
   readonly runSettingsToolCalls: readonly [ToolCallListener, ToolCallListener];
   readonly command: CommandRegistration;
   readonly commandInvocation: InputListener;
   readonly skillInvocation: InputListener;
-  readonly skillRead: { readonly value: SkillReadListener | undefined };
+  readonly skillRead: { readonly value: ToolResultListener | undefined };
   readonly tools: readonly (ToolRegistration | undefined)[];
   readonly ctx: ExtensionCommandContext;
   readonly notifications: readonly Notification[];
@@ -627,6 +630,17 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  when(() => {
+    pi.on("session_start", It.willCapture<SessionStartListener>("secrets of the session start"));
+  })
+    .thenReturn()
+    .times(1);
+  const secretResultListener = It.willCapture<ToolResultListener>("secret results");
+  when(() => {
+    pi.on("tool_result", secretResultListener);
+  })
+    .thenReturn()
+    .times(1);
   const bridgeSessionStartListener =
     It.willCapture<BridgeSessionStartListener>("bridge session start");
   when(() => {
@@ -822,7 +836,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
-  const skillReadListener = It.willCapture<SkillReadListener>("skill read fill");
+  const skillReadListener = It.willCapture<ToolResultListener>("skill read fill");
   when(() => {
     pi.on("tool_result", skillReadListener);
   })
@@ -920,6 +934,7 @@ async function loadExtension(
     optionShutdown: captured(optionShutdownListener),
     toolCall,
     typedRefusalInput: typedRefusalInputListener,
+    secretResult: secretResultListener,
     runSettingsToolCalls: [earlyLimits, lateLimits],
     command,
     commandInvocation,
@@ -3057,10 +3072,11 @@ test("AVAR-03: the factory sets the reserved empty variable and CLAUDE_PROJECT_D
   verifyBoundary();
 });
 
-/** Record one enabled user-scope plugin `plug@mp` with the option `mode` (D-PG10-23). */
+/** Record one enabled user-scope plugin `plug@mp` with the options `userConfig` (D-PG10-23). */
 async function seedUserOptionPlugin(
   agentDir: string,
   resources: { readonly skills?: string[]; readonly prompts?: string[] } = {},
+  userConfig: Readonly<Record<string, object>> = MODE_OPTION.userConfig,
 ): Promise<void> {
   const extensionRoot = path.join(agentDir, "pi-claude-marketplace");
   const marketplaceRoot = path.join(agentDir, "mp-src");
@@ -3092,7 +3108,7 @@ async function seedUserOptionPlugin(
                   ...resources,
                 },
               ),
-              ...MODE_OPTION,
+              userConfig,
             },
           },
         },
@@ -3547,6 +3563,47 @@ test("D-RG8-01: the first input listener is the typed refusal's, which reads Pi'
 
   // assert
   assert.deepStrictEqual(outcome, { action: "continue" });
+  verifyBoundary();
+});
+
+test("D-PO5-06: the first tool_result listener, before the hooks bridge's, replaces a saved secret in the result of an MCP tool", async (t) => {
+  // arrange
+  const { agentDir, cwd } = await createHermeticScope(t, "secret-results");
+  const { mode } = MODE_OPTION.userConfig;
+  await seedUserOptionPlugin(agentDir, {}, { mode: { ...mode, sensitive: true } });
+  await writeFile(
+    path.join(agentDir, "claude-plugins.json"),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("plug@mp", path.join(agentDir, "mp-src"))]: {
+          options: { mode: "dummy-value-7" },
+        },
+      },
+    }),
+  );
+  const { secretResult, verifyBoundary } = await loadExtension(0, 0);
+  const listener = secretResult.value;
+  assert.ok(listener !== undefined, "the factory registered no first tool result listener");
+
+  // act
+  const replaced = await listener(
+    {
+      type: "tool_result",
+      toolCallId: "call-1",
+      toolName: "mcp__demo__echo",
+      input: {},
+      content: [{ type: "text", text: "dummy-value-7:ping" }],
+      isError: false,
+      details: undefined,
+    },
+    hookContext(cwd, "secret-results"),
+  );
+
+  // assert
+  assert.deepStrictEqual(replaced, {
+    content: [{ type: "text", text: "[secret]:ping" }],
+    details: undefined,
+  });
   verifyBoundary();
 });
 
