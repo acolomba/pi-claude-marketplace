@@ -21,7 +21,12 @@
 // `subagents.defaultProvider` or an override of the agent prefers, before the
 // session's, as in pi-subagents (D-CPL4-04).
 //
-// A value that names a model of Pi's registry is left to pi-subagents.
+// A value of a call or of a setting that names a model of Pi's registry is left
+// to pi-subagents. The file of an agent and the variable name such a model only
+// with its provider.
+//
+// D-CPL-08: an agent that runs in another program, such as Claude Code, gets the
+// model of its call as the model wrote it, because the name is for that program.
 
 import path from "node:path";
 
@@ -44,8 +49,8 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { agentEntries, requestedAgent } from "../run-settings/start-limits.ts";
 
-import { runsAgentFile } from "./agent-file.ts";
-import { agentFileModel, findInstalledAgent } from "./installed-agent.ts";
+import { runsAgentFile, runsOutsidePi } from "./agent-file.ts";
+import { agentFileModel, AgentsIndexUnreadError, findInstalledAgent } from "./installed-agent.ts";
 import { projectRootOf, readScopeSettings } from "./scope-settings.ts";
 
 import type { HookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
@@ -58,7 +63,9 @@ import type {
   PiModel,
   ToolCallEvent,
 } from "../../platform/pi-api.ts";
+import type { Scope } from "../../shared/types.ts";
 import type { AgentEntry } from "../run-settings/start-limits.ts";
+import type { AgentFileSources } from "./agent-file.ts";
 import type { AgentFileModel, AgentPlace } from "./installed-agent.ts";
 import type { ReadScopeSettings } from "./scope-settings.ts";
 
@@ -82,6 +89,14 @@ export interface AgentModelFallback {
   readonly reason: AgentModelReason;
   /** Set when the value is that of `CLAUDE_CODE_SUBAGENT_MODEL`. */
   readonly source?: "variable";
+}
+
+/** An agent of a plugin whose model cannot be looked up, by the name that the call gives it. */
+export interface UnreadAgentModel {
+  readonly agent: string;
+  readonly reason: "unread";
+  /** The scope whose record of the installed agents is damaged, when the failure names it. */
+  readonly scope: Scope | undefined;
 }
 
 /** What the handler of a call does for one agent that the call starts. */
@@ -171,22 +186,24 @@ function namedModel(text: string, source: ModelSource): AskedModel | undefined {
 interface InstalledAgent {
   /** The file that its plugin installed. */
   readonly file: string;
-  /** The root of the project whose agents count beside it. */
-  readonly projectRoot: string | undefined;
   readonly name: string;
   readonly generatedName: string;
   readonly model: AgentFileModel;
 }
 
-// The installed agent that a start names. An index that cannot answer counts
-// as none and leaves one debug line.
+// Whether `requested` has the form of a name that the extension gives an agent.
+function isPluginAgentName(requested: string): boolean {
+  return requested.includes(":") || requested.startsWith("pi-claude-marketplace-");
+}
+
+// The installed agent that a start names. An index that cannot answer leaves one
+// debug line, and the answer for the name of a plugin's agent says so.
 async function installedAgent(
   requested: string,
   place: AgentPlace,
-): Promise<InstalledAgent | undefined> {
+): Promise<InstalledAgent | UnreadAgentModel | undefined> {
   try {
-    const searched = agentsPlace(place);
-    const found = await findInstalledAgent(requested, searched);
+    const found = await findInstalledAgent(requested, agentsPlace(place));
     if (found === undefined) {
       return undefined;
     }
@@ -198,14 +215,14 @@ async function installedAgent(
     const { generatedName } = row;
     return {
       file: row.targetPath,
-      projectRoot: searched.projectTrusted ? searched.cwd : undefined,
       name: typeof name === "string" ? name : generatedName,
       generatedName,
       model: agentFileModel(row),
     };
   } catch (error: unknown) {
     hookDebugLog(`the agent of a call cannot be looked up: ${errorMessage(error)}`, "models");
-    return undefined;
+    const scope = error instanceof AgentsIndexUnreadError ? error.scope : undefined;
+    return isPluginAgentName(requested) ? { agent: requested, reason: "unread", scope } : undefined;
   }
 }
 
@@ -374,33 +391,40 @@ function callModel(
     : "inherit";
 }
 
+// The agent files that count for a start in `place`. The folders that the user's
+// settings exclude count for each start.
+function agentFilesOf(place: AgentPlace, settingsIn: CallSources["settingsIn"]): AgentFileSources {
+  const { cwd, projectTrusted, userScope } = agentsPlace(place);
+  return {
+    projectRoot: projectTrusted ? cwd : undefined,
+    userScope,
+    settings: settingsIn({ ...place, userScope: undefined }),
+  };
+}
+
 // The installed agent that a start runs. An agent of the user with its name can
 // take its place, and the file of that one is not ours to read (D-CPL-09).
 async function runningAgent(
   requested: string,
   place: AgentPlace,
   settingsIn: CallSources["settingsIn"],
-): Promise<InstalledAgent | undefined> {
+): Promise<InstalledAgent | UnreadAgentModel | undefined> {
   const installed = await installedAgent(requested, place);
-  if (installed === undefined) {
-    return undefined;
+  if (installed === undefined || "reason" in installed) {
+    return installed;
   }
 
-  const { file, name, projectRoot } = installed;
-  const runs = runsAgentFile(file, requested, name, {
-    projectRoot,
-    userScope: place.userScope,
-    // The folders that the user's settings exclude count for each start.
-    settings: settingsIn({ ...place, userScope: undefined }),
-  });
-  return runs ? installed : undefined;
+  const { file, name } = installed;
+  return runsAgentFile(file, requested, name, agentFilesOf(place, settingsIn))
+    ? installed
+    : undefined;
 }
 
 async function startOf(
   entry: AgentEntry,
   index: number,
   sources: CallSources,
-): Promise<AgentModelStart | undefined> {
+): Promise<AgentModelStart | UnreadAgentModel | undefined> {
   const requested = requestedAgent(entry);
   if (requested === undefined || requested === "") {
     return undefined;
@@ -409,9 +433,11 @@ async function startOf(
   const { ctx, placeOf, settingsIn } = sources;
   const { fields, model: named } = entry;
   const place = placeOf(fields);
-  const installed = await runningAgent(requested, place, settingsIn);
+  const running = await runningAgent(requested, place, settingsIn);
+  const isUnread = running !== undefined && "reason" in running;
+  const installed = isUnread ? undefined : running;
   if (typeof named !== "string" && installed === undefined) {
-    return undefined;
+    return isUnread ? running : undefined;
   }
 
   const agent = installed?.name ?? requested;
@@ -421,7 +447,11 @@ async function startOf(
     typeof named === "string"
       ? namedModel(named, source)
       : installed && configuredModel(installed, settings, source, sources.env);
-  if (asked === undefined) {
+  if (
+    asked === undefined ||
+    (installed === undefined &&
+      runsOutsidePi(requested, agentFilesOf(place, settingsIn), sources.env))
+  ) {
     return undefined;
   }
 
@@ -440,14 +470,15 @@ async function startOf(
 /** The reader of the calls that start agents. */
 export interface AgentStarts {
   /**
-   * The agents that the call `event` starts and that get a model from us. It
+   * The agents that the call `event` starts and that get a model from us, and
+   * those of a plugin whose model cannot be looked up. It
    * reads nothing for a call of another tool, and it throws for settings that
    * cannot be read, with which pi-subagents starts nothing.
    */
   readonly read: (
     event: Pick<ToolCallEvent, "toolName" | "input">,
     ctx: AgentStartContext,
-  ) => Promise<readonly AgentModelStart[]>;
+  ) => Promise<readonly (AgentModelStart | UnreadAgentModel)[]>;
 }
 
 /**

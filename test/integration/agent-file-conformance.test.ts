@@ -16,7 +16,10 @@ import { mkdir, realpath, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
-import { runsAgentFile } from "../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-file.ts";
+import {
+  runsAgentFile,
+  runsOutsidePi,
+} from "../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-file.ts";
 import {
   projectRootOf,
   readScopeSettings,
@@ -27,6 +30,8 @@ import { findCachedPeer, importPeerModule } from "./optional-peer.ts";
 
 interface PeerAgent {
   readonly filePath: string;
+  readonly name: string;
+  readonly runner?: { readonly type: string };
 }
 
 interface AgentsModule {
@@ -134,3 +139,30 @@ for (const requested of [NAME, OTHER_NAME]) {
     });
   }
 }
+
+test("D-CPL-08: pi-subagents agrees which of its own agents run in another program", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "agent-file-");
+  const { discoverAgents } = await importPeerModule<AgentsModule>(
+    await findCachedPeer("pi-subagents"),
+    "src",
+    "agents",
+    "agents.js",
+  );
+  const { agents } = discoverAgents(cwd, "both");
+
+  // act
+  const outside = agents
+    .map(({ name }) => name)
+    .filter((name) =>
+      runsOutsidePi(name, { projectRoot: projectRootOf(cwd), settings: { user: undefined } }, {}),
+    );
+
+  // assert
+  const external = agents.filter(({ runner }) => runner?.type.startsWith("external-"));
+  assert.strictEqual(external.length, 6);
+  assert.deepStrictEqual(
+    outside,
+    external.map(({ name }) => name),
+  );
+});

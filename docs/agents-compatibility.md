@@ -14,11 +14,11 @@ An agent runs on the `model` of its file, as in Claude Code, and no flag is need
 | ------------------------------------------------------ | ----------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sonnet`, `opus`, `haiku`, `fable`, `best`, `opusplan` | `✓`         | `✓` | The newest model of the family that the provider of the conversation offers, chosen when the agent starts (D-CPL4-02, D-CPL4-03). If it offers none, [another provider](#which-provider-gets-the-prompt) runs the agent. One `[1m]` at the end is ignored. |
 | A full id, such as `claude-opus-4-8`                   | `✓`         | `✓` | That version, or [another one](#which-provider-gets-the-prompt) of its family that the provider of the conversation offers. If it offers none, another provider runs the agent on that version or an older one.                                            |
-| `provider/id`, such as `openai/gpt-5`                  | `✗`         | `✓` | Exactly that model of Pi. The id can hold a colon.                                                                                                                                                                                                         |
+| `provider/id`, such as `openai/gpt-5`                  | `✗`         | `✓` | Exactly that model of Pi. The id can hold a colon. An agent file needs the provider here: `gpt-5` alone names no model.                                                                                                                                    |
 | `inherit`, or no `model`                               | `✓`         | `✓` | The model of the conversation. For an agent with no `model`, steps 4 and 5 of [the order](#which-setting-wins) come first.                                                                                                                                 |
 | A model that you cannot run                            | `✗`         | `⚠` | The model of the conversation, with a warning. Claude Code ends the agent. A project decision (D-CPL-08).                                                                                                                                                  |
 
-The page about skills lists [which model each name selects](skills-commands-compatibility.md#the-names). An agent has one more rule: when its file or its call names the family of the conversation's model, the agent runs on that same model. For example, an agent on `opus` runs on Opus 5.5 while the conversation runs on Opus 5.5. A conversation on a model of another vendor belongs to no Claude family, so there the first row of the table holds. The rule holds for the plain words `opus`, `sonnet`, `haiku`, and `fable`. `best`, `opusplan`, and a word with `[1m]` always select the model that the page about skills lists.
+The page about skills lists [which model each name selects](skills-commands-compatibility.md#the-names). An agent has one more rule: when its file, its call, or a setting of pi-subagents names the family of the conversation's model, the agent runs on that same model. For example, an agent on `opus` runs on Opus 5.5 while the conversation runs on Opus 5.5. A conversation on a model of another vendor belongs to no Claude family, so there the first row of the table holds. The rule holds for the plain words `opus`, `sonnet`, `haiku`, and `fable`. `best`, `opusplan`, and a word with `[1m]` always select the model that the page about skills lists.
 
 ### Which provider gets the prompt
 
@@ -72,6 +72,18 @@ No provider with a key offers the model "sonnet".
 ```
 
 The second line can also be `pi has no model named "gpt-5".` or `The setting subagents.modelScope allows no model for "sonnet".` An agent that another agent starts shows no warning, and a step to an older version of the family shows none either.
+
+If the record of the installed agents is damaged, the extension does not know which model the plugin gave the agent. The agent still starts, on the model that pi-subagents gives an agent without one, and Pi shows one warning for each agent in a session (D-CPL4-05):
+
+```text
+The model that the plugin gave the agent demo:reviewer cannot be read.
+The record of the installed agents in the user scope is damaged, so pi-subagents chooses the model.
+To repair it, run /claude:plugin reset --scope user --keep-data, then /reload.
+```
+
+### Agents that run in another program
+
+pi-subagents can run an agent in Claude Code, Codex, or Cursor, for example with its agents `claude-code` and `codex-exec`. The extension leaves the call of such an agent as it is (D-CPL-08). So a `model` in the call of a Claude Code agent goes to Claude Code as the call names it, and `opus` stays `opus`. pi-subagents refuses a `model` for the other programs. The extension does not know an agent of a Pi package that runs in another program, so there it can replace a Claude model name.
 
 ### Which starts get the model
 

@@ -5,6 +5,7 @@ import { describe, test } from "node:test";
 
 import {
   agentFileModel,
+  AgentsIndexUnreadError,
   DroppedRowError,
   findInstalledAgent,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/installed-agent.ts";
@@ -157,8 +158,9 @@ describe("findInstalledAgent", () => {
 
     // assert
     await assert.rejects(act, (error: unknown) => {
-      assert.ok(error instanceof TypeError);
-      assert.ok(error.cause instanceof SyntaxError);
+      assert.ok(error instanceof AgentsIndexUnreadError);
+      assert.strictEqual(error.scope, "user");
+      assert.ok(error.cause instanceof TypeError);
       return true;
     });
   });

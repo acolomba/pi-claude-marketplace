@@ -26,6 +26,8 @@ const FALLBACK: AgentModelFallback = {
   reason: "unknown",
 };
 
+const UNREAD = { agent: "demo:reviewer", reason: "unread", scope: "user" } as const;
+
 const RPC = { mode: "rpc" } as ExtensionContext;
 
 /** One warning diagnostic as an RPC client receives it. */
@@ -78,6 +80,43 @@ describe("createAgentModelNotice", () => {
       assert.deepStrictEqual(entries, [warningOf(REVIEWER_HEADER, line)]);
     });
   }
+
+  test("D-CPL4-05: an agent whose model cannot be looked up warns once and names the repair", () => {
+    // arrange
+    const entries: unknown[] = [];
+    const notice = createAgentModelNotice(entryPi(entries));
+
+    // act
+    notice.warn(RPC, UNREAD);
+    notice.warn(RPC, UNREAD);
+
+    // assert
+    assert.deepStrictEqual(entries, [
+      warningOf(
+        "The model that the plugin gave the agent demo:reviewer cannot be read.",
+        "The record of the installed agents in the user scope is damaged, so pi-subagents chooses the model.",
+        "To repair it, run /claude:plugin reset --scope user --keep-data, then /reload.",
+      ),
+    ]);
+  });
+
+  test("D-CPL4-05: a failure that names no scope names the repair of both scopes", () => {
+    // arrange
+    const entries: unknown[] = [];
+    const notice = createAgentModelNotice(entryPi(entries));
+
+    // act
+    notice.warn(RPC, { ...UNREAD, scope: undefined });
+
+    // assert
+    assert.deepStrictEqual(entries, [
+      warningOf(
+        "The model that the plugin gave the agent demo:reviewer cannot be read.",
+        "The record of the installed agents is damaged, so pi-subagents chooses the model.",
+        "To repair it, run /claude:plugin reset --keep-data, then /reload.",
+      ),
+    ]);
+  });
 
   test("D-CPL4-04: a value of the variable gets a second line that names the variable", () => {
     // arrange
@@ -207,7 +246,7 @@ describe("createAgentModelNotice", () => {
     assert.strictEqual(entry?.header, `The agent ${words}*** runs on this session's model.`);
   });
 
-  test("NFR-2: a notice that cannot be shown leaves one debug line and does not throw", (t) => {
+  test("NFR-2: a notice that cannot be shown leaves a debug line each time and does not throw", (t) => {
     // arrange
     const logged = captureDebugLog(t);
     const notice = createAgentModelNotice({
@@ -219,9 +258,11 @@ describe("createAgentModelNotice", () => {
 
     // act
     notice.warn(RPC, FALLBACK);
+    notice.warn(RPC, FALLBACK);
 
     // assert
-    assert.deepStrictEqual(logged, ["[models] agent model warning not shown: stale"]);
+    const line = "[models] agent model warning not shown: stale";
+    assert.deepStrictEqual(logged, [line, line]);
   });
 });
 
@@ -362,6 +403,22 @@ describe("registerAgentStarts", () => {
     // assert
     assert.deepStrictEqual(answers, [undefined, undefined]);
     assert.deepStrictEqual(calls, [FALLBACK, FALLBACK]);
+  });
+
+  test("D-CPL4-05: a call warns of an agent whose model cannot be looked up and stays as it is", async () => {
+    // arrange
+    const main = handlerPi();
+    const calls: unknown[] = [];
+    const { create } = readersOf(() => Promise.resolve([UNREAD]));
+    registerAgentStarts(main.pi, recordingNotice(calls), {}, create)();
+    const input = { agent: "demo:reviewer", task: "Review." };
+
+    // act
+    await main.fire("tool_call", callOf(input), CTX);
+
+    // assert
+    assert.deepStrictEqual(calls, [UNREAD]);
+    assert.deepStrictEqual(input, { agent: "demo:reviewer", task: "Review." });
   });
 
   test("D-CPL-08: a call gets the model in its fields, and every other field stays", async () => {

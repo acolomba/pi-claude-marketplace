@@ -151,7 +151,8 @@
       "scenarios": [
         "features/agent/invocation.feature :: A call that names a model and a folder runs the agent on that model in that folder",
         "features/agent/invocation.feature :: A call that names an effort runs the agent at that thinking level",
-        "features/agent/invocation.feature :: A call that names a Claude family runs the agent on a model of that family"
+        "features/agent/invocation.feature :: A call that names a Claude family runs the agent on a model of that family",
+        "features/agent/invocation.feature :: A call of an agent that runs in Claude Code gives that program the model as the call names it"
       ],
       "note": "On Pi, the call names the effort at the end of the model, as in `<provider>/<model>:high`. The documentation of Claude Code does not say whether its call takes a folder. The program holds a text about it.",
       "claudeCode": "2.1.358",
@@ -295,7 +296,8 @@
         "features/agent/invocation.feature :: An agent runs on the newest model of the family that its file names, also when pi gets it after the install",
         "features/agent/invocation.feature :: An agent of the family of the conversation runs on its model, and an agent that names a version runs on that version",
         "features/agent/invocation.feature :: An agent goes to another provider with a key only when the provider of the conversation has no model of its family",
-        "features/agent/invocation.feature :: An agent that names a version runs on the nearest newer one of the conversation's provider before another provider gets its prompt"
+        "features/agent/invocation.feature :: An agent that names a version runs on the nearest newer one of the conversation's provider before another provider gets its prompt",
+        "features/agent/invocation.feature :: An agent runs on an older model of its family when the user's settings allow subagents no newer one"
       ],
       "limits": [
         {

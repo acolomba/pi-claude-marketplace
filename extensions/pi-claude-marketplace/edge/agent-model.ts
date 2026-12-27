@@ -1,8 +1,9 @@
 // edge/agent-model.ts
 //
 // D-CPL4-05: the warning for an agent that does not run on the model that its
-// value names. A handler of the calls that start agents shows it, and a fork
-// shows it for its own agent. The main session shows it once for each agent
+// value names, and for an agent of a plugin whose value cannot be looked up. A
+// handler of the calls that start agents shows it, and a fork shows it for its
+// own agent. The main session shows it once for each agent
 // and value, until its next `session_start`.
 //
 // D-CPL-08: the same handler writes the real model of each agent into the call.
@@ -31,14 +32,22 @@ import { redactCredentials } from "../shared/redact-credentials.ts";
 
 import { unavailableLine } from "./run-model.ts";
 
-import type { AgentModelFallback, AgentStarts } from "../orchestrators/agent-models/agent-start.ts";
+import type {
+  AgentModelFallback,
+  AgentStarts,
+  UnreadAgentModel,
+} from "../orchestrators/agent-models/agent-start.ts";
 import type { ChangedCalls, ChangedEntry } from "../orchestrators/agent-models/changed-calls.ts";
 import type { ExtensionAPI, ExtensionContext } from "../platform/pi-api.ts";
+import type { Scope } from "../shared/types.ts";
 
 /** The warning about the models of agents in one load of a main Pi. */
 export interface AgentModelNotice {
-  /** Shows the warning for an agent and a value that it has not shown. It never throws. */
-  readonly warn: (ctx: ExtensionContext, fallback: AgentModelFallback) => void;
+  /**
+   * Shows the warning for an agent and a value, or for an agent whose value
+   * cannot be looked up, that it has not shown. It never throws.
+   */
+  readonly warn: (ctx: ExtensionContext, problem: AgentModelFallback | UnreadAgentModel) => void;
   /** Forgets what it has shown. */
   readonly forget: () => void;
 }
@@ -59,24 +68,45 @@ function fallbackLines({ reason, written, source }: AgentModelFallback): string[
   return source === "variable" ? [line, `${SUBAGENT_MODEL_VARIABLE} names it.`] : [line];
 }
 
+// What pi-subagents gives such an agent is not known here, because the user's
+// settings can name a model for it. A reinstall refuses the agent file that no
+// row names (AG-5), so only a reset repairs the record.
+function unreadLines(scope: Scope | undefined): string[] {
+  const [place, flag] =
+    scope === undefined ? ["", ""] : [` in the ${scope} scope`, ` --scope ${scope}`];
+  return [
+    `The record of the installed agents${place} is damaged, so pi-subagents chooses the model.`,
+    `To repair it, run /claude:plugin reset${flag} --keep-data, then /reload.`,
+  ];
+}
+
+function warningText(problem: AgentModelFallback | UnreadAgentModel): readonly [string, string[]] {
+  const agent = shownAgent(problem.agent);
+  return problem.reason === "unread"
+    ? [
+        `The model that the plugin gave the agent ${agent} cannot be read.`,
+        unreadLines(problem.scope),
+      ]
+    : [`The agent ${agent} runs on this session's model.`, fallbackLines(problem)];
+}
+
 /** Creates the warning. It reads nothing from Pi. */
 export function createAgentModelNotice(pi: ExtensionAPI): AgentModelNotice {
   const shown = new Set<string>();
   return {
-    warn: (ctx, fallback) => {
-      const key = JSON.stringify([fallback.agent, fallback.written]);
+    warn: (ctx, problem) => {
+      const key = JSON.stringify([
+        problem.agent,
+        ...(problem.reason === "unread" ? [] : [problem.written]),
+      ]);
       if (shown.has(key)) {
         return;
       }
 
-      shown.add(key);
       try {
-        notifyDiagnostic(
-          ctx,
-          openNotificationRun(pi, { kind: "hook" }),
-          `The agent ${shownAgent(fallback.agent)} runs on this session's model.`,
-          fallbackLines(fallback),
-        );
+        const [header, lines] = warningText(problem);
+        notifyDiagnostic(ctx, openNotificationRun(pi, { kind: "hook" }), header, lines);
+        shown.add(key);
       } catch (error: unknown) {
         hookDebugLog(`agent model warning not shown: ${errorMessage(error)}`, "models");
       }
@@ -128,7 +158,8 @@ function writeModels(
 ): void {
   pi.on("tool_call", (event, ctx) =>
     guarded(async () => {
-      const found = await starts.read(event, ctx);
+      const read = await starts.read(event, ctx);
+      const found = read.filter((start) => "model" in start);
       const changed = found.map(({ index, agents, asked, fields, model }): ChangedEntry => ({
         index,
         agents,
@@ -141,10 +172,14 @@ function writeModels(
         calls.remember(event.toolCallId, changed);
       }
 
-      for (const { fields, model, fallback } of found) {
+      for (const { fields, model } of found) {
         fields.model = model;
-        if (fallback !== undefined) {
-          warn?.(ctx, fallback);
+      }
+
+      for (const start of read) {
+        const problem = "model" in start ? start.fallback : start;
+        if (problem !== undefined) {
+          warn?.(ctx, problem);
         }
       }
     }),

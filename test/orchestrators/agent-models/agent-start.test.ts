@@ -135,6 +135,13 @@ function envOf(variable: string | undefined): NodeJS.ProcessEnv {
   return variable === undefined ? {} : { CLAUDE_CODE_SUBAGENT_MODEL: variable };
 }
 
+/** The starts of `read` that get a model. */
+function withModel(
+  read: Awaited<ReturnType<ReturnType<typeof createAgentStarts>["read"]>>,
+): readonly AgentModelStart[] {
+  return read.filter((start) => "model" in start);
+}
+
 /** The starts of a call with `input` in an environment with the agents of `seed`. */
 async function startsOf(
   t: TestContext,
@@ -153,7 +160,12 @@ async function startsOf(
     readSettings: () => settings,
     tools: toolsThat(true),
   });
-  return starts.read({ toolName: seed.toolName ?? "subagent", input }, contextOf({ ...seed, cwd }));
+  return withModel(
+    await starts.read(
+      { toolName: seed.toolName ?? "subagent", input },
+      contextOf({ ...seed, cwd }),
+    ),
+  );
 }
 
 /** The fallbacks of {@link startsOf}. */
@@ -425,17 +437,109 @@ describe("createAgentStarts", () => {
     assert.deepStrictEqual(fallbacks, []);
   });
 
-  test("D-CPL4-05: an index with a dropped row leaves one debug line and no fallback", async (t) => {
+  for (const { words, scope, agent = "demo:reviewer", index, line } of [
+    {
+      words: "a dropped row of the user scope",
+      scope: "user",
+      index: '{"schemaVersion":1,"agents":[{"plugin":"demo"}]}',
+      line: /cannot be looked up: the user scope's agents index holds a dropped row$/,
+    },
+    {
+      words: "a dropped row of the project scope",
+      scope: "project",
+      index: '{"schemaVersion":1,"agents":[{"plugin":"demo"}]}',
+      line: /cannot be looked up: the project scope's agents index holds a dropped row$/,
+    },
+    {
+      words: "a dropped row and the generated name in the call",
+      scope: "user",
+      agent: GENERATED,
+      index: '{"schemaVersion":1,"agents":[{"plugin":"demo"}]}',
+      line: /cannot be looked up: the user scope's agents index holds a dropped row$/,
+    },
+    {
+      words: "an index that is no JSON",
+      scope: "user",
+      index: "{",
+      line: /cannot be looked up: Failed to parse agents-index/,
+    },
+  ] as const) {
+    test(`D-CPL4-05: with ${words} the start says that the model cannot be looked up`, async (t) => {
+      // arrange
+      const logged = captureDebugLog(t);
+      const { cwd } = await createHermeticEnvironment(t, "agent-start-");
+      const { extensionRoot } = locationsFor(scope, cwd);
+      await mkdir(extensionRoot, { recursive: true });
+      await writeFile(path.join(extensionRoot, "agents-index.json"), index);
+      const reader = createAgentStarts(PI, {
+        env: {},
+        readSettings: () => ({ user: undefined }),
+        tools: toolsThat(true),
+      });
+
+      // act
+      const starts = await reader.read(
+        { toolName: "subagent", input: { ...REVIEW, agent } },
+        contextOf({ cwd }),
+      );
+
+      // assert
+      assert.deepStrictEqual(starts, [{ agent, reason: "unread", scope }]);
+      assert.strictEqual(logged.length, 1);
+      assert.match(logged[0] ?? "", line);
+    });
+  }
+
+  test("D-CPL4-05: with a stored agent file that is no YAML the start says that the model cannot be looked up", async (t) => {
     // arrange
     const logged = captureDebugLog(t);
+    const { cwd } = await createHermeticEnvironment(t, "agent-start-");
+    await installAgents("user", cwd, [{ ...HAIKU_ROW, ...sameGrantForms("---\nname: [\n---\n") }]);
+    const reader = createAgentStarts(PI, { env: {}, tools: toolsThat(true) });
 
     // act
-    const fallbacks = await fallbacksOf(t, REVIEW, { rows: [{ plugin: "demo" }] });
+    const starts = await reader.read({ toolName: "subagent", input: REVIEW }, contextOf({ cwd }));
 
     // assert
-    assert.deepStrictEqual(fallbacks, []);
+    assert.deepStrictEqual(starts, [
+      { agent: "demo:reviewer", reason: "unread", scope: undefined },
+    ]);
     assert.strictEqual(logged.length, 1);
-    assert.match(logged[0] ?? "", /the agent of a call cannot be looked up: the user scope's/);
+  });
+
+  test("D-CPL4-05: with a dropped row a call that names a Claude model gets that model", async (t) => {
+    // act
+    const starts = await startsOf(t, { ...REVIEW, model: "haiku" }, { rows: [{ plugin: "demo" }] });
+
+    // assert
+    assert.deepStrictEqual(
+      starts.map(({ model }) => model),
+      [ON_HAIKU],
+    );
+  });
+
+  test("D-CPL4-05: with a dropped row an agent that no plugin can have installed is left as it is", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "agent-start-");
+    await installAgents("user", cwd, [{ plugin: "demo" }]);
+    const reader = createAgentStarts(PI, { env: {}, tools: toolsThat(true) });
+
+    // act
+    const starts = await reader.read(
+      { toolName: "subagent", input: { ...REVIEW, agent: "scout" } },
+      contextOf({ cwd }),
+    );
+
+    // assert
+    assert.deepStrictEqual(starts, []);
+  });
+
+  test("D-CPL-08: a call of an agent that runs in another program is left as it is", async (t) => {
+    // act
+    const starts = await startsOf(t, { agent: "claude-code", task: TASK, model: "haiku" });
+
+    // assert
+    assert.deepStrictEqual(starts, []);
   });
 
   for (const { toolName, own } of [
@@ -635,7 +739,7 @@ describe("createAgentStarts", () => {
 
     // assert
     assert.deepStrictEqual(
-      starts.map(({ model }) => model),
+      withModel(starts).map(({ model }) => model),
       [ON_HAIKU, ON_HAIKU],
     );
     assert.deepStrictEqual(asked, [[cwd, true]]);
@@ -736,7 +840,7 @@ describe("the place that a call names", () => {
 
       // assert
       assert.deepStrictEqual(
-        starts.map(({ model }) => model),
+        withModel(starts).map(({ model }) => model),
         [ON_HAIKU],
       );
       assert.deepStrictEqual(folders, [path.join(other, "src")]);
@@ -761,7 +865,9 @@ describe("an agent of the user with the name of an installed one", () => {
       readSettings: () => ({ user: undefined }),
       tools: toolsThat(true),
     });
-    return reader.read({ toolName: "subagent", input }, contextOf({ cwd, projectTrusted }));
+    return withModel(
+      await reader.read({ toolName: "subagent", input }, contextOf({ cwd, projectTrusted })),
+    );
   }
 
   for (const { words, input = REVIEW, projectTrusted = true, models } of [
@@ -820,7 +926,7 @@ describe("an agent of the user with the name of an installed one", () => {
 
     // assert
     assert.deepStrictEqual(
-      starts.map(({ model }) => model),
+      withModel(starts).map(({ model }) => model),
       [ON_HAIKU],
     );
   });

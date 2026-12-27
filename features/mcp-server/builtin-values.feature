@@ -69,7 +69,7 @@ Feature: MCP server builtin values
           "remote": {
             "type": "http",
             "url": "http://127.0.0.1:9/mcp?key=${ANTHROPIC_API_KEY:-unused}",
-            "headers": {"Authorization": "Bearer ${ANTHROPIC_API_KEY}", "X-Fallback": "${ANTHROPIC_API_KEY:-unused}"}
+            "headers": {"Authorization": "Bearer ${ANTHROPIC_API_KEY}", "X-Fallback": "${ANTHROPIC_API_KEY:-unused}", "X-Login": "${ANTHROPIC_OAUTH_TOKEN:-unused}"}
           }
         }
       }
@@ -80,7 +80,7 @@ Feature: MCP server builtin values
     When the user asks pi for the configs of the mcp servers registered with it
     Then pi holds these mcp server configs, apart from each stdio server's command and arguments:
       | name               | config                                                                                                                                                       |
-      | plugin_demo_remote | {"type":"http","url":"http://127.0.0.1:9/mcp?key=","headers":{"Authorization":"Bearer ","X-Fallback":""},"timeout":300,"exposure":"deferred"} |
+      | plugin_demo_remote | {"type":"http","url":"http://127.0.0.1:9/mcp?key=","headers":{"Authorization":"Bearer ","X-Fallback":"","X-Login":""},"timeout":300,"exposure":"deferred"} |
 
   Scenario: Pi-only fields a plugin sets never reach Pi (BLT-02, CC-1)
     Given the marketplace "fixtures" is published as a dir source

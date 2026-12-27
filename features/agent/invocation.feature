@@ -303,7 +303,7 @@ Feature: Agent invocation
       | 3    | tool result | subagent returned: The README has no problems.                                          |
 
   Scenario: A child of an agent that grants Agent starts a second agent and gets its reply
-    Given pi runs with the scripted model and these companions:
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
       | companion    |
       | pi-subagents |
     Given the marketplace "fixtures" is published as a dir source
@@ -311,9 +311,9 @@ Feature: Agent invocation
       | name | version |
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
-      | file      | name   | description              | tools                    | body                              |
-      | lead.md   | lead   | Delegates the review.    | Read, Agent(demo:helper) | Ask the helper to do the task.    |
-      | helper.md | helper | Reviews the files given. | Read                     | Review the files named in a task. |
+      | file      | name   | description              | model | tools                    | body                              |
+      | lead.md   | lead   | Delegates the review.    |       | Read, Agent(demo:helper) | Ask the helper to do the task.    |
+      | helper.md | helper | Reviews the files given. | haiku | Read                     | Review the files named in a task. |
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
@@ -325,6 +325,13 @@ Feature: Agent invocation
       | The helper found no problems. |          |                                                                   |
       | The lead found no problems.   |          |                                                                   |
     When the user prompts "Ask the lead to check the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/faux-1           |
+      | 3    | faux/claude-haiku-5-5 |
+      | 4    | faux/faux-1           |
+      | 5    | faux/faux-1           |
     Then the model receives these calls:
       | call | role        | text                                                                                 |
       | 1    | user        | Ask the lead to check the README.                                                    |
@@ -338,7 +345,7 @@ Feature: Agent invocation
       | 5    | tool result | subagent returned: The helper found no problems.                                     |
 
   Scenario: A child of an agent without a tools list starts a second agent and gets its reply
-    Given pi runs with the scripted model and these companions:
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
       | companion    |
       | pi-subagents |
     Given the marketplace "fixtures" is published as a dir source
@@ -346,9 +353,9 @@ Feature: Agent invocation
       | name | version |
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
-      | file      | name   | description              | tools | body                              |
-      | lead.md   | lead   | Delegates the review.    |       | Ask the helper to do the task.    |
-      | helper.md | helper | Reviews the files given. | Read  | Review the files named in a task. |
+      | file      | name   | description              | model | tools | body                              |
+      | lead.md   | lead   | Delegates the review.    |       |       | Ask the helper to do the task.    |
+      | helper.md | helper | Reviews the files given. | haiku | Read  | Review the files named in a task. |
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has reloaded pi
@@ -360,6 +367,13 @@ Feature: Agent invocation
       | The helper found no problems. |          |                                                                   |
       | The lead found no problems.   |          |                                                                   |
     When the user prompts "Ask the lead to check the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/faux-1           |
+      | 3    | faux/claude-haiku-5-5 |
+      | 4    | faux/faux-1           |
+      | 5    | faux/faux-1           |
     Then the model receives these calls:
       | call | role        | text                                                                                 |
       | 1    | user        | Ask the lead to check the README.                                                    |
@@ -1260,6 +1274,145 @@ Feature: Agent invocation
       | user        | Ask the reviewer to check the README.                                               |
       | assistant   | tool call subagent {"agent":"demo:reviewer","task":"Review the README.","async":false} |
       | tool result | subagent returned: The README has no problems.                                      |
+
+  Scenario: An agent runs on an older model of its family when the user's settings allow subagents no newer one
+    Given pi runs with the scripted model, these extra models, and these companions:
+      | kind      | name             |
+      | model     | claude-haiku-5-5 |
+      | model     | claude-haiku-4-5 |
+      | companion | pi-subagents     |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | haiku | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi-subagents refuses to run subagents on any model but these:
+      | model                 |
+      | faux/faux-1           |
+      | faux/claude-haiku-4-5 |
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      | The reviewer has ended.     |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-4-5 |
+      | 3    | faux/faux-1           |
+
+  Scenario: An agent runs on the conversation's model when the user's settings allow subagents no model of its family, with a warning
+    Given pi runs with the scripted model, these extra models, and these companions:
+      | kind      | name             |
+      | model     | claude-haiku-5-5 |
+      | model     | claude-haiku-4-5 |
+      | companion | pi-subagents     |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | haiku | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi-subagents refuses to run subagents on any model but these:
+      | model       |
+      | faux/faux-1 |
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      | The reviewer has ended.     |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the turn reports this warning diagnostic:
+      | header | The agent demo:reviewer runs on this session's model.         |
+      | line   | The setting subagents.modelScope allows no model for "haiku". |
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+      | 2    | faux/faux-1 |
+      | 3    | faux/faux-1 |
+
+  Scenario: An agent whose record is damaged starts with a warning that names the repair
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | haiku | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the record of the installed agent "pi-claude-marketplace-demo-reviewer" in the user scope is damaged
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      | The reviewer has ended.     |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the turn reports this warning diagnostic:
+      | header | The model that the plugin gave the agent demo:reviewer cannot be read.                              |
+      | line   | The record of the installed agents in the user scope is damaged, so pi-subagents chooses the model. |
+      | line   | To repair it, run /claude:plugin reset --scope user --keep-data, then /reload.                      |
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+      | 2    | faux/faux-1 |
+      | 3    | faux/faux-1 |
+
+  Scenario: A reset gives an agent whose record was damaged its own model back
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | haiku | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the record of the installed agent "pi-claude-marketplace-demo-reviewer" in the user scope is damaged
+    Given the user has run "/claude:plugin reset --scope user --keep-data"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      | The reviewer has ended.     |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-5-5 |
+      | 3    | faux/faux-1           |
+
+  Scenario: A call of an agent that runs in Claude Code gives that program the model as the call names it
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the user's own agent "asker" runs in a stand-in for claude code that answers with the model that it gets
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                             | tool     | arguments                                                   |
+      |                                   | subagent | {"agent":"asker","task":"Name your model.","model":"haiku"} |
+      | The asker runs in the background. |          |                                                             |
+      | The asker ended.                  |          |                                                             |
+    When the user prompts "Ask Claude Code for its model.", and the model answers 3 calls
+    Then the last message of model call 3 is pi-subagents' notice that the agent "asker" ended with "The model is haiku."
 
   Scenario: A call that names an effort runs the agent at that thinking level
     Given pi runs with a scripted model that reasons and these companions:

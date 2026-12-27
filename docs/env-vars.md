@@ -381,9 +381,9 @@ Claude Code reads its delay from the key `messageIdleNotifThresholdMs` of its gl
 
 The extension reads this variable itself, each time a tool call starts an agent and each time a fork starts. It gives a model to a subagent when nothing else names one (D-CPL4-04).
 
-| Variable                     | Claude Code        | Pi rule                                                                                                                                                                                              |
-| ---------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `CLAUDE_CODE_SUBAGENT_MODEL` | Same name and rule | A word such as `haiku`, a full id such as `claude-opus-4-8`, or a `provider/id` of Pi names the model of the subagent. An empty value, only spaces, and `inherit` in any letter case have no effect. |
+| Variable                     | Claude Code        | Pi rule                                                                                                                                                                                                                                                  |
+| ---------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLAUDE_CODE_SUBAGENT_MODEL` | Same name and rule | A word such as `haiku`, a full id such as `claude-opus-4-8`, or a `provider/id` of Pi names the model of the subagent. A model that is no Claude model needs its provider. An empty value, only spaces, and `inherit` in any letter case have no effect. |
 
 A name selects the same model as in [a skill](skills-commands-compatibility.md#the-names). So `opus` gives the newest Opus that the provider of the conversation offers, also when the conversation runs on an older one. If that provider has no Opus, another provider with a key gets the prompt of the subagent.
 

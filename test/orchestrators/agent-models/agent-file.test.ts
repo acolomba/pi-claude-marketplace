@@ -3,7 +3,10 @@ import { mkdir, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
-import { runsAgentFile } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-file.ts";
+import {
+  runsAgentFile,
+  runsOutsidePi,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-file.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 /** The name of the agent that its plugin declares. */
@@ -300,5 +303,115 @@ for (const seed of AGENT_FILE_CASES) {
 
     // assert
     assert.strictEqual(runs, expected);
+  });
+}
+
+/** One agent, and whether it runs in another program. */
+interface OutsideCase {
+  readonly words: string;
+  readonly requested: string;
+  /** Lines of the frontmatter behind the name and the description. */
+  readonly runner?: readonly string[];
+  /** The path of the file below the root of the case, by default in the project. */
+  readonly place?: string;
+  readonly user?: object;
+  readonly env?: object;
+  readonly userScope?: false;
+  readonly expected: boolean;
+}
+
+/** The frontmatter lines of an agent that runs in another program. */
+const OUTSIDE = ["runner:", "  type: external-cli", "  command: helper"];
+
+for (const { words, requested, runner, place, user, env, userScope, expected } of [
+  { words: "claude-code of pi-subagents", requested: "claude-code", expected: true },
+  { words: "codex-exec-writer of pi-subagents", requested: "codex-exec-writer", expected: true },
+  { words: "scout of pi-subagents", requested: "scout", expected: false },
+  { words: "a file without a runner", requested: AGENT, expected: false },
+  {
+    words: "a file with an external-cli runner",
+    requested: AGENT,
+    runner: OUTSIDE,
+    expected: true,
+  },
+  {
+    words: "a file with an external-job runner on one line",
+    requested: AGENT,
+    runner: ['runner: {"type": "external-job", "provider": "ci"}'],
+    expected: true,
+  },
+  {
+    words: "a file with the runner of pi",
+    requested: AGENT,
+    runner: ["runner:", "  type: pi"],
+    expected: false,
+  },
+  {
+    words: "a file in the user's agentScanDirs",
+    requested: "own",
+    runner: ["name: own", ...OUTSIDE],
+    place: "elsewhere/mine.md",
+    user: { agentScanDirs: ["<root>/elsewhere"] },
+    expected: true,
+  },
+  {
+    words: "a file in PI_SUBAGENT_EXTRA_AGENT_DIRS",
+    requested: "own",
+    runner: ["name: own", ...OUTSIDE],
+    place: "elsewhere/mine.md",
+    env: { PI_SUBAGENT_EXTRA_AGENT_DIRS: ` <root>/elsewhere ${path.delimiter}` },
+    expected: true,
+  },
+  {
+    words: "a file of the user in a start for the project only",
+    requested: "own",
+    runner: ["name: own", ...OUTSIDE],
+    place: "elsewhere/mine.md",
+    user: { agentScanDirs: ["<root>/elsewhere"] },
+    userScope: false,
+    expected: false,
+  },
+  {
+    words: "an alias of a file with an external-cli runner",
+    requested: "asker",
+    runner: [...OUTSIDE, "aliases:", "  - helper", "  - asker"],
+    expected: true,
+  },
+  {
+    words: "the only alias of a file with an external-cli runner",
+    requested: "asker",
+    runner: [...OUTSIDE, "alias: asker"],
+    expected: true,
+  },
+  {
+    words: "an alias of a file without a runner",
+    requested: "asker",
+    runner: ["aliases: helper, asker"],
+    expected: false,
+  },
+  {
+    words: "the user's own file with the name of an agent of pi-subagents",
+    requested: "claude-code",
+    runner: ["name: claude-code"],
+    expected: false,
+  },
+] as readonly OutsideCase[]) {
+  test(`D-CPL-08: ${words} ${expected ? "runs" : "does not run"} in another program`, async (t) => {
+    // arrange
+    const { root, cwd } = await createHermeticEnvironment(t, "agent-file-");
+    const text = agentText(`name: ${AGENT}`, "description: Mine", ...(runner ?? []));
+    await writeAgentFiles(root, { files: { [place ?? `${PROJECT_AGENTS}/mine.md`]: text } });
+    const inRoot = (value: object = {}): unknown =>
+      JSON.parse(JSON.stringify(value).replaceAll("<root>", root));
+
+    // act
+    const runsOutside = runsOutsidePi(
+      requested,
+      { projectRoot: cwd, userScope, settings: { user: { subagents: inRoot(user) } } },
+      inRoot(env) as NodeJS.ProcessEnv,
+    );
+
+    // assert
+    assert.strictEqual(runsOutside, expected);
   });
 }

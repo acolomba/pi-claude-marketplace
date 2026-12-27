@@ -11,6 +11,12 @@
 // sources rank below each file of a plugin: the agents of pi-subagents and of
 // packages, `PI_SUBAGENT_EXTRA_AGENT_DIRS`, and the user's `agentScanDirs`.
 //
+// An agent can run in a program outside Pi, such as Claude Code, which takes
+// the model of a call as the model wrote it. pi-subagents installs six such
+// agents, and the frontmatter of the user's own ones says so. For them, the
+// folders of the user below those of a plugin count too, and only the agents of
+// a package do not.
+//
 // A file that pi-subagents refuses for a field that this module does not read
 // still counts here. The call then stays as its author wrote it.
 
@@ -45,12 +51,28 @@ const SKIPPED_FOLDERS: ReadonlySet<string> = new Set([
 /** The values of a field whose text stands in the lines below it. */
 const BLOCK_VALUES: ReadonlySet<string> = new Set(["", ">", ">-", "|", "|-"]);
 
+/** The agents of pi-subagents 0.91.0 that run in another program. */
+const OUTSIDE_AGENTS: ReadonlySet<string> = new Set([
+  "claude-code",
+  "claude-code-writer",
+  "codex-exec",
+  "codex-exec-writer",
+  "cursor-agent",
+  "cursor-agent-writer",
+]);
+
+/** The `type` of a `runner` that starts another program, in the text of the field. */
+const OUTSIDE_RUNNER = /(?:^|[\s{,"'])type["']?\s*:\s*["']?external-(?:cli|job)\b/;
+
 /** One file that defines an agent, by the names that pi-subagents gives it. */
 interface AgentFile {
   readonly file: string;
   /** The name of the agent, behind the one of its `package` when it has one. */
   readonly name: string;
   readonly localName: string;
+  readonly aliases: readonly string[];
+  /** Whether the agent runs in a program outside Pi. */
+  readonly runsOutside: boolean;
 }
 
 function isFolder(file: string): boolean {
@@ -138,7 +160,13 @@ function agentIn(file: string): AgentFile | undefined {
   const name = fullName(localName, fieldOf(lines, "package"));
   return localName === "" || name === undefined || fieldOf(lines, "description") === ""
     ? undefined
-    : { file, name, localName };
+    : {
+        file,
+        name,
+        localName,
+        aliases: (fieldOf(lines, "aliases") || fieldOf(lines, "alias")).split(/[\s,[\]"']+/),
+        runsOutside: OUTSIDE_RUNNER.test(fieldOf(lines, "runner")),
+      };
 }
 
 type IsExcluded = (file: string) => boolean;
@@ -245,6 +273,35 @@ function agentFolders({ projectRoot, userScope, settings }: AgentFileSources): s
   ];
 }
 
+/** The folders of the user that rank below Pi's agents folder. */
+function lowFolders({ userScope, settings }: AgentFileSources, env: NodeJS.ProcessEnv): string[] {
+  const extra = env.PI_SUBAGENT_EXTRA_AGENT_DIRS?.split(path.delimiter) ?? [];
+  return userScope === false
+    ? []
+    : [
+        ...extra.map((folder) => folder.trim()).filter((folder) => folder !== ""),
+        ...subagentFoldersOf(settings.user, "agentScanDirs").flatMap(scannedFolders),
+      ];
+}
+
+/** The agents in the files of `folders`, the one that wins first. */
+function agentsOf(folders: readonly string[], sources: AgentFileSources): AgentFile[] {
+  const isExcluded = exclusionOf(sources);
+  // The last file with a name wins, so the files stand in the reverse order.
+  return [...new Set(folders)]
+    .flatMap((folder) => filesBelow(folder, isExcluded))
+    .reverse()
+    .map(agentIn)
+    .filter((agent) => agent !== undefined);
+}
+
+function agentNamed(agents: readonly AgentFile[], requested: string): AgentFile | undefined {
+  return (
+    agents.find(({ name }) => name === requested) ??
+    agents.find(({ localName }) => localName === requested)
+  );
+}
+
 /**
  * Whether pi-subagents runs `file`, whose agent is `declared`, for a start that
  * names `requested`. The name of an agent counts before its name without its
@@ -256,16 +313,26 @@ export function runsAgentFile(
   declared: string,
   sources: AgentFileSources,
 ): boolean {
-  const isExcluded = exclusionOf(sources);
-  // The last file with a name wins, so the files stand in the reverse order.
-  const agents = [...new Set(agentFolders(sources))]
-    .flatMap((folder) => filesBelow(folder, isExcluded))
-    .reverse()
-    .map(agentIn)
-    .filter((agent) => agent !== undefined);
-  const winner =
-    agents.find(({ name }) => name === requested) ??
-    agents.find(({ localName }) => localName === requested) ??
-    agents.find(({ name }) => name === declared);
+  const agents = agentsOf(agentFolders(sources), sources);
+  const winner = agentNamed(agents, requested) ?? agents.find(({ name }) => name === declared);
   return winner !== undefined && realPath(winner.file) === realPath(file);
+}
+
+/**
+ * Whether the agent that a start names with `requested` runs in a program
+ * outside Pi. The user's file with the name of an agent of pi-subagents wins,
+ * and a name wins over an alias.
+ */
+export function runsOutsidePi(
+  requested: string,
+  sources: AgentFileSources,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  const agents = agentsOf([...lowFolders(sources, env), ...agentFolders(sources)], sources);
+  const named = agentNamed(agents, requested);
+  return (
+    named?.runsOutside ??
+    (OUTSIDE_AGENTS.has(requested) ||
+      agents.find(({ aliases }) => aliases.includes(requested))?.runsOutside === true)
+  );
 }

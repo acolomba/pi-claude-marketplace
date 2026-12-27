@@ -12,9 +12,10 @@ import { namesClaudeModel } from "../../domain/claude-model.ts";
 import { declaredAgentName, generatedAgentName } from "../../domain/name.ts";
 import { loadAgentsIndex } from "../../persistence/agents-index-io.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { errorMessage } from "../../shared/errors.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
 
-import type { AgentsIndexRow } from "../../persistence/agents-index-io.ts";
+import type { AgentsIndexRow, LoadedAgentsIndex } from "../../persistence/agents-index-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { Scope } from "../../shared/types.ts";
 
@@ -41,10 +42,20 @@ export type AgentFileModel =
   | { readonly kind: "session" }
   | { readonly kind: "value"; readonly value: string };
 
+/** An agents index that cannot say which model an agent has. */
+export class AgentsIndexUnreadError extends Error {
+  readonly scope: Scope;
+  constructor(scope: Scope, message: string, options?: ErrorOptions) {
+    super(message, options);
+    this.name = "AgentsIndexUnreadError";
+    this.scope = scope;
+  }
+}
+
 /** A scope whose agents index dropped a row and names the agent in no other. */
-export class DroppedRowError extends Error {
+export class DroppedRowError extends AgentsIndexUnreadError {
   constructor(scope: Scope) {
-    super(`the ${scope} scope's agents index holds a dropped row`);
+    super(scope, `the ${scope} scope's agents index holds a dropped row`);
     this.name = "DroppedRowError";
   }
 }
@@ -64,13 +75,21 @@ function rowDeclares(row: AgentsIndexRow, agent: string): boolean {
   }
 }
 
+async function agentsIndexOf(scope: Scope, locations: ScopedLocations): Promise<LoadedAgentsIndex> {
+  try {
+    return await loadAgentsIndex(locations);
+  } catch (error: unknown) {
+    throw new AgentsIndexUnreadError(scope, errorMessage(error), { cause: error });
+  }
+}
+
 async function scopeRow(
   scope: Scope,
   agent: string,
   cwd: string,
 ): Promise<InstalledAgentRow | undefined> {
   const locations = locationsFor(scope, cwd);
-  const index = await loadAgentsIndex(locations);
+  const index = await agentsIndexOf(scope, locations);
   const row = index.agents.find(
     (candidate) => candidate.generatedName === agent || rowDeclares(candidate, agent),
   );
@@ -84,8 +103,8 @@ async function scopeRow(
 
 /**
  * The row of the plugin agent named `agent`, by its declared or its generated
- * name, or `undefined` when no plugin installed one. It throws for an index
- * that cannot answer.
+ * name, or `undefined` when no plugin installed one. It throws an
+ * {@link AgentsIndexUnreadError} for an index that cannot answer.
  */
 export async function findInstalledAgent(
   agent: string,

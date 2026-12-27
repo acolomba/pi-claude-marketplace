@@ -144,3 +144,15 @@ Then(
     assert.deepStrictEqual([role, projectSubagentNoticeAgent(text)], ["user", agent]);
   },
 );
+
+// D-CPL-08: the notice also holds the last answer of the agent.
+Then(
+  "the last message of model call {int} is pi-subagents' notice that the agent {string} ended with {string}",
+  function (this: ScenarioWorld, number: number, agent: string, answer: string) {
+    const [, role, text = ""] =
+      callMessageRows([numberedModelCall(this.requireTurn().logs, number)]).at(-1) ?? [];
+    assert.deepStrictEqual([role, projectSubagentNoticeAgent(text)], ["user", agent]);
+    assert.ok(text.includes(answer), text);
+    this.markTurnCompared();
+  },
+);
