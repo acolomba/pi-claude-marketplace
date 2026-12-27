@@ -275,7 +275,7 @@ Plans:
   5. Each of these behaviors has a cucumber scenario that fails without the change.
   6. A plugin whose marketplace has the same name but another source gets no saved value and no secret, in hooks, content, and MCP servers. One source written in two ways gives the same values (OPTST-06, D-PO-06). This is built before a server gets a secret.
 
-**Plans**: 4/13 plans executed
+**Plans**: 5/13 plans executed
 
 Plans:
 
@@ -295,7 +295,7 @@ Plans:
 **Wave 4** *(blocked on Wave 3 completion)*
 
 - [ ] 05-05-PLAN.md — A server gets a secret that its `headers` name, and the advice to save a value again goes away
-- [ ] 05-06-PLAN.md — Tool limits, hooks, and an agent's denied tools know a server that is registered in memory, and NFR-5 names the wake call
+- [x] 05-06-PLAN.md — Tool limits, hooks, and an agent's denied tools know a server that is registered in memory, and NFR-5 names the wake call
 
 **Wave 5** *(blocked on Wave 4 completion)*
 
@@ -489,7 +489,7 @@ Plans:
 | 2. Saved Values in Skills, Commands, and Agents | 5/5 | Complete    | 2026-12-26 |
 | 3. Install Values and Unset Options | 7/7 | Complete    | 2026-12-27 |
 | 4. Secrets File and Lifecycle | 9/9 | Complete    | 2026-12-27 |
-| 5. Secrets in MCP Servers | 4/13 | In Progress | - |
+| 5. Secrets in MCP Servers | 5/13 | In Progress | - |
 | 6. Documents | 0/TBD | Not started | - |
 
 ## Carried Forward
