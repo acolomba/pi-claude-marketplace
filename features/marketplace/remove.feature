@@ -1213,3 +1213,52 @@ Feature: Marketplace remove
         "sentinel@extras": { "options": { "region": "eu" } }
       }
       """
+
+  Scenario: Removing a marketplace again after a removal that failed in part deletes the saved options of the plugin that the first removal uninstalled (D-PO4-06)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | alpha | 1.0.0   |
+      | beta  | 1.0.0   |
+    Given the published plugin "beta" of the marketplace "tools" has the workflow "hello" described as "Says hello." that returns "Hello from beta."
+    Given pi runs in the home folder with the environment variable "PI_CODING_AGENT_DIR" unset
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install alpha@tools --scope user", which did not fail
+    Given the user has run "/claude:plugin install beta@tools --scope user", which warned
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      {
+        "alpha@tools": { "options": { "mode": "dummy-value-7" } },
+        "sentinel@extras": { "options": { "region": "eu" } }
+      }
+      """
+    Given the installation record of the project scope is not valid json
+    When the user runs "/claude:plugin marketplace remove tools --scope user"
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id          | name  | status      | reasons    | scope | cause chain                                                                                                                                                                                                                         | cause truncated | leaks | rollback partial |
+      | tools            | user              | failed             | alpha@tools | alpha | uninstalled |            | user  |                                                                                                                                                                                                                                     |                 |       |                  |
+      | tools            | user              | failed             | beta@tools  | beta  | failed      | unreadable | user  | the state.json of the project scope cannot be read, so it is not clear which workflows it installed, and this plugin was not changed. Run /claude:plugin reset --scope project --keep-data, which repairs it or says what stops it. | false           |       |                  |
+    Then the installation record of the user scope holds these plugins:
+      | id         | version | enabled |
+      | beta@tools | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      {
+        "alpha@tools": { "options": { "mode": "dummy-value-7" } },
+        "sentinel@extras": { "options": { "region": "eu" } }
+      }
+      """
+    When the user moves the installation record of the project scope aside
+    When the user runs "/claude:plugin marketplace remove tools --scope user"
+    Then the result has these fields:
+      | kind         | cascade                                                    |
+      | severity     | info                                                       |
+      | needs reload | true                                                       |
+      | advisories   | The removal also deleted the saved options of alpha@tools. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id         | name | status      | reasons | scope |
+      | tools            | user              | removed            | beta@tools | beta | uninstalled |         | user  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "sentinel@extras": { "options": { "region": "eu" } } }
+      """

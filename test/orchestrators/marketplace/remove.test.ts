@@ -3230,13 +3230,17 @@ interface SavedOptions {
   readonly pluginIds: () => Promise<readonly string[]>;
 }
 
-/** Saves options for each plugin in the user's `claude-plugins.json`. */
-async function saveOptionsOf(cwd: string, pluginIds: readonly string[]): Promise<SavedOptions> {
+/** Saves options for each plugin in the user's `claude-plugins.json`, which declares `plugins`. */
+async function saveOptionsOf(
+  cwd: string,
+  pluginIds: readonly string[],
+  plugins: Readonly<Record<string, object>> = {},
+): Promise<SavedOptions> {
   const filePath = locationsFor("user", cwd).baseConfigJsonPath;
   const pluginConfigs = Object.fromEntries(
     pluginIds.map((pluginId) => [pluginId, { options: { mode: "dummy-value-7" } }]),
   );
-  await writeFile(filePath, JSON.stringify({ pluginConfigs }));
+  await writeFile(filePath, JSON.stringify({ plugins, pluginConfigs }));
   return {
     bytes: () => readFile(filePath, "utf8"),
     pluginIds: async () => {
@@ -3376,6 +3380,9 @@ test("D-PO4-07: a remove whose state save fails deletes no saved option", async 
   notification.verifyInteractions();
 });
 
+const ALPHA_AND_BETA_DECLARED =
+  '{"schemaVersion":1,"marketplaces":{"tools":{"source":"./tools"}},"plugins":{"alpha@tools":{},"beta@tools":{}}}\n';
+
 const OTHER_PROJECT_STEP = "save its options there again with /claude:plugin configure";
 
 test("D-PO4-06: a partial remove deletes the saved options of the plugin that it uninstalled and keeps those of the failed one", async (testContext) => {
@@ -3403,7 +3410,7 @@ test("D-PO4-06: a partial remove deletes the saved options of the plugin that it
   ]);
   assert.strictEqual(
     await saved.bytes(),
-    '{\n  "pluginConfigs": {\n    "beta@tools": {\n      "options": {\n        "mode": "dummy-value-7"\n      }\n    }\n  },\n  "schemaVersion": 1\n}\n',
+    '{\n  "plugins": {},\n  "pluginConfigs": {\n    "beta@tools": {\n      "options": {\n        "mode": "dummy-value-7"\n      }\n    }\n  },\n  "schemaVersion": 1\n}\n',
   );
   notification.verifyInteractions();
 });
@@ -3415,7 +3422,7 @@ test("D-PO4-06: a partial remove keeps the saved options of the uninstalled plug
   const { cwd } = await dependencyCase(
     testContext,
     {
-      base: '{"schemaVersion":1,"marketplaces":{"tools":{"source":"./tools"}},"plugins":{"alpha@tools":{},"beta@tools":{}}}\n',
+      base: ALPHA_AND_BETA_DECLARED,
     },
     { alpha: pluginRecord(), beta: pluginRecord(), lib: dependencyRecord() },
   );
@@ -3465,6 +3472,153 @@ test("D-PO4-06: a remove in the project scope while another process holds the lo
     {
       message:
         'Some plugin operations need attention.\n\n● tools [project] (removed)\n  ○ alpha (uninstalled) {workflow kept, lock held}\n  ○ beta (uninstalled) {lock held}\n  ○ lib (uninstalled)\n\nSaved options for alpha@tools, beta@tools may not have been deleted. To remove them, make sure that the user\'s claude-plugins.json is valid and writable, and then delete the entries "alpha@tools", "beta@tools" under "pluginConfigs".\n\n/reload to pick up changes',
+      severity: "warning",
+    },
+  ]);
+  assert.strictEqual(await saved.bytes(), expectedBytes);
+  notification.verifyInteractions();
+});
+
+// The first remove uninstalled `alpha` and failed for `beta`, so `alpha` is
+// declared and not recorded when the user removes the marketplace again.
+for (const { title, userPlugins, said, left } of [
+  {
+    title: "deletes the saved options of a plugin that an earlier remove uninstalled",
+    userPlugins: {},
+    said: `The removal also deleted the saved options of beta@tools, alpha@tools. If another project uses one of these plugins, ${OTHER_PROJECT_STEP}.`,
+    left: ["gamma@tools", "sentinel@extras"],
+  },
+  {
+    title:
+      "keeps the saved options of a plugin that an earlier remove uninstalled while the user scope declares it",
+    userPlugins: { "alpha@tools": {} },
+    said: `The removal also deleted the saved options of beta@tools. If another project uses beta@tools, ${OTHER_PROJECT_STEP} beta@tools KEY=VALUE.`,
+    left: ["alpha@tools", "gamma@tools", "sentinel@extras"],
+  },
+]) {
+  test(`D-PO4-06: a remove that succeeds after a partial one ${title}`, async (testContext) => {
+    // arrange
+    const { cwd } = await dependencyCase(
+      testContext,
+      { base: ALPHA_AND_BETA_DECLARED },
+      { alpha: pluginRecord(), beta: pluginRecord() },
+    );
+    const saved = await saveOptionsOf(
+      cwd,
+      ["alpha@tools", "beta@tools", "gamma@tools", "sentinel@extras"],
+      userPlugins,
+    );
+    await removeToolsWith(cwd, notificationBoundary(1), {
+      cascade: recordingCascade([], "beta"),
+      declarationIndex: unbuildableIndex,
+    });
+    const notification = notificationBoundary(1);
+
+    // act
+    await removeToolsWith(cwd, notification, {
+      cascade: unstagingCascade,
+      declarationIndex: unbuildableIndex,
+    });
+
+    // assert
+    assert.deepStrictEqual(notification.calls, [
+      {
+        message: `● tools [project] (removed)\n  ○ beta (uninstalled)\n\n${said}\n\n/reload to pick up changes`,
+      },
+    ]);
+    assert.deepStrictEqual(await saved.pluginIds(), left);
+    notification.verifyInteractions();
+  });
+}
+
+test("D-PO4-06: a remove warns on the marketplace when the saved options that may still be there are those of a plugin with no row", async (testContext) => {
+  // arrange
+  const { cwd } = await dependencyCase(
+    testContext,
+    { base: ALPHA_AND_BETA_DECLARED },
+    { beta: pluginRecord() },
+  );
+  const userLocations = locationsFor("user", cwd);
+  await mkdir(userLocations.extensionRoot, { recursive: true });
+  const saved = await saveOptionsOf(cwd, ["alpha@tools"]);
+  const expectedBytes = await saved.bytes();
+  const notification = notificationBoundary(1);
+
+  // act
+  await whileLockHeld(userLocations, () =>
+    removeToolsWith(cwd, notification, {
+      cascade: unstagingCascade,
+      declarationIndex: unbuildableIndex,
+    }),
+  );
+
+  // assert
+  assert.deepStrictEqual(notification.calls, [
+    {
+      message:
+        'A marketplace operation needs attention.\n\n● tools [project] (removed)\n  ○ beta (uninstalled)\n\nSaved options for alpha@tools may not have been deleted. To remove them, make sure that the user\'s claude-plugins.json is valid and writable, and then delete the entry "alpha@tools" under "pluginConfigs".\n\n/reload to pick up changes',
+      severity: "warning",
+    },
+  ]);
+  assert.strictEqual(await saved.bytes(), expectedBytes);
+  notification.verifyInteractions();
+});
+
+test("D-PO4-06: a layer remove deletes the saved options of a plugin that only its layer declares and keeps those of one that both layers declare", async (testContext) => {
+  // arrange
+  const { cwd } = await dependencyCase(
+    testContext,
+    {
+      base: ALPHA_AND_BETA_DECLARED,
+      local:
+        '{"schemaVersion":1,"marketplaces":{"tools":{"source":"./tools"}},"plugins":{"beta@tools":{}}}\n',
+    },
+    {},
+  );
+  const saved = await saveOptionsOf(cwd, ["alpha@tools", "beta@tools"]);
+  const notification = notificationBoundary(1);
+
+  // act
+  await removeToolsWith(cwd, notification, {
+    cascade: unreachableCascade,
+    declarationIndex: unbuildableIndex,
+  });
+
+  // assert
+  assert.deepStrictEqual(notification.calls, [
+    {
+      message: `● tools [project] (removed)\n\nThe removal also deleted the saved options of alpha@tools. If another project uses alpha@tools, ${OTHER_PROJECT_STEP} alpha@tools KEY=VALUE.`,
+    },
+  ]);
+  assert.deepStrictEqual(await saved.pluginIds(), ["beta@tools"]);
+  notification.verifyInteractions();
+});
+
+test("D-PO4-06: a remove warns on the marketplace when a file of the user scope that cannot be read keeps the saved options of a plugin with no row", async (testContext) => {
+  // arrange
+  const { cwd } = await dependencyCase(
+    testContext,
+    { base: ALPHA_AND_BETA_DECLARED },
+    { beta: pluginRecord() },
+  );
+  const userLocations = locationsFor("user", cwd);
+  await mkdir(userLocations.extensionRoot, { recursive: true });
+  await writeFile(userLocations.stateJsonPath, "{");
+  const saved = await saveOptionsOf(cwd, ["alpha@tools"]);
+  const expectedBytes = await saved.bytes();
+  const notification = notificationBoundary(1);
+
+  // act
+  await removeToolsWith(cwd, notification, {
+    cascade: unstagingCascade,
+    declarationIndex: unbuildableIndex,
+  });
+
+  // assert
+  assert.deepStrictEqual(notification.calls, [
+    {
+      message:
+        'A marketplace operation needs attention.\n\n● tools [project] (removed)\n  ○ beta (uninstalled)\n\nThe saved options of alpha@tools were kept, because state.json of the user scope cannot be read, so it is not known whether alpha@tools is still installed there. To delete them, remove the entry "alpha@tools" under "pluginConfigs" in the user\'s claude-plugins.json.\n\n/reload to pick up changes',
       severity: "warning",
     },
   ]);
