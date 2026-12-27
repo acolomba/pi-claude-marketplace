@@ -1444,10 +1444,6 @@ describe("resolver reason narrowing through the install failure row", () => {
     { notes: ["contains themes"], reasons: ["unsupported component"] },
     { notes: ["contains hooks"], reasons: ["unsupported hooks"] },
     { notes: ["contains mcpServers"], reasons: ["unsupported mcp"] },
-    {
-      notes: ["required userConfig options have no default: token"],
-      reasons: ["options not set"],
-    },
     { notes: ["contains hooks", "contains lspServers"], reasons: ["unsupported hooks", "lsp"] },
     { notes: ["contains monitors", "contains themes"], reasons: ["unsupported component"] },
   ] satisfies readonly {
@@ -1574,54 +1570,6 @@ describe("resolver reason narrowing through the install failure row", () => {
       assert.deepStrictEqual(narrowedReasons, ["invalid manifest"]);
     });
   }
-
-  test("D-PG10-06: maps an unset userConfig note to options not set when partialable", () => {
-    // arrange
-    const reasons = ["required userConfig options have no default: lspServers, source"];
-
-    // act
-    const narrowedReasons = installFailureReasons(reasons, [], true);
-
-    // assert
-    assert.deepStrictEqual(narrowedReasons, ["options not set"]);
-  });
-
-  test("D-PG10-06: gives options not set once for the unset note and its userConfig kind", () => {
-    // arrange
-    const reasons = ["required userConfig options have no default: token"];
-    const unsupportedKinds = ["userConfig"];
-
-    // act
-    const narrowedReasons = installFailureReasons(reasons, unsupportedKinds, true);
-
-    // assert
-    assert.deepStrictEqual(narrowedReasons, ["options not set"]);
-  });
-
-  test("D-PG10-06: maps a lone unset userConfig note to options not set on the unavailable arm", () => {
-    // arrange
-    const reasons = ["required userConfig options have no default: lspServers, source"];
-
-    // act
-    const narrowedReasons = installFailureReasons(reasons);
-
-    // assert
-    assert.deepStrictEqual(narrowedReasons, ["options not set"]);
-  });
-
-  test("D-PG10-06: maps an unset userConfig note beside a structural note to unsupported source", () => {
-    // arrange
-    const reasons = [
-      'malformed userConfig: userConfig option "mode" is not an object',
-      "required userConfig options have no default: token",
-    ];
-
-    // act
-    const narrowedReasons = installFailureReasons(reasons);
-
-    // assert
-    assert.deepStrictEqual(narrowedReasons, ["invalid manifest", "unsupported source"]);
-  });
 
   test("maps a source note to unsupported source", () => {
     // arrange

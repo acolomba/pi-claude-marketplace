@@ -1293,18 +1293,6 @@ for (const reason of ["requires mcp", "requires builtin mcp"]) {
   });
 }
 
-test("D-PG10-06: accepts the options not set reason on a partially-available row", () => {
-  // arrange
-  const payload = cascadePayloadWith({ ...failedRow(), reasons: ["options not set"] });
-  const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
-
-  // act
-  const valid = validator.Check(payload);
-
-  // assert
-  assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
-});
-
 test("D-PO1-07: accepts a configured row", () => {
   // arrange
   const payload = cascadePayloadWith({ ...failedRow(), status: "configured" });

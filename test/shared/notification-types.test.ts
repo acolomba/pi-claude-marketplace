@@ -187,7 +187,6 @@ const EXPECTED_REASONS = [
   "already added",
   "requires mcp",
   "requires builtin mcp",
-  "options not set",
   "git missing",
   "hook type mismatch",
   "hook matcher mismatch",

@@ -33,14 +33,14 @@ Feature: MCP server options
       {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "args": ["--token", "${user_config.token}"]}, "plain": {"command": "pi-features-absent-mcp-server"}}}
       """
     Given the marketplace "fixtures" is added to the user scope
-    When the user runs "/claude:plugin install demo@fixtures --scope user --partial"
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
       | kind               | severity | needs reload | notices                                                                                                                                                           |
       | cascade            | info     | true         |                                                                                                                                                                   |
       | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["token"],"reason":"unset"}] |
     Then the results list these marketplaces and plugins:
-      | marketplace name | marketplace scope | id            | name | status              | reasons         | scope | version |
-      | fixtures         | user              | demo@fixtures | demo | partially-installed | options not set | user  | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
     Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
       """
       {
@@ -1247,7 +1247,7 @@ Feature: MCP server options
       {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
       """
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and these companions:
       | companion      |
       | pi-mcp-adapter |
@@ -1346,7 +1346,7 @@ Feature: MCP server options
       {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
       """
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and these companions:
       | companion      |
       | pi-mcp-adapter |

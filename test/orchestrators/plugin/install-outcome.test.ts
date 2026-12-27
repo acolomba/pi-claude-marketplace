@@ -3368,7 +3368,6 @@ async function stagedOptionServers(
       scope: "project",
       consentView: "none",
       removalOps: createRemovalOps(),
-      partial: true,
       env: {},
     },
   );

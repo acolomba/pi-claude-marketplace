@@ -258,7 +258,7 @@ Feature: MCP server saved options
       { "pluginConfigs": { "demo@fixtures": { "options": { "tool": "reverse" } } } }
       """
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and the mcp implementation
     Given the mcp implementation has listed the tools of the stub mcp server "picker" of the plugin "demo"
     When the user lists the mcp tools pi offers
@@ -560,7 +560,7 @@ Feature: MCP server saved options
       """
       { "extra": 5 }
       """
-    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and these companions:
       | companion      |
       | pi-mcp-adapter |
@@ -600,7 +600,7 @@ Feature: MCP server saved options
       {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
       """
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and these companions:
       | companion      |
       | pi-mcp-adapter |
@@ -1034,7 +1034,7 @@ Feature: MCP server saved options
       """
       { "count": "many", "token": "dummy" }
       """
-    When the user runs "/claude:plugin install demo@fixtures --scope user --partial"
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
       | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                                                                                                                                     |
       | cascade            | info     | true         |                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -1287,7 +1287,7 @@ Feature: MCP server saved options
       {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
       """
     Given the marketplace "fixtures" is added to the project scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the project holds a pi settings file
     Given pi-mcp-adapter allows project mcp servers for the user
     Given pi runs with the scripted model and loads pi-mcp-adapter first
@@ -1329,7 +1329,7 @@ Feature: MCP server saved options
       {"mcpServers": {"held": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.team}"]}, "live": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.count}"]}}}
       """
     Given the marketplace "fixtures" is added to the project scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the project holds a pi settings file
     Given pi runs with the scripted model and these companions in an untrusted project:
       | companion      |
@@ -1464,7 +1464,7 @@ Feature: MCP server saved options
       {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo", "env": {"STUB_TAG": "${user_config.team}"}}}}}
       """
     Given the marketplace "fixtures" is added to the project scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the project holds a pi settings file
     Given pi-mcp-adapter allows project mcp servers for the user
     Given pi runs with the scripted model and loads pi-mcp-adapter first
@@ -1535,7 +1535,7 @@ Feature: MCP server saved options
       {"mcpServers": {"team": {"command": "pi-features-absent-mcp-server", "args": ["--team", "${user_config.team}"]}, "region": {"command": "pi-features-absent-mcp-server", "args": ["--region", "${user_config.region}"]}, "homed": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.tool}"]}}}
       """
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     When the user runs "/claude:plugin configure demo@fixtures team=blue tool=~/tools"
     Then the command reports these results:
       | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                                                                                |
@@ -1562,7 +1562,7 @@ Feature: MCP server saved options
       {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "args": ["--team", "${user_config.team}"]}}}
       """
     Given the marketplace "fixtures" is added to the project scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the project scope directory that holds the mcp-adapter.json the install wrote is read-only
     When the user runs "/claude:plugin configure demo@fixtures team=blue"
     Then the command reports these results:

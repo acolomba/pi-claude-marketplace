@@ -27,7 +27,7 @@ Feature: MCP server builtin options
       {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "env": {"TOKEN": "${user_config.token}"}}, "plain": {"command": "pi-features-absent-mcp-server"}}}
       """
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and a probe of the mcp servers registered with pi's built-in mcp
     When the user asks pi for the configs of the mcp servers registered with it
     Then pi holds these mcp server configs, apart from each stdio server's command and arguments:
@@ -133,7 +133,7 @@ Feature: MCP server builtin options
       {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "env": {"TEAM": "${user_config.team}"}}, "plain": {"command": "pi-features-absent-mcp-server"}}}
       """
     Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user --partial", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given pi runs with the scripted model and a probe of the mcp servers registered with pi's built-in mcp
     When the user asks pi for the configs of the mcp servers registered with it
     Then pi holds these whole mcp server configs:

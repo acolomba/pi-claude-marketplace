@@ -233,31 +233,6 @@ describe("narrowResolverNotes", () => {
     });
   }
 
-  test("D-PG10-06: classifies an unset userConfig note naming lspServers as options not set", () => {
-    // arrange
-    const notes = ["required userConfig options have no default: lspServers, source"];
-
-    // act
-    const reasons = narrowResolverNotes(notes);
-
-    // assert
-    assert.deepStrictEqual(reasons, ["options not set"]);
-  });
-
-  test("D-PG10-06: classifies an unset userConfig note beside a malformed one on the source axis", () => {
-    // arrange
-    const notes = [
-      'malformed userConfig: userConfig option "mode" is not an object',
-      "required userConfig options have no default: token",
-    ];
-
-    // act
-    const reasons = narrowResolverNotes(notes);
-
-    // assert
-    assert.deepStrictEqual(reasons, ["invalid manifest", "unsupported source"]);
-  });
-
   test("D-90-05: classifies a lone mod kind note as unsupported component", () => {
     // arrange
     const notes = ["contains mod"];
@@ -390,10 +365,6 @@ describe("narrowKindNotes", () => {
     { notes: ["contains themes"], reasons: ["unsupported component"] },
     { notes: ["contains hooks"], reasons: ["unsupported hooks"] },
     { notes: ["contains mcpServers"], reasons: ["unsupported mcp"] },
-    {
-      notes: ["required userConfig options have no default: token"],
-      reasons: ["options not set"],
-    },
     { notes: ["contains hooks", "contains lspServers"], reasons: ["unsupported hooks", "lsp"] },
     { notes: ["contains monitors", "contains themes"], reasons: ["unsupported component"] },
   ] satisfies readonly {
@@ -454,29 +425,6 @@ describe("narrowUnsupportedKinds", () => {
 
     // assert
     assert.deepStrictEqual(reasons, ["unsupported mcp"]);
-  });
-
-  test("D-PG10-06: classifies userConfig as options not set", () => {
-    // arrange
-    const kinds = ["userConfig"];
-    const expectedReasons = ["options not set"] satisfies readonly UnsupportedReason[];
-
-    // act
-    const reasons = narrowUnsupportedKinds(kinds);
-
-    // assert
-    assert.deepStrictEqual(reasons, expectedReasons);
-  });
-
-  test("D-PG10-06: classifies themes and userConfig in kind order", () => {
-    // arrange
-    const kinds = ["themes", "userConfig"];
-
-    // act
-    const reasons = narrowUnsupportedKinds(kinds);
-
-    // assert
-    assert.deepStrictEqual(reasons, ["unsupported component", "options not set"]);
   });
 
   test("classifies hooks as unsupported hooks", () => {

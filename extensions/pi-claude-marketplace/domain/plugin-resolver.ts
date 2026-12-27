@@ -44,7 +44,6 @@ import {
   SOURCE_DIR_MISSING_NOTE,
   STRICT_CONFLICT_NOTE_TAIL,
   USER_CONFIG_MALFORMED_NOTE,
-  USER_CONFIG_UNSET_NOTE,
 } from "../shared/probe-classifiers.ts";
 
 import { collectStrictComponentPaths, type ComponentPathResolution } from "./component-paths.ts";
@@ -71,7 +70,7 @@ import {
   type UrlSource,
 } from "./source.ts";
 import { collectUnsupportedKinds } from "./unsupported-components.ts";
-import { parseUserConfig, resolveOptions, type UserConfigSchema } from "./user-config.ts";
+import { parseUserConfig, type UserConfigSchema } from "./user-config.ts";
 
 import type {
   GitPluginRootResult,
@@ -806,11 +805,11 @@ async function addUnsupportedKindNotes(
 }
 
 /**
- * D-PG10-05 / D-PG10-06: the plugin's options. As for `mcpServers`, they come
- * from `plugin.json` when one exists and from the marketplace entry otherwise.
+ * D-PG10-05: the plugin's options. As for `mcpServers`, they come from
+ * `plugin.json` when one exists and from the marketplace entry otherwise.
  * A malformed declaration is structural and returns true, so the plugin is
- * unavailable and `--partial` cannot admit it. Required options with no
- * default keep the plugin partially available.
+ * unavailable and `--partial` cannot admit it. An option without a value never
+ * changes the verdict (D-PO3-01).
  */
 function resolveUserConfig(
   entry: PluginEntry,
@@ -829,12 +828,6 @@ function resolveUserConfig(
   }
 
   partial.declaredUserConfig = parsed.schema;
-  const { unsetRequired } = resolveOptions(parsed.schema);
-  if (unsetRequired.length > 0) {
-    partial.notes.push(`${USER_CONFIG_UNSET_NOTE}: ${unsetRequired.join(", ")}`);
-    partial.unsupported.push("userConfig");
-  }
-
   return false;
 }
 
@@ -999,11 +992,10 @@ function hasSupportedComponent(partial: PartialResolution): boolean {
 
 // D-NSC-01 / D-90-05: one note for each unsupported kind. A kind whose stage writes no
 // note (a dropped hook, a blocked server, a bundle) gets a `contains <kind>`
-// note in front of the plugin's own notes. `userConfig` has its own note, the
-// unset-options note.
+// note in front of the plugin's own notes.
 function unsupportedKindNotes(partial: PartialResolution): string[] {
   const added = partial.unsupported
-    .filter((kind) => kind !== "userConfig" && !partial.notes.includes(`contains ${kind}`))
+    .filter((kind) => !partial.notes.includes(`contains ${kind}`))
     .map((kind) => `contains ${kind}`);
   return [...added, ...partial.notes];
 }

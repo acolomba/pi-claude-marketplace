@@ -2299,14 +2299,12 @@ async function seedOptionsPlugin(
     },
     // RMV-04: an installed row reads its skills and its option note from the
     // record, which holds what the install declared.
-    // The install left the unset required options out (D-PG10-06).
     ...(installed && {
       installed: {
         p: {
           version: "1.0.0",
           resources: { skills: ["a"] },
           userConfig,
-          unsupported: ["userConfig"],
         },
       },
     }),
@@ -2336,7 +2334,7 @@ test("D-PG10-06: info names each unset required option in declaration order", as
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ⊖ p v1.0.0 (partially-available) {options not set}",
+          "  ○ p v1.0.0 (available)",
           "    skills: a",
           '    note: required options "token", "region" have no default, so they are not set',
         ].join("\n"),
@@ -2367,7 +2365,7 @@ test("D-PG10-06: info names the one unset required option of an installed plugin
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ◉ p v1.0.0 (partially-installed) {options not set}",
+          "  ● p v1.0.0 (installed)",
           "    skills: a",
           '    note: required option "token" has no default, so it is not set',
         ].join("\n"),
@@ -9434,7 +9432,6 @@ test("RMV-04 / D-PG10-06: an installed row names the unset required option its r
       {
         resources: { skills: ["a"] },
         userConfig: { token: stringOption("Token", { required: true }) },
-        unsupported: ["userConfig"],
       },
     );
     await mkdir(path.join(pluginRoot, "skills", "a"), { recursive: true });
@@ -9449,7 +9446,7 @@ test("RMV-04 / D-PG10-06: an installed row names the unset required option its r
       {
         message: [
           "● mp [user] <no autoupdate>",
-          "  ◉ p v1.0.0 (partially-installed) {options not set}",
+          "  ● p v1.0.0 (installed)",
           "    skills: a",
           '    note: required option "token" has no default, so it is not set',
         ].join("\n"),

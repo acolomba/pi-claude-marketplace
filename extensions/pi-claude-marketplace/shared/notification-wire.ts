@@ -161,7 +161,6 @@ const REASONS = {
   "already added": true,
   "requires mcp": true,
   "requires builtin mcp": true,
-  "options not set": true,
   "git missing": true,
   "hook type mismatch": true,
   "hook matcher mismatch": true,

@@ -316,8 +316,6 @@ const EXPECTED_REASONS = [
   // D-MB-07: the MCP markers naming either implementation, or Pi's built-in MCP alone.
   "requires mcp",
   "requires builtin mcp",
-  // D-PG10-06: a required plugin option has no default.
-  "options not set",
   // D-SG-07: a git-source operation found no usable git on PATH.
   "git missing",
   // D-RG1-02: a hook whose type its event does not take in Claude Code.

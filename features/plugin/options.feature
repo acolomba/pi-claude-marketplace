@@ -1,12 +1,12 @@
 Feature: Plugin options
 
-  A plugin's userConfig options take their declared default. A plugin whose options all have
-  one installs without --partial, and one with a required option that has no default stays
-  partially available (PG-CORE-03). Options that an install record holds in a form that does not
-  parse are reported as unreadable until the plugin is enabled or reinstalled again (D-PG10-25).
-  A value that the user saved in claude-plugins.json and that does not fit its option is reported
-  with its reason, and so are saved values that cannot be read (D-PO1-08). After a change of a
-  saved value, one reload brings the new value to every part of a plugin (D-PO2-01, D-PO2-05).
+  A plugin's userConfig options take their declared default. A plugin installs without --partial,
+  also when a required option has no value (D-PO3-01). Options that an install record holds in a
+  form that does not parse are reported as unreadable until the plugin is enabled or reinstalled
+  again (D-PG10-25). A value that the user saved in claude-plugins.json and that does not fit its
+  option is reported with its reason, and so are saved values that cannot be read (D-PO1-08). After
+  a change of a saved value, one reload brings the new value to every part of a plugin (D-PO2-01,
+  D-PO2-05).
   A local marketplace stands in for a published one, and a scripted model and a stub server for
   real ones.
 
@@ -74,7 +74,7 @@ Feature: Plugin options
       | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest |
     Then the project scope has no installed plugins
 
-  Scenario: A plugin with a required option that has no default is refused without --partial (PG-CORE-03)
+  Scenario: A plugin with a required option that has no value installs without --partial (D-PO3-01)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -89,16 +89,17 @@ Feature: Plugin options
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the result has these fields:
-      | kind         | cascade                        |
-      | severity     | error                          |
-      | needs reload | false                          |
-      | summary      | A plugin operation has failed. |
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status              | reasons         | hint            |
-      | fixtures         | project           | demo@fixtures | demo | partially-available | options not set | partial-install |
-    Then the project scope has no installed plugins
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the installation record of the project scope holds these plugins:
+      | id            | version | enabled |
+      | demo@fixtures | 1.0.0   | true    |
 
-  Scenario: A plugin with an unset required option installs with --partial as partially installed (D-PG10-06)
+  Scenario: A plugin with an unset required option and a theme is partial for the theme alone (D-PO3-01)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -110,6 +111,10 @@ Feature: Plugin options
         }
       }
       """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "themes/dark.json" with this text:
+      """
+      {}
+      """
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project --partial"
     Then the result has these fields:
@@ -117,8 +122,8 @@ Feature: Plugin options
       | severity     | info    |
       | needs reload | true    |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status              | reasons         | scope   | version |
-      | fixtures         | project           | demo@fixtures | demo | partially-installed | options not set | project | 1.0.0   |
+      | marketplace name | marketplace scope | id            | name | status              | reasons               | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | partially-installed | unsupported component | project | 1.0.0   |
     Then the installation record of the project scope holds these plugins:
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
@@ -148,8 +153,8 @@ Feature: Plugin options
       | plugin id                      | demo@fixtures                                            |
       | plugin name                    | demo                                                     |
       | plugin notes                   | required option "token" has no default, so it is not set |
-      | plugin reasons                 | options not set                                          |
-      | plugin status                  | partially-available                                      |
+      | plugin reasons                 |                                                          |
+      | plugin status                  | available                                                |
       | plugin version                 | 1.0.0                                                    |
       | severity                       | info                                                     |
 
@@ -523,23 +528,23 @@ Feature: Plugin options
       }
       """
     Given the marketplace "fixtures" is added to the project scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope project --partial"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info         |
-      | marketplace details autoupdate | false               |
-      | marketplace name               | fixtures            |
-      | marketplace scope              | project             |
-      | needs reload                   | false               |
-      | plugin components resolved     | true                |
-      | plugin components skills       | demo-skill          |
-      | plugin id                      | demo@fixtures       |
-      | plugin name                    | demo                |
-      | plugin reasons                 | options not set     |
-      | plugin status                  | partially-installed |
-      | plugin version                 | 1.0.0               |
-      | severity                       | info                |
-      | plugin scope                   | project             |
+      | kind                           | plugin-info   |
+      | marketplace details autoupdate | false         |
+      | marketplace name               | fixtures      |
+      | marketplace scope              | project       |
+      | needs reload                   | false         |
+      | plugin components resolved     | true          |
+      | plugin components skills       | demo-skill    |
+      | plugin id                      | demo@fixtures |
+      | plugin name                    | demo          |
+      | plugin reasons                 |               |
+      | plugin status                  | installed     |
+      | plugin version                 | 1.0.0         |
+      | severity                       | info          |
+      | plugin scope                   | project       |
 
   Scenario: A reinstall restores the recorded options of a plugin whose recorded options do not parse (D-PG10-25)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
