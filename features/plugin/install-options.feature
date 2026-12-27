@@ -182,3 +182,320 @@ Feature: Plugin install options
         }
       }
       """
+
+  Scenario: A key that the plugin does not declare saves nothing, and the plugin is installed (D-PO3-03)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config token=dummy-value-7 --config nokey=dummy-value-7"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                                                                                                                                                                                   |
+      | severity               | warning                                                                                                                                                                                                                                                                                                   |
+      | needs reload           | true                                                                                                                                                                                                                                                                                                      |
+      | summary                | A plugin operation needs attention.                                                                                                                                                                                                                                                                       |
+      | unset options count    | 2                                                                                                                                                                                                                                                                                                         |
+      | unset options required | 1                                                                                                                                                                                                                                                                                                         |
+      | advisories             | --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE., This plugin has no option "nokey". Known options: token, mode., 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons         | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | invalid options | project | 1.0.0   |
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: A result names each refused pair in one order (D-PO3-03)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config mode=medium --config nokey=dummy-value-7 --config token"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                                                                                                                                                                                                                                                                                                          |
+      | severity               | warning                                                                                                                                                                                                                                                                                                                                                                                                                          |
+      | needs reload           | true                                                                                                                                                                                                                                                                                                                                                                                                                             |
+      | summary                | A plugin operation needs attention.                                                                                                                                                                                                                                                                                                                                                                                              |
+      | unset options count    | 2                                                                                                                                                                                                                                                                                                                                                                                                                                |
+      | unset options required | 1                                                                                                                                                                                                                                                                                                                                                                                                                                |
+      | advisories             | --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE., Each --config value must be a KEY=VALUE pair. Put quotes around a value with spaces., This plugin has no option "nokey". Known options: token, mode., mode must be one of: fast, slow, 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons         | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | invalid options | project | 1.0.0   |
+    Then the config bytes of the user scope are unchanged
+
+  Scenario Outline: The install refuses a value outside the rule of its option: <pair> (D-PO3-03)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "default": 2 },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "secret": { "type": "string", "title": "Secret", "description": "The secret.", "sensitive": true }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config <pair>"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                                                                                                                  |
+      | severity               | warning                                                                                                                                                                                                                                  |
+      | needs reload           | true                                                                                                                                                                                                                                     |
+      | summary                | A plugin operation needs attention.                                                                                                                                                                                                      |
+      | unset options count    | 3                                                                                                                                                                                                                                        |
+      | unset options required | 0                                                                                                                                                                                                                                        |
+      | advisories             | --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE., <sentence>, 3 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons         | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | invalid options | project | 1.0.0   |
+    Then the config bytes of the user scope are unchanged
+
+    Examples:
+      | pair         | sentence                                                                                                                                |
+      | count=6      | count: It takes a number between 1 and 5.                                                                                               |
+      | mode=        | mode must not be empty. To remove a saved value, delete its key from the entry of the plugin in "pluginConfigs" in claude-plugins.json. |
+      | secret=dummy | secret is sensitive, and claude-plugins.json cannot hold its value.                                                                     |
+
+  Scenario: A plugin without options is installed, and the pair is refused (D-PO3-03)
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | plain | 1.0.0   |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install plain@fixtures --scope project --config mode=slow"
+    Then the result has these fields:
+      | kind         | cascade                                                                                                                                                               |
+      | severity     | warning                                                                                                                                                               |
+      | needs reload | true                                                                                                                                                                  |
+      | summary      | A plugin operation needs attention.                                                                                                                                   |
+      | advisories   | --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure plain@fixtures KEY=VALUE., This plugin has no option "mode". |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id             | name  | status    | reasons         | scope   | version |
+      | fixtures         | project           | plain@fixtures | plain | installed | invalid options | project | 1.0.0   |
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: A failed install saves no option value (D-PO3-03)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0", "userConfig": { "mode": { "type": "word" } } }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config mode=slow"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons          |
+      | fixtures         | project           | demo@fixtures | demo | unavailable | invalid manifest |
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: Installing a plugin that is already installed says how many options are not set (D-PO3-02, D-PO3-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                |
+      | severity               | error                                                                                                  |
+      | needs reload           | false                                                                                                  |
+      | summary                | A plugin operation has failed.                                                                         |
+      | unset options count    | 2                                                                                                      |
+      | unset options required | 1                                                                                                      |
+      | advisories             | 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons           | scope   | cause chain                                                   | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | already installed | project | Plugin "demo" is already installed in marketplace "fixtures". | false           |       |                  |
+
+  Scenario: Pairs for a plugin that is already installed are saved (D-PO3-03)
+    Given pi runs with the scripted model and saves its session
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config token=dummy-value-7"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                           |
+      | severity               | error                                                                                                                                             |
+      | needs reload           | false                                                                                                                                             |
+      | summary                | A plugin operation has failed.                                                                                                                    |
+      | unset options count    | 1                                                                                                                                                 |
+      | unset options required | 0                                                                                                                                                 |
+      | advisories             | Configuration saved. Run /reload to use the new values., 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons           | scope   | cause chain                                                   | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | already installed | project | Plugin "demo" is already installed in marketplace "fixtures". | false           |       |                  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "token": "dummy-value-7" } } }
+      """
+    When the user reloads pi
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | fast                      | first                  | first             | 1          | 1                         | {pi pid}   |
+
+  Scenario: Pairs with an unknown key for a plugin that is already installed save nothing (D-PO3-03)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config token=dummy-value-7 --config nokey=dummy-value-7"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                                                                                                                                                                                   |
+      | severity               | error                                                                                                                                                                                                                                                                                                     |
+      | needs reload           | false                                                                                                                                                                                                                                                                                                     |
+      | summary                | A plugin operation has failed.                                                                                                                                                                                                                                                                            |
+      | unset options count    | 2                                                                                                                                                                                                                                                                                                         |
+      | unset options required | 1                                                                                                                                                                                                                                                                                                         |
+      | advisories             | --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE., This plugin has no option "nokey". Known options: token, mode., 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons           | scope   | cause chain                                                   | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | already installed | project | Plugin "demo" is already installed in marketplace "fixtures". | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: An install that only adds a declaration says how many options are not set (D-PO3-02, D-PO3-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    When the user runs "/claude:plugin install demo@fixtures --scope project --local"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                |
+      | severity               | info                                                                                                   |
+      | needs reload           | false                                                                                                  |
+      | unset options count    | 2                                                                                                      |
+      | unset options required | 1                                                                                                      |
+      | advisories             | 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons                         | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | skipped | already installed in base layer | project | 1.0.0   |
+
+  Scenario: Pairs of an install that only adds a declaration are saved (D-PO3-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    When the user runs "/claude:plugin install demo@fixtures --scope project --local --config token=dummy-value-7"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                           |
+      | severity               | info                                                                                                                                              |
+      | needs reload           | false                                                                                                                                             |
+      | unset options count    | 1                                                                                                                                                 |
+      | unset options required | 0                                                                                                                                                 |
+      | advisories             | Configuration saved. Run /reload to use the new values., 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons                         | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | skipped | already installed in base layer | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "token": "dummy-value-7" } } }
+      """
+
+  Scenario: Pairs with an unknown key of an install that only adds a declaration save nothing (D-PO3-03)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@fixtures --scope project --local --config nokey=dummy-value-7"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                                                                                                                                                                                   |
+      | severity               | warning                                                                                                                                                                                                                                                                                                   |
+      | needs reload           | false                                                                                                                                                                                                                                                                                                     |
+      | summary                | A plugin operation needs attention.                                                                                                                                                                                                                                                                       |
+      | unset options count    | 2                                                                                                                                                                                                                                                                                                         |
+      | unset options required | 1                                                                                                                                                                                                                                                                                                         |
+      | advisories             | --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE., This plugin has no option "nokey". Known options: token, mode., 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons                         | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | skipped | already installed in base layer | project | 1.0.0   |
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: The install stays while another process holds the lock of the user scope (D-PO3-03)
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the config bytes of the user scope are remembered
+    Given another process holds the state lock of the user scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config token=dummy-value-7"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                                                                                                                                                                                                                                   |
+      | severity               | warning                                                                                                                                                                                                                                                                                                                                                   |
+      | needs reload           | true                                                                                                                                                                                                                                                                                                                                                      |
+      | summary                | A plugin operation needs attention.                                                                                                                                                                                                                                                                                                                       |
+      | unset options count    | 2                                                                                                                                                                                                                                                                                                                                                         |
+      | unset options required | 1                                                                                                                                                                                                                                                                                                                                                         |
+      | advisories             | --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE., Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes., 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons   | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | lock held | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id            |
+      | demo@fixtures |
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: The install stays while the user's config cannot be read (D-PO3-03)
+    Given the marketplace "fixtures" is added to the project scope
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs":
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config token=dummy-value-7"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                                                                                                                                                                                                                                 |
+      | severity               | warning                                                                                                                                                                                                                                                                                                                                                 |
+      | needs reload           | true                                                                                                                                                                                                                                                                                                                                                    |
+      | summary                | A plugin operation needs attention.                                                                                                                                                                                                                                                                                                                     |
+      | unset options count    | 2                                                                                                                                                                                                                                                                                                                                                       |
+      | unset options required | 1                                                                                                                                                                                                                                                                                                                                                       |
+      | advisories             | --config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures KEY=VALUE., The config file claude-plugins.json of the user scope cannot be read. Run /claude:plugin pending to see why., 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons    | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | unreadable | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id            |
+      | demo@fixtures |
+    Then the config bytes of the user scope are unchanged

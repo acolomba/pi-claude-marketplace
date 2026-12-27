@@ -911,7 +911,42 @@ Marketplace header is SUB-BRANCH A (bare label header, no details). Plugin row o
 /reload to pick up changes
 ```
 
-The line counts the options of the plugin that the user named, and not those of its dependencies. An option is set when the user's `claude-plugins.json` holds a value for it that fits and is not empty. A default alone sets no option. The part `(1 required)` is there only when a required option is not set, and one option reads `1 userConfig option not yet set`. The line also stands under a partially installed row, under a row that landed disabled, and under the row of a dependency that the user now installs by name. It changes no severity. The JSON form carries the two numbers in `unsetOptions`.
+The line counts the options of the plugin that the user named, and not those of its dependencies. An option is set when the user's `claude-plugins.json` holds a value for it that fits and is not empty. A default alone sets no option. The part `(1 required)` is there only when a required option is not set, and one option reads `1 userConfig option not yet set`. The line also stands under a partially installed row, under a row that landed disabled, under the row of a dependency that the user now installs by name, and under the row of a plugin that is already installed. It changes no severity. The JSON form carries the two numbers in `unsetOptions`.
+
+### Success with saved option values (D-PO3-03)
+
+<!-- catalog-state: success-with-config-saved -->
+
+```text
+● official [user]
+  ● helper v1.0.0 (installed)
+
+Configuration saved.
+1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.
+
+/reload to pick up changes
+```
+
+`install helper@official --config token=<value>` saves the value in the user's `claude-plugins.json` after the plugin is installed. The line on options that are not set comes last and counts after the save. When the row asks for no reload and an enabled plugin waits for the values, the first line reads `Configuration saved. Run /reload to use the new values.`. When the servers of a scope could not follow the values, the row becomes a warning with the reason. Two more lines then follow the first one: the sentence that `configure` shows for this case, and the failure. No line shows a value.
+
+### Success with option values that were refused (D-PO3-03)
+
+<!-- catalog-state: success-with-config-refused -->
+
+```text
+A plugin operation needs attention.
+
+● official [user]
+  ● helper v1.0.0 (installed) {invalid options}
+
+--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure helper@official KEY=VALUE.
+This plugin has no option "nokey". Known options: token, mode.
+2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.
+
+/reload to pick up changes
+```
+
+The plugin is installed, and none of the pairs is saved, also not the ones that fit. One line for each cause follows the first line: an argument that is not a `KEY=VALUE` pair, then the keys that the plugin does not declare, then each refused value. The row gets the reason after its own reasons, and the severity is `warning`. The reason is `{lock held}` while another process holds the lock of the user scope, and `{unreadable}` while the user's config, its `state.json`, or the saved values cannot be read. No line shows a value.
 
 ### Success with soft-dep markers
 
@@ -1124,6 +1159,39 @@ A plugin operation has failed.
 ```
 
 The plugin has a structural defect (e.g. a missing source directory), so the resolver verdict is the `unavailable` arm -- `--partial` cannot degrade-install a structural defect (SEV-02 / D-69-03 / D-70-02). The row carries NO `--partial` hint trailer, but it still renders at `error` severity (so the leading summary line fires) because an install failure must read as an error, not a benign info row. The `unavailable` variant has no `scope` field (SNM-11) so the plugin row carries no bracket; the reason names the structural defect. No reload-hint (nothing landed). This install-failure error stamp is caller-stamped on the row by `composeUnavailableMessage`; the SAME `unavailable` variant continues to render at info on the list surface, where rows omit `severity`. A plugin with unsupported components and no supported component resolves to the same arm (D-NSC-01). Its row has the same shape, with no hint and `error` severity, and its brace holds each kind's own reason, for example `{lsp}`.
+
+### Failure -- already installed, with options that are not set (D-PO3-02)
+
+<!-- catalog-state: failure-already-installed-with-unset-options -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (failed) {already installed}
+    cause: Plugin "helper" is already installed in marketplace "official".
+
+2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.
+```
+
+An install of a plugin that is already installed fails, and its result still counts the options that are not set. The record of the scope says which options the plugin declares. When the record or its options cannot be read, the line is absent.
+
+### Failure -- already installed, with option values (D-PO3-03)
+
+<!-- catalog-state: failure-already-installed-with-config -->
+
+```text
+A plugin operation has failed.
+
+● official [user]
+  ⊘ helper (failed) {already installed}
+    cause: Plugin "helper" is already installed in marketplace "official".
+
+Configuration saved. Run /reload to use the new values.
+1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.
+```
+
+The values are saved although the plugin was not installed again, as in Claude Code. The row keeps its one reason and its severity `error` in every case. When the values are refused, the lines of the refusal stand in the place of the first line. An install that only adds a declaration (LAYER-05) gets the same lines under its `(skipped)` row. That row keeps its one reason too, and its severity becomes `warning` when the values are not saved.
 
 ### Failure -- runtime error with cause chain
 

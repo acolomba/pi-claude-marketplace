@@ -1033,7 +1033,7 @@ All counts are nonnegative integers. The failure and warning counts are always p
 
 ### Unset options
 
-Only `plugin install` gives these numbers, for the plugin that the user named. An option is set when the user's `claude-plugins.json` holds a value for it that fits and is not empty. A default alone sets no option. The same result says the numbers as a line in `advisories`.
+Only `plugin install` gives these numbers, for the plugin that the user named. They also stand on the result for a plugin that is already installed: under its `failed` row, and under the `skipped` row of an install that only adds a declaration. An option is set when the user's `claude-plugins.json` holds a value for it that fits and is not empty. A default alone sets no option. The same result says the numbers as a line in `advisories`.
 
 <!-- fields: unset-options -->
 

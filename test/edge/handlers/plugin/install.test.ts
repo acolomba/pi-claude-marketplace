@@ -669,16 +669,18 @@ test("records a plugin declaring itself off by default as disabled, because the 
 // other case of this suite states no answer, so a read of it would fail there.
 // ---------------------------------------------------------------------------
 
-for (const { args, label, lines, saved } of [
+for (const { args, label, brace, lines, saved } of [
   {
     args: "--config mode=slow alpha@mp --config size=big",
     label: "pairs",
+    brace: "requires pi-subagents",
     lines: ["Configuration saved."],
     saved: { "alpha@mp": { options: { mode: "slow", size: "big" } } },
   },
   {
     args: "alpha@mp --config mode=slow --config size",
     label: "fault",
+    brace: "invalid options, requires pi-subagents",
     lines: [
       "--config was not applied, so no option value was saved. " +
         "To save the values, run /claude:plugin configure alpha@mp KEY=VALUE.",
@@ -714,7 +716,7 @@ for (const { args, label, lines, saved } of [
 
     // assert
     assert.deepStrictEqual(notifications[0]?.message.split("\n\n").slice(1), [
-      "● mp [user]\n  ● alpha v2.0.0 (installed) {requires pi-subagents}",
+      `● mp [user]\n  ● alpha v2.0.0 (installed) {${brace}}`,
       lines.join("\n"),
       "/reload to pick up changes",
     ]);

@@ -46,6 +46,14 @@ export function configuredRow(
   };
 }
 
+/** The sentence for saved values that the servers of a scope could not follow (D-PO1-07). */
+export function unsyncedSentence(scope: Scope): string {
+  return (
+    `The option values are saved, but the ${scope}-scope mcp-adapter.json could not be ` +
+    "brought up to date. Run /reload to try again."
+  );
+}
+
 /**
  * The row of a save whose servers could not follow it (D-PO1-07). The values
  * stand, so the status stays, and the first cause says so.
@@ -60,11 +68,7 @@ export function unsyncedRow(
     ...row,
     severity: "warning",
     reasons: [reason],
-    cause: new Error(
-      `The option values are saved, but the ${scope}-scope mcp-adapter.json could not be ` +
-        "brought up to date. Run /reload to try again.",
-      { cause: failure },
-    ),
+    cause: new Error(unsyncedSentence(scope), { cause: failure }),
   };
 }
 

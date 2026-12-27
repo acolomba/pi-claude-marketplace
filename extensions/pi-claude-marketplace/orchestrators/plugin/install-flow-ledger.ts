@@ -57,13 +57,15 @@ import {
   movedRows,
   promoteDependencyRecord,
   promotedRowOutcome,
+  recordedUserConfigOf,
+  reportCaughtInstallOptions,
   reportInstallOptions,
   standaloneMarketplaceRefusal,
   writeOrchestratedDeclarations,
   writeReEnabledCascadeMemberConfigEntries,
 } from "./install-flow-results.ts";
 import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
-import { withCloneNote } from "./install.messaging.ts";
+import { withCloneNote, withConfigSaveReason } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
   ledgerHookReasons,
@@ -1195,6 +1197,9 @@ async function installPluginWithTransaction(
     //
     // AFILE-04: the notices of the dependencies that committed before the
     // failure follow the failed row.
+    // D-PO3-02 / D-PO3-03: a plugin that is already installed gets the same
+    // report on its options as a new one.
+    const options = await reportCaughtInstallOptions(opts, err, cascadeFailure.mcpConfigNotices);
     const failed = handleCaughtInstallFailure({
       err,
       ctx,
@@ -1209,8 +1214,9 @@ async function installPluginWithTransaction(
       ...(moved !== undefined && { moved }),
       notes,
       addedMarketplaces: addedMarketplaceNames(carried, adds),
+      optionDetails: options.details,
     });
-    return withMcpConfigNotices(ctx, run, orchestrated, failed, cascadeFailure.mcpConfigNotices);
+    return withMcpConfigNotices(ctx, run, orchestrated, failed, options.notices);
   }
 
   await settleAddedMarketplaces(
@@ -1309,7 +1315,12 @@ async function installPluginWithTransaction(
       });
       break;
 
-    case "declared":
+    case "declared": {
+      const options = await reportInstallOptions(opts, {
+        schema: recordedUserConfigOf(outcome.record),
+        needsReload: false,
+        notices: priorNotices,
+      });
       finalOutcome = declaredRowOutcome({
         ctx,
         run,
@@ -1319,8 +1330,11 @@ async function installPluginWithTransaction(
         record: outcome.record,
         mcpDependency: outcome.mcpDependency,
         reason: outcome.reason,
+        options,
       });
+      notices = options.notices;
       break;
+    }
 
     // D-04-07: the promotion arm. State was saved and any hooks hydrated inside
     // the lock, and the cascade never ran, so there are no post-commit warnings
@@ -1340,7 +1354,7 @@ async function installPluginWithTransaction(
         plugin,
         promotion: outcome.promotion,
         orchestrated,
-        details: options.details,
+        options,
         notes,
         addedMarketplaces: addedMarketplaceNames(carried, adds),
       });
@@ -1457,17 +1471,20 @@ async function installPluginWithTransaction(
                 scope,
                 rootKey,
                 notes,
-                rootRow: landedDisabled
-                  ? disableCascade.composeDisabledRow({
-                      plugin: installCtx.plugin,
-                      version: installCtx.version,
-                      resolution: {
-                        state: installCtx.resolved.state,
-                        unsupported: installCtx.resolved.unsupported,
-                      },
-                      frontmatterDegradations: installCtx.frontmatterDegradations,
-                    })
-                  : composeInstalledRow(installCtx, softDepProbe),
+                rootRow: withConfigSaveReason(
+                  landedDisabled
+                    ? disableCascade.composeDisabledRow({
+                        plugin: installCtx.plugin,
+                        version: installCtx.version,
+                        resolution: {
+                          state: installCtx.resolved.state,
+                          unsupported: installCtx.resolved.unsupported,
+                        },
+                        frontmatterDegradations: installCtx.frontmatterDegradations,
+                      })
+                    : composeInstalledRow(installCtx, softDepProbe),
+                  options.reason,
+                ),
                 installed: outcome.members,
                 alreadyInstalled: outcome.alreadyInstalled,
                 probe: softDepProbe,

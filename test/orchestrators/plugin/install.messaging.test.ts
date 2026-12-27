@@ -9,11 +9,13 @@ import {
   composeInstallFailureMessage,
   composePromotedRow,
   configSaveLines,
+  configSaveReason,
   formatOrchestratedCause,
   narrowNotInstallableReasons,
   PROMOTED_ROW_REASONS,
   unsetOptionsLine,
   withCloneNote,
+  withConfigSaveReason,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
 import { composeMissingBaseConfigCause } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/reconcile.messaging.ts";
 import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -1786,6 +1788,26 @@ describe("configSaveLines", () => {
     });
   }
 
+  test("D-PO3-03: says after a save which servers could not follow, and why", () => {
+    // arrange
+    const failure = { reason: "lock held", error: new Error("The lock is held.") } as const;
+    const scopes = [
+      { ...savedScope("user", true), synced: false, failure },
+      savedScope("project", true),
+    ];
+
+    // act
+    const lines = configSaveLines("demo@fixtures", { kind: "saved", scopes, notices: [] }, true);
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "Configuration saved.",
+      "The option values are saved, but the user-scope mcp-adapter.json could not be " +
+        "brought up to date. Run /reload to try again.",
+      "The lock is held.",
+    ]);
+  });
+
   for (const { label, answer, reasons } of [
     {
       label: "every sentence of a refusal",
@@ -1847,6 +1869,102 @@ describe("configSaveLines", () => {
 
       // assert
       assert.deepStrictEqual(lines, [NOT_APPLIED, ...reasons]);
+    });
+  }
+});
+
+describe("configSaveReason", () => {
+  const scope = { scope: "user", version: "1.0.0", enabled: true, synced: true } as const;
+  for (const { label, answer, reason } of [
+    {
+      label: "no reason for a save that every scope followed",
+      answer: { kind: "saved", scopes: [scope], notices: [] },
+      reason: undefined,
+    },
+    {
+      label: "the reason of the scope whose servers could not follow",
+      answer: {
+        kind: "saved",
+        scopes: [
+          scope,
+          {
+            ...scope,
+            scope: "project",
+            synced: false,
+            failure: { reason: "lock held", error: new Error("held") },
+          },
+        ],
+        notices: [],
+      },
+      reason: "lock held",
+    },
+    {
+      label: "the reason of a refusal",
+      answer: { kind: "refused", scope: "user", reason: "invalid options", sentences: [] },
+      reason: "invalid options",
+    },
+    {
+      label: "unreadable for a write that did not run",
+      answer: { kind: "not-written", refusal: { kind: "base-config-missing" } },
+      reason: "unreadable",
+    },
+  ] satisfies readonly {
+    label: string;
+    answer: OptionSaveAnswer;
+    reason: ContentReason | undefined;
+  }[]) {
+    test(`D-PO3-03: gives ${label}`, () => {
+      // act
+      const actual = configSaveReason(answer);
+
+      // assert
+      assert.strictEqual(actual, reason);
+    });
+  }
+});
+
+describe("withConfigSaveReason", () => {
+  const installed = {
+    status: "installed",
+    name: "demo",
+    dependencies: [],
+    severity: "info",
+    needsReload: true,
+  } as const satisfies InstallMsg;
+  const failed = {
+    status: "failed",
+    name: "demo",
+    reasons: ["already installed"],
+    severity: "error",
+    needsReload: false,
+  } as const satisfies InstallMsg;
+
+  for (const { label, row, reason, expected } of [
+    { label: "leaves a row without a reason as it is", row: installed, expected: installed },
+    {
+      label: "makes a row without reasons a warning",
+      row: installed,
+      reason: "lock held",
+      expected: { ...installed, reasons: ["lock held"], severity: "warning" },
+    },
+    {
+      label: "puts the reason last and keeps an error",
+      row: failed,
+      reason: "invalid options",
+      expected: { ...failed, reasons: ["already installed", "invalid options"] },
+    },
+  ] satisfies readonly {
+    label: string;
+    row: InstallMsg;
+    reason?: ContentReason;
+    expected: InstallMsg;
+  }[]) {
+    test(`D-PO3-03: ${label}`, () => {
+      // act
+      const actual = withConfigSaveReason(row, reason);
+
+      // assert
+      assert.deepStrictEqual(actual, expected);
     });
   }
 });
