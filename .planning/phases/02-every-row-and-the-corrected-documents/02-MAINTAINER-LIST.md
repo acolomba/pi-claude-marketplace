@@ -74,7 +74,7 @@ The rows that name PHEV-16 (40, and 2 limits) wait for question Q4: whether the 
 | The difference | Rows | Decision that the gate refuses |
 | --- | --- | --- |
 | The extension turns no agent notes off for `CLAUDE_CODE_DISABLE_AUTO_MEMORY`. | `frontmatter.agent.memory` | D-RG15-01 |
-| With no provider that offers its model, an agent runs on the model of the conversation, and in Claude Code it fails. | `frontmatter.agent.model` | D-CPL4-03, which PROJECT.md does not hold yet |
+| With no provider that offers its model, an agent runs on the model of the conversation, and in Claude Code it fails. | `frontmatter.agent.model` | D-CPL4-05, which PROJECT.md does not hold yet |
 | Agents start agents down to two levels, and Claude Code goes to three. | `agent.behavior.agents-start-agents` | none that the gate refuses. D-PG7-10 decides it, and its reason is wrong (see below). |
 | A web address counts as a catalog file only with `https://` and an end in `.json`. | `cli.plugin.marketplace.add`, `marketplace.source.url.url`, `marketplace.behavior.hosted-catalog` | D-PL5-04, D-PL5-36, D-SG-17 |
 | `marketplace remove` keeps a plugin that another plugin needs, or refuses. | `cli.plugin.marketplace.remove` | none |
