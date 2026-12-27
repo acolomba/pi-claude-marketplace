@@ -99,6 +99,7 @@ import {
 import { isTypable, shownCommands, shownText } from "./shown-command.ts";
 import { tabAfter, tabs, tabStrip } from "./tab-strip.ts";
 import { CutRing, SearchEditor, typedText } from "./text-editor.ts";
+import { versionLine } from "./update-form.ts";
 import {
   offsetAt,
   pageMove,
@@ -240,6 +241,8 @@ export interface BrowserResult {
   readonly info: PluginInfoRow | undefined;
   /** The plugins that need the one that was read. */
   readonly dependents?: InstalledDependents | undefined;
+  /** What the marketplace of an installed plugin offers, as far as this machine knows it. */
+  readonly offer?: PluginInfoRow | undefined;
   readonly success: boolean;
   readonly reload: boolean;
   readonly notes?: readonly string[];
@@ -262,6 +265,7 @@ export interface BrowserResult {
 
 /** The source may belong to User even when Project owns the new installation. */
 export interface OfferCheck {
+  readonly kind?: undefined;
   readonly target: Scope;
   readonly source: MarketplaceEntry;
   readonly confirmed?: PluginInfoRow;
@@ -273,6 +277,13 @@ export interface OfferCheck {
   readonly promoted?: PluginEntry;
   /** Whether the same batch already ran an install, which can have added or declared this source. */
   readonly isAdded?: boolean;
+}
+/**
+ * PBL-07: reads the offer of the marketplace that an installed plugin comes from, beside
+ * the facts of the record. The read uses no network and refuses no record.
+ */
+export interface UpdateCheck {
+  readonly kind: "update";
 }
 
 export interface PluginBrowserOptions {
@@ -286,7 +297,7 @@ export interface PluginBrowserOptions {
   /** Runs a command. A fetch gets a control, which nothing else may have (PBO-03). */
   readonly perform: (
     selection: PickerResult,
-    offer?: OfferCheck,
+    check?: OfferCheck | UpdateCheck,
     control?: FetchControl,
   ) => Promise<BrowserResult>;
   readonly session: BrowserSession;
@@ -303,7 +314,7 @@ type Subject = Pick<Work, "target" | "place" | "from">;
 /** How an operation ended. */
 export interface Outcome
   extends
-    Omit<BrowserResult, "info" | "dependents">,
+    Omit<BrowserResult, "info" | "dependents" | "offer">,
     Partial<Pick<Message, "unfinished" | "needing" | "confirmed">> {
   /** What a failed read printed, for the page of the message. No command ran after it. */
   readonly details?: readonly string[];
@@ -473,6 +484,23 @@ function keyFor<A extends PickerAction>(plugin: PluginEntry, action: A) {
   return { action, plugin: plugin.name, marketplace: plugin.marketplace, scope: plugin.scope };
 }
 
+const updateCheck: UpdateCheck = { kind: "update" };
+/** The states of an installed plugin whose offer can have something else to say. */
+const movable = new Set<PluginEntry["status"]>([
+  "upgradable",
+  "partially-upgradable",
+  "partially-installed",
+]);
+
+/** What a read of a plugin asks for beside its own facts. */
+function updateCheckOf({ status }: PluginEntry): UpdateCheck | undefined {
+  return movable.has(status) ? updateCheck : undefined;
+}
+
+function isUpdateForm(page: Page): page is Form & { readonly operation: "update" } {
+  return page.kind === "form" && page.operation === "update";
+}
+
 function initialLocal(plugin: PluginEntry, operation: Operation): boolean {
   if (operation === "enable" || operation === "disable") {
     return plugin.toggleLocal;
@@ -516,6 +544,11 @@ function isOutdated({ change }: Outcome): boolean {
 /** Whether Local decides against the change of Base that the form asked for. */
 function isOverridden({ change }: Outcome): boolean {
   return change?.kind === "overridden";
+}
+
+/** Whether another choice in the same form can make the change. */
+function asksForChoice(outcome: Outcome): boolean {
+  return isOverridden(outcome) || outcome.change?.kind === "needs-partial";
 }
 
 /** The first line of a result. */
@@ -960,25 +993,28 @@ export class PluginBrowser {
   private inspect(
     plugin: PluginEntry,
     open: (detail: Detail) => void,
-    offer?: OfferCheck,
+    check: OfferCheck | UpdateCheck | undefined = updateCheckOf(plugin),
+    fail = (line: string) => {
+      this.position = newPosition({ kind: "document", lines: [line] });
+    },
   ): Promise<void> {
     const epoch = ++this.epoch;
     const { markets } = this;
     this.reading = true;
     this.dropFrame();
     return this.options
-      .perform(keyFor(plugin, "info"), offer)
-      .then(({ info, dependents, text }) => {
+      .perform(keyFor(plugin, "info"), check)
+      .then(({ info, dependents, offer, text }) => {
         if (epoch !== this.epoch) {
           return;
         }
 
         if (info?.name !== plugin.name || info.status === "failed") {
-          this.position = newPosition({ kind: "document", lines: [text] });
+          fail(text);
         } else {
           // A result can have renewed the lists during the read.
           const current = this.find(plugin, plugin.scope) ?? plugin;
-          open({ kind: "detail", plugin: current, info, dependents });
+          open({ kind: "detail", plugin: current, info, dependents, offer });
           this.uncheckBarred(plugin, info);
           if (this.markets !== markets) {
             void this.inspectOpen();
@@ -987,10 +1023,7 @@ export class PluginBrowser {
       })
       .catch(() => {
         if (epoch === this.epoch) {
-          this.position = newPosition({
-            kind: "document",
-            lines: ["⊘ Cannot inspect this plugin."],
-          });
+          fail("⊘ Cannot inspect this plugin.");
         }
       })
       .finally(() => {
@@ -1004,8 +1037,8 @@ export class PluginBrowser {
   }
   /**
    * PBC-05: reads the plugin of the open pages again after an operation. The user
-   * goes on meanwhile, and a failed read changes nothing. A form reads its own
-   * offer, so this is for the page behind it.
+   * goes on meanwhile, and a failed read changes nothing. The form of an installation
+   * reads its own offer, so this is for the page behind it and for the form of an update.
    */
   private async inspectOpen(): Promise<void> {
     const { markets } = this;
@@ -1015,12 +1048,20 @@ export class PluginBrowser {
       return;
     }
 
-    const read = await this.options.perform(keyFor(plugin, "info")).catch(() => undefined);
+    const isAsked = this.positions().some(({ page: open }) => isUpdateForm(open));
+    const check = isAsked ? updateCheck : updateCheckOf(plugin);
+    const read = await this.options.perform(keyFor(plugin, "info"), check).catch(() => undefined);
     const info = read?.info;
     // A later operation reads the plugin again itself.
-    if (info?.name === plugin.name && info.status !== "failed" && this.markets === markets) {
+    if (
+      read &&
+      info?.name === plugin.name &&
+      info.status !== "failed" &&
+      this.markets === markets
+    ) {
       const shown = this.page;
-      renewInspection(this.positions(), { plugin, info, dependents: read?.dependents });
+      const { dependents, offer } = read;
+      renewInspection(this.positions(), { plugin, info, dependents, offer });
       this.uncheckBarred(plugin, info);
       // A page that stays the same keeps its frame, so no key is lost before the next one.
       if (this.page !== shown) {
@@ -1350,7 +1391,8 @@ export class PluginBrowser {
           this.push({ kind: "document", lines: [] });
           this.readOffer({ ...form, kind: "form" }, detail.plugin);
         } else if (operation === "update") {
-          this.push(form, this.actions(form).length - 1);
+          this.push({ kind: "document", lines: [] });
+          this.openUpdate(form);
         } else if (
           operation !== "uninstall" &&
           scopes.length === 1 &&
@@ -1367,6 +1409,22 @@ export class PluginBrowser {
   private readOffer(form: OfferForm | BatchForm, plugin: PluginName): void {
     void this.inspectOffer(form.scope, plugin, (detail) => {
       this.openForm(withOffer(form, detail));
+    });
+  }
+  /**
+   * PBL-07: reads what the marketplace offers now and opens the form of an update. A failed
+   * read opens it too, because the command reads the marketplace again anyway.
+   */
+  private openUpdate(form: Form): void {
+    const open = (detail: Detail) => {
+      const isPartial = detail.offer !== undefined && needsPartial(detail.offer.status);
+      this.position = newPosition({ ...form, detail });
+      this.markAction(this.position, isPartial ? optionLabels.partial : caption(form.operation));
+    };
+
+    const { detail } = form;
+    void this.inspect(detail.plugin, open, updateCheck, () => {
+      open({ ...detail, offer: undefined });
     });
   }
   /** Opens the form of an installation. */
@@ -2443,14 +2501,14 @@ export class PluginBrowser {
   }
   /**
    * Whether the form stays for another attempt: that of a batch that installed nothing
-   * and left plugins on it, and one whose other configuration can make the change. The
+   * and left plugins on it, and one whose other choice can make the change. The
    * question of a removal stays when it has to name more.
    */
   private keepsForm(outcome: Outcome): boolean {
     const { page } = this;
     return (
       (page.kind === "batch" && outcome.installed?.length === 0) ||
-      (page.kind === "form" && isOverridden(outcome)) ||
+      (page.kind === "form" && asksForChoice(outcome)) ||
       (page.kind === "remove" &&
         isOutdated(outcome) &&
         this.find(page.detail.plugin, page.scope)?.installed === true)
@@ -3231,6 +3289,12 @@ export class PluginBrowser {
   }
   private form(form: Form | BatchForm, room: number): Line[] {
     const rows = this.choiceRows(form);
+    if (isUpdateForm(form)) {
+      const { info, offer } = form.detail;
+      const line = versionLine(info.version, offer?.version);
+      return line ? [...this.installInfo([line], room - rows.length), ...rows] : rows;
+    }
+
     if (form.kind !== "batch" && form.operation !== "install") {
       return rows;
     }

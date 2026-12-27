@@ -1,6 +1,7 @@
 /** @fileoverview What the browser says about a plugin: its identity, its support and its needs. */
-import { caption, clean } from "./browser-text.ts";
+import { caption, clean, shownVersion } from "./browser-text.ts";
 import { needsPartial } from "./install-form.ts";
+import { versionLine } from "./update-form.ts";
 
 import type { InstalledDependents } from "../../orchestrators/plugin/removal-preview.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
@@ -26,6 +27,8 @@ export interface InspectedPlugin {
   readonly info: PluginInfoRow;
   /** The plugins that need it. Only a plugin that the scope has can have some. */
   readonly dependents?: InstalledDependents | undefined;
+  /** What the marketplace of an installed plugin offers now, when that was read. */
+  readonly offer?: PluginInfoRow | undefined;
 }
 
 /** Writes a status as words. A list row keeps its hyphen. */
@@ -125,9 +128,11 @@ function omissionRows(info: PluginInfoRow): string[] {
   );
 }
 
-/** The reasons of the plugin's row. */
-function reasonRows(detail: InspectedPlugin): DocumentLine[] {
-  return shownReasons(detail).map((reason) => ({ inspection: "⊘ " + clean(reason) }));
+/** The reasons of the plugin's row, without the `named` ones that other lines explain. */
+function reasonRows(detail: InspectedPlugin, named: readonly string[] = []): DocumentLine[] {
+  return shownReasons(detail)
+    .filter((reason) => !named.includes(reason))
+    .map((reason) => ({ inspection: "⊘ " + clean(reason) }));
 }
 
 /** The support of an offer. What an install would leave out comes before what it installs. */
@@ -185,6 +190,10 @@ export function pageNote({ plugin, info }: InspectedPlugin): string {
     return "Install shows what Partial will omit.";
   }
 
+  if (plugin.status === "partially-upgradable") {
+    return "Update introduces unsupported content; see Info.";
+  }
+
   return plugin.status === "partially-installed"
     ? "Installed without its unsupported content; see Info."
     : "";
@@ -212,6 +221,40 @@ function dependentRows(dependents: InstalledDependents | undefined): string[] {
     ({ key, enabled }) => clean(key) + (enabled ? "" : " (disabled)"),
   );
   return names.length ? ["Required by: " + names.join(", ")] : [];
+}
+
+/** What an update would leave out, by name, and by reason where the offer gives no name. */
+function omittedRows(plugin: PluginEntry, info: PluginInfoRow): DocumentLine[] {
+  const lost = leftOut(info);
+  const named = [
+    ...(lost.some(({ feature }) => feature === undefined) ? ["unsupported hooks"] : []),
+    ...(lost.some(({ feature }) => feature !== undefined) ? ["unsupported mcp"] : []),
+  ];
+  const notes = (info.notes ?? []).filter((note) => optionNote.test(note)).map(clean);
+  return [...omissionRows(info), ...notes, ...reasonRows({ plugin, info }, named)];
+}
+
+/** PBL-07: what the marketplace offers in the place of the installed version. */
+function updateRows({ plugin, info, offer }: InspectedPlugin): DocumentLine[] {
+  const version = shownVersion(offer?.version);
+  if (!offer || version === undefined || version === shownVersion(info.version)) {
+    return [];
+  }
+
+  const line = versionLine(info.version, version);
+  if (!needsPartial(offer.status)) {
+    return [line];
+  }
+
+  const omitted = omittedRows(plugin, offer);
+  return plugin.status === "partially-installed"
+    ? [line, "The offered version leaves out:", ...omitted]
+    : [
+        line,
+        "The current installation is supported. Updating introduces unsupported content:",
+        ...omitted,
+        ...supportedKinds(offer).map((kind) => kind + " · supported"),
+      ];
 }
 
 /** The lines of Info, or of the offer in the install form. */
@@ -246,5 +289,6 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
     ...(dependencies ? ["Dependencies: " + dependencies] : []),
     ...dependentRows(detail.dependents),
     ...limitRows(plugin),
+    ...updateRows(detail),
   ];
 }

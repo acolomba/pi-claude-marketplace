@@ -3,6 +3,199 @@ Feature: Plugin TUI update
   Update now moves one installed plugin to the version that its marketplace offers.
   Local plugins and git repositories in isolated Pi sessions stand in for published ones.
 
+  Scenario: The form of an update opens on Update, or on Partial when it is needed
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | both | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install both@tools --scope project"
+    Given the user has run "/claude:plugin install both@tools --scope project --local"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+      | both | 1.0.0   |
+      | lib  | 2.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file "commands/greet.md" with this text:
+      """
+      Say hello.
+      """
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● upgradable
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Disable plugin
+      Update now
+      Uninstall
+      Info
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      ❯ Update
+      """
+    When the user presses "Escape Escape Down Down Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · lib
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      Update
+      """
+    When the user presses "Escape Escape Up Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · both
+      Installed and offered: 1.0.0
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      ❯ Update
+      """
+
+  Scenario: The form of an update opens without its source
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | true   |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 2.0.0   |      |
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | true   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    Then the git host receives no request
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Disable plugin
+      Update now
+      Uninstall
+      Info
+      """
+    Then the git host receives no request
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Installed: 1.0.0. The offered version is not known here.
+      Scope: Project (this repository)
+      Configuration: Base
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      ❯ Update
+      """
+    Then the git host receives no request
+    When the user presses "Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● app@gits [project]
+      Version: 1.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      """
+    Then the git host receives no request
+
+  Scenario: Info shows what an update brings
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 2.0.0   |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lib
+      Status:       ● partially upgradable
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Update introduces unsupported content; see Info.
+      Installed components: Skills
+      ❯ Disable plugin
+      Update now
+      Uninstall
+      Info
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● lib@tools [project]
+      Version: 1.0.0
+      Status: partially upgradable
+      No description provided.
+      Skills · supported
+      Update available: 1.0.0 → 2.0.0
+      The current installation is supported. Updating introduces unsupported content:
+      ⊖ Hook: ConfigChange · unsupported
+      Skills · supported
+      """
+    When the user presses "Escape Home Down Enter Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● lib@tools [project]
+      Version: 1.0.0
+      Status: partially upgradable
+      No description provided.
+      Skills · supported
+      Update available: 1.0.0 → 2.0.0
+      The current installation is supported. Updating introduces unsupported content:
+      ⊖ Hook: ConfigChange · unsupported
+      Skills · supported
+      """
+
   Scenario: Update installs the newer version and says so
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

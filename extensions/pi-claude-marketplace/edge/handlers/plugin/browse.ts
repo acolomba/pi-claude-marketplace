@@ -27,7 +27,12 @@ import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
 import { listOf } from "../../browser/batch.ts";
-import { changeOutcome, changeText, updateOutcome } from "../../browser/change-outcome.ts";
+import {
+  changeOutcome,
+  changeText,
+  updateOutcome,
+  updateText,
+} from "../../browser/change-outcome.ts";
 import { installOutcome, unavailableText } from "../../browser/install-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
@@ -533,6 +538,17 @@ function changeFailure(
   return { ...fallback, notes: otherNotes(target, others), failure: { ...failure, causes } };
 }
 
+/** The notes of a plugin that is there now. What Pi left out comes first. */
+function partialNotes(target: ActionRow, facts: readonly (ActionRow | string)[]): string[] {
+  const { row } = target;
+  const outcome = installOutcome(row.status, row.reasons);
+  const omitted = outcome?.kind === "partial" ? outcome.omitted : [];
+  const reasons = row.reasons.filter((reason) => !omitted.includes(reason));
+  const kept = { ...target, row: { ...row, reasons } };
+  const others = facts.map((fact) => (fact === target ? kept : fact));
+  return [...omissionNotes(omitted), ...actionNotes(others, kept)];
+}
+
 /** Reads the row of an install. Only this function says how an install ended (PBL-01). */
 function installResult(
   target: ActionRow,
@@ -545,14 +561,8 @@ function installResult(
   switch (outcome?.kind) {
     case "installed":
       return { ...ended, success: true, notes: actionNotes(facts, target) };
-    case "partial": {
-      const { omitted } = outcome;
-      const reasons = row.reasons.filter((reason) => !omitted.includes(reason));
-      const kept = { ...target, row: { ...row, reasons } };
-      const others = facts.map((fact) => (fact === target ? kept : fact));
-      const notes = [...omissionNotes(omitted), ...actionNotes(others, kept)];
-      return { ...ended, success: true, notes };
-    }
+    case "partial":
+      return { ...ended, success: true, notes: partialNotes(target, facts) };
 
     case "unavailable":
       return {
@@ -642,15 +652,16 @@ function updateResult(
   facts: readonly (ActionRow | string)[],
   fallback: BrowserResult,
 ): BrowserResult {
-  const { row } = target;
+  const { row, marketplace } = target;
   const change = updateOutcome(row);
   if (change?.kind === "updated") {
-    return { ...fallback, change, success: true, notes: actionNotes(facts, target) };
+    return { ...fallback, change, success: true, notes: partialNotes(target, facts) };
   }
 
   if (change) {
-    const text = `${row.name} is already up to date.`;
-    return { ...fallback, change, text, unchanged: true, notes: otherNotes(target, facts) };
+    const text = updateText(change, row.name, marketplace);
+    const unchanged = change.kind === "current";
+    return { ...fallback, change, text, unchanged, notes: otherNotes(target, facts) };
   }
 
   if (row.status === "failed" && row.reasons.length > 0) {
@@ -941,6 +952,25 @@ export function makeBrowseHandler(
         : result;
     }
 
+    /**
+     * Reads a plugin with the plugins that need it. PBL-07: `withOffer` also reads what its
+     * marketplace offers now. That read uses no network and leaves the record alone.
+     */
+    async function inspectPlugin(
+      selection: PluginSelection,
+      withOffer: boolean,
+    ): Promise<BrowserResult> {
+      const { plugin, marketplace, scope } = selection;
+      const [items, dependents, offered] = await Promise.all([
+        runSelection(handlers, selection, ctx, run),
+        readDependents({ cwd, scope, plugin, marketplace }),
+        withOffer && runSelection(handlers, selection, ctx, run, { offerOnly: true }),
+      ]);
+      const { info: offer } = offered ? resultFor(selection, offered) : {};
+      const isKnown = offer !== undefined && offer.status !== "failed";
+      return { ...resultFor(selection, items), dependents, ...(isKnown && { offer }) };
+    }
+
     let opened: PluginBrowser | undefined;
     let next: "reload" | undefined;
     try {
@@ -959,18 +989,14 @@ export function makeBrowseHandler(
               }
 
               assert(selection.plugin !== undefined);
+              if (selection.action === "info" && (!check || check.kind === "update")) {
+                return inspectPlugin(selection, check !== undefined);
+              }
+
+              assert(check?.kind === undefined);
               const checked = check && (await checkOffer(selection, check));
               if (checked?.result) {
                 return checked.result;
-              }
-
-              if (selection.action === "info") {
-                const { plugin, marketplace, scope } = selection;
-                const [items, dependents] = await Promise.all([
-                  runSelection(handlers, selection, ctx, run),
-                  readDependents({ cwd, scope, plugin, marketplace }),
-                ]);
-                return { ...resultFor(selection, items), dependents };
               }
 
               const items = await runSelection(handlers, selection, ctx, run);

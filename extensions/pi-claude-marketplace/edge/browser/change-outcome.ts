@@ -23,9 +23,17 @@ export type Refusal =
 
 /** How an update ended, as far as its row says it. */
 export type UpdateOutcome =
-  | { readonly kind: "updated"; readonly from?: string; readonly to?: string }
+  | {
+      readonly kind: "updated";
+      readonly from?: string | undefined;
+      readonly to?: string | undefined;
+    }
   /** The marketplace offers nothing newer. */
-  | { readonly kind: "current" };
+  | { readonly kind: "current" }
+  /** The offer has parts that Pi leaves out, and the user did not consent to that. */
+  | { readonly kind: "needs-partial" }
+  /** The marketplace does not offer the plugin any more. */
+  | { readonly kind: "gone"; readonly version?: string | undefined };
 
 export type ChangeOutcome = Refusal | UpdateOutcome;
 
@@ -77,9 +85,44 @@ export function updateOutcome(row: ResolvedRow): UpdateOutcome | undefined {
     return { kind: "updated", from: row.from, to: row.to };
   }
 
-  return row.status === "skipped" && row.reasons.includes("up-to-date")
-    ? { kind: "current" }
+  if (row.status === "partially-installed") {
+    return { kind: "updated", from: row.from, to: row.version };
+  }
+
+  if (row.status === "partially-upgradable") {
+    return { kind: "needs-partial" };
+  }
+
+  if (row.status !== "skipped") {
+    return undefined;
+  }
+
+  if (row.reasons.includes("up-to-date")) {
+    return { kind: "current" };
+  }
+
+  return row.reasons.includes("not in manifest")
+    ? { kind: "gone", version: row.version }
     : undefined;
+}
+
+/** Says what is still true of a plugin that its update left as it was. */
+export function updateText(
+  outcome: Exclude<UpdateOutcome, { readonly kind: "updated" }>,
+  name: string,
+  marketplace: string,
+): string {
+  switch (outcome.kind) {
+    case "current":
+      return `${name} is already up to date.`;
+    case "needs-partial":
+      return `${name} needs Partial. Info lists what it omits.`;
+    case "gone": {
+      const installed = shownVersion(outcome.version);
+      const state = installed === undefined ? "installed" : "at " + installed;
+      return `${name} stays ${state}. ${marketplace} does not offer it any more.`;
+    }
+  }
 }
 
 /** The versions behind the name of an updated plugin. Two equal ones would tell nothing. */
@@ -87,8 +130,8 @@ export function versionStep({
   from,
   to,
 }: {
-  readonly from?: string;
-  readonly to?: string;
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
 }): string {
   const [before, after] = [shownVersion(from), shownVersion(to)];
   return before && after && before !== after ? `: ${before} → ${after}` : "";

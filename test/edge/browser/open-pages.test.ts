@@ -229,6 +229,20 @@ describe("renewInspection", () => {
     assert.deepStrictEqual(renewed, [{ page: now }, { page: { kind: "info", of: now } }]);
   });
 
+  test("PBL-07: gives the form of an update the new offer, and keeps its choices", () => {
+    // arrange
+    const form = { kind: "form", operation: "update", detail, ...choices } as const;
+    const offer: PluginInfoRow = { ...info, version: "2" };
+    const renewed = [{ page: form }];
+
+    // act
+    renewInspection(renewed, { plugin: current, info: read, offer });
+
+    // assert
+    const now = { kind: "detail", plugin: current, info: read, offer };
+    assert.deepStrictEqual(renewed, [{ page: { ...form, detail: now } }]);
+  });
+
   for (const [title, other] of [
     ["name", { name: "lib" }],
     ["marketplace", { marketplace: "more" }],

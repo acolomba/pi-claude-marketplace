@@ -8297,7 +8297,9 @@ describe("the installation of a remote plugin", () => {
     }));
     const view = setup(markets, {
       refresh: () => Promise.resolve(now === unknown ? markets : fresh),
-      perform({ action, scope, partial }, offer, control) {
+      perform({ action, scope, partial }, check, control) {
+        assert.ok(check?.kind === undefined);
+        const offer = check;
         if (action === "info" && now === unknown && isDownloaded && offer?.target) {
           given.push({ action, scope, target: offer.target, confirmed: offer.confirmed?.status });
           return steps.read.promise;
@@ -13101,5 +13103,185 @@ describe("Update now", () => {
     assert.ok(page.includes("\n✓ " + text + "\n"), page);
     assert.equal(focusedRow(page), "❯ Update now");
     assert.doesNotMatch(page, /Reload now/u);
+  });
+
+  type Offer = Partial<Pick<PluginInfoRow, "status" | "version">>;
+  /** What a read of the installed plugin gives, with the offer of its marketplace. */
+  function read(offer?: Offer): BrowserResult {
+    const facts = {
+      name: "fmt",
+      status: "installed",
+      version: "1.0.0",
+      componentsResolved: true,
+      components: {},
+    } as const;
+    const offered = offer && ({ ...facts, status: "available", ...offer } as PluginInfoRow);
+    return outcome({ info: facts, offer: offered });
+  }
+
+  const newest = { version: "2.0.0" } as const;
+  const newestInPart = { ...newest, status: "partially-available" } as const;
+  const partialRow = "[ ] Partial (omit unsupported components)";
+  for (const { title, entry, offer, line, marked } of [
+    {
+      title: "on Update for a newer version",
+      entry: installed({ status: "upgradable" }),
+      offer: newest,
+      line: "Update available: 1.0.0 → 2.0.0",
+      marked: "❯ Update",
+    },
+    {
+      title: "on Partial, below the configuration, when the offer leaves parts out",
+      entry: installed({ status: "partially-upgradable", layer: "both" }),
+      offer: newestInPart,
+      line: "Update available: 1.0.0 → 2.0.0",
+      marked: "❯ " + partialRow,
+    },
+    {
+      title: "on Partial for a plugin that lacks the same parts already",
+      entry: installed({ status: "partially-installed" }),
+      offer: { ...newestInPart, version: "1.0.0" },
+      line: "Installed and offered: 1.0.0",
+      marked: "❯ " + partialRow,
+    },
+    {
+      title: "on Update without an offer",
+      entry: installed(),
+      offer: undefined,
+      line: "Installed: 1.0.0. The offered version is not known here.",
+      marked: "❯ Update",
+    },
+  ]) {
+    test("PBL-07: the form opens " + title, async () => {
+      // arrange
+      const checks: unknown[] = [];
+      const view = setup([market([entry])], {
+        perform(_selection, check) {
+          checks.push(check);
+          return Promise.resolve(read(offer));
+        },
+      });
+
+      // act
+      const form = await view.press(right, enter, down, enter);
+
+      // assert
+      assert.ok(form.includes("‹ Update · fmt\n" + line + "\nScope: Project"), form);
+      assert.equal(focusedRow(form), marked);
+      assert.deepStrictEqual(checks.at(-1), { kind: "update" });
+    });
+  }
+
+  for (const status of ["upgradable", "partially-upgradable", "partially-installed"] as const) {
+    test(
+      "PBL-07: the page of a plugin that is " + status + " reads its offer for Info",
+      async () => {
+        // arrange
+        const view = setup([market([installed({ status })])], {
+          perform: (_selection, check) => Promise.resolve(read(check && newest)),
+        });
+
+        // act
+        const info = await view.press(right, enter, end, enter);
+
+        // assert
+        assert.match(info, /‹ Info\n[\s\S]*\nUpdate available: 1\.0\.0 → 2\.0\.0\n/u);
+      },
+    );
+  }
+
+  for (const [title, failed] of [
+    ["ends without an answer", () => Promise.reject(new Error("broken"))],
+    [
+      "fails",
+      () =>
+        Promise.resolve(
+          outcome({ info: { name: "fmt", status: "failed", componentsResolved: false } }),
+        ),
+    ],
+  ] as const) {
+    test("PBL-07: the form opens on Update when the read " + title, async () => {
+      // arrange
+      let answered = () => Promise.resolve(read(newestInPart));
+      const view = setup([market([installed({ status: "partially-upgradable" })])], {
+        perform: () => answered(),
+      });
+      await view.press(right, enter, down);
+      answered = failed;
+
+      // act
+      const form = await view.press(enter);
+
+      // assert
+      assert.match(form, /‹ Update · fmt\nInstalled: 1\.0\.0\. The offered version is not known/u);
+      assert.equal(focusedRow(form), "❯ Update");
+    });
+  }
+
+  test("PBL-07: Escape during a slow read goes back, and the late answer opens nothing", async () => {
+    // arrange
+    const slow = delayedCommand();
+    let answered = Promise.resolve(read());
+    const view = setup([market([installed()])], { perform: () => answered });
+    const page = await view.press(right, enter, down);
+    answered = slow.promise;
+    await view.press(enter);
+
+    // act
+    const left = await view.press(escape);
+    slow.resolve(read(newest));
+    await setImmediate();
+
+    // assert
+    assert.equal(left, page);
+    assert.equal(view.screen(), page);
+  });
+
+  test("PBL-07: a long version leaves every choice of the form on the screen", async () => {
+    // arrange
+    const view = setup([market([installed({ status: "upgradable" })])], {
+      perform: () => Promise.resolve(read({ version: "2." + "0".repeat(1000) })),
+    });
+    Object.assign(view.terminal, { columns: 60, rows: 20 });
+
+    // act
+    const form = await view.press(right, enter, down, enter);
+
+    // assert
+    assert.match(form, /\nUpdate available: 1\.0\.0 →\n2\.0+\n/u);
+    assert.match(form, /\n\[ \] Partial .*\n\[ \] Map model .*\nInfo\n❯ Update\n/u);
+  });
+
+  test("PBL-07: a missing consent keeps the form, its choices and the marker, with the new offer", async () => {
+    // arrange
+    let offer: Offer = newest;
+    const text = "fmt needs Partial. Info lists what it omits.";
+    const refused = { change: { kind: "needs-partial" }, success: false, reload: false } as const;
+    const entry = installed({ status: "upgradable", layer: "both" });
+    const view = setup([market([entry])], {
+      perform({ action }) {
+        if (action === "info") {
+          return Promise.resolve(read(offer));
+        }
+
+        offer = { ...newestInPart, version: "3.0.0" };
+        return Promise.resolve(outcome({ ...refused, text }));
+      },
+    });
+    await view.press(right, enter, down, enter, home, " ");
+
+    // act
+    const form = await view.press(end, enter);
+    const info = await view.press(up, enter);
+
+    // assert
+    assert.match(
+      form,
+      /‹ Update · fmt\nUpdate available: 1\.0\.0 → 3\.0\.0\n.*\nConfiguration: \( \) Base {2}\(x\) Local\n/u,
+    );
+    assert.equal(focusedRow(form), "❯ Update");
+    assert.ok(form.includes("\n⊘ " + text), form);
+    assert.doesNotMatch(form, /Reload now/u);
+    assert.match(info, /\nUpdate available: 1\.0\.0 → 3\.0\.0\n/u);
   });
 });

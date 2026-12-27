@@ -231,6 +231,21 @@ function layeredApp(local) {
 }
 
 const newer = { updateAvailable: true, candidateVersion: "2.0.0" };
+/** Pi leaves out a hook of the newer version. */
+const newerInPart = {
+  ...newer,
+  candidatePartial: true,
+  candidateComponents: [
+    { kind: "Hook: ConfigChange", state: "unsupported" },
+    { kind: "Skills", state: "supported" },
+  ],
+};
+/** Its page looks the same with and without the row Reinstall, at every size. */
+const bareLib = { ...app, name: "lib", components: [], isEmpty: true };
+const withCommand = {
+  ...newer,
+  candidateComponents: ["Skills", "Commands"].map((kind) => ({ kind, state: "supported" })),
+};
 const toggleForm = "X I Enter Enter Back Enter End Enter Back Exit";
 const removal = "X I Enter End Up Enter ";
 const confirmed = "End Enter Right Enter Back Exit";
@@ -893,12 +908,35 @@ cases.push(
       [
         {
           ...held(project),
-          ...newer,
-          candidateComponents: ["Skills", "Commands"].map((kind) => ({ kind, state: "supported" })),
+          ...withCommand,
         },
       ],
     ),
     "X Right Enter End Up Enter " + cancel,
+  ),
+  route(
+    "U31-form",
+    catalog(
+      [{ ...tools(project), layers: twoLayers }],
+      [app, bareLib, util],
+      [
+        { ...held(project), layers: twoLayers },
+        { ...held(project, false, bareLib), ...newerInPart },
+        { ...held(project, false, util), ...withCommand },
+      ],
+    ),
+    "X Right Enter Down Enter Back Back " + "Down Enter Down Enter Back Back ".repeat(2) + "Exit",
+  ),
+  route(
+    "U32-unknown",
+    catalog([gits(project)], [{ ...ghp, components: [] }], [held(project, false, ghp)]),
+    "X Right Enter Down Enter Up Enter Back Back Back Exit",
+    "Only Pi can miss the source of an offer. The comparison opens the form with a known offer.",
+  ),
+  route(
+    "U33-info",
+    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    "X Right Enter End Enter Back Home Down Enter Down Down Enter Back Back Back Exit",
   ),
   route(
     "U34-plain",
@@ -3691,6 +3729,17 @@ const branches = [
     "Update installs the newer version and says so",
     [["U34-plain", [], 8, "lost versions"]],
   ],
+  [
+    "update",
+    "The form of an update opens on Update, or on Partial when it is needed",
+    [["U31-form", [], 18, "wrong neighbor"]],
+  ],
+  [
+    "update",
+    "The form of an update opens without its source",
+    [["U32-unknown", [], 15, "unexpected request"]],
+  ],
+  ["update", "Info shows what an update brings", [["U33-info", [], 11, "lost omission"]]],
   ["install-scope", "Another scope shows its own offer", [["H7-offer", [], 10, "stale offer"]]],
   ["plugin-info", "Info shows which components Pi leaves out", [["D6", [], 12, "false support"]]],
   [

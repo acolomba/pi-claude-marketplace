@@ -136,6 +136,11 @@ function readLeftOut(offers, step) {
   }
 
   const plugin = offers.get(market).find((p) => p.name === name);
+  if (/^the file "commands\/\w+\.md"$/u.test(part)) {
+    plugin.components = ["Skills", "Commands"].map((kind) => ({ kind, state: "supported" }));
+    return;
+  }
+
   if (part === "these hooks") {
     for (const { event, matcher } of table(step)) {
       assert.equal(matcher, "");
@@ -386,9 +391,10 @@ function readEnabledLayers(fixture, step) {
  * it. `offered` holds the offers at the time of each install.
  */
 function readUpdates({ plugins, installations }, offered) {
-  const parts = ({ components, partial = false }) => ({
+  const parts = ({ components, partial = false, reasons = [] }) => ({
     components: components ?? [{ kind: "Skills", state: "supported" }],
     partial,
+    reasons,
   });
   for (const record of installations) {
     const isSame = (p) => p.name === record.name;
@@ -401,7 +407,10 @@ function readUpdates({ plugins, installations }, offered) {
         ...parts(taken),
         updateAvailable: true,
         candidateVersion: offer.version,
-        candidateComponents: components,
+        // The offer names what it leaves out before what it installs.
+        candidateComponents: components.toSorted(
+          (a, b) => Number(b.state === "unsupported") - Number(a.state === "unsupported"),
+        ),
         candidatePartial: partial,
       });
     }
@@ -1751,6 +1760,7 @@ const onlyInPi = new Set([
   "Retry repeats a fetch that failed before it named a plugin",
   "Selected plugins shows what the scope of the form offers",
   "Space changes a plugin without leaving the list",
+  "The form of an update opens without its source",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",
   "The form of several plugins leaves out a scope that lacks one of them",
   "The question says when nobody can tell which plugins need this one",

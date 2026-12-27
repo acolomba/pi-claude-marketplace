@@ -1472,6 +1472,39 @@ for (const { title, rows, expected } of [
     ],
   },
   {
+    title: "what it left out, before the other reasons of its row",
+    rows: [
+      {
+        name: "alpha",
+        status: "partially-installed",
+        from: "1.0.0",
+        version: "2.0.0",
+        reasons: ["dependency enabled", "lsp"],
+        dependencies: [],
+        severity: "warning",
+        needsReload: true,
+      },
+    ],
+    expected: [
+      "✓ Updated alpha: 1.0.0 → 2.0.0. Omitted: lsp. dependency enabled",
+      "Changes applied. Reload now ^R",
+    ],
+  },
+  {
+    title: "that the marketplace offers the plugin no more",
+    rows: [
+      {
+        name: "alpha",
+        status: "skipped",
+        version: "1.0.0",
+        reasons: ["not in manifest"],
+        severity: "warning",
+        needsReload: false,
+      },
+    ],
+    expected: ["⊘ alpha stays at 1.0.0. official does not offer it any more."],
+  },
+  {
     title: "that the plugin is up to date, without a reload",
     rows: [
       {
@@ -1506,6 +1539,73 @@ for (const { title, rows, expected } of [
     assert.deepStrictEqual(shown.slice(-1 - expected.length), ["Info", ...expected]);
     assert.ok(shown.includes("❯ Update now"), shown.join("\n"));
   });
+}
+
+test("PBL-07: an update that lacks consent keeps its form", async (t) => {
+  // act
+  const { shown } = await updateOfAlpha(t, [
+    {
+      name: "alpha",
+      status: "partially-upgradable",
+      reasons: ["lsp"],
+      partialHint: true,
+      severity: "warning",
+      needsReload: false,
+    },
+  ]);
+
+  // assert
+  assert.equal(shown[0], "‹ Update · alpha");
+  assert.ok(shown.includes("❯ Update"), shown.join("\n"));
+  assert.equal(shown.at(-1), "⊘ alpha needs Partial. Info lists what it omits.");
+});
+
+for (const { title, offer, expected } of [
+  {
+    title: "names the version of an offer that the machine has",
+    offer: { status: "available", version: "2.0.0", componentsResolved: true, components: {} },
+    expected: "Update available: 1.0.0 → 2.0.0",
+  },
+  {
+    title: "says that nobody could read the offer",
+    offer: { status: "failed", version: "2.0.0", componentsResolved: false },
+    expected: "Installed: 1.0.0. The offered version is not known here.",
+  },
+] as const) {
+  test(
+    "PBL-07, NFR-5: the form of an update asks only for the offer that is here and " + title,
+    async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "offer");
+      await seedMarketplace(cwd, "official", oneInstalledPlugin());
+      const reads: (boolean | undefined)[] = [];
+      const facts = { status: "installed", version: "1.0.0", componentsResolved: true } as const;
+      const browser = await mount(cwd, {
+        pluginInfo(_args, ctx, run, _view, offerOnly) {
+          reads.push(offerOnly);
+          notify(ctx, run, {
+            kind: "plugin-info",
+            marketplaceName: "official",
+            marketplaceScope: "project",
+            marketplaceDetails: { autoupdate: false },
+            plugin: { name: "alpha", ...(offerOnly ? offer : { ...facts, components: {} }) },
+          });
+          return Promise.resolve();
+        },
+      });
+      browser.press(right);
+      await browser.choose();
+      browser.press(down);
+
+      // act
+      const form = await browser.choose();
+
+      // assert
+      assert.deepStrictEqual(form.slice(0, 2), ["‹ Update · alpha", expected]);
+      assert.deepStrictEqual(reads, [undefined, undefined, true]);
+      await browser.close();
+    },
+  );
 }
 
 for (const [title, row, text] of [

@@ -641,6 +641,105 @@ describe("infoRows", () => {
   });
 });
 
+describe("infoRows with the offer of an update", () => {
+  const line = "Update available: 1.0.0 → 2.0.0";
+  const partial = resolved(
+    {
+      skills: ["one"],
+      hooks: [lenient("ConfigChange", false), lenient("PreToolUse", false, "Edit")],
+      mcp: [{ name: "plugin:app:live", unsupportedFeature: "ws" }],
+    },
+    { version: "2.0.0", reasons: ["unsupported hooks", "unsupported mcp", "lsp"] },
+  );
+  const omitted = [
+    "⊖ Hook: ConfigChange · unsupported",
+    "⊖ Hook: PreToolUse(Edit) · unsupported",
+    "⊖ MCP server: live · unsupported \u2014 ws",
+    { inspection: "⊘ lsp" },
+  ];
+  const supported = resolved({ skills: ["one"] }, { status: "available", version: "2.0.0" });
+  for (const { title, status, offer, expected } of [
+    {
+      title: "each part that an update would leave out, and what it installs",
+      status: "partially-upgradable",
+      offer: partial,
+      expected: [
+        line,
+        "The current installation is supported. Updating introduces unsupported content:",
+        ...omitted,
+        "Skills · supported",
+      ],
+    },
+    {
+      title: "what the offer leaves out too, for a plugin without some of its parts",
+      status: "partially-installed",
+      offer: partial,
+      expected: [line, "The offered version leaves out:", ...omitted],
+    },
+    {
+      title: "an option without a value by its note",
+      status: "partially-installed",
+      offer: resolved(
+        {},
+        {
+          version: "2.0.0",
+          reasons: ["options not set"],
+          notes: ['required option "key" is not set', "some advice"],
+        },
+      ),
+      expected: [line, "The offered version leaves out:", 'required option "key" is not set'],
+    },
+    {
+      title: "an omission without a name by its reason",
+      status: "partially-installed",
+      offer: resolved({}, { version: "2.0.0", reasons: ["unsupported hooks"] }),
+      expected: [line, "The offered version leaves out:", { inspection: "⊘ unsupported hooks" }],
+    },
+    {
+      title: "only the versions of an offer that Pi supports",
+      status: "upgradable",
+      offer: supported,
+      expected: [line],
+    },
+    {
+      title: "nothing of an offer with the installed version",
+      status: "partially-installed",
+      offer: { ...partial, version: "1.0.0" },
+      expected: [],
+    },
+    {
+      title: "nothing of an offer without a version",
+      status: "upgradable",
+      offer: unresolved(),
+      expected: [],
+    },
+  ] as const) {
+    test("PBL-07: Info says " + title, () => {
+      // arrange
+      const info = resolved({}, { status: "installed", version: "1.0.0" });
+      const subject = plugin({ status, installed: true });
+
+      // act
+      const rows = infoRows({ plugin: subject, info, offer }, "info");
+
+      // assert
+      assert.deepStrictEqual(rows.slice(4), expected);
+    });
+  }
+
+  test("PBL-07: an update gives a plugin without any version its offered one", () => {
+    // arrange
+    const info = resolved({}, { status: "installed", version: "hash-2ea95f85703d" });
+    const subject = plugin({ status: "upgradable", installed: true });
+
+    // act
+    const rows = infoRows({ plugin: subject, info, offer: supported }, "info");
+
+    // assert
+    assert.equal(rows.at(-1), "Offered: 2.0.0. The installed plugin has no version.");
+  });
+});
+
 describe("componentSummary", () => {
   const left = {
     hooks: [lenient("ConfigChange", false)],
@@ -700,6 +799,11 @@ describe("pageNote", () => {
       status: "partially-available",
       reasons: ["lsp"],
       note: "Install shows what Partial will omit.",
+    },
+    {
+      status: "partially-upgradable",
+      reasons: undefined,
+      note: "Update introduces unsupported content; see Info.",
     },
     { status: "installed", reasons: undefined, note: "" },
   ] as const) {

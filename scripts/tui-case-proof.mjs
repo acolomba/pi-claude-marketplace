@@ -1,7 +1,9 @@
 /** @fileoverview Optional Cucumber import for isolated browser regression proofs. */
 
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import { mkdir, readFile, readdir, rename, writeFile } from "node:fs/promises";
+import { request } from "node:https";
 import path from "node:path";
 
 import { AfterStep, Before, BeforeStep } from "@cucumber/cucumber";
@@ -669,6 +671,17 @@ async function dropModel(root) {
   await writeFile(file, plain);
 }
 
+/** Sends the host of the scenario one more request, as a read of a plugin would. */
+async function visitGitHost({ gitHost }) {
+  const visit = request("https://" + gitHost.address + "/app/info/refs", {
+    rejectUnauthorized: false,
+  });
+  visit.end();
+  const [answer] = await once(visit, "response");
+  answer.resume();
+  await once(answer, "end");
+}
+
 const recordFaults = new Set([
   "disabled",
   "changed sibling",
@@ -707,6 +720,8 @@ async function inject(world, fault, text) {
     case "lingering data":
     case "lost data":
       return changeSavedData(root, fault, text);
+    case "unexpected request":
+      return visitGitHost(world);
     case "lost model":
       return dropModel(root);
     case "double lock":

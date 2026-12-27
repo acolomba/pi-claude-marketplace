@@ -15,7 +15,11 @@ type RecordPage =
   | { readonly kind: "catalog"; readonly market: MarketplaceEntry }
   | DetailPage
   | { readonly kind: "info"; readonly of: MarketPage | DetailPage }
-  | { readonly kind: "form" | "remove"; readonly detail: InspectedPlugin }
+  | {
+      readonly kind: "form" | "remove";
+      readonly operation: string;
+      readonly detail: InspectedPlugin;
+    }
   | (BatchPage & { readonly kind: "batch"; readonly offer?: InspectedPlugin | undefined })
   | (BatchPage & { readonly kind: "members" });
 
@@ -85,7 +89,10 @@ export function renewPages(positions: readonly OpenPage[], records: Records): vo
   }
 }
 
-/** Gives the open pages of a plugin what was just read about it. */
+/**
+ * Gives the open pages of a plugin what was just read about it, also the form of its
+ * update. The form of an installation has an offer of its own.
+ */
 // fallow-ignore-next-line private-type-leak -- The same page types as those of `renewPages`.
 export function renewInspection(positions: readonly OpenPage[], current: InspectedPlugin): void {
   const isOf = ({ plugin }: InspectedPlugin) =>
@@ -96,6 +103,8 @@ export function renewInspection(positions: readonly OpenPage[], current: Inspect
       position.page = { ...page, ...current };
     } else if (page.kind === "info" && page.of.kind === "detail" && isOf(page.of)) {
       position.page = { ...page, of: { ...page.of, ...current } };
+    } else if (page.kind === "form" && page.operation === "update" && isOf(page.detail)) {
+      position.page = { ...page, detail: { ...page.detail, ...current } };
     }
   }
 }

@@ -323,8 +323,26 @@ function wordRemoval(app) {
   };
 }
 
-/** Only Pi names the versions of an update. Its command reports them (PBL-07). */
+/**
+ * PBL-07: only Pi names the versions of an update, on the form as far as it knows them and
+ * in the result as its command reports them.
+ */
 function wordUpdate(app) {
+  const items = app.items.bind(app);
+  app.items = () => {
+    const { operation, subject } = app.detail ?? {};
+    const rows = items();
+    if (app.page !== "operation" || operation !== "update" || !subject?.market) {
+      return rows;
+    }
+
+    const { version, updateAvailable, candidateVersion } = subject;
+    const line = updateAvailable
+      ? "Update available: " + version + " \u2192 " + candidateVersion
+      : "Installed and offered: " + version;
+    return [app.reference(line), ...rows];
+  };
+
   const notify = app.notify.bind(app);
   app.notify = (text, error, command, intent, ...args) => {
     const isUpdate = /^Updated \S+(?: in \w+ scope)?\.$/u.test(text);
@@ -758,6 +776,10 @@ async function publishMarketplace(folder, home, name, plugins) {
   await writeMarketplace(folder, name, published, manifest);
   for (const plugin of published) {
     await publishComponents(folder, plugin);
+    if (plugin.isEmpty && !plugin.components.length) {
+      await rm(path.join(folder, "plugins", plugin.name, "skills"), { recursive: true });
+    }
+
     if (plugin.components?.some((component) => component.kind === "MCP servers")) {
       const { stubMcpFileText } = await import("../features/lib/mcp-server-files.ts");
       const { mcpServers } = plugin;

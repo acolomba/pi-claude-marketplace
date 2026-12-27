@@ -5,6 +5,7 @@ import {
   changeOutcome,
   changeText,
   updateOutcome,
+  updateText,
   versionStep,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/change-outcome.ts";
 
@@ -110,6 +111,27 @@ describe("updateOutcome", () => {
       expected: { kind: "current" },
     },
     {
+      title: "the version of a plugin that an update left without some parts",
+      ended: {
+        ...row,
+        status: "partially-installed",
+        from: "1.0.0",
+        version: "2.0.0",
+        reasons: ["lsp"],
+      },
+      expected: { kind: "updated", from: "1.0.0", to: "2.0.0" },
+    },
+    {
+      title: "that an update needs consent",
+      ended: { ...row, status: "partially-upgradable", reasons: ["lsp"], hint: "partial-update" },
+      expected: { kind: "needs-partial" },
+    },
+    {
+      title: "that the marketplace offers the plugin no more",
+      ended: { ...row, status: "skipped", version: "1.0.0", reasons: ["not in manifest"] },
+      expected: { kind: "gone", version: "1.0.0" },
+    },
+    {
       title: "nothing in a disabled plugin",
       ended: { ...row, status: "skipped", reasons: ["already disabled"] },
       expected: undefined,
@@ -126,6 +148,26 @@ describe("updateOutcome", () => {
 
       // assert
       assert.deepStrictEqual(outcome, expected);
+    });
+  }
+});
+
+describe("updateText", () => {
+  for (const [outcome, expected] of [
+    [{ kind: "current" }, "app is already up to date."],
+    [{ kind: "needs-partial" }, "app needs Partial. Info lists what it omits."],
+    [{ kind: "gone", version: "1.0.0" }, "app stays at 1.0.0. tools does not offer it any more."],
+    [
+      { kind: "gone", version: "hash-2ea95f85703d" },
+      "app stays installed. tools does not offer it any more.",
+    ],
+  ] as const) {
+    test("PBL-07: says " + expected, () => {
+      // act
+      const text = updateText(outcome, "app", "tools");
+
+      // assert
+      assert.equal(text, expected);
     });
   }
 });
