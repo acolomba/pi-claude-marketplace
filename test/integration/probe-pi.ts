@@ -37,6 +37,10 @@ export interface ProbeLaunch {
   readonly first: "probe" | "adapter";
   /** The servers that this start writes into the user's `mcp-adapter.json`. */
   readonly userServers?: Readonly<Record<string, unknown>>;
+  /** Turns the debug log of this extension's modules on. */
+  readonly debugLog?: true;
+  /** Marks this Pi as a background child of pi-subagents. */
+  readonly backgroundChild?: true;
 }
 
 /**
@@ -68,7 +72,8 @@ export async function createProbeSandbox(t: TestContext): Promise<ProbeSandbox> 
   await writeFile(certificates, "");
   await writeAdapterOnboardingSeed(agentDir, adapter.version);
 
-  const start = async ({ probe, first, userServers }: ProbeLaunch): Promise<PiProcess> => {
+  const start = async (launch: ProbeLaunch): Promise<PiProcess> => {
+    const { probe, first, userServers, debugLog, backgroundChild } = launch;
     if (userServers !== undefined) {
       await writeFile(
         path.join(agentDir, "mcp-adapter.json"),
@@ -84,13 +89,18 @@ export async function createProbeSandbox(t: TestContext): Promise<ProbeSandbox> 
         GIT_CONFIG_GLOBAL: path.join(home, ".gitconfig"),
         GIT_SSL_CAINFO: certificates,
         PATH: process.env.PATH ?? "",
+        ...(debugLog === true ? { PI_CLAUDE_MARKETPLACE_DEBUG: "1" } : {}),
       },
       {
         realExtension: probe,
         ...(first === "adapter"
           ? { leadingExtensions: [adapter.entry], extensions: [] }
           : { extensions: [adapter.entry] }),
-        environment: { TMPDIR: temporaryDirectory, ...adapterCredentialStoreEnvironment() },
+        environment: {
+          TMPDIR: temporaryDirectory,
+          ...adapterCredentialStoreEnvironment(),
+          ...(backgroundChild === true ? { PI_SUBAGENT_CHILD: "1" } : {}),
+        },
       },
     );
     started.push(pi);
