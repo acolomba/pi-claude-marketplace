@@ -1,7 +1,7 @@
 ---
 phase: "05"
 slug: installed-plugin-management
-status: draft
+status: verified
 threats_open: 0
 asvs_level: 1
 created: "2026-12-27"
@@ -55,7 +55,7 @@ Line numbers are those of `0553f5897`. Short names:
 | T-05-11 | Spoofing | Line of the versions | medium | mitigate | The form says `available` or `offered`, never that this version will be installed. The result takes both versions from the row of the command. Evidence: `update-form.ts:13`; `change-outcome.ts:124`, `:226`; `update-form.test.ts:50`; `change-outcome.test.ts:214`. | closed |
 | T-05-12 | Tampering | Versions and names of components | medium | mitigate | Versions and names pass `clean`. A long version wraps and leaves every choice in view. Evidence: `browser-text.ts:18`; `info-rows.ts:76-94`; `update-form.test.ts:59`; `info-rows.test.ts:556`; `plugin-browser.test.ts:14903`. | closed |
 | T-05-13 | Tampering | `preparePluginUpdate` | high | mitigate | After the sync and before the first change to the plugin or its dependencies, the command compares what the new version leaves out with what the form showed. Each new omission declines. This also holds for a disabled plugin, without Partial, and when nobody could read the offer. Evidence: `omitted-parts.ts:164-182`; `update-preflight.ts:1244`, `:1409-1420`; `materialize-latest.ts:105` before `:118`; `omitted-parts.test.ts:140`, `:329`; `update-preflight.test.ts:1262`; `update-flow.test.ts:8966`; U38-moved, U38-grown, U38-unknown, U38-disabled (`update.feature:544`, `:620`, `:752`, `:822`). Its known limits are in the log. | closed |
-| T-05-14 | Tampering | Dependencies of the new version | medium | accept | The check does not compare what a dependency lacks. Info names the dependencies before, and the result names each one with what it lacks. Evidence: comment at `update-preflight.ts:1240-1243`; `05-CASES.md:188`; `dependency-move.test.ts:53` (a dependency move cannot receive the shown offer). It closes with its entry in the Accepted Risks Log. | open (below blocking level) |
+| T-05-14 | Tampering | Dependencies of the new version | medium | accept | The check does not compare what a dependency lacks. Info names the dependencies before, and the result names each one with what it lacks. Evidence: comment at `update-preflight.ts:1240-1243`; `05-CASES.md:188`; `dependency-move.test.ts:53` (a dependency move cannot receive the shown offer). The user accepted this limit on 2026-12-27, see the Accepted Risks Log. | closed |
 | T-05-15 | Spoofing | `resultFor` | medium | mitigate | A failed row named after the marketplace or the command counts for the asked plugin. A row of another plugin never counts, and no raw text stands for a success. Evidence: `browse.ts:732`, `:751`; `browse.test.ts:1544`, `:2572`; U43-gone (`update.feature:1014`). | closed |
 | T-05-16 | Denial of service | A host that does not answer | medium | mitigate | Each git command has a time limit of 120 seconds by default. Browsing goes on meanwhile, and the user can close the browser. Evidence: `platform/git-timeout.ts:14`; `plugin-browser.test.ts:8701`; X32-closed with a held answer (`operations.feature:149`). | closed |
 | T-05-17 | Repudiation | Closed browser | medium | mitigate | The session gets the message and the reload mark before the browser reads any list again, so closing loses neither. Evidence: `plugin-browser.ts:2817`, `:2958-2994`; `plugin-browser.test.ts:6811`; X32-closed (`operations.feature:149`). | closed |
@@ -83,7 +83,7 @@ Line numbers are those of `0553f5897`. Short names:
 
 ## Accepted Risks Log
 
-These limits are proposed. The user has not decided yet.
+The user accepted these limits on 2026-12-27, together with the other points of [05-UAT.md](05-UAT.md).
 
 | Limit | Rationale |
 | --- | --- |
@@ -123,11 +123,12 @@ The review fixes `9c6f7ec36..495bcd3bf` changed seven source files. No mitigatio
 | --- | --- | --- | --- | --- |
 | 2026-12-27 | 38 | 35 | 3, below the blocking level (T-05-14, T-05-35 and T-05-36) | Security auditor, on `0553f5897`. It read the code and the tests and ran nothing |
 | 2026-12-27 | 38 | 37 | 1, below the blocking level (T-05-14, which waits for the decision of the user) | Orchestrator, on `262898f84`. The fourth review checked T-05-10, T-05-13 and T-05-31 again on `b2a528d89`: opening a form or Info uses no network, the command compares after the sync and before its first change, and Retry of one plugin carries no consent to another offer. The full evidence ran, and its reports were searched. No new security audit of the code after `0553f5897` |
+| 2026-12-27 | 38 | 38 | 0 | Orchestrator, on `5308406d4`. The user accepted T-05-14. The change after `262898f84` touches one label of the page and no mitigation. The reports of the new evidence run were searched again |
 
 ## Sign-Off
 
 - [x] All threats have a disposition
-- [ ] Accepted risks are in the log
+- [x] Accepted risks are in the log
 - [x] `threats_open: 0` confirmed for the blocking level
 
-**Approval:** pending
+**Approval:** 2026-12-27, by the maintainer

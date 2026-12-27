@@ -917,31 +917,28 @@ The findings and the red results are in [05-REVIEW-FIX-3.md](05-REVIEW-FIX-3.md)
 
 ## Final evidence
 
-The runs used Node v26.15.1 on Linux, on 2026-12-27. The code of the extension and every feature are those of `c1f6d3d44524401a0de0c0428359fbe90c26e647`. Two commits came after it, and both change only the tools of the proofs:
-
-- `47302d262` corrects the fault of V9-user and V9-project. The helper for a newer version stopped before the fault, because it expected a single plugin. So the first four Cucumber streams did not count, and all four ran again on this commit.
-- `262898f84` renews eight line numbers in the ledger. The steps, the faults and the results are the same.
-
-The comparison does not load the changed files.
+The runs used Node v26.15.1 on Linux, on 2026-12-27, and all of them ran on `f05ca7e0e006b839337fa1152f284a27c8c2f35b`, except the last three rows. That commit is the last one that changes the code of the extension, a feature or a tool. It gives the components of a plugin the same label in every state (D-PBT-08). `5308406d4` after it changes only the ledger.
 
 | Check | Revision | Result |
 | --- | --- | --- |
-| `tui-reference.mjs --probe` | `c1f6d3d44` | Exit code 0, 31 seconds |
-| `tui-scenarios.mjs` | `c1f6d3d44` | 236 of 236 shared scenarios on the pin, 6 seconds |
-| `tui-compare.mjs --self-test` | `c1f6d3d44` | 38 of 38, 60 seconds |
-| `npm run test:tui` | `c1f6d3d44` | 2 of 2, dark and light, 17 seconds |
-| `tui-compare.mjs`, every folder of `--all` in seven parts | `c1f6d3d44` | 6,090 of 6,090 folders, 77,133 of 77,133 transitions, none missing, none twice, none failed. 2,562 seconds |
-| Cucumber with faults | `47302d262` | adapter 392 of 392 and builtin 21 of 21 fail with an assertion at their named step |
-| Cucumber without faults | `47302d262` | adapter 392 of 392 scenarios and 9,283 steps, builtin 21 of 21 and 461 steps |
-| `tui-browser-cases.mjs --audit-cases`, with and without the reports | the ledger of `262898f84` | adapter 392, builtin 21 |
-| `tui-browser-cases.mjs --test-audit` | `47302d262` | Exit code 0 |
-| Ledger | `262898f84` | 413 rows. The replay of the reports is equal to it |
-| `git diff --exit-code c58db3405` over the features of the typed commands | `c1f6d3d44` | Exit code 0 |
-| Every part of `npm run check` | `262898f84` | Exit code 0: static checks, unpaired and integration tests, direct coverage, and Cucumber with adapter 3,904 of 3,904 and builtin 293 of 293 scenarios |
+| `tui-reference.mjs --probe` | `f05ca7e0e` | Exit code 0, 31 seconds |
+| `tui-scenarios.mjs` | `f05ca7e0e` | 236 of 236 shared scenarios on the pin, 6 seconds |
+| `tui-compare.mjs --self-test` | `f05ca7e0e` | 38 of 38, 61 seconds |
+| `npm run test:tui` | `f05ca7e0e` | 2 of 2, dark and light, 18 seconds |
+| `tui-compare.mjs`, every folder of `--all` in seven parts | `f05ca7e0e` | 6,090 of 6,090 folders, 77,133 of 77,133 transitions, none missing, none twice, none failed. 2,493 seconds |
+| Cucumber with faults | `f05ca7e0e` | adapter 392 of 392 and builtin 21 of 21 fail with an assertion at their named step |
+| Cucumber without faults | `f05ca7e0e` | adapter 392 of 392 scenarios and 9,283 steps, builtin 21 of 21 and 461 steps |
+| `tui-browser-cases.mjs --test-audit` | `f05ca7e0e` | Exit code 0 |
+| `git diff --exit-code c58db3405` over the features of the typed commands | `f05ca7e0e` | Exit code 0 |
+| Ledger | `5308406d4` | 413 rows, copied from the record of these runs. The text of 86 scenarios changed. The steps, the faults and the results are the same as before |
+| `tui-browser-cases.mjs --audit-cases`, with and without the reports | the ledger of `5308406d4` | adapter 392, builtin 21 |
+| Every part of `npm run check` | `5308406d4` | Exit code 0: static checks, unpaired and integration tests, direct coverage, and Cucumber with adapter 3,904 of 3,904 and builtin 293 of 293 scenarios |
 
-Four Cucumber streams: `/var/tmp/pbt/browser-cases.IHX0Gv`
+Four Cucumber streams: `/var/tmp/pbt/browser-cases.rEo2FK`
 
-Parts of the comparison: `/var/tmp/pbt/pi-tui-compare-8C9Cva`, `-CyxBLy`, `-f8Iqda`, `-lZJKaE`, `-lo47oq`, `-mp8Ua2` and `-wEBem5`. The logs of the other checks are in `/var/tmp/pbt/evid5`, `/var/tmp/pbt/evid5b` and `/var/tmp/pbt/check-0602`.
+Parts of the comparison: `/var/tmp/pbt/pi-tui-compare-9Te2w6`, `-AqoVfQ`, `-Joibda`, `-Maer1T`, `-PfY676`, `-w7Nf99` and `-y5vFt1`. The logs of the other checks are in `/var/tmp/pbt/evid6` and `/var/tmp/pbt/check-0603`.
+
+The same runs passed on `c1f6d3d44` before the label changed. The comparison folders of that run are deleted. Its first four Cucumber streams did not count, because the helper of the fault of V9-user and V9-project stopped too early. `47302d262` corrects it, and the streams of that commit are in `/var/tmp/pbt/browser-cases.IHX0Gv`.
 
 375 routes have 16 folders. Six have 15, because they start at 60x20: K4-59x20, K4-60x19, K4-59x19, K4-59x20-Exit, K4-60x19-Interrupt and L6.
 
