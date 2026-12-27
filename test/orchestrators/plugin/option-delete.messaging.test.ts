@@ -1,0 +1,187 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import {
+  optionDeleteLines,
+  withOptionDeleteReason,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-delete.messaging.ts";
+
+import type { OptionDeleteOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-delete.ts";
+import type { PluginUninstalledMessage } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+
+for (const { title, outcome, lines } of [
+  {
+    title: "names the plugin and the step for another project",
+    outcome: { scope: "project", deleted: ["demo@catalog"] },
+    lines: [
+      "Deleted the saved options of demo@catalog. If another project uses demo@catalog, " +
+        "save its options there again with /claude:plugin configure demo@catalog KEY=VALUE.",
+    ],
+  },
+  {
+    title: "names several plugins in one sentence",
+    outcome: { scope: "project", deleted: ["demo@catalog", "lib@catalog"] },
+    lines: [
+      "Deleted the saved options of demo@catalog, lib@catalog. If another project uses one of " +
+        "these plugins, save its options there again with /claude:plugin configure.",
+    ],
+  },
+  {
+    title: "says nothing about a deletion in the user scope",
+    outcome: { scope: "user", deleted: ["demo@catalog"] },
+    lines: [],
+  },
+  {
+    title: "says nothing when nothing was deleted",
+    outcome: { scope: "project", deleted: [] },
+    lines: [],
+  },
+  {
+    title: "names the file that kept the options of one plugin, and the entry to remove",
+    outcome: {
+      scope: "user",
+      deleted: [],
+      undecided: { pluginIds: ["demo@catalog"], scope: "project", file: "state.json" },
+    },
+    lines: [
+      "The saved options of demo@catalog were kept, because state.json of the project scope " +
+        "cannot be read, so it is not known whether demo@catalog is still installed there. " +
+        'To delete them, remove the entry "demo@catalog" under "pluginConfigs" in the ' +
+        "user's claude-plugins.json.",
+    ],
+  },
+  {
+    title: "names the file that kept the options of several plugins, and their entries",
+    outcome: {
+      scope: "project",
+      deleted: [],
+      undecided: {
+        pluginIds: ["demo@catalog", "lib@catalog"],
+        scope: "user",
+        file: "claude-plugins.local.json",
+      },
+    },
+    lines: [
+      "The saved options of demo@catalog, lib@catalog were kept, because " +
+        "claude-plugins.local.json of the user scope cannot be read, so it is not known " +
+        "whether these plugins are still installed there. To delete them, remove the entries " +
+        '"demo@catalog", "lib@catalog" under "pluginConfigs" in the user\'s claude-plugins.json.',
+    ],
+  },
+  {
+    title: "says that the options of one plugin may still be there, and what to do",
+    outcome: {
+      scope: "user",
+      deleted: [],
+      failed: { pluginIds: ["demo@catalog"], reason: "lock held" },
+    },
+    lines: [
+      "Saved options for demo@catalog may not have been deleted. To remove them, make sure " +
+        "that the user's claude-plugins.json is valid and writable, and then delete the entry " +
+        '"demo@catalog" under "pluginConfigs".',
+    ],
+  },
+  {
+    title: "gives the sentences in the order deleted, kept, and failed",
+    outcome: {
+      scope: "project",
+      deleted: ["one@catalog"],
+      undecided: { pluginIds: ["two@catalog"], scope: "user", file: "state.json" },
+      failed: { pluginIds: ["three@catalog", "four@catalog"], reason: "unreadable" },
+    },
+    lines: [
+      "Deleted the saved options of one@catalog. If another project uses one@catalog, " +
+        "save its options there again with /claude:plugin configure one@catalog KEY=VALUE.",
+      "The saved options of two@catalog were kept, because state.json of the user scope " +
+        "cannot be read, so it is not known whether two@catalog is still installed there. " +
+        'To delete them, remove the entry "two@catalog" under "pluginConfigs" in the ' +
+        "user's claude-plugins.json.",
+      "Saved options for three@catalog, four@catalog may not have been deleted. To remove " +
+        "them, make sure that the user's claude-plugins.json is valid and writable, and then " +
+        'delete the entries "three@catalog", "four@catalog" under "pluginConfigs".',
+    ],
+  },
+] satisfies readonly {
+  readonly title: string;
+  readonly outcome: OptionDeleteOutcome;
+  readonly lines: readonly string[];
+}[]) {
+  test(`D-PO4-06: ${title}`, () => {
+    // arrange
+    const expectedLines = lines;
+
+    // act
+    const said = optionDeleteLines(outcome);
+
+    // assert
+    assert.deepStrictEqual(said, expectedLines);
+  });
+}
+
+const ROW: PluginUninstalledMessage = {
+  status: "uninstalled",
+  name: "demo",
+  version: "1.0.0",
+  severity: "info",
+  needsReload: true,
+};
+
+const UNDECIDED_AND_FAILED: OptionDeleteOutcome = {
+  scope: "project",
+  deleted: ["gone@catalog"],
+  undecided: { pluginIds: ["kept@catalog"], scope: "user", file: "state.json" },
+  failed: { pluginIds: ["failed@catalog"], reason: "lock held" },
+};
+
+for (const { title, pluginId, row, expected } of [
+  {
+    title: "a plugin whose options were kept gets {unreadable} and becomes a warning",
+    pluginId: "kept@catalog",
+    row: ROW,
+    expected: { ...ROW, reasons: ["unreadable"], severity: "warning" },
+  },
+  {
+    title: "a plugin whose deletion failed gets the reason after its own reasons",
+    pluginId: "failed@catalog",
+    row: { ...ROW, reasons: ["dependency pruned", "data kept"] },
+    expected: {
+      ...ROW,
+      reasons: ["dependency pruned", "data kept", "lock held"],
+      severity: "warning",
+    },
+  },
+  {
+    title: "a row that is a warning already stays one",
+    pluginId: "failed@catalog",
+    row: { ...ROW, reasons: ["stale workflow command"], severity: "warning" },
+    expected: { ...ROW, reasons: ["stale workflow command", "lock held"], severity: "warning" },
+  },
+  {
+    title: "a plugin whose options were deleted keeps its row",
+    pluginId: "gone@catalog",
+    row: ROW,
+    expected: ROW,
+  },
+  {
+    title: "a plugin that is in no list keeps its row",
+    pluginId: "demo@catalog",
+    row: { ...ROW, reasons: ["data kept"] },
+    expected: { ...ROW, reasons: ["data kept"] },
+  },
+] satisfies readonly {
+  readonly title: string;
+  readonly pluginId: string;
+  readonly row: PluginUninstalledMessage;
+  readonly expected: PluginUninstalledMessage;
+}[]) {
+  test(`D-PO4-06: ${title}`, () => {
+    // arrange
+    const outcome = UNDECIDED_AND_FAILED;
+
+    // act
+    const reported = withOptionDeleteReason(row, pluginId, outcome);
+
+    // assert
+    assert.deepStrictEqual(reported, expected);
+  });
+}

@@ -81,9 +81,14 @@ import {
 import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
 import type {
+  OptionDeleteOutcome,
+  OptionDeleteRequest,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-delete.ts";
+import type {
   UninstallPluginOperation,
   UninstallPluginOptions,
   UninstallPluginOutcome,
+  UninstallTransaction,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.ts";
 import type { AgentsIndex } from "../../../extensions/pi-claude-marketplace/persistence/agents-index-schema.ts";
 import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -8855,6 +8860,240 @@ test("D-PL9-22 / D-05-09: uninstall --prune removes the step's node_modules of a
       ]);
       assert.deepStrictEqual(await recordedInventory(locations), {});
       assert.deepStrictEqual(await sortedEntries(pluginRoot), ["plugin.json"]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// D-PO4-06 / D-PO4-07: the saved options of an uninstalled plugin.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** An uninstall whose deletion answers with `answer`; `overrides` replaces other steps. */
+function uninstallWithOptionAnswer(
+  requests: OptionDeleteRequest[],
+  answer: OptionDeleteOutcome,
+  overrides: Partial<UninstallTransaction> = {},
+): UninstallPluginOperation {
+  return createUninstallPlugin(
+    {
+      ...REAL_UNINSTALL_TRANSACTION,
+      ...overrides,
+      deleteSavedOptions: (request) => {
+        requests.push(request);
+        return Promise.resolve(answer);
+      },
+    },
+    createHooksRouting(createHooksRuntime(), { readHooksJson }),
+    createCompletionCache(),
+  );
+}
+
+const NOTHING_DELETED: OptionDeleteOutcome = { scope: "project", deleted: [] };
+
+test("D-PO4-06: the deletion runs once for each removed plugin after the cleanups, with the lock released", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-options-order-"));
+    try {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringMarketplace(
+        locations,
+        "mp",
+        {
+          x: { dependencies: ["d", "stuck"] },
+          d: { provenance: "dependency" },
+          stuck: { provenance: "dependency" },
+        },
+        cwd,
+      );
+      const { ctx, run, notifications } = makeCtx();
+      const steps: unknown[] = [];
+
+      // act
+      await createUninstallPlugin(
+        {
+          ...REAL_UNINSTALL_TRANSACTION,
+          cascadeUnstagePlugin: (plugin, ...args) =>
+            plugin === "stuck"
+              ? cascadeFailure(new Error("busy"))(plugin, ...args)
+              : cascadeUnstagePlugin(plugin, ...args),
+          runPostCommitCleanup: ({ plugin }) => {
+            steps.push(`cleanup of ${plugin}`);
+            return Promise.resolve();
+          },
+          deleteSavedOptions: async (request) => {
+            const locked = await lockfile.check(locations.extensionRoot, {
+              lockfilePath: locations.stateLockFile,
+              realpath: false,
+            });
+            steps.push({ request, locked, recorded: await recordedInventory(locations) });
+            return { scope: "project", deleted: ["x@mp", "d@mp"] };
+          },
+        },
+        createHooksRouting(createHooksRuntime(), { readHooksJson }),
+        createCompletionCache(),
+      )({ ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "x", prune: true });
+
+      // assert
+      assert.deepStrictEqual(steps, [
+        "cleanup of x",
+        "cleanup of d",
+        {
+          request: { cwd, scope: "project", pluginIds: ["x@mp", "d@mp"] },
+          locked: false,
+          recorded: { "stuck@mp": ["mp-stuck-skill"] },
+        },
+      ]);
+      assert.strictEqual(notifications.length, 1);
+      assert.match(
+        notifications[0]?.message ?? "",
+        /\n\nDeleted the saved options of x@mp, d@mp\. If another project uses one of these plugins, save its options there again with \/claude:plugin configure\.\n/,
+      );
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+for (const { title, options, overrides } of [
+  {
+    title: "an uninstall that apply or a load runs (D-PO4-07)",
+    options: { notifications: { mode: "orchestrated" } },
+    overrides: {},
+  },
+  {
+    title: "an uninstall of a plugin that is not installed",
+    options: { plugin: "absent" },
+    overrides: {},
+  },
+  {
+    title: "an uninstall whose removal fails (D-PO4-07)",
+    options: {},
+    overrides: { cascadeUnstagePlugin: cascadeFailure(new Error("busy")) },
+  },
+  {
+    title: "an uninstall whose state cannot be saved (D-PO4-07)",
+    options: {},
+    overrides: {
+      commitPluginRemoval: () => {
+        throw new Error("the disk is full");
+      },
+    },
+  },
+] satisfies readonly {
+  readonly title: string;
+  readonly options: Partial<UninstallPluginOptions>;
+  readonly overrides: Partial<UninstallTransaction>;
+}[]) {
+  test(`${title} deletes no saved options`, async () => {
+    await withHermeticHome(async () => {
+      const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-options-kept-"));
+      try {
+        // arrange
+        const locations = locationsFor("project", cwd);
+        await seedDeclaringMarketplace(locations, "mp", { x: {} }, cwd);
+        const { ctx, run } = makeCtx();
+        const requests: OptionDeleteRequest[] = [];
+        const uninstall = uninstallWithOptionAnswer(requests, NOTHING_DELETED, overrides);
+
+        // act
+        await uninstall({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          marketplace: "mp",
+          plugin: "x",
+          ...options,
+        });
+
+        // assert
+        assert.deepStrictEqual(requests, []);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
+test("D-PO4-06: an uninstall that the other config layer stops deletes no saved options", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-options-layer-"));
+    try {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringMarketplace(locations, "mp", { x: {} }, cwd);
+      const declared = '{"marketplaces":{"mp":{"source":"./mp"}},"plugins":{"x@mp":{}}}';
+      await writeLayerConfigs(locations, { base: declared, local: declared });
+      const { ctx, run } = makeCtx();
+      const requests: OptionDeleteRequest[] = [];
+
+      // act
+      await uninstallWithOptionAnswer(
+        requests,
+        NOTHING_DELETED,
+      )({ ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "x" });
+
+      // assert
+      assert.deepStrictEqual(requests, []);
+      assert.deepStrictEqual(await recordedInventory(locations), { "x@mp": ["mp-x-skill"] });
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});
+
+test("D-PO4-06: the rows of the named and of the pruned plugin say why their saved options are still there", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-options-reasons-"));
+    try {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringMarketplace(
+        locations,
+        "mp",
+        { x: { dependencies: ["d"] }, d: { provenance: "dependency" } },
+        cwd,
+      );
+      const { ctx, run, notifications } = makeCtx();
+      const uninstall = uninstallWithOptionAnswer([], {
+        scope: "project",
+        deleted: [],
+        undecided: { pluginIds: ["x@mp"], scope: "user", file: "state.json" },
+        failed: { pluginIds: ["d@mp"], reason: "lock held" },
+      });
+
+      // act
+      const outcome = await uninstall({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "x",
+        prune: true,
+      });
+
+      // assert
+      assert.strictEqual(outcome, undefined);
+      assert.deepStrictEqual(notifications, [
+        {
+          message:
+            "Some plugin operations need attention.\n\n● mp [project]\n" +
+            "  ○ x v0.0.1 (uninstalled) {unreadable}\n" +
+            "  ○ d v0.0.1 (uninstalled) {dependency pruned, lock held}\n\n" +
+            "The saved options of x@mp were kept, because state.json of the user scope cannot " +
+            "be read, so it is not known whether x@mp is still installed there. To delete " +
+            'them, remove the entry "x@mp" under "pluginConfigs" in the user\'s ' +
+            "claude-plugins.json.\n" +
+            "Saved options for d@mp may not have been deleted. To remove them, make sure that " +
+            "the user's claude-plugins.json is valid and writable, and then delete the entry " +
+            '"d@mp" under "pluginConfigs".\n\n/reload to pick up changes',
+          severity: "warning",
+        },
+      ]);
     } finally {
       await rm(cwd, { recursive: true, force: true });
     }

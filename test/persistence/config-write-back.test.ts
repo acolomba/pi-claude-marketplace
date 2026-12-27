@@ -12,6 +12,7 @@ import {
   deleteMarketplaceConfigEntryWithCascade,
   deletePluginConfigEntries,
   deletePluginConfigEntry,
+  deletePluginOptions,
   writeAutoapplyConfig,
   writeBatchedConfigEntries,
   writeMarketplaceConfigEntry,
@@ -345,6 +346,80 @@ describe("writePluginOptions", () => {
       assert.deepStrictEqual(await readdir(scopeRoot), []);
     });
   }
+});
+
+describe("deletePluginOptions", () => {
+  test("D-PO4-06: deletes the listed entries and keeps every other member in its place", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-delete-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+    const current = JSON.parse(
+      '{"future":{"kept":true},"pluginConfigs":{"lib@tools":"text","__proto__":{"options":{}},' +
+        '"demo@tools":{"options":{"mode":"fast"},"future":[1]},"other@tools":{"future":1}},' +
+        '"plugins":{"demo@tools":{}}}',
+    ) as ScopeConfig;
+    const expectedBytes = `{
+  "future": {
+    "kept": true
+  },
+  "pluginConfigs": {
+    "__proto__": {
+      "options": {}
+    },
+    "other@tools": {
+      "future": 1
+    }
+  },
+  "plugins": {
+    "demo@tools": {}
+  },
+  "schemaVersion": 1
+}
+`;
+
+    // act
+    await deletePluginOptions(current, filePath, scopeRoot, ["demo@tools", "lib@tools"]);
+    const configBytes = await readFile(filePath, "utf8");
+
+    // assert
+    assert.strictEqual(configBytes, expectedBytes);
+  });
+
+  test("D-PO4-06: deletes pluginConfigs with its last entry", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-last-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+    const current = JSON.parse(
+      '{"schemaVersion":1,"pluginConfigs":{"demo@tools":{}},"future":"kept"}',
+    ) as ScopeConfig;
+
+    // act
+    await deletePluginOptions(current, filePath, scopeRoot, ["demo@tools"]);
+    const written: unknown = JSON.parse(await readFile(filePath, "utf8"));
+
+    // assert
+    assert.deepStrictEqual(written, { schemaVersion: 1, future: "kept" });
+  });
+
+  test("D-PO1-09: refuses a pluginConfigs that is a list, repeats no value, and writes nothing", async (t) => {
+    // arrange
+    const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-list-"));
+    t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+    const filePath = path.join(scopeRoot, "claude-plugins.json");
+    const current = JSON.parse('{"pluginConfigs":["marked-value"]}') as ScopeConfig;
+
+    // act
+    const attempt = deletePluginOptions(current, filePath, scopeRoot, ["demo@tools"]);
+
+    // assert
+    await assert.rejects(
+      attempt,
+      new TypeError('"pluginConfigs" in claude-plugins.json is not an object'),
+    );
+    assert.deepStrictEqual(await readdir(scopeRoot), []);
+  });
 });
 
 describe("deleteMarketplaceConfigEntryWithCascade", () => {

@@ -26,6 +26,10 @@ import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts"
 import { makeCtx } from "../../platform/mock-pi.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 
+import type {
+  OptionDeleteOutcome,
+  OptionDeleteRequest,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-delete.ts";
 import type { PruneRestoreOps } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/prune-rollback.ts";
 import type { UninstallTransaction } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.ts";
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
@@ -1948,5 +1952,221 @@ test("AFILE-01: a committed prune writes the pruned plugin's kept override back"
         ],
       },
     );
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// D-PO4-06: the saved options of the pruned dependencies.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The real transaction, whose deletion notes each request and answers with `answer`. */
+function answeringDeletion(
+  requests: OptionDeleteRequest[],
+  answer: OptionDeleteOutcome = { scope: "project", deleted: [] },
+): UninstallTransaction {
+  return {
+    ...REAL_UNINSTALL_TRANSACTION,
+    deleteSavedOptions: (request) => {
+      requests.push(request);
+      return Promise.resolve(answer);
+    },
+  };
+}
+
+/** A removal that fails for the plugin `failing` and drops nothing of it. */
+function failingRemovalOf(failing: string): UninstallTransaction["cascadeUnstagePlugin"] {
+  return (plugin, ...args) =>
+    plugin === failing
+      ? Promise.resolve({
+          ok: false,
+          dropped: {
+            skills: [],
+            commands: [],
+            agents: [],
+            hooks: [],
+            mcpServers: [],
+            workflows: [],
+          },
+          cause: new Error("the plugin is busy"),
+        })
+      : REAL_UNINSTALL_TRANSACTION.cascadeUnstagePlugin(plugin, ...args);
+}
+
+test("D-PO4-06: the deletion runs once for the removed members after the cleanups, with the lock released", async () => {
+  await withHermeticEnvironment("prune-options-order-", async ({ cwd }) => {
+    // arrange
+    const locations = locationsFor("project", cwd);
+    await seedScope("project", cwd, {
+      mp: {
+        a: { provenance: "dependency" },
+        b: { provenance: "dependency" },
+        stuck: { provenance: "dependency" },
+      },
+    });
+    const steps: unknown[] = [];
+    const transaction: UninstallTransaction = {
+      ...REAL_UNINSTALL_TRANSACTION,
+      cascadeUnstagePlugin: failingRemovalOf("stuck"),
+      runPostCommitCleanup: ({ plugin }) => {
+        steps.push(`cleanup of ${plugin}`);
+        return Promise.resolve();
+      },
+      deleteSavedOptions: async (request) => {
+        const locked = await lockfile.check(locations.extensionRoot, {
+          lockfilePath: locations.stateLockFile,
+          realpath: false,
+        });
+        const installed = installedKeys(await loadState(locations.extensionRoot));
+        steps.push({ request, locked, installed });
+        return { scope: "project", deleted: ["a@mp"] };
+      },
+    };
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await prune(transaction)({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    assert.deepStrictEqual(steps, [
+      "cleanup of a",
+      "cleanup of b",
+      {
+        request: { cwd, scope: "project", pluginIds: ["a@mp", "b@mp"] },
+        locked: false,
+        installed: ["stuck@mp"],
+      },
+    ]);
+    assert.strictEqual(notifications.length, 1);
+    assert.match(
+      notifications[0]?.message ?? "",
+      /\n\nDeleted the saved options of a@mp\. If another project uses a@mp, save its options there again with \/claude:plugin configure a@mp KEY=VALUE\.\n/,
+    );
+  });
+});
+
+for (const { title, seed, dryRun, overrides } of [
+  {
+    title: "a preview",
+    seed: { orphan: { provenance: "dependency" } },
+    dryRun: true,
+    overrides: {},
+  },
+  {
+    title: "a prune with nothing to remove",
+    seed: { kept: { provenance: "explicit" } },
+    dryRun: false,
+    overrides: {},
+  },
+  {
+    title: "a prune that a state it cannot save rolls back",
+    seed: { orphan: { provenance: "dependency" } },
+    dryRun: false,
+    overrides: {
+      withLockedStateTransaction: failingSave(() => Promise.resolve()).withLockedStateTransaction,
+    },
+  },
+  {
+    title: "a prune whose every removal fails",
+    seed: { orphan: { provenance: "dependency" } },
+    dryRun: false,
+    overrides: { cascadeUnstagePlugin: failingRemovalOf("orphan") },
+  },
+] satisfies readonly {
+  readonly title: string;
+  readonly seed: Readonly<Record<string, Seed>>;
+  readonly dryRun: boolean;
+  readonly overrides: Partial<UninstallTransaction>;
+}[]) {
+  test(`D-PO4-06: ${title} deletes no saved options`, async () => {
+    await withHermeticEnvironment("prune-options-kept-", async ({ cwd }) => {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      await seedScope("project", cwd, { mp: seed });
+      const requests: OptionDeleteRequest[] = [];
+      const { ctx } = makeCtx(cwd);
+      const run = runWithNothingLoaded();
+
+      // act
+      await prune({ ...answeringDeletion(requests), ...overrides })({
+        ctx,
+        run,
+        cwd,
+        scope: "project",
+        dryRun,
+      });
+
+      // assert
+      assert.deepStrictEqual(requests, []);
+      assert.deepStrictEqual(
+        installedKeys(await loadState(locations.extensionRoot)),
+        Object.keys(seed).map((plugin) => `${plugin}@mp`),
+      );
+    });
+  });
+}
+
+test("D-PO4-06: a prune that an unreadable declarer stops deletes no saved options", async () => {
+  await withHermeticEnvironment("prune-options-refused-", async ({ cwd }) => {
+    // arrange
+    await seedRecord("project", cwd, "{");
+    const requests: OptionDeleteRequest[] = [];
+    const { ctx } = makeCtx(cwd);
+    const run = runWithNothingLoaded();
+
+    // act
+    await prune(answeringDeletion(requests))({ ctx, run, cwd, scope: "project" });
+
+    // assert
+    assert.deepStrictEqual(requests, []);
+  });
+});
+
+test("D-PO4-06: each member's row says why its saved options are still there, beside its cleanup failure", async () => {
+  await withHermeticEnvironment("prune-options-reasons-", async ({ cwd }) => {
+    // arrange
+    await seedScope("project", cwd, {
+      mp: {
+        a: { provenance: "dependency" },
+        b: { provenance: "dependency" },
+        c: { provenance: "dependency" },
+      },
+    });
+    const transaction: UninstallTransaction = {
+      ...answeringDeletion([], {
+        scope: "project",
+        deleted: [],
+        undecided: { pluginIds: ["a@mp"], scope: "user", file: "state.json" },
+        failed: { pluginIds: ["b@mp"], reason: "lock held" },
+      }),
+      runPostCommitCleanup: ({ plugin }) =>
+        plugin === "b" ? Promise.reject(new Error("the cleanup failed")) : Promise.resolve(),
+    };
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await prune(transaction)({ ctx, run: runWithNothingLoaded(), cwd, scope: "project" });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Some plugin operations need attention.\n\n" +
+          "● mp [project]\n" +
+          "  ○ a v1.0.0 (uninstalled) {dependency pruned, unreadable}\n\n" +
+          "● mp [project]\n" +
+          "  ○ b v1.0.0 (uninstalled) {dependency pruned, lock held}\n" +
+          "    cause: the cleanup failed\n\n" +
+          "● mp [project]\n" +
+          "  ○ c v1.0.0 (uninstalled) {dependency pruned}\n\n" +
+          "The saved options of a@mp were kept, because state.json of the user scope cannot be " +
+          "read, so it is not known whether a@mp is still installed there. To delete them, " +
+          'remove the entry "a@mp" under "pluginConfigs" in the user\'s claude-plugins.json.\n' +
+          "Saved options for b@mp may not have been deleted. To remove them, make sure that the " +
+          "user's claude-plugins.json is valid and writable, and then delete the entry " +
+          '"b@mp" under "pluginConfigs".\n\n' +
+          "/reload to pick up changes",
+        severity: "warning",
+      },
+    ]);
   });
 });

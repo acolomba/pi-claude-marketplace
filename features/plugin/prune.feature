@@ -665,3 +665,33 @@ Feature: Plugin prune
       | tools            | project           | free@tools | free | uninstalled | dependency pruned | project | 1.3.0   |                                           |                 |       |                  |
       | tools            | project           | mid@tools  | mid  | failed      | permission denied | project | 1.1.0   | {read-only skill directory removal error} | false           |       |                  |
     Then the prune has left no backup in the project scope
+
+  Scenario: Pruning deletes the saved options of each dependency that it removes and keeps those of the others (D-PO4-06)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | keep | 1.0.0   | held         |
+      | held | 1.0.0   |              |
+      | lib  | 1.2.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install keep@tools --scope project"
+    Given the user has run "/claude:plugin uninstall app@tools --scope project"
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "lib@tools": { "options": { "mode": "dummy-value-7" } }, "held@tools": { "options": { "mode": "dummy-value-7" } }, "keep@tools": { "options": { "mode": "dummy-value-7" } } } }
+      """
+    When the user runs "/claude:plugin prune --scope project"
+    Then the result has these fields:
+      | kind         | cascade                                                                                                                                                    |
+      | severity     | info                                                                                                                                                       |
+      | needs reload | true                                                                                                                                                       |
+      | advisories   | Deleted the saved options of lib@tools. If another project uses lib@tools, save its options there again with /claude:plugin configure lib@tools KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status      | reasons           | scope   | version |
+      | tools            | project           | lib@tools | lib  | uninstalled | dependency pruned | project | 1.2.0   |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "held@tools": { "options": { "mode": "dummy-value-7" } }, "keep@tools": { "options": { "mode": "dummy-value-7" } } }
+      """
