@@ -212,6 +212,23 @@ Feature: Plugin command completion
       /reload to pick up changes
       """
 
+  Scenario: Tab after an option value of install keeps the value as typed (D-PO3-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" is added to the user scope
+    When the user types '/claude:plugin install demo@fixtures --config mode="a  b" --pa' in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with '/claude:plugin install demo@fixtures --config mode="a  b" --partial' typed and no menu
+
+  Scenario: Tab after an option value of install completes the plugin (D-PO3-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "fixtures" is added to the user scope
+    When the user types "/claude:plugin install --config mode=slow de" in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin install --config mode=slow demo@fixtures" typed and no menu
+
   Scenario: Tab offers the option keys of a plugin and leaves out sensitive ones (D-PO3-07)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:

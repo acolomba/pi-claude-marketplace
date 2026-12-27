@@ -635,6 +635,111 @@ for (const prefix of [
   });
 }
 
+for (const { situation, prefix } of [
+  { situation: "a pair that ends in an open quote", prefix: 'install fresh@hub --config url="a -' },
+  {
+    situation: "an open quote that holds the text of a flag",
+    prefix: 'install fresh@hub --config url="a --scope ',
+  },
+  { situation: "an open quote after a pair", prefix: "install --config mode=slow 'fr" },
+  {
+    situation: "an open quote before the option flag",
+    prefix: "install 'fresh@hub --config mode=slow --",
+  },
+  { situation: "a pair joined to its flag", prefix: "install --config=mode=slow fr" },
+  { situation: "a pair in one pair of quotes with its flag", prefix: "install '--config a=b' --" },
+  { situation: "a quoted part of a value", prefix: 'install --config mode=a"b c" fr' },
+  { situation: "a flag in the place of a pair", prefix: "install --config --partial fr" },
+]) {
+  test(`D-PO3-03: offers an empty list on an install line with ${situation}`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(suggestions, []);
+  });
+}
+
+for (const { situation, prefix, expected } of [
+  {
+    situation: "a flag and keeps two spaces and a tab in a value",
+    prefix: 'install fresh@hub  --config url="a  b\tc" --pa',
+    expected: [
+      {
+        label: "--partial",
+        value: 'install fresh@hub  --config url="a  b\tc" --partial ',
+        description: "Install over collisions and unsupported components (not unavailable)",
+      },
+    ],
+  },
+  {
+    situation: "a scope and keeps a line end in a value",
+    prefix: 'install fresh@hub --config "url=a\nb" --scope p',
+    expected: [
+      { label: "project", value: 'install fresh@hub --config "url=a\nb" --scope project ' },
+    ],
+  },
+  {
+    situation: "the plugins after a pair",
+    prefix: "install --config url=1 ",
+    expected: [
+      { label: "fresh@hub", value: "install --config url=1 fresh@hub " },
+      { label: "not-fetched@hub", value: "install --config url=1 not-fetched@hub " },
+    ],
+  },
+  {
+    situation: "a plugin after two pairs and keeps two spaces in a value",
+    prefix: `install --config url='a  b' --config "mode=x" fr`,
+    expected: [
+      { label: "fresh@hub", value: `install --config url='a  b' --config "mode=x" fresh@hub ` },
+    ],
+  },
+  {
+    situation: "the marketplace of a plugin after a pair",
+    prefix: "install --config url=1 fresh@",
+    expected: [{ label: "fresh@hub", value: "install --config url=1 fresh@hub " }],
+  },
+  {
+    situation: "a plugin of the typed scope and reads no flag from a value",
+    prefix: 'install --config url="--partial --scope user" --scope project lab-',
+    expected: [
+      {
+        label: "lab-fresh@lab",
+        value: 'install --config url="--partial --scope user" --scope project lab-fresh@lab ',
+      },
+    ],
+  },
+] satisfies readonly { situation: string; prefix: string; expected: readonly Suggestion[] }[]) {
+  test(`D-PO3-03: offers ${situation} on an install line`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(suggestions, expected);
+  });
+}
+
+test("D-PO3-03: offers nothing after the plugin of an install line with a pair", async (t) => {
+  // arrange
+  const { completionCache, resolver } = seedResolver(t);
+
+  // act
+  const suggestions = await getArgumentCompletions(
+    "install --config url=1 fresh@hub not",
+    resolver,
+    completionCache,
+  );
+
+  // assert
+  assert.strictEqual(suggestions, null);
+});
+
 test("D-PO3-07: still offers the flags of a verb that does not take the option flag after it", async (t) => {
   // arrange
   const { completionCache, resolver } = seedResolver(t);
@@ -1481,6 +1586,8 @@ for (const { typed, labels, runs } of [
   { typed: "install --config mode=slow --partial", labels: ["--partial"], runs: false },
   { typed: "install --config mode=slow fresh@hub", labels: ["fresh@hub"], runs: true },
   { typed: "install fresh@hub --config mode=slow --partial", labels: ["--partial"], runs: true },
+  { typed: `install --config url="a b" --partial`, labels: ["--partial"], runs: false },
+  { typed: `install --config url="a b" fresh@hub`, labels: ["fresh@hub"], runs: true },
   { typed: "uninstall", labels: ["held@hub"], runs: false },
   { typed: "info", labels: ["held@hub"], runs: false },
   { typed: "enable", labels: ["held@hub"], runs: false },

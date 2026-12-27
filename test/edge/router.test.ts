@@ -799,6 +799,30 @@ for (const { label, line, handler, args } of [
     args: "tools --config",
   },
   {
+    label: "ends the line at a quoted reference that holds the option flag",
+    line: `uninstall "demo@tools --config a=marked" --scope user`,
+    handler: "uninstall",
+    args: "--config",
+  },
+  {
+    label: "ends the line at an open quote that holds the option flag joined with its pair",
+    line: "marketplace remove 'tools\t--config=a=marked --local",
+    handler: "marketplaceRemove",
+    args: "--config",
+  },
+  {
+    label: "ends the line at a quoted argument that ends with the option flag",
+    line: `info "demo@tools --config" a=marked`,
+    handler: "pluginInfo",
+    args: "--config",
+  },
+  {
+    label: "keeps a local path with spaces, also when its words begin like the option flag",
+    line: `marketplace add "./my --config-files/dir x--config" --local`,
+    handler: "marketplaceAdd",
+    args: `"./my --config-files/dir x--config" --local`,
+  },
+  {
     label: "hands install the option flag and its pairs as typed",
     line: `install demo@tools --config a="two words"  --config=b=1`,
     handler: "install",
@@ -817,7 +841,7 @@ for (const { label, line, handler, args } of [
     args: "demo@tools --configure=a  --scope user",
   },
   {
-    label: "keeps a quoted argument that holds the option flag after other text",
+    label: "keeps a search term that holds the option flag after other text",
     line: `search 'the --config flag'  --scope user`,
     handler: "search",
     args: `'the --config flag'  --scope user`,

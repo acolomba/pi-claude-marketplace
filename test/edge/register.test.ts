@@ -4015,15 +4015,38 @@ for (const {
 
 // D-PO3-03 / D-PO1-09: the router ends the line of a command that does not take
 // `--config` at the flag. No such command runs, and no text repeats the value.
-for (const { verb, aliases = [], operand, usage, hostReads = 0 } of COMMAND_ARGUMENT_CASES.filter(
-  ({ verb }) => verb !== "install" && verb !== "configure",
-)) {
-  for (const spelling of [verb, ...aliases]) {
-    for (const { form, flag } of [
-      { form: "alone before its pair", flag: "--config token=marked" },
-      { form: "joined with its pair", flag: "--config=token=marked" },
-      { form: "in quotes with its pair", flag: "'--config token=marked'" },
-    ]) {
+// A search term may hold the text of the flag, so a quote may hide it there.
+for (const { form, taking, argumentsAfter } of [
+  {
+    form: "alone before its pair",
+    taking: ["install", "configure"],
+    argumentsAfter: (operand: string) => `${operand} --config token=marked`,
+  },
+  {
+    form: "joined with its pair",
+    taking: ["install", "configure"],
+    argumentsAfter: (operand: string) => `${operand} --config=token=marked`,
+  },
+  {
+    form: "in quotes with its pair",
+    taking: ["install", "configure"],
+    argumentsAfter: (operand: string) => `${operand} '--config token=marked'`,
+  },
+  {
+    form: "in the quotes of its argument",
+    taking: ["install", "configure", "search"],
+    argumentsAfter: (operand: string) => `"${operand} --config token=marked"`,
+  },
+  {
+    form: "in an open quote of its argument",
+    taking: ["install", "configure", "search"],
+    argumentsAfter: (operand: string) => `'${operand} --config=token=marked`,
+  },
+]) {
+  for (const { verb, aliases = [], operand, usage, hostReads = 0 } of COMMAND_ARGUMENT_CASES.filter(
+    ({ verb }) => !taking.includes(verb),
+  )) {
+    for (const spelling of [verb, ...aliases]) {
       test(`registered ${spelling} refuses the option flag of install ${form} and repeats nothing after it`, async (t) => {
         // arrange
         const { cwd } = await createHermeticScope(t, "reject-config-flag");
@@ -4041,7 +4064,7 @@ for (const { verb, aliases = [], operand, usage, hostReads = 0 } of COMMAND_ARGU
         const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
 
         // act
-        await registration.handler(`${spelling} ${operand} ${flag} --local`, ctx);
+        await registration.handler(`${spelling} ${argumentsAfter(operand)} --local`, ctx);
 
         // assert
         assert.deepStrictEqual(notifications, [

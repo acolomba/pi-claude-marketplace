@@ -1510,12 +1510,20 @@ const OPTION_STATE_WORDS = {
   "not-usable": "not usable",
 } as const;
 
+// The marks that turn the direction of the text after them. Other hidden
+// characters stay, because U+200D joins the parts of an emoji.
+const DIRECTION_MARK = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/gu;
+
 /**
  * D-PO3-05: an author's text on one line, so it cannot look like another
- * option or like another line of the output. Control characters go too.
+ * option or like another line of the output. Control characters go too, and so
+ * do direction marks, which can reverse the rest of the row.
  */
 function onOneLine(text: string): string {
-  return text.replaceAll(/[\s\p{Cc}]+/gu, " ").trim();
+  return text
+    .replaceAll(DIRECTION_MARK, "")
+    .replaceAll(/[\s\p{Cc}]+/gu, " ")
+    .trim();
 }
 
 /** The words in the brackets of an option, such as `required, sensitive, not set` (D-PO3-05). */

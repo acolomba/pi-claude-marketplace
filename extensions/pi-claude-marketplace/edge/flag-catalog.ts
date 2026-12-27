@@ -329,6 +329,15 @@ export function isConfigFlag(argument: string): boolean {
   return argument === CONFIG_FLAG || /^--config[=\s]/.test(argument);
 }
 
+/**
+ * Whether an argument is `--config`, or holds it as a word after white space, as
+ * one quote around a reference, the flag, and its pair makes it (D-PO1-09). A
+ * path or a URL with spaces is no such argument.
+ */
+export function holdsConfigFlag(argument: string): boolean {
+  return isConfigFlag(argument) || /\s--config(?:[=\s]|$)/.test(argument);
+}
+
 /** The standalone prune preview flag name. */
 export const DRY_RUN_FLAG = DRY_RUN_FLAG_ENTRY.name;
 

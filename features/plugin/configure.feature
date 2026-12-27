@@ -656,6 +656,28 @@ Feature: Plugin configure
       Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
       """
 
+  Scenario: A title that turns the direction of its text cannot turn the row of its option (D-PO3-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server \u202eURL", "description": "The server." }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Options for demo@fixtures:
+        url -- Server URL (optional, not set)
+
+      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      """
+
   Scenario: The option list shows a saved empty text as not set (D-PO3-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
