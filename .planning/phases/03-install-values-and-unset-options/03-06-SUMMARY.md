@@ -36,7 +36,7 @@ key-decisions:
   - "Completion offers no key that is sensitive in the record of either scope, because configure refuses such a pair"
   - "Completion leaves out a plugin whose recorded options do not parse"
 requirements-completed: []
-duration: 65min
+duration: 26min
 completed: 2026-12-27
 status: complete
 ---
@@ -47,7 +47,7 @@ status: complete
 
 ## Performance
 
-- **Duration:** about 65 minutes, most of it test runs and commit hooks on a shared machine
+- **Duration:** about 26 minutes, from the setup of the worktree to the commit of this summary
 - **Completed:** 2026-12-27
 - **Tasks:** 2, in 2 commits
 - **Files:** 8, all in the plan's `files_modified`
