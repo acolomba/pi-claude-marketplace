@@ -4,15 +4,21 @@
 // that fails can print its secret into the result of a tool, so the handler of
 // `tool_result` has to know the texts to look for.
 //
-// Each call reads the install records and the saved values again. A disabled
-// plugin counts too, because its server can still run. Which option is a secret
+// Each call reads the install records and the saved values again. A server keeps
+// the text that it started with, so every secret that a call gave counts until
+// the extension loads again: also one that the user replaced or removed, and one
+// of a plugin that is gone. A disabled plugin counts too. Which option is a secret
 // for a server is the rule of `isServerSecret`, and whose saved values a plugin
 // gets is the rule of `optionOwnerOf` (D-PO-06).
+//
+// A server gets a secret with each `${NAME}` in it filled (D-PO1-05), by one rule
+// for its address and headers and by another one for its other fields. So the
+// saved text and both filled ones count.
 //
 // NFR-2: a scope that cannot be read gives nothing, and the other one still
 // does. No debug line holds a value or a path (D-PO1-09).
 
-import { isServerSecret } from "../domain/claude-mcp-variables.ts";
+import { fillOptionValue, isServerSecret } from "../domain/claude-mcp-variables.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { optionOwnerOf } from "../persistence/option-owner.ts";
 import { recordedOptionsOf } from "../persistence/state-io.ts";
@@ -21,6 +27,7 @@ import { SCOPES } from "../shared/types.ts";
 
 import { recordedPlugins } from "./skill-hooks.ts";
 
+import type { ClaudeEnv } from "../domain/claude-mcp-variables.ts";
 import type { readSavedOptions, SavedOptions } from "../persistence/saved-options.ts";
 import type { ExtensionState, loadState, PluginInstallRecord } from "../persistence/state-io.ts";
 import type { Scope } from "../shared/types.ts";
@@ -34,11 +41,16 @@ export interface SecretValuesDependencies {
   readonly readSavedOptions: typeof readSavedOptions;
   /** Whether the project scope of a working directory counts. */
   readonly projectScopeLoads: typeof projectScopeLoads;
+  /** The variables that fill a `${NAME}` in a secret. */
+  readonly env: ClaudeEnv;
 }
 
 /** The known secrets, for one load of the extension. */
 export interface SecretValues {
-  /** Every secret that a server of the session can hold. Never rejects. */
+  /**
+   * Every secret that a server of the session can hold: those of the user's
+   * files now, and those of the earlier calls. Never rejects.
+   */
   readonly known: (cwd: string, projectTrusted: boolean) => Promise<ReadonlySet<string>>;
 }
 
@@ -53,6 +65,8 @@ function secretsIn(state: ExtensionState, saved: SavedOptions): readonly string[
 
 /** Makes the holder of one load of the extension. It reads nothing here. */
 export function createSecretValues(deps: SecretValuesDependencies): SecretValues {
+  const seen = new Set<string>();
+
   async function secretsOfScope(
     scope: Scope,
     cwd: string,
@@ -75,7 +89,13 @@ export function createSecretValues(deps: SecretValuesDependencies): SecretValues
       const scopes = SCOPES.filter((scope) => scope === "user" || projectLoads);
       const saved = deps.readSavedOptions(locationsFor("user", cwd));
       const secrets = await Promise.all(scopes.map((scope) => secretsOfScope(scope, cwd, saved)));
-      return new Set(secrets.flat());
+      for (const secret of secrets.flat()) {
+        seen.add(secret);
+        seen.add(fillOptionValue(secret, deps.env, ["plain"]));
+        seen.add(fillOptionValue(secret, deps.env, ["remote"]));
+      }
+
+      return new Set(seen);
     },
   };
 }

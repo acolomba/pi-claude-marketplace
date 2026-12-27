@@ -12,9 +12,9 @@
 // handler.
 //
 // The mock consumes session_start expectations in declaration order. The session
-// environment capture is fourth in the main session, after run settings,
-// the hooks bridge and skill hook replay. In a child it is third because
-// the child skips replay.
+// environment capture is fifth in the main session, after run settings, the
+// secrets of tool results (D-PO5-06), the hooks bridge and skill hook replay.
+// In a child it is fourth because the child skips replay.
 //
 // The same holds for the background update's two listeners: its `input`
 // listener is the SEVENTH `input` expectation and its `session_shutdown`
@@ -627,6 +627,11 @@ async function loadExtension(
   );
   when(() => {
     pi.on("tool_call", runSettingsEarlyToolCall);
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("session_start", It.willCapture<SessionStartListener>("secrets of the session start"));
   })
     .thenReturn()
     .times(1);

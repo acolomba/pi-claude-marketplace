@@ -61,6 +61,7 @@ function readsOf(files: UserFiles): SecretValuesDependencies {
     },
     readSavedOptions: () => Promise.resolve({ of: ({ key }) => files.saved[key] ?? NOTHING_SAVED }),
     projectScopeLoads: (cwd, projectTrusted) => Promise.resolve(cwd === CWD && projectTrusted),
+    env: { REGION: "north", AWS_SECRET_ACCESS_KEY: "of-the-machine" },
   };
 }
 
@@ -140,6 +141,68 @@ for (const { title, projectTrusted, expected } of [
     assert.deepStrictEqual(known, expected);
   });
 }
+
+for (const { title, later } of [
+  {
+    title: "the user replaced it",
+    later: { saved: { [savedKey("demo@catalog", FIRST)]: secrets({ token: "of-the-second" }) } },
+  },
+  { title: "the saved values are gone", later: { saved: {} } },
+  { title: "the plugin has no record", later: { states: { user: stateFor("user", FIRST, {}) } } },
+]) {
+  test(`D-PO5-06: still knows a secret after ${title}, because a server can hold it`, async () => {
+    // arrange
+    const files: UserFiles = {
+      states: { user: stateFor("user", FIRST, { demo: secretRecord() }) },
+      saved: { [savedKey("demo@catalog", FIRST)]: secrets({ token: "of-the-first" }) },
+    };
+    const secretValues = createSecretValues(readsOf(files));
+    const atStart = await secretValues.known(CWD, false);
+    Object.assign(files, later);
+
+    // act
+    const known = await secretValues.known(CWD, false);
+
+    // assert
+    assert.deepStrictEqual(atStart, new Set(["of-the-first"]));
+    assert.ok(known.has("of-the-first"));
+  });
+}
+
+test("D-PO5-06: knows both the replaced secret and the new one", async () => {
+  // arrange
+  const key = savedKey("demo@catalog", FIRST);
+  const files: UserFiles = {
+    states: { user: stateFor("user", FIRST, { demo: secretRecord() }) },
+    saved: { [key]: secrets({ token: "of-the-first" }) },
+  };
+  const secretValues = createSecretValues(readsOf(files));
+  await secretValues.known(CWD, false);
+  files.saved = { [key]: secrets({ token: "of-the-second" }) };
+
+  // act
+  const known = await secretValues.known(CWD, false);
+
+  // assert
+  assert.deepStrictEqual(known, new Set(["of-the-first", "of-the-second"]));
+});
+
+test("D-PO5-06 / D-PO1-05: knows a secret with a variable as saved and as a server gets it", async () => {
+  // arrange
+  const token = "x-${REGION}-${AWS_SECRET_ACCESS_KEY}";
+  const secretValues = createSecretValues(
+    readsOf({
+      states: { user: stateFor("user", FIRST, { demo: secretRecord() }) },
+      saved: { [savedKey("demo@catalog", FIRST)]: secrets({ token }) },
+    }),
+  );
+
+  // act
+  const known = await secretValues.known(CWD, false);
+
+  // assert
+  assert.deepStrictEqual(known, new Set([token, "x-north-of-the-machine", "x-north-"]));
+});
 
 test("NFR-2 / D-PO1-09: gives the secrets of the scope that can be read, with one debug line that holds no path", async (t) => {
   // arrange

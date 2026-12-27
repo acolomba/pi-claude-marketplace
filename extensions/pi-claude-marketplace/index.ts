@@ -443,7 +443,10 @@ export default async function claudeMarketplaceExtension(
   // D-PO5-06: Pi runs the handlers of an event in the order of their
   // registration, and a PostToolUse hook must get the result of an MCP tool
   // without the user's secrets. So this handler registers before the hooks bridge.
-  registerSecretResults(pi, createSecretValues({ loadState, readSavedOptions, projectScopeLoads }));
+  registerSecretResults(
+    pi,
+    createSecretValues({ loadState, readSavedOptions, projectScopeLoads, env: process.env }),
+  );
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   const hooksHydration = createHooksHydration(hooksRuntime, HOOKS_HYDRATION);
   // RECON-01..05: one reconcile apply operation and one load reconcile step
