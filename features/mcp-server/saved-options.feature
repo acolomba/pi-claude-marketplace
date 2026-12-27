@@ -1013,7 +1013,7 @@ Feature: MCP server saved options
       """
 
   @mcp
-  Scenario: The notices of an install name a secret that a server cannot get and an option that the plugin does not declare (D-PO4-04, D-PO1-07)
+  Scenario: The notices of an install name a wrong saved value beside a saved secret and an option that the plugin does not declare (D-PO5-01, D-PO1-07)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -1036,9 +1036,9 @@ Feature: MCP server saved options
       """
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                               | notices                                                                                                                                                                                                                                                                                                                                                      |
-      | cascade            | info     | true         | 1                   | 0                      | 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                                                                                                                                                                                                              |
-      | mcp-config-notices | warning  | false        |                     |                        |                                                                                          | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["token"],"reason":"secret"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","marketplace":"fixtures","names":["region"],"reason":"unset","undeclared":["region"]}] |
+      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                               | notices                                                                                                                                                                                                                                                                                                                                                       |
+      | cascade            | info     | true         | 1                   | 0                      | 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                                                                                                                                                                                                               |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                          | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["count"],"reason":"refused"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","marketplace":"fixtures","names":["region"],"reason":"unset","undeclared":["region"]}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -1588,7 +1588,7 @@ Feature: MCP server saved options
       """
 
   @mcp
-  Scenario: An install holds a server back when the value of its option comes from the secrets file (D-PO4-04)
+  Scenario: An install writes no entry for a server when the value of the option in its arguments comes from the secrets file (D-PO4-04, D-PO5-01)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -1611,9 +1611,8 @@ Feature: MCP server saved options
       """
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                             |
-      | cascade            | info     | true         |                                                                                                                                                                     |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["region"],"reason":"secret"}] |
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -1621,33 +1620,6 @@ Feature: MCP server saved options
       """
       {
         "mcpServers": {
-          "plugin_demo_keyed_": {
-            "command": "pi-features-absent-mcp-server",
-            "args": [
-              "--region",
-              "${PI_CLAUDE_MARKETPLACE_OPTION_e1f47d52a515b0b8}"
-            ],
-            "env": {
-              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
-              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
-            },
-            "directTools": "search",
-            "toolPrefix": "mcp",
-            "requestTimeoutMs": 1800000,
-            "lifecycle": "lazy-keep-alive",
-            "openUi": false,
-            "disabled": true,
-            "_piClaudeMarketplace": {
-              "plugin": "demo",
-              "marketplace": "fixtures",
-              "defaultFields": {
-                "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive",
-                "openUi": false
-              },
-              "withheld": {}
-            }
-          },
           "plugin_demo_plain_": {
             "command": "pi-features-absent-mcp-server",
             "env": {
@@ -1675,7 +1647,7 @@ Feature: MCP server saved options
       """
 
   @adapter-only
-  Scenario: Saving a secret holds back the server that names it (D-PO4-04)
+  Scenario: Saving a secret takes the entry of the server that names it in an argument out of the file (D-PO5-01, D-PO5-03)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -1688,53 +1660,27 @@ Feature: MCP server saved options
       """
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers": {"keyed": {"command": "pi-features-absent-mcp-server", "args": ["--token", "${user_config.token}"]}}}
+      {"mcpServers": {"keyed": {"stub": {"plugin": "${user_config.token}/demo"}}}}
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
     When the user runs "/claude:plugin configure demo@fixtures token=dummy-value-7"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                            |
-      | cascade            | info     | true         |                                                                                                                                                                    |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["token"],"reason":"secret"}] |
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status     | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | configured |         | user  | 1.0.0   |
     Then the mcp configuration file "mcp-adapter.json" of the user scope holds this text:
       """
       {
-        "mcpServers": {
-          "plugin_demo_keyed_": {
-            "command": "pi-features-absent-mcp-server",
-            "args": [
-              "--token",
-              "${PI_CLAUDE_MARKETPLACE_OPTION_50c4b6a87a6b7b42}"
-            ],
-            "env": {
-              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
-              "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
-            },
-            "directTools": "search",
-            "toolPrefix": "mcp",
-            "requestTimeoutMs": 1800000,
-            "lifecycle": "lazy-keep-alive",
-            "openUi": false,
-            "disabled": true,
-            "_piClaudeMarketplace": {
-              "plugin": "demo",
-              "marketplace": "fixtures",
-              "defaultFields": {
-                "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive",
-                "openUi": false
-              },
-              "withheld": {}
-            }
-          }
-        }
+        "mcpServers": {}
       }
 
       """
+    When the user reloads pi
+    Then the mcp implementation has listed the tools of the stub mcp server "keyed" of the plugin "dummy-value-7/demo"
 
   @adapter-only
   Scenario: A value saved before Pi trusted the project reaches the project's server once Pi trusts the project (D-PO-07)
@@ -1792,7 +1738,7 @@ Feature: MCP server saved options
       """
 
   @adapter-only
-  Scenario: A server that waits for a value in the secrets file that the plugin does not mark gets it once the user saves it again (D-PO4-02)
+  Scenario: A server keeps its value when a new save moves the value out of the secrets file (D-PO4-02, D-PO5-01)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -1807,7 +1753,7 @@ Feature: MCP server saved options
       """
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
       """
-      {"mcpServers": {"titled": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.title}"]}, "both": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.title}", "${user_config.token}"]}}}
+      {"mcpServers": {"titled": {"stub": {"plugin": "${user_config.title}/demo"}}, "both": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.title}", "${user_config.token}"]}}}
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -1815,19 +1761,21 @@ Feature: MCP server saved options
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the project holds a pi settings file
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "titled" of the plugin "dummy-value-7/demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "titled" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
     When the user runs "/claude:plugin configure demo@fixtures mode=slow"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                                                                                           |
-      | cascade            | info     | true         |                                                                                                                                                                                                                                                                                                                                                   |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"titled","marketplace":"fixtures","names":["title"],"reason":"secret"},{"kind":"option-blocked","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"both","marketplace":"fixtures","names":["title","token"],"reason":"secret"}] |
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status     | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | configured |         | project | 1.0.0   |
     When the user runs "/claude:plugin configure demo@fixtures title=dummy-value-7"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                              |
-      | cascade            | info     | true         |                                                                                                                                                                      |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"both","marketplace":"fixtures","names":["token"],"reason":"secret"}] |
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status     | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | configured |         | project | 1.0.0   |
@@ -1862,65 +1810,16 @@ Feature: MCP server saved options
       }
 
       """
-    Then the mcp configuration file "mcp-adapter.json" of the project scope holds this text:
-      """
-      {
-        "mcpServers": {
-          "plugin_demo_titled_": {
-            "command": "pi-features-absent-mcp-server",
-            "args": [
-              "${PI_CLAUDE_MARKETPLACE_OPTION_57bf2e90940ce177}"
-            ],
-            "env": {
-              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
-              "CLAUDE_PLUGIN_DATA": "{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"
-            },
-            "directTools": "search",
-            "toolPrefix": "mcp",
-            "requestTimeoutMs": 1800000,
-            "lifecycle": "lazy-keep-alive",
-            "openUi": false,
-            "_piClaudeMarketplace": {
-              "plugin": "demo",
-              "marketplace": "fixtures",
-              "defaultFields": {
-                "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive",
-                "openUi": false
-              }
-            }
-          },
-          "plugin_demo_both_": {
-            "command": "pi-features-absent-mcp-server",
-            "args": [
-              "${PI_CLAUDE_MARKETPLACE_OPTION_57bf2e90940ce177}",
-              "${PI_CLAUDE_MARKETPLACE_OPTION_3a682b5e5419c027}"
-            ],
-            "env": {
-              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
-              "CLAUDE_PLUGIN_DATA": "{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"
-            },
-            "directTools": "search",
-            "toolPrefix": "mcp",
-            "requestTimeoutMs": 1800000,
-            "lifecycle": "lazy-keep-alive",
-            "openUi": false,
-            "disabled": true,
-            "_piClaudeMarketplace": {
-              "plugin": "demo",
-              "marketplace": "fixtures",
-              "defaultFields": {
-                "requestTimeoutMs": 1800000,
-                "lifecycle": "lazy-keep-alive",
-                "openUi": false
-              },
-              "withheld": {}
-            }
-          }
-        }
-      }
-
-      """
+    Then the mcp configuration file "mcp-adapter.json" of the project scope does not exist
+    When the user prompts "call the stub"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                          |
+      | adapter | user        | call the stub                                                                 |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_titled__echo","args":{"text":"ping"}} |
+      | adapter | tool result | mcp returned: echo:ping                                                       |
+    Then the stub mcp server "titled" starts with these plugin arguments, one after the other:
+      | plugin argument    |
+      | dummy-value-7/demo |
 
   @mcp
   Scenario Outline: A server of a plugin from another source with the same names gets no saved value (OPTST-06)

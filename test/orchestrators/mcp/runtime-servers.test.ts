@@ -177,9 +177,6 @@ function createDeferred<T>(): Deferred<T> {
   return { promise, resolve };
 }
 
-/** What each case hands to the holder: no option blocks a server. */
-const NOTHING_BLOCKED = { env: {}, blockOf: () => undefined };
-
 describe("atSessionStart", () => {
   for (const implementation of ["builtin", "none"] as const) {
     test(`reads nothing while the active MCP implementation is ${implementation}`, async () => {
@@ -187,7 +184,7 @@ describe("atSessionStart", () => {
       const keys = new Set<string>();
       const adapter = createMemoryAdapter();
       const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
-      const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+      const runtimeServers = createRuntimeServers({ keys, env: {} });
 
       // act
       await runtimeServers.atSessionStart({ pi: adapter, ctx, snapshot: runOf(implementation) });
@@ -206,7 +203,7 @@ describe("atSessionStart", () => {
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
     const ctx = sessionContext(fixture, false);
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
 
     // act
     await runtimeServers.atSessionStart({ pi: adapter, ctx, snapshot: runOf("adapter") });
@@ -240,7 +237,7 @@ describe("atSessionStart", () => {
 
     // act
     for (const adapter of [createMemoryAdapter(), createMemoryAdapter()]) {
-      const runtimeServers = createRuntimeServers({ keys: new Set(), ...NOTHING_BLOCKED });
+      const runtimeServers = createRuntimeServers({ keys: new Set(), env: {} });
       await runtimeServers.atSessionStart({
         pi: adapter,
         ctx: sessionContext(fixture, false),
@@ -253,11 +250,14 @@ describe("atSessionStart", () => {
     assert.notDeepStrictEqual(excluded[0], excluded[1]);
   });
 
-  test("D-PO4-04: leaves out a server that the options block, and logs the reason and the option", async (t) => {
+  test("D-PO5-03: leaves out a server that the options block, and logs the reason and the option", async (t) => {
     // arrange
     const fixture = await secretSession(t);
     const logged = captureDebugLog(t);
-    await writeState(fixture, "user", { demo: secretRecord(fixture) });
+    const args = ["${user_config.token}", "${user_config.missing}"];
+    await writeState(fixture, "user", {
+      demo: secretRecord(fixture, [{ name: "srv", config: { command: "node", args } }]),
+    });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
     const runtimeServers = createRuntimeServers({ keys, env: {} });
@@ -272,8 +272,53 @@ describe("atSessionStart", () => {
     // assert
     assert.deepStrictEqual([keys, adapter.servers], [new Set(), new Map()]);
     assert.deepStrictEqual(logged, [
-      `[mcp] MCP server ${KEY} does not run from memory: secret (token)`,
+      `[mcp] MCP server ${KEY} does not run from memory: unset (missing)`,
     ]);
+  });
+
+  test("D-PO5-03: registers a server whose option is no secret and that has no entry in a file", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    const args = ["${user_config.mode}", "${user_config.token}"];
+    const record = secretRecord(fixture, [{ name: "srv", config: { command: "node", args } }]);
+    const mode = { type: "string", title: "Mode", description: "The mode.", default: "fast" };
+    await writeState(fixture, "user", {
+      demo: { ...record, userConfig: { ...(record.userConfig as object), mode } },
+    });
+    const keys = new Set<string>();
+    const adapter = createMemoryAdapter();
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
+
+    // act
+    await runtimeServers.atSessionStart({
+      pi: adapter,
+      ctx: sessionContext(fixture, false),
+      snapshot: runOf("adapter"),
+    });
+
+    // assert
+    assert.deepStrictEqual([keys, adapter.servers.get(KEY)?.args], [new Set([KEY]), ["fast", ""]]);
+  });
+
+  test("D-PG10-21: leaves out a server of a plugin that declares no option", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    await writeState(fixture, "user", {
+      demo: installRecord(fixture.pluginRoot, [{ name: "srv", config: TOKEN_SERVER }]),
+    });
+    const keys = new Set<string>();
+    const adapter = createMemoryAdapter();
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
+
+    // act
+    await runtimeServers.atSessionStart({
+      pi: adapter,
+      ctx: sessionContext(fixture, false),
+      snapshot: runOf("adapter"),
+    });
+
+    // assert
+    assert.deepStrictEqual([keys, adapter.servers], [new Set(), new Map()]);
   });
 
   test("leaves out a server that the adapter cannot run and one with its secret only in env", async (t) => {
@@ -287,7 +332,7 @@ describe("atSessionStart", () => {
     });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
 
     // act
     await runtimeServers.atSessionStart({
@@ -317,7 +362,7 @@ describe("atSessionStart", () => {
       await writeState(fixture, "project", { demo: record });
       const keys = new Set<string>();
       const adapter = createMemoryAdapter();
-      const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+      const runtimeServers = createRuntimeServers({ keys, env: {} });
 
       // act
       await runtimeServers.atSessionStart({
@@ -341,7 +386,7 @@ describe("atSessionStart", () => {
     await writeState(fixture, "project", { demo: secretRecord(fixture) });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
 
     // act
     await runtimeServers.atSessionStart({
@@ -367,7 +412,7 @@ describe("atSessionStart", () => {
     });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
 
     // act
     await runtimeServers.atSessionStart({
@@ -398,7 +443,7 @@ describe("atSessionStart", () => {
       await writeJson(adapterFile(fixture, scope), { [serverKey]: { [KEY]: { disabled: true } } });
       const keys = new Set<string>();
       const adapter = createMemoryAdapter();
-      const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+      const runtimeServers = createRuntimeServers({ keys, env: {} });
 
       // act
       await runtimeServers.atSessionStart({
@@ -420,7 +465,7 @@ describe("atSessionStart", () => {
     await writeFile(adapterFile(fixture, "user"), "{");
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
 
     // act
     await runtimeServers.atSessionStart({
@@ -457,7 +502,7 @@ describe("atSessionStart", () => {
       const logged = captureDebugLog(t);
       await writeState(fixture, "user", { demo: secretRecord(fixture) });
       const keys = new Set<string>();
-      const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+      const runtimeServers = createRuntimeServers({ keys, env: {} });
 
       // act
       await runtimeServers.atSessionStart({
@@ -488,7 +533,7 @@ describe("afterLoad", () => {
     await writeState(fixture, "user", { demo: secretRecord(fixture) });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter(answers);
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
     const inputFor = (trusted: boolean): RuntimeServerInput => ({
       pi: adapter,
       ctx: sessionContext(fixture, trusted),
@@ -507,7 +552,7 @@ describe("afterLoad", () => {
     // arrange
     const adapter = createMemoryAdapter();
     const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
-    const runtimeServers = createRuntimeServers({ keys: new Set(), ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys: new Set(), env: {} });
 
     // act
     await runtimeServers.afterLoad({ pi: adapter, ctx, snapshot: runOf("builtin") });
@@ -799,7 +844,7 @@ describe("afterLoad", () => {
     const fixture = await secretSession(t);
     await writeState(fixture, "user", { demo: secretRecord(fixture) });
     const adapter = createMemoryAdapter();
-    const runtimeServers = createRuntimeServers({ keys: new Set(), ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys: new Set(), env: {} });
     const input = (): RuntimeServerInput => ({
       pi: adapter,
       ctx: sessionContext(fixture, false),

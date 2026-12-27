@@ -821,3 +821,82 @@ Feature: MCP server secrets
       | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
       | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
       | builtin | tool result | mcp__plugin_demo_tagged__echo returned: a-blue:echo:ping                                                                                    |
+
+  @mcp
+  Scenario: A server gets the saved secret that its argument names (OPTSEC-01, OPTSEC-03, D-PO5-01)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.token}/demo"}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi runs with the scripted model and the mcp implementation
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "tagged" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user runs "/claude:plugin install demo@fixtures --scope user --config token=core-7"
+    Then the command reports these results:
+      | kind    | severity | needs reload | advisories           |
+      | cascade | info     | true         | Configuration saved. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+    When the user reloads pi
+    Then the mcp implementation has listed the tools of the stub mcp server "tagged" of the plugin "core-7/demo"
+    When the user prompts "call the stub"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                                                                        |
+      |         | user        | call the stub                                                                                                                               |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                               |
+      | adapter | tool result | mcp returned: echo:ping                                                                                                                     |
+      | builtin | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
+      | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
+      | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
+      | builtin | tool result | mcp__plugin_demo_tagged__echo returned: echo:ping                                                                                           |
+
+  @adapter-only
+  Scenario: The model gets [secret] in the error text of a server that got the secret in an argument (OPTST-04, D-PO5-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with this text:
+      """
+      {
+        "mcpServers": {
+          "tagged": {
+            "command": "node",
+            "args": ["-e", "process.stderr.write('cannot use ' + process.argv[1]); process.exit(1)", "${user_config.token}"]
+          }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=dummy-value-7", which did not fail
+    Given pi runs with the scripted model and the mcp implementation, and saves its session
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                          |
+      |       | mcp  | {"connect": "plugin_demo_tagged_"} |
+      | Done. |      |                                    |
+    When the user prompts "call the stub"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                              |
+      | adapter | user        | call the stub                                                                                     |
+      | adapter | assistant   | tool call mcp {"connect":"plugin_demo_tagged_"}                                                   |
+      | adapter | tool result | mcp returned: Failed to connect to "plugin_demo_tagged_": Connection closed (cannot use [secret]) |
+    Then of all files below the home, the agent folder, and the project, these hold "dummy-value-7":
+      | file                                    |
+      | {agent dir}/claude-plugins.secrets.json |

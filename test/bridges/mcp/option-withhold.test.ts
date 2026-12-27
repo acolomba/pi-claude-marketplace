@@ -501,8 +501,8 @@ describe("syncWithheldOptionServers", () => {
       env: { PI_CM_TOOLS: "~/tools" },
     },
     {
-      title: "is a saved secret (D-PO4-04)",
-      facts: factsWith(secretOptions("dummy-value-7")),
+      title: "is a saved secret with a home path (D-PO5-01)",
+      facts: factsWith(secretOptions("~/dummy-value-7")),
       env: {},
     },
     {
@@ -530,6 +530,71 @@ describe("syncWithheldOptionServers", () => {
       );
     });
   }
+
+  for (const { title, left, kept } of [
+    { title: "without a field of the user", left: entry(OPTION), kept: undefined },
+    { title: "that it held back before", left: entry(OPTION, true), kept: undefined },
+    {
+      title: "that the user disabled",
+      left: { ...entry(OPTION), disabled: true },
+      kept: { disabled: true },
+    },
+  ]) {
+    test(`D-PO5-03: takes the entry ${title} out once its argument names a saved secret, and a second run writes nothing`, async (t) => {
+      // arrange
+      const plain = entry("--x");
+      const filePath = await adapterFile(
+        t,
+        configText({ plugin_demo_keyed_: left, plugin_demo_plain_: plain }),
+      );
+      const scope = userScope(filePath, factsWith(secretOptions("dummy-value-7")));
+
+      // act
+      await syncWithheldOptionServers(scope);
+      const synced = { text: await readFile(filePath, "utf8"), file: await fileIdentity(filePath) };
+      await syncWithheldOptionServers(scope);
+
+      // assert
+      const serverChoices = { plugin_demo_keyed_: { ...MARKER, fields: kept } };
+      assert.deepStrictEqual(JSON.parse(synced.text), {
+        mcpServers: { plugin_demo_plain_: plain },
+        ...(kept === undefined ? {} : { _piClaudeMarketplace: { serverChoices } }),
+      });
+      assert.deepStrictEqual(await fileIdentity(filePath), synced.file);
+    });
+  }
+
+  for (const { title, options } of [
+    { title: "a saved secret", options: secretOptions("dummy-value-7") },
+    { title: "a value that is no secret", options: tokenOptions("abc") },
+    { title: "no value", options: secretOptions() },
+  ]) {
+    test(`D-PO5-03: makes no entry for a server whose argument names an option with ${title}`, async (t) => {
+      // arrange
+      const text = configText({ mine: { command: "mine" } });
+      const filePath = await adapterFile(t, text);
+
+      // act
+      await syncWithheldOptionServers(userScope(filePath, factsWith(options)));
+
+      // assert
+      assert.strictEqual(await readFile(filePath, "utf8"), text);
+    });
+  }
+
+  test("D-PO5-03 / AFILE-02: leaves an entry with a malformed marker member although its argument names a saved secret", async (t) => {
+    // arrange
+    const text = configText({
+      plugin_demo_keyed_: { ...entry(OPTION), _piClaudeMarketplace: { ...MARKER, withheld: 1 } },
+    });
+    const filePath = await adapterFile(t, text);
+
+    // act
+    await syncWithheldOptionServers(userScope(filePath, factsWith(secretOptions("dummy-value-7"))));
+
+    // assert
+    assert.strictEqual(await readFile(filePath, "utf8"), text);
+  });
 
   test("D-PO1-05: releases a server whose option got a value, and writes nothing when it runs again", async (t) => {
     // arrange

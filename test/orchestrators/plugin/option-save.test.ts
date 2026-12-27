@@ -1134,7 +1134,7 @@ for (const { label, pluginConfigs, sentences } of [
   });
 }
 
-test("D-PO4-02: the servers of the plugin follow a value that replaces a secret", async (t) => {
+test("D-PO4-02 / D-PO5-03: the servers of the plugin follow the secret that they name, and make no entry when a value replaces it", async (t) => {
   // arrange
   const tree = await createTree(t, "secrets-servers");
   const source = path.join(tree.cwd, "catalog");
@@ -1143,36 +1143,35 @@ test("D-PO4-02: the servers of the plugin follow a value that replaces a secret"
     ...pluginRecord(path.join(source, "demo"), true),
     userConfig: OPTIONS,
     mcpServerConfigs: [
-      { name: "keyed", config: { command: "srv", args: ["${user_config.count}"] } },
+      { name: "keyed", config: { command: "srv", args: ["${user_config.mode}"] } },
     ],
   };
   await seedState(tree.user.extensionRoot, stateFor("user", source, { demo: record }));
   await writeUserConfig(tree, DECLARED);
-  await writeSecrets(tree, { count: SECRET }, savedKey("demo@catalog", source));
-  await writeFile(tree.user.mcpAdapterJsonPath, '{ "mcpServers": {} }');
+  await writeSecrets(tree, { mode: SECRET }, savedKey("demo@catalog", source));
+  const marker = { plugin: "demo", marketplace: "catalog" };
+  await writeFile(
+    tree.user.mcpAdapterJsonPath,
+    JSON.stringify({
+      mcpServers: {
+        plugin_demo_keyed_: { command: "srv", args: ["fast"], _piClaudeMarketplace: marker },
+      },
+    }),
+  );
 
   // act
-  const beforeMove = await save(tree, [{ key: "mode", text: "slow" }]);
-  const afterMove = await save(tree, [{ key: "count", text: "3" }]);
+  const beforeMove = await save(tree, [{ key: "count", text: "3" }]);
+  const whileSecret = await storedJson(tree.user.mcpAdapterJsonPath);
+  const afterMove = await save(tree, [{ key: "mode", text: "slow" }]);
 
   // assert
   assert.deepStrictEqual(
     [beforeMove, afterMove].map((answer) => (answer.kind === "saved" ? answer.notices : answer)),
-    [
-      [
-        {
-          kind: "option-blocked",
-          scope: "user",
-          file: "mcp-adapter.json",
-          plugin: "demo",
-          marketplace: "catalog",
-          server: "keyed",
-          names: ["count"],
-          reason: "secret",
-        },
-      ],
-      [],
-    ],
+    [[], []],
+  );
+  assert.deepStrictEqual(
+    [whileSecret, await storedJson(tree.user.mcpAdapterJsonPath)],
+    [{ mcpServers: {} }, { mcpServers: {} }],
   );
 });
 

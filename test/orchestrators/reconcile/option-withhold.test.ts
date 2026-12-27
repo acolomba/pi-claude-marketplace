@@ -522,7 +522,7 @@ describe("syncPluginOptionServers", () => {
     );
   });
 
-  test("D-PO4-02: names an option as a secret when only the secrets file holds its value", async (t) => {
+  test("D-PO4-02 / D-PO5-03: takes out the entry of a server whose option is a secret only through the secrets file", async (t) => {
     // arrange
     const { cwd, adapterPath, extensionRoot } = await projectScope(t);
     await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
@@ -541,18 +541,8 @@ describe("syncPluginOptionServers", () => {
     const notices = await syncPluginOptionServers({ ...TARGET, cwd });
 
     // assert
-    assert.deepStrictEqual(notices, [
-      {
-        kind: "option-blocked",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "demo",
-        marketplace: "mp",
-        server: "keyed",
-        names: ["token"],
-        reason: "secret",
-      },
-    ]);
+    assert.deepStrictEqual(notices, []);
+    assert.strictEqual(await readFile(adapterPath, "utf8"), configText({}));
   });
 
   test("AFILE-02: gives the left-unchanged notice alone for a file that pi-mcp-adapter cannot read", async (t) => {

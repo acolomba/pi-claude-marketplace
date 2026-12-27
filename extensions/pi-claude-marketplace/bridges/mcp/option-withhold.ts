@@ -52,16 +52,34 @@
 // is set, so a held-back entry stays held back. A file that cannot be read or
 // does not parse, and an entry whose marker holds a member of another shape
 // than this extension writes, are left unchanged, as the commands refuse them
-// (AFILE-02). The sync adds no entry, and it writes nothing when no entry
-// changes, so it is idempotent (NFR-3).
+// (AFILE-02).
+//
+// D-PO5-03: a server that runs from pi-mcp-adapter's memory, because its
+// `command`, `args`, or `url` names a saved secret, has no entry. So the sync
+// takes a present one out of the file, with the function of the stage. It never
+// makes one, also not for a server whose value is no secret any more, and that
+// is on purpose: only a stage checks the name against the other sources of
+// pi-mcp-adapter and stamps an entry. Such a server keeps running from memory
+// until then.
+//
+// The sync writes nothing when no entry changes, so it is idempotent (NFR-3).
 
-import { mcpOptionBlock, serverSecretsOf } from "../../domain/claude-mcp-variables.ts";
+import {
+  mcpOptionBlock,
+  runsFromMemory,
+  serverSecretsOf,
+} from "../../domain/claude-mcp-variables.ts";
 import { translateMcpServer } from "../../domain/mcp-server-features.ts";
 import { generatedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions, OWNED_VARIABLE_PREFIX } from "../../domain/user-config.ts";
 import { atomicWriteJson } from "../../shared/atomic-json.ts";
 
-import { ADAPTER_SERVER_KEYS, readMcpConfigDoc, type McpConfigDoc } from "./adapter-doc.ts";
+import {
+  ADAPTER_SERVER_KEYS,
+  readMcpConfigDoc,
+  withoutMemoryServers,
+  type McpConfigDoc,
+} from "./adapter-doc.ts";
 import { oauthAnswer } from "./adapter-entry.ts";
 import {
   ownedOptionVariables,
@@ -425,6 +443,52 @@ function nextEntry(key: string, entry: unknown, input: OptionWithholdInput): unk
   );
 }
 
+/** An owner's entries in the file whose servers run from memory now. */
+interface MemoryEntries {
+  readonly owner: McpMarkerOwner;
+  readonly keys: Set<string>;
+}
+
+/** Whether the entry `key` of `owner` belongs to a server that runs from memory (D-PO5-03). */
+function leavesForMemory(
+  key: string,
+  owner: McpMarkerOwner,
+  { env, factsOf }: OptionWithholdInput,
+): boolean {
+  const facts = factsOf(owner);
+  if (facts === undefined) {
+    return false;
+  }
+
+  const config = declaredConfigOf(key, owner, facts);
+  const options = declaredOptions(withAdapterOptionValues(facts.options, env));
+  return mcpOptionBlock(config, options, env) === undefined && runsFromMemory(config, options);
+}
+
+/** The document without the entries of the servers that run from memory. */
+function withoutEntriesInMemory(config: McpConfigDoc, input: OptionWithholdInput): McpConfigDoc {
+  const byOwner = new Map<string, MemoryEntries>();
+  for (const [key, entry] of [...config.serverMaps.values()].flatMap(Object.entries)) {
+    const marker = markerObjectOf(entry);
+    if (marker === undefined || malformedMarkerMember(entry) !== undefined) {
+      continue;
+    }
+
+    const owner = { plugin: marker.plugin, marketplace: marker.marketplace };
+    if (leavesForMemory(key, owner, input)) {
+      const id = JSON.stringify([owner.plugin, owner.marketplace]);
+      const { keys } = byOwner.get(id) ?? { keys: new Set<string>() };
+      byOwner.set(id, { owner, keys: keys.add(key) });
+    }
+  }
+
+  return [...byOwner.values()].reduce(
+    (current, { owner, keys }) =>
+      withoutMemoryServers(current, owner.plugin, owner.marketplace, keys).config,
+    config,
+  );
+}
+
 function nextServers(
   servers: Readonly<Record<string, unknown>>,
   input: OptionWithholdInput,
@@ -438,8 +502,9 @@ function nextServers(
 }
 
 /**
- * D-PO1-05 / D-PO1-06 / D-PO5-02: holds back and releases the entries of
- * `input.filePath`, writes their commands again, and decides their OAuth
+ * D-PO1-05 / D-PO1-06 / D-PO5-02 / D-PO5-03: takes the entries of servers that
+ * run from memory out of `input.filePath`, holds back and releases the others,
+ * writes their commands again, and decides their OAuth
  * setting as the module header describes, and writes the file only when an
  * entry changed.
  * Returns a `comments-dropped` notice when the rewritten bytes held comments
@@ -462,8 +527,9 @@ export async function syncWithheldOptionServers(
     return [];
   }
 
-  const doc: Record<string, unknown> = { ...config.doc };
-  for (const [key, servers] of config.serverMaps) {
+  const current = withoutEntriesInMemory(config, input);
+  const doc: Record<string, unknown> = { ...current.doc };
+  for (const [key, servers] of current.serverMaps) {
     doc[key] = nextServers(servers, input);
   }
 

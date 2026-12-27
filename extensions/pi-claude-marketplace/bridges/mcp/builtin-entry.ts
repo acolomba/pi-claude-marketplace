@@ -53,7 +53,9 @@ function startsWithHome(config: McpServerConfig): boolean {
  * D-PG10-21: a server that `mcpOptionBlock` blocks under `ctx.options` gets
  * no config either, so it is not registered, as the adapter stage holds back
  * its entry in `mcp-adapter.json` (D-PO1-05). D-PG10-12: every other server gets
- * each option's value in its fields, and the config holds it in memory only.
+ * each option's value in its fields, a secret included (D-PO5-01), and the
+ * config holds it in memory only. This function judges the home path on the
+ * resolved text, so `mcpOptionBlock` gets no environment.
  * `ctx.projectDir` is the session's working directory for both scopes,
  * because the registration happens per session.
  */

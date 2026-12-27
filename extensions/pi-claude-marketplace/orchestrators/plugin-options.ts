@@ -140,7 +140,8 @@ async function keptServerKeys(
     servers.flatMap(({ config }) => {
       const named = serverOptionKeys(config);
       // A block has one reason, and the home path is the last. With a value for
-      // each key that the server names, no other reason is left.
+      // each key that the server names, no other reason is left. A secret has no
+      // variable, so the home path of a secret plays no part here.
       const mcpValues = new Map([...named.map((key) => [key, ""] as const), ...values]);
       return [
         ...named.filter((key) => !values.has(key)),

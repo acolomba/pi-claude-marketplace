@@ -93,27 +93,4 @@ describe("optionBlockedNotice", () => {
       unread: ["claude-plugins.secrets.json"],
     });
   });
-
-  test("names the keys of a secret and nothing more (D-PO4-04)", () => {
-    // arrange
-    const options = resolveOptions(
-      { token: { type: "string", title: "Token", description: "The token.", sensitive: true } },
-      { kind: "values", values: new Map([["token", "dummy-value-7"]]) },
-    );
-
-    // act
-    const notice = optionBlockedNotice(SUBJECT, { reason: "secret", keys: ["token"] }, options);
-
-    // assert
-    assert.deepStrictEqual(notice, {
-      kind: "option-blocked",
-      scope: "project",
-      file: "mcp-adapter.json",
-      plugin: "demo",
-      marketplace: "mp",
-      server: "srv",
-      names: ["token"],
-      reason: "secret",
-    });
-  });
 });

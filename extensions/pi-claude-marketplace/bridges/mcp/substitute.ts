@@ -182,9 +182,7 @@ const HEADERS_RULE: FieldRule = { fieldClass: "remote", secret: true, takesSecre
 // D-PO5-01: this one pass has the secrets beside the MCP values. No other place
 // joins the two maps, because the process variables come from `mcpValues`.
 // D-PO5-03: the text form gives a secret to every field, because its configs
-// stay in memory. `builtinServerConfig` asks `mcpOptionBlock` first, which still
-// blocks a server of Pi's built-in MCP with a secret in `command`, `args`, or
-// `url`.
+// stay in memory.
 function optionPass(
   form: McpOptionForm,
   options: ResolvedOptions | undefined,

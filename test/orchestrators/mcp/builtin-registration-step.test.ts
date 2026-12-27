@@ -927,7 +927,7 @@ describe("builtinRegistrationStep", () => {
     verify(ctx);
   });
 
-  test("D-PO5-01 / D-PO1-09: a server gets the secret that its env names, one with a secret in its arguments is skipped, and no debug line holds the secret", async (t) => {
+  test("D-PO5-01 / D-PO1-09: a server gets the secret that its env or its arguments name, one whose secret is a home path is skipped, and no debug line holds a secret", async (t) => {
     // arrange
     const fixture = await session(t);
     const logged = captureDebugLog(t);
@@ -936,27 +936,40 @@ describe("builtinRegistrationStep", () => {
         ...installRecord(fixture.pluginRoot, [
           { name: "keyed", config: { command: "node", env: { TOKEN: "${user_config.token}" } } },
           { name: "shown", config: { command: "node", args: ["${user_config.token}"] } },
+          { name: "homed", config: { command: "node", args: ["${user_config.folder}"] } },
         ]),
         userConfig: {
           token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+          folder: { type: "string", title: "Folder", description: "The folder.", sensitive: true },
         },
       },
     });
     await writeJson(path.join(fixture.environment.agentDir, "claude-plugins.secrets.json"), {
       pluginSecrets: {
-        [savedKey("demo@mp", fixture.marketplaceRoot)]: { options: { token: "$dummy-value-7" } },
+        [savedKey("demo@mp", fixture.marketplaceRoot)]: {
+          options: { token: "$dummy-value-7", folder: "~/dummy-value-8" },
+        },
       },
     });
     const ctx = sessionContext(fixture, false);
     const pi = emptyRegistry();
+    const dirs = {
+      CLAUDE_PLUGIN_ROOT: fixture.pluginRoot,
+      CLAUDE_PLUGIN_DATA: dataDir(fixture, "user"),
+    };
+    when(() => {
+      pi.registerMcpServer("plugin_demo_shown", {
+        command: "node",
+        args: ["$dummy-value-7"],
+        env: dirs,
+        timeout: 1800,
+        exposure: "deferred",
+      });
+    }).thenReturn(undefined);
     when(() => {
       pi.registerMcpServer("plugin_demo_keyed", {
         command: "node",
-        env: {
-          CLAUDE_PLUGIN_ROOT: fixture.pluginRoot,
-          CLAUDE_PLUGIN_DATA: dataDir(fixture, "user"),
-          TOKEN: "$$dummy-value-7",
-        },
+        env: { ...dirs, TOKEN: "$$dummy-value-7" },
         timeout: 1800,
         exposure: "deferred",
       });
@@ -967,7 +980,7 @@ describe("builtinRegistrationStep", () => {
 
     // assert
     assert.deepStrictEqual(logged, [
-      "[mcp] MCP server plugin_demo_shown not registered: it names plugin options (secret): token",
+      "[mcp] MCP server plugin_demo_homed not registered: it names plugin options (home-path): folder",
     ]);
     verify(pi);
     verify(ctx);

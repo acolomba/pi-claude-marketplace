@@ -16,9 +16,10 @@
 // The top-level `_piClaudeMarketplace.serverChoices` member of the adapter
 // file holds a leaving server's user choices, keyed by its generated key and
 // recorded with the owning plugin's name and marketplace, until that plugin
-// stages the key again (D-08-02). pi-mcp-adapter ignores and keeps
-// unknown top-level members. Only the adapter file holds the member; Pi's
-// legacy `mcp.json` never gains it.
+// stages the key again (D-08-02). A server that runs from pi-mcp-adapter's
+// memory has no entry, so its choices stay there (D-PO5-03). pi-mcp-adapter
+// ignores and keeps unknown top-level members. Only the adapter file holds the
+// member; Pi's legacy `mcp.json` never gains it.
 
 import { readFile } from "node:fs/promises";
 
@@ -621,6 +622,77 @@ function withMember(
   return next;
 }
 
+/** D-PO5-03: what taking the entries of servers in memory out of a document gives. */
+export interface MemoryServerMove {
+  /** The document without the plugin's entries under the keys. */
+  readonly config: McpConfigDoc;
+}
+
+/** The server map without the entries of the plugin under `keys`. */
+function withoutOwnedServers(
+  servers: Readonly<Record<string, unknown>>,
+  owner: { readonly pluginName: string; readonly marketplaceName: string },
+  keys: ReadonlySet<string>,
+): Record<string, unknown> {
+  const kept: Record<string, unknown> = {};
+  for (const [name, entry] of Object.entries(servers)) {
+    if (!keys.has(name) || !isOwnedBy(entry, owner.pluginName, owner.marketplaceName)) {
+      safeSet(kept, name, entry);
+    }
+  }
+
+  return kept;
+}
+
+/**
+ * D-PO5-03: takes the entries that the `(pluginName, marketplaceName)` pair
+ * owns under `keys` out of every server map, for servers that pi-mcp-adapter
+ * runs from its memory. An entry of any form under the key would stop the
+ * registration there, so no kept override is written back. The user's carried
+ * fields go into the choice store instead, all of them, and the registration
+ * reads them from it. A choice that the store holds already stays when the entry
+ * has none. The user's `caFile` and the fields of an override that never applied
+ * have no place in a registration (D-PG9-14). Any other entry stays, and a
+ * document without an entry to take out comes back as it is.
+ */
+export function withoutMemoryServers(
+  config: McpConfigDoc,
+  pluginName: string,
+  marketplaceName: string,
+  keys: ReadonlySet<string>,
+): MemoryServerMove {
+  const leaving = Object.entries(ownedServers(config, pluginName, marketplaceName)).filter(
+    ([name]) => keys.has(name),
+  );
+  if (leaving.length === 0) {
+    return { config };
+  }
+
+  const captured: Record<string, StoredChoice> = {};
+  for (const [name, entry] of leaving) {
+    const fields = Object.fromEntries(
+      Object.entries(userCarriedFields(entry)).filter(([field]) => field !== "caFile"),
+    );
+    if (Object.keys(fields).length > 0) {
+      safeSet(captured, name, { plugin: pluginName, marketplace: marketplaceName, fields });
+    }
+  }
+
+  const serverMaps = new Map(
+    [...config.serverMaps].map(
+      ([key, servers]) =>
+        [key, withoutOwnedServers(servers, { pluginName, marketplaceName }, keys)] as const,
+    ),
+  );
+  const doc = withChoices(
+    { ...config.doc, ...Object.fromEntries(serverMaps) },
+    readChoiceStore(config.doc),
+    captured,
+    [],
+  );
+  return { config: { ...config, doc, serverMaps } };
+}
+
 /** The store's next `serverChoices` map: captures replace or append, consumed names leave. */
 function nextChoices(
   choices: Readonly<Record<string, unknown>>,
@@ -641,6 +713,34 @@ function nextChoices(
   }
 
   return next;
+}
+
+/**
+ * D-08-02: `next` with the choice store `store` updated: `captured` replaces or
+ * adds choices, and the names in `consumed` leave. It is `next` when nothing
+ * changes, and when there is no store to write to.
+ */
+function withChoices(
+  next: RawMcpDoc,
+  store: ChoiceStore | undefined,
+  captured: Readonly<Record<string, StoredChoice>>,
+  consumed: readonly string[],
+): RawMcpDoc {
+  if (store === undefined || (Object.keys(captured).length === 0 && consumed.length === 0)) {
+    return next;
+  }
+
+  const choices = nextChoices(store.choices, captured, consumed);
+  const member = withMember(
+    store.member,
+    SERVER_CHOICES_KEY,
+    Object.keys(choices).length > 0 ? choices : undefined,
+  );
+  return withMember(
+    next,
+    CLAUDE_MARKETPLACE_MARKER_KEY,
+    Object.keys(member).length > 0 ? member : undefined,
+  );
 }
 
 /**
@@ -673,19 +773,5 @@ export function withPluginServersKeepingChoices(
   const consumed = Object.keys(entries).filter(
     (name) => ownedChoiceOf(store.choices, name, pluginName, marketplaceName) !== undefined,
   );
-  if (Object.keys(captured).length === 0 && consumed.length === 0) {
-    return next;
-  }
-
-  const choices = nextChoices(store.choices, captured, consumed);
-  const member = withMember(
-    store.member,
-    SERVER_CHOICES_KEY,
-    Object.keys(choices).length > 0 ? choices : undefined,
-  );
-  return withMember(
-    next,
-    CLAUDE_MARKETPLACE_MARKER_KEY,
-    Object.keys(member).length > 0 ? member : undefined,
-  );
+  return withChoices(next, store, captured, consumed);
 }

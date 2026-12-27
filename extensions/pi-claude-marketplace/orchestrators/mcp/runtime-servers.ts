@@ -2,11 +2,14 @@
  * The plugin MCP servers that pi-mcp-adapter runs from its memory.
  *
  * D-PO5-03: a server whose `command`, `args`, or `url` names a secret has no
- * entry in `mcp-adapter.json`, because the entry would show the secret. This
- * holder builds its definition from the install record and the saved values, and
- * registers it with pi-mcp-adapter. A definition is in the memory of this
- * process and of the adapter only. It must never go to a file, a debug line,
- * or a session entry.
+ * entry in `mcp-adapter.json`, because the entry would show the secret. When
+ * its value is no secret any more, the server still has none until a stage
+ * writes it, and it keeps running from here. So this holder takes each server
+ * that names an option in one of these fields and has no entry. It builds the
+ * server's definition from the install record and the saved values, and registers
+ * it with pi-mcp-adapter. A definition is in the memory of this process and of
+ * the adapter only. It must never go to a file, a debug line, or a session
+ * entry.
  *
  * The holder also keeps the set of the registered keys, which the tool limits
  * and the hooks bridge read to know the tools of these servers (D-PO5-04). Of
@@ -28,7 +31,7 @@ import {
 } from "../../bridges/mcp/adapter-doc.ts";
 import { withAdapterOptionValues } from "../../bridges/mcp/adapter-escape.ts";
 import { runtimeDefinitions } from "../../bridges/mcp/runtime-definition.ts";
-import { mcpOptionBlock, runsFromMemory } from "../../domain/claude-mcp-variables.ts";
+import { directOptionKeys, mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { foldedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions } from "../../domain/user-config.ts";
@@ -76,12 +79,6 @@ export interface RuntimeServersDeps {
   /** The live set that this holder fills and empties. Its readers share it. */
   readonly keys: Set<string>;
   readonly env: NodeJS.ProcessEnv;
-  /**
-   * What keeps a server from running, `mcpOptionBlock` unless a caller names
-   * another judge. That one blocks each server with a secret in `command`,
-   * `args`, or `url`, so a caller that wants such a server to run passes its own.
-   */
-  readonly blockOf?: typeof mcpOptionBlock;
 }
 
 /** One server that the records want, under the key that pi-mcp-adapter knows. */
@@ -106,7 +103,6 @@ interface BuildFacts {
   readonly cwd: string;
   readonly files: AdapterFiles;
   readonly env: NodeJS.ProcessEnv;
-  readonly blockOf: typeof mcpOptionBlock;
   readonly unusedTool: string;
 }
 
@@ -127,12 +123,20 @@ function debugLog(detail: string): void {
   hookDebugLog(detail, "mcp");
 }
 
-/** The declared servers of one record that run from memory, by their key. */
+/**
+ * The declared servers of one record that run from memory when no file has an
+ * entry for them, by their key. A server of a plugin without options never left
+ * its file for one.
+ */
 function memoryServersOf(
   { plugin, servers, options }: RecordServers,
-  { env, blockOf }: BuildFacts,
+  env: NodeJS.ProcessEnv,
 ): Record<string, unknown> {
   const declared = declaredOptions(withAdapterOptionValues(options, env));
+  if (declared === undefined) {
+    return {};
+  }
+
   const found: Record<string, unknown> = {};
   for (const { name, config } of servers) {
     const key = ADAPTER_PROFILE.serverName(plugin, name);
@@ -140,12 +144,12 @@ function memoryServersOf(
       continue;
     }
 
-    const block = blockOf(config, declared, env);
+    const block = mcpOptionBlock(config, declared, env);
     if (block !== undefined) {
       debugLog(
         `MCP server ${key} does not run from memory: ${block.reason} (${block.keys.join(", ")})`,
       );
-    } else if (runsFromMemory(config, declared)) {
+    } else if (directOptionKeys(config).length > 0) {
       found[key] = config;
     }
   }
@@ -161,7 +165,7 @@ function wantedOf(record: RecordServers, facts: BuildFacts): WantedServer[] {
     return [];
   }
 
-  const servers = memoryServersOf(record, facts);
+  const servers = memoryServersOf(record, facts.env);
   const definitions = runtimeDefinitions({
     plugin,
     marketplace,
@@ -257,11 +261,7 @@ async function wake(
 }
 
 /** Creates the holder. Creating it reads nothing and calls nothing on Pi. */
-export function createRuntimeServers({
-  keys,
-  env,
-  blockOf = mcpOptionBlock,
-}: RuntimeServersDeps): RuntimeServers {
+export function createRuntimeServers({ keys, env }: RuntimeServersDeps): RuntimeServers {
   const live = new Map<string, LiveServer>();
   const unusedTool = `pcm_${randomUUID().replaceAll("-", "")}`;
   // The number of the newest pass. An older one whose load stopped waiting for
@@ -277,7 +277,7 @@ export function createRuntimeServers({
     const scopes: readonly Scope[] = projectLoads ? SCOPES : ["user"];
     const files = await readAdapterFiles(scopes, cwd);
     const { found, failures } = await walkEnabledRecords({ cwd, projectLoads, saved }, (record) =>
-      wantedOf(record, { cwd, files, env, blockOf, unusedTool }),
+      wantedOf(record, { cwd, files, env, unusedTool }),
     );
     const unread = scopes.filter((scope) => !files.has(scope)).map((scope) => ({ scope }));
     return { servers: chosenServers(found, files), failures: [...failures, ...unread] };
