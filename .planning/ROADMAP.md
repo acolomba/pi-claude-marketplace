@@ -317,7 +317,23 @@ Plans:
   3. A `PostModelSwitch` hook that names `claude-opus-5-6` or `claude-sonnet-5-6` runs on a switch to that model, a hook for another model does not, and the install reports no matcher mismatch for these names (PMDL-02).
   4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a subagent runs on that model wherever Claude Code lets the variable decide (PMDL-03).
   5. An agent runs on the model of its frontmatter with no flag, or PMDL-04 is closed with the maintainer's decision ID (PMDL-04).
-**Plans**: TBD
+**Plans**: 0/7 plans executed
+
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — Select the current Claude models: `opus` and `sonnet` mean version 5.6, a provider that lacks it gives the next older version of the family, and a hook matcher can name the 5.6 models.
+- [ ] 04-02-PLAN.md — Refuse a plugin source that lacks `./`, before anything goes to a git host, and keep the token and telemetry variables away from hooks and `!` commands.
+- [ ] 04-03-PLAN.md — Match the paths of an `if` rule and of `disallowed-tools` as Claude Code does, and run a hook only for the tool that its rule names.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 04-04-PLAN.md — Choose the real model when a subagent starts, with virtual models of Pi, and prove it with real subagents for each way to start one.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 04-05-PLAN.md — Run every plugin agent on the model of its file with no flag, forks included, with one warning when that model cannot run.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 04-06-PLAN.md — Accept `--map-model` without any effect, in every layer, in both README files, and in the requirements document.
+- [ ] 04-07-PLAN.md — Let `CLAUDE_CODE_SUBAGENT_MODEL` select the model of plugin agents and forks where neither the call nor a file names one.
 
 #### Phase 5: Plugin Names, Manifest, and Catalog
 
