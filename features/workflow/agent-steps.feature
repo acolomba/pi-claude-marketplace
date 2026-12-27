@@ -39,7 +39,7 @@ Feature: Workflow agent steps
       | call | model       |
       | 1    | faux/faux-1 |
 
-  Scenario: A workflow step on a plugin agent that names a Claude family runs on the session's model
+  Scenario: A workflow step on a plugin agent that names a Claude family runs on Pi's default model
     Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
       | companion            |
       | pi-subagents         |

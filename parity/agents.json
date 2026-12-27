@@ -299,7 +299,7 @@
       ],
       "limits": [
         {
-          "text": "An agent that a workflow, `/run` of pi-subagents, or another extension starts gets no model. It runs on the model that such a start gives an agent without one, because its file names none and no extension can set the model of such a start.",
+          "text": "An agent that a workflow, `/run` of pi-subagents, or another extension starts gets no model. It runs on the model that such a start gives an agent without one, because its file names none and pi-subagents and the workflow engine offer no documented way to set the model of such a start.",
           "decision": "D-CPL-08"
         }
       ],
@@ -744,7 +744,7 @@
           "decision": "D-CPL-08"
         },
         {
-          "text": "An agent that a workflow, `/run` of pi-subagents, or another extension starts gets no model. It runs on the model that such a start gives an agent without one, because its file names none and no extension can set the model of such a start.",
+          "text": "An agent that a workflow, `/run` of pi-subagents, or another extension starts gets no model. It runs on the model that such a start gives an agent without one, because its file names none and pi-subagents and the workflow engine offer no documented way to set the model of such a start.",
           "decision": "D-CPL-08"
         },
         {

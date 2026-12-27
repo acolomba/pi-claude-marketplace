@@ -445,7 +445,7 @@ The ledger rows, their pages, README.md, README.es.md, CHANGELOG.md, the require
 | W1 | Warning | "No extension can set the model of such a start" is too strong for `/run`. It stands in `parity/agents.json:302` and `:747`, `parity/settings-and-variables.json:326`, their pages, `docs/env-vars.md:414`, and D-CPL4-09. Better: "because pi-subagents and the workflow engine offer no documented way to set the model of such a start" |
 | W2 | Warning | `04-VALIDATION.md` still describes the removed models: rows 68 to 75, the Wave 0 list, and the first manual check, which asks for the entries of `claude-plugins` in `/model`. Its second manual check, with a real key, can go too |
 | W3 | Warning | `npm run check:merge` has no complete result for this commit |
-| I1 | Info | The title "A workflow step on a plugin agent that names a Claude family runs on the session's model" (`features/workflow/agent-steps.feature:42`) names the wrong model. The engine uses Pi's default model, which is the same one in that scenario |
+| I1 | Info | The title "A workflow step on a plugin agent that names a Claude family runs on Pi's default model" (`features/workflow/agent-steps.feature:42`) names the wrong model. The engine uses Pi's default model, which is the same one in that scenario |
 | I2 | Info | `04-CONTEXT.md` still gives virtual models as the route. D-CPL-08 replaces it |
 | I3 | Info | The backlog entry SLOTTRUST-01 holds IN-01 of the review. It affects only a program with several open Pi sessions |
 

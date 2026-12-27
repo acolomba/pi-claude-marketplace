@@ -411,7 +411,7 @@ CLAUDE_CODE_SUBAGENT_MODEL names it.
 
 In Claude Code, the variable reaches more subagents than here. These get no model from it (`env.var.CLAUDE_CODE_SUBAGENT_MODEL`):
 
-- An agent that a workflow, `/run` of pi-subagents, or another extension starts, because no extension can set the model of such a start.
+- An agent that a workflow, `/run` of pi-subagents, or another extension starts, because pi-subagents and the workflow engine offer no documented way to set the model of such a start.
 - An agent that no plugin installed, such as your own agents and those that come with pi-subagents. To give them a model, set `subagents.defaultModel` in Pi's settings.
 
 An agent that you installed with an earlier release has no `model` in its file unless you used `--map-model` and its plugin names a Claude model. So the variable can decide for it although its plugin names a model. Run `/claude:plugin reinstall --keep-data`, then `/reload`.
