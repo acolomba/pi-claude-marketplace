@@ -82,13 +82,18 @@ describe("PLAIN_DENIED_NAMES", () => {
 });
 
 describe("REMOTE_SINK_DENIED_NAMES", () => {
-  test("AVAR-05: holds the 275 remote-sink names of Claude Code 2.1.291", () => {
+  test("AVAR-05, D-CPL4-08: holds the 275 remote-sink names of Claude Code 2.1.291 and Pi's login token", () => {
+    // arrange
+    const claudeNames = new Set(REMOTE_SINK_DENIED_NAMES);
+
     // act
-    const digest = digestOf(REMOTE_SINK_DENIED_NAMES);
+    const holdsPiToken = claudeNames.delete("ANTHROPIC_OAUTH_TOKEN");
+    const digest = digestOf(claudeNames);
 
     // assert
+    assert.strictEqual(holdsPiToken, true);
     assert.deepStrictEqual(
-      { size: REMOTE_SINK_DENIED_NAMES.size, digest },
+      { size: claudeNames.size, digest },
       {
         size: 275,
         digest: "b4bd5ae4d4e6f7da74b3742b5fdacb94f943f60fff049fefaffea82dba1ae80d",

@@ -214,6 +214,14 @@ describe("resolveAgentModel", () => {
       choice: { kind: "model", model: OPUS_5_5, wanted: "claude-opus-5-6" },
     },
     {
+      words:
+        "D-CPL4-02: an agent stays on the session's provider while another one has a newer model",
+      value: "opus",
+      available: [{ provider: "other", id: "claude-opus-5-6" }, OPUS_4_8, SONNET_5],
+      parent: SONNET_5,
+      choice: { kind: "model", model: OPUS_4_8, wanted: "claude-opus-5-6" },
+    },
+    {
       words: "D-RG7-02: an exact name gives that model",
       value: "faux/scripted",
       available: all,

@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import { describe, test } from "node:test";
 
 import {
@@ -11,6 +13,7 @@ import {
   startingModel,
 } from "../../../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { piModel } from "../../platform/pi-model-seed.ts";
 
 import type { ModelRef } from "../../../extensions/pi-claude-marketplace/domain/claude-model.ts";
@@ -47,6 +50,7 @@ function modelOf(provider: string, id: string): RealModel {
 const SCRIPTED = modelOf("faux", "scripted");
 const OPUS_4_8 = modelOf("faux", "claude-opus-4-8");
 const OPUS_5_5 = modelOf("faux", "claude-opus-5-5");
+const OPUS_5_6 = modelOf("faux", "claude-opus-5-6");
 const VIRTUAL_OPUS = modelOf("claude-plugins", "opus");
 const VIRTUAL_HAIKU = modelOf("claude-plugins", "haiku");
 
@@ -532,7 +536,7 @@ describe("the route of the main session", () => {
       value: "opus",
       available: [SCRIPTED, OPUS_4_8],
       all: [SCRIPTED, OPUS_4_8, OPUS_5_5],
-      line: "claude-plugins/opus runs on faux/claude-opus-4-8: no provider with a key offers claude-opus-5-6",
+      line: "claude-plugins/opus runs on faux/claude-opus-4-8: faux has no claude-opus-5-6 that can run",
     },
   ]) {
     test(`D-CPL4-09: a value ${words} leaves one debug line`, async (t) => {
@@ -665,6 +669,25 @@ function scopeSettings(allow: readonly string[], strict = false): ReadScopeSetti
   return () => ({ user: { subagents: { modelScope: { enforce: true, strict, allow } } } });
 }
 
+test("D-CPL4-09: an agent whose value names one of our models runs on its session's model", async () => {
+  // arrange
+  const slot = {};
+  const pi = recordingPi();
+  const ctx = contextOf({ model: SCRIPTED, available: [SCRIPTED, VIRTUAL_OPUS] });
+  createMainAgentModels(pi, {}, slot, noScope).follow(ctx, SCRIPTED, ["claude-plugins/opus"]);
+  const asked = modelOf("claude-plugins", "claude-plugins/opus");
+
+  // act
+  const route = await routeOf(
+    childSession(slot),
+    contextOf({ model: asked, available: [SCRIPTED, VIRTUAL_OPUS] }),
+    requestOf(asked),
+  );
+
+  // assert
+  assert.deepStrictEqual(route, { model: SCRIPTED, thinkingLevel: "high" });
+});
+
 describe("the user's list of models for subagents", () => {
   for (const { words, settings, model } of [
     {
@@ -682,13 +705,6 @@ describe("the user's list of models for subagents", () => {
       settings: scopeSettings(["inherit"], true),
       model: SCRIPTED,
     },
-    {
-      words: "a child runs on the newest version when the settings cannot be read",
-      settings: () => {
-        throw new Error("no settings");
-      },
-      model: OPUS_5_5,
-    },
   ]) {
     test(`T-04-34: ${words}`, async () => {
       // arrange
@@ -701,6 +717,67 @@ describe("the user's list of models for subagents", () => {
 
       // assert
       assert.deepStrictEqual(route, { model, thinkingLevel: "high" });
+    });
+  }
+
+  test("NFR-2: a child runs on the newest version when no settings can be found, with one debug line", async (t) => {
+    // arrange
+    const slot = {};
+    mainSession(slot, SCRIPTED, {}, () => {
+      throw new Error("no folder");
+    });
+    const pi = childSession(slot);
+    const log = captureDebugLog(t);
+
+    // act
+    const route = await routeOf(
+      pi,
+      contextOf({ model: VIRTUAL_OPUS, available: [SCRIPTED, OPUS_5_6] }),
+      requestOf(VIRTUAL_OPUS),
+    );
+
+    // assert
+    assert.deepStrictEqual(route, { model: OPUS_5_6, thinkingLevel: "high" });
+    assert.deepStrictEqual(log, [
+      "[models] the settings with subagents.modelScope cannot be found, so no list counts",
+    ]);
+  });
+
+  for (const { words, register } of [
+    {
+      words: "in Pi's own process",
+      register: (): RecordingPi => {
+        const slot = {};
+        const main = recordingPi();
+        createMainAgentModels(main, {}, slot).follow(contextOf({ model: SCRIPTED }), SCRIPTED);
+        return childSession(slot);
+      },
+    },
+    {
+      words: "in the background",
+      register: (): RecordingPi => {
+        const pi = recordingPi();
+        registerBackgroundModels(pi, {}, {});
+        return pi;
+      },
+    },
+  ]) {
+    test(`T-04-34: a child ${words} keeps to the user's strict list after the settings file broke`, async (t) => {
+      // arrange
+      const { agentDir, cwd } = await createHermeticEnvironment(t, "virtual-models-");
+      const file = path.join(agentDir, "settings.json");
+      const settings = scopeSettings(["faux/claude-opus-4-8"], true)(cwd, true).user;
+      await writeFile(file, JSON.stringify(settings));
+      const pi = register();
+      const ctx = { ...contextOf({ model: VIRTUAL_OPUS }), cwd };
+      await routeOf(pi, ctx, requestOf(VIRTUAL_OPUS));
+      await writeFile(file, "");
+
+      // act
+      const route = await routeOf(pi, ctx, requestOf(VIRTUAL_OPUS));
+
+      // assert
+      assert.deepStrictEqual(route, { model: OPUS_4_8, thinkingLevel: "high" });
     });
   }
 

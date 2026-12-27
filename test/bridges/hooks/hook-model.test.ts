@@ -144,7 +144,7 @@ test("D-CPL4-09: a requested model that gives an older version writes one debug 
   // assert
   assert.strictEqual(selected, older);
   assert.deepStrictEqual(diagnostics, [
-    '[hooks] agent: requested model "\\tsonnet": no provider with a key offers claude-sonnet-5-6, so other/claude-sonnet-5-5 runs',
+    '[hooks] agent: requested model "\\tsonnet": other has no claude-sonnet-5-6, so other/claude-sonnet-5-5 runs',
   ]);
 });
 

@@ -692,6 +692,40 @@ Feature: Agent invocation
       | 4    | faux/claude-sonnet-5-6 |
       | 5    | faux/faux-1            |
 
+  Scenario: An agent goes to another provider with a key only when the provider of the conversation has no model of its family
+    Given pi runs with the scripted model, a provider "other" with a key, and these models and companions:
+      | kind                        | name              |
+      | model                       | claude-opus-5-5   |
+      | model of the other provider | claude-opus-5-6   |
+      | model of the other provider | claude-sonnet-5-6 |
+      | companion                   | pi-subagents      |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model  | body                                |
+      | planner.md  | planner  | Plans the work.                | opus   | Plan the work that the task names.  |
+      | reviewer.md | reviewer | Reviews the files it is given. | sonnet | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:planner","task":"Plan the README.","async":false}    |
+      | One section is enough.      |          |                                                                     |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      | Both agents answered.       |          |                                                                     |
+    When the user prompts "Ask both agents about the README."
+    Then the model calls run on these models:
+      | call | model                   |
+      | 1    | faux/faux-1             |
+      | 2    | faux/claude-opus-5-5    |
+      | 3    | faux/faux-1             |
+      | 4    | other/claude-sonnet-5-6 |
+      | 5    | faux/faux-1             |
+
   Scenario: An agent of the family of the conversation runs on its model, and an agent that names a version runs on that version
     Given pi runs with the scripted model, these extra models, and these companions:
       | kind      | name            |

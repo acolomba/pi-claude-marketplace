@@ -100,7 +100,7 @@ test("T-04-34: a list that leaves out the newest version gives the next one and 
   // assert
   assert.deepStrictEqual(given, { kind: "model", model: OPUS_4_7 });
   assert.deepStrictEqual(logged, [
-    "[models] CLAUDE_CODE_SUBAGENT_MODEL gives anthropic/claude-opus-4-7: no provider with a key offers claude-opus-5-6",
+    "[models] CLAUDE_CODE_SUBAGENT_MODEL gives anthropic/claude-opus-4-7: anthropic has no claude-opus-5-6 that can run",
   ]);
 });
 

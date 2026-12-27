@@ -189,7 +189,23 @@ Given(
   "pi runs with the scripted model and a provider {string} without a key that offers the model {string}",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, provider: string, model: string) {
-    await this.usePiWithProfile({ companions: [], keylessProvider: { provider, model } });
+    await this.usePiWithProfile({
+      companions: [],
+      secondProvider: { provider, hasKey: false, models: [model] },
+    });
+  },
+);
+
+// D-CPL4-02: both providers have a key, so the choice between them decides.
+Given(
+  "pi runs with the scripted model, the extra model {string}, and a provider {string} with a key that offers the model {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, model: string, provider: string, other: string) {
+    await this.usePiWithProfile({
+      companions: [],
+      models: [model],
+      secondProvider: { provider, hasKey: true, models: [other] },
+    });
   },
 );
 

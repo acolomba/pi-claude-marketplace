@@ -420,13 +420,16 @@ const FILES = [
   "srcs/a.ts",
 ];
 
-// Each row holds the files of `FILES` that a pattern selects in a hook's `if`,
-// and in `disallowed-tools` where that differs.
-const PATTERNS: readonly {
+// The files that a pattern selects in a hook's `if`, and in `disallowed-tools`
+// where that differs.
+interface PatternRow {
   readonly raw: string;
   readonly selects: readonly string[];
   readonly limits?: readonly string[];
-}[] = [
+}
+
+// Each row is about `FILES`.
+const PATTERNS: readonly PatternRow[] = [
   { raw: "**/x.ts", selects: ["x.ts", "a/x.ts"] },
   { raw: "a/**/x.ts", selects: ["a/x.ts"] },
   { raw: "src/**/app.ts", selects: ["src/app.ts", "src/deep/app.ts"] },
@@ -486,6 +489,83 @@ const PATTERNS: readonly {
   { raw: "**", selects: FILES },
   { raw: "*", selects: FILES },
   { raw: "**/**", selects: FILES },
+];
+
+const TS_FILES = ["src/app.ts", "src/deep/a.ts", "src/a/b/c.ts", "x.ts", "sub/x.ts", "Foo.ts"];
+const TRIED_FILES = [
+  "src/app.ts",
+  "src/deep/a.ts",
+  "src/a/b/c.ts",
+  "vendor/src/lib.js",
+  "secrets/b",
+  "a/secrets/b",
+  "x.ts",
+  "sub/x.ts",
+  "ab.txt",
+  "a?.txt",
+  "[a].txt",
+  "a.txt",
+  ".env",
+  "sub/.env",
+  "docs/readme.md",
+  "deep/docs/readme.md",
+  "Foo.ts",
+  "build/out/x.js",
+  "foo bar.txt",
+  "!neg.txt",
+  "#h.txt",
+];
+
+// The files of a run of Claude Code 2.1.358 with the `if` of a hook. With the
+// rows of `PATTERNS`, the two tables hold each of the 59 patterns of that run.
+const TRIED: readonly PatternRow[] = [
+  { raw: "src/**/a.ts", selects: ["src/deep/a.ts"] },
+  { raw: "src/**/*.ts", selects: ["src/app.ts", "src/deep/a.ts", "src/a/b/c.ts"] },
+  { raw: "**/app.ts", selects: ["src/app.ts"] },
+  { raw: "**/*.ts", selects: TS_FILES },
+  { raw: "*.ts", selects: TS_FILES },
+  { raw: "secrets/**", selects: ["secrets/b"], limits: ["secrets/b", "a/secrets/b"] },
+  { raw: "secrets/*", selects: ["secrets/b"] },
+  { raw: "/secrets/**", selects: ["secrets/b"] },
+  { raw: "a/secrets/**", selects: ["a/secrets/b"] },
+  { raw: "**/secrets/**", selects: ["secrets/b", "a/secrets/b"] },
+  { raw: "?.ts", selects: ["src/deep/a.ts", "src/a/b/c.ts", "x.ts", "sub/x.ts"] },
+  { raw: "a?.txt", selects: ["ab.txt", "a?.txt"] },
+  { raw: "[ab].txt", selects: ["a.txt"] },
+  { raw: "[a-c]*.txt", selects: ["ab.txt", "a?.txt", "a.txt"] },
+  // Claude Code selects no file here. Ours selects the file that the rule names.
+  { raw: "a\\?.txt", selects: ["a?.txt"] },
+  { raw: ".env", selects: [".env", "sub/.env"] },
+  { raw: "**/.env", selects: [".env", "sub/.env"] },
+  { raw: "docs/readme.md", selects: ["docs/readme.md"] },
+  { raw: "docs", selects: ["docs/readme.md", "deep/docs/readme.md"] },
+  { raw: "build", selects: ["build/out/x.js"] },
+  { raw: "build/**", selects: ["build/out/x.js"] },
+  { raw: "deep/**/readme.md", selects: ["deep/docs/readme.md"] },
+  { raw: "foo.ts", selects: ["Foo.ts"] },
+  { raw: "*.TS", selects: TS_FILES },
+  { raw: "foo bar.txt", selects: ["foo bar.txt"] },
+  { raw: "!neg.txt", selects: [] },
+  { raw: "\\!neg.txt", selects: ["!neg.txt"] },
+  { raw: "#h.txt", selects: [] },
+  { raw: "a.txt ", selects: ["a.txt"] },
+  { raw: "", selects: TRIED_FILES },
+  { raw: "/**", selects: TRIED_FILES },
+  { raw: "//**/x.ts", selects: ["x.ts", "sub/x.ts"] },
+  { raw: "~/**", selects: [] },
+  { raw: "src/deep/../app.ts", selects: [] },
+  { raw: "src//app.ts", selects: ["src/app.ts"] },
+  { raw: "src/a/**/c.ts", selects: ["src/a/b/c.ts"] },
+  {
+    raw: "**src/**",
+    selects: ["src/app.ts", "src/deep/a.ts", "src/a/b/c.ts", "vendor/src/lib.js"],
+  },
+  { raw: "./*.ts", selects: TS_FILES },
+];
+
+const FILE_ROWS = [
+  ...PATTERNS.map((row) => ({ ...row, all: FILES })),
+  ...TRIED.map((row) => ({ ...row, all: TRIED_FILES })),
 ];
 
 // Each row says whether a pattern selects the path `folder` itself.
@@ -851,7 +931,7 @@ describe("compilePathGlob", () => {
     });
   }
 
-  for (const { raw, selects, limits } of PATTERNS) {
+  for (const { raw, selects, limits, all } of FILE_ROWS) {
     for (const { mode, expectedFiles } of [
       { mode: "if", expectedFiles: selects },
       { mode: "deny", expectedFiles: limits ?? selects },
@@ -861,7 +941,7 @@ describe("compilePathGlob", () => {
         const pathGlob = compilePathGlob(raw, WORK, mode);
 
         // act
-        const files = FILES.filter((file) => pathGlob.testAbsolute(`/work/${file}`));
+        const files = all.filter((file) => pathGlob.testAbsolute(`/work/${file}`));
 
         // assert
         assert.deepStrictEqual(files, expectedFiles);
@@ -877,7 +957,7 @@ describe("compilePathGlob", () => {
         );
 
         // act
-        const files = FILES.filter((file) =>
+        const files = all.filter((file) =>
           pathGlob.testAbsolute(`c:\\Work\\${file.replaceAll("/", "\\")}`),
         );
 

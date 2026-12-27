@@ -31,6 +31,7 @@ import { readRegistrySnapshot, REGISTRY_PROBE_COMMAND } from "../lib/pi-registry
 import { listedCommands } from "../lib/pi-rpc.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../support/world.ts";
 
+import type { SecondProvider } from "../lib/scripted-model/extension.ts";
 import type { ScenarioWorld } from "../support/world.ts";
 
 // Pi loads every extension twice in a project that needs a trust decision,
@@ -46,18 +47,23 @@ function companionsOf(table: DataTable): string[] {
   return rows.map(([name]) => name ?? "");
 }
 
+// The names that a table lists for a kind, when each row has one of `kinds`.
+function namesByKind<Kind extends string>(
+  table: DataTable,
+  kinds: readonly Kind[],
+): (kind: Kind) => string[] {
+  const [header, ...rows] = table.raw();
+  assert.deepStrictEqual(header, ["kind", "name"]);
+  const unknown = rows.map(([kind]) => kind).filter((kind) => !kinds.some((one) => one === kind));
+  assert.deepStrictEqual(unknown, []);
+  return (wanted) => rows.filter(([kind]) => kind === wanted).map(([, name = ""]) => name);
+}
+
 // The names of a table that lists extra models and companions, each row with
 // its kind.
 function modelsAndCompanionsOf(table: DataTable): { models: string[]; companions: string[] } {
-  const [header, ...rows] = table.raw();
-  assert.deepStrictEqual(header, ["kind", "name"]);
-  const named = { models: new Array<string>(), companions: new Array<string>() };
-  for (const [kind, name = ""] of rows) {
-    assert.ok(kind === "model" || kind === "companion", `unknown kind: ${String(kind)}`);
-    named[kind === "model" ? "models" : "companions"].push(name);
-  }
-
-  return named;
+  const namesOf = namesByKind(table, ["model", "companion"]);
+  return { models: namesOf("model"), companions: namesOf("companion") };
 }
 
 // Starts the profile Pi with the companions `companionNames`, trusting the
@@ -75,6 +81,7 @@ async function startWithCompanions(
     readonly toolAllowlist?: readonly string[];
     readonly reasoningModel?: true;
     readonly models?: readonly string[];
+    readonly secondProvider?: SecondProvider;
     readonly session?: "saved";
     readonly variables?: Readonly<Record<string, string>>;
   } = {},
@@ -155,6 +162,23 @@ Given(
   async function (this: ScenarioWorld, table: DataTable) {
     const { models, companions } = modelsAndCompanionsOf(table);
     await startWithCompanions(this, companions, "trusted", { models });
+  },
+);
+
+// D-CPL4-02: another provider with a key offers models of the same families.
+Given(
+  "pi runs with the scripted model, a provider {string} with a key, and these models and companions:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, provider: string, table: DataTable) {
+    const namesOf = namesByKind(table, ["model", "model of the other provider", "companion"]);
+    await startWithCompanions(this, namesOf("companion"), "trusted", {
+      models: namesOf("model"),
+      secondProvider: {
+        provider,
+        hasKey: true,
+        models: namesOf("model of the other provider"),
+      },
+    });
   },
 );
 

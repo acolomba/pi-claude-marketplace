@@ -648,7 +648,7 @@ An option reference inside a default, such as `${FOO:-${user_config.x}}`, is fil
 Claude Code never gives some credentials to a plugin server. This extension applies the deny-list of Claude Code 2.1.291 (AVAR-05). It compares names without regard to case.
 
 - The plain list applies in all five fields. It holds the tokens and session secrets of Claude Code, the `OTEL_*` variables, and the `INPUT_` forms of some of these names.
-- The remote list applies only to `url` and `headers`, the fields that go to a remote server. It adds cloud, CI, package registry, proxy and webhook credentials, for example `ANTHROPIC_API_KEY`. It also covers the name patterns `GIT_CONFIG_*` and `CARGO_REGISTRIES_*_TOKEN`. A provider base URL such as `ANTHROPIC_BASE_URL` is withheld only when its value holds a credential, for example a password in the URL. This extension checks that value at install time.
+- The remote list applies only to `url` and `headers`, the fields that go to a remote server. It adds cloud, CI, package registry, proxy and webhook credentials, for example `ANTHROPIC_API_KEY`. This extension adds `ANTHROPIC_OAUTH_TOKEN`, Pi's own login token, which Claude Code does not know (D-CPL4-08). The list also covers the name patterns `GIT_CONFIG_*` and `CARGO_REGISTRIES_*_TOKEN`. A provider base URL such as `ANTHROPIC_BASE_URL` is withheld only when its value holds a credential, for example a password in the URL. This extension checks that value at install time.
 
 `GITHUB_TOKEN` and `GH_TOKEN` are on neither list, so a server receives them, as in Claude Code. `ANTHROPIC_API_KEY` is withheld only from `url` and `headers`. A stdio server gets it through `command`, `args` or `env`, as in Claude Code.
 

@@ -10,15 +10,38 @@ The Claude Code column reflects its published [subagents](https://code.claude.co
 
 An agent runs on the `model` of its file, as in Claude Code, and no flag is needed (D-CPL4-01). A larger model than that of the conversation costs more, and a smaller one costs less. The ledger rows are `frontmatter.agent.model` and `agent.behavior.model-by-family`.
 
-| `model` in the agent file                              | Claude Code | Pi  | The model that runs                                                                                                                                      |
-| ------------------------------------------------------ | ----------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sonnet`, `opus`, `haiku`, `fable`, `best`, `opusplan` | `✓`         | `✓` | The newest model of the family that a provider with a key offers, chosen when the agent starts (D-CPL4-02, D-CPL4-03). One `[1m]` at the end is ignored. |
-| A full id, such as `claude-opus-4-8`                   | `✓`         | `✓` | That version, or the next older one of its family that you can run. It never selects a newer one, except for Opus 4.0 and 4.1.                           |
-| `provider/id`, such as `openai/gpt-5`                  | `✗`         | `✓` | Exactly that model of Pi. The id can hold a colon.                                                                                                       |
-| `inherit`, or no `model`                               | `✓`         | `✓` | The model of the conversation. For an agent with no `model`, steps 4 and 5 of [the order](#which-setting-wins) come first.                               |
-| A model that you cannot run                            | `✗`         | `⚠` | The model of the conversation, with a warning. Claude Code ends the agent. Not decided yet (`frontmatter.agent.model`).                                  |
+| `model` in the agent file                              | Claude Code | Pi  | The model that runs                                                                                                                                                                                                                                        |
+| ------------------------------------------------------ | ----------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sonnet`, `opus`, `haiku`, `fable`, `best`, `opusplan` | `✓`         | `✓` | The newest model of the family that the provider of the conversation offers, chosen when the agent starts (D-CPL4-02, D-CPL4-03). If it offers none, [another provider](#which-provider-gets-the-prompt) runs the agent. One `[1m]` at the end is ignored. |
+| A full id, such as `claude-opus-4-8`                   | `✓`         | `✓` | That version, or the next older one of its family, chosen in the same order of providers. It never selects a newer one, except for Opus 4.0 and 4.1.                                                                                                       |
+| `provider/id`, such as `openai/gpt-5`                  | `✗`         | `✓` | Exactly that model of Pi. The id can hold a colon.                                                                                                                                                                                                         |
+| `inherit`, or no `model`                               | `✓`         | `✓` | The model of the conversation. For an agent with no `model`, steps 4 and 5 of [the order](#which-setting-wins) come first.                                                                                                                                 |
+| A model that you cannot run                            | `✗`         | `⚠` | The model of the conversation, with a warning. Claude Code ends the agent. Not decided yet (`frontmatter.agent.model`).                                                                                                                                    |
 
-The page about skills lists [which model each name selects](skills-commands-compatibility.md#the-names). An agent has one more rule: when its file or its call names the family of the conversation's model, the agent runs on that same model. For example, an agent on `opus` runs on Opus 5.5 while the conversation runs on Opus 5.5. A conversation on a model of another vendor belongs to no Claude family, so there the agent gets the newest one. The rule holds for the plain words `opus`, `sonnet`, `haiku`, and `fable`. `best`, `opusplan`, and a word with `[1m]` always select the model that the page about skills lists.
+The page about skills lists [which model each name selects](skills-commands-compatibility.md#the-names). An agent has one more rule: when its file or its call names the family of the conversation's model, the agent runs on that same model. For example, an agent on `opus` runs on Opus 5.5 while the conversation runs on Opus 5.5. A conversation on a model of another vendor belongs to no Claude family, so there the first row of the table holds. The rule holds for the plain words `opus`, `sonnet`, `haiku`, and `fable`. `best`, `opusplan`, and a word with `[1m]` always select the model that the page about skills lists.
+
+### Which provider gets the prompt
+
+A subagent stays on the provider of the conversation while that provider has a key and any model of the family that the agent may run. So an older version there wins over a newer one of another provider (D-CPL4-02).
+
+If the provider of the conversation has no such model, the agent runs on another provider for which Pi has a key. The prompt of the agent and the files that it reads then go to that provider, and Pi shows no notice. Two more cases send them to another provider:
+
+- The agent file names a `provider/id`. Read the agent files of a plugin before you install it.
+- The agent file names a full id, and the provider of the conversation has only newer versions of that family.
+
+Pi also counts keys that you did not give to Pi itself. A variable of your shell, such as `OPENROUTER_API_KEY`, `HF_TOKEN`, or `AWS_PROFILE`, and the login file of the Google Cloud program each count as a key.
+
+To choose the providers yourself, list their models in `subagents.modelScope` in Pi's `settings.json`. This example keeps each agent with a `model` on Anthropic or on the model of the conversation:
+
+```json
+{
+  "subagents": {
+    "modelScope": { "enforce": true, "allow": ["anthropic/*", "claude-plugins/*"] }
+  }
+}
+```
+
+The section about [limits](#limits-that-you-set-in-pi-subagents) says how far this setting reaches.
 
 ### Which setting wins
 
@@ -56,7 +79,9 @@ Right after an install, `/run` knows an agent whose file has a full id or a `pro
 
 ### Limits that you set in pi-subagents
 
-pi-subagents can limit the models of subagents with `subagents.modelScope`. While that setting is enforced, a call of the tool `subagent` gets the real model, chosen from the models that your list allows. If the list allows none that fits, the agent runs on the model of the conversation when the list allows that one. A change of the setting counts from the next start.
+pi-subagents can limit the models of subagents with `subagents.modelScope`. While that setting is enforced, a call of the tool `subagent` gets the real model, chosen from the models that your list allows. If the list allows none that fits, the agent runs on the model of the conversation when the list allows that one. A change of the setting counts from the next start. If a settings file cannot be read any more while an agent runs, its last content still counts.
+
+If Pi trusts the project, the `modelScope` in its `.pi/settings.json` replaces your whole list, as in pi-subagents. So a project with `enforce: false` switches off a strict list of yours. Look at that file before you trust a project.
 
 Some starts still show the name of ours, because the model does not start them with that tool: `/run`, the agents of a pi-subagents workflow, and a request of another extension. So these three points hold (`frontmatter.agent.model`):
 

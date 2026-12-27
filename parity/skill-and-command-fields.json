@@ -196,7 +196,11 @@
           "requirement": "PHRN-09"
         },
         {
-          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. It also misses three other spellings of a file name that Pi's read tool tries when the file is missing. Claude Code refuses such a link.",
+          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. Claude Code refuses such a link.",
+          "requirement": "PHRN-09"
+        },
+        {
+          "text": "A rule with a path compares accented letters as they are written. A rule with `é` as one sign misses a call that writes a letter and an accent, and on macOS both names open the same file. No run showed what Claude Code does there.",
           "requirement": "PHRN-09"
         },
         {
@@ -458,7 +462,11 @@
           "requirement": "PHRN-09"
         },
         {
-          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. It also misses three other spellings of a file name that Pi's read tool tries when the file is missing. Claude Code refuses such a link.",
+          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. Claude Code refuses such a link.",
+          "requirement": "PHRN-09"
+        },
+        {
+          "text": "A rule with a path compares accented letters as they are written. A rule with `é` as one sign misses a call that writes a letter and an accent, and on macOS both names open the same file. No run showed what Claude Code does there.",
           "requirement": "PHRN-09"
         },
         {
@@ -662,10 +670,11 @@
       "scenarios": [
         "features/skill/run-model.feature :: A typed skill whose model is an alias runs on the newest model of the family",
         "features/skill/run-model.feature :: A typed skill runs on the next older model of the family when pi lacks the one that its model names",
+        "features/skill/run-model.feature :: A typed skill runs on an older model of the session's provider when another provider with a key has a newer one",
         "features/skill/run-model.feature :: A typed skill that names a retired Opus runs on the newest Opus",
         "features/slash-command/manifest-forms.feature :: A command map entry's model runs the command on that model"
       ],
-      "note": "An id of Opus 4.0 or 4.1 keeps its own version when a provider with a key still offers it.",
+      "note": "An id of Opus 4.0 or 4.1 keeps its own version when the provider of the session still offers it. Another provider with a key counts only when that one has no model of the family.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/model-config#model-aliases"
     },

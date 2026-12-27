@@ -50,11 +50,13 @@
  * use a model that lacks a level (D-RG5-02). `faux-1` keeps no prompt cache
  * and a zero cost.
  *
- * When the harness directory holds the keyless-provider file at registration,
+ * When the harness directory holds the second-provider file at registration,
  * the extension also registers a provider of the named name that offers the
- * one named model, with a key that names a variable the sandbox never sets,
- * so Pi lists the model in its registry and counts its provider as one
- * without a key (D-RG7-03). No request reaches that provider.
+ * named models. One with a key plays the same script, so a scenario can show
+ * which provider gets a call (D-CPL4-02). The key of one without a key names a
+ * variable the sandbox never sets, so Pi lists the models in its registry and
+ * counts their provider as one without a key (D-RG7-03), and no request
+ * reaches that provider.
  */
 
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
@@ -309,38 +311,38 @@ const EXTRA_MODELS_SCHEMA = Type.Array(
 
 const EXTRA_MODELS_VALIDATOR = Compile(EXTRA_MODELS_SCHEMA);
 
-/** The file that names a provider without a key and the one model it offers (D-RG7-03). */
-export function keylessProviderPath(harness: string): string {
-  return path.join(harness, "keyless-provider.json");
+/** The file that names a second provider and the models it offers (D-RG7-03, D-CPL4-02). */
+export function secondProviderPath(harness: string): string {
+  return path.join(harness, "second-provider.json");
 }
 
-const KEYLESS_PROVIDER_SCHEMA = Type.Object(
-  { provider: Type.String(), model: Type.String() },
+const SECOND_PROVIDER_SCHEMA = Type.Object(
+  { provider: Type.String(), hasKey: Type.Boolean(), models: Type.Array(Type.String()) },
   { additionalProperties: false },
 );
 
-const KEYLESS_PROVIDER_VALIDATOR = Compile(KEYLESS_PROVIDER_SCHEMA);
+const SECOND_PROVIDER_VALIDATOR = Compile(SECOND_PROVIDER_SCHEMA);
 
-/** A provider without a key and the id of the one model it offers. */
-export type KeylessProvider = Type.Static<typeof KEYLESS_PROVIDER_SCHEMA>;
+/** A second provider, whether it has a key, and the ids of the models it offers. */
+export type SecondProvider = Type.Static<typeof SECOND_PROVIDER_SCHEMA>;
 
 // Pi reads `${NAME}` in a provider's key as the variable NAME, and a variable
 // that is not set leaves the provider without a key. No scenario sets it.
 const UNSET_KEY_VARIABLE = "PI_CLAUDE_MARKETPLACE_SCENARIO_UNSET_KEY";
 
-// The provider without a key that the harness names, or none.
-function keylessProvider(harness: string): KeylessProvider | undefined {
-  const file = keylessProviderPath(harness);
+// The second provider that the harness names, or none.
+function secondProvider(harness: string): SecondProvider | undefined {
+  const file = secondProviderPath(harness);
   if (!existsSync(file)) {
     return undefined;
   }
 
-  const keyless: unknown = JSON.parse(readFileSync(file, "utf8"));
-  if (!KEYLESS_PROVIDER_VALIDATOR.Check(keyless)) {
-    throw new TypeError(`scripted model: ${file} does not name a provider and a model`);
+  const second: unknown = JSON.parse(readFileSync(file, "utf8"));
+  if (!SECOND_PROVIDER_VALIDATOR.Check(second)) {
+    throw new TypeError(`scripted model: ${file} does not name a provider and its models`);
   }
 
-  return keyless;
+  return second;
 }
 
 /**
@@ -596,24 +598,22 @@ export default function scriptedModel(pi: Pick<ExtensionAPI, "events" | "registe
       };
     }),
   });
-  const keyless = keylessProvider(harness);
-  if (keyless !== undefined) {
-    pi.registerProvider(keyless.provider, {
+  const second = secondProvider(harness);
+  if (second !== undefined) {
+    pi.registerProvider(second.provider, {
       baseUrl: "http://localhost:0",
-      apiKey: `\${${UNSET_KEY_VARIABLE}}`,
+      apiKey: second.hasKey ? "scripted-model" : `\${${UNSET_KEY_VARIABLE}}`,
       api: faux.api,
       streamSimple,
-      models: [
-        {
-          id: keyless.model,
-          name: keyless.model,
-          input: ["text", "image"],
-          reasoning,
-          cost: ZERO_COST,
-          contextWindow: 128000,
-          maxTokens: 16384,
-        },
-      ],
+      models: second.models.map((id) => ({
+        id,
+        name: id,
+        input: ["text", "image"],
+        reasoning,
+        cost: ZERO_COST,
+        contextWindow: 128000,
+        maxTokens: 16384,
+      })),
     });
   }
 }

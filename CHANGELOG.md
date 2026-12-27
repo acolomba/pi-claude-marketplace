@@ -11,8 +11,9 @@
   - If `subagents.modelScope` is strict, add `claude-plugins/*` to its list for `/run`, for workflows, and for other extensions.
   - Before you remove this extension, uninstall or disable your plugins, because their agents now need it. After a downgrade, reinstall them.
   - `opus` and `best` now select Opus 5.6, and `sonnet` and `opusplan` select Sonnet 5.6, in skills, commands, and hooks.
-  - If no provider with a key offers that version, the next older version of the same family runs. Before, the session's model ran.
-  - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if no provider with a key offers their own version.
+  - If the session's provider lacks that version, its next older model of the same family runs. Before, the session's model ran.
+  - If the provider of the conversation has no model of an agent's family, another provider with a key gets the agent's prompt. Set `subagents.modelScope` to prevent that.
+  - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if the session's provider lacks their own version.
   - A call that starts an agent can now name `opus`, `sonnet`, `haiku`, or `fable`.
   - `CLAUDE_CODE_SUBAGENT_MODEL` now sets the model of plugin agents and forked skills that name none. It does not change your own agents.
   - A workflow step that names a Claude family now runs on a model for which you have a key. If you have none for that family, it runs on the session's model.
@@ -27,6 +28,7 @@
   - A plugin that you installed through such a source keeps the files of that repository. `/claude:plugin update` shows it as `{no longer installable}`. Read its files, and uninstall it if you do not trust them.
   - A plugin whose source is `"."` now installs from the root of its marketplace.
   - Hooks and `!` commands no longer get the login token and the telemetry variables of Claude Code.
+  - The headers of HTTP hooks and of remote MCP servers no longer get Pi's login token `ANTHROPIC_OAUTH_TOKEN`.
 
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 

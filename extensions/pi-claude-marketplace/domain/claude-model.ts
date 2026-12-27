@@ -8,9 +8,11 @@
 // Pi model exactly as `provider/id` is that model. The rule reads the snapshot
 // that the caller takes of Pi's registry, which is in memory (NFR-5).
 //
-// D-CPL4-02: when no provider with a key offers the version that a value
-// names, the next older version of its family is tried, across all providers.
-// The step never leaves the family.
+// D-CPL4-02: a value also gives the older versions of its family, newest
+// first. All of them are tried on the session's provider before the first one
+// is tried on another provider with a key, because Claude Code steps down
+// inside its one provider, and a prompt goes to another provider only when the
+// session's has no model of the family. The step never leaves the family.
 //
 // D-CPL4-09: Claude Code keeps an agent on the version of the session's model
 // when the agent names that model's family. The rule does not hold for a skill
@@ -217,20 +219,17 @@ function sessionPrefix(session: ModelRef | undefined): string | undefined {
 }
 
 /**
- * D-RG7-02: the keys that rank the candidates with a key, first key first:
- * the session's provider, the mapped id itself, an id that ends in the name
- * (so a batch, fast, versioned, or dated id ranks lower), and the session
- * model's id prefix.
+ * D-RG7-02: the keys that rank the candidates of one version, first key first:
+ * the mapped id itself, an id that ends in the name (so a batch, fast,
+ * versioned, or dated id ranks lower), and the session model's id prefix.
  */
 function rankKeys(
   model: ModelRef,
   name: MappedName,
-  session: ModelRef | undefined,
   prefix: string | undefined,
 ): readonly boolean[] {
   const id = foldedId(model.id);
   return [
-    model.provider === session?.provider,
     model.id === name.mapped,
     id.endsWith(name.name ?? name.mapped),
     prefix !== undefined && id.startsWith(prefix),
@@ -257,20 +256,42 @@ function bestCandidate<M extends ModelRef>(
   const prefix = sessionPrefix(snapshot.session);
   const ranked = candidates.map((model) => ({
     model,
-    keys: rankKeys(model, name, snapshot.session, prefix),
+    keys: rankKeys(model, name, prefix),
     order: snapshot.all.findIndex((entry) => isModel(entry, model.provider, model.id)),
   }));
   ranked.sort(compareRanked);
   return ranked[0]?.model;
 }
 
+/** The model of `candidates` for the first of `names` that one of them has. */
+function firstVersion<M extends ModelRef>(
+  names: readonly MappedName[],
+  candidates: readonly M[],
+  snapshot: ModelSnapshot<M>,
+): ModelChoice<M> | undefined {
+  for (const name of names) {
+    const model = bestCandidate(
+      candidates.filter((candidate) => namesModel(candidate.id, name)),
+      name,
+      snapshot,
+    );
+    if (model !== undefined) {
+      return name.wanted === undefined
+        ? { kind: "model", model }
+        : { kind: "model", model, wanted: name.wanted };
+    }
+  }
+
+  return undefined;
+}
+
 /**
  * D-RG7-02: the Pi model of the snapshot that a frontmatter `model` value
  * names. A value that is not a string, is empty, or is `inherit` gives no
  * model. The model returned is the object of `snapshot.available`.
- * D-CPL4-02: one version is tried across all providers with a key before the
- * next version of the family, so a newer version of another provider wins over
- * an older one of the session's provider.
+ * D-CPL4-02: every version of the family is tried on the session's provider
+ * before the first one on the others, so an older version there wins over a
+ * newer one elsewhere.
  */
 export function resolveClaudeModel<M extends ModelRef>(
   raw: unknown,
@@ -290,21 +311,13 @@ export function resolveClaudeModel<M extends ModelRef>(
     return exact;
   }
 
-  const names = namesToTry(value, snapshot.session?.provider);
-  for (const name of names) {
-    const model = bestCandidate(
-      snapshot.available.filter((candidate) => namesModel(candidate.id, name)),
-      name,
-      snapshot,
-    );
-    if (model !== undefined) {
-      return name.wanted === undefined
-        ? { kind: "model", model }
-        : { kind: "model", model, wanted: name.wanted };
-    }
-  }
-
-  return names.some((name) => snapshot.all.some((model) => namesModel(model.id, name)))
-    ? NO_KEY
-    : UNKNOWN;
+  const { session, all, available } = snapshot;
+  const names = namesToTry(value, session?.provider);
+  const own = available.filter(({ provider }) => provider === session?.provider);
+  const others = available.filter(({ provider }) => provider !== session?.provider);
+  return (
+    firstVersion(names, own, snapshot) ??
+    firstVersion(names, others, snapshot) ??
+    (names.some((name) => all.some((model) => namesModel(model.id, name))) ? NO_KEY : UNKNOWN)
+  );
 }

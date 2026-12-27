@@ -46,7 +46,7 @@ import {
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { clearChildModels, readChildModels, writeChildModels } from "./child-models.ts";
-import { readScopeSettings } from "./scope-settings.ts";
+import { createScopeSettingsReader } from "./scope-settings.ts";
 
 import type { AgentModelChoice } from "../../domain/agent-model.ts";
 import type { ModelRef } from "../../domain/claude-model.ts";
@@ -135,8 +135,8 @@ function parentName(
 
 // D-CPL4-09: the user's list of models for subagents. It governs a child of
 // pi-subagents only, and the router knows the list for all agents and not that
-// of one agent. pi-subagents starts nothing with settings that cannot be read,
-// so a failed read holds no choice back.
+// of one agent. The reader keeps the last list of a file that breaks. With a
+// folder that cannot be looked up, no list is known, and none counts.
 function scopeFor(
   ctx: ModelsContext,
   { kind, process }: Registrant,
@@ -149,6 +149,10 @@ function scopeFor(
   try {
     return modelScopeOf(process.readSettings(ctx.cwd, ctx.isProjectTrusted()), { parent });
   } catch {
+    hookDebugLog(
+      "the settings with subagents.modelScope cannot be found, so no list counts",
+      "models",
+    );
     return undefined;
   }
 }
@@ -177,7 +181,7 @@ function reportChoice(id: string, choice: AgentModelChoice<RealModel>): void {
     );
   } else if (choice.kind === "model" && choice.wanted !== undefined) {
     hookDebugLog(
-      `${AGENT_MODEL_PROVIDER}/${id} runs on ${modelName(choice.model)}: no provider with a key offers ${choice.wanted}`,
+      `${AGENT_MODEL_PROVIDER}/${id} runs on ${modelName(choice.model)}: ${choice.model.provider} has no ${choice.wanted} that can run`,
       "models",
     );
   }
@@ -324,7 +328,7 @@ export function registerBackgroundModels(
   pi: AgentModelsPi,
   env: NodeJS.ProcessEnv = globalThis.process.env,
   slot: object = globalThis,
-  readSettings: ReadScopeSettings = readScopeSettings,
+  readSettings: ReadScopeSettings = createScopeSettingsReader(),
 ): void {
   const process: Process = { env, slot, readSettings };
   if (!agentModelsOffered(slot)) {
@@ -362,7 +366,7 @@ export function createMainAgentModels(
   pi: AgentModelsPi & PiInventory,
   env: NodeJS.ProcessEnv = globalThis.process.env,
   slot: object = globalThis,
-  readSettings: ReadScopeSettings = readScopeSettings,
+  readSettings: ReadScopeSettings = createScopeSettingsReader(),
 ): MainAgentModels {
   const process: Process = { env, slot, readSettings };
   const registrant: Registrant = { kind: "main", pi, process };

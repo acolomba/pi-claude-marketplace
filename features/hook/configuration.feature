@@ -671,6 +671,7 @@ Feature: Hook configuration
       | one-of     | PreToolUse | Write   | Write([ab].txt) |
       | dot-slash  | PreToolUse | Write   | Write(./a.txt)  |
       | excluded   | PreToolUse | Write   | Write(!a.txt)   |
+      | end-of-dir | PreToolUse | Write   | Write(**ib/**)  |
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
@@ -678,6 +679,7 @@ Feature: Hook configuration
       | reply | tool  | arguments                            |
       |       | write | {"path":"a.txt","content":"one"}     |
       |       | write | {"path":"lib/a.txt","content":"two"} |
+      |       | write | {"path":"src/lib/b.md","content":"three"} |
       | Done. |       |                                      |
     When the user prompts "write the files"
     Then the hooks record these runs in any order:
@@ -688,6 +690,8 @@ Feature: Hook configuration
       | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | any-letter | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | one-of     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | dot-slash  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 2} | {"file_path":"{project dir}/lib/a.txt","content":"two"} | {project dir} |                 | end-of-dir  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first   | Write     | {tool use 3} | {"file_path":"{project dir}/src/lib/b.md","content":"three"} | {project dir} |                 | end-of-dir  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
   Scenario: An if condition selects the runs of the hooks after a call, and one command of a compound call is enough
     Given pi runs with the scripted model

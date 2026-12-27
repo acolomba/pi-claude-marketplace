@@ -1009,9 +1009,9 @@ By default Pi looks for Haiku with a configured key on the session's provider. I
 
 To choose a model, put `"model": "sonnet"` or an exact `provider/id` in the hook. An exact name selects that configured Pi model. The name rule (D-RG7-02) recognizes `sonnet`, `opusplan`, `opus`, `haiku`, `fable` and `best` in any letter case. It also accepts `claude-` IDs without whitespace or a colon. It removes one `[1m]` marker. `inherit`, `default` and an empty value select no explicit model.
 
-If no provider with a key offers the version that a name selects, Pi uses the next older version of the same family, as for a [skill](skills-commands-compatibility.md#the-names). This step shows no notice, and only a debug line records it (D-CPL4-09).
+If the session's provider lacks the version that a name selects, Pi uses the next older version of the same family there, as for a [skill](skills-commands-compatibility.md#the-names). Only when that provider has no model of the family with a key does the request go to another provider with a key. This step shows no notice, and only a debug line records it (D-CPL4-09).
 
-Among the models of one version with keys, Pi prefers the session provider, then the exact mapped ID, then an ID ending in the mapped name. The session model's ID prefix and finally registry order break remaining ties. Pi does no fuzzy search. An unavailable explicit choice produces a debug message and falls back to the default. Without a runnable model, Pi makes no call and reports `No model is available`.
+Among the models of one version on a provider, Pi prefers the exact mapped ID, then an ID ending in the mapped name. The session model's ID prefix and finally registry order break remaining ties. Pi does no fuzzy search. An unavailable explicit choice produces a debug message and falls back to the default. Without a runnable model, Pi makes no call and reports `No model is available`.
 
 Pi uses its model registry's `streamSimple` method without switching the session model. A virtual model can route to a different provider with its own authentication. The hook requests no thinking where possible. Some adapters send an explicit off value. OpenAI reasoning models use server defaults when the adapter omits effort. A virtual route can also select a thinking level.
 

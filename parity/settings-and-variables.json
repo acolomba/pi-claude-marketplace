@@ -7,7 +7,7 @@
       "capability": "Sets the model that the word `fable` selects, in an agent, a skill, a command, and a hook.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: deferred. Here the word selects the newest model of the family for which Pi has a key. Only a user who wants another version needs the variable.",
+      "note": "Proposed: deferred. Here the word selects the newest model of the family that the session's provider offers. Only a user who wants another version needs the variable.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -16,7 +16,7 @@
       "capability": "Sets the model that the word `haiku` selects, and the one that Claude Code uses for its work in the background, such as the check of a prompt hook.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: deferred. Here the word selects the newest model of the family for which Pi has a key. Only a user who wants another version needs the variable.",
+      "note": "Proposed: deferred. Here the word selects the newest model of the family that the session's provider offers. Only a user who wants another version needs the variable.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -25,7 +25,7 @@
       "capability": "Sets the model that the word `opus` selects, in an agent, a skill, a command, and a hook.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: deferred. Here the word selects the newest model of the family for which Pi has a key. Only a user who wants another version needs the variable.",
+      "note": "Proposed: deferred. Here the word selects the newest model of the family that the session's provider offers. Only a user who wants another version needs the variable.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -34,7 +34,7 @@
       "capability": "Sets the model that the words `sonnet` and `opusplan` select, in an agent, a skill, a command, and a hook.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: deferred. Here each of the two words selects the newest model of the family for which Pi has a key. Only a user who wants another version needs the variable.",
+      "note": "Proposed: deferred. Here each of the two words selects the newest model of the family that the session's provider offers. Only a user who wants another version needs the variable.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -88,7 +88,7 @@
       "capability": "Keeps an id of Opus 4.0 or 4.1 as it is when it is set to `1`. Without it, Claude Code runs the current Opus for such an id.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: deferred. Here such an id selects another Opus only when no provider with a key offers its own version. The variable would only turn an agent that runs into one that falls back to the model of the conversation.",
+      "note": "Proposed: deferred. Here such an id selects another Opus only when the session's provider does not offer its own version. The variable would only turn an agent that runs into one that falls back to the model of the conversation.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },

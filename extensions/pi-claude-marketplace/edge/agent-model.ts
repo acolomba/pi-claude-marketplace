@@ -27,6 +27,7 @@ import { errorMessage } from "../shared/errors.ts";
 import { showHiddenCharacters } from "../shared/hidden-characters.ts";
 import { notifyDiagnostic } from "../shared/notification-dispatch.ts";
 import { openNotificationRun } from "../shared/notification-run.ts";
+import { redactCredentials } from "../shared/redact-credentials.ts";
 
 import { unavailableLine } from "./run-model.ts";
 
@@ -45,8 +46,9 @@ export interface AgentModelNotice {
 const MAX_SHOWN_AGENT_LENGTH = 200;
 
 // A call can name an agent that no plugin installed, in the words of the model.
+// A credential is replaced before the cut, which would hide its form (D-SG-35).
 function shownAgent(agent: string): string {
-  return cutAtCodePoint(showHiddenCharacters(agent), MAX_SHOWN_AGENT_LENGTH);
+  return cutAtCodePoint(showHiddenCharacters(redactCredentials(agent)), MAX_SHOWN_AGENT_LENGTH);
 }
 
 function fallbackLines({ reason, written, source }: AgentModelFallback): string[] {
