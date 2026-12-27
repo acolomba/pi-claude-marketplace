@@ -1,8 +1,8 @@
 ---
 phase: 04-secrets-file-and-lifecycle
-reviewed: 2026-12-27T09:08:34Z
+reviewed: 2026-12-27T09:39:03Z
 depth: standard
-files_reviewed: 35
+files_reviewed: 39
 files_reviewed_list:
   - extensions/pi-claude-marketplace/bridges/mcp/option-blocked-notice.ts
   - extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts
@@ -12,11 +12,13 @@ files_reviewed_list:
   - extensions/pi-claude-marketplace/domain/user-config.ts
   - extensions/pi-claude-marketplace/edge/completions/data.ts
   - extensions/pi-claude-marketplace/orchestrators/edge-deps.ts
+  - extensions/pi-claude-marketplace/orchestrators/file-secrets.ts
   - extensions/pi-claude-marketplace/orchestrators/marketplace/remove.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin-options.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/configure.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/install-outcome.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/operations.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/option-delete.messaging.ts
@@ -25,8 +27,10 @@ files_reviewed_list:
   - extensions/pi-claude-marketplace/orchestrators/plugin/option-save.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/prune.ts
   - extensions/pi-claude-marketplace/orchestrators/plugin/uninstall.ts
+  - extensions/pi-claude-marketplace/orchestrators/plugin/update-swap.ts
   - extensions/pi-claude-marketplace/orchestrators/reconcile/config-setting.ts
   - extensions/pi-claude-marketplace/orchestrators/reconcile/delisted-plugins.ts
+  - extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts
   - extensions/pi-claude-marketplace/persistence/config-write-back.ts
   - extensions/pi-claude-marketplace/persistence/locations.ts
   - extensions/pi-claude-marketplace/persistence/saved-options.ts
@@ -41,23 +45,23 @@ files_reviewed_list:
   - extensions/pi-claude-marketplace/shared/option-remedies.ts
 findings:
   critical: 0
-  warning: 1
+  warning: 0
   info: 0
-  total: 1
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 4: Code Review Report
 
-**Reviewed:** 2026-12-27T09:08:34Z
+**Reviewed:** 2026-12-27T09:39:03Z
 **Depth:** standard
-**Files Reviewed:** 35
-**Status:** issues_found. One warning is open (WR-02, new in the second review). WR-01 is resolved by `9d054bd`, IN-01 by `c1a398d`, and IN-02 by `8c77a21`. IN-03 is accepted.
+**Files Reviewed:** 39
+**Status:** clean. IN-04 of the third review is resolved by `4ff7b50`. WR-01 is resolved by `9d054bd`, WR-02 by `bbae351`, IN-01 by `c1a398d`, and IN-02 by `8c77a21`. IN-03 is accepted.
 
 ## Summary
 
-The diff `17179d0a..83b243e3` of the 33 source files was reviewed against D-PO4-01 to D-PO4-07. No path was found that puts a stored secret into a result, a debug line, a process variable, `mcp-adapter.json`, an agent file, the index, or the state file. One typed secret can still be repeated by a refusal (WR-01).
+The diff `17179d0a..83b243e3` of the 33 source files was reviewed against D-PO4-01 to D-PO4-07. No path was found that puts a stored secret into a result, a debug line, a process variable, `mcp-adapter.json`, an agent file, the index, or the state file. At the first review, a refusal could still repeat one typed secret (WR-01).
 
 Clean areas:
 
@@ -134,6 +138,8 @@ The review covered `git diff 6b6c1b6 19b7260` over the changed source files, `do
 
 ### WR-02: A plain option saved under no trust stays a secret, and no text gives the way out
 
+**Status:** Resolved by `bbae351`. See [Third review](#third-review).
+
 **File:** `extensions/pi-claude-marketplace/orchestrators/plugin/option-save.ts:236-245`, `extensions/pi-claude-marketplace/shared/notification-mcp.ts:119-129`
 **Issue:** When only a project that Pi does not trust records a plugin, `fileOf` sends every value to the secrets file. The value stays there after the project becomes trusted, because only the next save of that key moves it. Until then, D-PO4-02 makes it a secret. Probe, with a `title` option that is not sensitive and an MCP server that names it:
 
@@ -148,8 +154,35 @@ Seen, not counted: a `state.json` of an untrusted project that is not JSON makes
 
 Not checked in this round: no suite and no type check were run. The test and feature diffs were not reviewed, and of the `docs/output-catalog.md` diff only a part was read. Pi's built-in MCP and Windows were not probed.
 
+## Third review
+
+The review covered `git show bbae351`, the fix of WR-02. Probes ran the extension factory with a stub Pi host, a throwaway home, and dummy values.
+
+**WR-02, closed.** In the first probe, the save without trust now says that `title` is saved as a secret because Pi does not trust the project. After the trust, `reinstall` and `configure ... token=` name `title`, the file, the trust, and the command. `configure ... title=` then moves the value and releases the server.
+
+Also checked:
+
+- A sensitive and a file-only option in one notice: only the file-only key is named for a new save, and the save drops it from the notice. The user-scope notice names no trust.
+- A record of the other scope that marks the option, or a project `state.json` that is not JSON: the notice gives no command. No case was found in which following the text puts the value into the secrets file again.
+- A save that stops halfway, with and without an untrusted key: the sentences match both files.
+- Built-in MCP: the notice names the step, and after it and a reload the server is registered.
+- Text and JSON output, `resavable` and `advisories` included, showed option keys and no value.
+- The read in `orchestrators/file-secrets.ts` writes nothing, catches every failure, and fails toward no command. The save judges again under its lock, so a stale read changes only the text.
+
+Seen, not counted: the load that holds the server back after the trust still sends no notice, as for every other secret.
+
+### IN-04: Two new document sentences are not true in every case
+
+**Status:** resolved by `4ff7b50`. The orchestrator corrected both sentences, and no further review was run.
+
+**File:** `docs/mcp-compatibility.md:650`, `docs/skills-commands-compatibility.md:65`
+**Issue:** The first file now says that no step starts a server that names a sensitive option `with a saved value`, and then `To start any other server that is held back, save a value for its option`. A server that names a required sensitive option with no value is such an "other" server, and a saved value does not start it. Probe: `configure demo@fixtures key=X` still says `this server cannot get a secret yet: key`. The second file says that a new `configure` moves a file-only value out of the secrets file. That is not so for a project that Pi does not trust, or when another installed version marks the option.
+**Fix:** In the first file, say `If a server names a sensitive option, no step starts it while the server needs a value of it`, and keep the sentence on the default and the empty text. In the second file, add the two conditions or leave the sentence to `env-vars.md`.
+
+Not checked in this round: no suite and no type check were run. The test and feature diffs were not reviewed. Windows was not probed.
+
 ---
 
-_Reviewed: 2026-12-27T09:08:34Z_
+_Reviewed: 2026-12-27T09:39:03Z_
 _Reviewer: Claude (gsd-code-reviewer)_
 _Depth: standard_
