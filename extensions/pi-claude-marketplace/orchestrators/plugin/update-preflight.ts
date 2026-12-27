@@ -110,7 +110,6 @@ export interface UpdateCloneCacheSeam {
   readonly materializePluginCommitCopy: typeof materializePluginCommitCopy;
 }
 
-/** Direct update request validated and classified by the update flow. */
 /** One installed plugin that an update command covers. */
 export interface UpdateTarget {
   readonly scope: Scope;
@@ -133,6 +132,7 @@ export type UpdateProgress =
       readonly outcome: PluginUpdateOutcome["partition"];
     };
 
+/** Direct update request validated and classified by the update flow. */
 export interface UpdatePluginsOptions {
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
