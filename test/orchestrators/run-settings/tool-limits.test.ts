@@ -5,7 +5,7 @@ import { mock, verify, when } from "strong-mock";
 
 import { createToolLimitJudge } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/tool-limits.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
-import { adapterCommand, toolInfo } from "../../platform/pi-inventory-seed.ts";
+import { adapterCommand, adapterProxyTool, toolInfo } from "../../platform/pi-inventory-seed.ts";
 
 import {
   ADAPTER_PONG,
@@ -1266,6 +1266,60 @@ test("D-RG5-07: the late judge refuses a direct call of an inherited MCP tool wi
   verify(view);
   verify(pi);
 });
+
+for (const { inherited, rules, refusals } of [
+  {
+    inherited: NO_INHERITED,
+    rules: ["mcp__plugin_demo_srv__echo"],
+    refusals: [
+      { block: true, reason: "Error: No such tool available: mcp__plugin_demo_srv___echo" },
+      { block: true, reason: "Error: No such tool available: echo" },
+      { block: true, reason: "Error: No such tool available: echo" },
+    ],
+  },
+  {
+    inherited: inheritedRules("mcp__plugin_demo_srv__echo"),
+    rules: [],
+    refusals: [
+      disabledInChild("mcp__plugin_demo_srv___echo"),
+      disabledInChild("echo"),
+      disabledInChild("echo"),
+    ],
+  },
+]) {
+  test(`D-PO5-04: an ${inherited.kind === "none" ? "own" : "inherited"} limit on a tool holds for each way to call it on a server that is registered in memory later`, async () => {
+    // arrange
+    const memoryServers = new Set<string>();
+    const pi: PiTools = {
+      getActiveTools: () => [],
+      getAllTools: () => [
+        adapterProxyTool(),
+        toolInfo("mcp__plugin_demo_srv_"),
+        {
+          ...toolInfo("mcp__plugin_demo_srv___echo"),
+          namespace: { name: "mcp__plugin_demo_srv_" },
+        },
+      ],
+      getCommands: () => [adapterCommand()],
+    };
+    const judge = createToolLimitJudge(pi, idleNames(), inherited, { memoryServers });
+    memoryServers.add("plugin_demo_srv_");
+
+    // act
+    const judged = [
+      await judge.early(toolCall("mcp__plugin_demo_srv___echo", {}), quietContext(), rules),
+      await judge.early(toolCall("mcp__plugin_demo_srv_", { tool: "echo" }), quietContext(), rules),
+      await judge.early(
+        toolCall("mcp", { tool: "echo", server: "plugin_demo_srv_" }),
+        quietContext(),
+        rules,
+      ),
+    ];
+
+    // assert
+    assert.deepStrictEqual(judged, refusals);
+  });
+}
 
 test("D-RG5-07: an inherited path rule refuses a read before the hooks with the path text", async () => {
   // arrange

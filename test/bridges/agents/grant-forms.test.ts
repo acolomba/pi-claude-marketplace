@@ -585,3 +585,75 @@ test("MGRT-01: the built-in form maps every supported declared server, one named
   // assert
   assert.strictEqual(agent.fileContent, builtinFrontmatter + BODY);
 });
+
+for (const { title, server, adapterExcludes } of [
+  {
+    title: "whose args name an option",
+    server: { command: "node", args: ["--team", "${user_config.team}"] },
+    adapterExcludes:
+      "mcp__plugin_acme_db__query,mcp__plugin_acme_db___query,mcp__plugin_acme_db___query_bcdc154d,mcp__plugin_acme_db_",
+  },
+  {
+    title: "whose url names an option",
+    server: { type: "http", url: "https://db.example/${user_config.team}" },
+    adapterExcludes:
+      "mcp__plugin_acme_db__query,mcp__plugin_acme_db___query,mcp__plugin_acme_db___query_bcdc154d,mcp__plugin_acme_db_",
+  },
+  {
+    title: "whose env names an option",
+    server: { command: "node", env: { TEAM: "${user_config.team}" } },
+    adapterExcludes:
+      "mcp__plugin_acme_db__query,mcp__plugin_acme_db___query,mcp__plugin_acme_db___query_bcdc154d,mcp__plugin_acme_db_",
+  },
+  {
+    title: "that names no option",
+    server: { command: "node", env: { TEAM: "core" } },
+    adapterExcludes: "mcp__plugin_acme_db__query",
+  },
+]) {
+  test(`D-PO5-04: the adapter form excludes a denied tool of a server ${title} under ${adapterExcludes.split(",").length} of its names, and the built-in form under one`, () => {
+    // arrange
+    const adapterFrontmatter = expectedFrontmatter({
+      toolsLine: `tools: mcp:plugin_acme_db_\nexcludeTools: ${adapterExcludes}`,
+      inheritSkills: false,
+      async: true,
+      droppedTools: [],
+      warnings: [ADAPTER_ASYNC_WARNING_ITEM],
+    });
+    const builtinFrontmatter = expectedFrontmatter({
+      toolsLine: "tools: mcp:plugin_acme_db\nexcludeTools: mcp__plugin_acme_db__query",
+      inheritSkills: false,
+      async: true,
+      droppedTools: [],
+      warnings: [BUILTIN_ASYNC_WARNING_ITEM],
+    });
+    const input = agentInput({
+      description: "d",
+      tools: "mcp__plugin_acme_db",
+      disallowedTools: "mcp__plugin_acme_db__query",
+    });
+
+    // act
+    const { recorded } = convertAgentGrantForms(input, {
+      active: "adapter",
+      declaredMcpServers: { db: server },
+    });
+
+    // assert
+    assert.deepStrictEqual(recorded, {
+      mcpImplementation: "adapter",
+      mcpForms: {
+        adapter: {
+          frontmatter: adapterFrontmatter,
+          warnings: [ADAPTER_ASYNC_WARNING],
+          droppedTools: [],
+        },
+        builtin: {
+          frontmatter: builtinFrontmatter,
+          warnings: [BUILTIN_ASYNC_WARNING],
+          droppedTools: [],
+        },
+      },
+    });
+  });
+}

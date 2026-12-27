@@ -12,7 +12,7 @@
 // file with bash gets its text.
 
 import {
-  isMcpProxyToolName,
+  MCP_PROXY_TOOL,
   MCP_TOOL_PREFIX,
 } from "../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { isAdapterTool } from "../orchestrators/run-settings/mcp-limits.ts";
@@ -38,7 +38,7 @@ type ResultMembers = Pick<ToolResultEvent, "content" | "details" | "structuredCo
  * another name only.
  */
 function isMcpTool(pi: ExtensionAPI, toolName: string): boolean {
-  if (toolName.startsWith(MCP_TOOL_PREFIX) || isMcpProxyToolName(toolName)) {
+  if (toolName.startsWith(MCP_TOOL_PREFIX) || toolName === MCP_PROXY_TOOL) {
     return true;
   }
 

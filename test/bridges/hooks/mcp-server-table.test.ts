@@ -250,6 +250,73 @@ describe("findMcpServer", () => {
     });
   }
 
+  for (const { title, memoryServer, expected } of [
+    {
+      title: "a key that differs from another only in - and _",
+      memoryServer: "plugin_de-mo_stub_",
+      expected: "plugin:de-mo:stub",
+    },
+    {
+      title: "the other key of that pair",
+      memoryServer: "plugin_de_mo_stub_",
+      expected: "plugin:de_mo:stub",
+    },
+    {
+      title: "a key that starts another key",
+      memoryServer: "plugin_demo_stub_",
+      expected: "plugin:demo:stub",
+    },
+    {
+      title: "a key that starts with another key",
+      memoryServer: "plugin_demo_stub__x_",
+      expected: "plugin:demo:stub._x",
+    },
+  ]) {
+    test(`finds the server of a tool of a server in memory by ${title} (D-PO5-04)`, () => {
+      // arrange
+      const entries: readonly McpServerEntry[] = [
+        {
+          builtinServer: "plugin_de-mo_stub",
+          adapterKey: "plugin_de-mo_stub_",
+          server: { name: "plugin:de-mo:stub", source: "plugin" },
+        },
+        {
+          builtinServer: "plugin_de_mo_stub",
+          adapterKey: "plugin_de_mo_stub_",
+          server: { name: "plugin:de_mo:stub", source: "plugin" },
+        },
+        demoStubEntry(),
+        {
+          builtinServer: "plugin_demo_stub__x",
+          adapterKey: "plugin_demo_stub__x_",
+          server: { name: "plugin:demo:stub._x", source: "plugin" },
+        },
+      ];
+
+      // act
+      const server = findMcpServer(entries, {
+        piName: "mcp__plugin_listed_elsewhere___echo",
+        builtinServer: undefined,
+        memoryServer,
+      });
+
+      // assert
+      assert.deepStrictEqual(server, { name: expected, source: "plugin" });
+    });
+  }
+
+  test("finds nothing for a server in memory that no entry has (D-PO5-04)", () => {
+    // act
+    const server = findMcpServer([demoStubEntry()], {
+      piName: "mcp__plugin_demo_stub__echo",
+      builtinServer: undefined,
+      memoryServer: "plugin_other_stub_",
+    });
+
+    // assert
+    assert.strictEqual(server, undefined);
+  });
+
   test("finds nothing when two different servers claim the tool's key", () => {
     // arrange
     const other = {

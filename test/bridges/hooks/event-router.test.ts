@@ -5219,6 +5219,39 @@ test("a new bridge load reads the proxy rule again and its stale handlers read n
   assert.deepStrictEqual(reads, { getAllTools: 6, getCommands: 2 });
 });
 
+test("D-PO5-04: a hook of a registration with keys in memory sees Claude's name of a tool of such a server", async (t) => {
+  // arrange
+  const { root } = await createHermeticEnvironment(t, "hooks-router-memory-server-");
+  const cwd = path.join(root, "project");
+  const runtime = createHooksRuntime();
+  const { pi, registrations } = makeInventoryPi([adapterCommand()]);
+  const toolNames: string[] = [];
+  await createHooksHydration(runtime, EMPTY_STATE_READER).registerHooksBridge(pi, {
+    cwd,
+    memoryServers: new Set(["plugin_my-demo_srv_"]),
+    executor: (_entry, event) => {
+      toolNames.push((event as ToolCallEvent | ToolResultEvent).toolName);
+      return Promise.resolve({ kind: "noop" });
+    },
+  });
+  setMatchAllToolBuckets(runtime, cwd);
+  const toolName = "mcp__plugin_my_demo_srv___get_it";
+  const context = makeContext(cwd, root);
+
+  // act
+  await registeredHandler(registrations, "tool_call")({ ...PROXY_TOOL_CALL, toolName }, context);
+  await registeredHandler(registrations, "tool_result")(
+    { ...PROXY_TOOL_RESULT, toolName },
+    context,
+  );
+
+  // assert
+  assert.deepStrictEqual(toolNames, [
+    "mcp__plugin_my-demo_srv__get_it",
+    "mcp__plugin_my-demo_srv__get_it",
+  ]);
+});
+
 // A foreground pi-subagents call, its one update, and its result, whose child
 // has the session file `sessionFile`.
 function foregroundChildEvents(sessionFile: string): {

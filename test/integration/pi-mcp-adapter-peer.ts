@@ -70,11 +70,15 @@ export interface PiMcpAdapterConfig {
   ) => { readonly mcpServers: Readonly<Record<string, unknown>> };
 }
 
-/** The `dist/types.js` status constants and tool-name formatter the conformance tests read. */
+/** The `dist/types.js` status constants and naming functions the conformance tests read. */
 export interface PiMcpAdapterTypes {
   readonly MCP_STATUS_EVENT: string;
   readonly MCP_STATUS_SNAPSHOT_VERSION: number;
   readonly formatToolName: (toolName: string, serverName: string, prefix: "mcp") => string;
+  /** The text after `mcp__` in the name of a server's own proxy tool and of each deferred tool. */
+  readonly formatServerNamespace: (serverName: string) => string;
+  /** `name` cut to 55 characters, then `_` and 8 digits of the hash of `hashInput`. */
+  readonly hashedToolName: (name: string, hashInput: string) => string;
 }
 
 /**

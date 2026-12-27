@@ -11,7 +11,9 @@
 //      servers the mcp phase writes (ANAME-02).
 //   2. A grant of any other server is dropped from that form with the
 //      converter's usual warning.
-//   3. AG-11 per form: the file's form converts through `convertAgent`, so an
+//   3. A denied tool of a server whose text names an option is excluded from
+//      the adapter form under each name that the tool can have (D-PO5-04).
+//   4. AG-11 per form: the file's form converts through `convertAgent`, so an
 //      explicit `tools:` list that maps to nothing fails the staging; the
 //      other form converts through `convertAgentForm`, and an empty list
 //      leaves that form out of the row. GRANTFORMGAP-01: a switch to the
@@ -23,6 +25,7 @@
 //      `info` mark the plugin for the server the new implementation cannot
 //      run.
 
+import { serverOptionKeys } from "../../domain/claude-mcp-variables.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { storedGrantForms } from "../../persistence/agents-index-io.ts";
 
@@ -34,7 +37,10 @@ import type { ConvertAgentInput } from "./convert.ts";
 import type { ConvertedAgent, StageAgentsInput } from "./types.ts";
 
 /** The conversion input both forms share; each form adds its implementation and servers. */
-export type GrantFormInput = Omit<ConvertAgentInput, "mcpServerNames" | "mcpImplementation">;
+export type GrantFormInput = Omit<
+  ConvertAgentInput,
+  "mcpServerNames" | "optionServerNames" | "mcpImplementation"
+>;
 
 /**
  * MGRT-01 / ANAME-02 / AG-11: converts one agent for the stage. Each form
@@ -83,6 +89,17 @@ function serverNamesFor(
     .map(([name]) => name);
 }
 
+/** D-PO5-04: the declared servers whose text names an option. */
+function optionServerNamesOf(
+  declaredMcpServers: Readonly<Record<string, unknown>>,
+): ReadonlySet<string> {
+  return new Set(
+    Object.entries(declaredMcpServers)
+      .filter(([, config]) => serverOptionKeys(config).length > 0)
+      .map(([name]) => name),
+  );
+}
+
 /** The conversion input of `implementation`'s form, over the servers it runs. */
 function formInput(
   input: GrantFormInput,
@@ -93,6 +110,7 @@ function formInput(
     ...input,
     mcpImplementation: implementation,
     mcpServerNames: serverNamesFor(implementation, declaredMcpServers),
+    optionServerNames: optionServerNamesOf(declaredMcpServers),
   };
 }
 

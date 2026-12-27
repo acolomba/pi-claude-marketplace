@@ -4364,3 +4364,110 @@ describe("convertAgentForm", () => {
     } satisfies ConvertedAgent);
   });
 });
+
+describe("denied tools of a server whose text names an option (D-PO5-04)", () => {
+  const A_EXCLUDES =
+    "mcp__plugin_acme_db__a,mcp__plugin_acme_db___a,mcp__plugin_acme_db___a_953e9375,mcp__plugin_acme_db_";
+  const B_EXCLUDES =
+    "mcp__plugin_acme_db__b,mcp__plugin_acme_db___b,mcp__plugin_acme_db___b_23bbb16c,mcp__plugin_acme_db_";
+
+  for (const { title, raw, toolsField, inheritSkills, warnings } of [
+    {
+      title: "with no tools list each name of the tool is excluded",
+      raw: { disallowedTools: "mcp__plugin_acme_db__a" },
+      toolsField: `excludeTools: ${A_EXCLUDES}\nallowNestedSubagents: true`,
+      inheritSkills: true,
+      warnings: [MCP_ASYNC_WARNING_ITEM],
+    },
+    {
+      title: "beside a grant of the whole server each name of the tool is excluded",
+      raw: { tools: "Read, mcp__plugin_acme_db", disallowedTools: "mcp__plugin_acme_db__a" },
+      toolsField: `tools: read,mcp:plugin_acme_db_\nexcludeTools: ${A_EXCLUDES}`,
+      inheritSkills: false,
+      warnings: [MCP_ASYNC_WARNING_ITEM],
+    },
+    {
+      title: "two denied tools name the server's own proxy once",
+      raw: { disallowedTools: "mcp__plugin_acme_db__b, mcp__plugin_acme_db__a" },
+      toolsField: `excludeTools: ${B_EXCLUDES},mcp__plugin_acme_db__a,mcp__plugin_acme_db___a,mcp__plugin_acme_db___a_953e9375\nallowNestedSubagents: true`,
+      inheritSkills: true,
+      warnings: [MCP_ASYNC_WARNING_ITEM],
+    },
+    {
+      title: "a denied tool of a server that the tools list does not grant excludes nothing",
+      raw: { tools: "Read", disallowedTools: "mcp__plugin_acme_db__a" },
+      toolsField: "tools: read",
+      inheritSkills: false,
+      warnings: [],
+    },
+    {
+      title: "a deny of every MCP tool keeps its two names",
+      raw: { disallowedTools: "mcp__*" },
+      toolsField: "excludeTools: mcp,mcp__*\nallowNestedSubagents: true",
+      inheritSkills: true,
+      warnings: [],
+    },
+    {
+      title: "a deny of the whole server warns and excludes nothing",
+      raw: { disallowedTools: "mcp__plugin_acme_db" },
+      toolsField: "allowNestedSubagents: true",
+      inheritSkills: true,
+      warnings: [
+        "disallowedTools entries with no Pi tool mapping (mcp__plugin_acme_db) cannot narrow the default tool set -- ignored",
+        MCP_ASYNC_WARNING_ITEM,
+      ],
+    },
+    {
+      title: "a denied tool of another server keeps its one name",
+      raw: { disallowedTools: "mcp__plugin_acme_plain__a, mcp__plugin_acme_db__a" },
+      toolsField: `excludeTools: mcp__plugin_acme_plain__a,${A_EXCLUDES}\nallowNestedSubagents: true`,
+      inheritSkills: true,
+      warnings: [MCP_ASYNC_WARNING_ITEM],
+    },
+  ]) {
+    test(title, () => {
+      // arrange
+      const async = warnings.includes(MCP_ASYNC_WARNING_ITEM) ? true : undefined;
+      const input = {
+        ...mcpAgentInput({ description: "d", ...raw }, ["db", "plain"], "adapter"),
+        optionServerNames: new Set(["db"]),
+      };
+
+      // act
+      const agent = convertAgent(input);
+
+      // assert
+      assert.strictEqual(
+        agent.fileContent,
+        expectedMcpAgentFile({ toolsField, inheritSkills, async, droppedTools: [], warnings }),
+      );
+    });
+  }
+
+  test("a denied tool keeps its one name in the form for Pi's built-in MCP", () => {
+    // arrange
+    const input = {
+      ...mcpAgentInput(
+        { description: "d", disallowedTools: "mcp__plugin_acme_db__a" },
+        ["db"],
+        "builtin",
+      ),
+      optionServerNames: new Set(["db"]),
+    };
+
+    // act
+    const agent = convertAgent(input);
+
+    // assert
+    assert.strictEqual(
+      agent.fileContent,
+      expectedMcpAgentFile({
+        toolsField: "excludeTools: mcp__plugin_acme_db__a\nallowNestedSubagents: true",
+        inheritSkills: true,
+        async: true,
+        droppedTools: [],
+        warnings: [BUILTIN_MCP_ASYNC_WARNING_ITEM],
+      }),
+    );
+  });
+});

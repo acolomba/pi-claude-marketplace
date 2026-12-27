@@ -1957,6 +1957,11 @@ function adapterResultToolName(details: unknown): string | undefined {
  * custom tool event, whose `toolName` is any string, so the copy keeps the
  * event's type.
  *
+ * D-PO5-04: a tool of a server in memory can have a name in Pi that ends with a
+ * hash. Its hooks see that end as Pi has it, before and after the call. A hook
+ * whose literal has the whole name still runs, because the hash of the
+ * literal's tool is compared.
+ *
  * No view, and so no hook, for a call pi-mcp-adapter's proxy makes while the
  * adapter is the active implementation (D-CF5-12, MHK-02). The shape check
  * comes first, so only a proxy-shaped call asks for the implementation
@@ -1974,7 +1979,7 @@ function toolEventView<T extends ToolCallEvent | ToolResultEvent>(
   agentCall: boolean,
   verifiedName?: string,
 ): { readonly event: T; readonly tool: McpToolIdentity } | undefined {
-  if (isMcpProxyCall(event) && tools.proxyRuleApplies()) {
+  if (isMcpProxyCall(event, tools.memoryServers) && tools.proxyRuleApplies()) {
     return undefined;
   }
 

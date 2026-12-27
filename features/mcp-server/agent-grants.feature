@@ -801,3 +801,67 @@ Feature: MCP server agent grants
       | tool result | subagent_agents returned: agent demo:reader\npath {agent dir}/agents/pi-claude-marketplace-demo-reader.md\ndescription Reads files.\naliases pi-claude-marketplace-demo-reader\ntools read\nsystem prompt mode replace\ninherit project context true\ninherit skills false\nsystem prompt:\nRead the files the task names.                            |
       | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                     |
       | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Uses every tool but MCP.\naliases pi-claude-marketplace-demo-runner\nexcluded tools mcp, mcp__*\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nsystem prompt:\nCall the tools the task names. |
+
+  @adapter-only
+  Scenario: An agent that disallows a tool of a server whose arguments name an option excludes the tool under each name that pi-mcp-adapter can give it (D-PO5-04, D-PG7-12)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "default": "core" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"tagged": {"stub": {"plugin": "${user_config.team}/demo"}}}}
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file      | name   | description                   | tools | disallowedTools               | body                           |
+      | runner.md | runner | Uses every tool but the echo. |       | mcp__plugin_demo_tagged__echo | Call the tools the task names. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given pi-subagents hides its builtin agents
+    Given pi runs with the scripted model, pi-subagents, and the mcp implementation
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the scripted model plays these steps:
+      | reply                   | tool            | arguments               |
+      |                         | subagent_agents | {"agent":"demo:runner"} |
+      | The agent is described. |                 |                         |
+    When the user prompts "Describe the agent."
+    Then the model call 2 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+      | user        | Describe the agent.                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+      | assistant   | tool call subagent_agents {"agent":"demo:runner"}                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+      | tool result | subagent_agents returned: agent demo:runner\npath {agent dir}/agents/pi-claude-marketplace-demo-runner.md\ndescription Uses every tool but the echo.\naliases pi-claude-marketplace-demo-runner\nexcluded tools mcp__plugin_demo_tagged__echo, mcp__plugin_demo_tagged___echo, mcp__plugin_demo_tagged___echo_71cd7e1b, mcp__plugin_demo_tagged_\nsystem prompt mode replace\ninherit project context true\ninherit skills true\nasync true\nsystem prompt:\nCall the tools the task names. |
+    Then the agents folder of the user scope holds the file "pi-claude-marketplace-demo-runner.md" with this text:
+      """
+      ---
+      name: demo:runner
+      description: Uses every tool but the echo.
+      aliases: pi-claude-marketplace-demo-runner
+      excludeTools: mcp__plugin_demo_tagged__echo,mcp__plugin_demo_tagged___echo,mcp__plugin_demo_tagged___echo_71cd7e1b,mcp__plugin_demo_tagged_
+      allowNestedSubagents: true
+      systemPromptMode: replace
+      inheritProjectContext: true
+      inheritSkills: true
+      advertise: true
+      async: true
+      provenance:
+        generatedBy: pi-claude-marketplace
+        sourcePlugin: demo
+        sourceAgent: runner
+        sourcePath: {home}/marketplaces/fixtures/plugins/demo/agents/runner.md
+        droppedFields: []
+        droppedTools: []
+        warnings:
+          - "tools include MCP tools, which require a pi-subagents background child -- the agent runs in the background (`async: true`); a launch before pi-mcp-adapter has cached the server's tools still fails"
+      ---
+
+      Call the tools the task names.
+      """
