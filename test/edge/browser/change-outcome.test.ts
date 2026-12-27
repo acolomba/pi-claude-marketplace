@@ -13,22 +13,27 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts";
 import type { Reason } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
+type Action = Parameters<typeof changeOutcome>[0];
 type Status = (EnableMsg | DisableMsg)["status"];
 
 describe("changeOutcome", () => {
-  for (const [status, reasons, expected] of [
-    ["failed", ["enabled in local layer"], { kind: "overridden", isEnabled: true }],
-    ["failed", ["disabled in local layer"], { kind: "overridden", isEnabled: false }],
-    ["failed", ["lock held"], undefined],
-    ["failed", [], undefined],
-    ["installed", [], undefined],
-    ["partially-installed", ["lsp"], undefined],
-    ["disabled", [], undefined],
-    ["skipped", ["already disabled"], undefined],
-  ] as const satisfies [Status, readonly Reason[], ChangeOutcome | undefined][]) {
-    test(`PBL-06: ${status} with [${reasons.join(", ")}] ends as ${expected?.kind ?? "nothing"}`, () => {
+  for (const [action, status, reasons, expected] of [
+    ["disable", "failed", ["enabled in local layer"], { kind: "overridden", isEnabled: true }],
+    ["enable", "failed", ["disabled in local layer"], { kind: "overridden", isEnabled: false }],
+    ["disable", "failed", ["dependents remain"], { kind: "needed" }],
+    ["enable", "failed", ["dependents remain"], undefined],
+    ["uninstall", "failed", ["dependents remain"], undefined],
+    ["disable", "failed", ["lock held"], undefined],
+    ["disable", "failed", [], undefined],
+    ["enable", "installed", [], undefined],
+    ["enable", "partially-installed", ["lsp"], undefined],
+    ["disable", "disabled", [], undefined],
+    ["disable", "skipped", ["already disabled"], undefined],
+  ] as const satisfies [Action, Status, readonly Reason[], ChangeOutcome | undefined][]) {
+    const row = `${status} with [${reasons.join(", ")}]`;
+    test(`PBL-06: ${action} that is ${row} ends as ${expected?.kind ?? "nothing"}`, () => {
       // act
-      const outcome = changeOutcome(status, reasons);
+      const outcome = changeOutcome(action, status, reasons);
 
       // assert
       assert.deepStrictEqual(outcome, expected);
@@ -43,7 +48,23 @@ describe("changeText", () => {
   ] as const) {
     test(`TUI-S68: says what Local decides when it has enabled ${isEnabled}`, () => {
       // act
-      const text = changeText({ kind: "overridden", isEnabled }, "app");
+      const text = changeText({ kind: "overridden", isEnabled }, "app", ["A cause"]);
+
+      // assert
+      assert.equal(text, expected);
+    });
+  }
+
+  for (const [causes, expected] of [
+    [[], "lib stays enabled."],
+    [
+      ["Disable a@m first, then lib@m.", "More."],
+      "lib stays enabled. Disable a@m first, then lib@m.",
+    ],
+  ] as const) {
+    test(`PBL-06: names who needs the plugin from ${causes.length} causes`, () => {
+      // act
+      const text = changeText({ kind: "needed" }, "lib", causes);
 
       // assert
       assert.equal(text, expected);

@@ -208,6 +208,7 @@ export function seed(app, fixture) {
     notify(text, error, command, isRefused ? refusal : intent, scope);
   };
 
+  nameNeeds(app);
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
     if (!layers) {
@@ -231,6 +232,36 @@ export function seed(app, fixture) {
       }
     }
   }
+}
+
+/**
+ * PBC-04, PBL-06: only Pi says what a plugin needs and which plugins of the scope need
+ * it. The words come from the fixture, and the pin wraps and scrolls them.
+ */
+function nameNeeds(app) {
+  const pluginInfo = app.pluginInfo.bind(app);
+  const keysOf = ({ dependencies = [], market }) =>
+    dependencies.map((id) => (id.includes("@") ? id : id + "@" + market));
+  app.pluginInfo = (plugin) => {
+    const info = pluginInfo(plugin);
+    const key = plugin.name + "@" + plugin.market;
+    const isHere = app.installations.has(key + ":" + plugin.scope);
+    const holders = [...app.installations.values()]
+      .filter((record) => isHere && record.scope === plugin.scope && keysOf(record).includes(key))
+      .map(({ name, market, enabled }) => name + "@" + market + (enabled ? "" : " (disabled)"));
+    const needs = [
+      ["Dependencies: ", keysOf(plugin)],
+      ["Required by: ", holders],
+    ];
+    const lines = needs.flatMap(([label, names]) =>
+      names.length ? [label + names.toSorted().join(", ")] : [],
+    );
+    const limit = info.paragraphs.findIndex((line) =>
+      /^(?:Compatibility unknown until|Partial cannot override) /u.test(line),
+    );
+    const end = limit < 0 ? info.paragraphs.length : limit;
+    return { ...info, paragraphs: info.paragraphs.toSpliced(end, 0, ...lines) };
+  };
 }
 
 /**

@@ -193,7 +193,9 @@ const rowFaults = {
   "missing fact": (lines) =>
     lines.filter(
       (line) =>
-        !/ (?:⊘ source missing|required option |\{requires |Runtime: |Dependencies: )/u.test(line),
+        !/ (?:⊘ source missing|required option |\{requires |Runtime: |Dependencies: |Required by: )/u.test(
+          line,
+        ),
     ),
   "lost omission": (lines) => {
     const sentence = / (?:Omitted: [^.]+\.|Some options are not set\.)/u;
@@ -268,6 +270,11 @@ const rowFaults = {
       ["Installed as a dependency: ", "Not started: "],
       ["⊘ The offer changed. Check it again.", "✓ Installed app."],
       ["Local enables it. Choose Local", "Base enables it. Choose Base"],
+      [
+        "lib stays enabled. Disable top@tools first",
+        "Disable failed for lib. Disable old@tools first",
+      ],
+      ["Also enabled: lib@tools.", "lib@tools installed (dependency enabled)"],
     ];
     const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
     assert.ok(reason, "no failure");

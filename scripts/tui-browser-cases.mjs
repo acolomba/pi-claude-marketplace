@@ -211,6 +211,7 @@ const race =
   "A second Pi changes Local. Refuse stale confirmation, refresh and cancel the new preview.";
 const lib = { ...app, name: "lib" };
 const util = { ...app, name: "util" };
+const needsLib = { ...app, name: "top", dependencies: ["lib"] };
 const scopedMarkets = [tools(project), { name: "extras", scope: user, local: false }];
 const scopedOffers = [app, lib, { name: "lint", market: "extras", version: "2.0.0" }];
 const scopedCatalog = catalog(scopedMarkets, scopedOffers);
@@ -1655,6 +1656,59 @@ cases.push(
     layeredApp(true),
     "X I Enter Enter Space End Enter Up Space End Enter Back Right Right Down Enter Back Exit",
   ),
+  route(
+    "E33-needed",
+    catalog(
+      both,
+      [
+        { ...app, name: "core" },
+        { ...app, name: "far", dependencies: ["lib"] },
+        { ...lib, dependencies: ["core"] },
+        { ...app, name: "old", dependencies: ["lib"] },
+        needsLib,
+      ],
+      [
+        held(project, false, needsLib),
+        { ...held(project, false, lib), autoInstalled: true },
+        { ...held(project, false, { ...app, name: "core" }), autoInstalled: true },
+        held(project, false, { ...app, name: "old" }, false),
+        held(user, false, { ...app, name: "far" }),
+        { ...held(user, false, lib), autoInstalled: true },
+        { ...held(user, false, { ...app, name: "core" }), autoInstalled: true },
+      ],
+    ),
+    "X I Down Down Down Enter End Enter Back Back Down Enter End Enter Back Back Exit",
+  ),
+  route(
+    "E34-needed",
+    catalog(
+      [tools(project)],
+      [lib, needsLib],
+      [held(project, false, needsLib), { ...held(project, false, lib), autoInstalled: true }],
+    ),
+    "X I Enter End Enter Back Back Exit",
+    "The pin disables a plugin that another one needs.",
+  ),
+  route(
+    "E35-back",
+    catalog(
+      [tools(project)],
+      [{ ...app, dependencies: ["lib"] }, lib],
+      [held(project, false, app, false), { ...held(project, false, lib), autoInstalled: true }],
+    ),
+    "X I Enter Back Exit",
+    "The result of the pin names no dependency.",
+  ),
+  route(
+    "E36-unreadable",
+    catalog(
+      [tools(project), { name: "spare", scope: project }],
+      [lib, { ...app, name: "other", market: "spare" }],
+      [held(project, false, lib), held(project, false, { name: "other", market: "spare" })],
+    ),
+    "X I Enter End Enter Back Back Exit",
+    "The pin reads no catalog, so none can break.",
+  ),
   route("M6-base", layeredApp(true), removal + confirmed),
   route("M6-local", layeredApp(true), removal + "Right " + confirmed),
   route("N13", numbered, "X Down Down Enter Enter Enter Back End Enter Enter Enter Back Exit"),
@@ -2985,6 +3039,16 @@ const branches = [
     [["E32-base", [], 15, "wrong reason"]],
   ],
   [
+    "installed",
+    "Disabling a plugin that an enabled plugin needs names that plugin",
+    [["E34-needed", [], 7, "wrong reason"]],
+  ],
+  [
+    "installed",
+    "Enabling a plugin names the dependencies that came back with it",
+    [["E35-back", [], 11, "wrong reason"]],
+  ],
+  [
     "uninstall",
     "Removing Base keeps the Local installation",
     [["M6-base", [], 25, "false no change"]],
@@ -3474,6 +3538,16 @@ const branches = [
     [["D9-disable", [], 13, "stale state"]],
   ],
   ["plugin-info", "Info lists the declared dependencies", [["D10", [], 9, "missing fact"]]],
+  [
+    "plugin-info",
+    "Info of an installed plugin names the plugins that need it",
+    [["E33-needed", [], 11, "missing fact"]],
+  ],
+  [
+    "plugin-info",
+    "Info says when nobody can tell which plugins need this one",
+    [["E36-unreadable", [], 12, "missing fact"]],
+  ],
   [
     "plugin-info",
     "Info of a plugin that was not fetched says what is unknown",

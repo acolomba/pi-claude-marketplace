@@ -2,6 +2,7 @@
 import { caption, clean } from "./browser-text.ts";
 import { needsPartial } from "./install-form.ts";
 
+import type { InstalledDependents } from "../../orchestrators/plugin/removal-preview.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
 import type { McpServerStatus, PluginInfoRow } from "../../shared/notification-types.ts";
 import type { DocumentLine } from "./browser-text.ts";
@@ -23,6 +24,8 @@ export const marks = {
 export interface InspectedPlugin {
   readonly plugin: PluginEntry;
   readonly info: PluginInfoRow;
+  /** The plugins that need it. Only a plugin that the scope has can have some. */
+  readonly dependents?: InstalledDependents | undefined;
 }
 
 /** Writes a status as words. A list row keeps its hyphen. */
@@ -196,6 +199,21 @@ function limitRows({ status }: PluginEntry): DocumentLine[] {
   return status === "unavailable" ? ["Partial cannot override this unavailable result."] : [];
 }
 
+/** The plugins that need this one, or why nobody can tell. */
+function dependentRows(dependents: InstalledDependents | undefined): string[] {
+  if (dependents?.kind === "unknown") {
+    const { declarer } = dependents;
+    const why =
+      declarer === undefined ? "" : " The dependencies of " + clean(declarer) + " cannot be read.";
+    return ["Required by: unknown." + why];
+  }
+
+  const names = (dependents?.plugins ?? []).map(
+    ({ key, enabled }) => clean(key) + (enabled ? "" : " (disabled)"),
+  );
+  return names.length ? ["Required by: " + names.join(", ")] : [];
+}
+
 /** The lines of Info, or of the offer in the install form. */
 export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): DocumentLine[] {
   const { plugin, info } = detail;
@@ -226,6 +244,7 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
     ...companionRows(info, false),
     ...runtime,
     ...(dependencies ? ["Dependencies: " + dependencies] : []),
+    ...dependentRows(detail.dependents),
     ...limitRows(plugin),
   ];
 }

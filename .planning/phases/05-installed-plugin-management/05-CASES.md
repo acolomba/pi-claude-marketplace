@@ -17,7 +17,8 @@ The letters are those of the inventory: E for Enable and Disable, U for Update, 
 
 | Feature | Cases |
 | --- | --- |
-| [installed.feature](../../../features/plugin/tui/installed.feature) | E32-base, and the changed M5-form-true, M5-form-false, M5-form-absent |
+| [installed.feature](../../../features/plugin/tui/installed.feature) | E32-base, E34-needed, E35-back, and the changed M5-form-true, M5-form-false, M5-form-absent |
+| [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | E33-needed, E36-unreadable |
 
 ## Rules of the comparison
 
@@ -29,6 +30,7 @@ When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scri
 | --- | --- | --- |
 | `(Local overrides Base)` in the Scope row | Wraps `layerTag` for a plugin whose two values of `enabled` differ. A marketplace keeps the words of the pin | D-05 |
 | `Open plugin` on the message of a change that Local overrides | Gives the message its plugin, and no Retry | TUI-S71: every message about a plugin leads to it |
+| `Dependencies:` and `Required by:` in Info | Adds the lines to `pluginInfo`, before the sentence about a remote or an unavailable plugin. The rule `nameDependencies` of the comparison is gone | PBC-04, and D-06 for `Required by:` |
 
 ## The ends of an Enable or Disable
 
@@ -38,13 +40,21 @@ When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scri
 | --- | --- | --- | --- |
 | `failed {enabled in local layer}` | `overridden` | `app stays enabled: Local enables it. Choose Local to disable it.` | No. The form stays |
 | `failed {disabled in local layer}` | `overridden` | `app stays disabled: Local disables it. Choose Local to enable it.` | No. The form stays |
+| `failed {dependents remain}` of Disable | `needed` | `lib stays enabled.` and the first cause of the row, which names the plugins and the order | Yes |
 
 Local overrides Base when Local has a value for `enabled` and Base says something else. Base without a value counts as on.
+
+The result of an Enable adds `Also enabled: ` with the plugins whose row has `dependency enabled` and no other reason, three names and then `and N more`. A dependency that came back without some parts keeps its own note, so it is named once.
 
 | Case | Result and what must not happen | Fault |
 | --- | --- | --- |
 | E32-base | `app` is on in Base and in Local. With Base picked, `Disable` says that Local decides, the form stays with the marker on `Disable`, and no declaration, record or staged file changes. No reload is due. With Local picked it writes only Local, and the page says `project (Local overrides Base)`. The message of the refusal has no Retry | `wrong reason` |
 | M5-form-true, M5-form-false, M5-form-absent | As before. The Scope row says `(Local overrides Base)` after the first one, and `(Base, Local)` after the other two | `wrong configuration`, `wrong plugin key`, `wrong configuration` |
+| E33-needed | In Project, `top` and the disabled `old` need `lib`. In User, `far` needs its own `lib`. Info of the Project `lib` says `Required by: old@tools (disabled), top@tools`, and that of User says `Required by: far@tools`. No plugin of the other scope is named | `missing fact` |
+| E34-needed | `Space` on `lib` says `lib stays enabled. Disable top@tools first, then lib@tools.` and points to Messages. Nothing changes. After `Space` on `top`, Retry of the message disables `lib` | `wrong reason` |
+| E35-back | `app` and its dependency `lib` are off. `Space` on `app` says `Enabled app. Also enabled: lib@tools.`, and the list and the record have both on | `wrong reason` |
+| E36-unreadable | The catalog of `spare` is broken, and `other@spare` is installed beside `lib`. Info of `lib` says that the dependencies of `other@spare` cannot be read. Disable fails with `unreadable`, changes nothing, and its message names `other@spare` | `missing fact` |
+| D10 and "Info of a plugin that was not fetched says what is unknown" | As before. The pin now shows `Dependencies:` itself, so D10 matches without a rule, and the second scenario runs on the pin up to its last typed command | `missing fact` |
 
 ## Inventory rows
 
@@ -55,10 +65,10 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 | E30 | The page shows the effective state and what decides it | 05-01 | E32-base and M5-form-true: `project (Local overrides Base)`. M5-form-false and M5-form-absent: `project (Base, Local)`. `browse.test.ts` has each pair of values |
 | E31 | Space writes the deciding configuration, both ways, one and two configurations | 05-01 | M5-space-true, M5-space-false, M5-space-absent, and M2-space for one configuration in each of two scopes |
 | E32 | Refusal because Local overrides: Base picked in the form | 05-01 | E32-base |
-| E33 | Info names dependencies and `Required by` (D) | 05-01 | |
-| E34 | A dependent blocks Disable, names in the result | 05-01 | |
-| E35 | Enable brings disabled dependencies back, all named | 05-01 | |
-| E36 | Unreadable catalog: Info says so, Disable refuses | 05-01 | |
+| E33 | Info names dependencies and `Required by` (D) | 05-01 | E33-needed. `info-rows.test.ts` and `removal-preview.test.ts` have the unread, the empty and the hostile answers |
+| E34 | A dependent blocks Disable, names in the result | 05-01 | E34-needed. `browse.test.ts` "a disable that another plugin blocks names it once and offers Retry" |
+| E35 | Enable brings disabled dependencies back, all named | 05-01 | E35-back. `browse.test.ts` "the result of an enable names …" has five dependencies and one that lost parts |
+| E36 | Unreadable catalog: Info says so, Disable refuses | 05-01 | E36-unreadable |
 | U30 | `Update now` on every installed plugin | 05-03 | |
 | U31 | The form: rows, opening row with and without Partial | 05-03 | |
 | U32 | Installed, offered and unknown version (D) | 05-03 | |
@@ -111,7 +121,7 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 
 ## Reviewed differences
 
-The two rows of the table in "Rules of the comparison" are lasting differences from the pin. The pin keeps `(Base, Local)` when the two values differ, and its message of a refused change leads nowhere.
+The rows of the table in "Rules of the comparison" are lasting differences from the pin. The pin keeps `(Base, Local)` when the two values differ, its message of a refused change leads nowhere, and its Info names neither what a plugin needs nor who needs it.
 
 The reviewed differences of [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) still hold, up to the one that ends with this phase.
 
@@ -122,6 +132,7 @@ No tool checks these sentences as a whole. Each row says where to look.
 | Rule | Where the proof is |
 | --- | --- |
 | PBL-06. The browser must never show a state that another configuration overrides as the effective one | The mark and the status of a plugin come from the merged configuration and the record, through the rows of `list`. `pluginLayer` in `handlers/plugin/browse.ts` adds which configuration decides. E32-base picks Base under a Local that decides, and the page keeps the state of Local |
+| PBL-06. The browser must never offer a change without naming the plugins that it affects, as far as they can be read | Info has them (E33, E36). A blocked Disable names them (E34), and Enable names what came back (E35). The order of the state is that of the command: `readDependents` uses `withoutDisabledHolders`, as Disable does |
 
 ## Flagged assumptions
 
@@ -132,11 +143,17 @@ No tool checks these sentences as a whole. Each row says where to look.
 
 | Case | Why the pin cannot show it |
 | --- | --- |
+| E34-needed | The pin disables a plugin that another one needs |
+| E35-back | The pin brings no dependency back |
+| E36-unreadable | The pin reads no file, so no catalog can break |
 
 ## Where the two sides are not compared
 
 | Cases | What the comparison shows instead |
 | --- | --- |
+| E34-needed | Info of `lib` with `Required by: top@tools` |
+| E35-back | The list and the page of the disabled `app` |
+| E36-unreadable | Info of `lib` beside `other@spare`, while both catalogs can be read |
 
 ## Weak proofs
 
@@ -152,3 +169,11 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | --- | --- |
 | Red in Pi before the change | E32-base failed at the rows after `End Enter`: the page of `app` with `⊘ Disable failed for app in Base: enabled in local layer. See Messages.` M5-form-true failed at the Scope row. `0501-red1.log` |
 | Faults and clean run | `0501/t1`: 4 of 4 faults failed at their step, 4 of 4 clean runs passed |
+
+### Who needs a plugin
+
+| Check | Result |
+| --- | --- |
+| Red in Pi before the change | All four scenarios failed at their new text: no `Required by:` in the two of Info, `Disable failed for lib: dependents remain. See Messages.`, and `Enabled app. lib@tools installed (dependency enabled)`. `0501-red2.log` |
+| Faults and clean run | `0501/t2`: 4 of 4 faults failed at their step, 4 of 4 clean runs passed |
+| Comparison | E33, E34, E35, E36, D10 and D11 at four sizes: 24 of 24 matched |

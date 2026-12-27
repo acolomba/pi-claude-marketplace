@@ -10770,6 +10770,36 @@ describe("pages that are open when an operation ends", () => {
     assert.match(page, /‹ fmt\n[\s\S]*Components: Skills, MCP servers\n[\s\S]*❯ Info\n/u);
   });
 
+  test("PBL-06: Info that is open while an operation ends shows who needs the plugin now", async () => {
+    // arrange
+    const fmt = installed();
+    const dependents = (...names: string[]) => ({
+      kind: "known" as const,
+      plugins: names.map((key) => ({ key, enabled: true })),
+    });
+    const go = delayedCommand();
+    let needing = dependents("a-long-plugin-name@tools", "another-long-name@tools");
+    const view = setup([market([fmt, plugin({ name: "lib" })])], {
+      refresh: () => Promise.resolve([market([fmt, installed({ name: "lib" })])]),
+      perform: ({ action }) =>
+        action === "info" ? Promise.resolve({ ...outcome(), dependents: needing }) : go.promise,
+    });
+    view.terminal.columns = 60;
+    await view.press(right, enter, end, enter);
+    const before = view.screen();
+    await view.press(escape, home, enter, end, enter);
+
+    // act
+    needing = dependents("lib@tools");
+    go.resolve(outcome({ reload: false }));
+    await setImmediate();
+    const after = view.screen();
+
+    // assert
+    assert.match(before, /\nRequired by: a-long-plugin-name@tools,\nanother-long-name@tools\n/u);
+    assert.match(after, /\nRequired by: lib@tools\n/u);
+  });
+
   test("PBC-05: a page that opened again during the fetch shows what the fetch got", async () => {
     // arrange
     const { view, finish } = fetching();

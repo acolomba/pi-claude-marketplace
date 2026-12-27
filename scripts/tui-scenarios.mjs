@@ -232,10 +232,11 @@ function readOffer(offers, name, step) {
     const earlier = offers.get(name);
     offers.set(
       name,
-      plugins.map(({ name, version, description, displayName, defaultEnabled, source }) => ({
+      plugins.map(({ name, version, description, displayName, defaultEnabled, ...entry }) => ({
         name,
         version,
-        ...(typeof source === "object" && { remote: true }),
+        ...(typeof entry.source === "object" && { remote: true }),
+        ...(entry.dependencies && { dependencies: entry.dependencies }),
         ...(earlier.some((p) => p.name === name && p.partial) && { partial: true }),
         description: referenceDescription(description ?? ""),
         ...(displayName !== undefined && { displayName }),
@@ -379,6 +380,20 @@ function readEnabledLayers(fixture, step) {
   }
 }
 
+function installDependencies({ plugins, installations }, record, offer) {
+  for (const dependency of offer.dependencies ?? []) {
+    const id = dependency.includes("@") ? dependency : dependency + "@" + offer.market;
+    const lib = plugins.find((p) => p.name + "@" + p.market === id);
+    assert.ok(lib, dependency);
+    const isHere = installations.some(
+      (p) => p.name === lib.name && p.scope === record.scope && p.market === lib.market,
+    );
+    if (!isHere) {
+      installations.push({ ...record, name: lib.name, enabled: true, autoInstalled: true });
+    }
+  }
+}
+
 function fixtureFor(steps, title) {
   const fixture = {
     markets: [],
@@ -410,23 +425,14 @@ function fixtureFor(steps, title) {
   }
 
   populatePlugins(fixture, offers, entryPerRecord.has(title));
-  for (const record of [...fixture.installations]) {
+  // A dependency joins the list while the loop runs, so what it needs comes in too.
+  for (const record of fixture.installations) {
     const offer = fixture.plugins.find((p) => p.name === record.name && p.market === record.market);
     if (offer.runtimeWarnings) {
       record.runtimeWarnings = [...offer.installedState, ...offer.runtimeWarnings];
     }
 
-    for (const dependency of offer.dependencies ?? []) {
-      const lib = fixture.plugins.find((p) => p.name + "@" + p.market === dependency);
-      assert.ok(lib, dependency);
-      if (
-        !fixture.installations.some(
-          (p) => p.name === lib.name && p.scope === record.scope && p.market === lib.market,
-        )
-      ) {
-        fixture.installations.push({ ...record, name: lib.name, autoInstalled: true });
-      }
-    }
+    installDependencies(fixture, record, offer);
   }
 
   return fixture;
@@ -793,11 +799,9 @@ const firstOnlyInPi = new Map([
     'the browser reports "requires pi-subagents" and "Install pi-subagents" with reload',
   ],
   ["Install without Partial starts no command", "the user quits pi after browsing"],
-  // The pin does not list what a plugin depends on.
-  ["Info lists the declared dependencies", 'the user presses "End Enter" in the plugin browser'],
   [
     "Info of a plugin that was not fetched says what is unknown",
-    'the user presses "Escape Escape Down Enter End Enter" in the plugin browser',
+    "the user quits pi after browsing",
   ],
   [
     "A quoted search lists the same plugins in the same order as the search command",
@@ -871,7 +875,7 @@ async function replayScenario(Browser, scenario, fixture, setup, first, size, pa
     checkLayers(fixture, !scenario.name.endsWith("adds a retaining layer"), true);
   }
 
-  if (fixture.installations.some((p) => p.autoInstalled)) {
+  if (prunesWithApp(fixture)) {
     await checkPruneDefault(Browser, fixture, size);
   }
 
@@ -919,6 +923,14 @@ function checkLayers(fixture, dual, initial) {
     { name: "spare", scope: "user" },
   ]);
   assert.deepEqual(fixture.plugins, [{ market: "tools", name: "app", version: "1.0.0" }]);
+}
+
+/** Whether the removal of app, which `checkPruneDefault` drives, can prune something. */
+function prunesWithApp({ installations }) {
+  return (
+    installations.some((p) => p.name === "app" && !p.autoInstalled) &&
+    installations.some((p) => p.autoInstalled)
+  );
 }
 
 // Preserve the checked default and its simulated effect in a separate run.
@@ -1721,6 +1733,9 @@ const onlyInPi = new Set([
   "Closing during installation lets the real command finish once",
   "Closing the browser cancels the fetch that runs",
   "Closing the browser lets the running plugin finish and starts no other",
+  "Disabling a plugin that an enabled plugin needs names that plugin",
+  "Enabling a plugin names the dependencies that came back with it",
+  "Info says when nobody can tell which plugins need this one",
   "Info that opened during a fetch shows what the fetch got",
   "Install works on a page whose marketplace left the scope meanwhile",
   "Interrupting the browser returns control to Pi",

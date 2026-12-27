@@ -11,6 +11,7 @@ import {
   firstProgress,
   installedBy,
   isLocalOnly,
+  listOf,
   needingBy,
   noteOffers,
   ownInstall,
@@ -1498,4 +1499,22 @@ describe("batchText", () => {
     // assert
     assert.equal(text, "Needs Partial: a, b.");
   });
+});
+
+describe("listOf", () => {
+  for (const [names, expected] of [
+    [["a"], "a"],
+    [["a", "b", "c"], "a, b, c"],
+    [["a", "b", "c", "d"], "a, b, c and 1 more"],
+    [["a", "b", "c", "d", "e"], "a, b, c and 2 more"],
+    [["a\u001b[2J\nb"], "a [2J b"],
+  ] as const) {
+    test("PBL-05: names three plugins at most, of " + String(names.length), () => {
+      // act
+      const text = listOf(names.map((name) => ({ name })));
+
+      // assert
+      assert.equal(text, expected);
+    });
+  }
 });

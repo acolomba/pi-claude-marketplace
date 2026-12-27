@@ -1314,6 +1314,119 @@ test("PBL-06: a disable that Local overrides says so in place of the reason", as
   await browser.close();
 });
 
+/** Runs the action of the page of alpha and returns the rows of the result. */
+async function changeOfAlpha(
+  t: TestContext,
+  action: "enable" | "disable",
+  rows: PluginNotificationMessage[],
+) {
+  const { cwd } = await createHermeticScope(t, "change");
+  const { alpha } = oneInstalledPlugin();
+  assert.ok(alpha);
+  const plugins = { alpha: { ...alpha, enabled: action === "disable" } };
+  await seedMarketplace(cwd, "official", plugins);
+  const run: SubcommandHandler = (_args, ctx, notices) => {
+    notify(ctx, notices, {
+      marketplaces: [{ name: "official", scope: "project", plugins: rows }],
+    });
+    return Promise.resolve();
+  };
+
+  const browser = await mount(cwd, { pluginInfo: inspect, [action]: run });
+  browser.press(right);
+  await browser.choose();
+  const shown = await browser.choose();
+  await browser.close();
+  return shown.join(" ");
+}
+
+test("PBL-06: a disable that another plugin blocks names it once and offers Retry", async (t) => {
+  // act
+  const shown = await changeOfAlpha(t, "disable", [
+    {
+      name: "alpha",
+      status: "failed",
+      reasons: ["dependents remain"],
+      cause: new Error("Disable top@official first, then alpha@official."),
+      severity: "error",
+      needsReload: false,
+    },
+  ]);
+
+  // assert
+  assert.match(
+    shown,
+    /⊘ alpha stays enabled\. Disable top@official first, then alpha@official\. See Messages\.$/u,
+  );
+});
+
+const cameBack = (name: string) =>
+  ({
+    name: name + "@official",
+    status: "installed",
+    reasons: ["dependency enabled"],
+    dependencies: [],
+    severity: "info",
+    needsReload: true,
+  }) as const;
+const enabledAlpha = { ...cameBack("alpha"), name: "alpha", reasons: [] } as const;
+for (const { title, rows, text } of [
+  { title: "nobody else", rows: [], text: "✓ Enabled alpha." },
+  {
+    title: "three dependencies",
+    rows: ["a", "b", "c"].map(cameBack),
+    text: "✓ Enabled alpha. Also enabled: a@official, b@official, c@official.",
+  },
+  {
+    title: "three of five dependencies, and counts the rest",
+    rows: ["a", "b", "c", "d", "e"].map(cameBack),
+    text: "✓ Enabled alpha. Also enabled: a@official, b@official, c@official and 2 more.",
+  },
+  {
+    title: "a dependency without some of its parts once, by its own note",
+    rows: [
+      cameBack("a"),
+      {
+        ...cameBack("b"),
+        status: "partially-installed",
+        reasons: ["dependency enabled", "lsp"],
+        severity: "warning",
+      } as const,
+    ],
+    text: "✓ Enabled alpha. Also enabled: a@official. b@official: Omitted: lsp. dependency enabled",
+  },
+]) {
+  test("PBL-06: the result of an enable names " + title, async (t) => {
+    // act
+    const shown = await changeOfAlpha(t, "enable", [enabledAlpha, ...rows]);
+
+    // assert
+    assert.ok(shown.endsWith(text + " Changes applied. Reload now ^R"), shown);
+  });
+}
+
+test("PBL-06: Info names the plugins of the scope that need the plugin", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "dependents");
+  const { alpha } = oneInstalledPlugin();
+  assert.ok(alpha);
+  await seedMarketplace(cwd, "official", { alpha, beta: alpha });
+  const entry = (name: string) => ({ name, source: `./plugins/${name}`, version: "1.0.0" });
+  const plugins = [entry("alpha"), { ...entry("beta"), dependencies: ["alpha"] }];
+  await writeCatalog(cwd, JSON.stringify({ name: "official", plugins }));
+  const browser = await mount(cwd, { pluginInfo: inspect });
+  browser.press(right);
+  await browser.choose();
+  browser.press(end);
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  assert.equal(rows.at(-1), "Required by: beta@official");
+  await browser.close();
+});
+
 test("keeps command ownership of a failed install after dismissal", async (t) => {
   // arrange
   const started = deferred<undefined>();

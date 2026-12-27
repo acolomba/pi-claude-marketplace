@@ -7,7 +7,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { isDeepStrictEqual as equal, stripVTControlCharacters } from "node:util";
 
-import { truncateToWidth, wrapTextWithAnsi } from "@earendil-works/pi-tui";
+import { truncateToWidth } from "@earendil-works/pi-tui";
 import xterm from "@xterm/headless";
 
 import { launchedPiVersion } from "../features/lib/pi-rpc.ts";
@@ -596,32 +596,6 @@ function alphabeticalSummary(frame, { id }, changes) {
   });
 }
 
-// PBC-04: the pin does not say what a plugin depends on, so the line comes from the fixture.
-function nameDependencies({ columns, rows }, context, changes) {
-  const [plugin] = cases.find((c) => c.id === context.id)?.fixture.plugins ?? [];
-  if (!plugin?.dependencies || rowText(rows[3]) !== "  ‹ Info") {
-    return;
-  }
-
-  assert.ok(rowText(rows[rows.length >= 24 ? 5 : 4]).includes(" " + plugin.name + "@"));
-  const names = plugin.dependencies.map((name) => name + "@" + plugin.market).sort();
-  const lines = wrapTextWithAnsi("Dependencies: " + names.join(", "), columns - 9);
-  const start = rows.slice(0, -3).findLastIndex((row) => rowText(row)) + 1;
-  for (const [i, line] of lines.entries()) {
-    assert.equal(rowText(rows[start + i]), "");
-    rows[start + i] = plainRow("    " + line, columns);
-  }
-
-  changes.push({
-    ...context,
-    decision: "PBC-04",
-    control: "Dependencies",
-    row: start + 1,
-    inserted: lines,
-    until: "dependencies in the prototype",
-  });
-}
-
 // PBC-04: the pin names the MCP implementation where Pi names the companion.
 function nameCompanion({ columns, rows }, context, changes) {
   const before = "    MCP implementation: builtin";
@@ -712,7 +686,6 @@ function stageLocal(frame, tab, context, changes) {
 
   stageDetails(frame, context, changes);
   stageNoOffers(frame, context, changes);
-  nameDependencies(frame, context, changes);
   nameCompanion(frame, context, changes);
 }
 
@@ -1391,6 +1364,10 @@ const lengths = {
   "M5-form-false": 10,
   "M5-form-absent": 10,
   "E32-base": 18,
+  "E33-needed": 17,
+  "E34-needed": 8,
+  "E35-back": 5,
+  "E36-unreadable": 8,
   "M6-base": 12,
   "M6-local": 13,
   N13: 13,
@@ -2845,19 +2822,6 @@ if (mode === "--negative") {
       "",
     ]);
   });
-  test("the line of dependencies comes from the fixture and hides no other row", async () => {
-    const lines = ["  Plugins  Browse", "", "  ‹ Info", "    ○ app@tools [project]", "    Skills"];
-    const frame = await draw(60, 20, lines);
-    const context = { id: "D10", unshipped: [], step: {} };
-    const { frame: approved } = staged(frame, context);
-    assert.equal(rowText(approved.rows[6]), "    Dependencies: lib@tools, lint@tools");
-    assert.equal(difference(frame, approved).row, 7);
-    approved.rows[6] = frame.rows[6];
-    assert.equal(difference(frame, approved), undefined);
-    const wrong = await draw(60, 20, lines.with(3, "    ○ lib@tools [project]"));
-    assert.throws(() => staged(wrong, context), assert.AssertionError);
-    assert.equal(staged(frame, { ...context, id: "D9" }).changes.length, 0);
-  });
   test("the companion replaces only the row that names the MCP implementation", async () => {
     const lines = [
       "  Plugins  Browse",
@@ -3150,7 +3114,7 @@ if (mode === "--negative") {
       ...["H1", "H3", "H4", "H5", "H6", "H7", "H8"],
       ...["J1", "J2", "J3", "J4", "J5", "J6", "J7", "J8", "J9"],
       ...["Q1", "Q2", "Q3", "U1", "U2", "V5"],
-      "E32",
+      ...["E32", "E33", "E34", "E35", "E36"],
       "G1",
       "G2",
       "G3",

@@ -574,6 +574,48 @@ describe("infoRows", () => {
     ]);
   });
 
+  for (const { title, dependents, lines } of [
+    { title: "nobody", dependents: { kind: "known", plugins: [] }, lines: [] },
+    {
+      title: "two plugins, one of them off",
+      dependents: {
+        kind: "known",
+        plugins: [
+          { key: "old@tools", enabled: false },
+          { key: "top@tools", enabled: true },
+        ],
+      },
+      lines: ["Required by: old@tools (disabled), top@tools"],
+    },
+    {
+      title: "a name with control characters",
+      dependents: { kind: "known", plugins: [{ key: hostile, enabled: true }] },
+      lines: ["Required by: " + harmless],
+    },
+    {
+      title: "nobody knows who",
+      dependents: { kind: "unknown" },
+      lines: ["Required by: unknown."],
+    },
+    {
+      title: "one that cannot be read",
+      dependents: { kind: "unknown", declarer: hostile },
+      lines: ["Required by: unknown. The dependencies of " + harmless + " cannot be read."],
+    },
+  ] as const) {
+    test("PBL-06: says who needs an installed plugin, for " + title, () => {
+      // arrange
+      const entry = plugin({ installed: true, status: "installed" });
+      const info = resolved({}, { status: "installed", dependencies: ["core@tools"] });
+
+      // act
+      const rows = infoRows({ plugin: entry, info, dependents }, "info").slice(4);
+
+      // assert
+      assert.deepStrictEqual(rows, ["Dependencies: core@tools", ...lines]);
+    });
+  }
+
   test("T-02-21: names of a server and its variables stay harmless text on one line", () => {
     // arrange
     const info = resolved({

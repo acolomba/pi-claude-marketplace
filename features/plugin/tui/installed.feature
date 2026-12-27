@@ -490,3 +490,74 @@ Feature: Plugin TUI installed
       Dismiss message
       Changes applied. Reload now ^R
       """
+
+  Scenario: Disabling a plugin that an enabled plugin needs names that plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | lib  | 1.0.0   |              |
+      | top  | 1.0.0   | lib          |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install top@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● lib (installed)  @tools  [project]
+      ● top (installed)  @tools  [project]
+      ⊘ lib stays enabled. Disable top@tools first, then lib@tools. See Messages.
+      1\u20132 of 2
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | true    |
+      | top@tools | 1.0.0   | true    |
+    When the user presses "Down Space" in the plugin browser
+    When the user presses "Right Right Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      lib stays enabled. Disable top@tools first, then lib@tools.
+      Scope: [project]
+      /claude:plugin disable lib@tools --scope project
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Down Enter" in the plugin browser
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | false   |
+      | top@tools | 1.0.0   | false   |
+
+  Scenario: Enabling a plugin names the dependencies that came back with it
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the user has run "/claude:plugin disable lib@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ◍ app (disabled)  @tools  [project]
+      ◍ lib (disabled)  @tools  [project]
+      1\u20132 of 2
+      """
+    When the user presses "Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      ● lib (installed)  @tools  [project]
+      ✓ Enabled app. Also enabled: lib@tools.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 1.0.0   | true    |

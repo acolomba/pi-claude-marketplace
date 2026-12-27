@@ -496,7 +496,7 @@ export function unfinishedBy(ends: readonly BatchEnd[], scope: Scope): readonly 
 }
 
 /** Names at most three plugins. */
-function listOf(plugins: readonly PluginName[]): string {
+export function listOf(plugins: readonly Pick<PluginName, "name">[]): string {
   const names = plugins.slice(0, 3).map(({ name }) => clean(name));
   const rest = plugins.length - names.length;
   return names.join(", ") + (rest > 0 ? " and " + String(rest) + " more" : "");

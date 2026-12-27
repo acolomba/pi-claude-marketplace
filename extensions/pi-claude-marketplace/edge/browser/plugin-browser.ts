@@ -108,6 +108,7 @@ import type {
   FetchedSource,
   FetchProgress,
 } from "../../orchestrators/plugin/fetch.ts";
+import type { InstalledDependents } from "../../orchestrators/plugin/removal-preview.ts";
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
@@ -222,6 +223,8 @@ export interface MarketplaceEntry {
 export interface BrowserResult {
   readonly text: string;
   readonly info: PluginInfoRow | undefined;
+  /** The plugins that need the one that was read. */
+  readonly dependents?: InstalledDependents | undefined;
   readonly success: boolean;
   readonly reload: boolean;
   readonly notes?: readonly string[];
@@ -285,7 +288,7 @@ type Subject = Pick<Work, "target" | "place" | "from">;
 /** How an operation ended. */
 export interface Outcome
   extends
-    Omit<BrowserResult, "info">,
+    Omit<BrowserResult, "info" | "dependents">,
     Partial<Pick<Message, "unfinished" | "needing" | "confirmed">> {
   /** What a failed read printed, for the page of the message. No command ran after it. */
   readonly details?: readonly string[];
@@ -916,7 +919,7 @@ export class PluginBrowser {
     this.dropFrame();
     return this.options
       .perform(keyFor(plugin, "info"), offer)
-      .then(({ info, text }) => {
+      .then(({ info, dependents, text }) => {
         if (epoch !== this.epoch) {
           return;
         }
@@ -925,7 +928,8 @@ export class PluginBrowser {
           this.position = newPosition({ kind: "document", lines: [text] });
         } else {
           // A result can have renewed the lists during the read.
-          open({ kind: "detail", plugin: this.find(plugin, plugin.scope) ?? plugin, info });
+          const current = this.find(plugin, plugin.scope) ?? plugin;
+          open({ kind: "detail", plugin: current, info, dependents });
           this.uncheckBarred(plugin, info);
           if (this.markets !== markets) {
             void this.inspectOpen();
@@ -962,12 +966,12 @@ export class PluginBrowser {
       return;
     }
 
-    const read = this.options.perform(keyFor(plugin, "info"));
-    const info = await read.then((result) => result.info).catch(() => undefined);
+    const read = await this.options.perform(keyFor(plugin, "info")).catch(() => undefined);
+    const info = read?.info;
     // A later operation reads the plugin again itself.
     if (info?.name === plugin.name && info.status !== "failed" && this.markets === markets) {
       const shown = this.page;
-      renewInspection(this.positions(), { plugin, info });
+      renewInspection(this.positions(), { plugin, info, dependents: read?.dependents });
       this.uncheckBarred(plugin, info);
       // A page that stays the same keeps its frame, so no key is lost before the next one.
       if (this.page !== shown) {

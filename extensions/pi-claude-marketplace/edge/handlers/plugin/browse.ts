@@ -15,6 +15,7 @@ import {
   runWithGitAbortSignal,
 } from "../../../orchestrators/marketplace/shared.ts";
 import { loadPluginListPayload } from "../../../orchestrators/plugin/list-flow.ts";
+import { readDependents } from "../../../orchestrators/plugin/removal-preview.ts";
 import { loadTargetLayers, type TargetLayers } from "../../../orchestrators/plugin/shared.ts";
 import {
   captureTuiPresentations,
@@ -25,6 +26,7 @@ import {
 import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
+import { listOf } from "../../browser/batch.ts";
 import { changeOutcome, changeText } from "../../browser/change-outcome.ts";
 import { installOutcome, unavailableText } from "../../browser/install-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
@@ -581,6 +583,18 @@ function installResult(
   }
 }
 
+/** Names the dependencies that an Enable brought back whole. The others keep their own note. */
+function appliedNotes(facts: readonly (ActionRow | string)[], target: ActionRow): string[] {
+  const isBack = (fact: ActionRow | string): fact is ActionRow =>
+    typeof fact !== "string" && isDeepStrictEqual(fact.row.reasons, ["dependency enabled"]);
+  const back = facts.filter(isBack).map((member) => ({ name: memberName(member) }));
+  const others = facts.filter((fact) => !isBack(fact));
+  return [
+    ...(back.length ? ["Also enabled: " + listOf(back) + "."] : []),
+    ...actionNotes(others, target),
+  ];
+}
+
 function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]): BrowserResult {
   const text = textOf(items);
   const outcome = items.find((item) => item.isOutcome)?.presentation;
@@ -632,10 +646,10 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
     return installResult(target, facts, fallback);
   }
 
-  const change = changeOutcome(row.status, row.reasons);
+  const change = changeOutcome(selection.action, row.status, row.reasons);
   if (change) {
-    const notes = otherNotes(target, facts);
-    return { ...fallback, change, text: changeText(change, row.name), notes };
+    const words = changeText(change, row.name, failureOf(row).causes);
+    return { ...fallback, change, text: words, notes: otherNotes(target, facts) };
   }
 
   if (row.status === "failed" && row.reasons.length > 0) {
@@ -646,7 +660,7 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
     return fallback;
   }
 
-  return { ...fallback, success: true, notes: actionNotes(facts, target) };
+  return { ...fallback, success: true, notes: appliedNotes(facts, target) };
 }
 
 /** Why the target scope cannot take the plugin that the user saw. */
@@ -883,6 +897,15 @@ export function makeBrowseHandler(
               const checked = check && (await checkOffer(selection, check));
               if (checked?.result) {
                 return checked.result;
+              }
+
+              if (selection.action === "info") {
+                const { plugin, marketplace, scope } = selection;
+                const [items, dependents] = await Promise.all([
+                  runSelection(handlers, selection, ctx, run),
+                  readDependents({ cwd, scope, plugin, marketplace }),
+                ]);
+                return { ...resultFor(selection, items), dependents };
               }
 
               const items = await runSelection(handlers, selection, ctx, run);

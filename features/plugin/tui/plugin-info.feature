@@ -469,6 +469,106 @@ Feature: Plugin TUI plugin info
     When the user presses "Escape Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
+  Scenario: Info of an installed plugin names the plugins that need it
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | core | 1.0.0   |              |
+      | far  | 1.0.0   | lib          |
+      | lib  | 1.0.0   | core         |
+      | old  | 1.0.0   | lib          |
+      | top  | 1.0.0   | lib          |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install top@tools --scope project"
+    Given the user has run "/claude:plugin install old@tools --scope project"
+    Given the user has run "/claude:plugin disable old@tools --scope project"
+    Given the user has run "/claude:plugin install far@tools --scope user"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Down Down Down Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● lib@tools [project]
+      Version: 1.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      Dependencies: core@tools
+      Required by: old@tools (disabled), top@tools
+      """
+    When the user presses "Escape Escape Down Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● lib@tools [user]
+      Version: 1.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      Dependencies: core@tools
+      Required by: far@tools
+      """
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Info says when nobody can tell which plugins need this one
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins:
+      | name  | version |
+      | other | 1.0.0   |
+    Given the marketplace "spare" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the user has run "/claude:plugin install other@spare --scope project"
+    Given the manifest of the marketplace "spare" has become invalid
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● lib@tools [project]
+      Version: 1.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      Required by: unknown. The dependencies of other@spare cannot be read.
+      """
+    When the user presses "Escape Home Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lib
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Disable plugin
+      Uninstall
+      Info
+      ⊘ Disable failed for lib: unreadable. See Messages.
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id          | version | enabled |
+      | lib@tools   | 1.0.0   | true    |
+      | other@spare | 1.0.0   | true    |
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Disable failed for lib: unreadable.
+      cannot read the dependencies of other@spare: its marketplace manifest is invalid
+      Scope: [project]
+      /claude:plugin disable lib@tools --scope project
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+
   Scenario: Info of a plugin that was not fetched says what is unknown
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" publishes this manifest:
