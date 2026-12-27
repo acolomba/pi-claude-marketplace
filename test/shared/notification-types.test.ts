@@ -571,6 +571,14 @@ void ({ ...optionIdentity, state: "not-usable", reason: "url" } satisfies Plugin
 // @ts-expect-error D-PO3-05: a value that does not fit carries its reason
 void ({ ...optionIdentity, state: "not-usable" } satisfies PluginOptionState);
 void ({
+  ...optionIdentity,
+  state: "unreadable",
+  reason: "claude-plugins.json cannot be read",
+  file: "claude-plugins.json",
+} satisfies PluginOptionState);
+// @ts-expect-error D-PO4-02: values that cannot be read name their file
+void ({ ...optionIdentity, state: "unreadable", reason: "url" } satisfies PluginOptionState);
+void ({
   kind: "plugin-options",
   plugin: "demo@tools",
   lists: [{ scopes: ["user"], options: [{ ...optionIdentity, state: "set" }] }],

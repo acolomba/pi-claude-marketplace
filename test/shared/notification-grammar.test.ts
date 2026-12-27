@@ -1357,6 +1357,7 @@ test("D-PO3-06: renders the options line after dependencies and before notes, ea
           required: false,
           state: "unreadable",
           reason: "claude-plugins.json cannot be read",
+          file: "claude-plugins.json",
         },
       ],
       notes: ["a note"],
@@ -3018,6 +3019,7 @@ for (const { title, option, text } of [
       sensitive: false,
       state: "unreadable",
       reason: "claude-plugins.json cannot be read",
+      file: "claude-plugins.json",
     },
     text:
       "  url -- Server URL (optional, claude-plugins.json cannot be read)\n\n" +
@@ -3053,7 +3055,57 @@ const DEPTH_STATE = {
   state: "not-set",
 } as const;
 
+const DEPTH_WAITS = {
+  ...DEPTH_STATE,
+  state: "unreadable",
+  reason: "claude-plugins.json cannot be read",
+  file: "claude-plugins.json",
+} as const;
+
+const TOKEN_WAITS = {
+  key: "token",
+  title: "Token",
+  required: true,
+  sensitive: true,
+  state: "unreadable",
+  reason: "claude-plugins.secrets.json cannot be read",
+  file: "claude-plugins.secrets.json",
+} as const;
+
 for (const { title, lists, text } of [
+  {
+    title: "names the secrets file alone and not the command, beside an option that is set",
+    lists: [{ scopes: ["user"], options: [TOKEN_WAITS, URL_STATE] }],
+    text:
+      "Options for demo@tools:\n" +
+      "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n" +
+      "  url -- Server URL (required, set)\n\n" +
+      "Correct the user's claude-plugins.secrets.json, and then run /reload.",
+  },
+  {
+    title: "names claude-plugins.json before the secrets file while neither can be read",
+    lists: [{ scopes: ["user"], options: [TOKEN_WAITS, DEPTH_WAITS] }],
+    text:
+      "Options for demo@tools:\n" +
+      "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n" +
+      "  depth -- Depth (optional, claude-plugins.json cannot be read)\n\n" +
+      "Correct the user's claude-plugins.json, and then run /reload.\n" +
+      "Correct the user's claude-plugins.secrets.json, and then run /reload.",
+  },
+  {
+    title: "names a file once for two lists whose options wait for it",
+    lists: [
+      { scopes: ["project"], options: [TOKEN_WAITS] },
+      { scopes: ["user"], options: [TOKEN_WAITS, DEPTH_STATE] },
+    ],
+    text:
+      "Options for demo@tools [project]:\n" +
+      "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n\n" +
+      "Options for demo@tools [user]:\n" +
+      "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n" +
+      "  depth -- Depth (optional, not set)\n\n" +
+      "Correct the user's claude-plugins.secrets.json, and then run /reload.",
+  },
   {
     title: "names no scope for one list of both scopes",
     lists: [{ scopes: ["project", "user"], options: [URL_STATE] }],

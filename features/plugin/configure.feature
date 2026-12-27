@@ -904,3 +904,43 @@ Feature: Plugin configure
       { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
 
       """
+
+  Scenario: The option list says that the secrets cannot be read (D-PO4-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      """
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Options for demo@fixtures:
+        token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)
+        mode -- Mode (optional, set)
+
+      Correct the user's claude-plugins.secrets.json, and then run /reload.
+      """
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      """

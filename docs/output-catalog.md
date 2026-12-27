@@ -6435,7 +6435,17 @@ Options for demo@tools:
 Correct the user's claude-plugins.json, and then run /reload.
 ```
 
-While the saved values cannot be read, the reason stands in the place of each state. The last line does not name the command, because `configure` can refuse to write such a file.
+<!-- catalog-state: configure-list-secrets-unreadable -->
+
+```text
+Options for demo@tools:
+  token -- API token (required, sensitive, claude-plugins.secrets.json cannot be read)
+  mode -- Mode (optional, set)
+
+Correct the user's claude-plugins.secrets.json, and then run /reload.
+```
+
+While one of the user's two files cannot be read, the reason stands in the place of the state of each option that waits for the file. Only a sensitive option with no value in `claude-plugins.json` waits for `claude-plugins.secrets.json` (D-PO4-02). The end of the list names each such file on its own line, `claude-plugins.json` first. It does not name the command, because `configure` can refuse to save while a file cannot be read.
 
 <!-- catalog-state: configure-list-both-scopes -->
 

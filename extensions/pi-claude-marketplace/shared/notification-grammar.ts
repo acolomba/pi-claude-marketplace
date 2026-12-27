@@ -3,7 +3,7 @@ import { formatCauseChain } from "./errors.ts";
 import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
-import { correctSavedOptions } from "./option-remedies.ts";
+import { correctSavedOptions, OPTION_STORE_FILES } from "./option-remedies.ts";
 import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
 import type { SerializedCauseChain } from "./errors.ts";
@@ -1553,13 +1553,17 @@ function pluginOptionBlock(subject: string, options: readonly PluginOptionState[
 }
 
 /**
- * What the user does next, if anything. `configure` can refuse to write a file
- * whose saved values cannot be read, so the user corrects that file first. It
- * always refuses a sensitive option (D-PO1-07).
+ * What the user does next, if anything. `configure` can refuse to save while one
+ * of the user's files cannot be read, so the user first corrects each file that
+ * an option waits for (D-PO4-01, D-PO4-02). It always refuses a sensitive option
+ * (D-PO1-07).
  */
 function pluginOptionStep(plugin: string, options: readonly PluginOptionState[]): string[] {
-  if (options.some(({ state }) => state === "unreadable")) {
-    return [correctSavedOptions("claude-plugins.json")];
+  const unread = OPTION_STORE_FILES.filter((file) =>
+    options.some((option) => option.state === "unreadable" && option.file === file),
+  );
+  if (unread.length > 0) {
+    return [unread.map(correctSavedOptions).join("\n")];
   }
 
   return options.some(({ sensitive }) => !sensitive)

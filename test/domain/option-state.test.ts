@@ -312,7 +312,11 @@ const stateCases: ReadonlyArray<{
     label: "a sensitive option as unreadable while the secrets cannot be read",
     declared: { sensitive: true, default: "marked" },
     saved: { ...NOTHING_SAVED, secrets: UNREADABLE_SECRETS },
-    expected: { state: "unreadable", reason: "claude-plugins.secrets.json cannot be read" },
+    expected: {
+      state: "unreadable",
+      reason: "claude-plugins.secrets.json cannot be read",
+      file: "claude-plugins.secrets.json",
+    },
   },
   {
     label:
@@ -331,7 +335,11 @@ const stateCases: ReadonlyArray<{
     label: "saved values that cannot be read as unreadable",
     declared: { default: "marked" },
     saved: UNREADABLE,
-    expected: { state: "unreadable", reason: "claude-plugins.json cannot be read" },
+    expected: {
+      state: "unreadable",
+      reason: "claude-plugins.json cannot be read",
+      file: "claude-plugins.json",
+    },
   },
 ];
 

@@ -2689,7 +2689,7 @@ test("converts a resolved installed plugin-info row with every component and opt
           { key: "url", title: "Url", required: true, sensitive: false, state: "set" },
           { key: "token", title: "Token", required: true, sensitive: true, state: "not-set" },
           { ...REFUSED_OPTION, state: "not-usable" },
-          { ...REFUSED_OPTION, state: "unreadable" },
+          { ...REFUSED_OPTION, state: "unreadable", file: "claude-plugins.secrets.json" },
         ],
         componentsResolved: true,
         components: {

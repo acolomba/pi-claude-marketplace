@@ -24,6 +24,9 @@ import type { TestContext } from "node:test";
 
 const URL_OPTION = { url: { type: "string", title: "Server URL", description: "The server." } };
 const DEPTH_OPTION = { depth: { type: "number", title: "Depth", description: "The depth." } };
+const TOKEN_OPTION = {
+  token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+};
 
 const BOTH_SCOPES: readonly Scope[] = ["project", "user"];
 const SET_LINE = "Set values with /claude:plugin configure demo@catalog KEY=VALUE.";
@@ -178,6 +181,28 @@ test("D-PO3-05: says to correct the user's config while its saved values cannot 
         "Options for demo@catalog:\n" +
         "  url -- Server URL (optional, claude-plugins.json cannot be read)\n\n" +
         "Correct the user's claude-plugins.json, and then run /reload.",
+      severity: "info",
+    },
+  ]);
+});
+
+test("D-PO4-02: says to correct the secrets file while it cannot be read, and shows none of its text", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.project, { ...TOKEN_OPTION, ...URL_OPTION });
+  await writeText(tree.user.secretsJsonPath, '{ "pluginSecrets": { "token": dummy-value-7 } }');
+
+  // act
+  const notifications = await list(tree);
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Options for demo@catalog:\n" +
+        "  token -- Token (optional, sensitive, claude-plugins.secrets.json cannot be read)\n" +
+        "  url -- Server URL (optional, not set)\n\n" +
+        "Correct the user's claude-plugins.secrets.json, and then run /reload.",
       severity: "info",
     },
   ]);
