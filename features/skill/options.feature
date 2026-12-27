@@ -869,7 +869,7 @@ Feature: Skill options
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "mode": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "dummy-value-7" } } } }
 
       """
     Given the user has reloaded pi

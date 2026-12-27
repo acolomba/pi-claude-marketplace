@@ -1,13 +1,10 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { describe, test } from "node:test";
+import test from "node:test";
 
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import {
-  readSavedOptions,
-  savedOptionsIn,
-} from "../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
+import { readSavedOptions } from "../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import type {
@@ -115,22 +112,6 @@ for (const { label, text } of [
 
     // assert
     assert.deepStrictEqual(saved, NOTHING_SAVED);
-  });
-}
-
-for (const { label, marketplace } of [
-  { label: "the name of another marketplace", marketplace: "renamed" },
-  { label: "no text", marketplace: ["marked"] },
-]) {
-  test(`gives the values of an entry whose member marketplace holds ${label} (D-PO-06)`, () => {
-    // arrange
-    const config = { pluginConfigs: { [DEMO.key]: { marketplace, options: { mode: "slow" } } } };
-
-    // act
-    const saved = savedOptionsIn(config).of(DEMO);
-
-    // assert
-    assert.deepStrictEqual(saved, { kind: "values", values: new Map([["mode", "slow"]]) });
   });
 }
 
@@ -287,7 +268,8 @@ for (const { label, entry, expected } of [
   });
 }
 
-const DEMO_SECRETS = '{"pluginSecrets":{"demo@fixtures":{"token":"dummy-value-7"}}}';
+const DEMO_SECRETS =
+  '{"pluginSecrets":{"demo@/marketplaces/fixtures":{"options":{"token":"dummy-value-7"}}}}';
 const DEMO_VALUES = '{"pluginConfigs":{"demo@/marketplaces/fixtures":{"options":{"mode":"slow"}}}}';
 const SLOW_MODE = { kind: "values", values: new Map([["mode", "slow"]]) } as const;
 const TOKEN_SECRET = { kind: "values", values: new Map([["token", "dummy-value-7"]]) } as const;
@@ -325,6 +307,14 @@ for (const { label, config, secrets, demo, other } of [
     demo: { ...SLOW_MODE, secrets: SECRETS_UNREADABLE },
     other: { ...NOTHING_SAVED, secrets: SECRETS_UNREADABLE },
   },
+  {
+    label: "no secrets of an entry under the marketplace name",
+    config: DEMO_VALUES,
+    secrets:
+      '{"pluginSecrets":{"demo@fixtures":{"token":"dummy-value-7","options":{"token":"dummy-value-7"}}}}',
+    demo: SLOW_MODE,
+    other: NOTHING_SAVED,
+  },
 ] satisfies readonly {
   readonly label: string;
   readonly config: string;
@@ -347,45 +337,3 @@ for (const { label, config, secrets, demo, other } of [
     assert.deepStrictEqual(saved.of(OTHER), other);
   });
 }
-
-describe("savedOptionsIn", () => {
-  for (const { label, config, expected } of [
-    {
-      label: "nothing saved for a config with no pluginConfigs",
-      config: {},
-      expected: NOTHING_SAVED,
-    },
-    {
-      label: "the saved values",
-      config: { pluginConfigs: { "demo@/marketplaces/fixtures": { options: { mode: "slow" } } } },
-      expected: { kind: "values", values: new Map([["mode", "slow"]]) },
-    },
-    {
-      label: "the refusal of the whole store",
-      config: { pluginConfigs: ["marked"] },
-      expected: CONFIGS_NOT_AN_OBJECT,
-    },
-    {
-      label: "the refusal of one entry",
-      config: { pluginConfigs: { "demo@/marketplaces/fixtures": "marked" } },
-      expected: DEMO_ENTRY_NOT_AN_OBJECT,
-    },
-    {
-      label: "the refusal of the options of one entry",
-      config: { pluginConfigs: { "demo@/marketplaces/fixtures": { options: null } } },
-      expected: DEMO_OPTIONS_NOT_AN_OBJECT,
-    },
-  ] satisfies readonly {
-    label: string;
-    config: Readonly<Record<string, unknown>>;
-    expected: SavedPluginOptions;
-  }[]) {
-    test(`gives ${label} from a loaded config (D-PO1-01)`, () => {
-      // act
-      const saved = savedOptionsIn(config).of(DEMO);
-
-      // assert
-      assert.deepStrictEqual(saved, expected);
-    });
-  }
-});

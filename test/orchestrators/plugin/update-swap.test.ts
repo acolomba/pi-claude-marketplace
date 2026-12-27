@@ -1513,7 +1513,11 @@ test("D-PO4-02: a swap names an option that is a secret only through the secrets
   const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-file-secret-");
   await writeFile(
     locationsFor("user", cwd).secretsJsonPath,
-    JSON.stringify({ pluginSecrets: { "hello@mp": { region: "dummy-value-7" } } }),
+    JSON.stringify({
+      pluginSecrets: {
+        [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options: { region: "dummy-value-7" } },
+      },
+    }),
     { mode: 0o600 },
   );
 

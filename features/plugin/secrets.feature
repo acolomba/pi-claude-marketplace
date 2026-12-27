@@ -29,7 +29,7 @@ Feature: Plugin secrets
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" }, "other@fixtures": { "token": "dummy-value-8" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } }, "other@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-8" } } } }
       """
 
   Scenario Outline: A plugin keeps its saved options and its secrets after the user has run <command> twice (D-PO4-07)
@@ -58,7 +58,7 @@ Feature: Plugin secrets
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" }, "other@fixtures": { "token": "dummy-value-8" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } }, "other@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-8" } } } }
       """
 
     Examples:
@@ -84,7 +84,7 @@ Feature: Plugin secrets
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" }, "other@fixtures": { "token": "dummy-value-8" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } }, "other@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-8" } } } }
       """
 
   Scenario: Importing Claude Code settings that name an installed plugin keeps its saved options and its secrets (D-PO4-07)
@@ -114,7 +114,7 @@ Feature: Plugin secrets
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" }, "other@fixtures": { "token": "dummy-value-8" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } }, "other@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-8" } } } }
       """
 
   Scenario: Apply keeps the saved options and the secrets of a plugin that it uninstalls (D-PO4-07)
@@ -140,7 +140,7 @@ Feature: Plugin secrets
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" }, "other@fixtures": { "token": "dummy-value-8" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } }, "other@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-8" } } } }
       """
 
   Scenario: A load with autoapply on keeps the saved options and the secrets of a plugin that it uninstalls (D-PO4-07)
@@ -166,7 +166,7 @@ Feature: Plugin secrets
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" }, "other@fixtures": { "token": "dummy-value-8" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } }, "other@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-8" } } } }
       """
 
   Scenario: An uninstall that another plugin stops keeps the saved options and the secrets (D-PO4-07)
@@ -183,7 +183,7 @@ Feature: Plugin secrets
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "lib@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
     When the user runs "/claude:plugin uninstall lib@tools --scope user"
     Then the result lists these plugins:
@@ -195,7 +195,7 @@ Feature: Plugin secrets
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "lib@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
 
   Scenario: Saving an option takes its old value out of the secrets file, and hooks get the new one (D-PO4-02)
@@ -209,8 +209,8 @@ Feature: Plugin secrets
       {
         "note": "kept",
         "pluginSecrets": {
-          "other@fixtures": { "mode": "dummy-value-8" },
-          "demo@fixtures": { "mode": "dummy-value-6", "token": "dummy-value-7" }
+          "other@{home}/marketplaces/fixtures": { "options": { "mode": "dummy-value-8" } },
+          "demo@{home}/marketplaces/fixtures": { "options": { "mode": "dummy-value-6", "token": "dummy-value-7" } }
         }
       }
       """
@@ -234,11 +234,16 @@ Feature: Plugin secrets
       {
         "note": "kept",
         "pluginSecrets": {
-          "other@fixtures": {
-            "mode": "dummy-value-8"
+          "other@{home}/marketplaces/fixtures": {
+            "options": {
+              "mode": "dummy-value-8"
+            }
           },
-          "demo@fixtures": {
-            "token": "dummy-value-7"
+          "demo@{home}/marketplaces/fixtures": {
+            "options": {
+              "token": "dummy-value-7"
+            },
+            "marketplace": "fixtures"
           }
         }
       }
@@ -277,15 +282,16 @@ Feature: Plugin secrets
       """
 
     Examples:
-      | text                                                   | fault                                                                                        |
-      | { "pluginSecrets": dummy-value-7 }                     | claude-plugins.secrets.json cannot be read                                                   |
-      | { "pluginSecrets": "dummy-value-7" }                   | "pluginSecrets" in claude-plugins.secrets.json is not an object                              |
-      | { "pluginSecrets": {"demo@fixtures":"dummy-value-7"} } | the entry "demo@fixtures" of "pluginSecrets" in claude-plugins.secrets.json is not an object |
+      | text                                                                                         | fault                                                                                         |
+      | { "pluginSecrets": dummy-value-7 }                                                           | claude-plugins.secrets.json cannot be read                                                    |
+      | { "pluginSecrets": "dummy-value-7" }                                                         | "pluginSecrets" in claude-plugins.secrets.json is not an object                               |
+      | { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": "dummy-value-7" } }                | the entry of demo@fixtures in "pluginSecrets" in claude-plugins.secrets.json is not an object |
+      | { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": "dummy-value-7" } } } | "options" of demo@fixtures in claude-plugins.secrets.json is not an object                    |
 
   Scenario: A save that took an old value out of the secrets file and then failed says that it is gone (D-PO4-03)
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "mode": "dummy-value-6", "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "dummy-value-6", "token": "dummy-value-7" } } } }
       """
     Given the user has moved the claude-plugins.json of the user scope to "synced.json" beside it and left a symbolic link in its place
     When the user runs "/claude:plugin configure demo@fixtures mode=quick"
@@ -305,8 +311,11 @@ Feature: Plugin secrets
       """
       {
         "pluginSecrets": {
-          "demo@fixtures": {
-            "token": "dummy-value-7"
+          "demo@{home}/marketplaces/fixtures": {
+            "options": {
+              "token": "dummy-value-7"
+            },
+            "marketplace": "fixtures"
           }
         }
       }
@@ -321,7 +330,7 @@ Feature: Plugin secrets
     Given the user has run "/claude:plugin reinstall demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 644 and this text:
       """
-      { "pluginSecrets": { "other@fixtures": { "token": "dummy-value-8" } } }
+      { "pluginSecrets": { "other@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-8" } } } }
       """
     Given the config bytes of the user scope are remembered
     Given the scripted model plays these steps:
@@ -339,11 +348,16 @@ Feature: Plugin secrets
       """
       {
         "pluginSecrets": {
-          "other@fixtures": {
-            "token": "dummy-value-8"
+          "other@{home}/marketplaces/fixtures": {
+            "options": {
+              "token": "dummy-value-8"
+            }
           },
-          "demo@fixtures": {
-            "token": "dummy-value-7"
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "dummy-value-7"
+            }
           }
         }
       }
@@ -386,14 +400,19 @@ Feature: Plugin secrets
       """
       {
         "pluginSecrets": {
-          "demo@fixtures": {
-            "token": "dummy-value-7",
-            "pin": "7",
-            "strict": "true",
-            "keys": "dummy-value-7,dummy-value-6"
+          "demo@{home}/marketplaces/fixtures": {
+            "options": {
+              "token": "dummy-value-7",
+              "pin": "7",
+              "strict": "true",
+              "keys": "dummy-value-7,dummy-value-6"
+            },
+            "marketplace": "fixtures"
           },
-          "other@fixtures": {
-            "token": "dummy-value-8"
+          "other@{home}/marketplaces/fixtures": {
+            "options": {
+              "token": "dummy-value-8"
+            }
           }
         }
       }
@@ -437,8 +456,11 @@ Feature: Plugin secrets
       """
       {
         "pluginSecrets": {
-          "demo@fixtures": {
-            "token": "dummy-value-7"
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "dummy-value-7"
+            }
           }
         }
       }
@@ -474,7 +496,7 @@ Feature: Plugin secrets
     Given the user has run "/claude:plugin install demo@shadow --scope project"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@shadow": { "token": "dummy-value-6" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/shadow": { "options": { "token": "dummy-value-6" } } } }
       """
     When the user runs "/claude:plugin configure demo@shadow token=dummy-value-7=="
     Then the command reports these results:
@@ -516,7 +538,7 @@ Feature: Plugin secrets
     Given the marketplace "shadow" is added to the project scope
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@shadow": { "token": "dummy-value-6" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/shadow": { "options": { "token": "dummy-value-6" } } } }
       """
     When the user runs "/claude:plugin install demo@shadow --scope project --config token=dummy-value-7=="
     Then the command reports these results:
@@ -545,7 +567,7 @@ Feature: Plugin secrets
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": <secrets> } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": <secrets> } } }
       """
     Given the config bytes of the user scope are remembered
     When the user runs "/claude:plugin configure demo@fixtures <key>="
@@ -560,7 +582,7 @@ Feature: Plugin secrets
     Then the config bytes of the user scope are unchanged
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": <secrets> } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": <secrets> } } }
       """
 
     Examples:
@@ -598,8 +620,11 @@ Feature: Plugin secrets
       """
       {
         "pluginSecrets": {
-          "demo@fixtures": {
-            "token": "dummy-value-7"
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "dummy-value-7"
+            }
           }
         }
       }
@@ -622,8 +647,11 @@ Feature: Plugin secrets
       """
       {
         "pluginSecrets": {
-          "demo@fixtures": {
-            "token": "dummy-value-7"
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "dummy-value-7"
+            }
           }
         }
       }
@@ -770,3 +798,138 @@ Feature: Plugin secrets
       | file                                    |
       | {agent dir}/claude-plugins.secrets.json |
       | {home}/harness/hook-runs.jsonl          |
+
+  Scenario: A plugin from another source with the same names gets no saved secret (OPTST-06, D-PO-06)
+    Given pi runs with the scripted model
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name      | event            | matcher | form | arguments |
+      | user-hook | UserPromptSubmit |         | exec | []        |
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "token": "dummy-value-7" } }
+        }
+      }
+      """
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "other" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "Someone else" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has these hooks, each recording its runs:
+      | name         | event            | matcher | form | arguments |
+      | project-hook | UserPromptSubmit |         | exec | []        |
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs in any order:
+      | event            | session | prompt   | cwd           | transcript path | arguments    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | user-hook    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo       | slow                      | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | project-hook | {project dir}      | {home}/marketplaces/other/plugins/demo    | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | fast                      |                            | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
+  Scenario: Two sources with one marketplace name keep their secrets in two entries (D-PO-06)
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "other" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "Someone else" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin uninstall demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      {}
+      """
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope user --config token=dummy-value-6", which did not fail
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config token=dummy-value-8"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                        |
+      | severity               | info                                                                                                           |
+      | needs reload           | true                                                                                                           |
+      | unset options count    | 1                                                                                                              |
+      | unset options required | 0                                                                                                              |
+      | advisories             | Configuration saved., 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "dummy-value-6"
+            }
+          },
+          "demo@{home}/marketplaces/other": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "dummy-value-8"
+            }
+          }
+        }
+      }
+
+      """
+
+  Scenario: An entry under the marketplace name gives no secret (D-PO-06)
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": { "token": "dummy-value-7", "options": { "token": "dummy-value-7" } }
+        }
+      }
+      """
+    When the user runs "/claude:plugin configure demo@fixtures"
+    Then the result has these fields:
+      | kind         | plugin-options                                                                                                                                                                                       |
+      | severity     | info                                                                                                                                                                                                 |
+      | needs reload | false                                                                                                                                                                                                |
+      | plugin       | demo@fixtures                                                                                                                                                                                        |
+      | lists        | [{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"set"},{"key":"token","title":"Token","required":false,"sensitive":true,"state":"not-set"}]}] |

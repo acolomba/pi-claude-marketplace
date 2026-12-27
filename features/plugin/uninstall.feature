@@ -451,7 +451,7 @@ Feature: Plugin uninstall
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
       """
     Given the config bytes of the user scope are remembered
     When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
@@ -465,7 +465,7 @@ Feature: Plugin uninstall
     Then the config bytes of the user scope are unchanged
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
       """
 
   Scenario: Uninstalling a plugin from the user scope keeps its saved options and its secrets (D-PO-05)
@@ -477,7 +477,7 @@ Feature: Plugin uninstall
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
       """
     When the user runs "/claude:plugin uninstall demo@fixtures --scope user"
     Then the result has these fields:
@@ -493,7 +493,7 @@ Feature: Plugin uninstall
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
       """
 
   Scenario: Uninstalling with --prune keeps the saved options and the secrets of the dependency that goes too (D-PO-05)
@@ -510,7 +510,7 @@ Feature: Plugin uninstall
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "app@tools": { "token": "dummy-value-7" }, "lib@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "app@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
     Given the config bytes of the user scope are remembered
     When the user runs "/claude:plugin uninstall app@tools --scope project --prune"
@@ -525,7 +525,7 @@ Feature: Plugin uninstall
     Then the config bytes of the user scope are unchanged
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "app@tools": { "token": "dummy-value-7" }, "lib@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "app@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
 
   Scenario: Uninstalling with --keep-data keeps the saved options and the secrets beside the data directory (D-PO-05)
@@ -537,7 +537,7 @@ Feature: Plugin uninstall
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
       """
     Given the config bytes of the user scope are remembered
     When the user runs "/claude:plugin uninstall demo@fixtures --scope project --keep-data"
@@ -554,7 +554,7 @@ Feature: Plugin uninstall
     Then the config bytes of the user scope are unchanged
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
       """
 
   Scenario: A plugin that the user installs again after an uninstall gets its saved options and its secrets (D-PO-05)
@@ -579,7 +579,7 @@ Feature: Plugin uninstall
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
       """
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has run "/claude:plugin uninstall demo@fixtures --scope project", which did not fail
@@ -620,7 +620,7 @@ Feature: Plugin uninstall
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given the user has written the secrets file of the user scope by hand with the mode 644 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": dummy-value-7 } } } }
       """
     When the user runs "/claude:plugin uninstall demo@fixtures --scope user"
     Then the result has these fields:
@@ -633,5 +633,5 @@ Feature: Plugin uninstall
     Then the user scope has no installed plugins
     Then the secrets file of the user scope has the mode 644 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": dummy-value-7 } } } }
       """

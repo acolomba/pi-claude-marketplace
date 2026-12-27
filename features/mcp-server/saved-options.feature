@@ -1606,7 +1606,7 @@ Feature: MCP server saved options
     Given the marketplace "fixtures" is added to the user scope
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "region": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "region": "dummy-value-7" } } } }
 
       """
     When the user runs "/claude:plugin install demo@fixtures --scope user"
@@ -1811,7 +1811,7 @@ Feature: MCP server saved options
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "title": "dummy-value-7", "token": "dummy-value-8" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "title": "dummy-value-7", "token": "dummy-value-8" } } } }
       """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
@@ -1852,8 +1852,11 @@ Feature: MCP server saved options
       """
       {
         "pluginSecrets": {
-          "demo@fixtures": {
-            "token": "dummy-value-8"
+          "demo@{home}/marketplaces/fixtures": {
+            "options": {
+              "token": "dummy-value-8"
+            },
+            "marketplace": "fixtures"
           }
         }
       }

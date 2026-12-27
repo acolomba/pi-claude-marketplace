@@ -43,6 +43,7 @@ import {
   pluginCloneKey,
   pluginMirrorKey,
 } from "../../../extensions/pi-claude-marketplace/domain/clone-key.ts";
+import { savedOptionsIn } from "../../../extensions/pi-claude-marketplace/domain/option-stores.ts";
 import { resolveStrict } from "../../../extensions/pi-claude-marketplace/domain/plugin-resolver.ts";
 import {
   githubSource,
@@ -65,10 +66,6 @@ import {
   locationsFor,
   type ScopedLocations,
 } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import {
-  savedOptionsIn,
-  type readSavedOptions,
-} from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import {
   loadState,
   saveState,
@@ -109,6 +106,7 @@ import type {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/github-transport.ts";
 import type { GitOps } from "../../../extensions/pi-claude-marketplace/orchestrators/marketplace/shared.ts";
 import type * as InfoOrchestrator from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/info.ts";
+import type { readSavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import type { DirectoryRelation } from "../../../extensions/pi-claude-marketplace/platform/directory-identity.ts";
 import type { McpStatusReaders } from "../../../extensions/pi-claude-marketplace/platform/mcp-status.ts";
 import type {

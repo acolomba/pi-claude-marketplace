@@ -3353,20 +3353,15 @@ async function stagedOptionServers(
   secrets: Record<string, unknown> = {},
 ): Promise<{ readonly names: readonly string[]; readonly notices: readonly unknown[] }> {
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-options-");
+  const key = savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"));
   await writeFile(
     locationsFor("user", environment.cwd).secretsJsonPath,
-    JSON.stringify({ pluginSecrets: { "empty@marketplace": secrets } }),
+    JSON.stringify({ pluginSecrets: { [key]: { options: secrets } } }),
     { mode: 0o600 },
   );
   await writeFile(
     locationsFor("user", environment.cwd).baseConfigJsonPath,
-    JSON.stringify({
-      pluginConfigs: {
-        [savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"))]: {
-          options: saved,
-        },
-      },
-    }),
+    JSON.stringify({ pluginConfigs: { [key]: { options: saved } } }),
   );
   const seeded = await seedPlugin(environment.cwd, {
     pluginJson,

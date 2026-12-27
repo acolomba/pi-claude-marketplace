@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, test } from "node:test";
 import { inspect } from "node:util";
 
+import { savedOptionsIn } from "../../../extensions/pi-claude-marketplace/domain/option-stores.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import {
@@ -19,7 +20,6 @@ import {
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/delisted-plugins.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { optionOwnerOf } from "../../../extensions/pi-claude-marketplace/persistence/option-owner.ts";
-import { savedOptionsIn } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import { readSavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { CauseListError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";

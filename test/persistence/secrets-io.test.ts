@@ -7,17 +7,13 @@ import { describe, test } from "node:test";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadSecretsFile,
-  secretsOf,
   writePluginSecrets,
-  type SecretsFile,
 } from "../../extensions/pi-claude-marketplace/persistence/secrets-io.ts";
 import { SymlinkRefusedError } from "../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import type {
-  OptionOwner,
-  SavedSecrets,
-} from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
+import type { SecretsFile } from "../../extensions/pi-claude-marketplace/domain/option-stores.ts";
+import type { OptionOwner } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 
 const SECRET = "dummy-value-7";
 
@@ -38,8 +34,8 @@ describe("loadSecretsFile", () => {
     { label: "an empty object", text: "{}", content: {} },
     {
       label: "a file with other members",
-      text: `{"note":1,"pluginSecrets":{"demo@fixtures":{"token":"${SECRET}"}}}`,
-      content: { note: 1, pluginSecrets: { "demo@fixtures": { token: SECRET } } },
+      text: `{"note":1,"pluginSecrets":{"demo@/marketplaces/fixtures":{"options":{"token":"${SECRET}"}}}}`,
+      content: { note: 1, pluginSecrets: { [DEMO.key]: { options: { token: SECRET } } } },
     },
   ]) {
     test(`gives the content of ${label} (D-PO4-01)`, async (t) => {
@@ -72,7 +68,7 @@ describe("loadSecretsFile", () => {
   for (const { label, text } of [
     {
       label: "a broken line that holds a secret",
-      text: `{"pluginSecrets":{"demo@fixtures":{"token":${SECRET}}}}`,
+      text: `{"pluginSecrets":{"demo@/marketplaces/fixtures":{"options":{"token":${SECRET}}}}}`,
     },
     { label: "a bare secret as the first line", text: `${SECRET}\n{"pluginSecrets":{}}` },
     { label: "an empty file", text: "" },
@@ -152,205 +148,28 @@ describe("loadSecretsFile", () => {
   });
 });
 
-function fileWith(content: Readonly<Record<string, unknown>>): SecretsFile {
-  return { kind: "read", content };
-}
-
-const MEMBER_NOT_AN_OBJECT: SavedSecrets = {
-  kind: "unreadable",
-  reason: '"pluginSecrets" in claude-plugins.secrets.json is not an object',
-};
-
-const ENTRY_NOT_AN_OBJECT: SavedSecrets = {
-  kind: "unreadable",
-  reason:
-    'the entry "demo@fixtures" of "pluginSecrets" in claude-plugins.secrets.json is not an object',
-};
-
-describe("secretsOf", () => {
-  for (const { label, file, pluginId, secrets } of [
-    { label: "nothing for a missing file", file: { kind: "absent" }, secrets: undefined },
-    {
-      label: "the reason of a file that cannot be read",
-      file: UNREADABLE_FILE,
-      secrets: UNREADABLE_FILE,
-    },
-    { label: "nothing for a missing pluginSecrets", file: fileWith({}), secrets: undefined },
-    {
-      label: "a refusal of a pluginSecrets that is a text",
-      file: fileWith({ pluginSecrets: SECRET }),
-      secrets: MEMBER_NOT_AN_OBJECT,
-    },
-    {
-      label: "a refusal of a pluginSecrets that is a list",
-      file: fileWith({ pluginSecrets: [SECRET] }),
-      secrets: MEMBER_NOT_AN_OBJECT,
-    },
-    {
-      label: "a refusal of a pluginSecrets that is null",
-      file: fileWith({ pluginSecrets: null }),
-      secrets: MEMBER_NOT_AN_OBJECT,
-    },
-    {
-      label: "nothing for a missing entry",
-      file: fileWith({ pluginSecrets: { "other@fixtures": { token: SECRET } } }),
-      secrets: undefined,
-    },
-    {
-      label: "a refusal of an entry that is a text",
-      file: fileWith({ pluginSecrets: { "demo@fixtures": SECRET } }),
-      secrets: ENTRY_NOT_AN_OBJECT,
-    },
-    {
-      label: "a refusal of an entry that is a list",
-      file: fileWith({ pluginSecrets: { "demo@fixtures": [SECRET] } }),
-      secrets: ENTRY_NOT_AN_OBJECT,
-    },
-    {
-      label: "a refusal of an entry that is null",
-      file: fileWith({ pluginSecrets: { "demo@fixtures": null } }),
-      secrets: ENTRY_NOT_AN_OBJECT,
-    },
-    {
-      label: "each key as the file holds it, a key such as __proto__ included",
-      file: fileWith({
-        pluginSecrets: {
-          "demo@fixtures": JSON.parse(`{"token":"${SECRET}","__proto__":7}`) as unknown,
-        },
-      }),
-      secrets: {
-        kind: "values",
-        values: new Map<string, unknown>([
-          ["token", SECRET],
-          ["__proto__", 7],
-        ]),
-      },
-    },
-    {
-      label: "nothing for an id that every object inherits",
-      file: fileWith({ pluginSecrets: {} }),
-      pluginId: "constructor",
-      secrets: undefined,
-    },
-  ] satisfies readonly {
-    readonly label: string;
-    readonly file: SecretsFile;
-    readonly pluginId?: string;
-    readonly secrets: SavedSecrets | undefined;
-  }[]) {
-    test(`gives ${label} (D-PO4-02)`, () => {
-      // act
-      const found = secretsOf(file, { ...DEMO, id: pluginId ?? DEMO.id });
-
-      // assert
-      assert.deepStrictEqual(found, secrets);
-    });
-  }
-});
-
 describe("writePluginSecrets", () => {
-  for (const { label, content, remove, expected } of [
-    {
-      label: "takes out one key and keeps the value and the place of everything else",
-      content: {
-        note: 1,
-        pluginSecrets: {
-          "zebra@fixtures": { mode: "dummy-value-8" },
-          "demo@fixtures": { size: 3, mode: SECRET, token: "dummy-value-9" },
-          "amber@fixtures": 7,
-        },
-        future: [null, { a: true }],
-      },
-      remove: ["mode"],
-      expected: {
-        note: 1,
-        pluginSecrets: {
-          "zebra@fixtures": { mode: "dummy-value-8" },
-          "demo@fixtures": { size: 3, token: "dummy-value-9" },
-          "amber@fixtures": 7,
-        },
-        future: [null, { a: true }],
-      },
-    },
-    {
-      label: "takes out several keys and changes nothing for a key that is not there",
-      content: { pluginSecrets: { "demo@fixtures": { mode: SECRET, token: "t", count: "3" } } },
-      remove: ["count", "absent", "mode"],
-      expected: { pluginSecrets: { "demo@fixtures": { token: "t" } } },
-    },
-    {
-      label: "takes the entry out with its last key",
-      content: { pluginSecrets: { "demo@fixtures": { mode: SECRET }, "other@fixtures": {} } },
-      remove: ["mode"],
-      expected: { pluginSecrets: { "other@fixtures": {} } },
-    },
-    {
-      label: "takes pluginSecrets out with its last entry",
-      content: { note: 1, pluginSecrets: { "demo@fixtures": { mode: SECRET } } },
-      remove: ["mode"],
-      expected: { note: 1 },
-    },
-    {
-      label: "adds no entry for a plugin without one",
-      content: { pluginSecrets: { "other@fixtures": { mode: SECRET } } },
-      remove: ["mode"],
-      expected: { pluginSecrets: { "other@fixtures": { mode: SECRET } } },
-    },
-  ]) {
-    test(`${label} (D-PO4-02)`, async (t) => {
-      // arrange
-      const { cwd } = await createHermeticEnvironment(t, "secrets-write-");
-      const user = locationsFor("user", cwd);
-      await writeFile(user.secretsJsonPath, "old");
-      await chmod(user.secretsJsonPath, 0o644);
-      const contentBefore = structuredClone(content);
-      const renameSpy = t.mock.method(fs, "rename");
-
-      // act
-      await writePluginSecrets(user, content, DEMO, { set: new Map(), remove });
-
-      // assert
-      assert.strictEqual(
-        await readFile(user.secretsJsonPath, "utf8"),
-        `${JSON.stringify(expected, null, 2)}\n`,
-      );
-      assert.strictEqual((await stat(user.secretsJsonPath)).mode & 0o777, 0o600);
-      assert.strictEqual(renameSpy.mock.callCount(), 1);
-      assert.deepStrictEqual(content, contentBefore);
-    });
-  }
-
   for (const { label, content, set, remove, expected } of [
     {
       label: "saves the first secret in the content of an absent file",
       content: {},
       set: new Map([["token", SECRET]]),
       remove: [],
-      expected: { pluginSecrets: { "demo@fixtures": { token: SECRET } } },
-    },
-    {
-      label: "adds an entry and a key after what stands there",
-      content: { pluginSecrets: { "other@fixtures": { mode: "dummy-value-8" } }, note: 1 },
-      set: new Map([
-        ["token", SECRET],
-        ["pin", "7"],
-      ]),
-      remove: [],
       expected: {
-        pluginSecrets: {
-          "other@fixtures": { mode: "dummy-value-8" },
-          "demo@fixtures": { token: SECRET, pin: "7" },
-        },
-        note: 1,
+        pluginSecrets: { [DEMO.key]: { marketplace: "fixtures", options: { token: SECRET } } },
       },
     },
     {
-      label: "replaces a key in its place, takes another one out, and adds a new one last",
+      label: "changes the entry of one plugin and keeps everything else",
       content: {
+        note: 1,
         pluginSecrets: {
-          "demo@fixtures": { size: 3, token: "dummy-value-6", mode: "old", note: null },
-          "other@fixtures": {},
+          "zebra@/marketplaces/fixtures": { options: { mode: "dummy-value-8" } },
+          [DEMO.key]: { options: { size: 3, mode: "dummy-value-6", token: "dummy-value-9" } },
+          "demo@/other/fixtures": { marketplace: "fixtures", options: { token: "dummy-value-5" } },
+          "amber@fixtures": 7,
         },
+        future: [null, { a: true }],
       },
       set: new Map([
         ["pin", "7"],
@@ -358,17 +177,30 @@ describe("writePluginSecrets", () => {
       ]),
       remove: ["mode"],
       expected: {
+        note: 1,
         pluginSecrets: {
-          "demo@fixtures": { size: 3, token: SECRET, note: null, pin: "7" },
-          "other@fixtures": {},
+          "zebra@/marketplaces/fixtures": { options: { mode: "dummy-value-8" } },
+          [DEMO.key]: { options: { size: 3, token: SECRET, pin: "7" }, marketplace: "fixtures" },
+          "demo@/other/fixtures": { marketplace: "fixtures", options: { token: "dummy-value-5" } },
+          "amber@fixtures": 7,
         },
+        future: [null, { a: true }],
       },
     },
+    {
+      label: "takes pluginSecrets out with its last entry",
+      content: { note: 1, pluginSecrets: { [DEMO.key]: { options: { mode: SECRET } } } },
+      set: new Map<string, string>(),
+      remove: ["mode"],
+      expected: { note: 1 },
+    },
   ]) {
-    test(`${label} (D-PO4-03)`, async (t) => {
+    test(`${label}, in one write with the mode 600 (D-PO4-01, D-PO4-02)`, async (t) => {
       // arrange
-      const { cwd } = await createHermeticEnvironment(t, "secrets-set-");
+      const { cwd } = await createHermeticEnvironment(t, "secrets-write-");
       const user = locationsFor("user", cwd);
+      await writeFile(user.secretsJsonPath, "old");
+      await chmod(user.secretsJsonPath, 0o644);
       const contentBefore = structuredClone(content);
       const renameSpy = t.mock.method(fs, "rename");
 
@@ -386,56 +218,63 @@ describe("writePluginSecrets", () => {
     });
   }
 
-  test("saves a key named __proto__ as a key of the entry (D-PO4-03)", async (t) => {
+  test("gives a new file the mode 600 (D-PO4-01)", async (t) => {
     // arrange
-    const { cwd } = await createHermeticEnvironment(t, "secrets-set-proto-");
+    const { cwd } = await createHermeticEnvironment(t, "secrets-new-");
     const user = locationsFor("user", cwd);
-    const set = new Map([["__proto__", SECRET]]);
 
     // act
-    await writePluginSecrets(user, {}, DEMO, { set, remove: [] });
+    await writePluginSecrets(user, {}, DEMO, { set: new Map([["token", SECRET]]), remove: [] });
 
     // assert
-    assert.strictEqual(
-      await readFile(user.secretsJsonPath, "utf8"),
-      `{
-  "pluginSecrets": {
-    "demo@fixtures": {
-      "__proto__": "${SECRET}"
-    }
-  }
-}
-`,
-    );
+    assert.strictEqual((await stat(user.secretsJsonPath)).mode & 0o777, 0o600);
   });
 
-  for (const { label, content, message } of [
+  test("gives the same bytes for the same save again (NFR-3)", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "secrets-twice-");
+    const user = locationsFor("user", cwd);
+    const change = { set: new Map([["token", SECRET]]), remove: ["mode"] };
+    const content = { pluginSecrets: { [DEMO.key]: { options: { mode: "dummy-value-6" } } } };
+
+    // act
+    await writePluginSecrets(user, content, DEMO, change);
+    const first = await readFile(user.secretsJsonPath, "utf8");
+    const written = JSON.parse(first) as Record<string, unknown>;
+    await writePluginSecrets(user, written, DEMO, change);
+    const second = await readFile(user.secretsJsonPath, "utf8");
+
+    // assert
+    assert.strictEqual(second, first);
+  });
+
+  for (const { label, pluginSecrets, message } of [
     {
       label: "a pluginSecrets that is no object",
-      content: { pluginSecrets: [SECRET] },
+      pluginSecrets: [SECRET],
       message: '"pluginSecrets" in claude-plugins.secrets.json is not an object',
     },
     {
       label: "an entry that is a text",
-      content: { pluginSecrets: { "demo@fixtures": SECRET } },
+      pluginSecrets: { [DEMO.key]: SECRET },
       message:
-        'the entry "demo@fixtures" of "pluginSecrets" in claude-plugins.secrets.json is not an object',
+        'the entry of demo@fixtures in "pluginSecrets" in claude-plugins.secrets.json is not an object',
     },
     {
-      label: "an entry that is null",
-      content: { pluginSecrets: { "demo@fixtures": null } },
-      message:
-        'the entry "demo@fixtures" of "pluginSecrets" in claude-plugins.secrets.json is not an object',
+      label: "options that are a text",
+      pluginSecrets: { [DEMO.key]: { options: SECRET } },
+      message: '"options" of demo@fixtures in claude-plugins.secrets.json is not an object',
     },
   ]) {
-    test(`refuses ${label}, and writes nothing (D-PO4-01)`, async (t) => {
+    test(`refuses ${label}, repeats no text, and writes nothing (D-PO4-01, D-PO4-05)`, async (t) => {
       // arrange
       const { cwd } = await createHermeticEnvironment(t, "secrets-write-shape-");
       const user = locationsFor("user", cwd);
+      const change = { set: new Map([["mode", "slow"]]), remove: ["token"] };
 
       // act
       await assert.rejects(
-        () => writePluginSecrets(user, content, DEMO, { set: new Map(), remove: ["mode"] }),
+        () => writePluginSecrets(user, { pluginSecrets }, DEMO, change),
         new TypeError(message),
       );
 

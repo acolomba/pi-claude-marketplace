@@ -423,7 +423,7 @@ Feature: Plugin configure
     Given the user has run "/claude:plugin install demo@fixtures --scope <scope>"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-6" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-6" } } } }
       """
     Given the config bytes of the user scope are remembered
     Given the config bytes of the project scope are remembered
@@ -441,7 +441,7 @@ Feature: Plugin configure
     Then the config bytes of the project scope are unchanged
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-6" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-6" } } } }
       """
 
     Examples:
@@ -648,8 +648,11 @@ Feature: Plugin configure
       """
       {
         "pluginSecrets": {
-          "demo@fixtures": {
-            "token": "dummy"
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "dummy"
+            }
           }
         }
       }
@@ -1007,7 +1010,7 @@ Feature: Plugin configure
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
 
       """
     Given the config and installation record bytes of the user scope are remembered
@@ -1022,7 +1025,7 @@ Feature: Plugin configure
     Then the config and installation record bytes of the user scope are unchanged
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
 
       """
 
@@ -1048,7 +1051,7 @@ Feature: Plugin configure
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": dummy-value-7 } } } }
       """
     Given the config and installation record bytes of the user scope are remembered
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
@@ -1063,7 +1066,7 @@ Feature: Plugin configure
     Then the config and installation record bytes of the user scope are unchanged
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": dummy-value-7 } } } }
       """
 
   Scenario: A configure line with a secret and a refused value shows no typed value in pi's json mode (D-PO4-03, D-PO1-09)
