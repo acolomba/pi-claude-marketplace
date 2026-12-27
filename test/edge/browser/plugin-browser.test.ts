@@ -14768,7 +14768,7 @@ describe("Update now", () => {
     assert.doesNotMatch(page, /Reload now/u);
   });
 
-  type Offer = Partial<Pick<PluginInfoRow, "status" | "version">>;
+  type Offer = Partial<Pick<PluginInfoRow, "status" | "version" | "reasons">>;
   /** What a read of the installed plugin gives, with the offer of its marketplace. */
   function read(offer?: Offer): BrowserResult {
     const facts = {
@@ -15239,6 +15239,46 @@ describe("Update now", () => {
     assert.ok(page.includes(changedText), page);
     assert.match(await view.press(end, enter), /\nUpdate available: 1\.0\.0 → 3\.0\.0\n/u);
   });
+
+  for (const status of ["installed", "disabled"] as const) {
+    for (const left of ["the command", "the read after it"]) {
+      test(`PBL-07: a declined update of a plugin that is ${status} gives its page the offer after an Escape during ${left}`, async () => {
+        // arrange
+        const held = delayedCommand<undefined>();
+        const slow = delayedCommand<undefined>();
+        let isDeclined = false;
+        const view = setup([market([installed({ status })])], {
+          async perform({ action }, check) {
+            if (action !== "info") {
+              await held.promise;
+              isDeclined = true;
+              return outcome({ ...unshown, info: undefined });
+            }
+
+            if (isDeclined) {
+              await slow.promise;
+            }
+
+            const current = read({ ...newestInPart, version: "1.0.0", reasons: ["lsp"] });
+            return check?.kind === "update" ? current : { ...current, offer: undefined };
+          },
+        });
+        await view.press(right, enter, down, enter, end, enter);
+        const early = left === "the command" ? await view.press(escape) : "";
+
+        // act
+        held.resolve(undefined);
+        await setImmediate();
+        const page = early || (await view.press(escape));
+        slow.resolve(undefined);
+        await setImmediate();
+
+        // assert
+        assert.match(page, /‹ fmt\n/u);
+        assert.match(await view.press(end, enter), /\nThe offered version leaves out:\n⊘ lsp\n/u);
+      });
+    }
+  }
 
   test("PBL-07: a declined update opens no form for a user who left it", async () => {
     // arrange

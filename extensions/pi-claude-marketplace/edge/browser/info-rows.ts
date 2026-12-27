@@ -277,12 +277,13 @@ const wholeStatuses: readonly PluginEntry["status"][] = [
 
 /**
  * PBL-07: what the marketplace offers in the place of the installed version. Both versions
- * can be the same, or a plugin can have none, and still leave out another part. `above` has
- * the rows of the installation. Unless a newer version is offered, Info adds only the rows
- * that are not there yet. An update to the same version can change nothing, so the rows then
- * say what the version lacks, and nothing about an update.
+ * can be the same, or a plugin can have none, and still leave out another part. `lacks` has
+ * the rows that say what the installation lacks, and not its description, which can have any
+ * words. Unless a newer version is offered, Info adds only the rows that are not there yet.
+ * An update to the same version can change nothing, so the rows then say what the version
+ * lacks, and nothing about an update.
  */
-function updateRows(detail: InspectedPlugin, above: readonly DocumentLine[]): DocumentLine[] {
+function updateRows(detail: InspectedPlugin, lacks: readonly DocumentLine[]): DocumentLine[] {
   const { plugin, info, offer } = detail;
   const version = shownVersion(offer?.version);
   const isNewer = version !== undefined && version !== shownVersion(info.version);
@@ -293,7 +294,7 @@ function updateRows(detail: InspectedPlugin, above: readonly DocumentLine[]): Do
   }
 
   const isNew = (lost: DocumentLine) =>
-    isNewer || !above.some((shown) => isDeepStrictEqual(shown, lost));
+    isNewer || !lacks.some((shown) => isDeepStrictEqual(shown, lost));
   const options = optionRows(plugin, row).filter(isNew);
   const omitted = omittedRows(plugin, row).filter(isNew);
   if (!omitted.length) {
@@ -329,21 +330,20 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
   }
 
   const dependencies = (info.dependencies ?? []).map(clean).join(", ");
-  const rows = [
+  const lacks = [...omissionRows(info), ...reasonRows(detail), ...(info.notes ?? []).map(clean)];
+  return [
     { inspection: title + " [" + plugin.scope + "]" },
     version,
     state,
     description,
     ...supported,
-    ...omissionRows(info),
-    ...reasonRows(detail),
-    ...(info.notes ?? []).map(clean),
+    ...lacks,
     ...companions,
     ...companionRows(info, false),
     ...runtime,
     ...(dependencies ? ["Dependencies: " + dependencies] : []),
     ...dependentRows(detail.dependents),
     ...limitRows(plugin),
+    ...updateRows(detail, lacks),
   ];
-  return [...rows, ...updateRows(detail, rows)];
 }

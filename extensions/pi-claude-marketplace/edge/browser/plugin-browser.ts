@@ -1176,8 +1176,10 @@ export class PluginBrowser {
    * goes on meanwhile, and a failed read changes nothing. The form of an installation
    * reads its own offer, so this is for the page behind it and for the form of an update or a reinstall. A
    * read that began before such a form opened can lack its offer, and then reads again.
+   * PBL-07: after a refused update it reads the offer whatever the status of the plugin is,
+   * because the content can change under the same version.
    */
-  private async inspectOpen(): Promise<void> {
+  private async inspectOpen(isRefused = false): Promise<void> {
     const { markets } = this;
     const order = ++this.reads;
     const known = this.openDetail();
@@ -1188,7 +1190,7 @@ export class PluginBrowser {
 
     const isAsked = () =>
       this.positions().some(({ page: open }) => open.kind === "form" && isMove(open.operation));
-    const check = isAsked() ? updateCheck : updateCheckOf(plugin);
+    const check = isRefused || isAsked() ? updateCheck : updateCheckOf(plugin);
     const read = await this.options.perform(keyFor(plugin, "info"), check).catch(() => undefined);
     const info = read?.info;
     // A later operation reads the plugin again itself.
@@ -2880,7 +2882,7 @@ export class PluginBrowser {
 
     await this.readOpenForm(form, isThere);
     if (markets || isRefused) {
-      void this.inspectOpen();
+      void this.inspectOpen(isRefused);
     }
 
     return true;
@@ -2927,7 +2929,7 @@ export class PluginBrowser {
     if (isUpdateForm(page)) {
       renewInspection(this.stack, page.detail);
     } else {
-      void this.inspectOpen();
+      void this.inspectOpen(true);
     }
 
     return true;

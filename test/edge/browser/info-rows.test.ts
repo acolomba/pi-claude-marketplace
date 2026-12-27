@@ -845,6 +845,20 @@ describe("infoRows with the offer of an update", () => {
     assert.deepStrictEqual(rows, infoRows(detail, "info"));
   });
 
+  test("PBL-07: a description with the words of an omission hides no omission", () => {
+    // arrange
+    const description = "⊖ MCP server: live · unsupported \u2014 ws";
+    const subject = plugin({ status: "installed", installed: true });
+    const detail = { plugin: subject, info: resolved({}, { version: "1.0.0", description }) };
+
+    // act
+    const rows = infoRows({ ...detail, offer: { ...partial, version: "1.0.0" } }, "info");
+
+    // assert
+    assert.ok(omitted.includes(description));
+    assert.deepStrictEqual(rows.slice(-omitted.length), omitted);
+  });
+
   test("PBL-07: an update gives a plugin without any version its offered one", () => {
     // arrange
     const info = resolved({}, { status: "installed", version: "hash-2ea95f85703d" });
