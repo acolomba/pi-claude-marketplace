@@ -50,6 +50,24 @@ A plugin with `sourceType: "git"` comes from a bare repository in the home folde
 
 A fixture can have a `failure` with an operation, a reason and its causes. Pi fails for real: the driver moves the repository away, or another process holds the state lock, until Pi shows the result. The launcher gives the pin the same reason and causes, because the pin always says `source unreachable`. In a route, `fails` and `failing(...)` mark the step whose operation fails. After a failure the pin stays on its form or its question, and Pi goes back to the page. So the pin alone gets one Escape for each of these pages. The driver saves the frames as `N-left-1.json` and so on, and puts the rows of the failure back where they were. It stops when they would cover another row.
 
+### Give a plugin a newer version
+
+An installation in a fixture can have these fields:
+
+- `updateAvailable: true` says that the marketplace offers a newer version. `candidateVersion` is that version, and it must be there.
+- `candidateComponents` lists the components of the newer version, for example `Skills`, `Commands` or `Hook: ConfigChange`. Without it, they are those of the installed version.
+- `candidatePartial: true` says that Pi cannot use a part of the newer version.
+
+The driver installs each plugin first. Then it publishes the marketplace again with the newer version, so Pi reads real files and calls the plugin `upgradable`. The pin gets the same fields. The marketplace must not have a plugin with `sourceType: "git"`, because its repository would change too.
+
+A replayed scenario needs no fields. When a `Given` offers an installed plugin again at another version, `scripts/tui-scenarios.mjs` fills them in.
+
+### Words that only Pi has
+
+Some decisions give Pi a row or a sentence that the pin lacks, such as `Required by:` in Info. Write these words in `seed` in `scripts/tui-reference.mjs`, and take the names from the fixture. The pin then lays out the row and moves over it with its own code, so every cell is compared. Never copy the words from the output of Pi. The [record of installed plugins](../.planning/phases/05-installed-plugin-management/05-CASES.md) lists all of them with the decision behind each.
+
+### Name a pointer target
+
 A pointer event of a route names its target, for example a row, a checkbox or a part of the scrollbar. The driver finds that target in the last frame of each side, because one route runs at six sizes. A target that is missing or appears twice fails the case before any report is sent. `run.json` holds the reports that each side got.
 
 ### Check alphabetical order

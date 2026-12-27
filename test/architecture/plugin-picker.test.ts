@@ -176,7 +176,18 @@ describe("isControlRow", () => {
 });
 
 describe("isWorkRow", () => {
+  // These operations cannot be canceled, so their rows end after the text.
+  const rows = [
+    "Updating app…",
+    "Updating lib@tools: 1 of 3 done",
+    "Still updating app. Wait for it to finish.",
+    "Reinstalling a-long-na…",
+    "Still reinstalling app. Wait for it to finish.",
+    "Pruning unused dependencies…",
+    "Still pruning unused dependencies. Wait for it to finish.",
+  ];
   for (const row of [
+    ...rows.flatMap((text) => ["  " + text, "  " + text + "    "]),
     "  Working…",
     "  Installing app…",
     "  Uninstalling a-long-na…",
@@ -200,6 +211,7 @@ describe("isWorkRow", () => {
   }
 
   for (const row of [
+    ...rows.flatMap((text) => ["    " + text, "  ⊘ " + text, "  " + text + "   Cancel ^X"]),
     "",
     "      Installing app…",
     "  ✓ Installed app.",

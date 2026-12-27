@@ -191,6 +191,14 @@ function readOffer(offers, name, step) {
     offers.set(name, []);
   }
 
+  const separate =
+    /^the separate source "([^"]+)" offers app version "([^"]+)" with a command$/u.exec(text);
+  if (separate && offers.has(separate[1])) {
+    const components = ["Skills", "Commands"].map((kind) => ({ kind, state: "supported" }));
+    const app = { name: "app", version: separate[2], description: "Project app.", components };
+    offers.set(separate[1], [app]);
+  }
+
   if (/ offers these plugins(?: with descriptions)?:$/u.test(text)) {
     offers.set(name, table(step));
   }
@@ -380,7 +388,34 @@ function readEnabledLayers(fixture, step) {
   }
 }
 
-function installDependencies({ plugins, installations }, record, offer) {
+/**
+ * A marketplace that offers a plugin at another version after its install has an update for
+ * it. `offered` holds the offers at the time of each install.
+ */
+function readUpdates({ plugins, installations }, offered) {
+  const parts = ({ components, partial = false }) => ({
+    components: components ?? [{ kind: "Skills", state: "supported" }],
+    partial,
+  });
+  for (const record of installations) {
+    const isSame = (p) => p.name === record.name;
+    const taken = offered.get(record)?.get(record.market).find(isSame);
+    const offer = plugins.find((p) => isSame(p) && p.market === record.market);
+    if (taken && taken.version !== offer.version) {
+      const { components, partial } = parts(offer);
+      Object.assign(record, {
+        version: taken.version,
+        ...parts(taken),
+        updateAvailable: true,
+        candidateVersion: offer.version,
+        candidateComponents: components,
+        candidatePartial: partial,
+      });
+    }
+  }
+}
+
+function installDependencies({ plugins, installations }, record, offer, offered) {
   for (const dependency of offer.dependencies ?? []) {
     const id = dependency.includes("@") ? dependency : dependency + "@" + offer.market;
     const lib = plugins.find((p) => p.name + "@" + p.market === id);
@@ -389,7 +424,9 @@ function installDependencies({ plugins, installations }, record, offer) {
       (p) => p.name === lib.name && p.scope === record.scope && p.market === lib.market,
     );
     if (!isHere) {
-      installations.push({ ...record, name: lib.name, enabled: true, autoInstalled: true });
+      const added = { ...record, name: lib.name, enabled: true, autoInstalled: true };
+      installations.push(added);
+      offered.set(added, offered.get(record));
     }
   }
 }
@@ -403,6 +440,7 @@ function fixtureFor(steps, title) {
     marketRoot: "{home}/marketplaces",
   };
   const offers = new Map();
+  const offered = new Map();
   for (const step of steps) {
     const { text } = step;
     const [, name] = text.match(/^the marketplace "([^"]+)"/) ?? [];
@@ -414,7 +452,10 @@ function fixtureFor(steps, title) {
         text,
       );
     if (command) {
-      install(fixture, command);
+      const record = install(fixture, command);
+      if (record) {
+        offered.set(record, structuredClone(offers));
+      }
     }
   }
 
@@ -432,8 +473,10 @@ function fixtureFor(steps, title) {
       record.runtimeWarnings = [...offer.installedState, ...offer.runtimeWarnings];
     }
 
-    installDependencies(fixture, record, offer);
+    installDependencies(fixture, record, offer, offered);
   }
+
+  readUpdates(fixture, offered);
 
   return fixture;
 }
@@ -1711,7 +1754,6 @@ const onlyInPi = new Set([
   "A result names the parts that a dependency loses",
   "A result never takes the page of a user who went elsewhere",
   "A second action during an installation only says what still runs",
-  "A second scope shows what the marketplace offers now",
   "A toggle lets the user go elsewhere",
   "An install that finds the plugin unavailable shows the reason",
   "An install warning stays with the installed plugin",
@@ -1801,6 +1843,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   });
 }
 
+/** Applies a typed command, and returns the record of a new installation. */
 function install(fixture, command) {
   const [, action, plugin, market, scope, flags] = command;
   const record = fixture.installations.find(
@@ -1820,23 +1863,26 @@ function install(fixture, command) {
       assert.deepEqual(record.layers, ["base"]);
       record.layers = ["base", "local"];
       source.layers = record.layers;
-      return;
+      return undefined;
     }
 
     const layers = [flags.includes("--local") ? "local" : "base"];
     source.layers ??= layers;
-    fixture.installations.push({
+    const added = {
       name: plugin,
       market,
       scope,
       layers,
       local: flags.includes("--local"),
       enabled: true,
-    });
-  } else {
-    assert.ok(record);
-    record.enabled = false;
+    };
+    fixture.installations.push(added);
+    return added;
   }
+
+  assert.ok(record);
+  record.enabled = false;
+  return undefined;
 }
 
 function referenceKeys(app, fixture, sequence) {

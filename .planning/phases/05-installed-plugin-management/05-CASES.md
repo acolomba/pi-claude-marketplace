@@ -19,6 +19,7 @@ The letters are those of the inventory: E for Enable and Disable, U for Update, 
 | --- | --- |
 | [installed.feature](../../../features/plugin/tui/installed.feature) | E32-base, E34-needed, E35-back, and the changed M5-form-true, M5-form-false, M5-form-absent |
 | [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | E33-needed, E36-unreadable |
+| [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | The changed H6-second, which now also runs on the pin |
 
 ## Rules of the comparison
 
@@ -31,6 +32,12 @@ When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scri
 | `(Local overrides Base)` in the Scope row | Wraps `layerTag` for a plugin whose two values of `enabled` differ. A marketplace keeps the words of the pin | D-05 |
 | `Open plugin` on the message of a change that Local overrides | Gives the message its plugin, and no Retry | TUI-S71: every message about a plugin leads to it |
 | `Dependencies:` and `Required by:` in Info | Adds the lines to `pluginInfo`, before the sentence about a remote or an unavailable plugin. The rule `nameDependencies` of the comparison is gone | PBC-04, and D-06 for `Required by:` |
+
+### A newer version
+
+An installation of a fixture takes `updateAvailable`, `candidateVersion`, `candidateComponents` and `candidatePartial`. After all installs, `publishUpdates` in `scripts/tui-reference.mjs` publishes the marketplace again with that offer. The pin gets the same record, and its other offers of the plugin get the newer version too. A replayed scenario gets the fields from its own steps: `readUpdates` in `scripts/tui-scenarios.mjs` compares the offer at the time of the install with the last one.
+
+`isWorkRow` in `features/lib/plugin-picker.ts` knows the rows of Update, Reinstall and Prune. No scenario shows them before the plans of X32 and of the bulk forms.
 
 ## The ends of an Enable or Disable
 
@@ -55,6 +62,8 @@ The result of an Enable adds `Also enabled: ` with the plugins whose row has `de
 | E35-back | `app` and its dependency `lib` are off. `Space` on `app` says `Enabled app. Also enabled: lib@tools.`, and the list and the record have both on | `wrong reason` |
 | E36-unreadable | The catalog of `spare` is broken, and `other@spare` is installed beside `lib`. Info of `lib` says that the dependencies of `other@spare` cannot be read. Disable fails with `unreadable`, changes nothing, and its message names `other@spare` | `missing fact` |
 | D10 and "Info of a plugin that was not fetched says what is unknown" | As before. The pin now shows `Dependencies:` itself, so D10 matches without a rule, and the second scenario runs on the pin up to its last typed command | `missing fact` |
+
+| H6-second | `app` 1.0.0 is in Project, and the User marketplace now offers 2.0.0 with a command. The page says `upgradable`, and `Install in User scope` shows `Status: available · Version: 2.0.0` and `Commands · supported` on both sides. It was a case of Pi only, compared with the installed version. The plugin of the route has no description: while `plugin updates` is an entry, the pin has two more rows on the page, and at 61x21 a description then moves the blank rows. The scenario has the description on both sides. When the entry goes, the route can take it too | `stale offer` |
 
 ## Inventory rows
 
@@ -177,3 +186,12 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | Red in Pi before the change | All four scenarios failed at their new text: no `Required by:` in the two of Info, `Disable failed for lib: dependents remain. See Messages.`, and `Enabled app. lib@tools installed (dependency enabled)`. `0501-red2.log` |
 | Faults and clean run | `0501/t2`: 4 of 4 faults failed at their step, 4 of 4 clean runs passed |
 | Comparison | E33, E34, E35, E36, D10 and D11 at four sizes: 24 of 24 matched |
+
+### A marketplace that moved on
+
+| Check | Result |
+| --- | --- |
+| Pin | `node scripts/tui-scenarios.mjs`: 205 passed. "A second scope shows what the marketplace offers now" is new there |
+| Comparison | H6-second in all 16 folders: 16 of 16 matched, with version 2.0.0 on both sides |
+| Work rows | `test/architecture/plugin-picker.test.ts`: 182 passed |
+| All cases at the default size and at 60x20 | Four parts, 598 names asked, 600 of 600 folders matched. `shard-full5-0.log` to `shard-full5-3.log` |

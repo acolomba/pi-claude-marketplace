@@ -131,6 +131,25 @@ export function checkRemovalForm(lines, { focus, prune }, names) {
   return lines.find((line) => line.startsWith("  ❯ ")).slice(4);
 }
 
+/** What a marketplace offers now, after it moved on from the version that is installed. */
+function currentOffer(plugin, installations) {
+  const record = installations.find(
+    (p) => p.updateAvailable && p.name === plugin.name && p.market === plugin.market,
+  );
+  if (!record) {
+    return plugin;
+  }
+
+  const { candidateVersion, candidateComponents, candidatePartial } = record;
+  assert.ok(candidateVersion, "an update needs a version");
+  return {
+    ...plugin,
+    version: candidateVersion,
+    components: candidateComponents ?? plugin.components,
+    partial: candidatePartial ?? plugin.partial,
+  };
+}
+
 export function seed(app, fixture) {
   app.markets = fixture.markets.map(({ stored, ...market }) => ({
     ...market,
@@ -181,6 +200,7 @@ export function seed(app, fixture) {
       ];
     }),
   );
+  app.plugins = app.plugins.map((plugin) => currentOffer(plugin, fixture.installations));
   // The pin reads no server. It prints the lines of its record, also after an action.
   // Pi gives a server no state while its plugin is disabled, so the lines of the offer remain.
   const setValue = app.setLayerValue.bind(app);
@@ -581,6 +601,11 @@ async function publishRepositories(folder, home, offers) {
 
 async function publishComponents(folder, plugin) {
   const root = path.join(folder, "plugins", plugin.name);
+  if (plugin.components?.some(({ kind }) => kind === "Commands")) {
+    await mkdir(path.join(root, "commands"), { recursive: true });
+    await writeFile(path.join(root, "commands", "check.md"), "Check the project.");
+  }
+
   for (const agent of plugin.agents ?? []) {
     const description = agent === "helper" ? "Helps with the task." : "The " + agent + " agent.";
     const body = agent === "helper" ? "Help with the task." : description;
@@ -661,6 +686,50 @@ async function describeOffer(folder, plugin) {
   }
 }
 
+async function publishMarketplace(folder, home, name, plugins) {
+  // A repository publishes what a fetch finds in it.
+  const published = plugins.map((plugin) => ({ ...plugin, ...plugin.fetchedSupport }));
+  const manifest = path.join(folder, ".claude-plugin", "marketplace.json");
+  await writeMarketplace(folder, name, published, manifest);
+  for (const plugin of published) {
+    await publishComponents(folder, plugin);
+    if (plugin.components?.some((component) => component.kind === "MCP servers")) {
+      const { stubMcpFileText } = await import("../features/lib/mcp-server-files.ts");
+      const { mcpServers } = plugin;
+      await writeFile(
+        path.join(folder, "plugins", plugin.name, ".mcp.json"),
+        mcpServers
+          ? JSON.stringify({ mcpServers })
+          : stubMcpFileText({ plugin: plugin.name, server: "stub" }),
+      );
+    }
+  }
+
+  if (name === "extras" && plugins.some((p) => p.name === "app")) {
+    const base = path.join(folder, "plugins/app/skills");
+    await rename(path.join(base, "app-skill"), path.join(base, "extras-skill"));
+    await writeFile(
+      path.join(base, "extras-skill/SKILL.md"),
+      "---\nname: extras-skill\ndescription: A separate skill.\n---\nApp.\n",
+    );
+  }
+
+  await publishRepositories(folder, home, plugins);
+}
+
+/** Publishes each marketplace again that offers a newer version of an installed plugin. */
+async function publishUpdates(home, { plugins, installations }) {
+  const moved = installations.filter((record) => record.updateAvailable);
+  for (const name of new Set(moved.map(({ market }) => market))) {
+    const folder = path.join(home, "marketplaces", name);
+    const offers = plugins.filter(({ market }) => market === name);
+    assert.ok(!offers.some((p) => p.sourceType === "git"), "a repository would move too");
+    await rm(path.join(folder, "plugins"), { recursive: true });
+    const current = offers.map((plugin) => currentOffer(plugin, installations));
+    await publishMarketplace(folder, home, name, current);
+  }
+}
+
 async function setup({ tui, sandbox }, fixture) {
   async function command(line, result, market, scope) {
     const label = market + " [" + scope + "]";
@@ -685,38 +754,7 @@ async function setup({ tui, sandbox }, fixture) {
     const plugins = fixture.plugins.filter(
       (plugin) => plugin.market === market.name && (!plugin.scope || plugin.scope === market.scope),
     );
-    // A repository publishes what a fetch finds in it.
-    const published = plugins.map((plugin) => ({ ...plugin, ...plugin.fetchedSupport }));
-    await writeMarketplace(
-      folder,
-      market.name,
-      published,
-      path.join(folder, ".claude-plugin", "marketplace.json"),
-    );
-    for (const plugin of published) {
-      await publishComponents(folder, plugin);
-      if (plugin.components?.some((component) => component.kind === "MCP servers")) {
-        const { stubMcpFileText } = await import("../features/lib/mcp-server-files.ts");
-        const { mcpServers } = plugin;
-        await writeFile(
-          path.join(folder, "plugins", plugin.name, ".mcp.json"),
-          mcpServers
-            ? JSON.stringify({ mcpServers })
-            : stubMcpFileText({ plugin: plugin.name, server: "stub" }),
-        );
-      }
-    }
-
-    if (market.name === "extras" && plugins.some((p) => p.name === "app")) {
-      const base = path.join(folder, "plugins/app/skills");
-      await rename(path.join(base, "app-skill"), path.join(base, "extras-skill"));
-      await writeFile(
-        path.join(base, "extras-skill/SKILL.md"),
-        "---\nname: extras-skill\ndescription: A separate skill.\n---\nApp.\n",
-      );
-    }
-
-    await publishRepositories(folder, sandbox.home, plugins);
+    await publishMarketplace(folder, sandbox.home, market.name, plugins);
     await command(
       "marketplace add " + folder + flags(market),
       "(added)",
@@ -737,6 +775,7 @@ async function setup({ tui, sandbox }, fixture) {
   }
 
   await installFixtures(fixture.installations, command, sandbox, flags);
+  await publishUpdates(sandbox?.home, fixture);
 }
 
 async function installFixtures(installations, command, sandbox, flags) {

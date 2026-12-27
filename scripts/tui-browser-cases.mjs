@@ -859,9 +859,19 @@ cases.push(
   ),
   route(
     "H6-second",
-    catalog([tools(user)], [app], installedApp),
+    catalog(
+      [tools(user)],
+      [app],
+      [
+        {
+          ...held(project),
+          updateAvailable: true,
+          candidateVersion: "2.0.0",
+          candidateComponents: ["Skills", "Commands"].map((kind) => ({ kind, state: "supported" })),
+        },
+      ],
+    ),
     "X Right Enter End Up Enter " + cancel,
-    "No fixture offers a newer version, so both sides show the form for the installed one.",
   ),
   route(
     "H7-offer",
