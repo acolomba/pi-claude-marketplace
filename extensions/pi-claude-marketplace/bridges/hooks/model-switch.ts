@@ -130,14 +130,20 @@ function measuredFields(
 }
 
 // D-CPL4-09: the session of `ctx` as if `branch` were its branch, for the real
-// model behind one of the plugin agents' models.
+// model behind one of the plugin agents' models. Only such a model needs Pi's
+// registry, so the registry is read when it is asked for.
 function sessionWith(
-  { modelRegistry }: ExtensionContext,
+  ctx: ExtensionContext,
   branch: SessionBranch,
 ): Pick<ExtensionContext, "modelRegistry"> & {
   readonly sessionManager: { readonly getBranch: () => SessionBranch };
 } {
-  return { modelRegistry, sessionManager: { getBranch: () => branch } };
+  return {
+    get modelRegistry() {
+      return ctx.modelRegistry;
+    },
+    sessionManager: { getBranch: () => branch },
+  };
 }
 
 // Pi saves a change of the model before it announces it, so the entries of the
