@@ -20,6 +20,11 @@ import type {
 } from "../shared/notification-types.ts";
 import type { SavedPluginOptions } from "./option-values.ts";
 
+/** Whether the user saved something under `key`, in either file (D-PO4-02). */
+function isSaved(key: string, saved: SavedPluginOptions | undefined): boolean {
+  return [saved, saved?.secrets].some((file) => file?.kind === "values" && file.values.has(key));
+}
+
 /**
  * Whether one declared option is set. An option that has only a default is not
  * set, as in Claude Code, also when that default is too long for a variable.
@@ -34,7 +39,7 @@ function standingOf(
     return { state: "unreadable", reason: refusal.reason };
   }
 
-  if (saved?.kind !== "values" || !saved.values.has(key)) {
+  if (!isSaved(key, saved)) {
     return { state: "not-set" };
   }
 

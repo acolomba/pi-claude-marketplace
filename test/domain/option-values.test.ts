@@ -5,11 +5,13 @@ import {
   fitsEnvironment,
   longTextRefusal,
   savedOptionText,
+  savedSecretText,
   typedOptionValue,
   type OptionRule,
   type OptionValue,
   type RefusedOption,
   type SavedPluginOptions,
+  type SavedSecrets,
 } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 
 void ({ cause: "length", reason: "mode is too long." } satisfies RefusedOption);
@@ -19,6 +21,12 @@ void ({
 } satisfies SavedPluginOptions);
 // @ts-expect-error Values that cannot be read carry the reason.
 void ({ kind: "unreadable" } satisfies SavedPluginOptions);
+void ({
+  kind: "none",
+  secrets: { kind: "values", values: new Map() },
+} satisfies SavedPluginOptions);
+// @ts-expect-error Secrets that cannot be read carry the reason.
+void ({ kind: "unreadable" } satisfies SavedSecrets);
 // @ts-expect-error A refused option says whether the store or the value is the cause.
 void ({ reason: "mode must be a single line." } satisfies RefusedOption);
 
@@ -50,6 +58,18 @@ const fittingValues: ReadonlyArray<{
     text: " slow ",
   },
   { label: "an empty text for a string option", option: { type: "string" }, value: "", text: "" },
+  {
+    label: "a text for a sensitive option",
+    option: { type: "string", sensitive: true },
+    value: "slow",
+    text: "slow",
+  },
+  {
+    label: "a list for a sensitive option with multiple",
+    option: { type: "string", sensitive: true, multiple: true },
+    value: ["a", "b"],
+    text: "a,b",
+  },
   { label: "a number for a string option", option: { type: "string" }, value: 3.5, text: "3.5" },
   { label: "a boolean for a string option", option: { type: "string" }, value: true, text: "true" },
   {
@@ -425,13 +445,6 @@ const refusedValues: ReadonlyArray<{
     value: [LONGEST_TEXT, "a"],
     reason: LENGTH_SENTENCE,
   },
-  {
-    label: "a value of a sensitive option",
-    key: "token",
-    option: { type: "string", sensitive: true },
-    value: "a",
-    reason: "token is sensitive, and claude-plugins.json cannot hold its value.",
-  },
 ];
 
 for (const { label, key, option, value, reason } of refusedValues) {
@@ -457,7 +470,6 @@ for (const { label, option, value } of [
   { label: "an object", option: { type: "string" }, value: { [MARKED]: MARKED } },
   { label: "a list", option: { type: "string" }, value: [MARKED] },
   { label: "an item of a list", option: { type: "number", multiple: true }, value: [MARKED] },
-  { label: "a sensitive option", option: { type: "string", sensitive: true }, value: MARKED },
 ] as const) {
   test(`does not repeat the refused value in the reason for ${label} (D-PO1-09)`, () => {
     // act
@@ -466,6 +478,92 @@ for (const { label, option, value } of [
     // assert
     assert.ok(!saved.ok);
     assert.strictEqual(saved.reason.includes(MARKED), false);
+  });
+}
+
+for (const { label, option, text } of [
+  { label: "a text", option: { type: "string", sensitive: true }, text: "slow" },
+  { label: "a text for an option that is not sensitive", option: { type: "string" }, text: "slow" },
+  { label: "an empty text", option: { type: "string" }, text: "" },
+  { label: "a number as a text", option: { type: "number", min: 1, max: 7 }, text: "7" },
+  { label: "a boolean as a text", option: { type: "boolean" }, text: "true" },
+  {
+    label: "one text with commas for an option with multiple",
+    option: { type: "string", multiple: true },
+    text: "a,b",
+  },
+] satisfies readonly { label: string; option: OptionRule; text: string }[]) {
+  test(`gives the text of ${label} in the secrets file (D-PO4-01)`, () => {
+    // act
+    const saved = savedSecretText("token", option, text);
+
+    // assert
+    assert.deepStrictEqual(saved, { ok: true, text });
+  });
+}
+
+const NO_TEXT_SENTENCE = "mode must be a text in claude-plugins.secrets.json.";
+
+for (const { label, option, value, reason } of [
+  { label: "a number", option: { type: "number" }, value: 7, reason: NO_TEXT_SENTENCE },
+  { label: "a boolean", option: { type: "boolean" }, value: true, reason: NO_TEXT_SENTENCE },
+  {
+    label: "a list for an option with multiple",
+    option: { type: "string", multiple: true },
+    value: [MARKED],
+    reason: NO_TEXT_SENTENCE,
+  },
+  {
+    label: "an object",
+    option: { type: "string" },
+    value: { a: MARKED },
+    reason: NO_TEXT_SENTENCE,
+  },
+  { label: "null", option: { type: "string" }, value: null, reason: NO_TEXT_SENTENCE },
+  {
+    label: "a text that is no number",
+    option: { type: "number" },
+    value: MARKED,
+    reason: "mode: It takes a number.",
+  },
+  {
+    label: "a number outside the limits",
+    option: LIMITED,
+    value: "9321",
+    reason: "mode: It takes a number between 1 and 5.",
+  },
+  {
+    label: "a text that is no boolean",
+    option: { type: "boolean" },
+    value: MARKED,
+    reason: "mode must be true or false (or 1/0, yes/no, on/off).",
+  },
+  { label: "a text that is no choice", option: CHOICES, value: MARKED, reason: CHOICE_SENTENCE },
+  {
+    label: "a text with a line end",
+    option: { type: "string" },
+    value: `${MARKED}\n`,
+    reason: LINE_SENTENCE,
+  },
+  {
+    label: "a text with a null character",
+    option: { type: "string" },
+    value: `${MARKED}\0`,
+    reason: NULL_CHARACTER_SENTENCE,
+  },
+  {
+    label: "a text over the longest length",
+    option: { type: "string" },
+    value: `${LONGEST_TEXT}a`,
+    reason: LENGTH_SENTENCE,
+  },
+] satisfies readonly { label: string; option: OptionRule; value: unknown; reason: string }[]) {
+  test(`refuses ${label} in the secrets file and does not repeat it (D-PO4-02, D-PO1-09)`, () => {
+    // act
+    const saved = savedSecretText("mode", option, value);
+
+    // assert
+    assert.deepStrictEqual(saved, { ok: false, reason });
   });
 }
 

@@ -805,3 +805,230 @@ Feature: Hook options
       | call | role | text     |
       | 1    | user | say done |
     Then the hooks show the user no messages
+
+  Scenario: A hook gets a secret from the user's secrets file after a reload (D-PO4-01, D-PO4-02)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name           | event            | matcher | form   | arguments                       |
+      | reference-hook | UserPromptSubmit |         | exec   | ["${user_config.token}"]        |
+      | variable-hook  | UserPromptSubmit |         | script | ["$CLAUDE_PLUGIN_OPTION_TOKEN"] |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 644 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+
+      """
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "say done"
+    Then the hooks record these runs in any order:
+      | event            | session | prompt   | cwd           | transcript path | arguments                    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | reference-hook dummy-value-7 | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | variable-hook dummy-value-7  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+    Then the hooks show the user no messages
+    Then the secrets file of the user scope has the mode 644 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+
+      """
+
+  Scenario: A hook gets the value of a sensitive option that stands in claude-plugins.json (D-PO4-02)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name           | event            | matcher | form   | arguments                       |
+      | reference-hook | UserPromptSubmit |         | exec   | ["${user_config.token}"]        |
+      | variable-hook  | UserPromptSubmit |         | script | ["$CLAUDE_PLUGIN_OPTION_TOKEN"] |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "token": "dummy-value-7" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "say done"
+    Then the hooks record these runs in any order:
+      | event            | session | prompt   | cwd           | transcript path | arguments                    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | reference-hook dummy-value-7 | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | variable-hook dummy-value-7  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+    Then the hooks show the user no messages
+
+  Scenario: A secrets file in a project sets no option (D-PO4-01)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has written the secrets file of the project scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+
+      """
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+    Then the hooks show the user no messages
+    Then the secrets file of the project scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+
+      """
+
+  Scenario: A value in the secrets file wins over the one in claude-plugins.json (D-PO4-02)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name           | event            | matcher | form   | arguments                      |
+      | reference-hook | UserPromptSubmit |         | exec   | ["${user_config.mode}"]        |
+      | variable-hook  | UserPromptSubmit |         | script | ["$CLAUDE_PLUGIN_OPTION_MODE"] |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "plain-value-3" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "mode": "dummy-value-7" } } }
+
+      """
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "say done"
+    Then the hooks record these runs in any order:
+      | event            | session | prompt   | cwd           | transcript path | arguments                    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | reference-hook dummy-value-7 | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-7             | first                  | first             | 1          | 1                         | {pi pid}   |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | variable-hook dummy-value-7  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-7             | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
+  Scenario: The secret wins when two option keys give a hook one variable (D-PO4-04)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "ab": { "type": "string", "title": "Lower", "description": "The Lower.", "default": "lower" },
+          "AB": { "type": "string", "title": "Upper", "description": "The Upper.", "default": "upper" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "ab": "plain-value-3" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "AB": "dummy-value-7" } } }
+
+      """
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_AB | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | dummy-value-7           | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |

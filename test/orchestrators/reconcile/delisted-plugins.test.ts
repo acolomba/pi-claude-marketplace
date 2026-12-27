@@ -747,7 +747,7 @@ describe("reportRefusedOptions", () => {
     ]);
   });
 
-  test("D-PO1-08: tells the user to remove a sensitive option, which configure cannot save", () => {
+  test("D-PO4-02: gives no row for a sensitive option with a saved value that fits", () => {
     // arrange
     const saved = savedFor({ "demo@mp": savedValues({ token: "dummy-secret" }) });
     const outcomes: PerEntryOutcome[] = [];
@@ -761,17 +761,7 @@ describe("reportRefusedOptions", () => {
     );
 
     // assert
-    assert.deepStrictEqual(outcomes, [
-      optionRow(
-        "demo",
-        "invalid options",
-        new CauseListError([
-          "token is sensitive, and claude-plugins.json cannot hold its value.",
-          'Remove token from the entry of demo@mp in "pluginConfigs" in the user\'s ' +
-            "claude-plugins.json, and then run /reload.",
-        ]),
-      ),
-    ]);
+    assert.deepStrictEqual(outcomes, []);
   });
 
   test("D-PO1-08: names no value to remove for a sensitive option whose default is too long", () => {
@@ -830,7 +820,7 @@ describe("reportRefusedOptions", () => {
 
   test("D-PO1-08: names both ways out for a sensitive option and one that configure can save", () => {
     // arrange
-    const saved = savedFor({ "demo@mp": savedValues({ token: "dummy-secret", count: 9 }) });
+    const saved = savedFor({ "demo@mp": savedValues({ token: "dummy-secret\n", count: 9 }) });
     const outcomes: PerEntryOutcome[] = [];
 
     // act
@@ -848,7 +838,7 @@ describe("reportRefusedOptions", () => {
         "invalid options",
         new CauseListError([
           "count: It takes a number between 1 and 5.",
-          "token is sensitive, and claude-plugins.json cannot hold its value.",
+          "token must be a single line.",
           CONFIGURE_DEMO,
           'Remove token from the entry of demo@mp in "pluginConfigs" in the user\'s ' +
             "claude-plugins.json, and then run /reload.",

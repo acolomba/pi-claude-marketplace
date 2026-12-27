@@ -869,3 +869,38 @@ Feature: Plugin configure
       | plugin | demo@fixtures |
       | lists | [{"scopes":["user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"set"}]}] |
     Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario: The option list shows an option with a secret as set and never shows the secret (D-PO4-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The server." },
+          "token": { "type": "string", "title": "API token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+
+      """
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures"
+    Then the result has these fields:
+      | kind         | plugin-options                                                                                                                                                                                               |
+      | severity     | info                                                                                                                                                                                                         |
+      | needs reload | false                                                                                                                                                                                                        |
+      | plugin       | demo@fixtures                                                                                                                                                                                                |
+      | lists        | [{"scopes":["user"],"options":[{"key":"url","title":"Server URL","required":false,"sensitive":false,"state":"not-set"},{"key":"token","title":"API token","required":true,"sensitive":true,"state":"set"}]}] |
+    Then no result of the command contains "dummy-value-7"
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+
+      """

@@ -562,3 +562,82 @@ Feature: Agent options
       | 6    | assistant   | tool call subagent {"agent":"demo:worker","task":"Do the task.","async":false} |
       | 6    | tool result | subagent returned: Done.                                                       |
     Then the project has no file "option-ran"
+
+  Scenario: An agent loses the value of an option after one reload when the user moves it to the secrets file (D-PO4-04)
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "note": { "type": "string", "title": "Note", "description": "A note.", "required": false }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the agent "worker" described as "Does the task." with this body:
+      """
+      Follow this note: ${user_config.note}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "note": "core" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply           | tool     | arguments                                                   |
+      |                 | subagent | {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | Done.           |          |                                                             |
+      | It is finished. |          |                                                             |
+      |                 | subagent | {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | Done.           |          |                                                             |
+      | It is finished. |          |                                                             |
+    When the user prompts "Ask the worker."
+    Then the agent's model call 2 runs on the body of the agent file "pi-claude-marketplace-demo-worker.md" of the user scope, which reads:
+      """
+      Follow this note: core
+      """
+    Then the model receives these calls:
+      | call | role        | text                                                                           |
+      | 1    | user        | Ask the worker.                                                                |
+      | 2    | user        | task Do the task.                                                              |
+      | 3    | user        | Ask the worker.                                                                |
+      | 3    | assistant   | tool call subagent {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | 3    | tool result | subagent returned: Done.                                                       |
+    When the user moves the option "note" of the plugin "demo@fixtures" by hand from claude-plugins.json to a secrets file with the mode 600
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "note": "core" } } }
+      """
+    When the user reloads pi
+    Then the session reports no results
+    When the user prompts "Ask the worker again."
+    Then the agent's model call 5 runs on the body of the agent file "pi-claude-marketplace-demo-worker.md" of the user scope, which reads:
+      """
+      Follow this note: [sensitive option 'note' not available in skill content]
+      """
+    Then the model receives these calls:
+      | call | role        | text                                                                           |
+      | 4    | user        | Ask the worker.                                                                |
+      | 4    | assistant   | tool call subagent {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | 4    | tool result | subagent returned: Done.                                                       |
+      | 4    | assistant   | It is finished.                                                                |
+      | 4    | user        | Ask the worker again.                                                          |
+      | 5    | user        | task Do the task.                                                              |
+      | 6    | user        | Ask the worker.                                                                |
+      | 6    | assistant   | tool call subagent {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | 6    | tool result | subagent returned: Done.                                                       |
+      | 6    | assistant   | It is finished.                                                                |
+      | 6    | user        | Ask the worker again.                                                          |
+      | 6    | assistant   | tool call subagent {"agent":"demo:worker","task":"Do the task.","async":false} |
+      | 6    | tool result | subagent returned: Done.                                                       |

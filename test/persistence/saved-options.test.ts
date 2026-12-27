@@ -242,6 +242,67 @@ for (const { label, entry, expected } of [
   });
 }
 
+const DEMO_SECRETS = '{"pluginSecrets":{"demo@fixtures":{"token":"dummy-value-7"}}}';
+const DEMO_VALUES = '{"pluginConfigs":{"demo@fixtures":{"options":{"mode":"slow"}}}}';
+const SLOW_MODE = { kind: "values", values: new Map([["mode", "slow"]]) } as const;
+const TOKEN_SECRET = { kind: "values", values: new Map([["token", "dummy-value-7"]]) } as const;
+const SECRETS_UNREADABLE = {
+  kind: "unreadable",
+  reason: "claude-plugins.secrets.json cannot be read",
+} as const;
+
+for (const { label, config, secrets, demo, other } of [
+  {
+    label: "the secrets of a plugin beside its values",
+    config: DEMO_VALUES,
+    secrets: DEMO_SECRETS,
+    demo: { ...SLOW_MODE, secrets: TOKEN_SECRET },
+    other: NOTHING_SAVED,
+  },
+  {
+    label: "the secrets of a plugin with no values",
+    config: "{}",
+    secrets: DEMO_SECRETS,
+    demo: { ...NOTHING_SAVED, secrets: TOKEN_SECRET },
+    other: NOTHING_SAVED,
+  },
+  {
+    label: "the secrets of a plugin whose values cannot be read",
+    config: "marked",
+    secrets: DEMO_SECRETS,
+    demo: { ...STORE_UNREADABLE, secrets: TOKEN_SECRET },
+    other: STORE_UNREADABLE,
+  },
+  {
+    label: "the values of a plugin while the secrets of every plugin cannot be read",
+    config: DEMO_VALUES,
+    secrets: "marked",
+    demo: { ...SLOW_MODE, secrets: SECRETS_UNREADABLE },
+    other: { ...NOTHING_SAVED, secrets: SECRETS_UNREADABLE },
+  },
+] satisfies readonly {
+  readonly label: string;
+  readonly config: string;
+  readonly secrets: string;
+  readonly demo: SavedPluginOptions;
+  readonly other: SavedPluginOptions;
+}[]) {
+  test(`gives ${label} (D-PO4-02)`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "saved-options-secrets-");
+    const user = locationsFor("user", cwd);
+    await writeFile(user.baseConfigJsonPath, config);
+    await writeFile(user.secretsJsonPath, secrets);
+
+    // act
+    const saved = await readSavedOptions(user);
+
+    // assert
+    assert.deepStrictEqual(saved.of("demo@fixtures"), demo);
+    assert.deepStrictEqual(saved.of("other@fixtures"), other);
+  });
+}
+
 describe("savedOptionsIn", () => {
   for (const { label, config, expected } of [
     {
