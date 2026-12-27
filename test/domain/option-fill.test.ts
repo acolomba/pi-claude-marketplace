@@ -53,6 +53,37 @@ function optionsWith(
   return content(resolveOptions(schema, saved(values)));
 }
 
+const SECRET_PLACEHOLDER = "[sensitive option 'note' not available in skill content]";
+
+/** What the user saved for `note` in each of the two files. */
+const NOTE_SECRET: SavedPluginOptions = {
+  ...saved({ note: "plain-value-3" }),
+  secrets: { kind: "values", values: new Map([["note", "dummy-value-7"]]) },
+};
+
+for (const { title, schema, text } of [
+  { title: "a declared option", schema: { note: TEXT }, text: SECRET_PLACEHOLDER },
+  { title: "a key that the plugin does not declare", schema: {}, text: SECRET_PLACEHOLDER },
+  { title: "a plugin with no options", schema: undefined, text: "${user_config.note}" },
+] satisfies {
+  readonly title: string;
+  readonly schema: UserConfigSchema | undefined;
+  readonly text: string;
+}[]) {
+  test(`D-PO4-02: shows no text of the secrets file in a skill or an agent, for ${title}`, () => {
+    // arrange
+    const options = resolveOptions(schema, NOTE_SECRET);
+    const marks = createOptionMarks(content(options), TOKEN);
+
+    // act
+    const skillText = marks.fill(marks.mark("${user_config.note}"));
+    const agentText = fillAgentOptions("${user_config.note}", options);
+
+    // assert
+    assert.deepStrictEqual({ skillText, agentText }, { skillText: text, agentText: text });
+  });
+}
+
 describe("createOptionMarks", () => {
   for (const { title, value } of [
     { title: "a plain text", value: "blue sky" },

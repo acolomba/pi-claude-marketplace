@@ -839,3 +839,44 @@ Feature: Skill options
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                                                                                   |
       | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nToken: [sensitive option 'token' not available in skill content]\n</skill> |
+
+  Scenario: A typed skill shows the fixed text for an option whose value comes from the secrets file (D-PO4-02, D-PO4-04)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the mode.
+      ---
+
+      Mode: ${user_config.mode}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "mode": "dummy-value-7" } } }
+
+      """
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-options"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                                     |
+      | 1    | user | <skill name="demo-options" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-options.\n\nMode: [sensitive option 'mode' not available in skill content]\n</skill> |

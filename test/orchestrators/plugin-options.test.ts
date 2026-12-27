@@ -902,6 +902,34 @@ for (const { label, apply } of [
     });
   }
 
+  test(`D-PO4-04: the apply ${label} deletes the variable of an option whose value moved to the secrets file`, async (t) => {
+    // arrange
+    const scope = await createOptionScope(t, "secret-moved");
+    await seedSecretServer(scope, { default: "public" });
+    await seedSavedOptions(scope, { "alpha@catalog": { team: "dummy-value-7" } });
+    const variables = createPluginOptionVariables(scope.deps);
+    await variables.applyForLoad(scope.cwd, false);
+    const alpha = ownedName("user", "catalog", "alpha", "team");
+    const beta = ownedName("user", "catalog", "beta", "team");
+    const before = { ...scope.env };
+    await seedSavedOptions(scope, {});
+    await seedSecrets(scope, { "alpha@catalog": { team: "dummy-value-7" } });
+
+    // act
+    await apply(variables, scope.cwd);
+
+    // assert
+    assert.deepStrictEqual(before, {
+      [alpha]: "dummy-value-7",
+      [beta]: "",
+      PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${alpha},user:${beta}`,
+    });
+    assert.deepStrictEqual(scope.env, {
+      [beta]: "",
+      PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${beta}`,
+    });
+  });
+
   test(`D-PO4-04: the apply ${label} sets the variable of a sensitive option to its declared default`, async (t) => {
     // arrange
     const scope = await createOptionScope(t, "secret-default");

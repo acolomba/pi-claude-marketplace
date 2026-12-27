@@ -95,9 +95,11 @@ export interface ResolvedOptions {
    * the keys in `sensitive`. The defaults come first, then the values of
    * `claude-plugins.json` in the order of the file, undeclared keys included
    * (D-PO1-02), and last the secrets: those from `claude-plugins.json` before
-   * those from the secrets file. Claude Code fills content with a default too,
-   * but gives hooks saved values only. Treating a declared default as a saved
-   * value for hooks is this project's rule under D-PG10-19.
+   * those from the secrets file. Two keys can give a hook one variable, and the
+   * later value replaces the earlier one, so a secret wins (D-PO4-04). Claude
+   * Code fills content with a default too, but gives hooks saved values only.
+   * Treating a declared default as a saved value for hooks is this project's
+   * rule under D-PG10-19.
    */
   readonly values: ReadonlyMap<string, string>;
   /**
@@ -115,8 +117,9 @@ export interface ResolvedOptions {
    */
   readonly unsetRequired: readonly string[];
   /**
-   * The keys of the options that the plugin declares as sensitive. Content
-   * shows a fixed text for each one, also for a declared default (D-PO2-01).
+   * The keys whose text no content shows: each option that the plugin declares
+   * as sensitive, also one with only a declared default (D-PO2-01), and each key
+   * that the secrets file holds for the plugin, declared or not (D-PO4-02).
    */
   readonly sensitive: ReadonlySet<string>;
   /**
@@ -407,6 +410,20 @@ function takeUndeclared(draft: OptionDraft, key: string, value: unknown): void {
   }
 }
 
+/**
+ * Takes a key of the secrets file that the plugin does not declare. Only hooks
+ * read its text. A text that is too long for a variable is left out with no
+ * refusal, because the remedy of such a refusal names an entry of
+ * `claude-plugins.json`, where the key does not stand.
+ */
+function takeUndeclaredSecret(draft: OptionDraft, key: string, value: unknown): void {
+  const saved = savedSecretText(key, UNDECLARED_OPTION, value);
+  if (OPTION_KEY.test(key) && saved.ok && fitsHookVariable(key, saved.text)) {
+    draft.undeclared.add(key);
+    draft.values.set(key, saved.text);
+  }
+}
+
 /** The values that one file holds, none while it cannot be read. */
 function valuesIn(file: SavedPluginOptions | SavedSecrets | undefined): SavedValues {
   return file?.kind === "values" ? file.values : NO_VALUES;
@@ -448,7 +465,7 @@ function resolveInto(
   saved: SavedPluginOptions,
 ): void {
   const isSensitive = (key: string): boolean => options.get(key)?.sensitive === true;
-  const secrets = new Map([...valuesIn(saved.secrets)].filter(([key]) => isSensitive(key)));
+  const secrets = valuesIn(saved.secrets);
   const plain = new Map([...valuesIn(saved)].filter(([key]) => !secrets.has(key)));
   for (const [key, option] of options) {
     if (!secrets.has(key) && !plain.has(key)) {
@@ -473,7 +490,9 @@ function resolveInto(
 
   for (const [key, value] of secrets) {
     const option = options.get(key);
-    if (option !== undefined) {
+    if (option === undefined) {
+      takeUndeclaredSecret(draft, key, value);
+    } else {
       takeSaved(draft, key, savedSecretText(key, option, value), "hooks");
     }
   }
@@ -503,9 +522,10 @@ export function resolveOptions(
     undeclared: new Set(),
   };
   resolveInto(draft, options, saved);
-  const sensitive = new Set(
-    Array.from(options).flatMap(([key, option]) => (option.sensitive === true ? [key] : [])),
-  );
+  const sensitive = new Set([
+    ...Array.from(options).flatMap(([key, option]) => (option.sensitive === true ? [key] : [])),
+    ...valuesIn(saved.secrets).keys(),
+  ]);
   const { refused, refusedUndeclared, undeclared, ...resolved } = draft;
   return {
     ...resolved,

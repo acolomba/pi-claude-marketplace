@@ -968,6 +968,176 @@ describe("resolveOptions", () => {
   });
 });
 
+describe("resolveOptions for a key of the secrets file that is not declared as sensitive", () => {
+  const NUMBER = { type: "number", title: "Count", description: "D.", default: 3 } as const;
+
+  for (const { name, schema, saved, expected } of [
+    {
+      name: "gives hooks alone a value that only the secrets file holds",
+      schema: { count: NUMBER },
+      saved: savedSecrets([["count", "7"]]),
+      expected: { values: new Map([["count", "7"]]) },
+    },
+    {
+      name: "leaves the value in claude-plugins.json unused",
+      schema: { count: NUMBER },
+      saved: savedSecrets([["count", "7"]], [["count", 5]]),
+      expected: { values: new Map([["count", "7"]]) },
+    },
+    {
+      name: "refuses a secret that does not fit and leaves the value in claude-plugins.json unused",
+      schema: { count: NUMBER },
+      saved: savedSecrets([["count", "many"]], [["count", 5]]),
+      expected: {
+        refused: new Map([["count", { cause: "value", reason: "count: It takes a number." }]]),
+      },
+    },
+    {
+      name: "gives hooks alone an undeclared key of a plugin with options",
+      schema: {},
+      saved: savedSecrets([["count", "7"]], [["count", 5]]),
+      expected: { values: new Map([["count", "7"]]), undeclared: new Set(["count"]) },
+    },
+    {
+      name: "gives hooks alone an undeclared key of a plugin with no options",
+      schema: undefined,
+      saved: savedSecrets([["count", "7"]]),
+      expected: {
+        declared: false,
+        values: new Map([["count", "7"]]),
+        undeclared: new Set(["count"]),
+      },
+    },
+    {
+      name: "keeps an undeclared key with no text out of content and refuses nothing",
+      schema: {},
+      saved: savedSecrets([["count", 7]], [["count", "marked"]]),
+      expected: {},
+    },
+    {
+      name: "keeps an undeclared key with a list out of content and refuses nothing",
+      schema: {},
+      saved: savedSecrets([["count", ["marked"]]]),
+      expected: {},
+    },
+    {
+      name: "keeps an undeclared key with a text too long for a variable out of content and refuses nothing",
+      schema: {},
+      saved: savedSecrets([["count", "漢".repeat(50_000)]]),
+      expected: {},
+    },
+  ] satisfies readonly {
+    readonly name: string;
+    readonly schema: UserConfigSchema | undefined;
+    readonly saved: SavedPluginOptions;
+    readonly expected: Partial<ResolvedOptions>;
+  }[]) {
+    test(`${name} (D-PO4-02, D-PO4-04)`, () => {
+      // act
+      const resolved = resolveOptions(schema, saved);
+
+      // assert
+      assert.deepStrictEqual(resolved, {
+        declared: true,
+        values: new Map(),
+        mcpValues: new Map(),
+        unsetRequired: [],
+        sensitive: new Set(["count"]),
+        ...expected,
+      });
+    });
+  }
+
+  test("keeps a key that no option can have out of content and refuses nothing (D-PO4-02)", () => {
+    // act
+    const resolved = resolveOptions({}, savedSecrets([["not an identifier", "marked"]]));
+
+    // assert
+    assert.deepStrictEqual(resolved, {
+      declared: true,
+      values: new Map(),
+      mcpValues: new Map(),
+      unsetRequired: [],
+      sensitive: new Set(["not an identifier"]),
+    } satisfies ResolvedOptions);
+  });
+
+  test("keeps the values and the defaults while the secrets cannot be read (D-PO4-02)", () => {
+    // arrange
+    const schema: UserConfigSchema = { count: NUMBER, mode: modeOption() };
+    const reason = "claude-plugins.secrets.json cannot be read";
+
+    // act
+    const resolved = resolveOptions(schema, {
+      ...savedValues([
+        ["count", 5],
+        ["extra", "x"],
+      ]),
+      secrets: { kind: "unreadable", reason },
+    });
+
+    // assert
+    const values = new Map([
+      ["mode", "fast"],
+      ["count", "5"],
+      ["extra", "x"],
+    ]);
+    assert.deepStrictEqual(resolved, {
+      declared: true,
+      values,
+      mcpValues: values,
+      unsetRequired: [],
+      sensitive: new Set(),
+      undeclared: new Set(["extra"]),
+    } satisfies ResolvedOptions);
+  });
+
+  for (const { label, sensitive, saved } of [
+    {
+      label: "ab in the secrets file and AB in claude-plugins.json",
+      saved: savedSecrets([["ab", "secret"]], [["AB", "plain"]]),
+    },
+    {
+      label: "AB in the secrets file and ab in claude-plugins.json",
+      saved: savedSecrets([["AB", "secret"]], [["ab", "plain"]]),
+    },
+    {
+      label: "a sensitive ab before AB in claude-plugins.json",
+      sensitive: true,
+      saved: savedValues([
+        ["ab", "secret"],
+        ["AB", "plain"],
+      ]),
+    },
+    {
+      label: "AB in the secrets file and a sensitive ab in claude-plugins.json",
+      sensitive: true,
+      saved: savedSecrets([["AB", "secret"]], [["ab", "older"]]),
+    },
+  ]) {
+    test(`gives the shared variable of two keys the secret with ${label} (D-PO4-04)`, () => {
+      // arrange
+      const text = { type: "string", title: "Text", description: "D.", default: "d" } as const;
+      const schema: UserConfigSchema = {
+        ab: { ...text, sensitive: sensitive === true },
+        AB: text,
+      };
+
+      // act
+      const resolved = resolveOptions(schema, saved);
+
+      // assert
+      const variables = Array.from(
+        resolved.values,
+        ([key, value]) => [hookOptionVariableName(key), value] as const,
+      );
+      assert.deepStrictEqual(Object.fromEntries(variables), {
+        CLAUDE_PLUGIN_OPTION_AB: "secret",
+      });
+    });
+  }
+});
+
 describe("unsavableOptionsOf", () => {
   test("names the sensitive keys and the keys that the plugin does not declare, in the given order (D-PO1-07)", () => {
     // arrange

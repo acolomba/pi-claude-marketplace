@@ -281,6 +281,13 @@ const stateCases: ReadonlyArray<{
     expected: { state: "set" },
   },
   {
+    label:
+      "an option that is not declared as sensitive and has its value in the secrets file as set",
+    declared: {},
+    saved: savedSecrets({ level: "marked" }),
+    expected: { state: "set" },
+  },
+  {
     label: "an empty secret as not set, also beside a default and a value in the other file",
     declared: { sensitive: true, default: "marked" },
     saved: savedSecrets({ level: "" }, { level: "marked" }),
