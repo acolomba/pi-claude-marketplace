@@ -72,6 +72,7 @@ import { PointerTracker } from "./pointer.ts";
 import {
   chosenRemoval,
   dataWarning,
+  pruneWarning,
   removalDefaults,
   removalLabels,
   removalQuestion,
@@ -147,9 +148,17 @@ import type { ListWindow, ScrollState, Sheet, SheetPlace } from "./viewport.ts";
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
 export type PickerAction =
-  "install" | "uninstall" | "info" | "enable" | "disable" | "update" | "reinstall" | "fetch";
+  | "install"
+  | "uninstall"
+  | "info"
+  | "enable"
+  | "disable"
+  | "update"
+  | "reinstall"
+  | "fetch"
+  | "prune";
 export interface PluginSelection {
-  readonly action: PickerAction;
+  readonly action: Exclude<PickerAction, "prune">;
   readonly plugin: string;
   readonly marketplace: string;
   readonly scope: Scope;
@@ -161,6 +170,7 @@ export interface PluginSelection {
   readonly keepData?: boolean;
   /** Whether a removal also takes the dependencies that nothing needs after it. */
   readonly prune?: boolean;
+  readonly dryRun?: undefined;
   readonly expectedRemoval?: RemovalExpectation;
 }
 
@@ -176,12 +186,13 @@ export interface BulkFetch {
   readonly mapModel?: undefined;
   readonly keepData?: undefined;
   readonly prune?: undefined;
+  readonly dryRun?: undefined;
   /** The only sources to fetch. A retry leaves out what is done (PBO-05). */
   readonly only?: readonly FetchedSource[] | undefined;
 }
 /** A change of every plugin of a marketplace, of a scope, or of both scopes, by one typed command. */
 export interface BulkChange {
-  readonly action: "update";
+  readonly action: "update" | "prune";
   readonly plugin?: undefined;
   readonly marketplace?: string | undefined;
   /** Without one, the command covers both scopes. */
@@ -193,6 +204,8 @@ export interface BulkChange {
   readonly mapModel?: boolean;
   readonly keepData?: undefined;
   readonly prune?: undefined;
+  /** Whether a prune only names what it would take (PBL-09). */
+  readonly dryRun?: boolean;
 }
 /** The install of the checked plugins, one typed command after the other (PBL-05). */
 export interface BulkInstall {
@@ -281,7 +294,7 @@ export interface BrowserResult {
   readonly problem?: "unreadable" | "installed" | "changed";
   /** How a fetch of several plugins ended. The browser finds the words. */
   readonly report?: FetchReport | undefined;
-  /** How an update of several plugins ended. The browser finds the words. */
+  /** How a change of several plugins ended. The browser finds the words. */
   readonly bulk?: BulkReport | undefined;
 }
 
@@ -310,7 +323,7 @@ export interface UpdateCheck {
   readonly shownOffer?: ShownOffer;
 }
 
-/** What an update of several plugins does while it runs. Nothing can stop it. */
+/** What a change of several plugins does while it runs. Nothing can stop it. */
 export interface BulkCheck {
   readonly kind: "bulk";
   readonly onProgress: (event: UpdateProgress) => void;
@@ -338,7 +351,8 @@ export interface PluginBrowserOptions {
 /** What the browser submits for an operation. */
 export type Command =
   (PickerResult & { readonly action: Exclude<PickerAction, "info"> }) | BulkInstall;
-type Operation = Command["action"];
+/** An operation that the page of a plugin has. */
+type Operation = Exclude<Command["action"], "prune">;
 type TypedCommand = Exclude<Command, BulkInstall>;
 type Subject = Pick<Work, "target" | "place" | "from">;
 /** How an operation ended. */
@@ -413,9 +427,15 @@ interface BulkPage {
 /** The form of a command on several plugins: those of a marketplace, or those of the scope that runs it. */
 interface ChangePage extends InstallOptions {
   readonly kind: "change";
-  readonly operation: BulkChange["action"];
+  readonly operation: Exclude<BulkChange["action"], "prune">;
   readonly market: MarketplaceEntry | undefined;
   local: boolean;
+}
+/** The form of a prune, which always works on one scope and on both of its configurations (PBL-09). */
+interface PrunePage {
+  readonly kind: "prune";
+  scope: Scope;
+  dryRun: boolean;
 }
 /** The Info of a plugin or a marketplace. Each frame takes its text from the record. */
 interface InfoPage {
@@ -439,6 +459,7 @@ type Page =
   | Clearing
   | BulkPage
   | ChangePage
+  | PrunePage
   | InfoPage
   /** A text that stays as it was read. */
   | { kind: "document"; lines: DocumentLine[] };
@@ -654,7 +675,9 @@ function countOf({ length }: readonly unknown[]): string {
 }
 
 function isBulkChange(command: Command): command is BulkChange {
-  return command.plugin === undefined && command.action === "update";
+  return (
+    command.plugin === undefined && (command.action === "update" || command.action === "prune")
+  );
 }
 
 /** What a retry needs of a command. The preview of a removal is not part of it. */
@@ -1660,18 +1683,7 @@ export class PluginBrowser {
     const { scopes, scope, hasLayers } = this.choicesOf(form);
     const items: Item[] = [];
     if (scopes.length === 2) {
-      items.push({
-        label: "Scope",
-        options: scopes.map((s) => ({ name: scopeNames[s], selected: s === scope })),
-        run: () => {
-          changeScope(scope === "user" ? "project" : "user");
-          // Another key can come before the next frame. It finds the choices as this one
-          // left them, unless the form now waits for an offer, which drops the frame.
-          if (this.items.length) {
-            this.items = this.actions(this.page);
-          }
-        },
-      });
+      items.push(this.scopeItem(scope, changeScope));
     }
 
     if (hasLayers) {
@@ -1688,6 +1700,23 @@ export class PluginBrowser {
     }
 
     return items;
+  }
+  private scopeItem(scope: Scope, changeScope: (scope: Scope) => void): Item {
+    return {
+      label: "Scope",
+      options: (["project", "user"] as const).map((s) => ({
+        name: scopeNames[s],
+        selected: s === scope,
+      })),
+      run: () => {
+        changeScope(scope === "user" ? "project" : "user");
+        // Another key can come before the next frame. It finds the choices as this one
+        // left them, unless the form now waits for an offer, which drops the frame.
+        if (this.items.length) {
+          this.items = this.actions(this.page);
+        }
+      },
+    };
   }
   /** The plugins that a form of the checked ones installs, in the order of the run. */
   private membersIn({ market }: Pick<BatchForm, "market">): readonly PluginEntry[] {
@@ -2022,7 +2051,7 @@ export class PluginBrowser {
     }
 
     if (selection.plugin === undefined) {
-      // Nothing offers a new attempt of a change of several plugins.
+      // Nothing offers a new attempt of a prune or of another change of several plugins.
       assert.ok(selection.action === "fetch");
       this.fetchSeveral(selection);
       return;
@@ -2183,6 +2212,8 @@ export class PluginBrowser {
         return this.scopeItems();
       case "change":
         return this.heldItems(this.changeItems(page));
+      case "prune":
+        return this.heldItems(this.pruneItems(page));
       case "detail":
         return this.detailItems(page);
       case "form":
@@ -2216,10 +2247,44 @@ export class PluginBrowser {
     return [
       this.changeItem("update", undefined),
       ...(this.sourceScopes(this.markets).length ? [{ label: "Fetch plugins", run }] : []),
+      {
+        label: removalLabels.prune,
+        run: () => {
+          if (!this.refuses()) {
+            this.push({ kind: "prune", scope: this.busyScope(), dryRun: false });
+          }
+        },
+      },
+    ];
+  }
+  /** User, or Project when only Project holds an installation. */
+  private busyScope(): Scope {
+    const has = (scope: Scope) => this.markets.some((m) => m.scope === scope && m.installedCount);
+    return has("project") && !has("user") ? "project" : "user";
+  }
+  private pruneItems(page: PrunePage): Item[] {
+    return [
+      this.scopeItem(page.scope, (scope) => {
+        page.scope = scope;
+      }),
+      ...boxItems(["dryRun"], { dryRun: "Dry run" }, page),
+      {
+        label: caption("prune"),
+        run: () => {
+          const { scope, dryRun } = page;
+          const command: BulkChange = { action: "prune", scope, ...(dryRun && { dryRun }) };
+          const target = "unused dependencies" + (dryRun ? " (dry run)" : "");
+          const subject = { target, place: "", from: undefined };
+          this.begin(command, subject, (work) => this.execute(command, work));
+        },
+      },
     ];
   }
   /** Opens the form of a command on several plugins. Each one starts with every choice off. */
-  private changeItem(operation: BulkChange["action"], market: MarketplaceEntry | undefined): Item {
+  private changeItem(
+    operation: ChangePage["operation"],
+    market: MarketplaceEntry | undefined,
+  ): Item {
     return {
       label: caption(operation) + " plugins",
       run: () => {
@@ -2715,7 +2780,9 @@ export class PluginBrowser {
     return (
       (page.kind === "batch" && outcome.installed?.length === 0) ||
       (page.kind === "form" && asksForChoice(outcome)) ||
-      (page.kind === "change" && outcome.bulk !== undefined && isStuck(outcome.bulk)) ||
+      ((page.kind === "change" || page.kind === "prune") &&
+        outcome.bulk !== undefined &&
+        isStuck(outcome.bulk)) ||
       (page.kind === "remove" &&
         isOutdated(outcome) &&
         this.find(page.detail.plugin, page.scope)?.installed === true)
@@ -2723,7 +2790,7 @@ export class PluginBrowser {
   }
   /** Goes back from the form that led to the operation. */
   private leaveForm(): void {
-    while (["form", "batch", "remove", "scopes", "change"].includes(this.page.kind)) {
+    while (["form", "batch", "remove", "scopes", "change", "prune"].includes(this.page.kind)) {
       this.back();
     }
   }
@@ -3389,6 +3456,9 @@ export class PluginBrowser {
         return caption(page.operation) + " plugins" + name;
       }
 
+      case "prune":
+        return caption(page.kind);
+
       case "message":
         return "Message";
       case "document":
@@ -3709,6 +3779,11 @@ export class PluginBrowser {
         return this.scopeRows();
       case "change":
         return this.changeRows(page);
+      case "prune": {
+        const buttons = this.buttons();
+        return [...buttons.slice(0, -1), "    " + pruneWarning, ...buttons.slice(-1)];
+      }
+
       case "message":
         return this.message(this.current(page.message), space);
       case "document":

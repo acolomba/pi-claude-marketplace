@@ -220,8 +220,7 @@ export function retrySelection(
     return remainingInstalls(selection, unfinished, markets);
   }
 
-  // Nobody can tell yet what a new attempt of an update or a reinstall would find, of one
-  // plugin or of several.
+  // Nobody can tell yet what a new attempt of an update or a reinstall would find.
   if (selection.action === "update" || selection.action === "reinstall") {
     return undefined;
   }
@@ -229,6 +228,12 @@ export function retrySelection(
   if (selection.plugin !== undefined) {
     const isOpen = unreadMarket(message, markets) ?? isPending(markets, selection);
     return isOpen ? selection : undefined;
+  }
+
+  // Of the commands on several plugins, only a fetch can start again here. A prune selects
+  // its plugins again whenever it runs.
+  if (selection.action !== "fetch") {
+    return undefined;
   }
 
   if (!unfinished) {

@@ -24,7 +24,7 @@ function dataDirectories(world: ScenarioWorld, id: string, scope: string) {
 }
 
 Then(
-  "the uninstall/reinstall has removed the data directory of {string} from the {word} scope",
+  "the uninstall/reinstall/prune has removed the data directory of {string} from the {word} scope",
   async function (this: ScenarioWorld, id: string, scope: string) {
     const { parent, directory } = dataDirectories(this, id, scope);
     assert.ok((await stat(parent)).isDirectory(), `${parent} is not a directory`);
@@ -33,7 +33,7 @@ Then(
 );
 
 Then(
-  "the uninstall/reinstall has {word} the file {string} with the text {string} of {string} in the {word} scope",
+  "the uninstall/reinstall/prune has {word} the file {string} with the text {string} of {string} in the {word} scope",
   async function (
     this: ScenarioWorld,
     fate: string,

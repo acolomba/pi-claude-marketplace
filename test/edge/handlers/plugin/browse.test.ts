@@ -148,6 +148,10 @@ function createMockActionHandlers(): {
     exactParams: true,
     name: "fetch handler",
   });
+  const pruneHandler = mock<SubcommandHandler>({
+    exactParams: true,
+    name: "prune handler",
+  });
   const reloadHandler = mock<SubcommandHandler>({
     exactParams: true,
     name: "reload handler",
@@ -163,6 +167,7 @@ function createMockActionHandlers(): {
       update: updateHandler,
       reinstall: reinstallHandler,
       fetch: fetchHandler,
+      prune: pruneHandler,
       reload: reloadHandler,
     },
     installHandler,
@@ -1647,6 +1652,135 @@ test("PBL-07: an update of a marketplace that no command can name runs nothing",
     shown.join("\n"),
   );
 });
+
+/** Runs a prune with `keys` in its form. */
+async function pruneWith(
+  t: TestContext,
+  prune: BrowseActionHandlers["prune"],
+  keys: readonly string[] = [],
+) {
+  const { cwd } = await createHermeticScope(t, "prune");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const calls: string[] = [];
+  const session = createBrowserSession();
+  const handlers = {
+    prune: (...given: Parameters<typeof prune>) => {
+      calls.push(given[0]);
+      return prune(...given);
+    },
+  };
+  const browser = await mount(cwd, handlers, undefined, undefined, session);
+  browser.press(right, "\x01", end, enter, ...keys, end);
+  await browser.choose();
+  await browser.close();
+  const [message] = session.messages;
+  return { calls, lines: message?.lines, isError: message?.isError, reload: session.reloadDue };
+}
+
+for (const { title, keys, args } of [
+  { title: "Project", keys: [], args: "--scope project" },
+  { title: "User", keys: [" "], args: "--scope user" },
+  { title: "Project without a change", keys: [down, " "], args: "--scope project --dry-run" },
+  { title: "User without a change", keys: [" ", down, " "], args: "--scope user --dry-run" },
+]) {
+  test("PBL-09: a prune of " + title + " gets its exact words", async (t) => {
+    // act
+    const { calls } = await pruneWith(t, () => Promise.resolve(), keys);
+
+    // assert
+    assert.deepStrictEqual(calls, [args]);
+  });
+}
+
+const goneRow = {
+  name: "lib",
+  status: "uninstalled",
+  version: "1.0.0",
+  reasons: ["dependency pruned"],
+  severity: "info",
+  needsReload: true,
+} as const satisfies PluginNotificationMessage;
+
+/** A prune that says what `print` does. */
+const pruneThat =
+  (
+    print: (...given: Parameters<BrowseActionHandlers["prune"]>) => void,
+  ): BrowseActionHandlers["prune"] =>
+  (...given) => {
+    print(...given);
+    return Promise.resolve();
+  };
+
+for (const { title, prune, keys = [], expected } of [
+  {
+    title: "comes from its rows",
+    prune: pruneThat((_args, ctx, run) => {
+      notify(ctx, run, ofAlpha([goneRow]));
+    }),
+    expected: {
+      lines: ["Pruned 1 unused dependency: lib@official", "lib@official [project]: removed."],
+      isError: false,
+      reload: true,
+    },
+  },
+  {
+    title: "keeps what the command said after its rows",
+    prune: pruneThat((_args, ctx, run) => {
+      notify(ctx, run, ofAlpha([goneRow]));
+      notifyDiagnostic(ctx, run, "Said beside it.", ["hook"]);
+    }),
+    expected: {
+      lines: [
+        "Pruned 1 unused dependency: lib@official",
+        "lib@official [project]: removed.",
+        "\u26a0 Said beside it.  hook",
+      ],
+      isError: false,
+      reload: true,
+    },
+  },
+  {
+    title: "says that nothing was unused, because the command says so",
+    prune: pruneThat((_args, ctx, run) => {
+      notify(ctx, run, { kind: "prune-empty", scope: "project" });
+    }),
+    expected: { lines: ["No unused dependencies to prune."], isError: false, reload: false },
+  },
+  {
+    title: "is an error when a dry run removed something",
+    prune: pruneThat((_args, ctx, run) => {
+      notify(ctx, run, ofAlpha([goneRow]));
+    }),
+    keys: [down, " "],
+    expected: { isError: true, reload: true },
+  },
+  {
+    title: "is an error when the command ended with one after its rows",
+    prune: pruneThat((_args, ctx, run) => {
+      notify(ctx, run, ofAlpha([goneRow]));
+      throw new Error("broken");
+    }),
+    expected: { isError: true, reload: true },
+  },
+  {
+    title: "is the text of the command and an error when nothing can be read",
+    prune: pruneThat(() => undefined),
+    expected: { lines: ["The command reported no outcome."], isError: true, reload: false },
+  },
+] satisfies {
+  title: string;
+  prune: BrowseActionHandlers["prune"];
+  keys?: string[];
+  expected: object;
+}[]) {
+  test("PBL-09: the result of a prune " + title, async (t) => {
+    // act
+    const ended = await pruneWith(t, prune, keys);
+
+    // assert
+    assert.partialDeepStrictEqual(ended, expected);
+  });
+}
 
 /** Info of alpha, whose offer read and whose read after the update end as `answers` says. */
 function infoOf(answers: {

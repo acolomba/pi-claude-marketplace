@@ -30,13 +30,18 @@ export function selectionFlags({
   mapModel,
   keepData,
   prune,
-}: Pick<PickerResult, "local" | "partial" | "mapModel" | "keepData" | "prune">): string[] {
+  dryRun,
+}: Pick<
+  PickerResult,
+  "local" | "partial" | "mapModel" | "keepData" | "prune" | "dryRun"
+>): string[] {
   return [
     ...(local === true ? ["--local"] : []),
     ...(partial === true ? ["--partial"] : []),
     ...(mapModel === true ? ["--map-model"] : []),
     ...(keepData === true ? ["--keep-data"] : []),
     ...(prune === true ? ["--prune"] : []),
+    ...(dryRun === true ? ["--dry-run"] : []),
   ];
 }
 

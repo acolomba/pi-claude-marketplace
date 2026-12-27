@@ -80,6 +80,11 @@ for (const { action, target = "app", width = 57, row, still } of [
     still: "Still fetching app. Wait for it to finish.",
   },
   {
+    action: "prune",
+    row: "Pruning app…",
+    still: "Still pruning app. Wait for it to finish.",
+  },
+  {
     action: "uninstall",
     target: longName + longName,
     row: "Uninstalling a-plugin-with-a-very-long-namea-plugin-with…",

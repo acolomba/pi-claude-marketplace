@@ -44,6 +44,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Prune unused dependencies
       Changes applied. Reload now ^R
       """
 
@@ -94,6 +95,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Prune unused dependencies
       ✓ Updated 2 plugins. Needs Partial: lib. Disabled, not installed: off.
       Changes applied. Reload now ^R
       """
@@ -237,6 +239,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Prune unused dependencies
       ✓ Updated 2 plugins.
       Changes applied. Reload now ^R
       """
@@ -274,6 +277,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Prune unused dependencies
       ✓ Already up to date.
       """
     When the user presses "Enter Down Enter" in the plugin browser
@@ -281,6 +285,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Prune unused dependencies
       ✓ Nothing to update: no plugins are installed in Project scope.
       """
     When the user presses "Enter Down Down Down Space Home Enter" in the plugin browser
@@ -288,6 +293,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Prune unused dependencies
       ✓ Nothing to update: no plugins are declared in Local of either scope.
       """
     When the user presses "Escape Right Enter Down Enter End Enter" in the plugin browser
@@ -343,6 +349,7 @@ Feature: Plugin TUI bulk
       ‹ Plugin actions
       ❯ Update plugins
       Fetch plugins
+      Prune unused dependencies
       ✓ Updated 2 plugins.
       Changes applied. Reload now ^R
       """
@@ -388,6 +395,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Prune unused dependencies
       ⊘ Updated 1 plugin. Needs Partial: lib. Disabled, not installed: off. No longer offered: gone. Held: dep. Failed:
       bad. See Messages.
       Changes applied. Reload now ^R
@@ -457,6 +465,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Prune unused dependencies
       ⊘ Updated 1 plugin. Failed: gits. Not started: one, two, three. See Messages.
       Changes applied. Reload now ^R
       """

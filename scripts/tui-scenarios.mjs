@@ -1487,13 +1487,20 @@ function effectCheck(app, fixture, steps) {
     steps.some((s) => s.text === "the installation record of the project scope holds no plugins");
   const cancellation = steps.some((s) => s.text.startsWith("the removal question highlights"));
   const before = structuredClone([app.installations, app.declarations]);
+  const checkFiles = filesCheck(app);
   return (text, argument) => {
+    if (checkFiles(text)) {
+      return;
+    }
+
     if (layered) {
       checkLayerChange(app, text, argument, before);
     } else if (removal) {
       checkScopedRemoval(app, text);
     } else if (cancellation) {
       checkCancellation(app, text, argument, before);
+    } else if (steps.some((s) => s.text.startsWith("the prune has "))) {
+      checkPrune(app, text, argument);
     } else if (fixture.installations.some((p) => p.autoInstalled)) {
       checkDependencyOutcome(app, text, argument);
     } else {
@@ -1987,6 +1994,42 @@ function checkCancellation(app, text, argument, before) {
     // Only Pi owns the saved files.
     assert.equal(text, 'the data directory of "app@tools" in the project scope holds these files:');
   }
+}
+
+/** Compares the records and declarations of a scope with those that it had at the first of the steps. */
+function filesCheck(app) {
+  const remembered = new Map();
+  return (text) => {
+    const files = /^the files of the (user|project) scope are (remembered|unchanged)$/u.exec(text);
+    if (!files) {
+      return false;
+    }
+
+    const [, scope, state] = files;
+    const now = [app.installations, app.declarations].map((records) =>
+      structuredClone([...records].filter(([id]) => id.includes(":" + scope))),
+    );
+    if (state === "remembered") {
+      remembered.set(scope, now);
+    } else {
+      assert.deepEqual(now, remembered.get(scope), scope);
+    }
+
+    return true;
+  };
+}
+
+function checkPrune(app, text, argument) {
+  if (text === "the installation record of the user scope holds these plugins:") {
+    checkCancellation(app, text, argument);
+    return;
+  }
+
+  // Only Pi has files and saved data.
+  assert.match(
+    text,
+    /^(the user scope stages these skills and prompts:|the prune has removed the data directory of "(?:lib|old)@tools" from the user scope)$/u,
+  );
 }
 
 function checkDependencyOutcome(app, text, argument) {

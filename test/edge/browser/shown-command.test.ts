@@ -73,6 +73,12 @@ for (const { title, selection, expected } of [
     expected: "--scope project",
   },
   { title: "every plugin", selection: { action: "fetch" }, expected: "" },
+  { title: "a prune", selection: { action: "prune", scope: "user" }, expected: "--scope user" },
+  {
+    title: "a prune that changes nothing",
+    selection: { action: "prune", scope: "project", dryRun: true },
+    expected: "--scope project --dry-run",
+  },
 ] as const) {
   test("names " + title + " in the arguments of its command", () => {
     // act

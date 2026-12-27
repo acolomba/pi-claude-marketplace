@@ -5,6 +5,7 @@ import {
   bulkReport,
   bulkText,
   isStuck,
+  pruneReport,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/bulk-outcome.ts";
 
 import type { CommandRow } from "../../../extensions/pi-claude-marketplace/edge/browser/bulk-outcome.ts";
@@ -434,6 +435,138 @@ describe("The result of an update of several plugins", () => {
 
       // assert
       assert.equal(stuck, expected);
+    });
+  }
+});
+
+describe("The result of a prune", () => {
+  const removal = (name: string, status: "uninstalled" | "will uninstall", ...more: Reason[]) =>
+    inTools({
+      ...quiet,
+      name,
+      status,
+      version: "1.0.0",
+      reasons: ["dependency pruned", ...more],
+    });
+  const pruned = (name: string, ...more: Reason[]) => removal(name, "uninstalled", ...more);
+  const planned = (name: string) => removal(name, "will uninstall");
+  const whole = (reason: Reason, ...causes: string[]): CommandRow => ({
+    ...failing("(prune)", [reason], ...causes),
+    marketplace: "(prune)",
+  });
+
+  for (const { title, rows, isDry = false, isEmpty = false, text, causes, isError = false } of [
+    {
+      title: "names every plugin with its marketplace, in order",
+      rows: [
+        pruned("old"),
+        inUser(pruned("lib")),
+        { ...pruned("mid"), marketplace: "more" },
+        pruned("zed"),
+      ],
+      text: "Pruned 4 unused dependencies: lib@tools, mid@more, old@tools, zed@tools",
+      causes: [
+        "lib@tools [user]: removed.",
+        "mid@more [project]: removed.",
+        "old@tools [project]: removed.",
+        "zed@tools [project]: removed.",
+      ],
+    },
+    {
+      title: "of a dry run names what would go",
+      rows: [planned("lib")],
+      isDry: true,
+      text: "Would prune 1 unused dependency: lib@tools",
+      causes: ["lib@tools [project]: would go."],
+    },
+    {
+      title: "with nothing to remove says so",
+      rows: [],
+      isEmpty: true,
+      text: "No unused dependencies to prune.",
+      causes: [],
+    },
+    {
+      title: "keeps what else a row says",
+      rows: [
+        {
+          ...pruned("lib", "workflow kept"),
+          row: { ...pruned("lib", "workflow kept").row, failure: failureOf("EACCES: data") },
+        },
+      ],
+      text: "Pruned 1 unused dependency: lib@tools",
+      causes: ["lib@tools [project]: removed (workflow kept).", "EACCES: data"],
+    },
+    {
+      title: "names what failed beside what is gone",
+      rows: [pruned("lib"), failing("mid", ["permission denied"], "EACCES: skills")],
+      text: "Pruned 1 unused dependency: lib@tools. Failed: mid@tools.",
+      isError: true,
+      causes: [
+        "lib@tools [project]: removed.",
+        "mid@tools [project]: permission denied.",
+        "EACCES: skills",
+      ],
+    },
+    {
+      title: "that could not run gives its reason and causes",
+      rows: [whole("lock held", "Another operation is in progress.")],
+      text: "Prune failed: lock held.",
+      isError: true,
+      causes: ["Another operation is in progress."],
+    },
+    {
+      title: "names the plugin whose files it could not read",
+      rows: [inUser(failing("app", ["unreadable"], "bad JSON"))],
+      text: "Prune failed: unreadable.",
+      isError: true,
+      causes: ["app@tools [user]: unreadable.", "bad JSON"],
+    },
+  ] satisfies {
+    title: string;
+    rows: CommandRow[];
+    isDry?: boolean;
+    isEmpty?: boolean;
+    text: string;
+    causes: string[];
+    isError?: boolean;
+  }[]) {
+    test("PBL-09: " + title, () => {
+      // act
+      const report = pruneReport(rows, { isDry, isEmpty }, ["A notice."]);
+
+      // assert
+      assert.ok(report);
+      const command = {
+        action: "prune",
+        scope: "project",
+        ...(isDry && { dryRun: true }),
+      } as const;
+      assert.deepStrictEqual(bulkText(report, command, ""), {
+        text,
+        causes: [...causes, "A notice."],
+        isError,
+      });
+    });
+  }
+
+  for (const { title, rows, isDry = false, isEmpty = false } of [
+    { title: "the command named nothing and did not say that nothing was unused", rows: [] },
+    { title: "a dry run removed something", rows: [pruned("lib")], isDry: true },
+    { title: "a prune only named something", rows: [planned("lib")] },
+    { title: "a plugin that is no unused dependency went", rows: [moved("app")] },
+    {
+      title: "a removal has another reason",
+      rows: [inTools({ ...quiet, name: "app", status: "uninstalled", reasons: [] })],
+    },
+    { title: "the word about nothing has a row beside it", rows: [pruned("lib")], isEmpty: true },
+  ] satisfies { title: string; rows: CommandRow[]; isDry?: boolean; isEmpty?: boolean }[]) {
+    test("PBL-09: is unknown when " + title, () => {
+      // act
+      const report = pruneReport(rows, { isDry, isEmpty }, []);
+
+      // assert
+      assert.equal(report, undefined);
     });
   }
 });

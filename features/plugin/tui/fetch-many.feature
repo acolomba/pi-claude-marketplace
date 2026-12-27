@@ -191,6 +191,7 @@ Feature: Plugin TUI fetch many
       ‹ Plugin actions
       ❯ Update plugins
       Fetch plugins
+      Prune unused dependencies
       """
     When the user presses "Down Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -208,6 +209,7 @@ Feature: Plugin TUI fetch many
       ‹ Plugin actions
       Update plugins
       ❯ Fetch plugins
+      Prune unused dependencies
       ✓ Fetched 3 plugins.
       """
     When the user presses "Escape Left" in the plugin browser
@@ -264,6 +266,7 @@ Feature: Plugin TUI fetch many
       ‹ Plugin actions
       Update plugins
       ❯ Fetch plugins
+      Prune unused dependencies
       ✓ Fetched 1 plugin.
       """
     Then the git host receives these requests:
@@ -408,6 +411,7 @@ Feature: Plugin TUI fetch many
       ‹ Plugin actions
       Update plugins
       ❯ Fetch plugins
+      Prune unused dependencies
       ⊘ Fetched 1 of 2 plugins. See Messages.
       """
     When the user presses "Escape Left" in the plugin browser

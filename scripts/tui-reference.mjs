@@ -203,6 +203,7 @@ export function seed(app, fixture) {
   wordUpdate(app);
   wordBulkUpdate(app);
   wordReinstall(app);
+  wordPrune(app);
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
     if (!layers) {
@@ -495,6 +496,33 @@ function wordReinstall(app) {
     keepRecorded(app, name + "@" + market);
     const kept = app.target.keep ? " Data kept." : "";
     notify(text + kept, error, command, intent, ...args);
+  };
+}
+
+/**
+ * PBL-09: a prune deletes the saved data of what it removes. Only the form of Pi says so, and
+ * only its message has a line for each plugin.
+ */
+function wordPrune(app) {
+  const items = app.items.bind(app);
+  app.items = () => {
+    const rows = items();
+    const isForm = app.page === "operation" && app.detail.operation === "prune";
+    const warning = "The saved data of what it removes is deleted.";
+    return isForm ? rows.toSpliced(-1, 0, app.reference(warning)) : rows;
+  };
+
+  const notify = app.notify.bind(app);
+  app.notify = (text, error, command, ...args) => {
+    notify(text, error, command, ...args);
+    const [, verb, ids] = /^(Would prune|Pruned) \d+ [^:]+: (.+)$/u.exec(text) ?? [];
+    if (ids && command.startsWith("/claude:plugin prune ")) {
+      const end = verb === "Pruned" ? "removed." : "would go.";
+      explain(
+        app,
+        ids.split(", ").map((id) => `${id} [${app.target.scope}]: ${end}`),
+      );
+    }
   };
 }
 
@@ -994,9 +1022,10 @@ async function setup({ tui, sandbox }, fixture) {
   await installFixtures(fixture.installations, command, sandbox, flags);
   for (const id of fixture.uninstalled ?? []) {
     const [name, market] = id.split("@");
-    const target = id + " --scope project";
-    await command("install " + target, name + " v1.0.0 (installed)", market, "project");
-    await command("uninstall " + target, name + " v1.0.0 (uninstalled)", market, "project");
+    const { scope } = fixture.markets.find((m) => m.name === market);
+    const target = id + " --scope " + scope;
+    await command("install " + target, name + " v1.0.0 (installed)", market, scope);
+    await command("uninstall " + target, name + " v1.0.0 (uninstalled)", market, scope);
   }
 
   await publishUpdates(sandbox?.home, fixture);

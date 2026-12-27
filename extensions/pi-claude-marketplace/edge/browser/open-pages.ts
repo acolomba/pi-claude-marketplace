@@ -35,7 +35,8 @@ interface BatchPage {
 
 /** The pages that show no record, or look it up when they are drawn. */
 interface OtherPage {
-  readonly kind: "root" | "filters" | "message" | "clear" | "document" | "actions" | "scopes";
+  readonly kind:
+    "root" | "filters" | "message" | "clear" | "document" | "actions" | "scopes" | "prune";
 }
 
 interface OpenPage {

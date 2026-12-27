@@ -221,6 +221,7 @@ export function registerClaudePluginCommand(
       update,
       reinstall,
       fetch,
+      prune,
       reload: makeReloadHandler(requestReload, "browser"),
     },
     createBrowserSession(),

@@ -23,6 +23,9 @@ export const removalLabels = {
 /** What stands below `Keep data` in the form of a reinstall, which has no question (D-RG17-17). */
 export const dataWarning = "Without it, the plugin's saved data is deleted.";
 
+/** What stands in the form of a prune, whose command has no such choice (PBL-09). */
+export const pruneWarning = "The saved data of what it removes is deleted.";
+
 /** The choices that are on, as a command names them. The removal of one declaration has none. */
 export function chosenRemoval({
   retainedBy,

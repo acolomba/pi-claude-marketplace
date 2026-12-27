@@ -16,7 +16,7 @@ export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messa
  */
 export const unshipped = {
   "plugin updates": {
-    rows: ["    Reinstall plugins", "    Prune unused dependencies"],
+    rows: ["    Reinstall plugins"],
   },
   "marketplace actions": {
     rows: [

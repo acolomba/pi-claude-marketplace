@@ -1,4 +1,4 @@
-/** @fileoverview How a typed update of several plugins ended, read from its rows and events and never from its text. */
+/** @fileoverview How a typed command on several plugins ended, read from its rows and events and never from its text. */
 
 import { listOf } from "./batch.ts";
 import { caption, shownVersion } from "./browser-text.ts";
@@ -22,7 +22,8 @@ export interface CommandRow {
 export interface BulkMember {
   readonly name: string;
   readonly kind:
-    | "updated"
+    /** The command did for it what it does. */
+    | "done"
     | "current"
     | "needs-partial"
     | "recorded"
@@ -63,7 +64,7 @@ function endOf(row: ResolvedRow): readonly [BulkMember["kind"], string] {
   const outcome = updateOutcome(row);
   switch (outcome?.kind) {
     case "updated":
-      return ["updated", movedText(row, versionStep(outcome).slice(2) || "updated")];
+      return ["done", movedText(row, versionStep(outcome).slice(2) || "updated")];
     case "needs-partial":
       return ["needs-partial", said("needs Partial", row.reasons)];
     case "recorded":
@@ -134,6 +135,49 @@ function unreadReport(
   return { members: [{ ...member, lines: member.lines.slice(1) }], notes };
 }
 
+/** What a prune says about a dependency that is gone, or that a dry run would take (PBL-09). */
+function prunedMember({ row, marketplace, scope }: CommandRow, isDry: boolean): BulkMember {
+  const name = row.name + "@" + marketplace;
+  const lead = name + " [" + scope + "]: ";
+  const reasons = row.reasons.filter((reason) => reason !== "dependency pruned");
+  const causes = row.failure ? failureOf(row).causes : [];
+  const lines = [lead + said(isDry ? "would go" : "removed", reasons), ...causes];
+  return { name, kind: "done", reasons: row.reasons, isPartial: false, lines };
+}
+
+/**
+ * Sorts the rows of a prune, which names only what it took and what stopped it. `isEmpty` is
+ * its own word that nothing was unused. Returns nothing without a row and without that word,
+ * and for a row of a removal in a dry run or the other way round.
+ */
+export function pruneReport(
+  rows: readonly CommandRow[],
+  { isDry, isEmpty }: { readonly isDry: boolean; readonly isEmpty: boolean },
+  notes: readonly string[],
+): BulkReport | undefined {
+  const pruned = isDry ? "will uninstall" : "uninstalled";
+  const members = rows.map((member) => {
+    const { row, marketplace } = member;
+    if (row.status === pruned && row.reasons.includes("dependency pruned")) {
+      return prunedMember(member, isDry);
+    }
+
+    if (row.status !== "failed") {
+      return undefined;
+    }
+
+    const name = row.name + "@" + marketplace;
+    const own = memberOf(member, name);
+    // The row `(prune)` stands for the command, and its result already says that it failed.
+    return row.name === "(prune)" ? { ...own, lines: own.lines.slice(1) } : { ...own, name };
+  });
+  const known = members.filter((member) => member !== undefined);
+  known.sort((a, b) => a.name.localeCompare(b.name));
+  return known.length === rows.length && isEmpty === (rows.length === 0)
+    ? { members: known, notes }
+    : undefined;
+}
+
 /**
  * Sorts every target of a command into one end. The command takes its targets one after
  * the other, so those without an end are the last ones. Returns nothing when rows and
@@ -196,7 +240,7 @@ function silentMember(
 /** Whether nothing moved, and another run could still change that. */
 export function isStuck({ members }: BulkReport): boolean {
   const has = (...kinds: BulkMember["kind"][]) => members.some(({ kind }) => kinds.includes(kind));
-  return !has("updated") && has("failed", "not-started");
+  return !has("done") && has("failed", "not-started");
 }
 
 /** The result of a command that had nothing to do. */
@@ -214,19 +258,35 @@ function idleText({ members }: BulkReport, command: BulkChange, market: string):
   ].join(" ");
 }
 
+/** The first sentence of a prune. It names every plugin, and its list ends without a period. */
+function pruneText(done: readonly BulkMember[], isDry: boolean, isLast: boolean): string {
+  if (!done.length) {
+    return "No unused dependencies to prune.";
+  }
+
+  const count = String(done.length) + " unused dependenc" + (done.length === 1 ? "y" : "ies");
+  const names = done.map(({ name }) => name).join(", ");
+  return (isDry ? "Would prune " : "Pruned ") + count + ": " + names + (isLast ? "" : ".");
+}
+
 /** The first sentence of a result. */
 function leadText(report: BulkReport, command: BulkChange, market: string): string {
   const of = (kind: BulkMember["kind"]) => report.members.filter((member) => member.kind === kind);
-  const { length } = of("updated");
+  const done = of("done");
+  const { length } = done;
+  const failed = of("failed");
+  if (command.action === "prune" && (length || !failed.length)) {
+    return pruneText(done, command.dryRun === true, !failed.length);
+  }
+
   if (length) {
     const plugins = String(length) + (length === 1 ? " plugin" : " plugins");
     return "Updated " + plugins + (market && " of " + market) + ".";
   }
 
-  const failed = of("failed");
   if (failed.length) {
     const reasons = [...new Set(failed.flatMap((member) => member.reasons))].join(", ");
-    const subject = "Update failed" + (market && " for " + market);
+    const subject = caption(command.action) + " failed" + (market && " for " + market);
     return subject + (reasons && ": " + reasons) + ".";
   }
 
@@ -248,11 +308,11 @@ export function bulkText(report: BulkReport, command: BulkChange, market: string
     ["failed", "not-started", "dependency"].includes(kind),
   );
   // The first sentence already says why when nothing moved.
-  const failed = of("updated").length ? of("failed") : [];
+  const failed = of("done").length ? of("failed") : [];
   const groups = [
     ["Needs Partial", of("needs-partial")],
     ["Disabled, not installed", of("recorded")],
-    ["Content left out", of("updated").filter(({ isPartial }) => isPartial)],
+    ["Content left out", of("done").filter(({ isPartial }) => isPartial)],
     ["No longer offered", of("gone")],
     ["Held", of("held")],
     ["Failed", failed],

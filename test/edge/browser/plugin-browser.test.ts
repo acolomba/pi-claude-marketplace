@@ -4177,6 +4177,7 @@ const actionsKey = "\x01";
 const toActions = [right, actionsKey];
 const toUpdate = [...toActions, enter];
 const toScopes = [...toActions, down, enter];
+const toPrune = [...toActions, end, enter];
 const toMarketMessage = [...toMarket, down, down, enter, escape, right, enter];
 
 // Each control with the way to its page, and the keys that do what a click on it does.
@@ -4211,6 +4212,11 @@ const pointerTargets = [
   { title: "Actions control", text: "Actions ^A", route: [right], keys: [actionsKey] },
   { title: "marked action of Installed", text: "❯ Update", route: toActions, keys: [enter] },
   { title: "action of Installed", text: "Fetch plugins", route: toActions, keys: [down] },
+  { title: "Prune row", text: "Prune unused", route: toActions, keys: [end] },
+  { title: "scope of a prune", text: "( ) User (all", route: toPrune, keys: [right] },
+  { title: "box of a prune", text: "[ ] Dry run", route: toPrune, keys: [down, " "] },
+  { title: "label of the box of a prune", text: "Dry run", route: toPrune, keys: [down] },
+  { title: "last row of a prune", text: "  Prune", route: toPrune, keys: [end] },
   { title: "scope of an update", text: "User\n", route: toUpdate, keys: [down, down] },
   { title: "marked scope of an update", text: "❯ All", route: toUpdate, keys: [enter] },
   {
@@ -7827,18 +7833,19 @@ describe("Fetch", () => {
   const far = { app: remote({ name: "app" }), web: remote({ name: "web" }) };
   const everyFetched = { success: false, report: { ...report, fetched: [of("app")] } };
   const actions = "‹ Plugin actions\nUpdate plugins\n❯ Fetch plugins\n";
-  const updateAlone = "‹ Plugin actions\n❯ Update plugins\n↑";
+  const prune = "Prune unused dependencies\n↑";
+  const updateAlone = "‹ Plugin actions\n❯ Update plugins\n" + prune;
 
   for (const { title, markets, expected } of [
     {
       title: "a source in its own scope",
       markets: [market([held, far.app])],
-      expected: "‹ Plugin actions\n❯ Update plugins\nFetch plugins\n↑",
+      expected: "‹ Plugin actions\n❯ Update plugins\nFetch plugins\n" + prune,
     },
     {
       title: "a source in the other scope alone",
       markets: [market([held]), inUser(far.app)],
-      expected: "‹ Plugin actions\n❯ Update plugins\nFetch plugins\n↑",
+      expected: "‹ Plugin actions\n❯ Update plugins\nFetch plugins\n" + prune,
     },
     { title: "no source", markets: [market([held, plugin()])], expected: updateAlone },
     { title: "a source and no plugin", markets: [market([far.app])], expected: undefined },
@@ -7973,7 +7980,8 @@ describe("Fetch", () => {
     const page = await view.press(...toScopes, enter);
 
     // assert
-    assert.ok(page.includes("‹ Plugin actions\n❯ Update plugins\n✓ Fetched 1 plugin."), page);
+    const actionsLeft = "‹ Plugin actions\nUpdate plugins\n❯ Prune unused dependencies\n";
+    assert.ok(page.includes(actionsLeft + "✓ Fetched 1 plugin."), page);
   });
 
   test("PBO-02: a second fetch from the actions is refused while the first runs", async () => {
@@ -7989,6 +7997,178 @@ describe("Fetch", () => {
     assert.match(String(running[0]), /\nFetching plugins… {3}Cancel \^X\n/u);
     assert.match(String(running[2]), /‹ Plugin actions\n[\s\S]*\nStill fetching\. Wait/u);
     assert.equal(view.calls.length, 1);
+  });
+});
+
+describe("Prune", () => {
+  const held = installed({ name: "held" });
+  const inUser = (entry: PluginEntry) => market([{ ...entry, scope: "user" }], { scope: "user" });
+  const formOf = (project: string, user: string, box = "[ ]") => [
+    "‹ Prune",
+    `❯ Scope: ${project} Project (this repository)  ${user} User (all projects)`,
+    box + " Dry run",
+    "The saved data of what it removes is deleted.",
+    "Prune",
+  ];
+  const member: BulkMember = {
+    name: "lib@tools",
+    kind: "done",
+    reasons: [],
+    isPartial: false,
+    lines: ["lib@tools [user]: removed."],
+  };
+  const endedAs = (...members: BulkMember[]): Partial<BrowserResult> => ({
+    success: false,
+    bulk: { members, notes: [] },
+  });
+  /** A browser whose prune ends as `changes` say. */
+  const pruning = (changes: Partial<BrowserResult>, markets = [inUser(held)]) =>
+    setup(markets, { perform: () => Promise.resolve(outcome({ reload: false, ...changes })) });
+  const pageOf = (screen: string, title: string) => {
+    const lines = screen.split("\n");
+    return lines.slice(lines.indexOf(title));
+  };
+
+  for (const { title, markets, rows } of [
+    { title: "both scopes", markets: [market([held]), inUser(held)], rows: formOf("( )", "(x)") },
+    {
+      title: "User alone",
+      markets: [market([plugin()]), inUser(held)],
+      rows: formOf("( )", "(x)"),
+    },
+    {
+      title: "Project alone",
+      markets: [market([held]), inUser(plugin())],
+      rows: formOf("(x)", "( )"),
+    },
+  ]) {
+    test("PBL-09: the form starts without a dry run with plugins in " + title, async () => {
+      // arrange
+      const view = setup(markets);
+      const first = await view.press(...toPrune);
+      await view.press(" ", down, " ", escape);
+
+      // act
+      const again = await view.press(enter);
+
+      // assert
+      assert.deepStrictEqual(pageOf(first, "‹ Prune").slice(0, rows.length), rows);
+      assert.equal(again, first);
+      assert.equal(view.calls.length, 0);
+    });
+  }
+
+  for (const { title, keys, selection, command, scopes } of [
+    {
+      title: "User",
+      keys: [end, enter],
+      selection: { scope: "user" },
+      command: "/claude:plugin prune --scope user",
+      scopes: ["user"],
+    },
+    {
+      title: "Project without a change",
+      keys: [" ", down, " ", down, enter],
+      selection: { scope: "project", dryRun: true },
+      command: "/claude:plugin prune --scope project --dry-run",
+      scopes: ["project"],
+    },
+  ] as const) {
+    test("PBL-09: a prune of " + title + " is one command with its own scope", async () => {
+      // arrange
+      const view = pruning(endedAs(member));
+
+      // act
+      const page = await view.press(...toPrune, ...keys);
+
+      // assert
+      const [message] = view.session.messages;
+      assert.deepStrictEqual(view.calls, [{ action: "prune", ...selection }]);
+      assert.ok(page.includes("‹ Plugin actions\nUpdate plugins\n❯ Prune unused"), page);
+      assert.equal(view.session.messages.length, 1);
+      assert.deepStrictEqual(message?.commands, [command]);
+      assert.deepStrictEqual(message.scopes, scopes);
+    });
+  }
+
+  for (const { title, changes, text, page } of [
+    {
+      title: "that removed something goes back",
+      changes: endedAs(member),
+      text: "\u2713 Pruned 1 unused dependency: lib@tools",
+      page: "‹ Plugin actions",
+    },
+    {
+      title: "with nothing to remove goes back",
+      changes: endedAs(),
+      text: "\u2713 No unused dependencies to prune.",
+      page: "‹ Plugin actions",
+    },
+    {
+      title: "that failed keeps its form",
+      changes: endedAs({ ...member, kind: "failed", reasons: ["lock held"] }),
+      text: "\u2298 Prune failed: lock held. See Messages.",
+      page: "‹ Prune",
+    },
+    {
+      title: "that nobody can read shows its text as an error",
+      changes: { success: false, text: "A gate refused it." },
+      text: "\u2298 A gate refused it. See Messages.",
+      page: "‹ Plugin actions",
+    },
+  ]) {
+    test("PBL-09: a prune " + title, async () => {
+      // arrange
+      const view = pruning(changes);
+
+      // act
+      const shown = await view.press(...toPrune, end, enter);
+
+      // assert
+      const lines = shown.split("\n");
+      assert.ok(lines.includes(page), shown);
+      assert.ok(lines.includes(text), shown);
+    });
+  }
+
+  for (const { title, keys, row } of [
+    { title: "a prune", keys: [end, enter], row: "Pruning unused dependencies…" },
+    {
+      title: "a dry run",
+      keys: [down, " ", down, enter],
+      row: "Pruning unused dependencies (dry run)…",
+    },
+  ]) {
+    test("PBO-02: the choices stay while " + title + " runs, and nothing else starts", async () => {
+      // arrange
+      const go = delayedCommand();
+      const view = setup([inUser(held)], { perform: () => go.promise });
+      const running = await view.press(...toPrune, ...keys);
+
+      // act
+      const refused = await view.press(home, " ", escape, enter);
+
+      // assert
+      assert.ok(running.split("\n").includes(row), running);
+      assert.match(refused, /‹ Plugin actions\n[\s\S]*\nStill pruning unused dependencies/u);
+      assert.equal(view.calls.length, 1);
+      go.resolve(outcome({ reload: false, ...endedAs(member) }));
+      await setImmediate();
+    });
+  }
+
+  test("PBL-09: no message offers the same prune again", async () => {
+    // arrange
+    const view = pruning({ success: false, text: "A gate refused it." });
+    await view.press(...toPrune, end, enter);
+
+    // act
+    const message = await view.press(escape, right, right, enter);
+
+    // assert
+    assert.deepStrictEqual(message.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu), [
+      "❯ Dismiss message",
+    ]);
   });
 });
 
@@ -8156,7 +8336,7 @@ describe("Update of several plugins", () => {
   for (const { title, keys = toUpdate, members, text, page } of [
     {
       title: "that moved something goes back",
-      members: [ended("app", "updated"), ended("lib", "failed"), ended("web", "not-started")],
+      members: [ended("app", "done"), ended("lib", "failed"), ended("web", "not-started")],
       text: "\u2298 Updated 1 plugin. Failed: lib. Not started: web. See Messages.",
       page: "\u2039 Plugin actions",
     },

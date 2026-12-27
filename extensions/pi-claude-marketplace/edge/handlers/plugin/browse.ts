@@ -27,7 +27,7 @@ import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
 import { listOf } from "../../browser/batch.ts";
-import { bulkReport } from "../../browser/bulk-outcome.ts";
+import { bulkReport, pruneReport } from "../../browser/bulk-outcome.ts";
 import {
   changeOutcome,
   changeText,
@@ -94,6 +94,7 @@ export interface BrowseActionHandlers {
   readonly update: UpdateHandler;
   readonly reinstall: SubcommandHandler;
   readonly fetch: FetchHandler;
+  readonly prune: SubcommandHandler;
   readonly reload: SubcommandHandler;
 }
 
@@ -762,6 +763,22 @@ function updateResult(
   return { text: textOf(items), info: undefined, success: false, reload, bulk };
 }
 
+/** Whether an error ended a command, so that its rows can lack what it did or did not do. */
+function hasThrown(items: readonly TuiPresentation[]): boolean {
+  return items.some(({ presentation }) => presentation.kind === "internal-error");
+}
+
+/** Reads a prune. Only its own word about nothing to prune, and never a missing row, is that end. */
+function pruneResult(items: readonly TuiPresentation[], isDry: boolean): BrowserResult {
+  const isEmpty = items.some(({ presentation }) => presentation.kind === "prune-empty");
+  const others = items.filter(({ presentation }) => presentation.kind !== "prune-empty");
+  const notes = actionFacts(others).filter((fact) => typeof fact === "string");
+  const rows = items.flatMap(cascadeRows);
+  const bulk = hasThrown(items) ? undefined : pruneReport(rows, { isDry, isEmpty }, notes);
+  const reload = needsReload(items);
+  return { text: textOf(items), info: undefined, success: false, reload, bulk };
+}
+
 /** Reads how a command ended. `recorded` is the version of its plugin after it, when known. */
 function resultFor(
   selection: PluginSelection,
@@ -1101,6 +1118,11 @@ export function makeBrowseHandler(
                 return runFetch(selection, control, (followed) =>
                   runSelection(handlers, selection, ctx, run, { control: followed }),
                 );
+              }
+
+              if (selection.action === "prune") {
+                const items = await runSelection(handlers, selection, ctx, run);
+                return pruneResult(items, selection.dryRun === true);
               }
 
               if (check?.kind === "bulk") {
