@@ -1403,13 +1403,14 @@ export async function preparePluginUpdate(
     ...(resolvedSha !== undefined && { resolvedSha }),
     ...(pin !== undefined && { resolvedVersion: pin.version }),
   };
-  return finishPreflight(options, prepared);
+  return finishPreflight(options, prepared, constraintFromVerdict(verdict));
 }
 
 /** Declines a prepared candidate, settles it for a disabled record, or gives it to the swap. */
 async function finishPreflight(
   options: PreparePluginUpdateOptions,
   prepared: PreparedPluginUpdate,
+  constraint: UpdateConstraintDisclosure | undefined,
 ): Promise<PreparedPluginUpdate | UpdatePreflightOutcome> {
   const declined = declineUnshownOmissions(options, prepared);
   if (declined !== undefined) {
@@ -1417,7 +1418,7 @@ async function finishPreflight(
   }
 
   return isRecordedButDisabled(prepared.record) && options.judgeOnly !== true
-    ? finishDisabledPreflight(options, prepared, prepared.constraint)
+    ? finishDisabledPreflight(options, prepared, constraint)
     : prepared;
 }
 
