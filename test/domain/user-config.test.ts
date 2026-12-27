@@ -507,10 +507,10 @@ describe("resolveOptions", () => {
       unsetRequired: [],
       sensitive: new Set(["token"]),
       refused: new Map([
-        ["mode", { cause: "store", reason }],
-        ["note", { cause: "store", reason }],
-        ["root", { cause: "store", reason }],
-        ["token", { cause: "store", reason }],
+        ["mode", { cause: "store", reason, file: "claude-plugins.json" }],
+        ["note", { cause: "store", reason, file: "claude-plugins.json" }],
+        ["root", { cause: "store", reason, file: "claude-plugins.json" }],
+        ["token", { cause: "store", reason, file: "claude-plugins.json" }],
       ]),
     } satisfies ResolvedOptions);
   });
@@ -735,6 +735,16 @@ describe("resolveOptions", () => {
     kind: "unreadable",
     reason: "claude-plugins.secrets.json cannot be read",
   } satisfies SavedSecrets;
+  const CONFIG_REFUSAL = {
+    cause: "store",
+    reason: CONFIG_UNREADABLE.reason,
+    file: "claude-plugins.json",
+  } satisfies RefusedOption;
+  const SECRETS_REFUSAL = {
+    cause: "store",
+    reason: SECRETS_UNREADABLE.reason,
+    file: "claude-plugins.secrets.json",
+  } satisfies RefusedOption;
   const NO_SECRET = secretValues([]);
   const TOKEN_SECRET = secretValues([["token", "from-secrets"]]);
   const DEFAULT_MODE = [["mode", "fast"]] as const;
@@ -751,7 +761,7 @@ describe("resolveOptions", () => {
       saved: { ...CONFIG_UNREADABLE, secrets: TOKEN_SECRET },
       values: [["token", "from-secrets"]],
       mcpValues: [],
-      refused: [["mode", { cause: "store", reason: CONFIG_UNREADABLE.reason }]],
+      refused: [["mode", CONFIG_REFUSAL]],
     },
     {
       name: "gives hooks alone an empty secret and not the default",
@@ -815,7 +825,7 @@ describe("resolveOptions", () => {
       saved: { ...savedValues([["mode", "slow"]]), secrets: SECRETS_UNREADABLE },
       values: [["mode", "slow"]],
       mcpValues: [["mode", "slow"]],
-      refused: [["token", { cause: "store", reason: SECRETS_UNREADABLE.reason }]],
+      refused: [["token", SECRETS_REFUSAL]],
     },
     {
       name: "names the secrets file while neither file can be read",
@@ -823,8 +833,8 @@ describe("resolveOptions", () => {
       values: [],
       mcpValues: [],
       refused: [
-        ["mode", { cause: "store", reason: CONFIG_UNREADABLE.reason }],
-        ["token", { cause: "store", reason: SECRETS_UNREADABLE.reason }],
+        ["mode", CONFIG_REFUSAL],
+        ["token", SECRETS_REFUSAL],
       ],
     },
     {
@@ -833,8 +843,8 @@ describe("resolveOptions", () => {
       values: [],
       mcpValues: [],
       refused: [
-        ["mode", { cause: "store", reason: CONFIG_UNREADABLE.reason }],
-        ["token", { cause: "store", reason: CONFIG_UNREADABLE.reason }],
+        ["mode", CONFIG_REFUSAL],
+        ["token", CONFIG_REFUSAL],
       ],
     },
     {
@@ -875,7 +885,7 @@ describe("resolveOptions", () => {
         mcpValues: new Map(mcpValues),
         unsetRequired: unsetRequired ?? [],
         sensitive: new Set(["token"]),
-        ...(refused === undefined ? {} : { refused: new Map(refused) }),
+        ...(refused === undefined ? {} : { refused: new Map<string, RefusedOption>(refused) }),
       });
     });
   }

@@ -15,6 +15,8 @@ import {
 } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 
 void ({ cause: "length", reason: "mode is too long." } satisfies RefusedOption);
+// @ts-expect-error D-PO4-02: a refusal for a file that cannot be read names the file.
+void ({ cause: "store", reason: "a reason" } satisfies RefusedOption);
 void ({
   kind: "unreadable",
   reason: "claude-plugins.json cannot be read",

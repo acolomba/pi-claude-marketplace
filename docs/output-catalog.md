@@ -4123,7 +4123,7 @@ The `options:` line names each option that the plugin declared when it was insta
 
 ### Installed -- a saved option value does not fit (D-PO1-08)
 
-The option is `not usable` on the `options:` line, and a note gives the reason. The `note:` line has one sentence for each refused option, in the order the manifest declares them. A sentence names the key and the rule of the option, never the saved value (D-PO1-09). When the saved values cannot be read, the row shows `{unreadable}`, and the line is one sentence with every option key and the reason. A disabled plugin shows the same reason and line. Severity `info`; no reload-hint (read-only surface).
+The option is `not usable` on the `options:` line, and a note gives the reason. The `note:` line has one sentence for each refused option, in the order the manifest declares them. A sentence names the key and the rule of the option, never the saved value (D-PO1-09). When the saved values cannot be read, the row shows `{unreadable}`, and the line starts with one sentence for each file that cannot be read, `claude-plugins.json` first. Such a sentence has the option keys that wait for the file, and the reason. Only sensitive options wait for `claude-plugins.secrets.json` (D-PO4-02). A disabled plugin shows the same reason and line. Severity `info`; no reload-hint (read-only surface).
 
 <!-- catalog-state: installed-with-refused-option -->
 
@@ -4865,6 +4865,23 @@ A plugin operation needs attention.
   ⊘ deploy-kit (failed) {unreadable}
     cause: The saved values of count, mode cannot be read, because "pluginConfigs" in claude-plugins.json is not an object.
     cause: Correct the user's claude-plugins.json, and then run /reload.
+
+Reconcile: 1 warning
+```
+
+### Load or apply warning, secrets that cannot be read (D-PO4-02)
+
+The user's `claude-plugins.secrets.json` cannot be read, for example because it is not JSON. Nobody knows then whether the user saved a secret, so a sensitive option with no value in `claude-plugins.json` has no usable value, and each hook that names it does not start. Every other option works as before. Each enabled plugin with such an option gets the row, in both scopes, and a plugin with no sensitive option gets none. The first `cause:` line names the sensitive options and what is wrong with the file, and the second line names the file to correct. No line holds a part of the file (D-PO1-09). When `claude-plugins.json` cannot be read either, the row has a line of each kind for each file, `claude-plugins.json` first. A saved value that does not fit its option has its line after those of the files, and its way out comes last. The extension does not change the file. Severity `warning`; no reload-hint.
+
+<!-- catalog-state: reconcile-saved-secrets-unreadable -->
+
+```text
+A plugin operation needs attention.
+
+● mp [project]
+  ⊘ deploy-kit (failed) {unreadable}
+    cause: The saved values of token cannot be read, because claude-plugins.secrets.json cannot be read.
+    cause: Correct the user's claude-plugins.secrets.json, and then run /reload.
 
 Reconcile: 1 warning
 ```

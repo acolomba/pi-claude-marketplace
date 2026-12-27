@@ -11,6 +11,8 @@
 
 import { sensitiveOptionSentence } from "../shared/option-remedies.ts";
 
+import type { OptionStoreFile } from "../shared/option-remedies.ts";
+
 /** The fields of a declared option that its value rules read. */
 export interface OptionRule {
   readonly type: "string" | "number" | "boolean" | "directory" | "file";
@@ -40,14 +42,13 @@ export type SavedPluginOptions = (
 
 /**
  * Why an option has no value although it may have a default (D-PO1-03):
- * `store` when the saved values cannot be read, `value` when the saved value
- * does not fit the option, and `length` when the saved value or the default is
- * too long for the process variable that carries it.
+ * `store` when the saved values in `file` cannot be read, `value` when the
+ * saved value does not fit the option, and `length` when the saved value or the
+ * default is too long for the process variable that carries it.
  */
-export interface RefusedOption {
-  readonly cause: "store" | "value" | "length";
-  readonly reason: string;
-}
+export type RefusedOption =
+  | { readonly cause: "store"; readonly reason: string; readonly file: OptionStoreFile }
+  | { readonly cause: "value" | "length"; readonly reason: string };
 
 /** The text that a component gets for a saved value, or why the value does not fit. */
 export type SavedOptionText =

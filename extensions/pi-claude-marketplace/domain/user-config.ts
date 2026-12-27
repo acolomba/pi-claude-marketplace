@@ -435,12 +435,17 @@ function valuesIn(file: SavedPluginOptions | SavedSecrets | undefined): SavedVal
  * sensitive option can stand in the secrets file, so only such an option
  * depends on that file (D-PO4-02).
  */
-function storeFaultOf(option: UserConfigOption, saved: SavedPluginOptions): string | undefined {
+function storeFaultOf(
+  option: UserConfigOption,
+  saved: SavedPluginOptions,
+): RefusedOption | undefined {
   if (option.sensitive === true && saved.secrets?.kind === "unreadable") {
-    return saved.secrets.reason;
+    return { cause: "store", reason: saved.secrets.reason, file: "claude-plugins.secrets.json" };
   }
 
-  return saved.kind === "unreadable" ? saved.reason : undefined;
+  return saved.kind === "unreadable"
+    ? { cause: "store", reason: saved.reason, file: "claude-plugins.json" }
+    : undefined;
 }
 
 /** Gives an option that no file holds its default, or refuses it when a file cannot be read. */
@@ -451,11 +456,11 @@ function takeUnsaved(
   saved: SavedPluginOptions,
 ): void {
   // Nobody knows whether the user saved a value, so a default is no answer.
-  const reason = storeFaultOf(option, saved);
-  if (reason === undefined) {
+  const refusal = storeFaultOf(option, saved);
+  if (refusal === undefined) {
     takeDefault(draft, key, option);
   } else {
-    draft.refused.set(key, { cause: "store", reason });
+    draft.refused.set(key, refusal);
   }
 }
 

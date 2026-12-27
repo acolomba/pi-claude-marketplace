@@ -3,7 +3,7 @@ import { formatCauseChain } from "./errors.ts";
 import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
-import { CORRECT_SAVED_OPTIONS } from "./option-remedies.ts";
+import { correctSavedOptions } from "./option-remedies.ts";
 import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
 import type { SerializedCauseChain } from "./errors.ts";
@@ -1559,7 +1559,7 @@ function pluginOptionBlock(subject: string, options: readonly PluginOptionState[
  */
 function pluginOptionStep(plugin: string, options: readonly PluginOptionState[]): string[] {
   if (options.some(({ state }) => state === "unreadable")) {
-    return [CORRECT_SAVED_OPTIONS];
+    return [correctSavedOptions("claude-plugins.json")];
   }
 
   return options.some(({ sensitive }) => !sensitive)

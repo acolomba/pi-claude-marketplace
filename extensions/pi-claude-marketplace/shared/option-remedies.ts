@@ -5,9 +5,16 @@
 // held-back MCP server both take them from here, so they never disagree. No
 // sentence holds a value (D-PO1-09).
 
-/** What the user does when the saved values cannot be read: `configure` refuses such a file too. */
-export const CORRECT_SAVED_OPTIONS =
-  "Correct the user's claude-plugins.json, and then run /reload.";
+/** The two files of the user that hold option values, in the order in which a text names them (D-PO4-02). */
+export const OPTION_STORE_FILES = ["claude-plugins.json", "claude-plugins.secrets.json"] as const;
+
+/** One of the two files of the user that hold option values. */
+export type OptionStoreFile = (typeof OPTION_STORE_FILES)[number];
+
+/** What the user does when `file` cannot be read: `configure` refuses such a file too. */
+export function correctSavedOptions(file: OptionStoreFile): string {
+  return `Correct the user's ${file}, and then run /reload.`;
+}
 
 /** Says why a sensitive option takes no value (D-PO1-02). */
 export function sensitiveOptionSentence(key: string): string {

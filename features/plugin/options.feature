@@ -1334,3 +1334,95 @@ Feature: Plugin options
       | 2    | user        | show the plugin options                                                   |
       | 2    | assistant   | tool call bash {"command":"printf %s \"$PI_CLAUDE_MARKETPLACE_OPTIONS\""} |
       | 2    | tool result | bash returned: (no output)                                                |
+
+  Scenario Outline: Every reload warns about secrets that cannot be read and names the file to correct: <fault> (D-PO4-02)
+    Given the marketplace "fixtures" offers these plugins:
+      | name  | version |
+      | demo  | 1.0.0   |
+      | plain | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "plain" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "plain",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin install plain@fixtures --scope project"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      <text>
+      """
+    Given the config bytes of the user scope are remembered
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                        | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The saved values of token cannot be read, because <reason>., Correct the user's claude-plugins.secrets.json, and then run /reload. | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      <text>
+      """
+
+    Examples:
+      | fault                                | text                                                                 | reason                                                                                       |
+      | the file is no JSON                  | { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } } | claude-plugins.secrets.json cannot be read                                                   |
+      | pluginSecrets is no object           | { "pluginSecrets": ["dummy-value-7"] }                               | "pluginSecrets" in claude-plugins.secrets.json is not an object                              |
+      | the entry of the plugin is no object | { "pluginSecrets": { "demo@fixtures": "dummy-value-7" } }            | the entry "demo@fixtures" of "pluginSecrets" in claude-plugins.secrets.json is not an object |
+
+  Scenario: A reload names both files while neither can be read (D-PO4-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "count": { "type": "number", "title": "Count", "description": "The count.", "default": 2 }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": ["demo@fixtures"]
+      }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      """
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                                                                                                                                                                                                           | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The saved values of mode, count cannot be read, because "pluginConfigs" in claude-plugins.json is not an object., The saved values of token cannot be read, because claude-plugins.secrets.json cannot be read., Correct the user's claude-plugins.json, and then run /reload., Correct the user's claude-plugins.secrets.json, and then run /reload. | false           |       |                  |

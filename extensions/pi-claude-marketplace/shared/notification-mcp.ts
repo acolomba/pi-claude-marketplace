@@ -1,4 +1,4 @@
-import { CORRECT_SAVED_OPTIONS, optionRemedies } from "./option-remedies.ts";
+import { correctSavedOptions, optionRemedies } from "./option-remedies.ts";
 
 import type {
   McpCaFileRemovedNotice,
@@ -128,7 +128,9 @@ function optionBlockedRemedies(
     case "secret":
       return [];
     case "unreadable":
-      return [CORRECT_SAVED_OPTIONS];
+      // A server that names a sensitive option has the reason `secret`, so no
+      // other server waits for the secrets file (D-PO4-04).
+      return [correctSavedOptions("claude-plugins.json")];
     case "refused":
     case "too-long":
     case "unset":
