@@ -504,7 +504,7 @@ Feature: Plugin uninstall
       { "other@fixtures": { "options": { "region": "eu" } } }
       """
 
-  Scenario Outline: Uninstalling a plugin from the project scope keeps its saved options while the user scope <still has it> (D-PO4-06)
+  Scenario Outline: Uninstalling a plugin from the project scope keeps its saved options and its secrets while the user scope <still has it> (D-PO4-06)
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
@@ -520,6 +520,10 @@ Feature: Plugin uninstall
         "other@fixtures": { "options": { "region": "eu" } }
       }
       """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      """
     Given the config bytes of the user scope are remembered
     When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
     Then the result has these fields:
@@ -530,6 +534,10 @@ Feature: Plugin uninstall
       | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
     Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      """
 
     Examples:
       | still has it                   | command                                             | declared plugins        |
@@ -702,4 +710,96 @@ Feature: Plugin uninstall
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "other@fixtures": { "options": { "mode": "dummy-value-7" } } }
+      """
+
+  Scenario: Uninstalling a plugin from the user scope deletes its secrets and keeps the rest of the secrets file (D-PO4-06, D-PO4-01)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has written the secrets file of the user scope by hand with the mode 644 and this text:
+      """
+      {
+        "note": "Do not sync this file.",
+        "pluginSecrets": {
+          "demo@fixtures": { "token": "dummy-value-7" },
+          "other@fixtures": { "token": "dummy-value-8" }
+        }
+      }
+      """
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | uninstalled |         | user  | 1.0.0   |
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "note": "Do not sync this file.",
+        "pluginSecrets": {
+          "other@fixtures": {
+            "token": "dummy-value-8"
+          }
+        }
+      }
+
+      """
+
+  Scenario: Uninstalling a plugin warns that its secrets may still be there while the secrets file cannot be read (D-PO4-06)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      {
+        "demo@fixtures": { "options": { "mode": "fast" } },
+        "other@fixtures": { "options": { "region": "eu" } }
+      }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 644 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      """
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade                                                                                                                                                                                                                                                                            |
+      | severity     | warning                                                                                                                                                                                                                                                                            |
+      | needs reload | true                                                                                                                                                                                                                                                                               |
+      | summary      | A plugin operation needs attention.                                                                                                                                                                                                                                                |
+      | advisories   | Saved secrets for demo@fixtures may not have been deleted. To remove them, make sure that the user's claude-plugins.secrets.json is readable and valid JSON, and then delete the entry "demo@fixtures" under "pluginSecrets". You can also revoke the secrets with their provider. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons    | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | uninstalled | unreadable | user  | 1.0.0   |
+    Then the user scope has no installed plugins
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "other@fixtures": { "options": { "region": "eu" } } }
+      """
+    Then the secrets file of the user scope has the mode 644 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      """
+
+  Scenario: Uninstalling a plugin from the user scope keeps its secrets while a file of the project scope cannot be read (D-PO4-06)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      """
+    Given the installation record of the project scope is not valid json
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade                                                                                                                                                                                                                                                                                    |
+      | severity     | warning                                                                                                                                                                                                                                                                                    |
+      | needs reload | true                                                                                                                                                                                                                                                                                       |
+      | summary      | A plugin operation needs attention.                                                                                                                                                                                                                                                        |
+      | advisories   | The saved options of demo@fixtures were kept, because state.json of the project scope cannot be read, so it is not known whether demo@fixtures is still installed there. To delete them, remove the entry "demo@fixtures" under "pluginSecrets" in the user's claude-plugins.secrets.json. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons    | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | uninstalled | unreadable | user  | 1.0.0   |
+    Then the user scope has no installed plugins
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
       """

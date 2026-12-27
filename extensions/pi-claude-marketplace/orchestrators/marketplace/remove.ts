@@ -1640,9 +1640,8 @@ function keepsOptionsWithoutRow(
   successfullyUnstaged: readonly string[],
 ): boolean {
   const withRow = new Set(successfullyUnstaged.map((plugin) => `${plugin}@${marketplace}`));
-  return [...(undecided?.pluginIds ?? []), ...(failed?.pluginIds ?? [])].some(
-    (pluginId) => !withRow.has(pluginId),
-  );
+  const kept = [undecided, ...(failed ?? [])].flatMap((entries) => entries?.pluginIds ?? []);
+  return kept.some((pluginId) => !withRow.has(pluginId));
 }
 
 /**

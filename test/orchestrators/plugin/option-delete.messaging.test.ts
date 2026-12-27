@@ -42,7 +42,12 @@ for (const { title, outcome, lines } of [
     outcome: {
       scope: "user",
       deleted: [],
-      undecided: { pluginIds: ["demo@catalog"], scope: "project", file: "state.json" },
+      undecided: {
+        pluginIds: ["demo@catalog"],
+        scope: "project",
+        file: "state.json",
+        stores: ["options"],
+      },
     },
     lines: [
       "The saved options of demo@catalog were kept, because state.json of the project scope " +
@@ -60,6 +65,7 @@ for (const { title, outcome, lines } of [
         pluginIds: ["demo@catalog", "lib@catalog"],
         scope: "user",
         file: "claude-plugins.local.json",
+        stores: ["options"],
       },
     },
     lines: [
@@ -74,9 +80,82 @@ for (const { title, outcome, lines } of [
     outcome: {
       scope: "user",
       deleted: [],
-      failed: { pluginIds: ["demo@catalog"], reason: "lock held" },
+      failed: [{ store: "options", pluginIds: ["demo@catalog"], reason: "lock held" }],
     },
     lines: [
+      "Saved options for demo@catalog may not have been deleted. To remove them, make sure " +
+        "that the user's claude-plugins.json is valid and writable, and then delete the entry " +
+        '"demo@catalog" under "pluginConfigs".',
+    ],
+  },
+  {
+    title: "names the secrets file alone when it alone holds an entry that stays",
+    outcome: {
+      scope: "user",
+      deleted: [],
+      undecided: {
+        pluginIds: ["demo@catalog"],
+        scope: "project",
+        file: "state.json",
+        stores: ["secrets"],
+      },
+    },
+    lines: [
+      "The saved options of demo@catalog were kept, because state.json of the project scope " +
+        "cannot be read, so it is not known whether demo@catalog is still installed there. " +
+        'To delete them, remove the entry "demo@catalog" under "pluginSecrets" in the ' +
+        "user's claude-plugins.secrets.json.",
+    ],
+  },
+  {
+    title: "names both files when both hold entries that stay",
+    outcome: {
+      scope: "user",
+      deleted: [],
+      undecided: {
+        pluginIds: ["demo@catalog", "lib@catalog"],
+        scope: "project",
+        file: "state.json",
+        stores: ["secrets", "options"],
+      },
+    },
+    lines: [
+      "The saved options of demo@catalog, lib@catalog were kept, because state.json of the " +
+        "project scope cannot be read, so it is not known whether these plugins are still " +
+        'installed there. To delete them, remove the entries "demo@catalog", "lib@catalog" ' +
+        'under "pluginConfigs" in the user\'s claude-plugins.json and under "pluginSecrets" in ' +
+        "the user's claude-plugins.secrets.json.",
+    ],
+  },
+  {
+    title: "says that the secrets of one plugin may still be there, and what to do",
+    outcome: {
+      scope: "user",
+      deleted: ["demo@catalog"],
+      failed: [{ store: "secrets", pluginIds: ["demo@catalog"], reason: "unreadable" }],
+    },
+    lines: [
+      "Saved secrets for demo@catalog may not have been deleted. To remove them, make sure " +
+        "that the user's claude-plugins.secrets.json is readable and valid JSON, and then " +
+        'delete the entry "demo@catalog" under "pluginSecrets". You can also revoke the ' +
+        "secrets with their provider.",
+    ],
+  },
+  {
+    title: "gives one sentence for each file that failed",
+    outcome: {
+      scope: "user",
+      deleted: [],
+      failed: [
+        { store: "secrets", pluginIds: ["demo@catalog", "lib@catalog"], reason: "lock held" },
+        { store: "options", pluginIds: ["demo@catalog"], reason: "lock held" },
+      ],
+    },
+    lines: [
+      "Saved secrets for demo@catalog, lib@catalog may not have been deleted. To remove them, " +
+        "make sure that the user's claude-plugins.secrets.json is readable and valid JSON, and " +
+        'then delete the entries "demo@catalog", "lib@catalog" under "pluginSecrets". You can ' +
+        "also revoke the secrets with their provider.",
       "Saved options for demo@catalog may not have been deleted. To remove them, make sure " +
         "that the user's claude-plugins.json is valid and writable, and then delete the entry " +
         '"demo@catalog" under "pluginConfigs".',
@@ -87,8 +166,15 @@ for (const { title, outcome, lines } of [
     outcome: {
       scope: "project",
       deleted: ["one@catalog"],
-      undecided: { pluginIds: ["two@catalog"], scope: "user", file: "state.json" },
-      failed: { pluginIds: ["three@catalog", "four@catalog"], reason: "unreadable" },
+      undecided: {
+        pluginIds: ["two@catalog"],
+        scope: "user",
+        file: "state.json",
+        stores: ["options"],
+      },
+      failed: [
+        { store: "options", pluginIds: ["three@catalog", "four@catalog"], reason: "unreadable" },
+      ],
     },
     lines: [
       "Deleted the saved options of one@catalog. If another project uses one@catalog, " +
@@ -160,8 +246,13 @@ for (const { title, outcome, lines } of [
     outcome: {
       scope: "user",
       deleted: ["one@catalog"],
-      undecided: { pluginIds: ["two@catalog"], scope: "project", file: "state.json" },
-      failed: { pluginIds: ["three@catalog"], reason: "unreadable" },
+      undecided: {
+        pluginIds: ["two@catalog"],
+        scope: "project",
+        file: "state.json",
+        stores: ["options"],
+      },
+      failed: [{ store: "options", pluginIds: ["three@catalog"], reason: "unreadable" }],
     },
     lines: [
       "The removal also deleted the saved options of one@catalog.",
@@ -202,8 +293,13 @@ const ROW: PluginUninstalledMessage = {
 const UNDECIDED_AND_FAILED: OptionDeleteOutcome = {
   scope: "project",
   deleted: ["gone@catalog"],
-  undecided: { pluginIds: ["kept@catalog"], scope: "user", file: "state.json" },
-  failed: { pluginIds: ["failed@catalog"], reason: "lock held" },
+  undecided: {
+    pluginIds: ["kept@catalog"],
+    scope: "user",
+    file: "state.json",
+    stores: ["options"],
+  },
+  failed: [{ store: "options", pluginIds: ["failed@catalog"], reason: "lock held" }],
 };
 
 for (const { title, pluginId, row, expected } of [
@@ -256,5 +352,37 @@ for (const { title, pluginId, row, expected } of [
 
     // assert
     assert.deepStrictEqual(reported, expected);
+  });
+}
+
+for (const { title, reasons, expected } of [
+  {
+    title: "one reason once when both files failed for it",
+    reasons: ["lock held", "lock held"],
+    expected: ["lock held"],
+  },
+  {
+    title: "each reason when the files failed for two",
+    reasons: ["unreadable", "lock held"],
+    expected: ["unreadable", "lock held"],
+  },
+] as const) {
+  test(`D-PO4-06: a row gets ${title}`, () => {
+    // arrange
+    const pluginIds = ["demo@catalog"];
+    const outcome: OptionDeleteOutcome = {
+      scope: "user",
+      deleted: [],
+      failed: [
+        { store: "secrets", pluginIds, reason: reasons[0] },
+        { store: "options", pluginIds, reason: reasons[1] },
+      ],
+    };
+
+    // act
+    const reported = withOptionDeleteReason(ROW, "demo@catalog", outcome);
+
+    // assert
+    assert.deepStrictEqual(reported, { ...ROW, reasons: [...expected], severity: "warning" });
   });
 }

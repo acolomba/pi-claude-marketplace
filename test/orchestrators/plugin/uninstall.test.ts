@@ -9061,8 +9061,8 @@ test("D-PO4-06: the rows of the named and of the pruned plugin say why their sav
       const uninstall = uninstallWithOptionAnswer([], {
         scope: "project",
         deleted: [],
-        undecided: { pluginIds: ["x@mp"], scope: "user", file: "state.json" },
-        failed: { pluginIds: ["d@mp"], reason: "lock held" },
+        undecided: { pluginIds: ["x@mp"], scope: "user", file: "state.json", stores: ["options"] },
+        failed: [{ store: "options", pluginIds: ["d@mp"], reason: "lock held" }],
       });
 
       // act
