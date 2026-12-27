@@ -295,21 +295,21 @@ function registerInheritedAgentModels(pi: ExtensionAPI): void {
 }
 
 /**
- * D-CPL4-05, D-CPL4-09: registers the handler of the calls that start agents.
- * It comes after the hooks and the tool limits, which judge a call as the model
- * wrote it, and after the offer, whose answer it reads. A background child has
- * no offer, and it shows no warning, because no user reads its notices.
+ * D-CPL4-04, D-CPL4-05, D-CPL4-09: registers the handlers of the calls that
+ * start agents that come before the hooks, and answers the function that
+ * registers the last one. That one comes after the hooks and the tool limits,
+ * which judge a call as the model wrote it, and after the offer, whose answer
+ * it reads. A background child has no offer, and it shows no warning, because
+ * no user reads its notices.
  */
 function registerAgentCalls(
   pi: ExtensionAPI,
   notice: AgentModelNotice,
   childHooks: ChildHooksOffering | undefined,
-): void {
-  if (childHooks === undefined) {
-    registerBackgroundAgentStarts(pi);
-  } else {
-    registerAgentStarts(pi, notice, childHooks.loadsEntry);
-  }
+): () => void {
+  return childHooks === undefined
+    ? registerBackgroundAgentStarts(pi)
+    : registerAgentStarts(pi, notice, childHooks.loadsEntry);
 }
 
 /**
@@ -502,6 +502,9 @@ export default async function claudeMarketplaceExtension(
   }
 
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
+  // D-CPL4-04: the hooks see a call that starts agents as the model wrote it,
+  // so one part of its handlers comes before the bridge and one after it.
+  const registerLastOfAgentCalls = registerAgentCalls(pi, agentModelNotice, childHooks);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   const hooksHydration = createHooksHydration(hooksRuntime, HOOKS_HYDRATION);
   // RECON-01..05: one reconcile apply operation and one load reconcile step
@@ -855,7 +858,7 @@ export default async function claudeMarketplaceExtension(
     registerChildHooksOffering(pi, childHooks);
   }
 
-  registerAgentCalls(pi, agentModelNotice, childHooks);
+  registerLastOfAgentCalls();
 
   // D-RG6-04: in a pi-subagents child, the child entry of a limited fork
   // refuses every tool call until this mark says that the whole extension

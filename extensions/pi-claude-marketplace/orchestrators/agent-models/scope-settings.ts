@@ -58,9 +58,12 @@ function holdsGit(folder: string): boolean {
   return existsSync(path.join(folder, ".git"));
 }
 
-// The project of `cwd`: the nearest folder, unless the settings of one of the
-// folders name the root of the git checkout.
-function projectRootOf(cwd: string): string | undefined {
+/**
+ * The project of `cwd` for pi-subagents, or `undefined` for none: the nearest
+ * folder, unless the settings of one of the folders name the root of the git
+ * checkout. It throws for settings that it cannot read.
+ */
+export function projectRootOf(cwd: string): string | undefined {
   const roots = projectRoots(cwd);
   const [nearest] = roots;
   for (const [index, root] of roots.entries()) {

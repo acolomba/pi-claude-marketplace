@@ -49,6 +49,11 @@ export interface ResolvedForkAgent {
   readonly definition: ForkAgentDefinition;
   /** What the `model` line of a plugin agent's file says; absent for a built-in agent. */
   readonly model?: AgentFileModel;
+  /**
+   * D-CPL4-04: set for an agent that names no model and takes the one of
+   * `CLAUDE_CODE_SUBAGENT_MODEL`, which `Explore` and `Plan` do not.
+   */
+  readonly takesVariable?: true;
 }
 
 /** How the resolution reads a generated agent file. */
@@ -59,7 +64,6 @@ export interface ForkAgentReads {
 const FILE_READS: ForkAgentReads = { readText: (file) => readFile(file, "utf8") };
 
 const BUILT_IN_AGENTS: ReadonlyMap<string, () => ForkAgentDefinition> = new Map([
-  [CLAUDE_GENERAL_PURPOSE, generalPurposeAgent],
   [CLAUDE_EXPLORE, exploreAgent],
   [CLAUDE_PLAN, planAgent],
 ]);
@@ -68,7 +72,11 @@ const BUILT_IN_AGENTS: ReadonlyMap<string, () => ForkAgentDefinition> = new Map(
 const MAX_SHOWN_AGENT_LENGTH = 128;
 
 function generalPurpose(): ResolvedForkAgent {
-  return { claudeName: CLAUDE_GENERAL_PURPOSE, definition: generalPurposeAgent() };
+  return {
+    claudeName: CLAUDE_GENERAL_PURPOSE,
+    definition: generalPurposeAgent(),
+    takesVariable: true,
+  };
 }
 
 function shownAgent(agent: string): string {
@@ -100,9 +108,11 @@ async function pluginAgent(
   const { row, locations } = installed;
   await assertPathInside(locations.agentsDir, row.targetPath, "agent target path");
   const { frontmatter, body } = parseFrontmatter(await reads.readText(row.targetPath));
+  const model = agentFileModel(frontmatter, row.originalModel);
   return {
     definition: pluginAgentCopy(frontmatter, body, path.dirname(row.targetPath)),
-    model: agentFileModel(frontmatter, row.originalModel),
+    model,
+    ...(model.kind === "none" && row.originalModel === undefined && { takesVariable: true }),
   };
 }
 
@@ -117,7 +127,7 @@ export async function resolveForkAgent(
   place: AgentPlace,
   reads: ForkAgentReads = FILE_READS,
 ): Promise<ResolvedForkAgent | "unreadable"> {
-  if (agent === undefined || agent === "") {
+  if (agent === undefined || agent === "" || agent === CLAUDE_GENERAL_PURPOSE) {
     return generalPurpose();
   }
 

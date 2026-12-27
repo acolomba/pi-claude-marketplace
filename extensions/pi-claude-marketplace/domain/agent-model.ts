@@ -128,6 +128,9 @@ export type AgentModelChoice<M> =
   | { readonly kind: "session"; readonly model: M; readonly reason: AgentModelReason }
   | { readonly kind: "unavailable"; readonly reason: AgentModelReason };
 
+/** An {@link AgentModelChoice} that never falls back to the session's model. */
+export type AllowedModel<M> = Exclude<AgentModelChoice<M>, { readonly kind: "session" }>;
+
 /** Whether `value` names the family of `model`, by the model's canonical Claude name. */
 function namesFamilyOf(value: string, model: ModelRef): boolean {
   const word = value.trim().toLowerCase();
@@ -145,6 +148,23 @@ function reasonOf(unscoped: ModelChoice<ModelRef>): AgentModelReason {
 }
 
 /**
+ * T-04-34: the model that `value` selects by the rule of a skill's model among
+ * those that `scope` allows, or why it selects none. `snapshot.available`
+ * still holds the models that the scope leaves out.
+ */
+export function allowedModel<M extends ModelRef>(
+  value: string,
+  snapshot: ModelSnapshot<M>,
+  scope: ModelScope | undefined,
+): AllowedModel<M> {
+  const available = snapshot.available.filter((model) => scope?.allows(model) ?? true);
+  const choice = resolveClaudeModel(value, { ...snapshot, available });
+  return choice.kind === "model"
+    ? choice
+    : { kind: "unavailable", reason: reasonOf(resolveClaudeModel(value, snapshot)) };
+}
+
+/**
  * The model that an agent with the `model` value `value` runs on.
  * D-CPL4-03: a family that the session runs on gives the session's model.
  * D-CPL4-02: else the value selects a model by the rule of a skill's model,
@@ -157,13 +177,11 @@ export function resolveAgentModel<M extends ModelRef>(
   value: string,
   { snapshot, parent, scope }: AgentModelSources<M>,
 ): AgentModelChoice<M> {
-  const allows = (model: M): boolean => scope?.allows(model) ?? true;
-  if (parent !== undefined && namesFamilyOf(value, parent) && allows(parent)) {
+  if (parent !== undefined && namesFamilyOf(value, parent) && scope?.allows(parent) !== false) {
     return { kind: "model", model: parent };
   }
 
-  const available = snapshot.available.filter(allows);
-  const choice = resolveClaudeModel(value, { ...snapshot, available, session: parent });
+  const choice = allowedModel(value, { ...snapshot, session: parent }, scope);
   if (choice.kind === "model") {
     return choice;
   }
@@ -172,11 +190,7 @@ export function resolveAgentModel<M extends ModelRef>(
     return { kind: "unavailable", reason: "scope" };
   }
 
-  const unscoped = resolveClaudeModel(value, { ...snapshot, session: parent });
-  const reason = reasonOf(unscoped);
-  return parent === undefined
-    ? { kind: "unavailable", reason }
-    : { kind: "session", model: parent, reason };
+  return parent === undefined ? choice : { kind: "session", model: parent, reason: choice.reason };
 }
 
 /** What `realModel` reads of a session, in the form of Pi's context. */

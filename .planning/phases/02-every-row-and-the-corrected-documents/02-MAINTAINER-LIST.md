@@ -56,20 +56,20 @@ These nine are question Q7.
 - skills (1): `skill.behavior.line-from-another-extension`
 - workflows (4): `workflow.behavior.clock-and-random-numbers`, `workflow.behavior.items-in-one-call`, `workflow.behavior.linked-script`, `workflow.behavior.meta-that-breaks-a-rule`
 
-**Deferred (27 rows, question Q9).** The capability can be built, and the advice is to wait.
+**Deferred (32 rows, question Q9).** The capability can be built, and the advice is to wait.
 
 - agents (1): `frontmatter.agent.color`
 - hook-handlers (4): `hook.env.CLAUDE_CODE_BASH_EDIT_DIFF`, `hook.env.CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME`, `hook.env.CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL`, `hook.env.CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY`
 - hook-tool-names (1): `hook.notification.auth_success`
 - plugin-components (1): `plugin.behavior.channel-answers-a-permission-question`
-- settings-and-variables (16): `env.var.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`, `env.var.CLAUDE_AUTO_BACKGROUND_TASKS`, `env.var.CLAUDE_CODE_DISABLE_FILE_MENTIONS`, `env.var.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND`, `env.var.CLAUDE_CODE_SUBAGENT_EFFORT`, `env.var.CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `env.var.CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS`, `env.var.MAX_STRUCTURED_OUTPUT_RETRIES`, `env.var.MCP_PROTOCOL_NEGOTIATION`, `env.var.MCP_SDK_GENERATION`, `setting.key.additionalMarketplaces`, `setting.key.autoMemoryEnabled`, `setting.key.availableModels`, `setting.key.bashEditDiffEnabled`, `setting.key.env`, `setting.key.maxEffortLevel`
+- settings-and-variables (21): `env.var.ANTHROPIC_DEFAULT_FABLE_MODEL`, `env.var.ANTHROPIC_DEFAULT_HAIKU_MODEL`, `env.var.ANTHROPIC_DEFAULT_OPUS_MODEL`, `env.var.ANTHROPIC_DEFAULT_SONNET_MODEL`, `env.var.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`, `env.var.CLAUDE_AUTO_BACKGROUND_TASKS`, `env.var.CLAUDE_CODE_DISABLE_FILE_MENTIONS`, `env.var.CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP`, `env.var.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND`, `env.var.CLAUDE_CODE_SUBAGENT_EFFORT`, `env.var.CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `env.var.CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS`, `env.var.MAX_STRUCTURED_OUTPUT_RETRIES`, `env.var.MCP_PROTOCOL_NEGOTIATION`, `env.var.MCP_SDK_GENERATION`, `setting.key.additionalMarketplaces`, `setting.key.autoMemoryEnabled`, `setting.key.availableModels`, `setting.key.bashEditDiffEnabled`, `setting.key.env`, `setting.key.maxEffortLevel`
 - workflows (4): `workflow.agent.bashCommandClamp`, `workflow.agent.stallMs`, `workflow.global.workflow.scriptPath`, `workflow.meta.title`
 
 The rows that name PHEV-16 (40, and 2 limits) wait for question Q4: whether the extension builds features that Pi lacks, such as `/add-dir`, so that their hooks can run.
 
 ## Limits that need a yes or a no
 
-**To do:** say for each line whether the difference may stay. With a yes, the limit names your decision. With a no, it gets a requirement. 81 limits in 64 rows wait here. A line without a decision has never been decided. A line that ends with a question number stands in the question file too.
+**To do:** say for each line whether the difference may stay. With a yes, the limit names your decision. With a no, it gets a requirement. 83 limits in 65 rows wait here. A line without a decision has never been decided. A line that ends with a question number stands in the question file too.
 
 | The difference | Rows | Decision that the gate refuses |
 | --- | --- | --- |
@@ -88,6 +88,8 @@ The rows that name PHEV-16 (40, and 2 limits) wait for question Q4: whether the 
 | The background update runs again after each reload. | `setting.key.autoUpdate` | D-PL8-02 |
 | `update` installs a new commit of a git plugin whose version did not change (Q13). | `manifest.plugin.version`, `marketplace.entry.version` | D-16-09, which PROJECT.md does not hold |
 | Only `import` reads `CLAUDE_CONFIG_DIR`. | `env.var.CLAUDE_CONFIG_DIR` | none |
+| `CLAUDE_CODE_SUBAGENT_MODEL` does not reach an agent that a workflow, `/run` of pi-subagents, or another extension starts. | `env.var.CLAUDE_CODE_SUBAGENT_MODEL` | D-CPL4-09 |
+| `CLAUDE_CODE_SUBAGENT_MODEL` does not reach an agent that no plugin installed. | `env.var.CLAUDE_CODE_SUBAGENT_MODEL` | D-CPL4-09 |
 | A signal gives the reason `prompt_input_exit`, and `logout` never comes (Q13). | `hook.event.SessionEnd`, `hook.input.SessionEnd.reason`, `hook.matcher.SessionEnd` | D-CF5-02 |
 | `PostModelSwitch` leaves a field out when Pi does not know it, and names some sources in another way (Q13). | `cache_ttl`, `context_tokens`, `estimated_cache_write_usd`, `prompt_cache_warm`, `requested_model`, and `source` under `hook.input.PostModelSwitch` | D-RG3-03, D-RG3-04 |
 | `PostModelSwitch` does not run in one case of a resumed session, and runs in one case where Claude Code does not. | `hook.event.PostModelSwitch` | none |
@@ -244,24 +246,24 @@ One text of the program is still wrong, and this phase did not change it. When a
 | marketplaces | 94 | 42 | 7 |
 | mcp-servers | 63 | 27 | 14 |
 | plugin-components | 49 | 27 | 6 |
-| settings-and-variables | 113 | 13 | 6 |
+| settings-and-variables | 118 | 14 | 6 |
 | skill-and-command-fields | 66 | 43 | 17 |
 | skills | 62 | 31 | 8 |
 | workflows | 58 | 27 | 8 |
-| **Total** | 1379 | 574 | 186 |
+| **Total** | 1384 | 575 | 186 |
 
 26 more rows are `open` with PLDG-10. Most of them work today, and no scenario proves it.
 
 ## What waits
 
-**To do:** nothing. The closed form of the gate refuses 1031 rows and limits today. The milestone can close when it refuses none.
+**To do:** nothing. The closed form of the gate refuses 1037 rows and limits today. The milestone can close when it refuses none.
 
 | What they wait for | Rows | Limits | Together |
 | --- | ---: | ---: | ---: |
-| An answer of yours (PLDG-09) | 170 | 81 | 251 |
-| A requirement of an area, built in its phase | 522 | 103 | 625 |
+| An answer of yours (PLDG-09) | 175 | 83 | 258 |
+| A requirement of an area, built in its phase | 521 | 103 | 624 |
 | A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 129 | 129 |
 | A scenario, in Phase 24 (PLDG-10) | 26 | 0 | 26 |
-| **Together** | 718 | 313 | 1031 |
+| **Together** | 722 | 315 | 1037 |
 
-`waits` in `02-MAP.json` has the number for each requirement. 42 rows came later, when the check of new releases was built, and `02-MAP.json` does not count them.
+`waits` in `02-MAP.json` has the number for each requirement. 47 rows came later: 42 when the check of new releases was built, and 5 for the variables beside `CLAUDE_CODE_SUBAGENT_MODEL`. `02-MAP.json` does not count them.

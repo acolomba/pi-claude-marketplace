@@ -15,7 +15,7 @@ An agent runs on the `model` of its file, as in Claude Code, and no flag is need
 | `sonnet`, `opus`, `haiku`, `fable`, `best`, `opusplan` | `✓`         | `✓` | The newest model of the family that a provider with a key offers, chosen when the agent starts (D-CPL4-02, D-CPL4-03). One `[1m]` at the end is ignored. |
 | A full id, such as `claude-opus-4-8`                   | `✓`         | `✓` | That version, or the next older one of its family that you can run. It never selects a newer one, except for Opus 4.0 and 4.1.                           |
 | `provider/id`, such as `openai/gpt-5`                  | `✗`         | `✓` | Exactly that model of Pi. The id can hold a colon.                                                                                                       |
-| `inherit`, or no `model`                               | `✓`         | `✓` | The model of the conversation. For an agent with no `model`, `subagents.defaultModel` in Pi's settings comes first, if you set it.                       |
+| `inherit`, or no `model`                               | `✓`         | `✓` | The model of the conversation. For an agent with no `model`, steps 4 and 5 of [the order](#which-setting-wins) come first.                               |
 | A model that you cannot run                            | `✗`         | `⚠` | The model of the conversation, with a warning. Claude Code ends the agent. Not decided yet (`frontmatter.agent.model`).                                  |
 
 The page about skills lists [which model each name selects](skills-commands-compatibility.md#the-names). An agent has one more rule: when its file or its call names the family of the conversation's model, the agent runs on that same model. For example, an agent on `opus` runs on Opus 5.5 while the conversation runs on Opus 5.5. A conversation on a model of another vendor belongs to no Claude family, so there the agent gets the newest one.
@@ -27,10 +27,11 @@ The first of these that names a model decides (D-CPL4-04):
 1. The `model` of the call that starts the agent
 2. `subagents.agentOverridesByProvider`, then `subagents.agentOverrides`, for this agent in Pi's settings
 3. The `model` in the agent file, `inherit` included
-4. `subagents.defaultModel` in Pi's settings
-5. The model of the conversation
+4. The variable `CLAUDE_CODE_SUBAGENT_MODEL`
+5. `subagents.defaultModel` in Pi's settings
+6. The model of the conversation
 
-A skill or command with `context: fork` puts its own `model` before that of its agent. The settings of step 2 cannot name the agent of a fork.
+A skill or command with `context: fork` puts its own `model` before that of its agent. The settings of step 2 cannot name the agent of a fork. The variable of step 4 does not reach every start and never your own agents: see [Variable that sets the model of subagents](env-vars.md#variable-that-sets-the-model-of-subagents).
 
 ### When the model cannot run
 

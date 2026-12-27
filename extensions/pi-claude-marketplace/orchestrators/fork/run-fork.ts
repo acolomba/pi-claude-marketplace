@@ -54,7 +54,8 @@
 // D-RG7-06: the start's model, which the edge resolved from Pi's registry,
 // wins over that agent's own model in both lanes. The definition names it as
 // `<provider>/<id>`, never as the author wrote it, and a start with no model
-// keeps the agent's own.
+// keeps the agent's own. D-CPL4-04: a fork whose skill and agent name none
+// takes the model of `CLAUDE_CODE_SUBAGENT_MODEL`.
 //
 // D-RG6-03 / HEVT-06: the runner reports the start of a waiting fork, then the
 // end of a completed or a failed one, with Claude Code's name of the fork's
@@ -92,7 +93,7 @@ import {
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
-import { forkAgentModel } from "../agent-models/agent-start.ts";
+import { forkAgentModel, forkVariableModel } from "../agent-models/agent-start.ts";
 
 import {
   canonicalBindingsBytes,
@@ -114,8 +115,8 @@ import type {
   DelegationResponse,
   DelegationUpdate,
   DelegationUpdateListener,
+  RuntimeAgentRegistration,
 } from "../../platform/subagent-bus.ts";
-import type { SubagentChildEnv } from "../../platform/subagent-child.ts";
 import type { AgentModelFallback } from "../agent-models/agent-start.ts";
 import type { ForkBinding } from "./fork-launch.ts";
 import type { ResolvedForkAgent } from "./plugin-agent.ts";
@@ -161,7 +162,8 @@ export interface ForkRunner {
 }
 
 export interface ForkRunnerOptions {
-  readonly env?: SubagentChildEnv;
+  /** The environment of Pi, `process.env` in production. */
+  readonly env?: NodeJS.ProcessEnv;
   readonly createRequestId?: () => string;
   /** The tool limits of the session's open run now; none while no run is open. */
   readonly openLimits: () => readonly string[];
@@ -278,29 +280,35 @@ function childDefinition(
   };
 }
 
+/** What the child of a fork runs on, and the fallback of its model that a warning names. */
+interface ForkAgent {
+  readonly definition: ForkAgentDefinition;
+  readonly fallback: AgentModelFallback | undefined;
+}
+
 // D-RG7-06: the start's model replaces the agent's own model. D-CPL4-05:
 // without one, the definition names the real model that the value of a plugin
-// agent selects now, and `warn` hears of an agent that falls back.
+// agent selects now. D-CPL4-04: the variable of `env` decides when neither the
+// skill nor the agent has a value.
 function withStartModel(
-  { claudeName, definition, model: fileModel }: ResolvedForkAgent,
+  { claudeName, definition, model: fileModel, takesVariable }: ResolvedForkAgent,
   start: ForkStart,
   ctx: ExtensionContext,
-  warn: (ctx: ExtensionContext, fallback: AgentModelFallback) => void,
-): ForkAgentDefinition {
+  env: NodeJS.ProcessEnv,
+): ForkAgent {
   if (start.model !== undefined) {
-    return { ...definition, model: `${start.model.provider}/${start.model.id}` };
+    const model = `${start.model.provider}/${start.model.id}`;
+    return { definition: { ...definition, model }, fallback: undefined };
   }
 
-  if (fileModel === undefined) {
-    return definition;
-  }
-
-  const { model, fallback } = forkAgentModel(claudeName, fileModel, ctx);
-  if (fallback !== undefined) {
-    warn(ctx, fallback);
-  }
-
-  return model === undefined ? definition : { ...definition, model };
+  const { model, fallback } =
+    takesVariable === true && start.fork.namesModel !== true
+      ? forkVariableModel(claudeName, ctx, env)
+      : forkAgentModel(claudeName, fileModel, ctx);
+  return {
+    definition: model === undefined ? definition : { ...definition, model },
+    fallback,
+  };
 }
 
 // Whether an update shows the child at work: pi-subagents sends its first
@@ -538,18 +546,33 @@ export function createForkRunner(
     return ended(ctx, child, waitEnd);
   };
 
+  // Registers the agent of a fork. A fork whose agent pi-subagents does not
+  // take runs in the session, so only a registered one warns of its model.
+  const register = (
+    ctx: ExtensionContext,
+    agent: string,
+    { definition, fallback }: ForkAgent,
+  ): RuntimeAgentRegistration => {
+    const registration = registerRuntimeAgent(events, agent, definition);
+    if (registration.kind === "registered" && fallback !== undefined) {
+      warnFallback(ctx, fallback);
+    }
+
+    return registration;
+  };
+
   // Registers the fork's agent, delegates the task, and waits for its end;
   // the agent is disposed and the delegation closed at every end.
   const delegated = async (
     start: ForkStart,
     ctx: ExtensionContext,
     child: ForkChild,
-    definition: ForkAgentDefinition,
+    forkAgent: ForkAgent,
     watch: MarkWatch,
     hooked: boolean,
   ): Promise<ForkEnd> => {
     const { agentId: requestId, agent } = child;
-    const registration = registerRuntimeAgent(events, agent, definition);
+    const registration = register(ctx, agent, forkAgent);
     if (registration.kind === "no-owner") {
       return { kind: "inline", reason: "not-loaded" };
     }
@@ -594,9 +617,9 @@ export function createForkRunner(
   // the shutdown.
   const launched = async (
     start: ForkStart,
-    requestId: string,
-    agent: string,
-    definition: ForkAgentDefinition,
+    ctx: ExtensionContext,
+    { agentId: requestId, agent }: ForkChild,
+    forkAgent: ForkAgent,
     forkBinding: ForkBinding,
   ): Promise<ForkEnd> => {
     const extensionBindings = forkBindings(forkBinding);
@@ -606,7 +629,7 @@ export function createForkRunner(
       return { kind: "result", status: "failed", text };
     }
 
-    const registration = registerRuntimeAgent(events, agent, definition);
+    const registration = register(ctx, agent, forkAgent);
     if (registration.kind !== "registered") {
       return registration.kind === "no-owner"
         ? { kind: "inline", reason: "not-loaded" }
@@ -676,12 +699,16 @@ export function createForkRunner(
     }
 
     const agent = forkAgentName(claudeName, requestId);
-    const definition = withStartModel(forkAgent, start, ctx, warnFallback);
+    const child: ForkChild = { agentId: requestId, agentType: claudeName, agent };
+    const { definition, fallback } = withStartModel(forkAgent, start, ctx, env);
     const thinking = forkThinking(start.settings?.effort);
+    const childAgent = (loadsEntry: boolean): ForkAgent => ({
+      definition: childDefinition(definition, thinking, loadsEntry),
+      fallback,
+    });
     if (!waits) {
       const forkBinding = { claudeAgent: claudeName, skill: start.name, rules };
-      const childAgent = childDefinition(definition, thinking, rules.length > 0);
-      return launched(start, requestId, agent, childAgent, forkBinding);
+      return launched(start, ctx, child, childAgent(rules.length > 0), forkBinding);
     }
 
     if (!withEntry) {
@@ -700,8 +727,8 @@ export function createForkRunner(
       return await delegated(
         start,
         ctx,
-        { agentId: requestId, agentType: claudeName, agent },
-        childDefinition(definition, thinking, withEntry),
+        child,
+        childAgent(withEntry),
         markWatch(agent, slot, withEntry ? check : "none"),
         hooked,
       );

@@ -5,6 +5,7 @@ import {
   AGENT_MODEL_WORDS,
   agentModelOf,
   agentModelValue,
+  allowedModel,
   physicalModels,
   realModel,
   resolveAgentModel,
@@ -418,6 +419,59 @@ describe("realModel", () => {
 
       // assert
       assert.strictEqual(named, real);
+    });
+  }
+});
+
+describe("allowedModel", () => {
+  const snapshot = {
+    session: OPUS_4_8,
+    all: [OPUS_4_8, OPUS_5_5, SONNET_5, SCRIPTED],
+    available: [OPUS_4_8, OPUS_5_5, SCRIPTED],
+  };
+  const scopeWith = (...allowed: readonly ModelRef[]): ModelScope => ({
+    allows: (model) => allowed.some(({ id }) => id === model.id),
+    refuses: () => false,
+  });
+
+  for (const { words, value, scope, expected } of [
+    {
+      words: "the newest version with a key, also in a session on an older one",
+      value: "opus",
+      scope: undefined,
+      expected: { kind: "model", model: OPUS_5_5, wanted: "claude-opus-5-6" },
+    },
+    {
+      words: "the next version when the list leaves out the newest",
+      value: "opus",
+      scope: scopeWith(OPUS_4_8),
+      expected: { kind: "model", model: OPUS_4_8, wanted: "claude-opus-5-6" },
+    },
+    {
+      words: "the reason scope when the list leaves out the family",
+      value: "opus",
+      scope: scopeWith(SCRIPTED),
+      expected: { kind: "unavailable", reason: "scope" },
+    },
+    {
+      words: "the reason no-key for a model without a key",
+      value: "sonnet",
+      scope: undefined,
+      expected: { kind: "unavailable", reason: "no-key" },
+    },
+    {
+      words: "the reason unknown for a value that pi does not know",
+      value: "openai/gpt-5",
+      scope: undefined,
+      expected: { kind: "unavailable", reason: "unknown" },
+    },
+  ]) {
+    test(`T-04-34: ${value} gives ${words}`, () => {
+      // act
+      const choice = allowedModel(value, snapshot, scope);
+
+      // assert
+      assert.deepStrictEqual(choice, expected);
     });
   }
 });

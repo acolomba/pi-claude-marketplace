@@ -1122,6 +1122,146 @@ test("D-CPL4-05: a runner without a warning runs a fork whose model pi does not 
   assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
 });
 
+const ON_HAIKU = "faux/claude-haiku-5-5";
+
+for (const { words, fork, line, originalModel, start, model } of [
+  { words: "no agent", fork: {}, model: ON_HAIKU },
+  { words: "an agent that does not exist", fork: { agent: "demo:absent" }, model: ON_HAIKU },
+  { words: "a plugin agent without a model", fork: { agent: "demo:reviewer" }, model: ON_HAIKU },
+  {
+    words: "a plugin agent with inherit",
+    fork: { agent: "demo:reviewer" },
+    line: "model:\n",
+    originalModel: "inherit",
+    model: "faux/scripted",
+  },
+  {
+    words: "a plugin agent of an earlier release with a model",
+    fork: { agent: "demo:reviewer" },
+    line: "model: claude-opus-5-5\n",
+    model: "claude-opus-5-5",
+  },
+  { words: "Explore", fork: { agent: "Explore" }, model: undefined },
+  { words: "Plan", fork: { agent: "Plan" }, model: undefined },
+  {
+    words: "a skill whose model is inherit or empty",
+    fork: { namesModel: true },
+    model: undefined,
+  },
+  {
+    words: "a skill with a model",
+    fork: { namesModel: true },
+    start: { model: SCRIPTED_MODEL },
+    model: "faux/scripted",
+  },
+] satisfies readonly {
+  words: string;
+  fork: Partial<ForkStart["fork"]>;
+  line?: string;
+  originalModel?: string;
+  start?: Partial<ForkStart>;
+  model: string | undefined;
+}[]) {
+  test(`D-CPL4-04: with the variable haiku, a fork of ${words} names ${String(model)}`, async (t) => {
+    // arrange
+    const cwd = await reviewerScope(t, line, originalModel);
+    const { bus, runner } = runnerOn(
+      { owner: "registered", answer: "terminal", terminal: DONE },
+      { env: { CLAUDE_CODE_SUBAGENT_MODEL: "haiku" } },
+    );
+
+    // act
+    await runner.run(
+      { ...START, ...start, cwd, fork: { ...START.fork, ...fork } },
+      modelsContext(cwd),
+    );
+
+    // assert
+    const { model: named } = registeredAgent(bus).definition as { model?: string };
+    assert.strictEqual(named, model);
+  });
+}
+
+test("D-CPL4-04: a background fork takes the model of the variable", async (t) => {
+  // arrange
+  const cwd = await reviewerScope(t);
+  const { bus, runner } = runnerOn(
+    { owner: "registered", spawn: "launched", asyncId: "run-7" },
+    { env: { CLAUDE_CODE_SUBAGENT_MODEL: "haiku" } },
+  );
+
+  // act
+  const end = await runner.run({ ...BACKGROUND_START, cwd }, modelsContext(cwd));
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "launched", asyncId: "run-7" });
+  assert.strictEqual((registeredAgent(bus).definition as { model?: string }).model, ON_HAIKU);
+});
+
+test("D-CPL4-04: a fork that cannot run on the value of the variable names the session's model and warns", async (t) => {
+  // arrange
+  const cwd = await reviewerScope(t);
+  const warned: AgentModelFallback[] = [];
+  const { bus, runner } = runnerOn(
+    { owner: "registered", answer: "terminal", terminal: DONE },
+    {
+      env: { CLAUDE_CODE_SUBAGENT_MODEL: "gpt-5" },
+      warnFallback: (_ctx, fallback) => {
+        warned.push(fallback);
+      },
+    },
+  );
+
+  // act
+  await runner.run({ ...START, cwd }, modelsContext(cwd));
+
+  // assert
+  assert.strictEqual(
+    (registeredAgent(bus).definition as { model?: string }).model,
+    "faux/scripted",
+  );
+  assert.deepStrictEqual(warned, [
+    { agent: "general-purpose", written: "gpt-5", reason: "unknown", source: "variable" },
+  ]);
+});
+
+for (const { words, options, env, start, reason } of [
+  {
+    words: "in a pi-subagents child",
+    options: { owner: "registered" as const },
+    env: { PI_SUBAGENT_CHILD: "1" },
+    start: START,
+    reason: "child",
+  },
+  { words: "without pi-subagents", options: {}, env: {}, start: START, reason: "not-loaded" },
+  {
+    words: "without pi-subagents, in the background",
+    options: {},
+    env: {},
+    start: BACKGROUND_START,
+    reason: "not-loaded",
+  },
+]) {
+  test(`D-CPL4-04: a fork that runs in the session ${words} shows no warning about the variable`, async (t) => {
+    // arrange
+    const cwd = await reviewerScope(t);
+    const warned: AgentModelFallback[] = [];
+    const { runner } = runnerOn(options, {
+      env: { ...env, CLAUDE_CODE_SUBAGENT_MODEL: "gpt-5" },
+      warnFallback: (_ctx, fallback) => {
+        warned.push(fallback);
+      },
+    });
+
+    // act
+    const end = await runner.run({ ...start, cwd }, modelsContext(cwd));
+
+    // assert
+    assert.deepStrictEqual(end, { kind: "inline", reason });
+    assert.deepStrictEqual(warned, []);
+  });
+}
+
 test("FMRUN-04: a fork with no registration owner runs inline as not loaded", async () => {
   // arrange
   const { bus, runner } = runnerOn({});

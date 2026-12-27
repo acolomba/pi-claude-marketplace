@@ -201,14 +201,23 @@ describe("registerOfferedStarts", () => {
     const slot = {};
     const pi = childPi as ExtensionAPI;
     const asked: unknown[] = [];
-    offerAgentStarts(() => asked.push("first"), slot);
-    offerAgentStarts((api) => asked.push(api === pi), slot);
+    const startsThat =
+      (label: string) =>
+      (api: ExtensionAPI): (() => void) => {
+        asked.push([label, api === pi]);
+        return () => asked.push(`${label} last`);
+      };
+
+    offerAgentStarts(startsThat("first"), slot);
+    offerAgentStarts(startsThat("second"), slot);
 
     // act
-    registerOfferedStarts(pi, slot);
+    const registerLast = registerOfferedStarts(pi, slot);
+    asked.push("hooks");
+    registerLast();
 
     // assert
-    assert.deepStrictEqual(asked, [true]);
+    assert.deepStrictEqual(asked, [["second", true], "hooks", "second last"]);
   });
 
   test("T-04-16: an empty slot registers nothing", (t) => {
@@ -216,28 +225,41 @@ describe("registerOfferedStarts", () => {
     const logged = captureDebugLog(t);
 
     // act
-    registerOfferedStarts(childPi as ExtensionAPI, {});
+    registerOfferedStarts(childPi as ExtensionAPI, {})();
 
     // assert
     assert.deepStrictEqual(logged, []);
   });
 
-  test("T-04-16: a function that throws leaves one debug line", (t) => {
-    // arrange
-    const logged = captureDebugLog(t);
-    const slot = {};
-    offerAgentStarts(() => {
-      throw new Error("no registry");
-    }, slot);
+  for (const { words, starts } of [
+    {
+      words: "before the hooks",
+      starts: () => {
+        throw new Error("no registry");
+      },
+    },
+    {
+      words: "after the hooks",
+      starts: () => () => {
+        throw new Error("no registry");
+      },
+    },
+  ]) {
+    test(`T-04-16: a function that throws ${words} leaves one debug line`, (t) => {
+      // arrange
+      const logged = captureDebugLog(t);
+      const slot = {};
+      offerAgentStarts(starts, slot);
 
-    // act
-    registerOfferedStarts(childPi as ExtensionAPI, slot);
+      // act
+      registerOfferedStarts(childPi as ExtensionAPI, slot)();
 
-    // assert
-    assert.deepStrictEqual(logged, [
-      "[models] the calls of a child keep their models: no registry",
-    ]);
-  });
+      // assert
+      assert.deepStrictEqual(logged, [
+        "[models] the calls of a child keep their models: no registry",
+      ]);
+    });
+  }
 });
 
 describe("rememberSessionModel", () => {

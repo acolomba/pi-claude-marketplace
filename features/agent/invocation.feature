@@ -790,6 +790,163 @@ Feature: Agent invocation
       | gpt-5        | pi has no model named "gpt-5".                    |
       | openai/gpt-5 | pi has no model named "openai/gpt-5".              |
 
+  Scenario: CLAUDE_CODE_SUBAGENT_MODEL selects the model of an agent only when neither its file nor the call names one
+    Given pi inherits the variable "CLAUDE_CODE_SUBAGENT_MODEL" set to "haiku" and runs with the scripted model, these extra models, and these companions:
+      | kind      | name              |
+      | model     | claude-haiku-5-5  |
+      | model     | claude-sonnet-5-6 |
+      | companion | pi-subagents      |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model   | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. |         | Review the files named in the task. |
+      | follower.md | follower | Follows the conversation.      | inherit | Do the work that the task names.    |
+      | planner.md  | planner  | Plans the work.                | sonnet  | Plan the work that the task names.  |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                                                               |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false}                                     |
+      | The README has no problems. |          |                                                                                                         |
+      |                             | subagent | {"agent":"demo:follower","task":"Sort the README.","async":false}                                       |
+      | The README is sorted.       |          |                                                                                                         |
+      |                             | subagent | {"agent":"demo:planner","task":"Plan the README.","async":false}                                        |
+      | One section is enough.      |          |                                                                                                         |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the changelog.","async":false,"model":"faux/claude-sonnet-5-6"} |
+      | The changelog has none.     |          |                                                                                                         |
+      | All agents answered.        |          |                                                                                                         |
+    When the user prompts "Ask the agents about the README, then the reviewer about the changelog."
+    Then the model calls run on these models:
+      | call | model                  |
+      | 1    | faux/faux-1            |
+      | 2    | faux/claude-haiku-5-5  |
+      | 3    | faux/faux-1            |
+      | 4    | faux/faux-1            |
+      | 5    | faux/faux-1            |
+      | 6    | faux/claude-sonnet-5-6 |
+      | 7    | faux/faux-1            |
+      | 8    | faux/claude-sonnet-5-6 |
+      | 9    | faux/faux-1            |
+
+  Scenario: CLAUDE_CODE_SUBAGENT_MODEL selects the model of each agent of a call with several tasks and of a chain
+    Given pi-subagents runs the children of a foreground workflow in pi's own process, with workflow scripts disabled
+    Given pi inherits the variable "CLAUDE_CODE_SUBAGENT_MODEL" set to "haiku" and runs with the scripted model, these extra models, and these companions:
+      | kind      | name              |
+      | model     | claude-haiku-5-5  |
+      | model     | claude-sonnet-5-6 |
+      | companion | pi-subagents      |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | body                                |
+      | planner.md  | planner  | Plans the work.                | Plan the work that the task names.  |
+      | reviewer.md | reviewer | Reviews the files it is given. | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                          | tool     | arguments                                                                                                                                            |
+      |                                | subagent | {"tasks":[{"agent":"demo:planner","task":"Plan the README."},{"agent":"demo:reviewer","task":"Review the README."}],"async":false}                   |
+      | The README needs no change.    |          |                                                                                                                                                      |
+      | The README needs no change.    |          |                                                                                                                                                      |
+      |                                | subagent | {"options":{"chain":[{"agent":"demo:planner","task":"Plan the changelog."},{"agent":"demo:reviewer","task":"Review the changelog."}]},"async":false} |
+      | One section is enough.         |          |                                                                                                                                                      |
+      | The changelog has no problems. |          |                                                                                                                                                      |
+      | All agents answered.           |          |                                                                                                                                                      |
+    When the user prompts "Ask both agents about the README, then about the changelog."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | faux/claude-haiku-5-5 |
+      | 3    | faux/claude-haiku-5-5 |
+      | 4    | faux/faux-1           |
+      | 5    | faux/claude-haiku-5-5 |
+      | 6    | faux/claude-haiku-5-5 |
+      | 7    | faux/faux-1           |
+
+  Scenario: CLAUDE_CODE_SUBAGENT_MODEL selects the model of the user's agent when a call asks for it and the project has an agent of the same name
+    Given pi inherits the variable "CLAUDE_CODE_SUBAGENT_MODEL" set to "haiku" and runs with the scripted model, these extra models, and these companions:
+      | kind      | name              |
+      | model     | claude-haiku-5-5  |
+      | model     | claude-sonnet-5-6 |
+      | companion | pi-subagents      |
+    Given the marketplace "personal" is published as a dir source
+    Given the marketplace "personal" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "personal" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. |       | Review the files named in the task. |
+    Given the marketplace "shared" is published as a dir source
+    Given the marketplace "shared" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "shared" has these agents:
+      | file        | name     | description                    | model  | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | sonnet | Review the files named in the task. |
+    Given the marketplace "personal" is added to the user scope
+    Given the marketplace "shared" is added to the project scope
+    Given the user has run "/claude:plugin install demo@personal --scope user"
+    Given the user has run "/claude:plugin install demo@shared --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                                                           |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"options":{"agentScope":"user"}} |
+      | The README has no problems. |          |                                                                                                     |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the changelog.","async":false}                              |
+      | The changelog has none.     |          |                                                                                                     |
+      | Neither file has a problem. |          |                                                                                                     |
+    When the user prompts "Ask your reviewer to check the README, then the reviewer of the project to check the changelog."
+    Then the model calls run on these models:
+      | call | model                  |
+      | 1    | faux/faux-1            |
+      | 2    | faux/claude-haiku-5-5  |
+      | 3    | faux/faux-1            |
+      | 4    | faux/claude-sonnet-5-6 |
+      | 5    | faux/faux-1            |
+
+  Scenario: A value of CLAUDE_CODE_SUBAGENT_MODEL that cannot run gives the conversation's model, with one warning
+    Given pi inherits the variable "CLAUDE_CODE_SUBAGENT_MODEL" set to "no-such-model" and runs with the scripted model, these extra models, and these companions:
+      | kind      | name              |
+      | model     | claude-haiku-5-5  |
+      | model     | claude-sonnet-5-6 |
+      | companion | pi-subagents      |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                              |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false}    |
+      | The README has no problems. |          |                                                                        |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the changelog.","async":false} |
+      | The changelog has none.     |          |                                                                        |
+      | Neither file has a problem. |          |                                                                        |
+    When the user prompts "Ask the reviewer to check the README, then the changelog."
+    Then the turn reports this warning diagnostic:
+      | header | The agent demo:reviewer runs on this session's model. |
+      | line   | pi has no model named "no-such-model".                |
+      | line   | CLAUDE_CODE_SUBAGENT_MODEL names it.                  |
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+      | 2    | faux/faux-1 |
+      | 3    | faux/faux-1 |
+      | 4    | faux/faux-1 |
+      | 5    | faux/faux-1 |
+
   Scenario: An agent with a model starts in a session that denies extensions to its subagents
     Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and pi-subagents, and another extension denies extensions to its subagents
     Given the marketplace "fixtures" is published as a dir source

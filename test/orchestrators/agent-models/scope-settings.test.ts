@@ -3,7 +3,10 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
-import { readScopeSettings } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/scope-settings.ts";
+import {
+  projectRootOf,
+  readScopeSettings,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/scope-settings.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import type { TestContext } from "node:test";
@@ -90,6 +93,22 @@ for (const { words, settings, folders, project } of [
 
     // assert
     assert.deepStrictEqual(read, { user: settingsOf("user"), project });
+  });
+}
+
+for (const { words, settings, root } of [
+  { words: "a folder above it", settings: { repo: REPO }, root: path.join("..", "..") },
+  { words: "no folder", settings: {}, root: undefined },
+]) {
+  test(`D-CPL4-04: the project of a folder is ${words}`, async (t) => {
+    // arrange
+    const cwd = await createProject(t, settings);
+
+    // act
+    const found = projectRootOf(cwd);
+
+    // assert
+    assert.strictEqual(found, root === undefined ? undefined : path.resolve(cwd, root));
   });
 }
 

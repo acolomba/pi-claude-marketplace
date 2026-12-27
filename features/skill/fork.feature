@@ -356,6 +356,50 @@ Feature: Skill fork
       | call | model       |
       | 1    | faux/faux-1 |
 
+  Scenario Outline: A typed skill that forks runs its child on the model of CLAUDE_CODE_SUBAGENT_MODEL only when neither the skill nor its agent names one
+    Given pi inherits the variable "CLAUDE_CODE_SUBAGENT_MODEL" set to "haiku" and runs with the scripted model, these extra models, and these companions:
+      | kind      | name              |
+      | model     | claude-haiku-5-5  |
+      | model     | claude-sonnet-5-6 |
+      | companion | pi-subagents      |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description        | model  | body              |
+      | reviewer.md | reviewer | Reviews the notes. |        | Review the notes. |
+      | editor.md   | editor   | Edits the notes.   | sonnet | Edit the notes.   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Checks the notes.
+      context: fork
+      <fields>
+      ---
+
+      Check the notes.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply               |
+      | The notes are fine. |
+    When the user prompts "/skill:demo-fork"
+    Then the model calls run on these models:
+      | call | model   |
+      | 1    | <model> |
+
+    Examples:
+      | fields                                  | model                  |
+      | background: false                       | faux/claude-haiku-5-5  |
+      | background: false\nagent: demo:reviewer | faux/claude-haiku-5-5  |
+      | background: false\nagent: demo:editor   | faux/claude-sonnet-5-6 |
+      | background: false\nmodel: inherit       | faux/faux-1            |
+      | background: false\nagent: Explore       | faux/faux-1            |
+
   Scenario: A typed skill that forks to an agent that does not exist runs in a general-purpose child
     Given pi runs with the scripted model and these companions:
       | companion    |
