@@ -327,7 +327,7 @@ An installed plugin whose entry is refused now shows as unavailable in its catal
 
 ### Q7b: path rules (PATHRULE-01)
 
-57 patterns × 21 files were tried for `if`, and a set for `disallowed-tools`. [probe] All open points of the backlog entry are settled:
+59 patterns × 21 files were tried for `if` (the script and its log hold 59, corrected 2026-12-27), and a set for `disallowed-tools`. [probe] All open points of the backlog entry are settled:
 
 | Point | Claude Code 2.1.358 | Ours today |
 |---|---|---|

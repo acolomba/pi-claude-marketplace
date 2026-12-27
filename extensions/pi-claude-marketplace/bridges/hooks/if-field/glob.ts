@@ -562,9 +562,9 @@ function withoutEndSpaces(raw: string): string {
  *   4. one name        -> gitignore-bare  (absoluteBase = cwd, any depth)
  *   5. more names      -> cwd             (absoluteBase = cwd)
  *
- * A leading `./` counts for nothing in the last three. As a limit, `<name>/**`
- * stands at any depth too. A pattern that starts with `!` or `#` matches
- * nothing, as in Claude Code.
+ * A leading `./` counts for nothing in the last three. `<name>/**` stands at
+ * any depth too as a limit, and in both modes when the name starts with `**`. A
+ * pattern that starts with `!` or `#` matches nothing, as in Claude Code.
  */
 function resolveAnchor(
   pattern: string,
@@ -601,8 +601,12 @@ function resolveAnchor(
     relative.startsWith("!") || relative.startsWith("#")
       ? [{ kind: "never" }]
       : tokenizePath(names);
+  const [first = ""] = names;
   const anyDepth =
-    names.length === 1 || (mode === "deny" && names.length === 2 && names[1] === GLOBSTAR);
+    names.length === 1 ||
+    (names.length === 2 &&
+      names[1] === GLOBSTAR &&
+      (mode === "deny" || first.startsWith(GLOBSTAR)));
   return anyDepth
     ? {
         anchor: { kind: "gitignore-bare" },

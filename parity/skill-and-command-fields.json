@@ -196,7 +196,11 @@
           "requirement": "PHRN-09"
         },
         {
-          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. It also misses three other spellings of a file name that Pi's read tool tries when the file is missing. Claude Code refuses such a link.",
+          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. Claude Code refuses such a link.",
+          "requirement": "PHRN-09"
+        },
+        {
+          "text": "A rule with a path compares accented letters as they are written. A rule with `é` as one sign misses a call that writes a letter and an accent, and on macOS both names open the same file. No run showed what Claude Code does there.",
           "requirement": "PHRN-09"
         },
         {
@@ -458,7 +462,11 @@
           "requirement": "PHRN-09"
         },
         {
-          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. It also misses three other spellings of a file name that Pi's read tool tries when the file is missing. Claude Code refuses such a link.",
+          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. Claude Code refuses such a link.",
+          "requirement": "PHRN-09"
+        },
+        {
+          "text": "A rule with a path compares accented letters as they are written. A rule with `é` as one sign misses a call that writes a letter and an accent, and on macOS both names open the same file. No run showed what Claude Code does there.",
           "requirement": "PHRN-09"
         },
         {
