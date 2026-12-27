@@ -175,6 +175,21 @@ describe("createAgentModelNotice", () => {
     assert.ok((entry?.header.length ?? 0) < 300);
   });
 
+  test("D-SG-35: the warning replaces a credential in the name of an agent before the cut", () => {
+    // arrange
+    const entries: unknown[] = [];
+    const notice = createAgentModelNotice(entryPi(entries));
+    const words = "a ".repeat(75);
+    const keyForm = ["sk-ant", "api03", `${"x".repeat(93)}AA`].join("-");
+
+    // act
+    notice.warn(RPC, { ...FALLBACK, agent: `${words}${keyForm}` });
+
+    // assert
+    const [entry] = entries as { header: string }[];
+    assert.strictEqual(entry?.header, `The agent ${words}*** runs on this session's model.`);
+  });
+
   test("NFR-2: a notice that cannot be shown leaves one debug line and does not throw", (t) => {
     // arrange
     const logged = captureDebugLog(t);
