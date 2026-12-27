@@ -23,20 +23,34 @@ function entriesOf(pluginIds: readonly string[]): string {
 
 /**
  * Pi keeps no list of the projects that have a plugin, so the sentence names
- * the step for a project that this command cannot see. An uninstall in the user
- * scope says nothing, as in Claude Code.
+ * the step for a project that this command cannot see.
  */
+function otherProjectSentence(deleted: readonly string[]): string {
+  const target = deleted.length === 1 ? ` ${deleted.join("")} KEY=VALUE` : "";
+  return (
+    `If another project uses ${anyOf(deleted)}, save its options there again ` +
+    `with /claude:plugin configure${target}.`
+  );
+}
+
+/** An uninstall in the user scope says nothing, as in Claude Code. */
 function deletedLines({ scope, deleted }: OptionDeleteOutcome): readonly string[] {
-  if (scope === "user" || deleted.length === 0) {
+  return scope === "user" || deleted.length === 0
+    ? []
+    : [`Deleted the saved options of ${deleted.join(", ")}. ${otherProjectSentence(deleted)}`];
+}
+
+/**
+ * Unlike an uninstall, a removal says it in both scopes, as Claude Code does:
+ * the user named the marketplace and not its plugins.
+ */
+function removalDeletedLines({ scope, deleted }: OptionDeleteOutcome): readonly string[] {
+  if (deleted.length === 0) {
     return [];
   }
 
-  const target = deleted.length === 1 ? ` ${deleted.join("")} KEY=VALUE` : "";
-  return [
-    `Deleted the saved options of ${deleted.join(", ")}. ` +
-      `If another project uses ${anyOf(deleted)}, save its options there again ` +
-      `with /claude:plugin configure${target}.`,
-  ];
+  const said = `The removal also deleted the saved options of ${deleted.join(", ")}.`;
+  return [scope === "user" ? said : `${said} ${otherProjectSentence(deleted)}`];
 }
 
 /**
@@ -70,9 +84,14 @@ function failedLines({ failed }: OptionDeleteOutcome): readonly string[] {
       ];
 }
 
-/** What a result says about the saved options of the plugins that it removed. */
+/** What an uninstall or a prune says about the saved options of the plugins that it removed. */
 export function optionDeleteLines(outcome: OptionDeleteOutcome): readonly string[] {
   return [...deletedLines(outcome), ...undecidedLines(outcome), ...failedLines(outcome)];
+}
+
+/** What the removal of a marketplace says about the saved options of its plugins. */
+export function removalOptionLines(outcome: OptionDeleteOutcome): readonly string[] {
+  return [...removalDeletedLines(outcome), ...undecidedLines(outcome), ...failedLines(outcome)];
 }
 
 /** Why the saved options of the plugin are still there, or may be. */

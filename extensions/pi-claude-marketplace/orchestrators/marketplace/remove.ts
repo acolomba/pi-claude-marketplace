@@ -59,7 +59,9 @@
 //        - marketplace data dir + clone dir (github/url sources; ONLY when the
 //          state record was deleted, so never after a failed plugin; MR-7)
 //        - cleanup failures are SWALLOWED silently per D-18-01.
-//   4. Compose user-visible output via one `notify(opts.ctx, opts.run, ...)` call.
+//   4. D-PO4-06 (standalone only): delete the saved options of the plugins
+//      that this remove uninstalled, under the user scope's own lock.
+//   5. Compose user-visible output via one `notify(opts.ctx, opts.run, ...)` call.
 //
 // D-02: hand-rolled try/catch loop (NOT the phase-ledger runner).
 // D-03 corollary: per-plugin order mirrors PU-1 (skills → commands → agents → MCP).
@@ -103,6 +105,8 @@ import {
 } from "../../transaction/with-state-guard.ts";
 import { collectPluginClonesLocked } from "../plugin/clone-gc.ts";
 import { buildScopeDeclarationIndex, withoutDisabledHolders } from "../plugin/dependency-index.ts";
+import { removalOptionLines } from "../plugin/option-delete.messaging.ts";
+import { deleteSavedOptions } from "../plugin/option-delete.ts";
 import { applyPartialCascadeFold } from "../plugin/shared.ts";
 
 import { composeHeldRemovalCause, REMOVE_CONTEXT, type RemoveRowMsg } from "./remove.messaging.ts";
@@ -127,6 +131,7 @@ import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ScopeDeclarationIndexResult } from "../plugin/dependency-index.ts";
+import type { OptionDeleteOutcome } from "../plugin/option-delete.ts";
 
 type RecordedSourceKind = "github" | "url" | "hosted" | "path" | "unknown";
 
@@ -1338,6 +1343,39 @@ function dropRemovedHooks(
 }
 
 /**
+ * D-PO4-06: deletes the saved options of the plugins that this remove
+ * uninstalled. It runs after the state is saved and the lock released, because
+ * the deletion takes the lock of the user scope, which the remove may have
+ * held. `apply` and a load reach the remove in orchestrated mode. There the
+ * user edited a file and did not ask for an uninstall, so the options stay
+ * (D-PO4-07).
+ */
+async function deleteUnstagedPluginOptions(
+  opts: RemoveMarketplaceOptions,
+  orchestrated: boolean,
+  scope: Scope,
+  successfullyUnstaged: readonly string[],
+): Promise<OptionDeleteOutcome> {
+  if (orchestrated || successfullyUnstaged.length === 0) {
+    return { scope, deleted: [] };
+  }
+
+  return deleteSavedOptions({
+    cwd: opts.cwd,
+    scope,
+    pluginIds: successfullyUnstaged.map((plugin) => `${plugin}@${opts.name}`),
+  });
+}
+
+/** D-PO4-06: the `advisories` member, omitted when there is nothing to say. */
+function optionAdvisories(outcome: OptionDeleteOutcome): {
+  readonly advisories?: readonly string[];
+} {
+  const advisories = removalOptionLines(outcome);
+  return advisories.length === 0 ? {} : { advisories };
+}
+
+/**
  * RECON-03: returns `RemoveMarketplaceOutcome` in orchestrated mode and
  * `undefined` in standalone mode.
  *
@@ -1474,6 +1512,13 @@ async function runRemoveOutcome(
     sourceKindAtRecord: removal.sourceKind,
   });
 
+  const optionOutcome = await deleteUnstagedPluginOptions(
+    opts,
+    orchestrated,
+    resolved.scope,
+    successfullyUnstaged,
+  );
+
   // One MarketplaceNotificationMessage per outcome, emitted via one
   // notify(opts.ctx, opts.run, ...) call; `plugins[]` carries one
   // PluginUninstalledMessage per successfully unstaged plugin (D-22-02).
@@ -1498,7 +1543,7 @@ async function runRemoveOutcome(
   }
 
   if (!orchestrated) {
-    emitCleanRemoval(opts, resolved.scope, successfullyUnstaged, workflowKept);
+    emitCleanRemoval(opts, resolved.scope, successfullyUnstaged, workflowKept, optionOutcome);
     notifyMcpConfigNotices(opts.ctx, opts.run, mcpConfigNotices);
   }
 
@@ -1553,6 +1598,7 @@ function emitCleanRemoval(
   scope: Scope,
   successfullyUnstaged: readonly string[],
   workflowKept: readonly string[],
+  optionOutcome: OptionDeleteOutcome,
 ): void {
   const removedRows: Single<MarketplaceRows<RemoveRowMsg>> = [
     {
@@ -1562,5 +1608,13 @@ function emitCleanRemoval(
       plugins: successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept)),
     },
   ];
-  notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, removedRows, undefined, "single");
+  notifyWithContext(
+    opts.ctx,
+    opts.run,
+    REMOVE_CONTEXT,
+    removedRows,
+    undefined,
+    "single",
+    optionAdvisories(optionOutcome),
+  );
 }

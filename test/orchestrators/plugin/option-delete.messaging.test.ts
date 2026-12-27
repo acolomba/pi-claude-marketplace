@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   optionDeleteLines,
+  removalOptionLines,
   withOptionDeleteReason,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-delete.messaging.ts";
 
@@ -112,6 +113,78 @@ for (const { title, outcome, lines } of [
 
     // act
     const said = optionDeleteLines(outcome);
+
+    // assert
+    assert.deepStrictEqual(said, expectedLines);
+  });
+}
+
+for (const { title, outcome, lines } of [
+  {
+    title: "names the one plugin of a removal in the user scope",
+    outcome: { scope: "user", deleted: ["demo@catalog"] },
+    lines: ["The removal also deleted the saved options of demo@catalog."],
+  },
+  {
+    title: "names several plugins of a removal in the user scope",
+    outcome: { scope: "user", deleted: ["demo@catalog", "lib@catalog"] },
+    lines: ["The removal also deleted the saved options of demo@catalog, lib@catalog."],
+  },
+  {
+    title:
+      "names the one plugin of a removal in the project scope and the step for another project",
+    outcome: { scope: "project", deleted: ["demo@catalog"] },
+    lines: [
+      "The removal also deleted the saved options of demo@catalog. If another project uses " +
+        "demo@catalog, save its options there again with " +
+        "/claude:plugin configure demo@catalog KEY=VALUE.",
+    ],
+  },
+  {
+    title:
+      "names several plugins of a removal in the project scope and the step for another project",
+    outcome: { scope: "project", deleted: ["demo@catalog", "lib@catalog"] },
+    lines: [
+      "The removal also deleted the saved options of demo@catalog, lib@catalog. If another " +
+        "project uses one of these plugins, save its options there again with " +
+        "/claude:plugin configure.",
+    ],
+  },
+  {
+    title: "says nothing about a removal that deleted nothing",
+    outcome: { scope: "user", deleted: [] },
+    lines: [],
+  },
+  {
+    title: "gives the sentences of a removal in the order deleted, kept, and failed",
+    outcome: {
+      scope: "user",
+      deleted: ["one@catalog"],
+      undecided: { pluginIds: ["two@catalog"], scope: "project", file: "state.json" },
+      failed: { pluginIds: ["three@catalog"], reason: "unreadable" },
+    },
+    lines: [
+      "The removal also deleted the saved options of one@catalog.",
+      "The saved options of two@catalog were kept, because state.json of the project scope " +
+        "cannot be read, so it is not known whether two@catalog is still installed there. " +
+        'To delete them, remove the entry "two@catalog" under "pluginConfigs" in the ' +
+        "user's claude-plugins.json.",
+      "Saved options for three@catalog may not have been deleted. To remove them, make sure " +
+        "that the user's claude-plugins.json is valid and writable, and then delete the entry " +
+        '"three@catalog" under "pluginConfigs".',
+    ],
+  },
+] satisfies readonly {
+  readonly title: string;
+  readonly outcome: OptionDeleteOutcome;
+  readonly lines: readonly string[];
+}[]) {
+  test(`D-PO4-06: ${title}`, () => {
+    // arrange
+    const expectedLines = lines;
+
+    // act
+    const said = removalOptionLines(outcome);
 
     // assert
     assert.deepStrictEqual(said, expectedLines);
