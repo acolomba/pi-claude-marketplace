@@ -1265,6 +1265,24 @@ Feature: Plugin TUI uninstall
     Then the plugin picker is closed without a duplicate notice
     Then both scopes' declarations and staged files are unchanged
 
+  Scenario: A question with one answer names no key that chooses
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | top  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install top@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Up Enter End Enter" in the plugin browser
+    Then the plugin browser shows these hints:
+      """
+
+      Enter select · Esc back
+      """
+    When the user presses "Escape Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: A plugin that needs a removed one still loads
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:

@@ -505,7 +505,9 @@ function canKeepText(key: string, lines: readonly string[]): boolean {
     return footer.includes("Esc close") && !lines.some((line) => line.trim().startsWith("❯ "));
   }
 
-  return ["Left", "Right", "Tab", "Shift+Tab"].includes(key) && footer.includes("Tab/←→ choose");
+  // A question with one answer names no key that chooses.
+  const isQuestion = footer.includes("Tab/←→ choose") || footer.trim().startsWith("Enter select");
+  return isQuestion && ["Left", "Right", "Tab", "Shift+Tab"].includes(key);
 }
 
 /** Waits for a browser redraw or a return to the editor after a key. */

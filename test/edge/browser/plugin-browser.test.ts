@@ -905,7 +905,7 @@ describe("the question of a removal", () => {
     needers: [],
     ...facts,
   });
-  const cancelOnly = /\n❯ Cancel\n/u;
+  const cancelOnly = /\n❯ Cancel\nEnter select · Esc back$/u;
 
   /** Answers each read with who needs the plugin at that moment. */
   function reading(read: () => Promise<Read | undefined>, change = () => outcome()) {

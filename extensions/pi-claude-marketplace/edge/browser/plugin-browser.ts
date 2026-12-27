@@ -869,6 +869,11 @@ function infoLines({ of }: InfoPage): DocumentLine[] {
     : [marketTitle(of.market), "Source: " + of.market.source];
 }
 
+/** The keys of a question. One answer alone leaves nothing to choose. */
+function questionKeys(answers: number): string[] {
+  return answers > 1 ? ["Tab/←→ choose", "Enter select"] : ["Enter select"];
+}
+
 /** Whether a page asks before it removes something. Its first button is Cancel (TUI-S44). */
 function isQuestion(page: Page): page is Extract<Page, Removal | Clearing> {
   return page.kind === "remove" || page.kind === "clear";
@@ -4360,7 +4365,7 @@ export class PluginBrowser {
     }
 
     if (isQuestion(this.page)) {
-      help.push("Tab/←→ choose", "Enter select");
+      help.push(...questionKeys(this.items.length));
     }
 
     if (this.editing && this.ring.latest() !== undefined) {
