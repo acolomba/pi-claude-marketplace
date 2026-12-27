@@ -108,6 +108,8 @@ The fixture installs `app@tools` in both scopes. Only the dependency on `lib` in
 
 The form opens with `Keep data` off and `Prune unused dependencies` on, and the marker is on `Keep data`. This scenario turns Prune off, so `lib@tools` stays. "Uninstall deletes or keeps the saved data as chosen" keeps Prune on and checks the files of both plugins. The form of a plugin that Base and Local both declare has neither box, because its installation stays.
 
+The question names what goes and who still needs the plugin. "The question names every plugin that goes and every plugin that still needs it" has each kind of name. The browser reads these facts when the question opens, and the command checks the names of the dependencies again under the scope lock. To test that check, run "A removal that would take more than the question named asks again". A dependency that another plugin needs has a question with `Cancel` alone.
+
 To test a terminal without inverse styling, run `node scripts/tui-compare.mjs --case M3-plain-cancel,M3-plain-confirm`. Both hosts use `FORCE_COLOR=0` and `TERM=xterm-256color`. The ordinary monochrome comparison keeps inverse styling. On the plain prompt, the pin shows identical choices after each arrow key. Pi replaces one space with `❯` at column 3 for Cancel or column 13 for Uninstall. This is the only prompt difference that D-PBT-06 allows. Compare the raw frames before Enter and the destination after Enter. Left must restore Cancel. The question before `Clear messages ^L` has the same rule, and `Clear` is its second choice.
 
 Case L5 uses the same terminal for a search, its result and the install form. Those parts have a marker on both sides, so the comparison allows no difference there. Neither side draws a caret in the field.

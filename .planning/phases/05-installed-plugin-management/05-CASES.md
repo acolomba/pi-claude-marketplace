@@ -19,6 +19,8 @@ The letters are those of the inventory: E for Enable and Disable, U for Update, 
 | --- | --- |
 | [installed.feature](../../../features/plugin/tui/installed.feature) | E32-base, E34-needed, E35-back, and the changed M5-form-true, M5-form-false, M5-form-absent |
 | [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | E33-needed, E36-unreadable |
+| [uninstall.feature](../../../features/plugin/tui/uninstall.feature) | N30 to N37, and the changed M3, M4 and R11-dependent |
+| [retry.feature](../../../features/plugin/tui/retry.feature) | Y33-again, and the changed Y4-remove |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | The changed H6-second, which now also runs on the pin |
 
 ## Rules of the comparison
@@ -32,8 +34,10 @@ When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scri
 | `(Local overrides Base)` in the Scope row | Wraps `layerTag` for a plugin whose two values of `enabled` differ. A marketplace keeps the words of the pin | D-05 |
 | `Open plugin` on the message of a change that Local overrides | Gives the message its plugin, and no Retry | TUI-S71: every message about a plugin leads to it |
 | `Dependencies:` and `Required by:` in Info | Adds the lines to `pluginInfo`, before the sentence about a remote or an unavailable plugin. The rule `nameDependencies` of the comparison is gone | PBC-04, and D-06 for `Required by:` |
+| In the question of a removal: each unused dependency with ` (unused dependency)`, `Still needed by:` with its plugins, what becomes of them, and `, also of the unused dependencies` behind the sentence about the data | `wordRemoval` wraps `removalPlan`. The names come from the records of the fixture through the `pruneCandidates` of the pin | PBL-08. It replaces the sentence of the pin that is false, see "Reviewed differences" |
+| `Pruned: …`, `Still needed by …` and `Data kept.` after `Uninstalled app.` | `wordRemoval` wraps `notify`. Three names, and then `and N more` | The command says it, and the pin does not |
 
-| ` Data kept.` after `Uninstalled app.` | `wordRemoval` adds it when `Keep data` was on | The command says it, and the pin does not |
+A fixture can name plugins in `uninstalled`. Pi installs and uninstalls them before the browser opens, so a dependency of such a plugin is left over. The pin has only the result.
 
 The first line of a question can end with the arrow of a scrollbar at 60x20, because the sentence about Prune made the question longer. `markPlainChoice` leaves out that arrow when it looks for the title and the first line of the question without inverse. Its self-test has such a frame.
 
@@ -73,10 +77,26 @@ The result of an Enable adds `Also enabled: ` with the plugins whose row has `de
 
 `edge/browser/removal-text.ts` holds the options of the form and the lines of the question. The options are in the form only while the plugin really goes. They travel in the selection, so the message of the removal shows them as `--keep-data` and `--prune`, and Retry asks with them.
 
+The browser reads the records again before each question (`ask` in `plugin-browser.ts`). `Working…` stands there meanwhile, and Escape goes back. `readDependents` finds the unused dependencies with `pruneOrphans`, which is the function that the command uses. The question carries their names to the command, and `decideRemoval` compares them under the scope lock. One name more refuses before any change.
+
+| Typed row | Kind | What the browser does |
+| --- | --- | --- |
+| `failed {concurrently updated}` of Uninstall | `changed` | It says `Uninstall preview changed. Review it again.`, reads again, and asks with the new names and Cancel selected. If the plugin is gone, it goes back to the list |
+| `failed {dependents remain}` of Uninstall | `needed` | `lib stays installed.` and the first cause of the row. The question refuses first, so this takes another Pi in between |
+
 | Case | Result and what must not happen | Fault |
 | --- | --- | --- |
 | N30-options | `app` is in Base alone. The form opens on `[ ] Keep data`, with `[x] Prune unused dependencies` below it. After `Space Down Space End Enter` the question says `Keep saved plugin data.` and `Leave unused dependency installations in place.` Cancel returns to the form with both choices as they were | `wrong check` |
-| N33-delete, N33-keep (only Pi) | `app` and its unused dependency `lib` each have a file in their data folder. By default both folders go. With `Keep data` both files keep their text | `lingering data`, `lost data` |
+| N33-delete, N33-keep (only Pi) | `app` and its unused dependency `lib` each have a file in their data folder. By default both folders go. With `Keep data` both files keep their text. The result says `Pruned: lib@tools.`, and `Data kept.` in the second case | `lingering data`, `lost data` |
+| N31-names | `app` needs `lib`, which needs `core`. `old` is left over from an earlier removal. `top` and the disabled `off` need `app`. The question names all six, says that the next `/claude:plugin apply` installs `app` again for the enabled one, and that Enable of the disabled one fails until then. The result names what went and `top@tools` | `unnamed removal` |
+| N34-more (only Pi) | With the question for `app` open, another Pi uninstalls `other`, so `lib` would go too. `Uninstall` changes no declaration, record, staged file or data file. The question comes again and names `lib@tools` | `write on cancel` |
+| N34-fewer (only Pi) | The question names `lib`. Another Pi installs `other`, which needs it. The removal goes on, and `lib` stays | `pruned dependency` |
+| N35-needed (only Pi) | `lib` came with `top`. Its question gives the reason, and `Cancel` is the only button | `offered removal` |
+| N36-reload (only Pi) | After the removal of `app`, Enable of `off` fails and names `app@tools`. After `Ctrl+R` the skill of `top` is there, and the load says that `app` will install | `wrong reason` |
+| N37-unreadable (only Pi) | The catalog of `other@spare` is broken. The question says so, and `Cancel` is the only button | `offered removal` |
+| Y33-again (only Pi) | A removal of `app` with `Keep data` fails, because the scope is locked. Then `other` goes. Retry asks with Cancel selected, keeps `Keep data`, and names `lib`. After `Uninstall`, the data of `lib` is still there | `unnamed removal` |
+| R11-dependent | `lib` needs `app`. The question has `Still needed by:` with `lib@tools`, and the result says `Still needed by lib@tools.` | `lost result` |
+| M4-retain, M4-delete (only Pi in the race) | As before, up to the refusal. Then the new question is there at once | `write on cancel` |
 
 ## Inventory rows
 
@@ -108,14 +128,14 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 | R33 | Version change, omitted content, `Data kept.` | 05-05 | |
 | R34 | Works offline | 05-05 | |
 | N30 | Keep data off, Prune on, both absent while the other configuration declares it | 05-02 | N30-options. M4-cancel has the form of two configurations without the options |
-| N31 | The question: lists first, Cancel selected, scroll at 60×20 | 05-02 | |
-| N32 | It names prune members and dependents (D) | 05-02 | |
+| N31 | The question: lists first, Cancel selected, scroll at 60×20 | 05-02 | N31-names in all 16 folders. `plugin-browser.test.ts` has the long question |
+| N32 | It names prune members and dependents (D) | 05-02 | N31-names, R11-dependent. `removal-text.test.ts` has hostile names and each mix of enabled and disabled plugins |
 | N33 | Data folder, also of pruned plugins | 05-02 | N33-delete and N33-keep, on the real disk |
-| N34 | More would go: refusal, fresh question. Fewer: proceeds | 05-02 | |
-| N35 | Undeclared dependency that is needed: reason, no button | 05-02 | |
-| N36 | Dependents are disabled after Reload | 05-02 | |
-| N37 | Unreadable catalog: the question says so | 05-02 | |
-| N38 | After the removal: back to the list | 05-02 | |
+| N34 | More would go: refusal, fresh question. Fewer: proceeds | 05-02 | N34-more, N34-fewer, M4-retain, M4-delete. `uninstall.test.ts` has the check under the lock |
+| N35 | Undeclared dependency that is needed: reason, no button | 05-02 | N35-needed |
+| N36 | Dependents are disabled after Reload | 05-02 | N36-reload proves the opposite: they still load. See "Reviewed differences" |
+| N37 | Unreadable catalog: the question says so | 05-02 | N37-unreadable. An invalid configuration gives the same question without a name, in `removal-preview.test.ts` |
+| N38 | After the removal: back to the list | 05-02 | M3-confirm |
 | B1 | `Actions ^A`: rows, order, when it shows | 05-06 | |
 | B2 | Update plugins on Installed | 05-06 | |
 | B3 | Update plugins on a marketplace page | 05-06 | |
@@ -137,13 +157,17 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 | Y30 | Retry of Update and Reinstall of one | 05-08 | |
 | Y31 | Retry of a bulk run: failed and not started only | 05-08 | |
 | Y32 | No Retry for needs Partial, held, `stays installed` | 05-08 | |
-| Y33 | Retry of a removal asks again with new facts | 05-02 | |
+| Y33 | Retry of a removal asks again with new facts | 05-02 | Y33-again, Y4-remove |
 | Y34 | Retry with Partial after the offer changed opens the form | 05-08 | |
 | Y35 | Retry of a prune | 05-08 | |
 
 ## Reviewed differences
 
 The rows of the table in "Rules of the comparison" are lasting differences from the pin. The pin keeps `(Base, Local)` when the two values differ, its message of a refused change leads nowhere, and its Info names neither what a plugin needs nor who needs it.
+
+The pin says before a removal: `Any plugins that require this plugin will be disabled on the next load.` That is false in Pi, and the browser does not say it. Measured on commit `e7e6c9c7`, with `lib` that needs `app`: after the removal of `app` and a load, `lib` still loads, and the load reports `app` as `will install`. No load disables a plugin (APL-D1). The next `/claude:plugin apply` installs `app` again, and it disables `lib` only when that fails. The question says this instead. N36-reload repeats the first half.
+
+The pin always offers `Uninstall`. Pi has only `Cancel` when the command would refuse: for a dependency that another plugin needs, and when nobody can read who needs the plugin.
 
 The reviewed differences of [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) still hold, up to the one that ends with this phase.
 
@@ -155,11 +179,14 @@ No tool checks these sentences as a whole. Each row says where to look.
 | --- | --- |
 | PBL-06. The browser must never show a state that another configuration overrides as the effective one | The mark and the status of a plugin come from the merged configuration and the record, through the rows of `list`. `pluginLayer` in `handlers/plugin/browse.ts` adds which configuration decides. E32-base picks Base under a Local that decides, and the page keeps the state of Local |
 | PBL-06. The browser must never offer a change without naming the plugins that it affects, as far as they can be read | Info has them (E33, E36). A blocked Disable names them (E34), and Enable names what came back (E35). The order of the state is that of the command: `readDependents` uses `withoutDisabledHolders`, as Disable does |
+| PBL-08. The browser must never remove a plugin or its data that the question did not name | The command compares the names under the lock (N34-more), so an old question cannot remove more. The sentence about the data covers the dependencies (N33-delete, N33-keep). Someone has to judge whether the sentences say it plainly enough |
+| PBL-08. A question must never promise what Pi does not do | N36-reload shows what a load does. `removal-text.ts` has every sentence |
 
 ## Flagged assumptions
 
 - PBL-06: two configurations that declare the same state show no override. `browse.test.ts` has the pairs of values, and nobody asked a user whether the row should say more.
 - PBL-06: a scope whose records cannot be read offers no change of its plugins. The browser does not open then, and it keeps the lists that it has when a later read fails.
+- PBL-08: a plugin that needs the removed one and that came after the question does not refuse the removal. The result names it. Only one more plugin that goes refuses.
 
 ## Pi only
 
@@ -167,7 +194,11 @@ No tool checks these sentences as a whole. Each row says where to look.
 | --- | --- |
 | E34-needed | The pin disables a plugin that another one needs |
 | E35-back | The pin brings no dependency back |
-| E36-unreadable | The pin reads no file, so no catalog can break |
+| E36-unreadable, N37-unreadable | The pin reads no file, so no catalog can break |
+| N33-delete, N33-keep, Y33-again | The pin has no data folders. The scenarios read the files on disk |
+| N34-more, N34-fewer, Y33-again | The pin has no second session and no lock. The check of the names under the scope lock is proved in Pi and in `uninstall.test.ts` alone |
+| N35-needed | The pin removes a dependency that another plugin needs |
+| N36-reload | The pin loads nothing |
 
 ## Where the two sides are not compared
 
@@ -176,10 +207,17 @@ No tool checks these sentences as a whole. Each row says where to look.
 | E34-needed | Info of `lib` with `Required by: top@tools` |
 | E35-back | The list and the page of the disabled `app` |
 | E36-unreadable | Info of `lib` beside `other@spare`, while both catalogs can be read |
+| N33-delete, N33-keep | The whole removal of an `app` without a dependency |
+| N34-more | The whole removal of `app`, while `other` still needs `lib` |
+| N34-fewer | The whole removal of `app` and `lib` |
+| N35-needed, N37-unreadable | The form of the removal, up to `Uninstall` |
+| N36-reload | The whole removal, with `top` and `off` in the question and `top` in the result |
+| Y33-again | The failure and the question after Retry, while `other` still needs `lib` |
 
 ## Weak proofs
 
 - The case where another Pi writes Local between the look and `Space` on the list has a unit test alone, in `plugin-browser.test.ts`: "Space on the list says so, and the next Space writes Local".
+- The new scenarios of N31 and N34 to N37 were written after the code of the question. Their proof that they can fail is the fault run, not a run against the old code.
 
 ## Evidence
 
@@ -208,3 +246,20 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | Comparison | H6-second in all 16 folders: 16 of 16 matched, with version 2.0.0 on both sides |
 | Work rows | `test/architecture/plugin-picker.test.ts`: 182 passed |
 | All cases at the default size and at 60x20 | Four parts, 598 names asked, 600 of 600 folders matched. `shard-full5-0.log` to `shard-full5-3.log` |
+
+### What Uninstall keeps
+
+| Check | Result |
+| --- | --- |
+| Red in Pi before the change | `uninstall.feature`: 15 of 18 scenarios failed, at the rows of the form or at the keys that expect them. `0502/red1.log` |
+| Faults and clean run | 22 of 22 faults failed at their step, 22 of 22 clean runs passed |
+
+### What a removal takes and who needs the plugin
+
+| Check | Result |
+| --- | --- |
+| Faults and clean run | `0502/t2`: 25 of 25 faults failed at their step, 25 of 25 clean runs passed. These are all cases that open the form or the question and whose scenario changed, and M3-confirm and M4-cancel |
+| Pin | `node scripts/tui-scenarios.mjs`: 207 passed |
+| N30-options and N31-names in all 16 folders | 32 of 32 matched. `shard-mx-0.log` to `shard-mx-3.log` |
+| All cases at the default size and at 60x20 | Four parts, 618 names asked, 620 of 620 folders matched. `shard-full-0.log` to `shard-full-3.log` |
+| Ledger | 340 rows. `--audit-cases`: adapter 321, builtin 19 |
