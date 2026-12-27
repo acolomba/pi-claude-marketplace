@@ -190,6 +190,18 @@
         {
           "text": "When the model starts the command, a tool call in the same message as the start is not refused.",
           "requirement": "PHRN-09"
+        },
+        {
+          "text": "A rule with a path, such as `Read(secrets/**)`, does not hide the files of the folder from a search that starts above it or names no path. Claude Code leaves them out of the results.",
+          "requirement": "PHRN-09"
+        },
+        {
+          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. It also misses three other spellings of a file name that Pi's read tool tries when the file is missing. Claude Code refuses such a link.",
+          "requirement": "PHRN-09"
+        },
+        {
+          "text": "A rule with a path does not refuse a file command or a redirection in Bash, such as `cat secrets/key`. Claude Code applies `Read` and `Edit` rules to the ones that it knows.",
+          "requirement": "PHRN-09"
         }
       ],
       "note": "Two more kinds of calls run although the field names them: calls in a subagent of Pi's own process, and some calls to an MCP server that the user set up. They have the rows `skill.behavior.tool-limits-in-an-in-process-child` and `skill.behavior.tool-limits-for-user-mcp-servers`. So do not use the field as the only guard. A `Write(<path>)` rule refuses the writes of the file here, and in Claude Code it does nothing.",
@@ -439,6 +451,18 @@
       "limits": [
         {
           "text": "When the model starts the skill by reading its file, a tool call in the same message as the read is not refused.",
+          "requirement": "PHRN-09"
+        },
+        {
+          "text": "A rule with a path, such as `Read(secrets/**)`, does not hide the files of the folder from a search that starts above it or names no path. Claude Code leaves them out of the results.",
+          "requirement": "PHRN-09"
+        },
+        {
+          "text": "A rule with a path does not follow a symbolic link, so a read of a link to a guarded file runs. It also misses three other spellings of a file name that Pi's read tool tries when the file is missing. Claude Code refuses such a link.",
+          "requirement": "PHRN-09"
+        },
+        {
+          "text": "A rule with a path does not refuse a file command or a redirection in Bash, such as `cat secrets/key`. Claude Code applies `Read` and `Edit` rules to the ones that it knows.",
           "requirement": "PHRN-09"
         }
       ],
