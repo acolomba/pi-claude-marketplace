@@ -128,6 +128,28 @@ Feature: Hook model switch
       | claude-sonnet-5-6            | claude-sonnet-5-6 | claude-sonnet-5-5 |
       | us.anthropic.claude-opus-5-6 | claude-opus-5-6   | claude-opus-5-5   |
 
+  Scenario: A switch to a model of the plugin agents names the Claude model behind it in the hook input
+    Given pi runs with the scripted model, these extra models, and these companions:
+      | kind      | name             |
+      | model     | claude-opus-5-6  |
+      | model     | claude-haiku-5-5 |
+      | companion | pi-subagents     |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event           | matcher         |
+      | newer | PostModelSwitch | claude-opus-5-6 |
+      | older | PostModelSwitch | claude-opus-5-5 |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    When the user switches the model to "claude-plugins/opus" and waits for 1 hook run
+    Then the hooks record these runs:
+      | event           | session | from model | to model        | requested model | source | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | faux-1     | claude-opus-5-6 | claude-opus-5-6 | sdk    | {project dir} |                 | newer     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
   Scenario: Continuing a saved session on another model runs the PostModelSwitch hook with source resume after the SessionStart hook
     Given the user's pi settings name "faux-1" as the default model
     Given pi runs with the scripted model and the extra model "claude-opus-4-6" and saves its session

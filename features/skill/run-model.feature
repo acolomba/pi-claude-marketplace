@@ -394,6 +394,37 @@ Feature: Skill run model
     When the user starts pi again after the crash and continues the last session on its model
     Then pi's model is "faux/faux-1"
 
+  Scenario: A session on a model of the plugin agents is back on it after pi was killed during the run of a skill with a model
+    Given pi runs with the scripted model, these extra models, and these companions, and saves its session:
+      | kind      | name             |
+      | model     | claude-opus-5-6  |
+      | model     | claude-haiku-5-5 |
+      | companion | pi-subagents     |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: haiku
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the user has switched the model to "claude-plugins/opus"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                                                                           |
+      |       | bash | {"command": "touch tool-running; i=0; while [ -e tool-running ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done"} |
+    Given pi's process has died during the run of the prompt "/skill:demo-review", once its tool created "tool-running"
+    When the user starts pi again after the crash and continues the last session on its model
+    Then pi's model is "claude-plugins/opus"
+
   Scenario: The model comes back after the user stops the run of a skill with a model with Escape
     Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
     Given the marketplace "fixtures" is published as a dir source

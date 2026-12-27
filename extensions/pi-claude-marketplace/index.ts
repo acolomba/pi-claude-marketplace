@@ -465,6 +465,12 @@ export default async function claudeMarketplaceExtension(
   // it reads nothing from Pi. Its early refusal registers before the hooks
   // bridge, so no PreToolUse hook runs for a limited MCP call.
   const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits);
+  // D-CPL4-09: the models of agents stand before the run settings heal a
+  // crashed run, which can give the session back one of them (D-RG7-04).
+  if (!child) {
+    registerAgentModels(pi, createMainAgentModels(pi));
+  }
+
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   const hooksHydration = createHooksHydration(hooksRuntime, HOOKS_HYDRATION);
@@ -725,11 +731,10 @@ export default async function claudeMarketplaceExtension(
       hookDebugLog(`MCP session steps skipped: ${errorMessage(err)}`, "mcp");
     }
   });
-  // D-CPL4-09: after the MCP session steps, the models of agents.
+  // D-CPL4-09: after the hooks bridge, so a call that a hook refuses leaves no
+  // model behind for a background child.
   if (child) {
     registerInheritedAgentModels(pi);
-  } else {
-    registerAgentModels(pi, createMainAgentModels(pi));
   }
 
   // AUP-01 / D-PL8-01 / D-PL8-13: the first message arms one background

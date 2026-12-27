@@ -41,6 +41,7 @@ import {
 } from "../../shared/agent-model-slot.ts";
 
 import { clearChildModels, readChildModels, writeChildModels } from "./child-models.ts";
+import { readScopeSettings } from "./scope-settings.ts";
 
 import type { AgentModelChoice } from "../../domain/agent-model.ts";
 import type { ModelRef } from "../../domain/claude-model.ts";
@@ -52,12 +53,13 @@ import type {
   PiInventory,
 } from "../../platform/pi-api.ts";
 import type { AgentModelsPi } from "../../shared/agent-model-slot.ts";
+import type { ReadScopeSettings } from "./scope-settings.ts";
 
 /** A real model of Pi's registry, as a route answers with it. */
 type RealModel = ModelRoute["model"];
 
 /** What the router reads of Pi's context. */
-export interface ModelsContext {
+export interface ModelsContext extends Pick<ExtensionContext, "cwd" | "isProjectTrusted"> {
   readonly model: ModelRef | undefined;
   readonly modelRegistry: Pick<ExtensionContext["modelRegistry"], "getAll" | "getAvailable">;
   readonly sessionManager: Pick<ExtensionContext["sessionManager"], "getHeader" | "getSessionFile">;
@@ -71,10 +73,11 @@ export function startsAgents(name: string): boolean {
   return START_TOOLS.has(name);
 }
 
-/** The state that the sessions of this process share, and the environment of their children. */
+/** The state that the sessions of this process share, the environment of their children, and the settings files. */
 interface Process {
   readonly slot: object;
   readonly env: NodeJS.ProcessEnv;
+  readonly readSettings: ReadScopeSettings;
 }
 
 /** The session that registered a model. */
@@ -114,7 +117,8 @@ function parentName(ctx: ModelsContext, { kind, process }: Registrant): string |
 // of one agent. pi-subagents starts nothing with settings that cannot be read,
 // so a failed read holds no choice back.
 function scopeFor(
-  { kind, pi }: Registrant,
+  ctx: ModelsContext,
+  { kind, process }: Registrant,
   parent: ModelRef | undefined,
 ): ReturnType<typeof modelScopeOf> {
   if (kind === "main") {
@@ -122,7 +126,7 @@ function scopeFor(
   }
 
   try {
-    return modelScopeOf(pi.getSettings(), { parent });
+    return modelScopeOf(process.readSettings(ctx.cwd, ctx.isProjectTrusted()), { parent });
   } catch {
     return undefined;
   }
@@ -187,7 +191,7 @@ function route(
   const choice = resolveAgentModel(value, {
     snapshot: { all: physicalModels(ctx.modelRegistry.getAll()), available },
     parent,
-    scope: scopeFor(registrant, parent),
+    scope: scopeFor(ctx, registrant, parent),
   });
   const model = chosenModel(asked.id, choice);
   // A step of the workflow engine asks for a model that is not its session's.
@@ -278,8 +282,9 @@ export function registerBackgroundModels(
   pi: AgentModelsPi,
   env: NodeJS.ProcessEnv = globalThis.process.env,
   slot: object = globalThis,
+  readSettings: ReadScopeSettings = readScopeSettings,
 ): void {
-  const process: Process = { env, slot };
+  const process: Process = { env, slot, readSettings };
   if (!agentModelsOffered(slot)) {
     const { parent, ids } = readChildModels(env);
     if (parent !== undefined) {
@@ -315,8 +320,9 @@ export function createMainAgentModels(
   pi: AgentModelsPi & PiInventory,
   env: NodeJS.ProcessEnv = globalThis.process.env,
   slot: object = globalThis,
+  readSettings: ReadScopeSettings = readScopeSettings,
 ): MainAgentModels {
-  const process: Process = { env, slot };
+  const process: Process = { env, slot, readSettings };
   const wanted = new Set(AGENT_MODEL_WORDS);
   const registered = new Set<string>();
   // The model of the last call, and at first a text that names none.

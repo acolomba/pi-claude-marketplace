@@ -18,6 +18,11 @@
 // A matcher is tested against Claude Code's canonical name of the target
 // model, and a model with no canonical name runs every hook (D-RG3-01).
 //
+// A hook gets the real model behind a model of the plugin agents, as the
+// target of a switch and as its source, with that model's costs (D-CPL4-09).
+// A switch to one of them that no model can run starts no hook, because no
+// request can follow it.
+//
 // The input carries the cost fields that `model-switch-cost.ts` estimates
 // from Pi's model data and the session branch, with the retention that
 // `PI_CACHE_RETENTION` names when the switch happens (D-RG3-03). A switch
@@ -38,6 +43,7 @@
 // JSON block decision change nothing (D-RG3-05). A run whose bridge
 // generation went stale has no outcomes, so it shows nothing.
 
+import { realModel } from "../../domain/agent-model.ts";
 import { canonicalModelName } from "../../domain/components/hooks/claude-model-names.ts";
 import { usesNetwork } from "../../domain/components/hooks/handler-types.ts";
 import { matcherFiresOnCommandName } from "../../domain/components/hooks/matcher.ts";
@@ -46,7 +52,7 @@ import { errorMessage } from "../../shared/errors.ts";
 
 import { collectBucketOutcomes, contextValues, showOutcomeNotices } from "./dispatch.ts";
 import { hookMatchLabel } from "./hook-labels.ts";
-import { resumedModelSwitch } from "./model-resume.ts";
+import { resumedModelSwitch, sameModel } from "./model-resume.ts";
 import {
   cacheRetention,
   cacheTtl,
@@ -57,8 +63,11 @@ import {
 import type { ExtensionAPI, ExtensionContext, ModelSelectEvent } from "../../platform/pi-api.ts";
 import type { OwnModelSwitches } from "../../shared/own-model-switch.ts";
 import type { BucketOutcome, HookExecutor } from "./dispatch.ts";
+import type { ModelKey } from "./model-resume.ts";
 import type { PostModelSwitchEvent } from "./payloads/post-model-switch.ts";
 import type { HooksRuntime } from "./runtime.ts";
+
+type SessionBranch = ReturnType<ExtensionContext["sessionManager"]["getBranch"]>;
 
 type SwitchSource = Exclude<ModelSelectEvent["source"], "restore">;
 
@@ -76,7 +85,7 @@ type MeasuredFields = Pick<
 interface SwitchView {
   readonly from: ModelSelectEvent["model"] | undefined;
   readonly to: ModelSelectEvent["model"] | undefined;
-  readonly branch: ReturnType<ExtensionContext["sessionManager"]["getBranch"]>;
+  readonly branch: SessionBranch;
   readonly now: number;
 }
 
@@ -120,27 +129,44 @@ function measuredFields(
   };
 }
 
+// D-CPL4-09: the session of `ctx` as if `branch` were its branch, for the real
+// model behind one of the plugin agents' models.
+function sessionWith(
+  { modelRegistry }: ExtensionContext,
+  branch: SessionBranch,
+): Pick<ExtensionContext, "modelRegistry"> & {
+  readonly sessionManager: { readonly getBranch: () => SessionBranch };
+} {
+  return { modelRegistry, sessionManager: { getBranch: () => branch } };
+}
+
+// Pi saves a change of the model before it announces it, so the entries of the
+// model before the switch end at the last change.
+function branchBeforeSwitch(branch: SessionBranch): SessionBranch {
+  const change = branch.map(({ type }) => type).lastIndexOf("model_change");
+  return change === -1 ? branch : branch.slice(0, change);
+}
+
 function postModelSwitchEvent(
   event: ModelSelectEvent,
   source: PostModelSwitchEvent["source"],
   ctx: ExtensionContext,
   surroundings: SwitchSurroundings,
-): PostModelSwitchEvent {
+): PostModelSwitchEvent | undefined {
+  const branch = ctx.sessionManager.getBranch();
+  const to = realModel(event.model, sessionWith(ctx, branch));
+  if (to === undefined) {
+    hookDebugLog("PostModelSwitch: no model can run the selected one, so no hook runs");
+    return undefined;
+  }
+
+  const from = realModel(event.previousModel, sessionWith(ctx, branchBeforeSwitch(branch)));
   return {
-    ...(event.previousModel === undefined ? {} : { from_model: event.previousModel.id }),
-    to_model: event.model.id,
-    requested_model: event.model.id,
+    ...(from === undefined ? {} : { from_model: from.id }),
+    to_model: to.id,
+    requested_model: to.id,
     source,
-    ...measuredFields(
-      ctx,
-      {
-        from: event.previousModel,
-        to: event.model,
-        branch: ctx.sessionManager.getBranch(),
-        now: surroundings.clock(),
-      },
-      surroundings.env,
-    ),
+    ...measuredFields(ctx, { from, to, branch, now: surroundings.clock() }, surroundings.env),
   };
 }
 
@@ -157,24 +183,33 @@ function resumedSwitchEvent(
     scoped: ctx.scopedModels.map(({ model }) => model),
     registry: ctx.modelRegistry,
   });
-  return resumed === undefined
-    ? undefined
-    : {
-        from_model: resumed.from.id,
-        to_model: resumed.to.id,
-        requested_model: resumed.to.id,
-        source: "resume",
-        ...measuredFields(
-          ctx,
-          {
-            from: ctx.modelRegistry.find(resumed.from.provider, resumed.from.id),
-            to: ctx.model,
-            branch,
-            now: surroundings.clock(),
-          },
-          surroundings.env,
-        ),
-      };
+  if (resumed === undefined) {
+    return undefined;
+  }
+
+  // A fresh start has no answer yet, so its branch is empty.
+  const from = realModel<ModelKey>(resumed.from, sessionWith(ctx, []));
+  const to = realModel(ctx.model, sessionWith(ctx, branch));
+  if (to === undefined || (from !== undefined && sameModel(from, to))) {
+    return undefined;
+  }
+
+  return {
+    ...(from === undefined ? {} : { from_model: from.id }),
+    to_model: to.id,
+    requested_model: to.id,
+    source: "resume",
+    ...measuredFields(
+      ctx,
+      {
+        from: from && ctx.modelRegistry.find(from.provider, from.id),
+        to,
+        branch,
+        now: surroundings.clock(),
+      },
+      surroundings.env,
+    ),
+  };
 }
 
 function showSwitchNotices(

@@ -29,7 +29,7 @@ const AGENT_MODELS_KEY = Symbol.for("pi-claude-marketplace.agent-models.v1");
 const MAX_SESSIONS = 256;
 
 /** What the models of agents use of a session's Pi API. */
-export type AgentModelsPi = Pick<ExtensionAPI, "getSettings" | "on" | "registerVirtualModel">;
+export type AgentModelsPi = Pick<ExtensionAPI, "on" | "registerVirtualModel">;
 
 /** Registers the models of agents on the Pi API of a child. */
 export type RegisterAgentModels = (pi: AgentModelsPi) => void;

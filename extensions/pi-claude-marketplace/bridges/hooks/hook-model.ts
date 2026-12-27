@@ -1,3 +1,4 @@
+import { physicalModels, realModel } from "../../domain/agent-model.ts";
 import { resolveClaudeModel } from "../../domain/claude-model.ts";
 import { shownValue } from "../../domain/invocation-frontmatter.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -28,19 +29,22 @@ function chosenModel(
 /**
  * D-RG12-02: explicit choices use all providers. Defaults stay on this session's provider.
  * D-CPL4-02: the default can be an older Haiku of that provider.
+ * D-CPL4-09: a hook never runs on a model of the plugin agents, and a session
+ * on one of them counts with the real model behind it.
  */
 export function selectPromptModel(
   raw: unknown,
   ctx: ExtensionContext,
   handlerType: "prompt" | "agent" = "prompt",
 ): RegistryModel | undefined {
-  const { model: session, modelRegistry } = ctx;
+  const { modelRegistry } = ctx;
+  const session = realModel(ctx.model, ctx);
   if (!session) {
     return undefined;
   }
 
-  const all = modelRegistry.getAll();
-  const available = modelRegistry.getAvailable();
+  const all = physicalModels(modelRegistry.getAll());
+  const available = physicalModels(modelRegistry.getAvailable());
   const sameProvider = (candidate: typeof session) => candidate.provider === session.provider;
   const local = available.filter(sameProvider);
   const sessionModel = local.find((candidate) => candidate.id === session.id);

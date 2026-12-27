@@ -6,10 +6,14 @@ import {
   agentModelOf,
   agentModelValue,
   physicalModels,
+  realModel,
   resolveAgentModel,
 } from "../../extensions/pi-claude-marketplace/domain/agent-model.ts";
 
-import type { AgentModelChoice } from "../../extensions/pi-claude-marketplace/domain/agent-model.ts";
+import type {
+  AgentModelChoice,
+  ModelSession,
+} from "../../extensions/pi-claude-marketplace/domain/agent-model.ts";
 import type { ModelRef } from "../../extensions/pi-claude-marketplace/domain/claude-model.ts";
 import type { ModelScope } from "../../extensions/pi-claude-marketplace/domain/model-scope.ts";
 
@@ -291,6 +295,129 @@ describe("resolveAgentModel", () => {
 
       // assert
       assert.deepStrictEqual(choice, expectedChoice);
+    });
+  }
+});
+
+/** An entry of a session's branch in which `model` answered. */
+function answerOf({ provider, id }: ModelRef): Branch[number] {
+  return { type: "message", message: { role: "assistant", provider, model: id } };
+}
+
+type Branch = ReturnType<ModelSession<ModelRef>["sessionManager"]["getBranch"]>;
+
+const CHANGE: Branch[number] = { type: "model_change" };
+
+const VIRTUAL_OPUS: ModelRef = { provider: "claude-plugins", id: "opus" };
+
+/** A session with `branch` whose registry holds `all`, each with a key unless `available` says otherwise. */
+function sessionOf(
+  branch: Branch,
+  all: readonly ModelRef[],
+  available: readonly ModelRef[] = all,
+): ModelSession<ModelRef> {
+  return {
+    modelRegistry: { getAll: () => all, getAvailable: () => available },
+    sessionManager: { getBranch: () => branch },
+  };
+}
+
+function refuseRead(): never {
+  throw new Error("a real model needs no read of the session");
+}
+
+describe("realModel", () => {
+  for (const { label, model } of [
+    { label: "a real model", model: SCRIPTED },
+    { label: "no model", model: undefined },
+  ]) {
+    test(`D-CPL4-09: a session on ${label} keeps it, and nothing of the session is read`, () => {
+      // act
+      const real = realModel(model, {
+        get modelRegistry() {
+          return refuseRead();
+        },
+        get sessionManager() {
+          return refuseRead();
+        },
+      });
+
+      // assert
+      assert.strictEqual(real, model);
+    });
+  }
+
+  const all = [VIRTUAL_OPUS, SCRIPTED, OPUS_4_8, OPUS_5_5];
+  const rows: ReadonlyArray<{
+    readonly words: string;
+    readonly model?: ModelRef;
+    readonly branch: Branch;
+    readonly all?: readonly ModelRef[];
+    readonly available?: readonly ModelRef[];
+    readonly real: ModelRef | undefined;
+  }> = [
+    {
+      words: "before the first answer it is the model that the id selects",
+      branch: [CHANGE],
+      real: OPUS_5_5,
+    },
+    {
+      words:
+        "a branch with no change of the model and no answer gives the model that the id selects",
+      branch: [{ type: "custom" }],
+      real: OPUS_5_5,
+    },
+    {
+      words: "before the first answer it steps down to a version with a key",
+      branch: [CHANGE],
+      available: [VIRTUAL_OPUS, SCRIPTED, OPUS_4_8],
+      real: OPUS_4_8,
+    },
+    {
+      words: "after answers it is the model of the last one",
+      branch: [CHANGE, answerOf(OPUS_4_8), answerOf(SCRIPTED), { type: "custom" }],
+      real: SCRIPTED,
+    },
+    {
+      words: "a message of the user after the answer changes nothing",
+      branch: [CHANGE, answerOf(OPUS_4_8), { type: "message", message: { role: "user" } }],
+      real: OPUS_4_8,
+    },
+    {
+      words: "an answer from before the last change of the model does not count",
+      branch: [answerOf(SCRIPTED), CHANGE],
+      real: OPUS_5_5,
+    },
+    {
+      words: "after an answer of a model that Pi no longer has it is the model that the id selects",
+      branch: [CHANGE, answerOf(SONNET_5)],
+      real: OPUS_5_5,
+    },
+    {
+      words: "a request that reached no real model does not count as an answer",
+      branch: [CHANGE, answerOf(VIRTUAL_OPUS)],
+      real: OPUS_5_5,
+    },
+    {
+      words: "with no model of the family it names none",
+      branch: [CHANGE],
+      all: [VIRTUAL_OPUS, SCRIPTED],
+      real: undefined,
+    },
+    {
+      words: "an id that no value gives names none",
+      model: { provider: "claude-plugins", id: "gpt-5" },
+      branch: [CHANGE],
+      real: undefined,
+    },
+  ];
+  for (const { words, model = VIRTUAL_OPUS, branch, all: known = all, available, real } of rows) {
+    test(`D-CPL4-09: for a session on an agent model, ${words}`, () => {
+      // act
+      const named = realModel(model, sessionOf(branch, known, available));
+
+      // assert
+      assert.strictEqual(named, real);
     });
   }
 });

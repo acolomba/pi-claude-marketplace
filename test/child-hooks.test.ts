@@ -35,7 +35,6 @@ function childPi(): ExtensionAPI {
 /** The Pi API of a child whose registration of a model goes to `register`. */
 function modelPi(register: (id: string) => void): ExtensionAPI {
   const pi: AgentModelsPi = {
-    getSettings: () => ({}),
     on: () => () => undefined,
     registerVirtualModel: ({ id }) => {
       register(id);
