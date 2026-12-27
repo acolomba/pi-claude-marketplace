@@ -744,6 +744,25 @@ function targetRow(
   return own ?? rows.find((fact) => fact.row.status === "failed" && isOfCommand(fact));
 }
 
+/**
+ * The result of a command that has no row for the plugin of `selection`. A failure of its
+ * marketplace, such as one that another Pi removed, is the failure of the plugin.
+ */
+function rowlessResult(
+  items: readonly TuiPresentation[],
+  { marketplace, scope }: PluginSelection,
+  fallback: BrowserResult,
+): BrowserResult {
+  const reason =
+    items.flatMap(({ presentation }) =>
+      presentation.kind === "marketplace-not-added" && presentation.message.name === marketplace
+        ? [presentation.reason]
+        : [],
+    )[0] ??
+    unreadCatalogs(items).find((c) => c.marketplace === marketplace && c.scope === scope)?.reason;
+  return reason === undefined ? fallback : { ...fallback, failure: { reason, causes: [] } };
+}
+
 /** What the command shows about the plugin, when it answered for the asked marketplace. */
 function shownInfo(
   items: readonly TuiPresentation[],
@@ -856,7 +875,7 @@ function resultFor(
   const facts = actionFacts(items);
   const target = targetRow(facts, selection);
   if (!target) {
-    return fallback;
+    return rowlessResult(items, selection, fallback);
   }
 
   const { row } = target;

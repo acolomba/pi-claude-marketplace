@@ -51,6 +51,7 @@ import type { NotificationRun } from "../../../../extensions/pi-claude-marketpla
 import type {
   PluginInfoRow,
   MarketplaceNotificationMessage,
+  NotificationMessage,
   PluginNotificationMessage,
   Reason,
 } from "../../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
@@ -1511,6 +1512,58 @@ test("PBL-07: an update runs with the options of its form, in the order of the t
     ["alpha@official --scope project --partial --map-model", { shownOffer: { row } }],
   ]);
 });
+
+for (const { title, message, expected } of [
+  {
+    title: "a marketplace that another Pi removed",
+    message: { kind: "marketplace-not-added", name: "official", scope: "project" },
+    expected: /⊘ Update failed for alpha: marketplace not added\./u,
+  },
+  {
+    title: "a marketplace whose catalog nobody can read",
+    message: {
+      marketplaces: [
+        {
+          name: "official",
+          scope: "project",
+          status: "failed",
+          reasons: ["unreadable"],
+          severity: "error",
+          plugins: [],
+        },
+      ],
+    },
+    expected: /⊘ Update failed for alpha: unreadable\./u,
+  },
+  {
+    title: "another marketplace only in the words of the command",
+    message: { kind: "marketplace-not-added", name: "other", scope: "project" },
+    expected: /⊘ .*other \[project\] \(failed\) \{marketplace not added\}/u,
+  },
+] satisfies { title: string; message: NotificationMessage; expected: RegExp }[]) {
+  test("PBL-07: the result of an update names the failure of " + title, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "lost marketplace");
+    await seedMarketplace(cwd, "official", oneInstalledPlugin());
+    const update: SubcommandHandler = (_args, ctx, notices) => {
+      notify(ctx, notices, message);
+      return Promise.resolve();
+    };
+
+    const browser = await mount(cwd, { pluginInfo: inspect, update });
+    browser.press(right);
+    await browser.choose();
+    browser.press(down);
+    await browser.choose();
+
+    // act
+    const shown = await browser.choose();
+
+    // assert
+    await browser.close();
+    assert.match(shown.join(" ").replaceAll(/\s+/gu, " "), expected);
+  });
+}
 
 /** Runs an update of several plugins, from the actions or from the page of the marketplace. */
 async function updateOfSeveral(
