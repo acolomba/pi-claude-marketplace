@@ -27,11 +27,12 @@
       "capability": "Reads `src/**` in a path rule as the folder `src` of the working directory, and `**/src/**` as a folder `src` at any depth.",
       "state": "shipped-with-limit",
       "scenarios": [
-        "features/hook/configuration.feature :: An if path condition selects the writes and the edits in the folder that its pattern names"
+        "features/hook/configuration.feature :: An if path condition selects the writes and the edits in the folder that its pattern names",
+        "features/hook/configuration.feature :: An if path condition selects a file with no folder between, and every file below a folder that it names"
       ],
       "limits": [
         {
-          "text": "The rule `**/src/**` selects only a folder `src` that stands inside another folder of the project. Claude Code also selects the one directly in the working directory, and one that holds the working directory.",
+          "text": "The rule `**/src/**` does not select a file when the only folder `src` on its path is the working directory or a folder above it. Claude Code selects such a file.",
           "requirement": "PLDG-07"
         }
       ],
@@ -334,27 +335,12 @@
     {
       "id": "hook.if.Edit",
       "capability": "Runs a hook on the `Edit` calls for a file whose path fits the pattern, such as `Edit(src/**)`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/hook/configuration.feature :: An if path condition selects the writes and the edits in the folder that its pattern names"
-      ],
-      "limits": [
-        {
-          "text": "The rule also selects a `Write` call for such a file. Claude Code needs a second hook with `Write(<pattern>)` for that.",
-          "requirement": "PLDG-07"
-        },
-        {
-          "text": "The sign `**` stands for at least one folder here, so `**/*.ts` does not select a file that stands directly in the project folder, and `src/**/a.ts` does not select `src/a.ts`.",
-          "requirement": "PLDG-07"
-        },
-        {
-          "text": "A pattern that matches a folder, such as `src`, `src/`, or `src/*`, does not select the files below that folder.",
-          "requirement": "PLDG-07"
-        },
-        {
-          "text": "The signs `?` and `[...]` are read as plain letters, so `*.t?` does not select `a.ts`.",
-          "requirement": "PLDG-07"
-        }
+        "features/hook/configuration.feature :: An if path condition selects the writes and the edits in the folder that its pattern names",
+        "features/hook/configuration.feature :: An if path condition fires only on the tool that its rule names",
+        "features/hook/configuration.feature :: An if path condition selects a file with no folder between, and every file below a folder that it names",
+        "features/hook/configuration.feature :: An if path condition reads its signs and letter case as Claude Code does"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
@@ -439,27 +425,12 @@
     {
       "id": "hook.if.Read",
       "capability": "Runs a hook on the `Read` calls for a file whose path fits the pattern, such as `Read(~/keys/**)`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/hook/configuration.feature :: An if path condition selects a read in the spellings that pi's read tool opens"
-      ],
-      "limits": [
-        {
-          "text": "The rule also selects a `Grep`, `Glob`, or `LS` call for such a path.",
-          "requirement": "PLDG-07"
-        },
-        {
-          "text": "The sign `**` stands for at least one folder here, so `**/*.ts` does not select a file that stands directly in the project folder, and `src/**/a.ts` does not select `src/a.ts`.",
-          "requirement": "PLDG-07"
-        },
-        {
-          "text": "A pattern that matches a folder, such as `src`, `src/`, or `src/*`, does not select the files below that folder.",
-          "requirement": "PLDG-07"
-        },
-        {
-          "text": "The signs `?` and `[...]` are read as plain letters, so `*.t?` does not select `a.ts`.",
-          "requirement": "PLDG-07"
-        }
+        "features/hook/configuration.feature :: An if path condition selects a read in the spellings that pi's read tool opens",
+        "features/hook/configuration.feature :: An if path condition fires only on the tool that its rule names",
+        "features/hook/configuration.feature :: An if path condition selects a file with no folder between, and every file below a folder that it names",
+        "features/hook/configuration.feature :: An if path condition reads its signs and letter case as Claude Code does"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"
@@ -501,23 +472,11 @@
     {
       "id": "hook.if.Write",
       "capability": "Runs a hook on the `Write` calls for a file whose path fits the pattern, such as `Write(src/**)`.",
-      "state": "shipped-with-limit",
+      "state": "shipped",
       "scenarios": [
-        "features/hook/configuration.feature :: An if path condition selects the writes and the edits in the folder that its pattern names"
-      ],
-      "limits": [
-        {
-          "text": "The sign `**` stands for at least one folder here, so `**/*.ts` does not select a file that stands directly in the project folder, and `src/**/a.ts` does not select `src/a.ts`.",
-          "requirement": "PLDG-07"
-        },
-        {
-          "text": "A pattern that matches a folder, such as `src`, `src/`, or `src/*`, does not select the files below that folder.",
-          "requirement": "PLDG-07"
-        },
-        {
-          "text": "The signs `?` and `[...]` are read as plain letters, so `*.t?` does not select `a.ts`.",
-          "requirement": "PLDG-07"
-        }
+        "features/hook/configuration.feature :: An if path condition selects the writes and the edits in the folder that its pattern names",
+        "features/hook/configuration.feature :: An if path condition selects a file with no folder between, and every file below a folder that it names",
+        "features/hook/configuration.feature :: An if path condition reads its signs and letter case as Claude Code does"
       ],
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks-guide#filter-by-tool-name-and-arguments-with-the-if-field"

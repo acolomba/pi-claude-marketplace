@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Claude model names, path rules, and plugin sources now work as in Claude Code.
+
+  - Path rules in a hook's `if` and in `disallowed-tools` now also select files in the project folder and below a named folder, such as `server.key` for `**/*.key`.
+  - `disallowed-tools: Read(<path>)` now also refuses edits and writes of the file.
+  - A hook with `if: Edit(...)` no longer runs on a write, and one with `Read(...)` no longer on a search. Add a hook with `Write(...)`, or one for searches without `if`.
+
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 
 - Pi's `/` menu now suggests plugin skill and command aliases before you type a colon. Skill aliases replace the matching `/skill:` rows. Thanks to @rakesh-vs, who reported #389. (#392)

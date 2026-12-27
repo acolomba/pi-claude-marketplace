@@ -6299,7 +6299,9 @@ Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the hook events). Cl
 
 **When to pick up:** with the next change to the hooks of a subagent.
 
-## PATHRULE-01: a path rule misses files that the same rule of Claude Code matches
+## ~~PATHRULE-01: a path rule misses files that the same rule of Claude Code matches~~ -- CLOSED
+
+**CLOSED 2026-12-27** by D-CPL4-09. The path rules of `if` and of `disallowed-tools` match the files that Claude Code 2.1.358 matches, for each point below. In `features/hook/configuration.feature`, three scenarios pin the hooks: "An if path condition fires only on the tool that its rule names", "An if path condition selects a file with no folder between, and every file below a folder that it names", and "An if path condition reads its signs and letter case as Claude Code does". In `features/skill/run-tool-limits.feature`, "A path rule refuses a <call> that its pattern selects in Claude Code" and "A Read path rule refuses an edit and a write of its file with Claude Code's texts" pin the limits of a skill, and "A command whose Read rule names a file has a write of that file refused" in `features/slash-command/run-tool-limits.feature` those of a command. `Write(<path>)` in `disallowed-tools` stays on purpose. Open: `**/src/**` does not select a folder `src` that is or holds the working directory (`hook.behavior.if-folder-globs`, PLDG-07). Original report follows.
 
 Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the hook matchers). `bridges/hooks/if-field/glob.ts` serves the `if` rules of hooks and, through `compileIfPredicate` and `ifFires`, the path rules of `disallowed-tools`. A missed file fails open in both: the hook that guards it does not run, or the limited call runs. By the permissions page of Claude Code, the patterns follow gitignore.
 
