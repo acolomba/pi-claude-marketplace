@@ -556,7 +556,7 @@ describe("the route of the main session", () => {
     });
   }
 
-  test("T-04-18: a request that no model can run fails with a sentence that names the model", async () => {
+  test("T-04-18: a request that no model can run fails with a sentence that names the value", async () => {
     // arrange
     const pi = mainSession({}, VIRTUAL_HAIKU);
     const ctx = contextOf({ model: VIRTUAL_HAIKU, available: [VIRTUAL_HAIKU, SCRIPTED] });
@@ -565,7 +565,7 @@ describe("the route of the main session", () => {
     await assert.rejects(
       async () => routeOf(pi, ctx, requestOf(VIRTUAL_HAIKU)),
       new Error(
-        "No model with a key can run claude-plugins/haiku. Choose a model with /model, or sign in to a provider.",
+        "No model with a key can run haiku. Choose a model with /model, or sign in to a provider.",
       ),
     );
   });
@@ -791,7 +791,7 @@ describe("the user's list of models for subagents", () => {
     await assert.rejects(
       async () => routeOf(pi, contextOf({ model: VIRTUAL_OPUS }), requestOf(VIRTUAL_OPUS)),
       new Error(
-        "The setting subagents.modelScope allows no model that can run claude-plugins/opus. Add one to its allow list.",
+        "The setting subagents.modelScope allows no model that can run opus. Add one to its allow list.",
       ),
     );
   });
