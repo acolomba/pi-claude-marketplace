@@ -72,6 +72,19 @@ The IDs D-01 to D-30 are local to this file. Do not cite them in source, tests o
 - [Changed preview] Q: "What if another plugin of the marketplace was installed meanwhile?" → Selected: "Refuse and show the new question." — The same rule as Uninstall.
 - [Broken catalog] Q: "What can the user do with a marketplace that cannot be read?" → Selected: "Update, Autoupdate and Remove." — A page without them would leave only the typed commands.
 
+### Decided after research
+- [Effective autoupdate] The browser reads the value as `marketplace list` does: Local's own value, then Base's, then the default for the name. Today an entry of Local without a value hides Base's, so Info can say `off` while the command says on. The first plan fixes this with a test.
+- [Undeclared record] Q: "What does the page of a record without a declaration offer?" → Selected: "No Autoupdate. The removal question gives the reason." — Both commands would fail or change nothing.
+- [Unreadable catalog] D-08 is too strong for Remove. The command refuses it in some cases. The row stays, and the question gives the reason and offers no Remove.
+- [Source text] The browser gives the source to the handler as a value, not as command text, because a text that starts with `--` cannot pass as text. Blanks around it are removed for the command. The field keeps them.
+- [Outcomes] Add and Remove report a small typed fact of what they did. Their rows look the same for different ends. The typed commands do not change.
+- [Same folder, other spelling] The command calls it a duplicate name. The error names the recorded source.
+- [Update] The result compares the rows with the records of the list and names each record without a row. Versions that lost content have a sentence of their own. The result has the error mark when a marketplace or a plugin failed.
+- [Bulk Autoupdate] The counts follow the value that applies and leave out undeclared records.
+- [Full removal] The question also names the dependencies that become unused, because the command uninstalls them. A plugin elsewhere that needs a removed one does not block a full removal, so the question warns: it still loads, and the next `/claude:plugin apply` disables it while the marketplace is missing.
+- [One of two configurations] Only this removal is refused with `{dependents remain}`. The question then gives the reason and offers no Remove.
+- [Evidence] The entry `marketplace actions` becomes three entries, so that each plan ends its own part.
+
 ### Claude's Discretion
 Module layout, the exact words where the prototype has none, and how the browser learns the effective autoupdate and the removal plan without the network. List what a maintainer may want to revisit in each SUMMARY under "Decisions to revisit".
 
