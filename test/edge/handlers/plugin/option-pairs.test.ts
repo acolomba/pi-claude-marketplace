@@ -129,7 +129,13 @@ describe("takeConfigPairs", () => {
     });
   }
 
-  for (const args of ["demo@tools --scope project", "it's demo@tools", ""]) {
+  for (const args of [
+    "demo@tools --scope project",
+    "it's demo@tools",
+    "",
+    "demo@tools --scope=user",
+    "--partial=true demo@tools '--local='",
+  ]) {
     test(`D-PO3-03: finds no pair in ${JSON.stringify(args)}`, () => {
       // act
       const taken = takeConfigPairs(args);
@@ -189,6 +195,9 @@ describe("takeConfigPairs", () => {
     { label: "an empty reference", args: "'' --config a=marked" },
     { label: "an unknown flag", args: "demo@tools --marked --config a=1" },
     { label: "a misspelled flag with its pair", args: "demo@tools --conf=a=marked" },
+    { label: "a scope joined to a pair", args: "demo@tools --scope=a=marked" },
+    { label: "a flag with a value beside a pair", args: "demo@tools --scope=user a=marked" },
+    { label: "a flag with a value beside --config", args: "demo@tools --scope=user --config a=1" },
     { label: "a flag in the place of the reference", args: "--marked@tools --config a=1" },
     { label: "a scope that does not exist", args: "demo@tools --scope marked --config a=1" },
     { label: "a scope with no value", args: "demo@tools --config a=marked --scope" },

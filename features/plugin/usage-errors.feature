@@ -110,6 +110,7 @@ Feature: Plugin usage errors
       | import --local                 | --local     | Usage: /claude:plugin import [--scope user\|project]                                                                                      |
       | enable notes@tools --keep-data | --keep-data | Usage: /claude:plugin enable <plugin>@<marketplace> [--scope user\|project] [--local]                                                     |
       | install notes@tools --dry-run  | --dry-run   | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...] |
+      | install notes@tools --local=on | --local=on  | Usage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...] |
       | browse --scope user            | --scope     | Usage: /claude:plugin browse                                                                                                              |
       | help marketplace --scope user  | --scope     | Usage: /claude:plugin help [marketplace\|search]                                                                                          |
       | list tools --bogus --other     | --bogus     | Usage: /claude:plugin list [<marketplace>] [--installed] [--available] [--unavailable] [--partial] [--remote] [--scope user\|project]     |

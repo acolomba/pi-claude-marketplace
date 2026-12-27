@@ -100,6 +100,15 @@ export function readInstallWords(args: string): InstallWords {
 }
 
 /**
+ * Whether an argument joins a value to a flag that install knows, such as
+ * `--scope=user`. The error of such a flag repeats it, so it may hold no pair.
+ */
+function isFlagWithValue(argument: string): boolean {
+  const [name = "", ...values] = argument.split("=");
+  return values.length === 1 && (name === "--scope" || INSTALL_FLAGS.has(name));
+}
+
+/**
  * What an install line says about option values. `none` is a line with no pair.
  * `refused` holds the usage error of a line whose pairs cannot be told apart
  * from the rest. `read` holds the line without its pairs, the pairs in the order
@@ -152,7 +161,12 @@ function isPlainInstallLine(residualArgs: string): boolean {
  * a value (D-PO1-09). After this check they refuse no line that holds a pair.
  */
 export function takeConfigPairs(args: string): InstallPairs {
-  if (!args.includes(CONFIG_FLAG) && !args.includes("=")) {
+  // Without `--config`, only an argument that can be a pair keeps the line from
+  // the shared helpers, whose messages name the fault.
+  const mayHoldPair =
+    args.includes(CONFIG_FLAG) ||
+    tokenizeArgs(args).some(({ value }) => value.includes("=") && !isFlagWithValue(value));
+  if (!mayHoldPair) {
     return { kind: "none" };
   }
 
