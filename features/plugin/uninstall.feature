@@ -652,3 +652,54 @@ Feature: Plugin uninstall
       | fixtures         | project           | demo@fixtures | demo | uninstalled | lock held | project | 1.0.0   |
     Then the project scope has no installed plugins
     Then the config bytes of the user scope are unchanged
+
+  Scenario: Uninstalling with --prune deletes the saved options of the dependency that goes too (D-PO4-06)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "app@tools": { "options": { "mode": "dummy-value-7" } }, "lib@tools": { "options": { "mode": "dummy-value-7" } }, "other@tools": { "options": { "mode": "dummy-value-7" } } } }
+      """
+    When the user runs "/claude:plugin uninstall app@tools --scope project --prune"
+    Then the result has these fields:
+      | kind         | cascade                                                                                                                                                      |
+      | severity     | info                                                                                                                                                         |
+      | needs reload | true                                                                                                                                                         |
+      | advisories   | Deleted the saved options of app@tools, lib@tools. If another project uses one of these plugins, save its options there again with /claude:plugin configure. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id        | name | status      | reasons           | scope   | version |
+      | tools            | project           | app@tools | app  | uninstalled |                   | project | 1.0.0   |
+      | tools            | project           | lib@tools | lib  | uninstalled | dependency pruned | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "other@tools": { "options": { "mode": "dummy-value-7" } } }
+      """
+
+  Scenario: Uninstalling with --keep-data keeps the data directory and deletes the saved options (D-PO4-06)
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the data directory of "demo@fixtures" in the project scope holds the file "notes.txt" with the text "Kept by the user."
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@fixtures": { "options": { "mode": "dummy-value-7" } }, "other@fixtures": { "options": { "mode": "dummy-value-7" } } } }
+      """
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project --keep-data"
+    Then the result has these fields:
+      | kind         | cascade                                                                                                                                                                |
+      | severity     | info                                                                                                                                                                   |
+      | needs reload | true                                                                                                                                                                   |
+      | advisories   | Deleted the saved options of demo@fixtures. If another project uses demo@fixtures, save its options there again with /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons   | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled | data kept | project | 1.0.0   |
+    Then the data directory of "demo@fixtures" in the project scope holds these files:
+      | file      | text              |
+      | notes.txt | Kept by the user. |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "other@fixtures": { "options": { "mode": "dummy-value-7" } } }
+      """

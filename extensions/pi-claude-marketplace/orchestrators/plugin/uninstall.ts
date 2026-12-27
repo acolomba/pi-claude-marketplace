@@ -1130,7 +1130,7 @@ function discardConfigWrite(_write: ConfigLayerWrite): void {
 }
 
 /** The `plugin@marketplace` keys of the members that a sweep removed. */
-function removedKeys(members: readonly PrunedMember[]): readonly string[] {
+export function removedKeys(members: readonly PrunedMember[]): readonly string[] {
   return members
     .filter((member) => member.removed)
     .map((member) => `${member.plugin}@${member.marketplace}`);
@@ -1441,7 +1441,7 @@ function emitKeptInstalled(args: {
  * there. The options of a member that the sweep could not remove stay with it,
  * so its row gets no reason.
  */
-function memberOptionRow(
+export function memberOptionRow(
   { plugin, marketplace, row }: PrunedMember,
   outcome: OptionDeleteOutcome,
 ): PrunedMember["row"] {
@@ -1451,7 +1451,7 @@ function memberOptionRow(
 }
 
 /** D-PO4-06: the `advisories` member, omitted when there is nothing to say. */
-function optionAdvisories(outcome: OptionDeleteOutcome): {
+export function optionAdvisories(outcome: OptionDeleteOutcome): {
   readonly advisories?: readonly string[];
 } {
   const advisories = optionDeleteLines(outcome);
