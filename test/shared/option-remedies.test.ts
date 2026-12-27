@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  afterCorrection,
+  correctionFirst,
   correctSavedOptions,
   OPTION_STORE_FILES,
   optionRemedies,
@@ -71,6 +73,19 @@ for (const { label, options, sentences } of [
     ],
   },
   {
+    label: "a declared key while a file cannot be read",
+    options: { keys: ["count"], unread: ["claude-plugins.secrets.json"] },
+    sentences: [
+      "Correct the user's claude-plugins.secrets.json first, because its values cannot be read.",
+      CONFIGURE,
+    ],
+  },
+  {
+    label: "an undeclared key while a file cannot be read",
+    options: { keys: ["a-b"], undeclared: ["a-b"], unread: ["claude-plugins.secrets.json"] },
+    sentences: ["The plugin does not declare a-b, and no saved option can have this name."],
+  },
+  {
     label: "undeclared keys with a name that no option can have",
     options: { keys: ["a-b", "1x"], undeclared: ["a-b", "1x"] },
     sentences: [
@@ -102,5 +117,36 @@ for (const { label, options, sentences } of [
 
     // assert
     assert.deepStrictEqual(remedies, sentences);
+  });
+}
+
+for (const { label, unread, step, sentences } of [
+  { label: "no file", unread: [], step: "run it.", sentences: [] },
+  {
+    label: "one file",
+    unread: ["claude-plugins.secrets.json"],
+    step: "correct the user's claude-plugins.secrets.json first, and then run it.",
+    sentences: [
+      "Correct the user's claude-plugins.secrets.json first, because its values cannot be read.",
+    ],
+  },
+  {
+    label: "both files",
+    unread: ["claude-plugins.json", "claude-plugins.secrets.json"],
+    step:
+      "correct the user's claude-plugins.json and claude-plugins.secrets.json first, " +
+      "and then run it.",
+    sentences: [
+      "Correct the user's claude-plugins.json and claude-plugins.secrets.json first, " +
+        "because their values cannot be read.",
+    ],
+  },
+] as const) {
+  test(`puts the correction of ${label} before a step (D-PO4-02)`, () => {
+    // act
+    const said = { step: afterCorrection(unread, "run it."), sentences: correctionFirst(unread) };
+
+    // assert
+    assert.deepStrictEqual(said, { step, sentences });
   });
 }

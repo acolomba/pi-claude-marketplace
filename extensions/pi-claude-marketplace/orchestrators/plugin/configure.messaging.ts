@@ -2,8 +2,9 @@
 //
 // D-PO1-07: the rows and the sentences of `/claude:plugin configure`. A save is
 // one `configured` row for each scope that has the plugin. A refusal, and a save
-// that stopped halfway (D-PO4-03), is one `failed` row. No text here takes a value that the user typed or saved
-// (D-PO1-09): the functions get keys only.
+// that stopped halfway (D-PO4-03), is one `failed` row. No text here takes a
+// value that the user typed or saved, and a typed key can be a part of a value,
+// so a text names only keys that the plugin declares (D-PO1-09).
 
 import type {
   PluginConfiguredMessage,
@@ -90,18 +91,38 @@ export function configureFailedRow(
   };
 }
 
+/** Names the keys that are no option, when each of them is an option name in another letter case. */
+function undeclaredNames(undeclared: readonly string[], known: readonly string[]): string {
+  const declared = new Set(known.map((key) => key.toLowerCase()));
+  if (undeclared.every((key) => declared.has(key.toLowerCase()))) {
+    return undeclared.map((key) => `"${key}"`).join(", ");
+  }
+
+  return undeclared.length === 1
+    ? "with a name that you typed"
+    : `with ${undeclared.length} of the names that you typed`;
+}
+
 /**
- * Claude Code's sentence for keys that the plugin does not declare. A plugin
- * with no option gets no list. `JSON.stringify` keeps a key with a line end on
- * one line.
+ * Claude Code's sentence for keys that the plugin does not declare, except that
+ * Claude Code always names them. A user who types a secret and forgets its
+ * option name gives a part of the secret as the key, up to the first equals
+ * sign. So a key is repeated only when it is the name of an option in another
+ * letter case, and one other key hides them all (D-PO1-09).
  */
 export function undeclaredKeysSentence(
   undeclared: readonly string[],
   known: readonly string[],
 ): string {
-  const names = undeclared.map((key) => JSON.stringify(key)).join(", ");
-  const refusal = `This plugin has no option${undeclared.length === 1 ? "" : "s"} ${names}.`;
-  return known.length === 0 ? refusal : `${refusal} Known options: ${known.join(", ")}.`;
+  if (known.length === 0) {
+    return "This plugin has no options to set.";
+  }
+
+  const options = undeclared.length === 1 ? "option" : "options";
+  return (
+    `This plugin has no ${options} ${undeclaredNames(undeclared, known)}. ` +
+    `Known options: ${known.join(", ")}.`
+  );
 }
 
 /** The keys of a save that changed the secrets file and could not write claude-plugins.json. */

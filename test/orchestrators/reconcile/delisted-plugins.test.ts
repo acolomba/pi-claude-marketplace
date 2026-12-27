@@ -1026,6 +1026,32 @@ describe("reportRefusedOptions", () => {
     });
   }
 
+  test("D-PO4-02: says to correct the secrets file before configure, also when no option waits for it", () => {
+    // arrange
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    reportRefusedOptions(
+      "project",
+      stateOf(marketplaceDeclaring({ demo: { count: DECLARED.count } })),
+      { of: () => ({ ...savedValues({ count: 9 }), secrets: UNREADABLE_SECRETS }) },
+      outcomes,
+    );
+
+    // assert
+    assert.deepStrictEqual(outcomes, [
+      optionRow(
+        "demo",
+        "invalid options",
+        new CauseListError([
+          "count: It takes a number between 1 and 5.",
+          "Correct the user's claude-plugins.secrets.json first, because its values cannot be read.",
+          CONFIGURE_DEMO,
+        ]),
+      ),
+    ]);
+  });
+
   test("D-PO4-02: gives no row for a plugin without a sensitive option while the secrets cannot be read", () => {
     // arrange
     const { count, mode } = DECLARED;

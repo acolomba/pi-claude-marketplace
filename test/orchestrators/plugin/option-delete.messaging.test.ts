@@ -162,6 +162,38 @@ for (const { title, outcome, lines } of [
     ],
   },
   {
+    title: "says to correct a secrets file that cannot be read before configure (D-PO4-02)",
+    outcome: {
+      scope: "project",
+      deleted: ["one@catalog"],
+      failed: [{ store: "secrets", pluginIds: ["one@catalog"], reason: "unreadable" }],
+    },
+    lines: [
+      "Deleted the saved options of one@catalog. If another project uses one@catalog, " +
+        "correct the user's claude-plugins.secrets.json first, and then save its options there again with /claude:plugin configure one@catalog KEY=VALUE.",
+      "Saved secrets for one@catalog may not have been deleted. To remove them, make sure that " +
+        "the user's claude-plugins.secrets.json is readable and valid JSON, and then delete the " +
+        'entry "one@catalog" under "pluginSecrets". You can also revoke the secrets with their ' +
+        "provider.",
+    ],
+  },
+  {
+    title: "names no correction when a lock kept the secrets",
+    outcome: {
+      scope: "project",
+      deleted: ["one@catalog"],
+      failed: [{ store: "secrets", pluginIds: ["one@catalog"], reason: "lock held" }],
+    },
+    lines: [
+      "Deleted the saved options of one@catalog. If another project uses one@catalog, " +
+        "save its options there again with /claude:plugin configure one@catalog KEY=VALUE.",
+      "Saved secrets for one@catalog may not have been deleted. To remove them, make sure that " +
+        "the user's claude-plugins.secrets.json is readable and valid JSON, and then delete the " +
+        'entry "one@catalog" under "pluginSecrets". You can also revoke the secrets with their ' +
+        "provider.",
+    ],
+  },
+  {
     title: "gives the sentences in the order deleted, kept, and failed",
     outcome: {
       scope: "project",
@@ -178,6 +210,7 @@ for (const { title, outcome, lines } of [
     },
     lines: [
       "Deleted the saved options of one@catalog. If another project uses one@catalog, " +
+        "correct the user's claude-plugins.json first, and then " +
         "save its options there again with /claude:plugin configure one@catalog KEY=VALUE.",
       "The saved options of two@catalog were kept, because state.json of the user scope " +
         "cannot be read, so it is not known whether two@catalog is still installed there. " +
@@ -240,6 +273,23 @@ for (const { title, outcome, lines } of [
     title: "says nothing about a removal that deleted nothing",
     outcome: { scope: "user", deleted: [] },
     lines: [],
+  },
+  {
+    title:
+      "says after a removal to correct a secrets file that cannot be read before configure (D-PO4-02)",
+    outcome: {
+      scope: "project",
+      deleted: ["one@catalog"],
+      failed: [{ store: "secrets", pluginIds: ["one@catalog"], reason: "unreadable" }],
+    },
+    lines: [
+      "The removal also deleted the saved options of one@catalog. If another project uses one@catalog, " +
+        "correct the user's claude-plugins.secrets.json first, and then save its options there again with /claude:plugin configure one@catalog KEY=VALUE.",
+      "Saved secrets for one@catalog may not have been deleted. To remove them, make sure that " +
+        "the user's claude-plugins.secrets.json is readable and valid JSON, and then delete the " +
+        'entry "one@catalog" under "pluginSecrets". You can also revoke the secrets with their ' +
+        "provider.",
+    ],
   },
   {
     title: "gives the sentences of a removal in the order deleted, kept, and failed",

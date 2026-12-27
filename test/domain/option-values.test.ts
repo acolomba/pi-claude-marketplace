@@ -7,6 +7,7 @@ import {
   savedOptionText,
   savedSecretText,
   typedOptionValue,
+  unreadFilesOf,
   type OptionRule,
   type OptionValue,
   type RefusedOption,
@@ -618,7 +619,9 @@ for (const { label, option, text, value } of [
 }>) {
   test(`gives ${label} in the JSON type of the option (D-PO1-02)`, () => {
     // act
-    const typed = typedOptionValue("mode", { type: "string", ...option }, text);
+    const typed = typedOptionValue("mode", { type: "string", ...option }, text, [
+      "claude-plugins.json",
+    ]);
 
     // assert
     assert.deepStrictEqual(typed, { ok: true, value });
@@ -626,7 +629,9 @@ for (const { label, option, text, value } of [
 
   test(`gives ${label} for a sensitive option too (D-PO4-03)`, () => {
     // act
-    const typed = typedOptionValue("mode", { type: "string", ...option, sensitive: true }, text);
+    const typed = typedOptionValue("mode", { type: "string", ...option, sensitive: true }, text, [
+      "claude-plugins.secrets.json",
+    ]);
 
     // assert
     assert.deepStrictEqual(typed, { ok: true, value });
@@ -680,7 +685,9 @@ for (const { label, option, text, reason } of [
 }>) {
   test(`refuses a typed text with ${label} and says why (D-PO1-02)`, () => {
     // act
-    const typed = typedOptionValue("mode", { type: "string", ...option }, text);
+    const typed = typedOptionValue("mode", { type: "string", ...option }, text, [
+      "claude-plugins.json",
+    ]);
 
     // assert
     assert.deepStrictEqual(typed, { ok: false, reason });
@@ -691,10 +698,44 @@ for (const { label, option, text, reason } of [
     const secretReason = reason === EMPTY_SENTENCE ? EMPTY_SECRET_SENTENCE : reason;
 
     // act
-    const typed = typedOptionValue("mode", { type: "string", ...option, sensitive: true }, text);
+    const typed = typedOptionValue("mode", { type: "string", ...option, sensitive: true }, text, [
+      "claude-plugins.secrets.json",
+    ]);
 
     // assert
     assert.deepStrictEqual(typed, { ok: false, reason: secretReason });
+  });
+}
+
+for (const { label, sensitive, files, reason } of [
+  {
+    label: "the secrets file for an option that is not sensitive",
+    sensitive: false,
+    files: ["claude-plugins.secrets.json"],
+    reason: EMPTY_SECRET_SENTENCE,
+  },
+  {
+    label: "claude-plugins.json for a sensitive option",
+    sensitive: true,
+    files: ["claude-plugins.json"],
+    reason: EMPTY_SENTENCE,
+  },
+  {
+    label: "both files",
+    sensitive: false,
+    files: ["claude-plugins.json", "claude-plugins.secrets.json"],
+    reason:
+      "mode must not be empty. To remove a saved value, delete its key from the entry of the " +
+      'plugin in "pluginConfigs" in claude-plugins.json and in "pluginSecrets" in ' +
+      "claude-plugins.secrets.json.",
+  },
+] as const) {
+  test(`sends the user with an empty text to ${label} when the value stands there (D-PO4-02)`, () => {
+    // act
+    const typed = typedOptionValue("mode", { type: "string", sensitive }, "", files);
+
+    // assert
+    assert.deepStrictEqual(typed, { ok: false, reason });
   });
 }
 
@@ -712,7 +753,7 @@ for (const { label, option, text } of [
 ] as const) {
   test(`does not repeat the typed value in the reason for ${label} (D-PO1-09)`, () => {
     // act
-    const typed = typedOptionValue("mode", option, text);
+    const typed = typedOptionValue("mode", option, text, ["claude-plugins.json"]);
 
     // assert
     assert.ok(!typed.ok);
@@ -745,3 +786,47 @@ test("refuses a text that is too long for a variable with a reason that names th
     reason: "note is too long for an environment variable (over 128 KB).",
   });
 });
+
+for (const { label, saved, files } of [
+  { label: "no file for a plugin without a saved value", saved: { kind: "none" }, files: [] },
+  {
+    label: "no file when both can be read",
+    saved: {
+      kind: "values",
+      values: new Map(),
+      secrets: { kind: "values", values: new Map() },
+    },
+    files: [],
+  },
+  {
+    label: "the secrets file",
+    saved: { kind: "none", secrets: { kind: "unreadable", reason: "broken" } },
+    files: ["claude-plugins.secrets.json"],
+  },
+  {
+    label: "claude-plugins.json",
+    saved: { kind: "unreadable", reason: "broken" },
+    files: ["claude-plugins.json"],
+  },
+  {
+    label: "claude-plugins.json before the secrets file",
+    saved: {
+      kind: "unreadable",
+      reason: "broken",
+      secrets: { kind: "unreadable", reason: "broken" },
+    },
+    files: ["claude-plugins.json", "claude-plugins.secrets.json"],
+  },
+] satisfies readonly {
+  label: string;
+  saved: SavedPluginOptions;
+  files: readonly string[];
+}[]) {
+  test(`names ${label} as what cannot be read (D-PO4-02)`, () => {
+    // act
+    const unread = unreadFilesOf(saved);
+
+    // assert
+    assert.deepStrictEqual(unread, files);
+  });
+}

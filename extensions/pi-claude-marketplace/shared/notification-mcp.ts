@@ -142,6 +142,7 @@ function optionBlockedRemedies(
         // A key that the plugin does not declare has no default, so its value is a saved one.
         savedRefused: notice.reason === "unset" ? [] : undeclared,
         undeclared,
+        unread: notice.unread,
       });
     }
   }

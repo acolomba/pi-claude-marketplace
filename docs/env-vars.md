@@ -359,11 +359,16 @@ Every secret is a text there. The number 7 is `"7"`, and a boolean is `"true"` o
 
 The file is plain text, and its mode is 0600, so other users of the machine cannot read it. Each time the extension writes the file, it sets this mode. It also reads a file with a wider mode, and then it changes nothing and says nothing (`features/hook/options.feature`). On Windows, this mode has no effect (not tested). When you sync or share your Pi folder, leave the file out. `reset` does not delete it. The extension never reads a file of this name in a project (`features/hook/options.feature`). If the file is a symbolic link, the extension reads the file behind it but does not write to it, so a save of a secret fails (`test/persistence/secrets-io.test.ts`).
 
+The file protects a secret from other users of the machine only. A program that runs as you can read it, such as a command of the bash tool, a hook of another plugin, or an MCP server.
+
+Saved values and secrets belong to the name `<plugin>@<marketplace>`, not to the source of the marketplace. If another marketplace has the same name, a plugin of the same name from it gets your values and secrets too. For example, a project that Pi trusts can add a marketplace of that name from another source. So before you trust a project, look at the marketplaces and plugins that it declares.
+
 Only one value of an option counts (D-PO4-02, `features/hook/options.feature`):
 
 - The value in `claude-plugins.secrets.json` comes first, also when it does not fit the option.
 - A value of a sensitive option in `claude-plugins.json` is used too, and every part of the plugin treats it as a secret.
 - An option that the plugin does not mark as sensitive is a secret while its value stands in `claude-plugins.secrets.json`. You can write it there by hand. When you save that option later with `configure`, the new value goes into `claude-plugins.json`.
+- When only a project that Pi does not trust says that an option is not sensitive, `configure` and `install --config` save its value in `claude-plugins.secrets.json`.
 
 The next save of an option writes the right file and takes the key out of the other one (`features/plugin/secrets.feature`). No load moves a value.
 
@@ -452,7 +457,7 @@ Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
 - `not set` means that you saved no value, or an empty text. An option with a default is `not set` until you save a value, and the plugin uses the default.
 - `not usable` means that the plugin cannot get the saved value. The next line gives the reason. See [When a value cannot be used](#when-a-value-cannot-be-used).
 
-The list never shows a saved value or a default. It changes nothing, and it works for a disabled plugin too. When a file with saved values cannot be read, each option that waits for that file shows the reason in place of its state, such as `claude-plugins.secrets.json cannot be read`. The last lines then name the file to correct.
+The list never shows a saved value or a default. It changes nothing, and it works for a disabled plugin too. When a file with saved values cannot be read, each option that waits for that file shows the reason in place of its state, such as `claude-plugins.secrets.json cannot be read`. The last lines then name the file to correct. When no option waits for the file, the last line says to correct the file first and then to set values, because `configure` saves nothing until then (`features/plugin/options.feature`).
 
 `info` shows the same states on one line, also for a plugin that is not installed (D-PO3-06, `features/plugin/options.feature`):
 
@@ -481,7 +486,7 @@ Both commands remove blanks at the ends of a value. They refuse an empty value, 
 
 - To type a value with a blank, put quotes around it: `title='two words'`.
 - To type a value that holds a quote, put the other kind of quotes around it: `name="O'Brien"`. The commands refuse quotes that do not enclose a whole value or a whole pair. A value that holds both kinds needs an edit of the file (`features/plugin/configure.feature`).
-- To remove a saved value, delete its key by hand from the file that holds it. An empty value does not remove it: both commands refuse one, and the message names the file.
+- To remove a saved value, delete its key by hand from the file that holds it. An empty value does not remove it: both commands refuse one, and the message names each file that holds a value of the option (`features/plugin/secrets.feature`).
 - If you name one key two times, the last pair counts.
 - If one pair is refused, the command saves none of them.
 
@@ -562,9 +567,9 @@ You can see the reason in three places (D-PO1-08, `features/plugin/options.featu
 
 Both commands refuse a value of the last case too, because a text under its limit of 65,536 characters can be longer than 131,072 bytes. A value that you write into the file by hand can still be too long, and so can a declared default. A saved value can also grow when the variable names in it are filled for MCP servers. The commands accept such a value, and the servers that name the option do not start (`features/mcp-server/saved-options.feature`). A value that is too long only after the fill holds back the MCP servers alone, so only the message about the server says it. The extension does not limit the size of all variables together.
 
-`{invalid options}` means that a saved value does not fit or is too long. Save another one with `configure`, and then run `/reload`. This holds for a sensitive option too. `configure` cannot save a key that the plugin does not declare, so change or delete the value of such a key in the file that holds it. Its value is refused only when it is too long. `{unreadable}` means that one of the two files, or the plugin's entry in it, cannot be read, and the cause names the file. Correct that file by hand. Until then, `configure` and `install --config` save no option of the plugin, and they leave both files as they are (D-PO4-01, `features/plugin/secrets.feature`). A damaged install record shows `{unreadable}` too, with its own cause and remedy. See [Options the install record cannot read](mcp-compatibility.md#options-the-install-record-cannot-read).
+`{invalid options}` means that a saved value does not fit or is too long. Save another one with `configure`, and then run `/reload`. This holds for a sensitive option too. `configure` cannot save a key that the plugin does not declare, so change or delete the value of such a key in the file that holds it. Its value is refused only when it is too long. `{unreadable}` means that one of the two files, or the plugin's entry in it, cannot be read, and the cause names the file. Correct that file by hand. Until then, `configure` and `install --config` save no option of the plugin, and they leave both files as they are (D-PO4-01, `features/plugin/secrets.feature`). Each message that names `configure` then says to correct the file first (D-PO4-02, `features/plugin/options.feature`). A damaged install record shows `{unreadable}` too, with its own cause and remedy. See [Options the install record cannot read](mcp-compatibility.md#options-the-install-record-cannot-read).
 
-No message of this extension repeats a value that you typed or saved (D-PO1-09). The messages name the option and its rule.
+No message of this extension repeats a value that you typed or saved (D-PO1-09). The messages name the option and its rule. If you type a secret and forget the option name before it, the message says `This plugin has no option with a name that you typed.` and lists the names of the options (`features/plugin/configure.feature`). It repeats a name only when it is the name of an option in another letter case.
 
 #### When saved options go away
 
@@ -607,6 +612,7 @@ To delete the options yourself, take the entry of the plugin out of both files.
 - When the secrets file cannot be read, Claude Code says nothing at the start. This extension warns at each load about each enabled plugin that waits for the file. Reason: a project decision (D-PO4-02).
 - Claude Code turns an entry of the secrets file that is not a text into one. This extension refuses the entry and says so. Reason: a project decision (D-PO4-02).
 - Claude Code repeats a typed secret in some of its refusals. This extension repeats none. Reason: a project decision (D-PO4-05).
+- Claude Code names each option that the plugin does not declare. This extension says only that there is one, because the name can be a part of a secret. Reason: a project decision (D-PO1-09).
 - Claude Code gives a secret to an MCP server in plain text. Here a server that names a secret is held back. Reason: a project decision for this release (D-PO4-04).
 - Claude Code keeps the saved options while another project has the plugin, because it has a list of the projects. Here an uninstall can delete them, and an uninstall from a project says so. Reason: a Pi capability gap, because Pi has no such list (D-PO4-06).
 - A skill or a command that names a `required` option with no value does not start. Claude Code sends the reference to the model as text. Reason: a project decision (D-PO-03, D-PO3-04).

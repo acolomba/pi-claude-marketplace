@@ -16,6 +16,7 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { optionStatesOf } from "../../domain/option-state.ts";
+import { unreadFilesOf } from "../../domain/option-values.ts";
 import { parseUserConfig, type UserConfigSchema } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
@@ -133,5 +134,10 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
     scopes,
     options: optionStatesOf(schema, saved),
   }));
-  notifyPluginOptions(ctx, run, { kind: "plugin-options", plugin: id, lists });
+  notifyPluginOptions(ctx, run, {
+    kind: "plugin-options",
+    plugin: id,
+    lists,
+    unread: unreadFilesOf(saved),
+  });
 }

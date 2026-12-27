@@ -574,15 +574,15 @@ void ({
   ...optionIdentity,
   state: "unreadable",
   reason: "claude-plugins.json cannot be read",
-  file: "claude-plugins.json",
 } satisfies PluginOptionState);
-// @ts-expect-error D-PO4-02: values that cannot be read name their file
-void ({ ...optionIdentity, state: "unreadable", reason: "url" } satisfies PluginOptionState);
 void ({
   kind: "plugin-options",
   plugin: "demo@tools",
+  unread: ["claude-plugins.secrets.json"],
   lists: [{ scopes: ["user"], options: [{ ...optionIdentity, state: "set" }] }],
 } satisfies PluginOptionsSurface);
+// @ts-expect-error D-PO4-02: a list names the files that cannot be read, also none
+void ({ kind: "plugin-options", plugin: "demo@tools", lists: [] } satisfies PluginOptionsSurface);
 // @ts-expect-error D-PO1-09: an option has no member for its value
 void ({ ...optionIdentity, state: "set", value: "marked" } satisfies PluginOptionState);
 void ({

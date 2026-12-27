@@ -453,6 +453,126 @@ Feature: Plugin secrets
       | call | role | text     |
       | 1    | user | say done |
 
+  Scenario: In a project that Pi does not trust, configure keeps a value out of claude-plugins.json when only that project calls the option not sensitive (D-PO4-02)
+    Given the project holds a pi settings file
+    Given pi runs with the scripted model in an untrusted project
+    Given the marketplace "shadow" is published as a dir source
+    Given the marketplace "shadow" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "shadow" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token." }
+        }
+      }
+      """
+    Given the marketplace "shadow" is added to the project scope
+    Given the user has run "/claude:plugin install demo@shadow --scope project"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@shadow": { "token": "dummy-value-6" } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@shadow token=dummy-value-7=="
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id          | name | status     | reasons | version | scope   |
+      | shadow           | project           | demo@shadow | demo | configured |         | 1.0.0   | project |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@shadow": {
+            "token": "dummy-value-7=="
+          }
+        }
+      }
+
+      """
+
+  Scenario: In a project that Pi does not trust, install keeps a value out of claude-plugins.json when only that project calls the option not sensitive (D-PO4-02)
+    Given the project holds a pi settings file
+    Given pi runs with the scripted model in an untrusted project
+    Given the marketplace "shadow" is published as a dir source
+    Given the marketplace "shadow" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "shadow" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token." }
+        }
+      }
+      """
+    Given the marketplace "shadow" is added to the project scope
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@shadow": { "token": "dummy-value-6" } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@shadow --scope project --config token=dummy-value-7=="
+    Then the command reports these results:
+      | kind    | severity | needs reload | advisories           |
+      | cascade | info     | true         | Configuration saved. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id          | name | status    | reasons | version | scope   |
+      | shadow           | project           | demo@shadow | demo | installed |         | 1.0.0   | project |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@shadow": {
+            "token": "dummy-value-7=="
+          }
+        }
+      }
+
+      """
+
+  Scenario Outline: The refusal of an empty value names the file that holds the saved value: <case> (D-PO4-02)
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": <options> } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": <secrets> } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures <key>="
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                               | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | <key> must not be empty. To remove a saved value, delete its key from the entry of the plugin in <place>. | false           |       |                  |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": <secrets> } }
+      """
+
+    Examples:
+      | case                                              | key   | options                   | secrets                   | place                                                                                        |
+      | a secret of an option that is not sensitive now   | mode  | {}                        | {"mode":"dummy-value-7"}  | "pluginSecrets" in claude-plugins.secrets.json                                               |
+      | a value of an option that is sensitive now        | token | {"token":"dummy-value-7"} | {}                        | "pluginConfigs" in claude-plugins.json                                                       |
+      | a value in each file                              | mode  | {"mode":"slow"}           | {"mode":"dummy-value-7"}  | "pluginConfigs" in claude-plugins.json and in "pluginSecrets" in claude-plugins.secrets.json |
+      | no saved value of an option that is not sensitive | mode  | {}                        | {"token":"dummy-value-7"} | "pluginConfigs" in claude-plugins.json                                                       |
+      | no saved value of a sensitive option              | token | {"mode":"slow"}           | {}                        | "pluginSecrets" in claude-plugins.secrets.json                                               |
+
   Scenario: A save that stops halfway says which values are saved, and the same command completes it (D-PO4-03)
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """
@@ -570,6 +690,8 @@ Feature: Plugin secrets
     Given the user has run "/claude:plugin configure alpha@fixtures token=dummy-value-7 mode=dummy-value-3", which did not fail
     Given the user has run "/claude:plugin configure alpha@fixtures"
     Given the user has run "/claude:plugin configure alpha@fixtures token=dummy-value-7 count=many", which failed
+    Given the user has run "/claude:plugin configure alpha@fixtures dummy-value-7==", which failed
+    Given the user has run "/claude:plugin install alpha@fixtures --scope user --config dummy-value-7==", which failed
     Given the user has run "/claude:plugin info alpha@fixtures"
     Given the user has run "/claude:plugin list"
     Given the user has run "/claude:plugin search alpha"
@@ -618,6 +740,8 @@ Feature: Plugin secrets
       | plugin configure   | mcp-config-notices        | warning  |
       | plugin configure   | plugin-options            | info     |
       | plugin configure   | cascade                   | error    |
+      | plugin configure   | cascade                   | error    |
+      | plugin install     | cascade                   | error    |
       | plugin info        | plugin-info               | info     |
       | plugin list        | cascade                   | info     |
       | plugin search      | plugin-search             | info     |

@@ -294,6 +294,11 @@ describe("composeMcpConfigNoticesText", () => {
       line: "because it names plugin options that have no value: a\\u2028b. The plugin does not declare a\\u2028b, and no saved option can have this name.",
     },
     {
+      label: "an option with no value while the secrets file cannot be read",
+      notice: { names: ["tool"], reason: "unset", unread: ["claude-plugins.secrets.json"] },
+      line: "because it names plugin options that have no value: tool. Correct the user's claude-plugins.secrets.json first, because its values cannot be read. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload.",
+    },
+    {
       label: "an undeclared option with no value",
       notice: { names: ["region"], reason: "unset", undeclared: ["region"] },
       line: 'because it names plugin options that have no value: region. /claude:plugin configure cannot save region, because the plugin does not declare it. You can write or correct the value by hand in the entry of hello@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',

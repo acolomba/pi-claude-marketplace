@@ -1600,7 +1600,9 @@ export type McpOptionBlockedReason =
  * `server` is the declared name, not the entry's key. `names` lists the option
  * keys once each, in first-seen order. It names keys, never values.
  * `undeclared` lists the keys of `names` that the plugin does not declare, which
- * `configure` cannot save (D-PO1-07). It is absent when it would be empty.
+ * `configure` cannot save (D-PO1-07). `unread` lists the files of the user that
+ * cannot be read, so `configure` cannot save yet (D-PO4-02). Each of the two is
+ * absent when it would be empty.
  */
 export interface McpOptionBlockedNotice {
   readonly kind: "option-blocked";
@@ -1612,6 +1614,7 @@ export interface McpOptionBlockedNotice {
   readonly names: readonly string[];
   readonly reason: McpOptionBlockedReason;
   readonly undeclared?: readonly string[];
+  readonly unread?: readonly OptionStoreFile[] | undefined;
 }
 
 /**
@@ -1746,13 +1749,12 @@ export interface AutoapplyStatusSurface {
 
 /**
  * D-PO3-05: whether an option is set. `reason` says why its saved value does not
- * fit, or why the saved values in `file` cannot be read (D-PO4-02). It holds no
- * value (D-PO1-09).
+ * fit, or why the saved values cannot be read (D-PO4-02). It holds no value
+ * (D-PO1-09).
  */
 export type PluginOptionStanding =
   | { readonly state: "set" | "not-set" }
-  | { readonly state: "not-usable"; readonly reason: string }
-  | { readonly state: "unreadable"; readonly reason: string; readonly file: OptionStoreFile };
+  | { readonly state: "not-usable" | "unreadable"; readonly reason: string };
 
 /**
  * One declared option, as the option list shows it, and whether it is set. It
@@ -1775,12 +1777,14 @@ export interface PluginOptionList {
 
 /**
  * D-PO3-05: what `/claude:plugin configure <plugin>@<marketplace>` shows.
- * `plugin` is the id, and the project's list stands before the user's.
+ * `plugin` is the id, and the project's list stands before the user's. `unread`
+ * holds the files of the user that cannot be read (D-PO4-02).
  */
 export interface PluginOptionsSurface {
   readonly kind: "plugin-options";
   readonly plugin: string;
   readonly lists: readonly PluginOptionList[];
+  readonly unread: readonly OptionStoreFile[];
 }
 
 /**

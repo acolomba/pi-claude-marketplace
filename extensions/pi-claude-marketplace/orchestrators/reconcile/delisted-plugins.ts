@@ -420,10 +420,12 @@ function optionFaultOf(
   const savedRefused = unfit
     .filter(({ key, cause }) => cause === "value" || undeclared.includes(key))
     .map(({ key }) => key);
+  const awaited = unreadStoresOf(refusals).map(({ file }) => file);
+  const unread = options.unread?.filter((file) => !awaited.includes(file));
   const cause = new CauseListError([
     ...refusalSentences(refusals),
-    ...unreadStoresOf(refusals).map(({ file }) => correctSavedOptions(file)),
-    ...optionRemedies({ id, keys, savedRefused, undeclared }),
+    ...awaited.map((file) => correctSavedOptions(file)),
+    ...optionRemedies({ id, keys, savedRefused, undeclared, unread }),
   ]);
   return { reason, cause };
 }

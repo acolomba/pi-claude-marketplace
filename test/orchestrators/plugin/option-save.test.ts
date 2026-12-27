@@ -341,7 +341,9 @@ for (const { label, inUser, inProject, pairs, scope, sentences } of [
     inProject: OPTIONS,
     pairs: [{ key: "nokey", text: MARKED }],
     scope: "user",
-    sentences: ['This plugin has no option "nokey". Known options: level, count, mode, token.'],
+    sentences: [
+      "This plugin has no option with a name that you typed. Known options: level, count, mode, token.",
+    ],
   },
 ]) {
   test(`D-PO1-07: saves nothing when two versions are installed and a pair is refused by ${label}`, async (t) => {
@@ -437,25 +439,28 @@ for (const { label, userConfig, pairs, sentence } of [
       { key: "mode", text: MARKED },
       { key: "nokey", text: MARKED },
     ],
-    sentence: 'This plugin has no option "nokey". Known options: mode, count, token.',
+    sentence:
+      "This plugin has no option with a name that you typed. Known options: mode, count, token.",
   },
   {
     label: "a key of a plugin that declares no options",
     userConfig: null,
     pairs: [{ key: "mode", text: MARKED }],
-    sentence: 'This plugin has no option "mode".',
+    sentence: "This plugin has no options to set.",
   },
   {
     label: "an inherited property name",
     userConfig: OPTIONS,
     pairs: [{ key: "constructor", text: MARKED }],
-    sentence: 'This plugin has no option "constructor". Known options: mode, count, token.',
+    sentence:
+      "This plugin has no option with a name that you typed. Known options: mode, count, token.",
   },
   {
     label: "a key with a dot, which names a server's option in Claude Code",
     userConfig: OPTIONS,
     pairs: [{ key: "server.mode", text: MARKED }],
-    sentence: 'This plugin has no option "server.mode". Known options: mode, count, token.',
+    sentence:
+      "This plugin has no option with a name that you typed. Known options: mode, count, token.",
   },
   {
     label: "a value that does not fit",
@@ -531,7 +536,7 @@ test("D-PO1-07: gives every undeclared key in one sentence and each refused valu
     scope: "user",
     reason: "invalid options",
     sentences: [
-      'This plugin has no options "nokey", "other". Known options: mode, count, token.',
+      "This plugin has no options with 2 of the names that you typed. Known options: mode, count, token.",
       "token must be a single line.",
       "count: It takes a number between 1 and 5.",
     ],
@@ -908,7 +913,7 @@ for (const { label, scopes, pairs, scope, sentences } of [
     ],
     scope: "user",
     sentences: [
-      'This plugin has no option "nokey". Known options: mode, count, token.',
+      "This plugin has no option with a name that you typed. Known options: mode, count, token.",
       "count: It takes a number between 1 and 5.",
     ],
   },
@@ -1243,6 +1248,87 @@ for (const { label, inUser, inProject, text, saved } of [
   });
 }
 
+for (const { label, inUser, inProject, projectTrusted, file } of [
+  {
+    label: "an untrusted project alone calls it not sensitive",
+    inUser: undefined,
+    inProject: { level: TEXT },
+    projectTrusted: false,
+    file: "secrets",
+  },
+  {
+    label: "an untrusted project alone declares it, beside a user plugin without it",
+    inUser: { other: TEXT },
+    inProject: { level: TEXT },
+    projectTrusted: false,
+    file: "secrets",
+  },
+  {
+    label: "an untrusted project alone marks it as sensitive",
+    inUser: { level: TEXT },
+    inProject: { level: { ...TEXT, sensitive: true } },
+    projectTrusted: false,
+    file: "secrets",
+  },
+  {
+    label: "the user scope marks it as sensitive and an untrusted project does not",
+    inUser: { level: { ...TEXT, sensitive: true } },
+    inProject: { level: TEXT },
+    projectTrusted: false,
+    file: "secrets",
+  },
+  {
+    label: "the user scope and an untrusted project call it not sensitive",
+    inUser: { level: TEXT },
+    inProject: { level: TEXT },
+    projectTrusted: false,
+    file: "config",
+  },
+  {
+    label: "a trusted project alone calls it not sensitive",
+    inUser: undefined,
+    inProject: { level: TEXT },
+    projectTrusted: true,
+    file: "config",
+  },
+] as const) {
+  test(`D-PO4-02: saves an option in the ${file} file alone when ${label}`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "untrusted-mark");
+    if (inUser !== undefined) {
+      await seedDemo(tree.user, inUser);
+    }
+
+    await seedDemo(tree.project, inProject);
+    await writeUserConfig(tree, {
+      ...DECLARED,
+      pluginConfigs: { "demo@catalog": { options: { level: "dummy-value-5" } } },
+    });
+    await writeSecrets(tree, { level: "dummy-value-6" });
+
+    // act
+    const { kind } = await savePluginOptions(
+      requestFor(tree, [{ key: "level", text: SECRET }], { projectTrusted }),
+      () => Promise.resolve([]),
+    );
+
+    // assert
+    assert.strictEqual(kind, "saved");
+    assert.deepStrictEqual(
+      await storedValues(tree),
+      file === "secrets"
+        ? { config: DECLARED, secrets: { pluginSecrets: { "demo@catalog": { level: SECRET } } } }
+        : {
+            config: {
+              ...DECLARED,
+              pluginConfigs: { "demo@catalog": { options: { level: SECRET } } },
+            },
+            secrets: {},
+          },
+    );
+  });
+}
+
 test("D-PO4-03: writes each file once for a secret and other values, the secrets first", async (t) => {
   // arrange
   const tree = await createTree(t, "both-kinds");
@@ -1352,6 +1438,68 @@ test("D-PO4-03: one refused pair saves neither the secret nor the other value", 
   assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), config);
   assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), secrets);
 });
+
+for (const { label, key, options, secrets, places } of [
+  {
+    label: "the secrets file alone for an option that is not sensitive",
+    key: "mode",
+    options: { count: 3 },
+    secrets: { mode: "dummy-value-6" },
+    places: 'in "pluginSecrets" in claude-plugins.secrets.json',
+  },
+  {
+    label: "claude-plugins.json alone for a sensitive option",
+    key: "token",
+    options: { token: "dummy-value-6" },
+    secrets: { mode: "dummy-value-7" },
+    places: 'in "pluginConfigs" in claude-plugins.json',
+  },
+  {
+    label: "both files",
+    key: "token",
+    options: { token: "dummy-value-6" },
+    secrets: { token: "dummy-value-7" },
+    places:
+      'in "pluginConfigs" in claude-plugins.json and in "pluginSecrets" in ' +
+      "claude-plugins.secrets.json",
+  },
+  {
+    label: "no file for an option that is not sensitive",
+    key: "mode",
+    options: { count: 3 },
+    secrets: { token: "dummy-value-7" },
+    places: 'in "pluginConfigs" in claude-plugins.json',
+  },
+  {
+    label: "no file for a sensitive option",
+    key: "token",
+    options: { mode: "slow" },
+    secrets: { mode: "dummy-value-7" },
+    places: 'in "pluginSecrets" in claude-plugins.secrets.json',
+  },
+]) {
+  test(`D-PO4-02: the refusal of an empty text names the place of the old value, with a value in ${label}`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "empty-text");
+    await seedDemo(tree.user, OPTIONS);
+    await writeUserConfig(tree, { ...DECLARED, pluginConfigs: { "demo@catalog": { options } } });
+    await writeSecrets(tree, secrets);
+
+    // act
+    const answer = await save(tree, [{ key, text: "" }]);
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      kind: "refused",
+      scope: "user",
+      reason: "invalid options",
+      sentences: [
+        `${key} must not be empty. To remove a saved value, delete its key from the entry of ` +
+          `the plugin ${places}.`,
+      ],
+    });
+  });
+}
 
 test("D-PO4-03: a write of the secrets that fails changes no file and gives only its error", async (t) => {
   // arrange

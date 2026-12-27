@@ -222,6 +222,23 @@ describe("createOptionMarks", () => {
         "Correct the user's claude-plugins.json, and then run /reload.",
     },
     {
+      title: "a saved value that does not fit while the secrets file cannot be read",
+      options: content(
+        resolveOptions(
+          { note: { ...TEXT, type: "number", min: 1, max: 5 } },
+          {
+            kind: "values",
+            values: new Map([["note", 9]]),
+            secrets: { kind: "unreadable", reason: "claude-plugins.secrets.json cannot be read" },
+          },
+        ),
+      ),
+      message:
+        'Plugin option "note" has no usable value. note: It takes a number between 1 and 5. ' +
+        "Correct the user's claude-plugins.secrets.json first, because its values cannot be read. " +
+        "Run /claude:plugin configure demo@catalog KEY=VALUE to save a new value, and then run /reload.",
+    },
+    {
       title: "values of claude-plugins.json while neither file can be read",
       options: content(
         resolveOptions(

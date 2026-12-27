@@ -251,6 +251,7 @@ const RAW_SAMPLES: { readonly [K in RawSurface["kind"]]: Extract<RawSurface, { k
   "plugin-options": {
     kind: "plugin-options",
     plugin: "demo@tools",
+    unread: [],
     lists: [
       {
         scopes: ["user"],

@@ -7697,6 +7697,7 @@ test("D-PO3-05: the option list of a plugin goes out at info severity", (t) => {
   notifyPluginOptions(ctx, runWithNothingLoaded(), {
     kind: "plugin-options",
     plugin: "demo@tools",
+    unread: [],
     lists: [
       {
         scopes: ["user"],

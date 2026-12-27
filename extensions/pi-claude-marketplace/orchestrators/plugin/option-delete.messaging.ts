@@ -3,14 +3,17 @@
 // saved options" stands for both, and a sentence names a file only when the user
 // has to open it. No sentence holds an option key or a value (D-PO1-09).
 
+import { afterCorrection } from "../../shared/option-remedies.ts";
+
 import type { ContentReason, PluginUninstalledMessage } from "../../shared/notification-types.ts";
+import type { OptionStoreFile } from "../../shared/option-remedies.ts";
 import type { OptionDeleteOutcome, SavedStore } from "./option-delete.ts";
 
 /** Where each file of the user holds its entries, in the order that a sentence names them. */
 const PLACES: readonly {
   readonly store: SavedStore;
   readonly member: string;
-  readonly file: string;
+  readonly file: OptionStoreFile;
 }[] = [
   { store: "options", member: '"pluginConfigs"', file: "claude-plugins.json" },
   { store: "secrets", member: '"pluginSecrets"', file: "claude-plugins.secrets.json" },
@@ -34,34 +37,39 @@ function entriesOf(pluginIds: readonly string[]): string {
 
 /**
  * Pi keeps no list of the projects that have a plugin, so the sentence names
- * the step for a project that this command cannot see.
+ * the step for a project that this command cannot see. `configure` saves nothing
+ * while a file cannot be read, so the correction of the file comes first
+ * (D-PO4-02).
  */
-function otherProjectSentence(deleted: readonly string[]): string {
+function otherProjectSentence({ deleted, failed = [] }: OptionDeleteOutcome): string {
   const target = deleted.length === 1 ? ` ${deleted.join("")} KEY=VALUE` : "";
-  return (
-    `If another project uses ${anyOf(deleted)}, save its options there again ` +
-    `with /claude:plugin configure${target}.`
-  );
+  const unread = PLACES.filter(({ store }) =>
+    failed.some((entries) => entries.store === store && entries.reason === "unreadable"),
+  ).map(({ file }) => file);
+  const step = `save its options there again with /claude:plugin configure${target}.`;
+  return `If another project uses ${anyOf(deleted)}, ${afterCorrection(unread, step)}`;
 }
 
 /** An uninstall in the user scope says nothing, as in Claude Code. */
-function deletedLines({ scope, deleted }: OptionDeleteOutcome): readonly string[] {
+function deletedLines(outcome: OptionDeleteOutcome): readonly string[] {
+  const { scope, deleted } = outcome;
   return scope === "user" || deleted.length === 0
     ? []
-    : [`Deleted the saved options of ${deleted.join(", ")}. ${otherProjectSentence(deleted)}`];
+    : [`Deleted the saved options of ${deleted.join(", ")}. ${otherProjectSentence(outcome)}`];
 }
 
 /**
  * Unlike an uninstall, a removal says it in both scopes, as Claude Code does:
  * the user named the marketplace and not its plugins.
  */
-function removalDeletedLines({ scope, deleted }: OptionDeleteOutcome): readonly string[] {
+function removalDeletedLines(outcome: OptionDeleteOutcome): readonly string[] {
+  const { scope, deleted } = outcome;
   if (deleted.length === 0) {
     return [];
   }
 
   const said = `The removal also deleted the saved options of ${deleted.join(", ")}.`;
-  return [scope === "user" ? said : `${said} ${otherProjectSentence(deleted)}`];
+  return [scope === "user" ? said : `${said} ${otherProjectSentence(outcome)}`];
 }
 
 /**

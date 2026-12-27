@@ -183,22 +183,22 @@ Feature: Plugin options
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has reloaded pi
     Given the scripted model plays these steps:
-      | reply | tool | arguments                                                                    |
-      |       | bash | {"command": "printf %s \"$PI_CLAUDE_MARKETPLACE_OPTIONS\""}                  |
+      | reply | tool | arguments                                                                   |
+      |       | bash | {"command": "printf %s \"$PI_CLAUDE_MARKETPLACE_OPTIONS\""}                 |
       |       | bash | {"command": "printf %s \"$PI_CLAUDE_MARKETPLACE_OPTION_34f6bcb3de70f47b\""} |
-      | Done. |      |                                                                              |
+      | Done. |      |                                                                             |
     When the user prompts "show the plugin options"
     Then the model receives these calls:
-      | call | role        | text                                                                                 |
-      | 1    | user        | show the plugin options                                                              |
-      | 2    | user        | show the plugin options                                                              |
-      | 2    | assistant   | tool call bash {"command":"printf %s \"$PI_CLAUDE_MARKETPLACE_OPTIONS\""}            |
-      | 2    | tool result | bash returned: project:PI_CLAUDE_MARKETPLACE_OPTION_34f6bcb3de70f47b                 |
-      | 3    | user        | show the plugin options                                                              |
-      | 3    | assistant   | tool call bash {"command":"printf %s \"$PI_CLAUDE_MARKETPLACE_OPTIONS\""}            |
-      | 3    | tool result | bash returned: project:PI_CLAUDE_MARKETPLACE_OPTION_34f6bcb3de70f47b                 |
+      | call | role        | text                                                                                      |
+      | 1    | user        | show the plugin options                                                                   |
+      | 2    | user        | show the plugin options                                                                   |
+      | 2    | assistant   | tool call bash {"command":"printf %s \"$PI_CLAUDE_MARKETPLACE_OPTIONS\""}                 |
+      | 2    | tool result | bash returned: project:PI_CLAUDE_MARKETPLACE_OPTION_34f6bcb3de70f47b                      |
+      | 3    | user        | show the plugin options                                                                   |
+      | 3    | assistant   | tool call bash {"command":"printf %s \"$PI_CLAUDE_MARKETPLACE_OPTIONS\""}                 |
+      | 3    | tool result | bash returned: project:PI_CLAUDE_MARKETPLACE_OPTION_34f6bcb3de70f47b                      |
       | 3    | assistant   | tool call bash {"command":"printf %s \"$PI_CLAUDE_MARKETPLACE_OPTION_34f6bcb3de70f47b\""} |
-      | 3    | tool result | bash returned: fast                                                                  |
+      | 3    | tool result | bash returned: fast                                                                       |
 
   Scenario: In a project the user marked do not trust, only the user-scope plugin's option variable is set (D-PG10-23)
     Given pi runs with the scripted model in a project the user marked "do not trust"
@@ -1426,6 +1426,102 @@ Feature: Plugin options
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status | reasons    | scope   | cause chain                                                                                                                                                                                                                                                                                                                                           | cause truncated | leaks | rollback partial |
       | fixtures         | project           | demo@fixtures | demo | failed | unreadable | project | The saved values of mode, count cannot be read, because "pluginConfigs" in claude-plugins.json is not an object., The saved values of token cannot be read, because claude-plugins.secrets.json cannot be read., Correct the user's claude-plugins.json, and then run /reload., Correct the user's claude-plugins.secrets.json, and then run /reload. | false           |       |                  |
+
+  Scenario: While the secrets file cannot be read, each text that names configure says to correct that file first (D-PO4-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true },
+          "count": { "type": "number", "title": "Count", "description": "The count.", "default": 2, "min": 1, "max": 5 }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the team.
+      ---
+
+      The skill works for ${user_config.team}.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "team": dummy-value-7 } } }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@fixtures": { "options": { "count": 99 } } } }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config team=ops"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                                                                                                                                                                                                                                                                                             |
+      | severity               | warning                                                                                                                                                                                                                                                                                                                                                                                                             |
+      | needs reload           | true                                                                                                                                                                                                                                                                                                                                                                                                                |
+      | summary                | A plugin operation needs attention.                                                                                                                                                                                                                                                                                                                                                                                 |
+      | unset options count    | 2                                                                                                                                                                                                                                                                                                                                                                                                                   |
+      | unset options required | 1                                                                                                                                                                                                                                                                                                                                                                                                                   |
+      | advisories             | --config was not applied, so no option value was saved. To save the values, correct the user's claude-plugins.secrets.json first, and then run /claude:plugin configure demo@fixtures KEY=VALUE., claude-plugins.secrets.json cannot be read, 2 userConfig options not yet set (1 required) -- correct the user's claude-plugins.secrets.json first, and then run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons    | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | unreadable | project | 1.0.0   |
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope   | cause chain                                                                                                                                                                                                                          | cause truncated | leaks | rollback partial |
+      | fixtures         | project           | demo@fixtures | demo | failed | invalid options | project | count: It takes a number between 1 and 5., Correct the user's claude-plugins.secrets.json first, because its values cannot be read., Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. | false           |       |                  |
+    When the user runs "/skill:demo-options"
+    Then the result has these fields:
+      | kind         | usage-error                                                                                                                                                                                                              |
+      | severity     | error                                                                                                                                                                                                                    |
+      | needs reload | false                                                                                                                                                                                                                    |
+      | message      | Plugin option "team" isn't set. Correct the user's claude-plugins.secrets.json first, because its values cannot be read. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | usage        |                                                                                                                                                                                                                          |
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+      | severity     | warning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+      | needs reload | true                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+      | summary      | A plugin operation needs attention.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+      | advisories   | Deleted the saved options of demo@fixtures. If another project uses demo@fixtures, correct the user's claude-plugins.secrets.json first, and then save its options there again with /claude:plugin configure demo@fixtures KEY=VALUE., Saved secrets for demo@fixtures may not have been deleted. To remove them, make sure that the user's claude-plugins.secrets.json is readable and valid JSON, and then delete the entry "demo@fixtures" under "pluginSecrets". You can also revoke the secrets with their provider. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons    | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled | unreadable | project | 1.0.0   |
+
+  Scenario: While the secrets file cannot be read, the option list of a plugin without a secret says to correct that file first (D-PO3-05, D-PO4-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "team": { "type": "string", "title": "Team", "description": "The team.", "required": true },
+          "count": { "type": "number", "title": "Count", "description": "The count.", "default": 2, "min": 1, "max": 5 }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "team": dummy-value-7 } } }
+      """
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Options for demo@fixtures:
+        team -- Team (required, not set)
+        count -- Count (optional, not set)
+
+      Correct the user's claude-plugins.secrets.json first, because its values cannot be read. Then set values with
+      /claude:plugin configure demo@fixtures KEY=VALUE.
+      """
 
   Scenario: Info shows the state of a sensitive option and never its value (D-PO4-02, D-PO4-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:

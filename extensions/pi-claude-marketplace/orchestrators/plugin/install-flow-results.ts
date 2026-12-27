@@ -5,6 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { unsetOptionsOf } from "../../domain/option-state.ts";
+import { unreadFilesOf, type SavedPluginOptions } from "../../domain/option-values.ts";
 import { parseUserConfig } from "../../domain/user-config.ts";
 import { writePluginConfigEntry } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
@@ -325,19 +326,20 @@ export function failedRowOutcome(args: {
 /**
  * D-PO3-02: what the result of an install says about the options of the plugin
  * that are not set: the line and the two numbers, or nothing when every option
- * is set. `schema` holds the options that the plugin declares. It reads the
- * saved values of the user scope once, for a plugin of either scope (D-PO1-01).
+ * is set. `schema` holds the options that the plugin declares.
  */
-async function unsetOptionsReport(
-  cwd: string,
+function unsetOptionsReport(
   pluginId: string,
   schema: UserConfigSchema | undefined,
-): Promise<OptionsReport["details"]> {
-  const saved = await readSavedOptions(locationsFor("user", cwd));
-  const unsetOptions = unsetOptionsOf(schema, saved.of(pluginId));
+  saved: SavedPluginOptions,
+): OptionsReport["details"] {
+  const unsetOptions = unsetOptionsOf(schema, saved);
   return unsetOptions === undefined
     ? {}
-    : { advisories: [unsetOptionsLine(pluginId, unsetOptions)], unsetOptions };
+    : {
+        advisories: [unsetOptionsLine(pluginId, unsetOptions, unreadFilesOf(saved))],
+        unsetOptions,
+      };
 }
 
 /** What an install reports about the options of the plugin that the user named. */
@@ -410,13 +412,18 @@ export async function reportInstallOptions(
   }
 
   const pluginId = `${plugin}@${marketplace}`;
-  if (optionValues === undefined) {
-    return { details: await unsetOptionsReport(cwd, pluginId, schema), notices };
+  const answer =
+    optionValues === undefined
+      ? undefined
+      : await savePluginOptions({ cwd, plugin, marketplace, ...optionValues });
+  // D-PO1-01: the user scope holds the saved values of a plugin of either scope.
+  const saved = (await readSavedOptions(locationsFor("user", cwd))).of(pluginId);
+  const unset = unsetOptionsReport(pluginId, schema, saved);
+  if (answer === undefined) {
+    return { details: unset, notices };
   }
 
-  const answer = await savePluginOptions({ cwd, plugin, marketplace, ...optionValues });
-  const unset = await unsetOptionsReport(cwd, pluginId, schema);
-  const lines = configSaveLines(pluginId, answer, needsReload);
+  const lines = configSaveLines(pluginId, answer, needsReload, unreadFilesOf(saved));
   return {
     details: { ...unset, advisories: [...lines, ...(unset.advisories ?? [])] },
     reason: configSaveReason(answer),

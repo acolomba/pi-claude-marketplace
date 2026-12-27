@@ -512,6 +512,7 @@ describe("resolveOptions", () => {
         ["root", { cause: "store", reason, file: "claude-plugins.json" }],
         ["token", { cause: "store", reason, file: "claude-plugins.json" }],
       ]),
+      unread: ["claude-plugins.json"],
     } satisfies ResolvedOptions);
   });
 
@@ -749,7 +750,7 @@ describe("resolveOptions", () => {
   const TOKEN_SECRET = secretValues([["token", "from-secrets"]]);
   const DEFAULT_MODE = [["mode", "fast"]] as const;
 
-  for (const { name, token, saved, values, mcpValues, unsetRequired, refused } of [
+  for (const { name, token, saved, unread, values, mcpValues, unsetRequired, refused } of [
     {
       name: "gives hooks alone the text of the secrets file over the one in claude-plugins.json",
       saved: savedSecrets([["token", "from-secrets"]], [["token", "from-config"]]),
@@ -759,6 +760,7 @@ describe("resolveOptions", () => {
     {
       name: "gives hooks alone a secret while claude-plugins.json cannot be read",
       saved: { ...CONFIG_UNREADABLE, secrets: TOKEN_SECRET },
+      unread: ["claude-plugins.json"],
       values: [["token", "from-secrets"]],
       mcpValues: [],
       refused: [["mode", CONFIG_REFUSAL]],
@@ -816,6 +818,7 @@ describe("resolveOptions", () => {
     {
       name: "gives hooks alone the value in claude-plugins.json while the secrets cannot be read",
       saved: { ...savedValues([["token", "from-config"]]), secrets: SECRETS_UNREADABLE },
+      unread: ["claude-plugins.secrets.json"],
       values: [...DEFAULT_MODE, ["token", "from-config"]],
       mcpValues: DEFAULT_MODE,
     },
@@ -823,6 +826,7 @@ describe("resolveOptions", () => {
       name: "refuses an option with no value while the secrets cannot be read, also one with a default",
       token: { default: "public" },
       saved: { ...savedValues([["mode", "slow"]]), secrets: SECRETS_UNREADABLE },
+      unread: ["claude-plugins.secrets.json"],
       values: [["mode", "slow"]],
       mcpValues: [["mode", "slow"]],
       refused: [["token", SECRETS_REFUSAL]],
@@ -830,6 +834,7 @@ describe("resolveOptions", () => {
     {
       name: "names the secrets file while neither file can be read",
       saved: { ...CONFIG_UNREADABLE, secrets: SECRETS_UNREADABLE },
+      unread: ["claude-plugins.json", "claude-plugins.secrets.json"],
       values: [],
       mcpValues: [],
       refused: [
@@ -840,6 +845,7 @@ describe("resolveOptions", () => {
     {
       name: "names claude-plugins.json when it cannot be read and the secrets file holds no value",
       saved: { ...CONFIG_UNREADABLE, secrets: NO_SECRET },
+      unread: ["claude-plugins.json"],
       values: [],
       mcpValues: [],
       refused: [
@@ -866,6 +872,7 @@ describe("resolveOptions", () => {
     readonly name: string;
     readonly token?: Partial<UserConfigOption>;
     readonly saved: SavedPluginOptions;
+    readonly unread?: ResolvedOptions["unread"];
     readonly values: ReadonlyArray<readonly [string, string]>;
     readonly mcpValues: ReadonlyArray<readonly [string, string]>;
     readonly unsetRequired?: readonly string[];
@@ -886,6 +893,7 @@ describe("resolveOptions", () => {
         unsetRequired: unsetRequired ?? [],
         sensitive: new Set(["token"]),
         ...(refused === undefined ? {} : { refused: new Map<string, RefusedOption>(refused) }),
+        ...(unread === undefined ? {} : { unread }),
       });
     });
   }
@@ -1097,6 +1105,7 @@ describe("resolveOptions for a key of the secrets file that is not declared as s
       values,
       mcpValues: values,
       unsetRequired: [],
+      unread: ["claude-plugins.secrets.json"],
       sensitive: new Set(),
       undeclared: new Set(["extra"]),
     } satisfies ResolvedOptions);
@@ -1453,6 +1462,28 @@ describe("unsetOptionError", () => {
       );
     });
   }
+
+  test("says to correct the secrets file before the command while it cannot be read (D-PO4-02)", () => {
+    // arrange
+    const options = resolveOptions(
+      { url: { ...text, required: true } },
+      {
+        ...savedValues([]),
+        secrets: { kind: "unreadable", reason: "claude-plugins.secrets.json cannot be read" },
+      },
+    );
+
+    // act
+    const error = unsetOptionError("demo@fixtures", "url", options);
+
+    // assert
+    assert.strictEqual(
+      error.message,
+      "Plugin option \"url\" isn't set. Correct the user's claude-plugins.secrets.json first, " +
+        "because its values cannot be read. Run /claude:plugin configure demo@fixtures KEY=VALUE " +
+        "to save a new value, and then run /reload.",
+    );
+  });
 });
 
 describe("withoutLongMcpValues", () => {

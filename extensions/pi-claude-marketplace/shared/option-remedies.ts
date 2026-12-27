@@ -16,6 +16,28 @@ export function correctSavedOptions(file: OptionStoreFile): string {
   return `Correct the user's ${file}, and then run /reload.`;
 }
 
+/**
+ * The step `then` as a part of a sentence, after the correction of each file of
+ * `unread`: `configure` saves nothing while a file cannot be read (D-PO4-02).
+ */
+export function afterCorrection(unread: readonly OptionStoreFile[], then: string): string {
+  return unread.length === 0
+    ? then
+    : `correct the user's ${unread.join(" and ")} first, and then ${then}`;
+}
+
+/** The sentence before a step to `configure`, none while each file can be read (D-PO4-02). */
+export function correctionFirst(unread: readonly OptionStoreFile[]): readonly string[] {
+  if (unread.length === 0) {
+    return [];
+  }
+
+  const whose = unread.length === 1 ? "its" : "their";
+  return [
+    `Correct the user's ${unread.join(" and ")} first, because ${whose} values cannot be read.`,
+  ];
+}
+
 /** The form of an option key, verbatim from Claude Code. No saved value has another key. */
 export const OPTION_KEY = /^[A-Za-z_]\w*$/;
 
@@ -30,12 +52,18 @@ export interface UnusableOptions {
   readonly undeclared: readonly string[];
   /** The keys of `undeclared` that stand in the secrets file, whose value wins (D-PO4-02). */
   readonly undeclaredSecrets?: readonly string[];
+  /** The files that cannot be read and that no other sentence names yet (D-PO4-02). */
+  readonly unread?: readonly OptionStoreFile[] | undefined;
 }
 
-/** The member of `file` that holds the saved values of the plugin `id`. */
+/** The member of `file` that holds the saved values of each plugin. */
+export function optionStoreMember(file: OptionStoreFile): string {
+  return file === "claude-plugins.json" ? "pluginConfigs" : "pluginSecrets";
+}
+
+/** The place in `file` that holds the saved values of the plugin `id`. */
 function savedEntry(id: string, file: OptionStoreFile): string {
-  const member = file === "claude-plugins.json" ? "pluginConfigs" : "pluginSecrets";
-  return `the entry of ${id} in "${member}" in the user's ${file}`;
+  return `the entry of ${id} in "${optionStoreMember(file)}" in the user's ${file}`;
 }
 
 /**
@@ -69,14 +97,19 @@ function undeclaredRemedy(
  * What the user does about each key. `/claude:plugin configure` saves every
  * option that the plugin declares: it chooses the file, and it takes an old
  * value out of the other one (D-PO4-02, D-PO4-03). It saves no key that the
- * plugin does not declare (D-PO1-07), so such a key gets another remedy.
+ * plugin does not declare (D-PO1-07), so such a key gets another remedy. It
+ * saves nothing while a file cannot be read, so the correction of the file
+ * comes first (D-PO4-02).
  */
 export function optionRemedies(options: UnusableOptions): readonly string[] {
   const { id, keys } = options;
   const undeclared = keys.filter((key) => options.undeclared.includes(key));
   return [
     ...(keys.length > undeclared.length
-      ? [`Run /claude:plugin configure ${id} KEY=VALUE to save a new value, and then run /reload.`]
+      ? [
+          ...correctionFirst(options.unread ?? []),
+          `Run /claude:plugin configure ${id} KEY=VALUE to save a new value, and then run /reload.`,
+        ]
       : []),
     ...undeclared.map((key) => undeclaredRemedy(key, options)),
   ];

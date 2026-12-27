@@ -487,7 +487,7 @@ Feature: MCP server saved options
       | adapter | 1    | user        | call the stub                                                                                                                               |
       | adapter | 2    | user        | call the stub                                                                                                                               |
       | adapter | 2    | assistant   | tool call mcp {"tool":"mcp__plugin_demo_tagged__echo","args":{"text":"ping"}}                                                               |
-      | adapter | 2    | tool result | mcp returned: $env:MCP_CLIENT_SECRET {env:MCP_CLIENT_SECRET}:echo:ping                                                     |
+      | adapter | 2    | tool result | mcp returned: $env:MCP_CLIENT_SECRET {env:MCP_CLIENT_SECRET}:echo:ping                                                                      |
       | builtin | 1    | user        | call the stub                                                                                                                               |
       | builtin | 2    | user        | call the stub                                                                                                                               |
       | builtin | 2    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
@@ -496,7 +496,7 @@ Feature: MCP server saved options
       | builtin | 3    | assistant   | tool call tool_search {"query":"mcp__plugin_demo_tagged__echo","limit":1}                                                                   |
       | builtin | 3    | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given. |
       | builtin | 3    | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                     |
-      | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: $env:MCP_CLIENT_SECRET {env:MCP_CLIENT_SECRET}:echo:ping                           |
+      | builtin | 3    | tool result | mcp__plugin_demo_tagged__echo returned: $env:MCP_CLIENT_SECRET {env:MCP_CLIENT_SECRET}:echo:ping                                            |
 
   @adapter-only
   Scenario: A server keeps the old option value until the reload when the new one does not fit (D-PO1-06)
@@ -1168,9 +1168,9 @@ Feature: MCP server saved options
       """
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                               | notices                                                                                                                                                               |
-      | cascade            | info     | true         | 1                   | 0                      | 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                       |
-      | mcp-config-notices | warning  | false        |                     |                        |                                                                                          | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["team"],"reason":"unreadable"}] |
+      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                                                                                      | notices                                                                                                                                                               |
+      | cascade            | info     | true         | 1                   | 0                      | 1 userConfig option not yet set -- correct the user's claude-plugins.json first, and then run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                       |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                                                                                 | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["team"],"reason":"unreadable"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
