@@ -346,7 +346,7 @@ Do not write a secret into `claude-plugins.json`. You may share that file or kee
 
 #### Whose values a plugin gets (D-PO-06)
 
-A plugin gets the values that you saved for a plugin of the same name from the same source. The name of the marketplace does not count. So a plugin from another source gets none of your values, also when its name and the name of its marketplace are the same (`features/hook/options.feature`, `features/skill/options.feature`, `features/mcp-server/saved-options.feature`). A marketplace that changes its name keeps the values of its plugins (`features/plugin/options.feature`).
+A plugin gets the values and the secrets that you saved for a plugin of the same name from the same source. The name of the marketplace does not count. So a plugin from another source gets none of your values, also when its name and the name of its marketplace are the same (`features/hook/options.feature`, `features/skill/options.feature`, `features/mcp-server/saved-options.feature`). A marketplace that changes its name keeps the values of its plugins (`features/plugin/options.feature`).
 
 The kind of the marketplace decides the form of the key (`test/domain/source-identity.test.ts`, `test/persistence/option-owner.test.ts`):
 
@@ -366,15 +366,13 @@ The kind of the marketplace decides the form of the key (`test/domain/source-ide
 - A copy of a folder and a second git worktree are other sources. When you move a marketplace to another folder or another address, save the values of its plugins again.
 - The key holds no user name and no password of a web address. An SSH login other than `git` and a query after `?` count, but only a digest of them stands in the key, after a `#`.
 
-The safe way to find a key is to save one option with `configure` and to look at the file. An entry with a key such as `demo@fixtures` gives no value, and no message says so (`features/plugin/options.feature`). When a message speaks of the entry of `demo@fixtures`, it names the plugin and its marketplace, so look for the entry of `demo` with `"marketplace": "fixtures"`.
+The safe way to find a key is to save one option with `configure` and to look at the file. An entry with a key such as `demo@fixtures` gives no value and no secret, and no message says so (`features/plugin/options.feature`, `features/plugin/secrets.feature`). When a message speaks of the entry of `demo@fixtures`, it names the plugin and its marketplace, so look for the entry of `demo` with `"marketplace": "fixtures"`.
 
 The two scopes can have a plugin of the same name from two sources, in two marketplaces of the same name. Each then has its own values, and `configure` shows one list for each. It cannot know for which of the two you type a value, so it saves nothing (`features/plugin/configure.feature`). To save a value for one of them, name its scope in an install. This also works when the plugin is installed already (`features/plugin/install-options.feature`):
 
 ```text
 /claude:plugin install demo@fixtures --scope project --config mode=slow
 ```
-
-Secrets do not follow this rule. They go by the name of the marketplace: see [Secrets](#secrets).
 
 #### Secrets
 
@@ -383,20 +381,23 @@ An option that its plugin marks as `sensitive` holds a secret. `install --config
 ```json
 {
   "pluginSecrets": {
-    "demo@fixtures": {
-      "token": "the secret stands here"
+    "demo@/home/me/marketplaces/fixtures": {
+      "marketplace": "fixtures",
+      "options": {
+        "token": "the secret stands here"
+      }
     }
   }
 }
 ```
 
-Every secret is a text there. The number 7 is `"7"`, and a boolean is `"true"` or `"false"`.
+An entry has the same key and the same members as in `claude-plugins.json`. Every secret is a text there. The number 7 is `"7"`, and a boolean is `"true"` or `"false"`.
 
 The file is plain text, and its mode is 0600, so other users of the machine cannot read it. Each time the extension writes the file, it sets this mode. It also reads a file with a wider mode, and then it changes nothing and says nothing (`features/hook/options.feature`). On Windows, this mode has no effect (not tested). When you sync or share your Pi folder, leave the file out. `reset` does not delete it. The extension never reads a file of this name in a project (`features/hook/options.feature`). If the file is a symbolic link, the extension reads the file behind it but does not write to it, so a save of a secret fails (`test/persistence/secrets-io.test.ts`).
 
 The file protects a secret from other users of the machine only. A program that runs as you can read it, such as a command of the bash tool, a hook of another plugin, or an MCP server.
 
-Secrets belong to the name `<plugin>@<marketplace>`, not to the source of the marketplace. If another marketplace has the same name, a plugin of the same name from it gets your secrets too. For example, a project that Pi trusts can add a marketplace of that name from another source. So before you trust a project, look at the marketplaces and plugins that it declares.
+A secret belongs to the plugin and the source of its marketplace, as every saved value does. A plugin of the same name from another source gets none of your secrets, also when its marketplace has the same name (`features/plugin/secrets.feature`). For the rule and the forms of the key, see [Whose values a plugin gets](#whose-values-a-plugin-gets-d-po-06).
 
 Only one value of an option counts (D-PO4-02, `features/hook/options.feature`):
 
@@ -438,9 +439,11 @@ These are the places:
    chmod 600 ~/.pi/agent/claude-plugins.secrets.json
    ```
 
-2. Open the file in an editor, and add the entry in the form that [Secrets](#secrets) shows. Keep the entries of the other plugins, because the file holds the secrets of all of them. An empty file counts as a file that cannot be read, so write the whole form into a new file.
+2. Find the key of the entry. The safe way is to use `configure` to save one option of the plugin that is not a secret, and to copy the key from the user's `claude-plugins.json`. If the plugin has only secrets, build the key from the table in [Whose values a plugin gets](#whose-values-a-plugin-gets-d-po-06).
 
-3. Run `/reload`.
+3. Open the file in an editor, and add the entry in the form that [Secrets](#secrets) shows. You can leave out the member `marketplace`. Keep the entries of the other plugins, because the file holds the secrets of all of them. An empty file counts as a file that cannot be read, so write the whole form into a new file.
+
+4. Run `/reload`.
 
 If `PI_CODING_AGENT_DIR` names another folder, the file is in that folder.
 
@@ -612,20 +615,21 @@ No message of this extension repeats a value that you typed or saved (D-PO1-09).
 
 An uninstall keeps the saved options and the secrets of the plugin (D-PO-05, `features/plugin/uninstall.feature`, `features/plugin/prune.feature`, `features/marketplace/remove.feature`). They stay in the user's `claude-plugins.json` and `claude-plugins.secrets.json`, because another project can still use them. This holds for `uninstall`, `prune`, and `marketplace remove` in both scopes, also when no installation of the plugin is left. The flags `--prune` and `--keep-data` change nothing here.
 
-When you install the same plugin from the same source again and run `/reload`, the plugin uses the saved options again, also when its marketplace has another name now (`features/plugin/options.feature`). It uses its secrets again when `<plugin>@<marketplace>` is the same. The result of an uninstall does not mention them.
+When you install the same plugin from the same source again and run `/reload`, the plugin uses the saved options and the secrets again, also when its marketplace has another name now (`features/plugin/options.feature`). The result of an uninstall does not mention them.
 
 `update`, `reinstall`, `disable`, `enable`, `import`, `autoapply`, `apply`, and `reset` keep the options and the secrets too (D-PO4-07, `features/plugin/secrets.feature`). An update that drops an option keeps its value under the old key.
 
 No command deletes the saved values of a plugin, so a secret stays in its file as plain text until you remove it. To remove the values of `demo@fixtures` by hand, where `fixtures` is the folder `/home/me/marketplaces/fixtures`, delete these two entries:
 
 - `"demo@/home/me/marketplaces/fixtures"` under `"pluginConfigs"` in the user's `claude-plugins.json`
-- `"demo@fixtures"` under `"pluginSecrets"` in the user's `claude-plugins.secrets.json`
+- `"demo@/home/me/marketplaces/fixtures"` under `"pluginSecrets"` in the user's `claude-plugins.secrets.json`
 
 Keep the entries of the other plugins. Then run `/reload`.
 
 #### Differences from Claude Code
 
-- Claude Code finds the saved options of a plugin by `<plugin>@<marketplace>`. This extension finds them by the plugin and the source of its marketplace. An entry with a key of Claude Code's form gives no value here, and no message says so. Reason: a project decision (D-PO-06).
+- Claude Code finds the saved options and the secrets of a plugin by `<plugin>@<marketplace>`. This extension finds both by the plugin and the source of its marketplace, in both files. An entry with a key of Claude Code's form gives no value and no secret here, and no message says so. Reason: a project decision (D-PO-06).
+- In the file of Claude Code, the secrets stand directly in the entry of the plugin. Here they stand in its member `options`, as in `claude-plugins.json`. Reason: a project decision (D-PO5-07).
 - Claude Code uses a saved value that does not fit as it is, except for a declared choice in an MCP server. This extension refuses it and says why, and a skill or command that names the option does not start. Reason: a project decision (D-PO1-02, D-PO2-07).
 - One malformed entry of `pluginConfigs` makes Claude Code ignore the user's whole settings file, so every plugin that the file enables is off. Here a malformed entry affects only the options of its own plugin. Reason: a project decision (D-PO1-01).
 - Claude Code gives a hook saved values only. This extension gives a hook the declared default too, as `CLAUDE_PLUGIN_OPTION_<KEY>` and in the reference. This is more than Claude Code does. Reason: a project decision (D-PG10-19). In skills, commands, and agents, both programs use the default.
