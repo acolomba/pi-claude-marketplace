@@ -220,7 +220,7 @@ Plans:
   4. The uninstall of a plugin's last installation deletes its saved values and its secrets. They stay while the plugin is installed in the other scope or while an install record cannot be read. `update`, `reinstall`, `disable`, `enable`, `apply`, and `reset` keep them (OPTLIFE-01, OPTLIFE-02).
   5. Each of these behaviors has a cucumber scenario that fails without the change. One scenario looks for the secret in Pi's environment and in every file that the extension writes.
 
-**Plans**: 4/9 plans executed
+**Plans**: 6/9 plans executed
 
 Plans:
 
@@ -236,8 +236,8 @@ Plans:
 
 **Wave 3** *(blocked on Wave 2 completion)*
 
-- [ ] 04-05-PLAN.md — A load, the option list, and `info` name the secrets file when it cannot be read
-- [ ] 04-06-PLAN.md — The secrets file is written with mode 0600, the last uninstall deletes a plugin's secrets, and every other command keeps them
+- [x] 04-05-PLAN.md — A load, the option list, and `info` name the secrets file when it cannot be read
+- [x] 04-06-PLAN.md — The secrets file is written with mode 0600, the last uninstall deletes a plugin's secrets, and every other command keeps them
 
 **Wave 4** *(blocked on Wave 3 completion)*
 
@@ -447,7 +447,7 @@ Plans:
 | 1. Saved Values in Hooks and MCP Servers | 12/12 | Complete    | 2026-12-26 |
 | 2. Saved Values in Skills, Commands, and Agents | 5/5 | Complete    | 2026-12-26 |
 | 3. Install Values and Unset Options | 7/7 | Complete    | 2026-12-27 |
-| 4. Secrets File and Lifecycle | 4/9 | In Progress | - |
+| 4. Secrets File and Lifecycle | 6/9 | In Progress | - |
 | 5. Secrets in MCP Servers | 0/TBD | Not started | - |
 | 6. Dialog and Documents | 0/TBD | Not started | - |
 
