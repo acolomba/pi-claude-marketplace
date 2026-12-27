@@ -10,6 +10,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 
@@ -136,9 +137,19 @@ const AGENTS: readonly RealChildAgent[] = [
   },
 ];
 
-/** An agent file of the user's own that names `model`. */
-function userAgent(name: string, model: string): readonly [string, string] {
-  const lines = [`name: ${name}`, "description: The user's own.", `model: ${model}`, "tools: bash"];
+/** An agent file of the user's own that names `model`, with the further `lines` in its frontmatter. */
+function userAgent(
+  name: string,
+  model: string,
+  more: readonly string[] = [],
+): readonly [string, string] {
+  const lines = [
+    `name: ${name}`,
+    "description: The user's own.",
+    `model: ${model}`,
+    "tools: bash",
+    ...more,
+  ];
   return [name, `---\n${lines.join("\n")}\n---\nRun the tools the task names.\n`];
 }
 
@@ -475,6 +486,44 @@ test(
       ),
       [true],
     );
+  },
+);
+
+/** This whole extension, which an agent file can list, so that its child loads it a second time. */
+const EXTENSION = fileURLToPath(
+  new URL("../../extensions/pi-claude-marketplace/index.ts", import.meta.url),
+);
+
+test(
+  "D-CPL4-09: a subagent whose file lists this extension leaves the model and the ids to the next background agent of the session",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async () => {
+    // act
+    const models = await modelsOfStarts({
+      ...TABLE,
+      agents: AGENTS,
+      userAgents: [userAgent("copy", OPUS_5_5, [`extensions: ${EXTENSION}`])],
+      starts: {
+        "an agent that lists this extension": oneCall("copy", "copy"),
+        "/run in the background, a word, after that agent": {
+          typed: `/run demo:opus ${taskText("word")} --bg`,
+          children: { [taskMarker("word")]: [BASH] },
+        },
+        "/run in the background, a full id, after that agent": {
+          typed: `/run demo:pinned ${taskText("full-id")} --bg`,
+          children: { [taskMarker("full-id")]: [BASH] },
+        },
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(models, {
+      "an agent that lists this extension": { [taskMarker("copy")]: [OPUS_5_5] },
+      "/run in the background, a word, after that agent": { [taskMarker("word")]: [OPUS_4_8] },
+      "/run in the background, a full id, after that agent": {
+        [taskMarker("full-id")]: [OPUS_5_5],
+      },
+    });
   },
 );
 

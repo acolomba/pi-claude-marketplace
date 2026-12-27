@@ -323,6 +323,67 @@ describe("follow", () => {
     assert.strictEqual(startingModel(undefined, slot), "faux/claude-opus-4-8");
   });
 
+  test("D-CPL4-09: with two sessions open in one process, an agent follows the one that starts it", async () => {
+    // arrange
+    const slot = {};
+    createMainAgentModels(recordingPi(), {}, slot, noScope).follow(
+      contextOf({ file: MAIN_FILE }),
+      OPUS_4_8,
+    );
+    createMainAgentModels(recordingPi(), {}, slot, noScope).follow(
+      contextOf({ file: "/sessions/second.jsonl" }),
+      SCRIPTED,
+    );
+
+    // act
+    const route = await routeOf(
+      childSession(slot),
+      contextOf({ model: VIRTUAL_OPUS, file: CHILD_FILE, parentSession: MAIN_FILE }),
+      requestOf(VIRTUAL_OPUS),
+    );
+
+    // assert
+    assert.deepStrictEqual(route, { model: OPUS_4_8, thinkingLevel: "high" });
+  });
+
+  test("D-CPL4-09: with two sessions open in one process, the last one that started an agent stands in the variable, also on a virtual model", async () => {
+    // arrange
+    const slot = {};
+    const env: NodeJS.ProcessEnv = {};
+    const pi = recordingPi();
+    const first = createMainAgentModels(pi, env, slot);
+    const ctx = contextOf({ model: VIRTUAL_OPUS, file: MAIN_FILE });
+    first.follow(ctx, VIRTUAL_OPUS);
+    await routeOf(pi, ctx, requestOf(VIRTUAL_OPUS));
+    createMainAgentModels(recordingPi(), env, slot).follow(contextOf({}), SCRIPTED);
+
+    // act
+    first.follow(ctx, VIRTUAL_OPUS);
+
+    // assert
+    assert.deepStrictEqual(env, { [VARIABLE]: '{"parent":"faux/claude-opus-5-5","ids":[]}' });
+  });
+
+  for (const { words, second } of [
+    { words: "that knows the models of agents", second: contextOf({ model: OPUS_4_8 }) },
+    { words: "that found no model with a key", second: contextOf({ available: [] }) },
+  ]) {
+    test(`D-CPL4-09: the end of a second session ${words} leaves the variable to the first one`, () => {
+      // arrange
+      const slot = {};
+      const env: NodeJS.ProcessEnv = {};
+      createMainAgentModels(recordingPi(), env, slot).follow(contextOf({}), SCRIPTED);
+      const models = createMainAgentModels(recordingPi(), env, slot);
+      models.follow(second, second.model);
+
+      // act
+      models.end();
+
+      // assert
+      assert.deepStrictEqual(env, { [VARIABLE]: MAIN_TEXT });
+    });
+  }
+
   for (const { words, model } of [
     { words: "on a virtual model", model: VIRTUAL_OPUS },
     { words: "without a model", model: undefined },

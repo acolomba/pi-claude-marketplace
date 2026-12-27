@@ -66,6 +66,8 @@ Some starts still show the name of ours, because the model does not start them w
 
 A capability ceiling of pi-subagents can deny extensions to subagents. The children then do not know our models, so a call names the real model and the agent starts. `/run`, a workflow of pi-subagents, and another agent cannot start an agent with a model there. The same holds when you have two sessions open in one Pi: in the second one, a workflow with `async: false` cannot start an agent with a model.
 
+Two sessions are also open while a subagent runs whose agent file lists this extension under `extensions`. A background agent that you start with `/run` during that time can follow the model of the other session. After one of the two sessions ends, such an agent follows the session that is left.
+
 ### An agent that starts another agent
 
 An agent that runs on its own model counts for pi-subagents as a session of the provider `claude-plugins` (`agent.behavior.agents-start-agents`). So it cannot start an agent of your own whose file names a model id that two providers offer, and `subagents.agentOverridesByProvider` does not count there. Write `provider/id` into that agent file, or set its model in `subagents.agentOverrides`.
