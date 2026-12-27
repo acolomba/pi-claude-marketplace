@@ -134,6 +134,7 @@ function writeModels(
         agents,
         asked,
         own: fields.model,
+        task: fields.task,
         model,
       }));
       if (changed.length > 0) {

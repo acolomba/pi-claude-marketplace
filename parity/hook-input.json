@@ -781,6 +781,10 @@
         {
           "text": "An argument that Pi's tool does not take is never there, such as the `description` of a `Bash` or an `Agent` call.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "The `model` of an `Agent` call is the real model and not the one that the call named, if two entries of one call name the same agent and the same task with different models that select the same real model.",
+          "requirement": "PLDG-09"
         }
       ],
       "note": "Pi's `edit` can change several places in one call. The hook then runs once for each place.",

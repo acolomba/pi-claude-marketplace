@@ -469,6 +469,36 @@ describe("the handlers around the hooks", () => {
     assert.deepStrictEqual(seen.at(-1), { agent: "a", task: "Review." });
   });
 
+  test("D-CPL4-04: the hooks see the launch of each of two children of one agent with the model of its own task", async () => {
+    // arrange
+    const { main, seen } = sessionWithHooks((event) =>
+      event.toolName === "subagent" ? eachTask(HAIKU)(event, CTX) : Promise.resolve([]),
+    );
+    const input = {
+      tasks: [
+        { agent: "a", task: "Review.", model: "haiku" },
+        { agent: "a", task: "Plan." },
+      ],
+    };
+    await main.fire("tool_call", callOf(input), CTX);
+    const launch = (toolCallId: string, task: string): object => ({
+      toolCallId,
+      parentToolCallId: CALL_ID,
+      toolName: "subagent_launch",
+      input: { agent: "a", task, model: HAIKU },
+    });
+
+    // act
+    await main.fire("tool_call", launch("launch-1", "Review."), CTX);
+    await main.fire("tool_call", launch("launch-2", "Plan."), CTX);
+
+    // assert
+    assert.deepStrictEqual(seen.slice(-2), [
+      { agent: "a", task: "Review.", model: "haiku" },
+      { agent: "a", task: "Plan." },
+    ]);
+  });
+
   test("D-CPL4-04: a result of a call without a change keeps its own input", async () => {
     // arrange
     const { main } = sessionWithHooks(() => Promise.resolve([]));

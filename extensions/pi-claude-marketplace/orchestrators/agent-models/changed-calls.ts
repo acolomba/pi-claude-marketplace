@@ -23,6 +23,8 @@ export interface ChangedEntry {
   readonly own: unknown;
   /** The same, or that of the call around it, which a launch would have named. */
   readonly asked: unknown;
+  /** The task of the entry, which tells it from another one for the same agent. */
+  readonly task: unknown;
   /** The model that the entry got. */
   readonly model: string;
 }
@@ -41,7 +43,8 @@ export interface ChangedCalls {
   /**
    * Gives `event`, when it is the launch of a child of a changed call, the
    * model that the child's entry asked for. It leaves a launch alone whose
-   * entry it cannot tell from one that asked for another model.
+   * entry it cannot tell from one that asked for another model: one of the same
+   * agent with the same task, or with a task that pi-subagents changed.
    */
   readonly restoreLaunch: (
     event: Pick<ToolCallEvent, "toolName" | "parentToolCallId" | "input">,
@@ -95,10 +98,12 @@ export function createChangedCalls(): ChangedCalls {
 
       const input: Record<string, unknown> = launched;
       const agent = requestedAgent({ fields: input, model: undefined });
-      const [first, ...others] = (calls.get(parentToolCallId ?? "") ?? []).filter(
+      const matches = (calls.get(parentToolCallId ?? "") ?? []).filter(
         ({ agents, model }) =>
           agent !== undefined && agents.includes(agent) && input.model === model,
       );
+      const ofTask = matches.filter(({ task }) => task === input.task);
+      const [first, ...others] = ofTask.length > 0 ? ofTask : matches;
       if (first !== undefined && others.every(({ asked }) => asked === first.asked)) {
         setModel(input, first.asked);
       }
