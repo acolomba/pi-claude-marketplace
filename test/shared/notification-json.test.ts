@@ -3105,6 +3105,52 @@ const RAW_CASES: {
       set: { scope: "user", file: "claude-plugins.json", value: false },
     },
   },
+  "plugin-options": {
+    surface: {
+      kind: "plugin-options",
+      plugin: "demo@tools",
+      lists: [
+        {
+          scopes: ["project", "user"],
+          options: [
+            { key: "url", title: "Server\nURL", required: true, sensitive: false, state: "set" },
+            {
+              key: "token",
+              title: "",
+              required: false,
+              sensitive: true,
+              state: "not-usable",
+              reason: "token is sensitive, and claude-plugins.json cannot hold its value.",
+            },
+          ],
+        },
+      ],
+    },
+    expected: {
+      schemaVersion: 1,
+      origin: { kind: "command", commandId: "plugin", invocationId: "test-run" },
+      kind: "plugin-options",
+      severity: "info",
+      needsReload: false,
+      plugin: "demo@tools",
+      lists: [
+        {
+          scopes: ["project", "user"],
+          options: [
+            { key: "url", title: "Server\nURL", required: true, sensitive: false, state: "set" },
+            {
+              key: "token",
+              title: "",
+              required: false,
+              sensitive: true,
+              state: "not-usable",
+              reason: "token is sensitive, and claude-plugins.json cannot hold its value.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   diagnostic: {
     surface: { kind: "diagnostic", header: "2 warnings", lines: ["one", "two"] },
     expected: {

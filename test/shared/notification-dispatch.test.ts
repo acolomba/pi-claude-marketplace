@@ -20,6 +20,7 @@ import {
   notifyBackgroundUpdate,
   notifyDiagnostic,
   notifyMcpConfigNotices,
+  notifyPluginOptions,
   notifyPluginPathSkipped,
   notifyReconcileAborted,
   notifyReloadStarted,
@@ -7684,6 +7685,32 @@ test("AAP-04: autoapply status dispatch renders the effective value at info seve
   // assert
   assert.deepStrictEqual(ctx.ui.notify.mock.calls[0]!.arguments, [
     "Autoapply: off (default)\n\nclaude-plugins.json [user]: not set",
+    "info",
+  ]);
+});
+
+test("D-PO3-05: the option list of a plugin goes out at info severity", (t) => {
+  // arrange
+  const ctx = createContext(t);
+
+  // act
+  notifyPluginOptions(ctx, runWithNothingLoaded(), {
+    kind: "plugin-options",
+    plugin: "demo@tools",
+    lists: [
+      {
+        scopes: ["user"],
+        options: [
+          { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+        ],
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual(ctx.ui.notify.mock.calls[0]!.arguments, [
+    "Options for demo@tools:\n  url -- Server URL (required, set)\n\n" +
+      "Set values with /claude:plugin configure demo@tools KEY=VALUE.",
     "info",
   ]);
 });

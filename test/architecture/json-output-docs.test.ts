@@ -454,6 +454,7 @@ for (const kind of [
   "usage-error",
   "usage-info",
   "autoapply-status",
+  "plugin-options",
   "reload-started",
   "state-generation-refused",
   "scope-roots-refused",

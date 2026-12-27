@@ -1739,6 +1739,43 @@ export interface AutoapplyStatusSurface {
 }
 
 /**
+ * D-PO3-05: whether an option is set. `reason` says why its saved value does not
+ * fit, or why the saved values cannot be read. It holds no value (D-PO1-09).
+ */
+export type PluginOptionStanding =
+  | { readonly state: "set" | "not-set" }
+  | { readonly state: "not-usable" | "unreadable"; readonly reason: string };
+
+/**
+ * One declared option, as the option list shows it, and whether it is set. It
+ * has no member for a saved value or a default (D-PO1-09).
+ */
+export type PluginOptionState = PluginOptionStanding & {
+  readonly key: string;
+  /** The title as the plugin's author wrote it. It can be empty or hold a line break. */
+  readonly title: string;
+  readonly required: boolean;
+  readonly sensitive: boolean;
+};
+
+/** The options of a plugin, and the scopes whose installation declares them. */
+export interface PluginOptionList {
+  readonly scopes: readonly Scope[];
+  /** In the order of the plugin's manifest. */
+  readonly options: readonly PluginOptionState[];
+}
+
+/**
+ * D-PO3-05: what `/claude:plugin configure <plugin>@<marketplace>` shows.
+ * `plugin` is the id, and the project's list stands before the user's.
+ */
+export interface PluginOptionsSurface {
+  readonly kind: "plugin-options";
+  readonly plugin: string;
+  readonly lists: readonly PluginOptionList[];
+}
+
+/**
  * RAWS-02 / D-05: an out-of-band warning block. The producer composes the
  * header and redacts the lines; the text strategy joins them. The kind belongs
  * to no fixed-origin group (D-14), because its origin depends on the caller:
@@ -1861,6 +1898,7 @@ export type RawSurface =
   | UsageErrorSurface
   | UsageInfoSurface
   | AutoapplyStatusSurface
+  | PluginOptionsSurface
   | ReloadStartedSurface
   | StateGenerationRefusedSurface
   | ForkResultSurface

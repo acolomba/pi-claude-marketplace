@@ -3,6 +3,7 @@ import { formatCauseChain } from "./errors.ts";
 import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
+import { CORRECT_SAVED_OPTIONS } from "./option-remedies.ts";
 import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
 import type { SerializedCauseChain } from "./errors.ts";
@@ -34,6 +35,8 @@ import type {
   PluginInfoRow,
   PluginFailedMessage,
   PluginNotificationMessage,
+  PluginOptionsSurface,
+  PluginOptionState,
   PluginPartiallyInstalledMessage,
   PluginReinstalledMessage,
   PluginUpdatedMessage,
@@ -1483,6 +1486,76 @@ function composeAutoapplyStatusText(surface: AutoapplyStatusSurface): string {
     : `Set autoapply to ${autoapplyValueToken(surface.set.value)} in ${autoapplyFileLabel(surface.set)}.\n\n${body}`;
 }
 
+const OPTION_STATE_WORDS = {
+  set: "set",
+  "not-set": "not set",
+  "not-usable": "not usable",
+} as const;
+
+/**
+ * D-PO3-05: an author's text on one line, so it cannot look like another
+ * option or like another line of the output. Control characters go too.
+ */
+function onOneLine(text: string): string {
+  return text.replaceAll(/[\s\p{Cc}]+/gu, " ").trim();
+}
+
+/** The words in the brackets of an option, such as `required, sensitive, not set` (D-PO3-05). */
+function optionWords(option: PluginOptionState): string {
+  return [
+    option.required ? "required" : "optional",
+    ...(option.sensitive ? ["sensitive"] : []),
+    option.state === "unreadable" ? option.reason : OPTION_STATE_WORDS[option.state],
+  ].join(", ");
+}
+
+/** The line of an option, with the reason below it when its saved value does not fit. */
+function pluginOptionLines(option: PluginOptionState): readonly string[] {
+  const title = onOneLine(option.title);
+  const name = title === "" ? option.key : `${option.key} -- ${title}`;
+  return [
+    `  ${name} (${optionWords(option)})`,
+    ...(option.state === "not-usable" ? [`    ${onOneLine(option.reason)}`] : []),
+  ];
+}
+
+/** One list under its heading, or the sentence for a plugin that declares no option. */
+function pluginOptionBlock(subject: string, options: readonly PluginOptionState[]): string {
+  return options.length === 0
+    ? `${subject} has no options to set.`
+    : [`Options for ${subject}:`, ...options.flatMap(pluginOptionLines)].join("\n");
+}
+
+/**
+ * What the user does next, if anything. `configure` can refuse to write a file
+ * whose saved values cannot be read, so the user corrects that file first. It
+ * always refuses a sensitive option (D-PO1-07).
+ */
+function pluginOptionStep(plugin: string, options: readonly PluginOptionState[]): string[] {
+  if (options.some(({ state }) => state === "unreadable")) {
+    return [CORRECT_SAVED_OPTIONS];
+  }
+
+  return options.some(({ sensitive }) => !sensitive)
+    ? [`Set values with /claude:plugin configure ${plugin} KEY=VALUE.`]
+    : [];
+}
+
+/**
+ * D-PO3-05: the options of a plugin, and then the next step. A list names its
+ * scope only beside another list.
+ */
+function composePluginOptionsText({ plugin, lists }: PluginOptionsSurface): string {
+  const blocks = lists.map(({ scopes, options }) =>
+    pluginOptionBlock(lists.length === 1 ? plugin : `${plugin} [${scopes.join(", ")}]`, options),
+  );
+  const step = pluginOptionStep(
+    plugin,
+    lists.flatMap(({ options }) => options),
+  );
+  return [...blocks, ...step].join("\n\n");
+}
+
 /**
  * AUP-03 / D-PL8-10: Claude Code's background update notice with the host's
  * reload command (D-PL8-11, RELOADCMD-D1); a one-shot run gets no reload tail.
@@ -1618,6 +1691,8 @@ export function formatRawSurface(
       return [surface.usage, RAW_SURFACE_SEVERITY[surface.kind]];
     case "autoapply-status":
       return [composeAutoapplyStatusText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
+    case "plugin-options":
+      return [composePluginOptionsText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
     case "diagnostic":
       return surface.lines.length === 0
         ? undefined

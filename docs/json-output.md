@@ -36,8 +36,8 @@ jq -c -e -s --arg invocation "$invocation_id" '
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
        "plugin-search", "usage-error", "usage-info", "autoapply-status",
-       "reload-started", "state-generation-refused", "scope-roots-refused",
-       "internal-error"]
+       "plugin-options", "reload-started", "state-generation-refused",
+       "scope-roots-refused", "internal-error"]
     | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
@@ -86,8 +86,8 @@ command_entries=$(jq -c -s --arg invocation "$invocation_id" '
        "plugin-info-cascade", "marketplace-not-added", "reconcile-pending-empty",
        "reconcile-applied-cascade", "prune-empty", "prune-committed-warning",
        "plugin-search", "usage-error", "usage-info", "autoapply-status",
-       "reload-started", "state-generation-refused", "scope-roots-refused",
-       "internal-error"]
+       "plugin-options", "reload-started", "state-generation-refused",
+       "scope-roots-refused", "internal-error"]
     | index($kind) != null;
   [.[] | select(.type == "entry_appended")
    | .entry | select(.type == "custom" and .customType == "claude-plugin")
@@ -182,7 +182,7 @@ Every kind includes these fields. The `internal-error` kind narrows origin and s
 | Field path      | Type              | Presence | Meaning                                                                                                                                           |
 | --------------- | ----------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `schemaVersion` | integer `1`       | required | Payload compatibility version.                                                                                                                    |
-| `kind`          | string            | required | Payload kind from the twenty-nine kind sections below.                                                                                            |
+| `kind`          | string            | required | Payload kind from the thirty-one kind sections below.                                                                                             |
 | `origin`        | [Origin](#origin) | required | Source of this notification.                                                                                                                      |
 | `severity`      | string            | required | `info`, `warning`, or `error`, in increasing order.                                                                                               |
 | `needsReload`   | boolean           | required | Whether completed changes need a reload: `/reload` in Pi's terminal, `/claude:plugin reload` over RPC. A one-shot run loads them at its next run. |
@@ -469,6 +469,21 @@ What `/claude:plugin autoapply` shows: the effective `autoapply` value, the conf
 | `source`   | [Autoapply config file](#autoapply-config-file) | optional | Most specific config file that sets the value. Absent when no file sets it and the default, off, applies.             |
 | `files`    | [Autoapply file value](#autoapply-file-value)[] | required | Show: the config files the scope and layer filter keeps, user base first, project local last. Set: the file it wrote. |
 | `set`      | [Autoapply write](#autoapply-write)             | optional | The value a set wrote and the file it wrote it to. Absent for the show form.                                          |
+
+<!-- /fields -->
+
+#### plugin-options
+
+What `/claude:plugin configure <plugin>@<marketplace>` shows when the line has no `KEY=VALUE` pair: the options that the plugin declares, and whether each one is set (D-PO3-05). It holds no saved value and no default. Severity is always `info`, and `needsReload` is always `false`. A plugin that is not installed gives a `cascade` with a `failed` row instead.
+
+<!-- fields: kind:plugin-options -->
+
+<!-- use: common-fields -->
+
+| Field path | Type                                        | Presence | Meaning                                                                                                                 |
+| ---------- | ------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `plugin`   | string                                      | required | The plugin, as `<plugin>@<marketplace>`.                                                                                |
+| `lists`    | [Plugin option list](#plugin-option-list)[] | required | One list for each scope that has the plugin, the project's first. Two scopes whose options are the same share one list. |
 
 <!-- /fields -->
 
@@ -965,6 +980,32 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 | `scope`    | Scope   | required | Scope of the config file the set wrote.                              |
 | `file`     | string  | required | `claude-plugins.json` (base) or `claude-plugins.local.json` (local). |
 | `value`    | boolean | required | The value the set wrote.                                             |
+
+<!-- /fields -->
+
+### Plugin option list
+
+<!-- fields: plugin-option-list -->
+
+| Field path | Type                              | Presence | Meaning                                                                                   |
+| ---------- | --------------------------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `scopes`   | Scope[]                           | required | The scopes whose installation declares these options.                                     |
+| `options`  | [Plugin option](#plugin-option)[] | required | The options in the order of the plugin's manifest. Empty for a plugin that declares none. |
+
+<!-- /fields -->
+
+### Plugin option
+
+<!-- fields: plugin-option -->
+
+| Field path  | Type    | Presence | Meaning                                                                                                                                                                                                                     |
+| ----------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`       | string  | required | The key that `configure` takes.                                                                                                                                                                                             |
+| `title`     | string  | required | The title as the plugin's author wrote it. It can be empty.                                                                                                                                                                 |
+| `required`  | boolean | required | Whether the plugin marks the option as required.                                                                                                                                                                            |
+| `sensitive` | boolean | required | Whether the plugin marks the option as sensitive. `configure` does not save such an option.                                                                                                                                 |
+| `state`     | string  | required | `set`: the user saved a value that fits and is not empty. `not-set`: there is no such value, also when the option has a default. `not-usable`: the saved value does not fit. `unreadable`: the saved values cannot be read. |
+| `reason`    | string  | optional | Why the saved value does not fit, or why the saved values cannot be read. Present only with `not-usable` and `unreadable`. It holds no value.                                                                               |
 
 <!-- /fields -->
 

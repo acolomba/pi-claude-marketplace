@@ -100,6 +100,7 @@ test("the committed schema lists each payload kind in declared order with schema
     { kind: "usage-error", schemaVersion: 1 },
     { kind: "usage-info", schemaVersion: 1 },
     { kind: "autoapply-status", schemaVersion: 1 },
+    { kind: "plugin-options", schemaVersion: 1 },
     { kind: "diagnostic", schemaVersion: 1 },
     { kind: "async-rewake-summary", schemaVersion: 1 },
     { kind: "stop-override-cap", schemaVersion: 1 },
@@ -119,7 +120,7 @@ test("the committed schema lists each payload kind in declared order with schema
   ]);
 });
 
-test("the committed schema has exactly 30 payload members", async () => {
+test("the committed schema has exactly 31 payload members", async () => {
   // arrange
   const committed = await committedSchemaDocument();
 
@@ -127,7 +128,7 @@ test("the committed schema has exactly 30 payload members", async () => {
   const memberCount = committed.anyOf.length;
 
   // assert
-  assert.strictEqual(memberCount, 30);
+  assert.strictEqual(memberCount, 31);
 });
 
 test("a committed schema missing one payload kind fails the drift comparison", async () => {

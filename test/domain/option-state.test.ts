@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { unsetOptionsOf } from "../../extensions/pi-claude-marketplace/domain/option-state.ts";
+import {
+  optionStatesOf,
+  unsetOptionsOf,
+} from "../../extensions/pi-claude-marketplace/domain/option-state.ts";
 
 import type { SavedPluginOptions } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
 import type {
   UserConfigOption,
   UserConfigSchema,
 } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
-import type { UnsetOptionCount } from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+import type {
+  PluginOptionStanding,
+  UnsetOptionCount,
+} from "../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 function option(fields: Partial<UserConfigOption> = {}): UserConfigOption {
   return { type: "string", title: "Title", description: "The option.", ...fields };
@@ -166,3 +172,109 @@ for (const { label, schema, saved, expected } of unsetCases) {
     assert.deepStrictEqual(unset, expected);
   });
 }
+
+const stateCases: ReadonlyArray<{
+  readonly label: string;
+  readonly declared: Partial<UserConfigOption>;
+  readonly saved: SavedPluginOptions | undefined;
+  readonly expected: PluginOptionStanding;
+}> = [
+  {
+    label: "a saved value that fits as set",
+    declared: {},
+    saved: savedValues({ level: "marked" }),
+    expected: { state: "set" },
+  },
+  {
+    label: "an option with a default and nothing saved as not set",
+    declared: { default: "marked" },
+    saved: NOTHING_SAVED,
+    expected: { state: "not-set" },
+  },
+  {
+    label: "an option of a plugin with no saved values as not set",
+    declared: {},
+    saved: undefined,
+    expected: { state: "not-set" },
+  },
+  {
+    label: "a default that is too long for a variable as not set",
+    declared: { default: "x".repeat(140_000) },
+    saved: NOTHING_SAVED,
+    expected: { state: "not-set" },
+  },
+  {
+    label: "a saved empty text as not set, also beside a default",
+    declared: { default: "marked" },
+    saved: savedValues({ level: "" }),
+    expected: { state: "not-set" },
+  },
+  {
+    label: "a value saved under the key in another letter case as not set",
+    declared: {},
+    saved: savedValues({ LEVEL: "marked" }),
+    expected: { state: "not-set" },
+  },
+  {
+    label: "a saved value outside the limits as not usable",
+    declared: { type: "number", min: 1, max: 5, default: 2 },
+    saved: savedValues({ level: 9321 }),
+    expected: { state: "not-usable", reason: "level: It takes a number between 1 and 5." },
+  },
+  {
+    label: "a saved list that is too long for a variable as not usable",
+    declared: { multiple: true },
+    saved: savedValues({ level: ["x".repeat(65_000), "x".repeat(65_000), "x".repeat(65_000)] }),
+    expected: { state: "not-usable", reason: "level is too long (over 64 KB)." },
+  },
+  {
+    label: "a sensitive option with a value in the file as not usable",
+    declared: { sensitive: true },
+    saved: savedValues({ level: "marked" }),
+    expected: {
+      state: "not-usable",
+      reason: "level is sensitive, and claude-plugins.json cannot hold its value.",
+    },
+  },
+  {
+    label: "saved values that cannot be read as unreadable",
+    declared: { default: "marked" },
+    saved: UNREADABLE,
+    expected: { state: "unreadable", reason: "claude-plugins.json cannot be read" },
+  },
+];
+
+for (const { label, declared, saved, expected } of stateCases) {
+  test(`D-PO3-05: gives ${label}`, () => {
+    // arrange and act
+    const states = optionStatesOf({ level: option(declared) }, saved);
+
+    // assert
+    assert.deepStrictEqual(states, [
+      {
+        key: "level",
+        title: "Title",
+        required: false,
+        sensitive: declared.sensitive === true,
+        ...expected,
+      },
+    ]);
+  });
+}
+
+test("D-PO3-05: gives the options in the order of the declaration and no undeclared key", () => {
+  // arrange
+  const schema: UserConfigSchema = {
+    url: option({ title: "Server URL", required: true }),
+    api: option({ title: "", sensitive: true }),
+  };
+
+  // act
+  const states = optionStatesOf(schema, savedValues({ region: "north", url: "marked" }));
+
+  // assert
+  assert.deepStrictEqual(states, [
+    { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+    { key: "api", title: "", required: false, sensitive: true, state: "not-set" },
+  ]);
+});

@@ -54,6 +54,7 @@ import {
   presentUpdateNoOp,
 } from "./notification-present.ts";
 import {
+  IS_RAW_OUTCOME,
   mcpConfigNoticeSurfaces,
   resolveRawSurface,
   terminalSafeHookNotice,
@@ -86,6 +87,7 @@ import type {
   LoadSurface,
   McpConfigNotice,
   NotificationMessage,
+  PluginOptionsSurface,
   PluginSearchMessage,
   ReconcileAppliedCascadeMessage,
   RetainedWorkflowStaging,
@@ -101,7 +103,7 @@ function isCommandOutcome(
 ): boolean {
   return "envelope" in presentation
     ? isStructuredOutcome(presentation)
-    : isRawOutcome(presentation);
+    : IS_RAW_OUTCOME[presentation.kind];
 }
 
 function isStructuredOutcome(presentation: NotificationPresentation): boolean {
@@ -118,32 +120,6 @@ function isStructuredOutcome(presentation: NotificationPresentation): boolean {
     case "reconcile-applied-cascade":
     case "plugin-search":
       return true;
-  }
-}
-
-function isRawOutcome(presentation: ResolvedRawSurface | CommandErrorPresentation): boolean {
-  switch (presentation.kind) {
-    case "usage-error":
-    case "usage-info":
-    case "autoapply-status":
-    case "reload-started":
-    case "state-generation-refused":
-    case "scope-roots-refused":
-    case "internal-error":
-      return true;
-    case "diagnostic":
-    case "scope-roots-shared":
-    case "workflow-folder-shared":
-    case "reconcile-aborted":
-    case "plugin-path-skipped":
-    case "state-generation-skipped":
-    case "async-rewake-summary":
-    case "stop-override-cap":
-    case "mcp-config-notices":
-    case "background-update":
-    case "hook-notice":
-    case "fork-result":
-      return false;
   }
 }
 
@@ -352,6 +328,15 @@ export function notifyAutoapplyStatus(
   ctx: NotificationContext,
   run: NotificationRun,
   surface: AutoapplyStatusSurface,
+): void {
+  emitPresentation(ctx, run, resolveRawSurface(surface));
+}
+
+/** D-PO3-05: sends the options of a plugin and their states, as `configure` lists them. */
+export function notifyPluginOptions(
+  ctx: NotificationContext,
+  run: NotificationRun,
+  surface: PluginOptionsSurface,
 ): void {
   emitPresentation(ctx, run, resolveRawSurface(surface));
 }

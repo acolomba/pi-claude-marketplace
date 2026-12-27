@@ -2685,6 +2685,36 @@ const RAW_SURFACE_ROWS: {
       "info",
     ],
   },
+  "plugin-options": {
+    surface: {
+      kind: "plugin-options",
+      plugin: "demo@tools",
+      lists: [
+        {
+          scopes: ["user"],
+          options: [
+            { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+            { key: "depth", title: "Depth", required: false, sensitive: false, state: "not-set" },
+            {
+              key: "token",
+              title: "API token",
+              required: true,
+              sensitive: true,
+              state: "not-set",
+            },
+          ],
+        },
+      ],
+    },
+    expectedArguments: [
+      "Options for demo@tools:\n" +
+        "  url -- Server URL (required, set)\n" +
+        "  depth -- Depth (optional, not set)\n" +
+        "  token -- API token (required, sensitive, not set)\n\n" +
+        "Set values with /claude:plugin configure demo@tools KEY=VALUE.",
+      "info",
+    ],
+  },
   diagnostic: {
     surface: { kind: "diagnostic", header: "Warnings", lines: ["first", "second"] },
     expectedArguments: ["Warnings\n\nfirst\nsecond", "warning"],
@@ -2828,6 +2858,143 @@ test("AAP-04: formatRawSurface shows the default autoapply and every listed file
     "info",
   ]);
 });
+
+const SET_VALUES_LINE = "\n\nSet values with /claude:plugin configure demo@tools KEY=VALUE.";
+
+for (const { title, option, text } of [
+  {
+    title: "a saved value that does not fit, with its reason",
+    option: {
+      key: "depth",
+      title: "Depth",
+      sensitive: false,
+      state: "not-usable",
+      reason: "depth: It takes a number between 1 and 5.",
+    },
+    text:
+      "  depth -- Depth (optional, not usable)\n" +
+      `    depth: It takes a number between 1 and 5.${SET_VALUES_LINE}`,
+  },
+  {
+    title: "a title with a line break, more spaces, and an escape character, on one line",
+    option: {
+      key: "url",
+      title: " Server\n  token \u001b (set)  ",
+      sensitive: false,
+      state: "set",
+    },
+    text: `  url -- Server token (set) (optional, set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "a reason with a line break on one line",
+    option: {
+      key: "mode",
+      title: "Mode",
+      sensitive: false,
+      state: "not-usable",
+      reason: "mode must be one of: a\n  b",
+    },
+    text:
+      "  mode -- Mode (optional, not usable)\n" + `    mode must be one of: a b${SET_VALUES_LINE}`,
+  },
+  {
+    title: "an option with an empty title by its key alone",
+    option: { key: "url", title: " \n", sensitive: false, state: "not-set" },
+    text: `  url (optional, not set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "saved values that cannot be read in place of the state",
+    option: {
+      key: "url",
+      title: "Server URL",
+      sensitive: false,
+      state: "unreadable",
+      reason: "claude-plugins.json cannot be read",
+    },
+    text:
+      "  url -- Server URL (optional, claude-plugins.json cannot be read)\n\n" +
+      "Correct the user's claude-plugins.json, and then run /reload.",
+  },
+  {
+    title: "a plugin with only sensitive options without the command that sets a value",
+    option: { key: "token", title: "Token", sensitive: true, state: "not-set" },
+    text: "  token -- Token (optional, sensitive, not set)",
+  },
+] as const) {
+  test(`D-PO3-05: formatRawSurface plugin-options shows ${title}`, () => {
+    // arrange
+    const surface = {
+      kind: "plugin-options",
+      plugin: "demo@tools",
+      lists: [{ scopes: ["user"], options: [{ ...option, required: false }] }],
+    } as const satisfies ResolvedRawSurface;
+
+    // act
+    const notifyArguments = formatRawSurface(surface, "/reload");
+
+    // assert
+    assert.deepStrictEqual(notifyArguments, [`Options for demo@tools:\n${text}`, "info"]);
+  });
+}
+
+const URL_STATE = {
+  key: "url",
+  title: "Server URL",
+  required: true,
+  sensitive: false,
+  state: "set",
+} as const;
+const DEPTH_STATE = {
+  key: "depth",
+  title: "Depth",
+  required: false,
+  sensitive: false,
+  state: "not-set",
+} as const;
+
+for (const { title, lists, text } of [
+  {
+    title: "names no scope for one list of both scopes",
+    lists: [{ scopes: ["project", "user"], options: [URL_STATE] }],
+    text: `Options for demo@tools:\n  url -- Server URL (required, set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "names the scope of each of two lists",
+    lists: [
+      { scopes: ["project"], options: [URL_STATE] },
+      { scopes: ["user"], options: [DEPTH_STATE] },
+    ],
+    text:
+      "Options for demo@tools [project]:\n  url -- Server URL (required, set)\n\n" +
+      `Options for demo@tools [user]:\n  depth -- Depth (optional, not set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "names the scope without options beside a scope with options",
+    lists: [
+      { scopes: ["project"], options: [URL_STATE] },
+      { scopes: ["user"], options: [] },
+    ],
+    text:
+      "Options for demo@tools [project]:\n  url -- Server URL (required, set)\n\n" +
+      `demo@tools [user] has no options to set.${SET_VALUES_LINE}`,
+  },
+  {
+    title: "gives one sentence for a plugin without options",
+    lists: [{ scopes: ["user"], options: [] }],
+    text: "demo@tools has no options to set.",
+  },
+] as const) {
+  test(`D-PO3-05: formatRawSurface plugin-options ${title}`, () => {
+    // arrange
+    const surface = { kind: "plugin-options", plugin: "demo@tools", lists } as const;
+
+    // act
+    const notifyArguments = formatRawSurface(surface, "/reload");
+
+    // assert
+    assert.deepStrictEqual(notifyArguments, [text, "info"]);
+  });
+}
 
 // RAWS-01 / D-06: nonempty usage joins the message with one blank line.
 // Usage kinds have no no-op. RAWS-02 / D-05: a diagnostic keeps its lines

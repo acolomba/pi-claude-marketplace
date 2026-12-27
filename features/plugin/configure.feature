@@ -589,3 +589,261 @@ Feature: Plugin configure
       | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                        | cause truncated | leaks | rollback partial |
       | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | token is sensitive, and claude-plugins.json cannot hold its value. | false           |       |                  |
     Then the config bytes of the user scope are unchanged
+
+  Scenario: Configure with only a plugin lists its options (D-PO3-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The server.", "required": true },
+          "depth": { "type": "number", "title": "Depth", "description": "The depth.", "default": 7340921 },
+          "token": { "type": "string", "title": "API token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures"
+    Then the result has these fields:
+      | kind         | plugin-options                                                                                                                                                                                                                                                                                                                                      |
+      | severity     | info                                                                                                                                                                                                                                                                                                                                                |
+      | needs reload | false                                                                                                                                                                                                                                                                                                                                               |
+      | plugin       | demo@fixtures                                                                                                                                                                                                                                                                                                                                       |
+      | lists        | [{"scopes":["user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"set"},{"key":"depth","title":"Depth","required":false,"sensitive":false,"state":"not-set"},{"key":"token","title":"API token","required":true,"sensitive":true,"state":"not-set"}]}] |
+    Then no result of the command contains "dummy-value-7"
+    Then no result of the command contains "7340921"
+    Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario: The option list in pi's terminal shows the state of each option (D-PO3-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The server.", "required": true },
+          "depth": { "type": "number", "title": "Depth", "description": "The depth.", "min": 1, "max": 5, "default": 3 },
+          "token": { "type": "string", "title": "API token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7", "depth": 99 } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Options for demo@fixtures:
+        url -- Server URL (required, set)
+        depth -- Depth (optional, not usable)
+          depth: It takes a number between 1 and 5.
+        token -- API token (required, sensitive, not set)
+
+      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      """
+
+  Scenario: The option list shows a saved empty text as not set (D-PO3-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "region": { "type": "string", "title": "Region", "description": "The region.", "default": "us" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "region": "" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures"
+    Then the result has these fields:
+      | kind         | plugin-options                                                                                                                      |
+      | severity     | info                                                                                                                                |
+      | needs reload | false                                                                                                                               |
+      | plugin       | demo@fixtures                                                                                                                       |
+      | lists        | [{"scopes":["user"],"options":[{"key":"region","title":"Region","required":false,"sensitive":false,"state":"not-set"}]}] |
+
+  Scenario: The option list of a plugin that is not installed gives the row of a refused save (D-PO3-05)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons       | scope | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | not installed | user  |       |                  |
+    Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario: The option list says that the saved values cannot be read (D-PO3-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The server.", "required": true },
+          "depth": { "type": "number", "title": "Depth", "description": "The depth.", "default": 3 }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given a config in scope user and layer base, with this text:
+      """
+      { "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7"
+      """
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Options for demo@fixtures:
+        url -- Server URL (required, claude-plugins.json cannot be read)
+        depth -- Depth (optional, claude-plugins.json cannot be read)
+
+      Correct the user's claude-plugins.json, and then run /reload.
+      """
+    Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario: The option list of a plugin without options says so (D-PO3-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "demo", "version": "1.0.0" }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      demo@fixtures has no options to set.
+      """
+    Then the config and installation record bytes of the user scope are unchanged
+
+  Scenario: The option list has one list for both scopes when the two records declare the same options (D-PO3-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The server.", "required": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the config and installation record bytes of the user scope are remembered
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures"
+    Then the result has these fields:
+      | kind | plugin-options |
+      | severity | info |
+      | needs reload | false |
+      | plugin | demo@fixtures |
+      | lists | [{"scopes":["project","user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"not-set"}]}] |
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the config and installation record bytes of the project scope are unchanged
+
+  Scenario: The option list has one list for each scope when the two records declare different options (D-PO3-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "depth": { "type": "number", "title": "Depth", "description": "The depth.", "default": 3 }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The server.", "required": true }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the config and installation record bytes of the user scope are remembered
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Options for demo@fixtures [project]:
+        url -- Server URL (required, set)
+
+      Options for demo@fixtures [user]:
+        depth -- Depth (optional, not set)
+
+      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      """
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the config and installation record bytes of the project scope are unchanged
+
+  # The list takes no lock and asks no record whether it is enabled.
+  Scenario: The option list works for a disabled plugin and while another process holds the state lock (D-PO3-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The server.", "required": true }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope user"
+    Given another process holds the state lock of the user scope
+    Given the config and installation record bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures"
+    Then the result has these fields:
+      | kind | plugin-options |
+      | severity | info |
+      | needs reload | false |
+      | plugin | demo@fixtures |
+      | lists | [{"scopes":["user"],"options":[{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"set"}]}] |
+    Then the config and installation record bytes of the user scope are unchanged
