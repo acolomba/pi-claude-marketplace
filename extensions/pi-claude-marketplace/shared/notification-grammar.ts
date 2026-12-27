@@ -3,7 +3,7 @@ import { formatCauseChain } from "./errors.ts";
 import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
-import { correctSavedOptions, OPTION_STORE_FILES } from "./option-remedies.ts";
+import { correctionFirst, correctSavedOptions } from "./option-remedies.ts";
 import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
 import type { SerializedCauseChain } from "./errors.ts";
@@ -1553,34 +1553,41 @@ function pluginOptionBlock(subject: string, options: readonly PluginOptionState[
 }
 
 /**
- * What the user does next, if anything. `configure` can refuse to save while one
- * of the user's files cannot be read, so the user first corrects each file that
- * an option waits for (D-PO4-01, D-PO4-02). Otherwise it saves each of the
- * options, a sensitive one too (D-PO4-03).
+ * What the user does next, if anything. `configure` saves nothing while one of
+ * the user's files cannot be read, so the user first corrects each of them
+ * (D-PO4-01, D-PO4-02). While an option waits for a file, its state is not known
+ * yet, so the correction is the whole step. Otherwise `configure` saves each of
+ * the options, a sensitive one too (D-PO4-03).
  */
-function pluginOptionStep(plugin: string, options: readonly PluginOptionState[]): string[] {
-  const unread = OPTION_STORE_FILES.filter((file) =>
-    options.some((option) => option.state === "unreadable" && option.file === file),
-  );
-  if (unread.length > 0) {
+function pluginOptionStep(
+  { plugin, unread }: PluginOptionsSurface,
+  options: readonly PluginOptionState[],
+): string[] {
+  if (options.some(({ state }) => state === "unreadable")) {
     return [unread.map(correctSavedOptions).join("\n")];
   }
 
-  return options.length > 0
-    ? [`Set values with /claude:plugin configure ${plugin} KEY=VALUE.`]
-    : [];
+  if (options.length === 0) {
+    return [];
+  }
+
+  const command = `/claude:plugin configure ${plugin} KEY=VALUE`;
+  return unread.length === 0
+    ? [`Set values with ${command}.`]
+    : [`${correctionFirst(unread).join("")} Then set values with ${command}.`];
 }
 
 /**
  * D-PO3-05: the options of a plugin, and then the next step. A list names its
  * scope only beside another list.
  */
-function composePluginOptionsText({ plugin, lists }: PluginOptionsSurface): string {
+function composePluginOptionsText(surface: PluginOptionsSurface): string {
+  const { plugin, lists } = surface;
   const blocks = lists.map(({ scopes, options }) =>
     pluginOptionBlock(lists.length === 1 ? plugin : `${plugin} [${scopes.join(", ")}]`, options),
   );
   const step = pluginOptionStep(
-    plugin,
+    surface,
     lists.flatMap(({ options }) => options),
   );
   return [...blocks, ...step].join("\n\n");

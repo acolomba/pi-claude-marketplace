@@ -29,13 +29,14 @@ import Type from "typebox";
 import { Compile } from "typebox/compile";
 
 import { UnsetPluginOptionError } from "../shared/errors-bridges.ts";
-import { OPTION_KEY, optionRemedies } from "../shared/option-remedies.ts";
+import { OPTION_KEY, optionRemedies, type OptionStoreFile } from "../shared/option-remedies.ts";
 
 import {
   fitsEnvironment,
   longTextRefusal,
   savedOptionText,
   savedSecretText,
+  unreadFilesOf,
   type OptionRule,
   type RefusedOption,
   type SavedOptionText,
@@ -146,6 +147,12 @@ export interface ResolvedOptions {
    * set only when there is one.
    */
   readonly undeclared?: ReadonlySet<string>;
+  /**
+   * D-PO4-02: the files of the user that cannot be read for the plugin, set only
+   * when there is one, also when no option waits for it. `configure` saves
+   * nothing until the user corrects them.
+   */
+  readonly unread?: readonly OptionStoreFile[];
 }
 
 /** The four strings that name one option's process variable (D-PG10-23). */
@@ -530,6 +537,7 @@ export function resolveOptions(
     ...Array.from(options).flatMap(([key, option]) => (option.sensitive === true ? [key] : [])),
     ...valuesIn(saved.secrets).keys(),
   ]);
+  const unread = unreadFilesOf(saved);
   const { refused, refusedUndeclared, undeclared, ...resolved } = draft;
   return {
     ...resolved,
@@ -537,6 +545,7 @@ export function resolveOptions(
     ...(refused.size === 0 ? {} : { refused }),
     ...(refusedUndeclared.size === 0 ? {} : { refusedUndeclared }),
     ...(undeclared.size === 0 ? {} : { undeclared }),
+    ...(unread.length === 0 ? {} : { unread }),
   };
 }
 
@@ -620,6 +629,7 @@ export function unsetOptionError(
       undeclared,
       // The secrets file can hold a value for it that no hook can get.
       undeclaredSecrets: undeclared.filter((name) => options.sensitive.has(name)),
+      unread: options.unread,
     }),
   );
 }

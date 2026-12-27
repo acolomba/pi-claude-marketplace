@@ -3,7 +3,8 @@
 // D-PO1-05: the notice of a plugin server that its options hold back. The
 // stage and `/claude:plugin configure` both build it here. It says which of
 // its keys the plugin does not declare, because the user cannot save those with
-// `configure` (D-PO1-07).
+// `configure` (D-PO1-07), and which files of the user cannot be read, because
+// `configure` saves nothing until the user corrects them (D-PO4-02).
 
 import { undeclaredKeysOf } from "../../domain/user-config.ts";
 
@@ -34,5 +35,6 @@ export function optionBlockedNotice(
     names: block.keys,
     reason: block.reason,
     ...(undeclared.length === 0 ? {} : { undeclared }),
+    ...(options.unread === undefined ? {} : { unread: options.unread }),
   };
 }

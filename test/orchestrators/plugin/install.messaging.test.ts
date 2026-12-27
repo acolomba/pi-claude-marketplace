@@ -1735,13 +1735,54 @@ describe("unsetOptionsLine", () => {
       const unset = { count, required };
 
       // act
-      const actual = unsetOptionsLine("demo@fixtures", unset);
+      const actual = unsetOptionsLine("demo@fixtures", unset, []);
 
       // assert
       assert.strictEqual(actual, line);
     });
   }
 });
+
+for (const { label, unread, files } of [
+  {
+    label: "the secrets file",
+    unread: ["claude-plugins.secrets.json"],
+    files: "claude-plugins.secrets.json",
+  },
+  {
+    label: "both files",
+    unread: ["claude-plugins.json", "claude-plugins.secrets.json"],
+    files: "claude-plugins.json and claude-plugins.secrets.json",
+  },
+] as const) {
+  const step =
+    `correct the user's ${files} first, and then ` +
+    "run /claude:plugin configure demo@fixtures KEY=VALUE.";
+
+  test(`D-PO4-02: the line about unset options says to correct ${label} before configure`, () => {
+    // act
+    const line = unsetOptionsLine("demo@fixtures", { count: 1, required: 0 }, unread);
+
+    // assert
+    assert.strictEqual(line, `1 userConfig option not yet set -- ${step}`);
+  });
+
+  test(`D-PO4-02: a save that was refused or applied in part says to correct ${label} before configure`, () => {
+    // arrange
+    const refusal = { scope: "user", reason: "unreadable", sentences: [] } as const;
+
+    // act
+    const lines = (["refused", "partial"] as const).map((kind) =>
+      configSaveLines("demo@fixtures", { kind, ...refusal }, true, unread),
+    );
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      [`--config was not applied, so no option value was saved. To save the values, ${step}`],
+      [`--config was applied in part. To save the rest, ${step}`],
+    ]);
+  });
+}
 
 describe("configSaveLines", () => {
   const NOT_APPLIED =
@@ -1781,6 +1822,7 @@ describe("configSaveLines", () => {
         "demo@fixtures",
         { kind: "saved", scopes, notices: [] },
         needsReload,
+        [],
       );
 
       // assert
@@ -1797,7 +1839,12 @@ describe("configSaveLines", () => {
     ];
 
     // act
-    const lines = configSaveLines("demo@fixtures", { kind: "saved", scopes, notices: [] }, true);
+    const lines = configSaveLines(
+      "demo@fixtures",
+      { kind: "saved", scopes, notices: [] },
+      true,
+      [],
+    );
 
     // assert
     assert.deepStrictEqual(lines, [
@@ -1819,6 +1866,7 @@ describe("configSaveLines", () => {
         sentences: ["First sentence.", "Second sentence."],
       },
       true,
+      [],
     );
 
     // assert
@@ -1887,7 +1935,7 @@ describe("configSaveLines", () => {
   }[]) {
     test(`D-PO3-03: says that nothing was saved, and then ${label}`, () => {
       // act
-      const lines = configSaveLines("demo@fixtures", answer, true);
+      const lines = configSaveLines("demo@fixtures", answer, true, []);
 
       // assert
       assert.deepStrictEqual(lines, [NOT_APPLIED, ...reasons]);

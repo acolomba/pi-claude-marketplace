@@ -117,6 +117,7 @@ function remediesFor(
         keys: [key],
         savedRefused: [key],
         undeclared: content.options.refusedUndeclared?.has(key) === true ? [key] : [],
+        unread: content.options.unread,
       });
 }
 

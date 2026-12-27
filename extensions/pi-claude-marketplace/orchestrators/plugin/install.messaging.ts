@@ -21,6 +21,7 @@ import {
   type StatusToken,
   type UnsetOptionCount,
 } from "../../shared/notification-types.ts";
+import { afterCorrection } from "../../shared/option-remedies.ts";
 import { PathContainmentError } from "../../shared/path-safety.ts";
 import {
   MANIFEST_ESCAPE_NOTE,
@@ -37,6 +38,7 @@ import { unsyncedSentence } from "./configure.messaging.ts";
 
 import type { PluginShapeErrorShape } from "../../shared/errors.ts";
 import type { CommandContext } from "../../shared/notify-context.ts";
+import type { OptionStoreFile } from "../../shared/option-remedies.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { RollbackPartial } from "../../transaction/phase-ledger.ts";
 import type { GitHubCloneNotes } from "../github-transport.ts";
@@ -765,16 +767,26 @@ export function narrowNotInstallableReasons(
   return narrowResolverReasons(shape.reasons, shape.unsupportedKinds, shape.partialable);
 }
 
+/** The step to `configure`, after the correction of each file that it cannot read. */
+function configureStep(pluginId: string, unread: readonly OptionStoreFile[]): string {
+  return afterCorrection(unread, `run /claude:plugin configure ${pluginId} KEY=VALUE`);
+}
+
 /**
  * D-PO3-02: the one line that says how many options of the plugin are not set,
  * and which command sets them. It names no option and no value (D-PO1-09).
+ * `unread` holds each file of the user that cannot be read (D-PO4-02).
  */
-export function unsetOptionsLine(pluginId: string, { count, required }: UnsetOptionCount): string {
+export function unsetOptionsLine(
+  pluginId: string,
+  { count, required }: UnsetOptionCount,
+  unread: readonly OptionStoreFile[],
+): string {
   const options = count === 1 ? "option" : "options";
   const ofRequired = required > 0 ? ` (${required} required)` : "";
   return (
     `${count} userConfig ${options} not yet set${ofRequired} -- ` +
-    `run /claude:plugin configure ${pluginId} KEY=VALUE.`
+    `${configureStep(pluginId, unread)}.`
   );
 }
 
@@ -807,11 +819,13 @@ function writeRefusalLines(refusal: ConfigWriteRefusal): readonly string[] {
  * follow, two more lines give the sentence of `configure` and the failure. A
  * refusal, and a save that stopped halfway (D-PO4-03), have the line that says
  * so, and then one line for each reason. No line repeats a value (D-PO1-09).
+ * `unread` holds each file of the user that cannot be read (D-PO4-02).
  */
 export function configSaveLines(
   pluginId: string,
   answer: OptionSaveAnswer,
   needsReload: boolean,
+  unread: readonly OptionStoreFile[],
 ): readonly string[] {
   if (answer.kind === "saved") {
     const isWaiting = !needsReload && answer.scopes.some(({ enabled }) => enabled);
@@ -825,15 +839,14 @@ export function configSaveLines(
 
   if (answer.kind === "partial") {
     return [
-      "--config was applied in part. " +
-        `To save the rest, run /claude:plugin configure ${pluginId} KEY=VALUE.`,
+      "--config was applied in part. " + `To save the rest, ${configureStep(pluginId, unread)}.`,
       ...answer.sentences,
     ];
   }
 
   return [
     "--config was not applied, so no option value was saved. " +
-      `To save the values, run /claude:plugin configure ${pluginId} KEY=VALUE.`,
+      `To save the values, ${configureStep(pluginId, unread)}.`,
     ...(answer.kind === "refused" ? answer.sentences : writeRefusalLines(answer.refusal)),
   ];
 }

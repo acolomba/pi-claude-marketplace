@@ -179,6 +179,7 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
               ],
             },
             true,
+            [],
           ),
           "1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.",
         ],

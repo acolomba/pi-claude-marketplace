@@ -1357,7 +1357,6 @@ test("D-PO3-06: renders the options line after dependencies and before notes, ea
           required: false,
           state: "unreadable",
           reason: "claude-plugins.json cannot be read",
-          file: "claude-plugins.json",
         },
       ],
       notes: ["a note"],
@@ -2773,6 +2772,7 @@ const RAW_SURFACE_ROWS: {
     surface: {
       kind: "plugin-options",
       plugin: "demo@tools",
+      unread: [],
       lists: [
         {
           scopes: ["user"],
@@ -3012,20 +3012,6 @@ for (const { title, option, text } of [
     text: `  url (optional, not set)${SET_VALUES_LINE}`,
   },
   {
-    title: "saved values that cannot be read in place of the state",
-    option: {
-      key: "url",
-      title: "Server URL",
-      sensitive: false,
-      state: "unreadable",
-      reason: "claude-plugins.json cannot be read",
-      file: "claude-plugins.json",
-    },
-    text:
-      "  url -- Server URL (optional, claude-plugins.json cannot be read)\n\n" +
-      "Correct the user's claude-plugins.json, and then run /reload.",
-  },
-  {
     title: "a plugin with only sensitive options, with the command that sets a value",
     option: { key: "token", title: "Token", sensitive: true, state: "not-set" },
     text: `  token -- Token (optional, sensitive, not set)${SET_VALUES_LINE}`,
@@ -3037,6 +3023,7 @@ for (const { title, option, text } of [
       kind: "plugin-options",
       plugin: "demo@tools",
       lists: [{ scopes: ["user"], options: [{ ...option, required: false }] }],
+      unread: [],
     } as const satisfies ResolvedRawSurface;
 
     // act
@@ -3059,7 +3046,6 @@ const DEPTH_WAITS = {
   ...DEPTH_STATE,
   state: "unreadable",
   reason: "claude-plugins.json cannot be read",
-  file: "claude-plugins.json",
 } as const;
 
 const TOKEN_WAITS = {
@@ -3069,13 +3055,23 @@ const TOKEN_WAITS = {
   sensitive: true,
   state: "unreadable",
   reason: "claude-plugins.secrets.json cannot be read",
-  file: "claude-plugins.secrets.json",
 } as const;
 
-for (const { title, lists, text } of [
+for (const { title, lists, unread, text } of [
+  {
+    title:
+      "shows that claude-plugins.json cannot be read in place of the state, and names the file",
+    lists: [{ scopes: ["user"], options: [DEPTH_WAITS] }],
+    unread: ["claude-plugins.json"],
+    text:
+      "Options for demo@tools:\n" +
+      "  depth -- Depth (optional, claude-plugins.json cannot be read)\n\n" +
+      "Correct the user's claude-plugins.json, and then run /reload.",
+  },
   {
     title: "names the secrets file alone and not the command, beside an option that is set",
     lists: [{ scopes: ["user"], options: [TOKEN_WAITS, URL_STATE] }],
+    unread: ["claude-plugins.secrets.json"],
     text:
       "Options for demo@tools:\n" +
       "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n" +
@@ -3085,6 +3081,7 @@ for (const { title, lists, text } of [
   {
     title: "names claude-plugins.json before the secrets file while neither can be read",
     lists: [{ scopes: ["user"], options: [TOKEN_WAITS, DEPTH_WAITS] }],
+    unread: ["claude-plugins.json", "claude-plugins.secrets.json"],
     text:
       "Options for demo@tools:\n" +
       "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n" +
@@ -3098,6 +3095,7 @@ for (const { title, lists, text } of [
       { scopes: ["project"], options: [TOKEN_WAITS] },
       { scopes: ["user"], options: [TOKEN_WAITS, DEPTH_STATE] },
     ],
+    unread: ["claude-plugins.secrets.json"],
     text:
       "Options for demo@tools [project]:\n" +
       "  token -- Token (required, sensitive, claude-plugins.secrets.json cannot be read)\n\n" +
@@ -3109,6 +3107,7 @@ for (const { title, lists, text } of [
   {
     title: "names no scope for one list of both scopes",
     lists: [{ scopes: ["project", "user"], options: [URL_STATE] }],
+    unread: [],
     text: `Options for demo@tools:\n  url -- Server URL (required, set)${SET_VALUES_LINE}`,
   },
   {
@@ -3117,6 +3116,7 @@ for (const { title, lists, text } of [
       { scopes: ["project"], options: [URL_STATE] },
       { scopes: ["user"], options: [DEPTH_STATE] },
     ],
+    unread: [],
     text:
       "Options for demo@tools [project]:\n  url -- Server URL (required, set)\n\n" +
       `Options for demo@tools [user]:\n  depth -- Depth (optional, not set)${SET_VALUES_LINE}`,
@@ -3127,6 +3127,7 @@ for (const { title, lists, text } of [
       { scopes: ["project"], options: [URL_STATE] },
       { scopes: ["user"], options: [] },
     ],
+    unread: [],
     text:
       "Options for demo@tools [project]:\n  url -- Server URL (required, set)\n\n" +
       `demo@tools [user] has no options to set.${SET_VALUES_LINE}`,
@@ -3134,12 +3135,28 @@ for (const { title, lists, text } of [
   {
     title: "gives one sentence for a plugin without options",
     lists: [{ scopes: ["user"], options: [] }],
+    unread: [],
+    text: "demo@tools has no options to set.",
+  },
+  {
+    title: "names a file that no option waits for before the command (D-PO4-02)",
+    lists: [{ scopes: ["user"], options: [URL_STATE] }],
+    unread: ["claude-plugins.secrets.json"],
+    text:
+      "Options for demo@tools:\n  url -- Server URL (required, set)\n\n" +
+      "Correct the user's claude-plugins.secrets.json first, because its values cannot be read. " +
+      "Then set values with /claude:plugin configure demo@tools KEY=VALUE.",
+  },
+  {
+    title: "names no file for a plugin without options (D-PO4-02)",
+    lists: [{ scopes: ["user"], options: [] }],
+    unread: ["claude-plugins.secrets.json"],
     text: "demo@tools has no options to set.",
   },
 ] as const) {
   test(`D-PO3-05: formatRawSurface plugin-options ${title}`, () => {
     // arrange
-    const surface = { kind: "plugin-options", plugin: "demo@tools", lists } as const;
+    const surface = { kind: "plugin-options", plugin: "demo@tools", lists, unread } as const;
 
     // act
     const notifyArguments = formatRawSurface(surface, "/reload");

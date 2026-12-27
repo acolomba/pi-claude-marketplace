@@ -7,6 +7,7 @@ import {
   savedOptionText,
   savedSecretText,
   typedOptionValue,
+  unreadFilesOf,
   type OptionRule,
   type OptionValue,
   type RefusedOption,
@@ -785,3 +786,47 @@ test("refuses a text that is too long for a variable with a reason that names th
     reason: "note is too long for an environment variable (over 128 KB).",
   });
 });
+
+for (const { label, saved, files } of [
+  { label: "no file for a plugin without a saved value", saved: { kind: "none" }, files: [] },
+  {
+    label: "no file when both can be read",
+    saved: {
+      kind: "values",
+      values: new Map(),
+      secrets: { kind: "values", values: new Map() },
+    },
+    files: [],
+  },
+  {
+    label: "the secrets file",
+    saved: { kind: "none", secrets: { kind: "unreadable", reason: "broken" } },
+    files: ["claude-plugins.secrets.json"],
+  },
+  {
+    label: "claude-plugins.json",
+    saved: { kind: "unreadable", reason: "broken" },
+    files: ["claude-plugins.json"],
+  },
+  {
+    label: "claude-plugins.json before the secrets file",
+    saved: {
+      kind: "unreadable",
+      reason: "broken",
+      secrets: { kind: "unreadable", reason: "broken" },
+    },
+    files: ["claude-plugins.json", "claude-plugins.secrets.json"],
+  },
+] satisfies readonly {
+  label: string;
+  saved: SavedPluginOptions;
+  files: readonly string[];
+}[]) {
+  test(`names ${label} as what cannot be read (D-PO4-02)`, () => {
+    // act
+    const unread = unreadFilesOf(saved);
+
+    // assert
+    assert.deepStrictEqual(unread, files);
+  });
+}

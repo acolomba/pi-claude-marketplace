@@ -315,7 +315,6 @@ const stateCases: ReadonlyArray<{
     expected: {
       state: "unreadable",
       reason: "claude-plugins.secrets.json cannot be read",
-      file: "claude-plugins.secrets.json",
     },
   },
   {
@@ -338,7 +337,6 @@ const stateCases: ReadonlyArray<{
     expected: {
       state: "unreadable",
       reason: "claude-plugins.json cannot be read",
-      file: "claude-plugins.json",
     },
   },
 ];

@@ -38,6 +38,14 @@ export type SavedPluginOptions = (
   | { readonly kind: "values"; readonly values: ReadonlyMap<string, unknown> }
 ) & { readonly secrets?: SavedSecrets };
 
+/** The files that cannot be read for the plugin, `claude-plugins.json` first (D-PO4-02). */
+export function unreadFilesOf(saved: SavedPluginOptions): readonly OptionStoreFile[] {
+  return [
+    ...(saved.kind === "unreadable" ? (["claude-plugins.json"] as const) : []),
+    ...(saved.secrets?.kind === "unreadable" ? (["claude-plugins.secrets.json"] as const) : []),
+  ];
+}
+
 /**
  * Why an option has no value although it may have a default (D-PO1-03):
  * `store` when the saved values in `file` cannot be read, `value` when the

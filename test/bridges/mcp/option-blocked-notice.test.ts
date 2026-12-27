@@ -67,6 +67,33 @@ describe("optionBlockedNotice", () => {
     });
   });
 
+  test("names each file of the user that cannot be read (D-PO4-02)", () => {
+    // arrange
+    const options = resolveOptions(
+      { count: { type: "number", title: "Count", description: "The count.", required: true } },
+      {
+        kind: "none",
+        secrets: { kind: "unreadable", reason: "claude-plugins.secrets.json cannot be read" },
+      },
+    );
+
+    // act
+    const notice = optionBlockedNotice(SUBJECT, { reason: "unset", keys: ["count"] }, options);
+
+    // assert
+    assert.deepStrictEqual(notice, {
+      kind: "option-blocked",
+      scope: "project",
+      file: "mcp-adapter.json",
+      plugin: "demo",
+      marketplace: "mp",
+      server: "srv",
+      names: ["count"],
+      reason: "unset",
+      unread: ["claude-plugins.secrets.json"],
+    });
+  });
+
   test("names the keys of a secret and nothing more (D-PO4-04)", () => {
     // arrange
     const options = resolveOptions(

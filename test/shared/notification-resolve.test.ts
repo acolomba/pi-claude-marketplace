@@ -2259,6 +2259,7 @@ describe("resolveRawSurface", () => {
     const surface = {
       kind: "plugin-options",
       plugin: "demo@tools",
+      unread: ["claude-plugins.secrets.json"],
       lists: [
         {
           scopes: ["user"],
@@ -2276,6 +2277,7 @@ describe("resolveRawSurface", () => {
     assert.deepStrictEqual(resolved, {
       kind: "plugin-options",
       plugin: "demo@tools",
+      unread: ["claude-plugins.secrets.json"],
       lists: [
         {
           scopes: ["user"],
