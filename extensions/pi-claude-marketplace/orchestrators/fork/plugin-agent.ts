@@ -36,6 +36,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 import {
   agentFileModel,
+  AgentsIndexUnreadError,
   DroppedRowError,
   findInstalledAgent,
 } from "../agent-models/installed-agent.ts";
@@ -90,7 +91,8 @@ function failureReason(error: unknown): string {
     return error.message;
   }
 
-  return error instanceof Error ? error.name : typeof error;
+  const cause = error instanceof AgentsIndexUnreadError ? error.cause : error;
+  return cause instanceof Error ? cause.name : typeof cause;
 }
 
 // The copy of the plugin agent named `agent` and the model that its plugin gave
