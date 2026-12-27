@@ -1558,6 +1558,8 @@ of them on 2026-12-26: OPTST-01, OPTST-03, OPTST-05, OPTUSE-01, OPTUSE-04, and
 OPTCMD-03.
 Phase 2 validated three more on 2026-12-26: OPTUSE-02, OPTUSE-03, and
 OPTUSE-05.
+Phase 3 validated seven more on 2026-12-27: OPTREQ-01 to OPTREQ-03,
+OPTCMD-01, OPTCMD-02, OPTCMD-04, and OPTCMD-05.
 
 The ten FCH requirements of foreground-child-hooks are validated and archived in
 [milestones/foreground-child-hooks-REQUIREMENTS.md](milestones/foreground-child-hooks-REQUIREMENTS.md).

@@ -36,18 +36,18 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 
 ### Commands
 
-- [ ] **OPTCMD-01**: A user can set options at install with `--config KEY=VALUE`, once for each option.
-- [ ] **OPTCMD-02**: A `--config` key that the plugin does not declare, or a value that its schema refuses, is not saved. The plugin still installs, and the result says which value was not applied and why.
+- [x] **OPTCMD-01**: A user can set options at install with `--config KEY=VALUE`, once for each option.
+- [x] **OPTCMD-02**: A `--config` key that the plugin does not declare, or a value that its schema refuses, is not saved. The plugin still installs, and the result says which value was not applied and why.
 - [x] **OPTCMD-03**: A user can set options of an installed plugin with `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE`. A refused key or value saves nothing and reports the reason, and options left out keep their values.
-- [ ] **OPTCMD-04**: Where no dialog can open, `configure` with no value lists each option as required or optional, sensitive or not, and set or not set.
-- [ ] **OPTCMD-05**: `info` shows which options of a plugin are set, and tab completion offers `configure`, the installed plugins that declare options, and their option keys.
+- [x] **OPTCMD-04**: Where no dialog can open, `configure` with no value lists each option as required or optional, sensitive or not, and set or not set.
+- [x] **OPTCMD-05**: `info` shows which options of a plugin are set, and tab completion offers `configure`, the installed plugins that declare options, and their option keys.
 - [ ] **OPTCMD-06**: `--config` and `configure` accept a sensitive option. Phase research first checks whether Pi writes a typed line to disk. If it does, the maintainer decides before this is built. A line that stays in memory only is accepted.
 
 ### Install without every value
 
-- [ ] **OPTREQ-01**: A plugin with a required option that has no value installs without `--partial`.
-- [ ] **OPTREQ-02**: When options are not set after an install, the result says how many, how many of them are required, and which command sets them.
-- [ ] **OPTREQ-03**: A hook or an MCP server that needs an unset required option is refused with a reason that names the option and `/claude:plugin configure`. The plugin's other parts work.
+- [x] **OPTREQ-01**: A plugin with a required option that has no value installs without `--partial`.
+- [x] **OPTREQ-02**: When options are not set after an install, the result says how many, how many of them are required, and which command sets them.
+- [x] **OPTREQ-03**: A hook or an MCP server that needs an unset required option is refused with a reason that names the option and `/claude:plugin configure`. The plugin's other parts work.
 
 ### Dialog
 
@@ -109,15 +109,15 @@ gate passes on the final tree.
 | OPTSEC-02   | Phase 5 | Pending |
 | OPTSEC-03   | Phase 5 | Pending |
 | OPTSEC-04   | Phase 5 | Pending |
-| OPTCMD-01   | Phase 3 | Pending |
-| OPTCMD-02   | Phase 3 | Pending |
+| OPTCMD-01   | Phase 3 | Complete |
+| OPTCMD-02   | Phase 3 | Complete |
 | OPTCMD-03   | Phase 1 | Complete |
-| OPTCMD-04   | Phase 3 | Pending |
-| OPTCMD-05   | Phase 3 | Pending |
+| OPTCMD-04   | Phase 3 | Complete |
+| OPTCMD-05   | Phase 3 | Complete |
 | OPTCMD-06   | Phase 4 | Pending |
-| OPTREQ-01   | Phase 3 | Pending |
-| OPTREQ-02   | Phase 3 | Pending |
-| OPTREQ-03   | Phase 3 | Pending |
+| OPTREQ-01   | Phase 3 | Complete |
+| OPTREQ-02   | Phase 3 | Complete |
+| OPTREQ-03   | Phase 3 | Complete |
 | OPTDLG-01   | Phase 6 | Pending |
 | OPTDLG-02   | Phase 6 | Pending |
 | OPTDLG-03   | Phase 6 | Pending |
