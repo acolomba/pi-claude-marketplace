@@ -56,7 +56,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -128,7 +127,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -166,7 +164,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -267,7 +264,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -301,7 +297,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -394,7 +389,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -428,7 +422,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -782,7 +775,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: false
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -990,7 +982,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -1052,7 +1043,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: false
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -1165,7 +1155,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -1276,7 +1265,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: true
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -1540,7 +1528,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: false
-      advertise: true
       memory:
         scope: user
         path: demo-keeper
@@ -1668,7 +1655,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: false
-      advertise: true
       provenance:
         generatedBy: pi-claude-marketplace
         sourcePlugin: demo
@@ -1711,7 +1697,6 @@ Feature: Agent frontmatter
       systemPromptMode: replace
       inheritProjectContext: true
       inheritSkills: false
-      advertise: true
       memory:
         scope: user
         path: demo-keeper

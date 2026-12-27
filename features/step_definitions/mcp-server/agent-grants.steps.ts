@@ -87,7 +87,6 @@ function grantBlock(world: ScenarioWorld, implementation: "adapter" | "builtin")
     "systemPromptMode: replace",
     "inheritProjectContext: true",
     "inheritSkills: false",
-    "advertise: true",
     "async: true",
     "provenance:",
     "  generatedBy: pi-claude-marketplace",

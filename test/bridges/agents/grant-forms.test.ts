@@ -63,7 +63,6 @@ aliases: pi-claude-marketplace-acme-bot
 ${modelLine}${toolsLine}systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${expected.inheritSkills}
-advertise: true
 ${expected.async === true ? "async: true\n" : ""}${expected.memoryLines ?? ""}provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme

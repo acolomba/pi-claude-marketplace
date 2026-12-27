@@ -94,7 +94,6 @@ ${expected.toolsField}
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${expected.inheritSkills}
-advertise: true
 ${asyncLine(expected.async)}${memoryLines(expected.memory)}provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -328,7 +327,6 @@ aliases: pi-claude-marketplace-acme-reviewer
 ${expectedMapping}systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -391,7 +389,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: spec-tree
@@ -541,7 +538,6 @@ Keep \${CLAUDE_SKILL_DIR} literal.
             "systemPromptMode: replace",
             "inheritProjectContext: true",
             "inheritSkills: false",
-            "advertise: true",
             "provenance:",
           ],
           originalModel: expectedModelLine === undefined ? undefined : sourceModel,
@@ -1121,7 +1117,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1173,7 +1168,6 @@ tools: read,bash
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1219,7 +1213,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1268,7 +1261,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1315,7 +1307,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1362,7 +1353,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1408,7 +1398,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1456,7 +1445,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1502,7 +1490,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1552,7 +1539,6 @@ tools: read,bash
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1598,7 +1584,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1694,7 +1679,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1743,7 +1727,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1792,7 +1775,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -2243,7 +2225,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 async: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -2276,7 +2257,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -2400,7 +2380,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -2468,7 +2447,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -2659,7 +2637,6 @@ excludeTools: subagent
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -3087,7 +3064,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -3171,7 +3147,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -3910,7 +3885,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme

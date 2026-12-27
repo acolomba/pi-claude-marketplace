@@ -427,7 +427,6 @@ description: ${expectedScalar}
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -505,7 +504,6 @@ description: Reviews files
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -697,7 +695,6 @@ model: anthropic/claude-sonnet-4-6
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -755,7 +752,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -809,7 +805,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -859,7 +854,6 @@ thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -911,7 +905,6 @@ thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -965,7 +958,6 @@ thinking: high
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1015,7 +1007,6 @@ excludeTools: mcp__plugin_acme_db__drop
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1078,7 +1069,6 @@ tools: write
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1100,7 +1090,7 @@ Body lacks its final newline.
   });
 
   for (const inheritSkills of [true, false]) {
-    test(`D-CF4-14 advertises an agent that inherits skills: ${inheritSkills}`, () => {
+    test(`writes inheritSkills: ${inheritSkills} for the agent`, () => {
       // arrange
       const expectedAgentFile = `---
 name: acme:bot
@@ -1108,7 +1098,6 @@ description: d
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${inheritSkills}
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1142,7 +1131,7 @@ Body.
   }
 
   for (const launchAsync of [true, false]) {
-    test(`D-CF4-05 writes async: ${launchAsync} right after the advertise line`, () => {
+    test(`D-CF4-05 writes async: ${launchAsync} right after the inheritSkills line`, () => {
       // arrange
       const expectedAgentFile = `---
 name: acme:bot
@@ -1150,7 +1139,6 @@ description: d
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 async: ${launchAsync}
 provenance:
   generatedBy: pi-claude-marketplace
@@ -1200,7 +1188,6 @@ description: d
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 async: true
 memory:
   scope: ${scope}
@@ -1272,7 +1259,6 @@ tools: read,mcp:plugin_acme_db/query
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 async: true
 provenance:
   generatedBy: pi-claude-marketplace
