@@ -745,3 +745,88 @@ Feature: Plugin options
       | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_tagged__echo: Echoes the text it is given.                                                                                                         |
       | builtin | assistant   | tool call mcp__plugin_demo_tagged__echo {"text":"ping"}                                                                                                                                                                                             |
       | builtin | tool result | mcp__plugin_demo_tagged__echo returned: blue:echo:ping                                                                                                                                                                                              |
+
+  Scenario: A plugin that an earlier release recorded as partial for an unset option shows as fully installed (D-PO3-01)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the installation record of the plugin "demo@fixtures" in the project scope is partial for the unset required option "token", as an earlier release wrote it
+    Given the installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin list"
+    Then the result has these fields:
+      | kind                | cascade     |
+      | severity            | info        |
+      | needs reload        | false       |
+      | tally label         | Plugin list |
+      | tally failures      | 0           |
+      | tally warnings      | 0           |
+      | tally success count | 1           |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                              |
+      | marketplace details autoupdate | false                                                    |
+      | marketplace name               | fixtures                                                 |
+      | marketplace scope              | project                                                  |
+      | needs reload                   | false                                                    |
+      | plugin components resolved     | true                                                     |
+      | plugin components skills       | demo-skill                                               |
+      | plugin id                      | demo@fixtures                                            |
+      | plugin name                    | demo                                                     |
+      | plugin notes                   | required option "token" has no default, so it is not set |
+      | plugin reasons                 |                                                          |
+      | plugin scope                   | project                                                  |
+      | plugin status                  | installed                                                |
+      | plugin version                 | 1.0.0                                                    |
+      | severity                       | info                                                     |
+    When the user runs "/claude:plugin update demo@fixtures"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons    | scope   |
+      | fixtures         | project           | demo@fixtures | demo | skipped | up-to-date | project |
+    When the user runs "/claude:plugin apply"
+    Then the result has these fields:
+      | kind         | reconcile-pending-empty |
+      | severity     | info                    |
+      | needs reload | false                   |
+    Then the installation record bytes of the project scope are unchanged
+
+  Scenario: Updating a disabled plugin that an earlier release recorded as partial for an unset option writes nothing (D-PO3-01)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has run "/claude:plugin disable demo@fixtures --scope project"
+    Given the installation record of the plugin "demo@fixtures" in the project scope is partial for the unset required option "token", as an earlier release wrote it
+    Given the installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin update demo@fixtures"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | false   |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status  | reasons    | scope   |
+      | fixtures         | project           | demo@fixtures | demo | skipped | up-to-date | project |
+    Then the installation record bytes of the project scope are unchanged
