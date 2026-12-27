@@ -7,7 +7,8 @@
 A Claude plugin declares options in the `userConfig` field of its manifest.
 Today only the declared defaults reach the plugin's components, because a user
 has no way to set a value. This milestone lets a user set them, secrets
-included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
+included, by command. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
+The form in the terminal is not part of it (D-PO-08).
 
 ## Milestone Requirements
 
@@ -50,15 +51,6 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 - [x] **OPTREQ-02**: When options are not set after an install, the result says how many, how many of them are required, and which command sets them.
 - [x] **OPTREQ-03**: A hook or an MCP server that needs an unset required option is refused with a reason that names the option and `/claude:plugin configure`. The plugin's other parts work.
 
-### Dialog
-
-- [ ] **OPTDLG-01**: In the terminal, `/claude:plugin configure <plugin>@<marketplace>` opens a form that shows the title, description, and current value of each option.
-- [ ] **OPTDLG-02**: The form masks the input of a sensitive option and never shows a saved secret.
-- [ ] **OPTDLG-03**: The form checks each value against its declared type, limits, and fixed choices, and it accepts no empty value for a required option.
-- [ ] **OPTDLG-04**: In the terminal, the form opens on install when a required option has no default and no value, and on enable from the plugin browser when any option is not set.
-- [ ] **OPTDLG-05**: A user can cancel the form. Cancel saves nothing, and the install or enable that opened it stays done.
-- [ ] **OPTDLG-06**: The plugin browser has a Configure action for an installed plugin that declares options.
-
 ### Lifecycle
 
 - [x] **OPTLIFE-01**: `uninstall`, `prune`, and `marketplace remove` keep a plugin's saved values and secrets, also for its last installation, and a later install uses them again (changed by the user on 2026-12-27, D-PO-05).
@@ -79,6 +71,7 @@ gate passes on the final tree.
 
 - The settings of a server inside an `.mcpb` bundle (`--config <server>.<key>=<value>`). No MCP implementation runs a bundle today.
 - An option inside a `${NAME:-default}` default (BACKLOG MCPOPTFALLBACK-01).
+- The form in the terminal, OPTDLG-01 to OPTDLG-06 (BACKLOG OPTFORM-01). The user moved it out on 2026-12-27: the session that builds the plugin browser takes it after this milestone is merged (D-PO-08). Until then, `configure` with no value lists the options in the terminal too.
 - A form in RPC mode. Pi's `ctx.ui.input` cannot mask its text there.
 
 ## Out of Scope
@@ -120,20 +113,14 @@ gate passes on the final tree.
 | OPTREQ-01   | Phase 3 | Complete |
 | OPTREQ-02   | Phase 3 | Complete |
 | OPTREQ-03   | Phase 3 | Complete |
-| OPTDLG-01   | Phase 6 | Pending |
-| OPTDLG-02   | Phase 6 | Pending |
-| OPTDLG-03   | Phase 6 | Pending |
-| OPTDLG-04   | Phase 6 | Pending |
-| OPTDLG-05   | Phase 6 | Pending |
-| OPTDLG-06   | Phase 6 | Pending |
 | OPTLIFE-01  | Phase 4 | Complete |
 | OPTLIFE-02  | Phase 4 | Complete |
 | OPTDOC-01   | Phase 6 | Pending |
 
 **Coverage:**
 
-- Milestone requirements: 33 total
-- Mapped to phases: 33
+- Milestone requirements: 27 total
+- Mapped to phases: 27
 - Unmapped: 0
 
 ---

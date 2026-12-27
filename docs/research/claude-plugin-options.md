@@ -13,7 +13,7 @@ This file records how Claude Code takes, stores, uses, and deletes the values of
 - Every statement without a tag in sections A to F is `[probe]`.
 - Every secret in this file is a dummy.
 - Claude Code's texts have an em dash where this file shows `--`, because the repository's dash fixer replaces the em dash.
-- The interactive dialog (`/plugin configure` in the terminal) is not part of this file.
+- The interactive dialog (`/plugin configure` in the terminal) is in `claude-plugin-options-form.md`.
 - Paths and names: `<home>` is the throwaway home, `<proj>` the project folder, and `<mp>` the marketplace folder (a `directory` source, so a plugin loads in place). `demo`, `ex`, and other names at `@mp` are probe plugins. In the tables, `<LF>` and `<CR>` stand for a line feed and a carriage return.
 
 The sections:

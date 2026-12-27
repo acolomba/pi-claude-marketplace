@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- 🚧 **plugin-options** Plugin Options *(in progress on branch `claude/zealous-carson-o7n21a`, started 2026-12-26; 6 phases, 33 requirements)*
+- 🚧 **plugin-options** Plugin Options *(in progress on branch `claude/zealous-carson-o7n21a`, started 2026-12-26; 6 phases, 27 requirements)*
 
 ### Completed milestones
 
@@ -37,19 +37,20 @@ Earlier milestones remain in [MILESTONES.md](MILESTONES.md).
 
 **Milestone goal:** A user can set the options that a Claude plugin declares
 in `userConfig`, secrets included, and every component of the plugin uses the
-saved values. The milestone closes BACKLOG USRCFG-01.
+saved values. The milestone closes BACKLOG USRCFG-01. The form in the terminal
+is not part of it (D-PO-08, BACKLOG OPTFORM-01).
 
 Inputs: `.planning/PROJECT.md` (Current Milestone and D-PO-01 to D-PO-03) and
-`.planning/REQUIREMENTS.md` (33 requirements: OPTST-01..06, OPTUSE-01..05,
-OPTSEC-01..04, OPTCMD-01..06, OPTREQ-01..03, OPTDLG-01..06, OPTLIFE-01..02,
+`.planning/REQUIREMENTS.md` (27 requirements: OPTST-01..06, OPTUSE-01..05,
+OPTSEC-01..04, OPTCMD-01..06, OPTREQ-01..03, OPTLIFE-01..02,
 OPTDOC-01). No domain research ran for this milestone. The files under
 `.planning/research/` belong to an earlier one.
 
 #### Order and gates
 
 Phases run in numeric order. Values that are not secret come first, because
-the secrets, the install commands, and the form all use the same store and the
-same check against the plugin's schema.
+the secrets and the install commands use the same store and the same check
+against the plugin's schema.
 
 | Phase | First step | Research flag |
 | --- | --- | --- |
@@ -58,7 +59,7 @@ same check against the plugin's schema.
 | 3 | none; it builds D-PO-03 | no |
 | 4 | research: does Pi write a line that a user types to disk | yes |
 | 5 | done: spike 030 ran both routes, and the maintainer chose both (D-PO-04) | no |
-| 6 | evidence: when Claude Code opens its form, and what the form shows | no |
+| 6 | none | no |
 
 **Early checks.** The spike of Phase 5 and the typed-line check of Phase 4 need
 no code from this milestone. Run both while Phase 1 is in work, or before it.
@@ -96,7 +97,7 @@ maintainer chose both routes on 2026-12-26 (D-PO-04).
 - [x] **Phase 3: Install Values and Unset Options** - `install --config` sets options, and a plugin with unset options installs and says what is missing (completed 2026-12-27)
 - [x] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and both stores last as long as the plugin (completed 2026-12-27)
 - [ ] **Phase 5: Secrets in MCP Servers** - A server that needs a secret connects with it under both MCP implementations, and the secret stays out of Pi's environment
-- [ ] **Phase 6: Dialog and Documents** - A masked form sets the options in the terminal, and the documents describe the complete result
+- [ ] **Phase 6: Documents** - The documents describe how to set options, where the values are stored, and each difference from Claude Code
 
 #### Phase 1: Saved Values in Hooks and MCP Servers
 
@@ -177,7 +178,7 @@ Plans:
 **Requirements**: OPTCMD-01, OPTCMD-02, OPTCMD-04, OPTCMD-05, OPTREQ-01, OPTREQ-02, OPTREQ-03
 **Decision first**: No gate, because D-PO-03 decides the install rule. One point is open for the discussion: OPTREQ-03 names hooks and MCP servers, and D-PO-03 says "each part". Settle what a skill, a command, or an agent shows when it names an unset required option.
 **Research first**: No. The phase pins the text that Claude Code prints for unset options and for a `--config` value that it does not apply.
-**Notes**: D-PO-03 reverses D-PG10-06, so an unset required option no longer makes a plugin partially available. The scenarios, the output catalog entries, and the `--partial` path that rest on `{options not set}` change with it. The status cache keeps each plugin's state, so its format number rises (D-PS-13). The count of unset options comes from the module of Phase 1, so Phase 4 adds secrets to it without a second rule. Until Phase 6, `configure` with no value prints the list in the terminal too.
+**Notes**: D-PO-03 reverses D-PG10-06, so an unset required option no longer makes a plugin partially available. The scenarios, the output catalog entries, and the `--partial` path that rest on `{options not set}` change with it. The status cache keeps each plugin's state, so its format number rises (D-PS-13). The count of unset options comes from the module of Phase 1, so Phase 4 adds secrets to it without a second rule. `configure` with no value prints the list in the terminal too, until OPTFORM-01 is built (D-PO-08).
 **Success Criteria** (what must be TRUE):
   1. A user installs a plugin with `--config KEY=VALUE`, once for each option, and the plugin has these values after `/reload`. An undeclared key or a refused value is not saved. The plugin still installs, and the result names each value that was not applied and the reason (OPTCMD-01, OPTCMD-02).
   2. A plugin with a required option that has no value installs without `--partial`. The result says how many options are not set, how many of them are required, and which command sets them (OPTREQ-01, OPTREQ-02).
@@ -276,23 +277,20 @@ Plans:
 
 **Plans**: TBD
 
-#### Phase 6: Dialog and Documents
+#### Phase 6: Documents
 
-**Goal**: In the terminal, a user sets a plugin's options in a form that hides secrets and opens when Claude Code opens it. The documents describe the complete result.
+**Goal**: A user can read how to set a plugin's options, where the values are stored, and where this extension differs from Claude Code.
 **Depends on**: Phase 3, Phase 4, Phase 5
-**Requirements**: OPTDLG-01, OPTDLG-02, OPTDLG-03, OPTDLG-04, OPTDLG-05, OPTDLG-06, OPTDOC-01
-**Decision first**: No gate. A difference from Claude Code's form that the evidence shows goes to the maintainer.
-**Research first**: No. The phase pins in an evidence file when Claude Code opens its form and what each field shows. `.agents/skills/claude-tui-alignment` drives both programs for that.
-**Notes**: Pi's `ctx.ui.input` cannot mask its text, so the form is a component of this extension, as the plugin browser is. The form checks and saves values through the code of Phases 1 and 4. Only the document plans need Phase 5. A change of `README.md` goes into `README.es.md` in the same commit. OPTDOC-01 does not name `docs/agents-compatibility.md`, but agents get saved values too, so check it as well. The phase also closes BACKLOG USRCFG-01.
+**Requirements**: OPTDOC-01
+**Decision first**: No.
+**Research first**: No.
+**Notes**: The user moved the form in the terminal out of this milestone on 2026-12-27 (D-PO-08, BACKLOG OPTFORM-01). The documents say that Claude Code opens a form and that this extension does not. A change of `README.md` goes into `README.es.md` in the same commit. OPTDOC-01 does not name `docs/agents-compatibility.md`, but agents get saved values too, so check it as well. The phase also closes BACKLOG USRCFG-01.
 **Success Criteria** (what must be TRUE):
-  1. In the terminal, `/claude:plugin configure <plugin>@<marketplace>` opens a form with the title, the description, and the current value of each option. The input of a sensitive option is masked, and a saved secret never shows (OPTDLG-01, OPTDLG-02).
-  2. The form refuses a value that breaks the declared type, limits, or fixed choices, and an empty value for a required option. A user can cancel the form. Cancel saves nothing, and the install or enable that opened the form stays done (OPTDLG-03, OPTDLG-05).
-  3. The form opens on install when a required option has no default and no value. It opens on enable from the plugin browser when any option is not set, and from the browser's Configure action for an installed plugin that declares options (OPTDLG-04, OPTDLG-06).
-  4. A user can read in the README, the environment variable, hooks, MCP, and skills documents, and the output catalog how to set options, where the values are stored, and each difference from Claude Code (OPTDOC-01).
-  5. Each behavior of the form has a cucumber scenario that fails without the change.
+  1. A user can read in the README, the environment variable, hooks, MCP, and skills documents, and the output catalog how to set options, where the values are stored, and each difference from Claude Code (OPTDOC-01).
+  2. No document, message, or help text promises a form.
+  3. BACKLOG USRCFG-01 is closed, and OPTFORM-01 holds what is left of it.
 
 **Plans**: TBD
-**UI hint**: yes
 
 <details>
 <summary>✅ foreground-child-hooks — Foreground Child Hooks — COMPLETED 2026-12-25</summary>
@@ -450,7 +448,7 @@ Plans:
 | 3. Install Values and Unset Options | 7/7 | Complete    | 2026-12-27 |
 | 4. Secrets File and Lifecycle | 9/9 | Complete    | 2026-12-27 |
 | 5. Secrets in MCP Servers | 0/TBD | Not started | - |
-| 6. Dialog and Documents | 0/TBD | Not started | - |
+| 6. Documents | 0/TBD | Not started | - |
 
 ## Carried Forward
 

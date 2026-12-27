@@ -1394,6 +1394,8 @@ list-time surfacing is later decided).
 
 ## USRCFG-01: `userConfig` values that a user sets (declared defaults shipped)
 
+Amended 2026-12-27 (plugin-options, D-PO-08). The dialog is no longer part of this entry. It stands in OPTFORM-01. The milestone plugin-options builds the rest.
+
 **Reviewed 2026-12-13** (backlog review). Step 1 shipped in 0.24.0 (`domain/user-config.ts`), so the old title, "no equivalent", and the "zero hits" text below are out of date. Open: values that a user sets, the dialog, and a `configure` command. Claude Code has a dialog at install and enable, `/plugin configure`, and `install --config KEY=VALUE` (docs read 2026-12-13, `claude plugin --help` on 2.1.346). In the field, `@nklisch/pi-plugins` removed its implementation in v0.5.0, and `@anthara/pi-claude` ships option values.
 
 Amended 2026-11-15 (parity-gaps, Phase 10, D-PG10-04). Step 1 shipped: each declared `default` reaches hooks (as `CLAUDE_PLUGIN_OPTION_<KEY>` and in exec-form `${user_config.KEY}`), MCP servers, and skill, command, and agent content, and `userConfig` is no longer an unsupported component. Hooks and content get a default as if the user had saved it, which is more than Claude Code 2.1.323 does (D-PG10-19). Steps 2 and 3, values that a user sets and the dialog, stay open behind PRD decision 30. Correction: the text below says that sensitive values need OS secret custody. That is wrong. Claude Code keeps them in `~/.claude/.credentials.json` where there is no keychain (`docs/research/parity-gaps/core.md` W4).
@@ -6271,3 +6273,36 @@ Noted 2026-12-26 (plugin-options, D-PO1-05). Under pi-mcp-adapter 7.0.1, a user 
 ## SECRETSCMD-01: no command deletes the saved options and secrets of a plugin
 
 Noted 2026-12-27 (plugin-options, user decision D-PO-05). An uninstall keeps a plugin's saved options and secrets, because another project can still use them. So they stay in `claude-plugins.json` and `claude-plugins.secrets.json` of the user scope until the user removes the entry by hand. The user asked for a separate command that deletes both the options and the secrets of a plugin, named `userconfig` or `config`, such as `/claude:plugin userconfig`. The work: settle the name, the form, and how it stands beside `configure`, whether it can delete one option or only all of a plugin, whether it lists the plugins that have saved secrets (names of options only, never a value), and what it says about a plugin that is still installed. It must also work for a plugin that is no longer installed. Claude Code has no such command: there the last uninstall deletes both (`docs/research/claude-plugin-options.md`, section E). The deletion code that D-PO-05 took out of the uninstall is in the git history (`orchestrators/plugin/option-delete.ts`).
+
+## OPTFORM-01: no form in the terminal sets a plugin's options
+
+Noted 2026-12-27 (plugin-options, user decision D-PO-08). In the terminal, Claude Code opens a form for a plugin's `userConfig` options. This extension has only `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE` and `install --config KEY=VALUE`, and `configure` with no value prints a list. The user moved the form out of plugin-options: the session that builds the plugin browser takes it after plugin-options is merged.
+
+The requirements, as the user approved them for plugin-options:
+
+- **OPTDLG-01**: In the terminal, `/claude:plugin configure <plugin>@<marketplace>` opens a form that shows the title, description, and current value of each option.
+- **OPTDLG-02**: The form masks the input of a sensitive option and never shows a saved secret.
+- **OPTDLG-03**: The form checks each value against its declared type, limits, and fixed choices, and it accepts no empty value for a required option.
+- **OPTDLG-04**: In the terminal, the form opens on install when a required option has no default and no value, and on enable from the plugin browser when any option is not set.
+- **OPTDLG-05**: A user can cancel the form. Cancel saves nothing, and the install or enable that opened it stays done.
+- **OPTDLG-06**: The plugin browser has a Configure action for an installed plugin that declares options.
+
+Evidence: `docs/research/claude-plugin-options-form.md` (Claude Code 2.1.358, run in a sandbox) says when the form opens, what it shows, its keys, its checks, and its texts. Its "Not verified" list names what was not seen.
+
+What plugin-options leaves ready:
+
+- `orchestrators/plugin/option-save.ts` judges and saves values, and secrets go into their own file. A form must save through it and not judge a value a second way.
+- `domain/option-state.ts` says which options are set, and `orchestrators/plugin/option-list.ts` builds the list that `configure` prints.
+- `ctx.ui.input` cannot mask its text, so the form needs a component of its own through `ctx.ui.custom`, which answers `undefined` in RPC mode.
+
+Proposals from an autonomous discussion on 2026-12-27. The user has confirmed none of them:
+
+- `configure` with pairs saves them and opens nothing. Claude Code opens the form there and ignores the pairs.
+- The form also opens after a typed `enable`, as in Claude Code, and not only from the browser as OPTDLG-04 says.
+- A dependency, `update`, `reinstall`, `import`, `apply`, `/reload`, and an install of several marked plugins open nothing.
+- Every typed character of a secret is masked. Claude Code shows the last six.
+- A saved secret shows as `(unchanged)`, and an empty row keeps it.
+- A pasted value with a line end is refused, as `configure` does. Claude Code's form saves the first line with no message.
+- The view follows the focus when the options do not fit on the screen. Claude Code's view does not.
+- After a save from `configure` or from the browser, Pi reloads its resources by itself, as in Claude Code.
+- `Configure options` stands after `Uninstall` in the browser's actions, and it is missing when the plugin declares no option.
