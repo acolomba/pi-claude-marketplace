@@ -16,6 +16,10 @@
 //      without the keys that stand on the line. `configure` takes no flag, and
 //      a quoted value can hold the text of one, so this branch stands before
 //      the flag branches.
+//   1b. D-PO3-03 -- tokens[0] === "install" on a line that holds `--config` ->
+//      the branches below, read without the pairs, and nothing where a pair or
+//      an open quote stands. The typed text stays as it is, because it can hold
+//      values.
 //   2. TC-4 -- prevToken === "--scope" -> user / project.
 //   2a. SCMD-02 -- prevToken === "--limit" for a verb that parses it -> [].
 //   2b. TC-3 -- current.startsWith("-") -> --scope plus the verb's catalog
@@ -50,6 +54,7 @@ import {
   LIMIT_FLAG,
   parseFlagNames,
 } from "../flag-catalog.ts";
+import { quotesEncloseWholeValues, readInstallWords } from "../handlers/plugin/option-pairs.ts";
 import { MARKETPLACE_SUBCOMMANDS, TOP_LEVEL_SUBCOMMANDS } from "../router.ts";
 
 import {
@@ -318,9 +323,6 @@ function pluginRefBranchConfig(
  * The completions for the value of the flag in `prevToken`, or `undefined` when
  * `prevToken` is not a flag that takes a value.
  */
-// The flags whose value only the user knows, so completion offers none.
-const FLAGS_WITH_TYPED_VALUE: ReadonlySet<string> = new Set([LIMIT_FLAG, CONFIG_FLAG]);
-
 function flagValueCompletions(
   prevToken: string | undefined,
   verb: CatalogVerb | null,
@@ -333,23 +335,16 @@ function flagValueCompletions(
   }
 
   // SCMD-02, ER-F05: the next token is the limit's value, so `[]`, not `null`,
-  // keeps Pi from offering anything there. D-PO3-07: the same holds for the
-  // pair after install's `--config`.
-  if (
-    prevToken !== undefined &&
-    FLAGS_WITH_TYPED_VALUE.has(prevToken) &&
-    verbFlags.includes(prevToken)
-  ) {
+  // keeps Pi from offering anything there.
+  if (prevToken === LIMIT_FLAG && verbFlags.includes(LIMIT_FLAG)) {
     return [];
   }
 
   return undefined;
 }
 
-/** A line of `configure`, cut at the start of the word under the cursor. */
-interface ConfigureLine {
-  /** The finished words after `configure`, without their quotes. */
-  readonly words: readonly string[];
+/** A line of arguments, cut at the start of the word under the cursor. */
+interface TypedLine {
   /** The typed text before the word under the cursor. */
   readonly before: string;
   /** The word under the cursor as typed, with its quotes. */
@@ -357,16 +352,12 @@ interface ConfigureLine {
 }
 
 /**
- * Reads the words as the command does, so a quoted value with spaces is one
+ * Cuts the line where the commands do, so a quoted value with spaces is one
  * word. `splitCompletionInput` cuts such a value and loses its spaces.
  */
-function readConfigureLine(prefix: string): ConfigureLine {
-  // Tab right after the command name asks for its first argument.
-  const typed = prefix.trimStart() === "configure" ? `${prefix} ` : prefix;
-  const tokens = tokenizeArgs(typed);
-  const start = tokens.find(({ end }) => end === typed.length)?.start ?? typed.length;
-  const [, ...words] = tokens.filter(({ end }) => end <= start).map(({ value }) => value);
-  return { words, before: typed.slice(0, start), current: typed.slice(start) };
+function cutAtCurrentWord(typed: string): TypedLine {
+  const start = tokenizeArgs(typed).find(({ end }) => end === typed.length)?.start ?? typed.length;
+  return { before: typed.slice(0, start), current: typed.slice(start) };
 }
 
 /**
@@ -381,8 +372,10 @@ async function configureCompletions(
   resolver: LocationsResolver,
   completionCache: CompletionCache,
 ): Promise<AutocompleteItem[]> {
-  const { words, before, current } = readConfigureLine(prefix);
-  const [ref, ...pairs] = words;
+  // Tab right after the command name asks for its first argument.
+  const typed = prefix.trimStart() === "configure" ? `${prefix} ` : prefix;
+  const { before, current } = cutAtCurrentWord(typed);
+  const [, ref, ...pairs] = tokenizeArgs(before).map(({ value }) => value);
   const items =
     ref === undefined
       ? await getPluginRefCompletions("configure", current, "", resolver, completionCache, {
@@ -397,6 +390,49 @@ function keysOf(words: readonly string[]): ReadonlySet<string> {
   return new Set(words.map((word) => word.replace(/=.*/s, "")));
 }
 
+/** An install line without its option pairs, cut at the word under the cursor. */
+interface InstallLine extends TypedLine {
+  /** The finished words, `install` included, without the pairs and their flags. */
+  readonly words: readonly string[];
+}
+
+function holdsConfigFlag(tokens: readonly string[], typed: string): boolean {
+  return tokens[0] === "install" && typed.includes(CONFIG_FLAG);
+}
+
+/**
+ * Reads an install line that holds `--config` as the install does, or gives
+ * nothing where completion must stay out: at a pair, in a word that breaks the
+ * quote rule, an open quote included, and on a line that the install refuses.
+ */
+function readInstallLine(typed: string): InstallLine | undefined {
+  const { before, current } = cutAtCurrentWord(typed);
+  const read = readInstallWords(before);
+  return read.kind === "refused" || read.awaitsPair || !quotesEncloseWholeValues(current)
+    ? undefined
+    : { words: read.rest.map(({ value }) => value), before, current };
+}
+
+/**
+ * The completions of an install line that holds `--config`. Each item keeps the
+ * text before the cursor's word as typed, as in `configureCompletions`, because
+ * a pair there can hold any white space (D-PO3-03).
+ */
+async function installPairCompletions(
+  prefix: string,
+  resolver: LocationsResolver,
+  completionCache: CompletionCache,
+): Promise<AutocompleteItem[] | null> {
+  const line = readInstallLine(prefix);
+  if (line === undefined) {
+    return [];
+  }
+
+  const { words, before, current } = line;
+  const items = await commandCompletions(words, current, "", resolver, completionCache);
+  return items?.map((item) => ({ ...item, value: before + item.value })) ?? null;
+}
+
 /** The completions for `prefix`. */
 export async function getArgumentCompletions(
   prefix: string,
@@ -404,7 +440,6 @@ export async function getArgumentCompletions(
   completionCache: CompletionCache,
 ): Promise<AutocompleteItem[] | null> {
   const { tokens, current, argumentTextPrefix } = readCompletionInput(prefix);
-  const headPrefix = argumentTextPrefix === "" ? "" : argumentTextPrefix + " ";
 
   // Branch 1 (TC-1): top-level subcommand keyword.
   if (tokens.length === 0) {
@@ -415,6 +450,27 @@ export async function getArgumentCompletions(
   if (tokens[0] === "configure") {
     return configureCompletions(prefix, resolver, completionCache);
   }
+
+  // Branch 1b (D-PO3-03): an install line whose pairs stay as typed.
+  if (holdsConfigFlag(tokens, prefix)) {
+    return installPairCompletions(prefix, resolver, completionCache);
+  }
+
+  return commandCompletions(tokens, current, argumentTextPrefix, resolver, completionCache);
+}
+
+/**
+ * Branches 2 to 6: the completions for the word `current` after the finished
+ * words `tokens`. Each value starts with `argumentTextPrefix`.
+ */
+async function commandCompletions(
+  tokens: readonly string[],
+  current: string,
+  argumentTextPrefix: string,
+  resolver: LocationsResolver,
+  completionCache: CompletionCache,
+): Promise<AutocompleteItem[] | null> {
+  const headPrefix = argumentTextPrefix === "" ? "" : argumentTextPrefix + " ";
 
   // Resolve the complete command before stripping its accepted boolean flags.
   // This preserves marketplace names after --local and plugin refs after flags.
@@ -503,12 +559,25 @@ const REQUIRED_ARG_COUNTS: ReadonlyMap<CatalogVerb, number> = new Map([
   ["marketplace info", 1],
 ]);
 
+/** The flags whose value only the user knows, so completion offers none. */
+const FLAGS_WITH_TYPED_VALUE: ReadonlySet<string> = new Set([LIMIT_FLAG, CONFIG_FLAG]);
+
 /** Verbs that take a bare `@<marketplace>`, which Pi's menu reads as a file name. */
 const VERBS_WITH_MARKETPLACE_REF: ReadonlySet<CatalogVerb> = new Set([
   "update",
   "fetch",
   "reinstall",
 ]);
+
+/** The finished words of `typed` and its last word, without the option pairs of an install. */
+function readWords(typed: string): {
+  readonly tokens: readonly string[];
+  readonly current: string;
+} {
+  const input = readCompletionInput(typed);
+  const line = holdsConfigFlag(input.tokens, typed) ? readInstallLine(typed) : undefined;
+  return line === undefined ? input : { tokens: line.words, current: line.current };
+}
 
 /**
  * TC-10: reports whether the arguments `typed` are a command that can run as typed,
@@ -519,11 +588,11 @@ const VERBS_WITH_MARKETPLACE_REF: ReadonlySet<CatalogVerb> = new Set([
  */
 export function runsAsTyped(typed: string, suggestions: readonly AutocompleteItem[]): boolean {
   const lastWord = splitCompletionInput(typed).current;
-  const { tokens, current } = readCompletionInput(typed);
   if (lastWord === "" || lastWord === "--scope" || FLAGS_WITH_TYPED_VALUE.has(lastWord)) {
     return false;
   }
 
+  const { tokens, current } = readWords(typed);
   // `readCompletionInput` moves an exact command name out of `current`.
   const words = current === "" ? tokens : [...tokens, current];
   const verb = catalogVerbForPositionals(extractPositionals(words));

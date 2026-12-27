@@ -11,6 +11,7 @@ import { CONFIG_FLAG, isConfigFlag, parseFlagNames } from "../../flag-catalog.ts
 import { splitPluginMarketplaceRef } from "./shared.ts";
 
 import type { TypedOption } from "../../../orchestrators/plugin/option-save.ts";
+import type { ArgumentToken } from "../../args.ts";
 
 /** The usage error of a line that breaks the quote rule. */
 export const QUOTE_REFUSED =
@@ -49,6 +50,53 @@ export function quotesEncloseWholeValues(args: string): boolean {
 export function splitOptionPair(argument: string): TypedOption | undefined {
   const end = argument.indexOf("=");
   return end < 1 ? undefined : { key: argument.slice(0, end), text: argument.slice(end + 1) };
+}
+
+/**
+ * The words of an install line, with each `--config` and its argument apart from
+ * the rest. `refused` holds the usage error of a line that breaks the quote rule
+ * or joins a pair to its flag. `awaitsPair` says that the reading ended at a
+ * `--config` with no argument.
+ */
+export type InstallWords =
+  | { readonly kind: "refused"; readonly message: string }
+  | {
+      readonly kind: "read";
+      readonly typed: readonly string[];
+      readonly rest: readonly ArgumentToken[];
+      readonly awaitsPair: boolean;
+    };
+
+/**
+ * Reads the words of an install line (D-PO3-03). The install and its completion
+ * share this reading, so completion offers only what the install then takes.
+ */
+export function readInstallWords(args: string): InstallWords {
+  if (!quotesEncloseWholeValues(args)) {
+    return { kind: "refused", message: QUOTE_REFUSED };
+  }
+
+  const typed: string[] = [];
+  const rest: ArgumentToken[] = [];
+  let awaitsPair = false;
+  for (const token of tokenizeArgs(args)) {
+    if (awaitsPair && token.value.startsWith("--")) {
+      break;
+    }
+
+    if (awaitsPair) {
+      typed.push(token.value);
+      awaitsPair = false;
+    } else if (token.value === CONFIG_FLAG) {
+      awaitsPair = true;
+    } else if (isConfigFlag(token.value)) {
+      return { kind: "refused", message: PAIR_JOINED };
+    } else {
+      rest.push(token);
+    }
+  }
+
+  return { kind: "read", typed, rest, awaitsPair };
 }
 
 /**
@@ -107,35 +155,17 @@ export function takeConfigPairs(args: string): InstallPairs {
     return { kind: "none" };
   }
 
-  if (!quotesEncloseWholeValues(args)) {
-    return { kind: "refused", message: QUOTE_REFUSED };
+  const words = readInstallWords(args);
+  if (words.kind === "refused") {
+    return words;
   }
 
-  const typed: string[] = [];
-  const rest: string[] = [];
-  let expectsPair = false;
-  for (const { value, start, end } of tokenizeArgs(args)) {
-    if (expectsPair && value.startsWith("--")) {
-      break;
-    }
-
-    if (expectsPair) {
-      typed.push(value);
-      expectsPair = false;
-    } else if (value === CONFIG_FLAG) {
-      expectsPair = true;
-    } else if (isConfigFlag(value)) {
-      return { kind: "refused", message: PAIR_JOINED };
-    } else {
-      rest.push(args.slice(start, end));
-    }
-  }
-
-  if (expectsPair) {
+  if (words.awaitsPair) {
     return { kind: "refused", message: PAIR_MISSING };
   }
 
-  const residualArgs = rest.join(" ");
+  const { typed, rest } = words;
+  const residualArgs = rest.map(({ start, end }) => args.slice(start, end)).join(" ");
   if (!isPlainInstallLine(residualArgs)) {
     return { kind: "refused", message: REST_REFUSED };
   }
