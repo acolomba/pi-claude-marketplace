@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import {
   causeChainTrailer,
   errorMessage,
@@ -29,13 +31,18 @@ import {
   USER_CONFIG_MALFORMED_NOTE,
 } from "../../shared/probe-classifiers.ts";
 import { redactCauseChain, redactedRollbackPartials } from "../../shared/redact-absolute-paths.ts";
+import { composeMissingBaseConfigCause } from "../reconcile/reconcile.messaging.ts";
+
+import { unsyncedSentence } from "./configure.messaging.ts";
 
 import type { PluginShapeErrorShape } from "../../shared/errors.ts";
 import type { CommandContext } from "../../shared/notify-context.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { RollbackPartial } from "../../transaction/phase-ledger.ts";
 import type { GitHubCloneNotes } from "../github-transport.ts";
+import type { ConfigWriteRefusal } from "../reconcile/config-setting.ts";
 import type { InstallPluginOutcome } from "../types.ts";
+import type { OptionSaveAnswer } from "./option-save.ts";
 
 /**
  * install's private status set. A single-target install emits exactly one of
@@ -769,6 +776,91 @@ export function unsetOptionsLine(pluginId: string, { count, required }: UnsetOpt
     `${count} userConfig ${options} not yet set${ofRequired} -- ` +
     `run /claude:plugin configure ${pluginId} KEY=VALUE.`
   );
+}
+
+/** The sentence for a file that the user can look at with `pending`. */
+function unreadableFileLine(basename: string, scope: Scope): string {
+  return (
+    `The config file ${basename} of the ${scope} scope cannot be read. ` +
+    "Run /claude:plugin pending to see why."
+  );
+}
+
+/** One sentence for each cause that kept the write of the values from running. */
+function writeRefusalLines(refusal: ConfigWriteRefusal): readonly string[] {
+  switch (refusal.kind) {
+    case "invalid":
+      return refusal.files
+        .filter(({ result }) => result.status === "invalid")
+        .map(({ filePath, scope }) => unreadableFileLine(path.basename(filePath), scope));
+    case "state-unreadable":
+      return [unreadableFileLine("state.json", "user")];
+    case "base-config-missing":
+      return [composeMissingBaseConfigCause("user")];
+  }
+}
+
+/**
+ * D-PO3-03: what the result of an install says about its `--config` pairs. A
+ * save has one line, which names the reload when the result does not ask for
+ * one and an enabled plugin waits for it. When the servers of a scope could not
+ * follow, two more lines give the sentence of `configure` and the failure. A
+ * refusal has the line that says so, and then one line for each reason. No line
+ * repeats a value (D-PO1-09).
+ */
+export function configSaveLines(
+  pluginId: string,
+  answer: OptionSaveAnswer,
+  needsReload: boolean,
+): readonly string[] {
+  if (answer.kind === "saved") {
+    const isWaiting = !needsReload && answer.scopes.some(({ enabled }) => enabled);
+    return [
+      `Configuration saved.${isWaiting ? " Run /reload to use the new values." : ""}`,
+      ...answer.scopes.flatMap(({ scope, failure }) =>
+        failure === undefined ? [] : [unsyncedSentence(scope), failure.error.message],
+      ),
+    ];
+  }
+
+  return [
+    "--config was not applied, so no option value was saved. " +
+      `To save the values, run /claude:plugin configure ${pluginId} KEY=VALUE.`,
+    ...(answer.kind === "refused" ? answer.sentences : writeRefusalLines(answer.refusal)),
+  ];
+}
+
+/**
+ * The reason that the row of an installed plugin gets for its `--config` pairs:
+ * why nothing was saved, or why the servers of a scope could not follow the
+ * values. It is absent when all of it worked (D-PO3-03).
+ */
+export function configSaveReason(answer: OptionSaveAnswer): ContentReason | undefined {
+  switch (answer.kind) {
+    case "saved":
+      return answer.scopes.find(({ failure }) => failure !== undefined)?.failure?.reason;
+    case "refused":
+      return answer.reason;
+    case "not-written":
+      return "unreadable";
+  }
+}
+
+/**
+ * The row with `reason` after its own reasons, as a warning unless it is an
+ * error already, or the same row without a reason.
+ */
+export function withConfigSaveReason(
+  row: InstallMsg,
+  reason: ContentReason | undefined,
+): InstallMsg {
+  return reason === undefined
+    ? row
+    : {
+        ...row,
+        reasons: [...(row.reasons ?? []), reason],
+        severity: row.severity === "error" ? "error" : "warning",
+      };
 }
 
 export function classifyInstallFailure(

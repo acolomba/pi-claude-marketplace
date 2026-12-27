@@ -3343,24 +3343,6 @@ test("D-PO3-02: a refused install says nothing about unset options", async () =>
   });
 });
 
-test("D-PO3-02: an install that only adds a declaration says nothing about unset options", async () => {
-  await withHermeticHome(async (owner) => {
-    // arrange
-    const cwd = await seedUnsetOptionPlugins(owner);
-    const target = { scope: "project", cwd, marketplace: "mp", plugin: "app" } as const;
-    await owner.installPlugin({ ...jsonCommand(), ...target });
-    const { ctx, run, entries } = jsonCommand();
-
-    // act
-    await owner.installPlugin({ ctx, run, ...target, local: true });
-
-    // assert
-    assert.deepStrictEqual(unsetOptionsOfResults(entries), [
-      { status: "skipped", severity: "info", advisories: undefined, unsetOptions: undefined },
-    ]);
-  });
-});
-
 test("D-PO3-02: an orchestrated install of a plugin with unset options sends nothing", async () => {
   await withHermeticHome(async (owner) => {
     // arrange
@@ -3381,6 +3363,362 @@ test("D-PO3-02: an orchestrated install of a plugin with unset options sends not
     // assert
     assert.strictEqual(outcome.status, "installed");
     assert.deepStrictEqual(entries, []);
+  });
+});
+
+/** The `pluginConfigs` member of a config file, or nothing when the file has none. */
+async function pluginConfigsIn(file: string): Promise<unknown> {
+  const config = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
+  return config["pluginConfigs"];
+}
+
+const TYPED_VALUES = {
+  pairs: [{ key: "token", text: "marked" }],
+  faults: [],
+  projectTrusted: true,
+};
+const SAVED_TOKEN = { "app@mp": { options: { token: "marked" } } };
+const APP_SAVED = {
+  advisories: [
+    "Configuration saved.",
+    "1 userConfig option not yet set -- run /claude:plugin configure app@mp KEY=VALUE.",
+  ],
+  unsetOptions: { count: 1, required: 0 },
+};
+
+test("D-PO3-03: an install into the user scope saves the typed values after it released that scope's lock", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const cwd = await seedUnsetOptionPlugins(owner);
+    const user = locationsFor("user", cwd);
+    const project = await loadState(locationsFor("project", cwd).extensionRoot);
+    await mkdir(user.extensionRoot, { recursive: true });
+    await saveState(user.extensionRoot, project);
+    const { ctx, run, entries } = jsonCommand();
+    const target = { scope: "user", cwd, marketplace: "mp", plugin: "app" } as const;
+
+    // act
+    await owner.installPlugin({ ctx, run, ...target, optionValues: TYPED_VALUES });
+
+    // assert
+    assert.deepStrictEqual(unsetOptionsOfResults(entries), [
+      { status: "installed", severity: "info", ...APP_SAVED },
+    ]);
+    assert.deepStrictEqual(await pluginConfigsIn(user.baseConfigJsonPath), SAVED_TOKEN);
+  });
+});
+
+test("D-PO3-03: an install that first moves a dependency saves the typed values once, in the user's file only", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const cwd = await seedUnsetOptionPlugins(owner);
+    const target = { scope: "project", cwd, marketplace: "mp" } as const;
+    await owner.installPlugin({ ...jsonCommand(), ...target, plugin: "lib" });
+    const marketplaceRoot = path.join(cwd, "mp-src");
+    await publishCatalog(marketplaceRoot, {
+      app: { version: "1.0.0", dependencies: ["lib@^2.0.0"] },
+      lib: { version: "2.0.0" },
+    });
+    const mode = { type: "string", title: "Mode", description: "The mode." };
+    await writeFile(
+      path.join(marketplaceRoot, "plugins", "app", ".claude-plugin", "plugin.json"),
+      JSON.stringify({
+        name: "app",
+        version: "1.0.0",
+        dependencies: ["lib@^2.0.0"],
+        userConfig: { token: mode, mode },
+      }),
+    );
+    const { ctx, run, entries } = jsonCommand();
+
+    // act
+    const outcome = await owner.installPlugin({
+      ctx,
+      run,
+      ...target,
+      plugin: "app",
+      optionValues: TYPED_VALUES,
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      outcome.movedDependencies?.map(({ key }) => key),
+      ["lib@mp"],
+    );
+    assert.deepStrictEqual(
+      entries.map(({ payload }) => (payload as Static<typeof CASCADE_PAYLOAD_SCHEMA>).advisories),
+      [APP_SAVED.advisories],
+    );
+    assert.deepStrictEqual(
+      await pluginConfigsIn(locationsFor("user", cwd).baseConfigJsonPath),
+      SAVED_TOKEN,
+    );
+    assert.strictEqual(
+      await pluginConfigsIn(locationsFor("project", cwd).baseConfigJsonPath),
+      undefined,
+    );
+  });
+});
+
+test("D-PO3-03: a dependency installed by name saves the typed values and names the reload", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const cwd = await seedUnsetOptionPlugins(owner);
+    const target = { scope: "project", cwd, marketplace: "mp" } as const;
+    await owner.installPlugin({ ...jsonCommand(), ...target, plugin: "app" });
+    const { ctx, run, entries } = jsonCommand();
+
+    // act
+    await owner.installPlugin({
+      ctx,
+      run,
+      ...target,
+      plugin: "lib",
+      optionValues: TYPED_VALUES,
+    });
+
+    // assert
+    assert.deepStrictEqual(unsetOptionsOfResults(entries), [
+      {
+        status: "installed",
+        severity: "info",
+        advisories: ["Configuration saved. Run /reload to use the new values."],
+        unsetOptions: undefined,
+      },
+    ]);
+  });
+});
+
+test("D-PO3-03: a plugin that lands disabled saves the typed values and names no reload", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const cwd = await seedUnsetOptionPlugins(owner, { defaultEnabled: false });
+    const { ctx, run, entries } = jsonCommand();
+    const target = { scope: "project", cwd, marketplace: "mp", plugin: "app" } as const;
+
+    // act
+    await owner.installPlugin({
+      ctx,
+      run,
+      ...target,
+      applyDefaultEnabled: true,
+      optionValues: TYPED_VALUES,
+    });
+
+    // assert
+    assert.deepStrictEqual(unsetOptionsOfResults(entries), [
+      { status: "disabled", severity: "info", ...APP_SAVED },
+    ]);
+  });
+});
+
+const REFUSED_VALUES = {
+  pairs: [
+    { key: "token", text: "marked" },
+    { key: "nokey", text: "marked" },
+  ],
+  faults: [],
+  projectTrusted: true,
+};
+const REFUSAL_LINES = [
+  "--config was not applied, so no option value was saved. " +
+    "To save the values, run /claude:plugin configure app@mp KEY=VALUE.",
+  'This plugin has no option "nokey". Known options: token, mode.',
+];
+const APP_REFUSED = {
+  advisories: [...REFUSAL_LINES, ...APP_UNSET.advisories],
+  unsetOptions: APP_UNSET.unsetOptions,
+};
+const APP_SAVED_WITH_RELOAD = {
+  advisories: [
+    "Configuration saved. Run /reload to use the new values.",
+    ...APP_SAVED.advisories.slice(1),
+  ],
+  unsetOptions: APP_SAVED.unsetOptions,
+};
+
+/** The reasons of the first row of each result. */
+function reasonsOfResults(entries: readonly CapturedEntry[]): readonly unknown[] {
+  return entries.map(
+    ({ payload }) =>
+      (payload as Static<typeof CASCADE_PAYLOAD_SCHEMA>).marketplaces[0]?.plugins[0]?.reasons,
+  );
+}
+
+for (const { label, appFields, flags, status, reasons } of [
+  {
+    label: "installed",
+    appFields: {},
+    flags: {},
+    status: "installed",
+    reasons: ["invalid options"],
+  },
+  {
+    label: "partially installed",
+    appFields: { experimental: { themes: "./themes" } },
+    flags: { partial: true },
+    status: "partially-installed",
+    reasons: ["unsupported component", "invalid options"],
+  },
+  {
+    label: "landed disabled",
+    appFields: { defaultEnabled: false },
+    flags: { applyDefaultEnabled: true },
+    status: "disabled",
+    reasons: ["installs disabled", "invalid options"],
+  },
+]) {
+  test(`D-PO3-03: a refused pair leaves the plugin ${label} as a warning, and saves and logs no value`, async (t) => {
+    await withHermeticHome(async (owner) => {
+      // arrange
+      const debugLines = captureDebugLog(t);
+      const cwd = await seedUnsetOptionPlugins(owner, appFields);
+      const { ctx, run, entries } = jsonCommand();
+      const target = { scope: "project", cwd, marketplace: "mp", plugin: "app" } as const;
+
+      // act
+      await owner.installPlugin({ ctx, run, ...target, ...flags, optionValues: REFUSED_VALUES });
+
+      // assert
+      assert.deepStrictEqual(unsetOptionsOfResults(entries), [
+        { status, severity: "warning", ...APP_REFUSED },
+      ]);
+      assert.deepStrictEqual(reasonsOfResults(entries), [reasons]);
+      await assert.rejects(readFile(locationsFor("user", cwd).baseConfigJsonPath), {
+        code: "ENOENT",
+      });
+      assert.deepStrictEqual(
+        debugLines.filter((line) => line.includes("marked")),
+        [],
+      );
+    });
+  });
+}
+
+test("D-PO1-09: a saved value, and one that the user's broken config keeps from being saved, reach no debug line and no result", async (t) => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const debugLines = captureDebugLog(t);
+    const cwd = await seedUnsetOptionPlugins(owner);
+    const { baseConfigJsonPath } = locationsFor("user", cwd);
+    const { ctx, run, entries } = jsonCommand();
+    const target = { scope: "project", cwd, marketplace: "mp", plugin: "app" } as const;
+
+    // act
+    await owner.installPlugin({ ctx, run, ...target, optionValues: TYPED_VALUES });
+    await writeFile(baseConfigJsonPath, "{ broken");
+    await owner.installPlugin({ ctx, run, ...target, optionValues: TYPED_VALUES });
+
+    // assert
+    assert.deepStrictEqual(
+      unsetOptionsOfResults(entries).map((result) => (result as { severity: string }).severity),
+      ["info", "error"],
+    );
+    assert.deepStrictEqual(
+      [...debugLines, JSON.stringify(entries)].filter((text) => text.includes("marked")),
+      [],
+    );
+  });
+});
+
+for (const { label, flags, status, reason, severity } of [
+  {
+    label: "already installed",
+    flags: {},
+    status: "failed",
+    reason: "already installed",
+    severity: "error",
+  },
+  {
+    label: "only declared once more",
+    flags: { local: true },
+    status: "skipped",
+    reason: "already installed in base layer",
+    severity: "info",
+  },
+]) {
+  for (const { pairs, optionValues, report, atLeast, saved } of [
+    {
+      pairs: "without pairs",
+      optionValues: undefined,
+      report: APP_UNSET,
+      atLeast: undefined,
+      saved: undefined,
+    },
+    {
+      pairs: "with saved pairs",
+      optionValues: TYPED_VALUES,
+      report: APP_SAVED_WITH_RELOAD,
+      atLeast: undefined,
+      saved: SAVED_TOKEN,
+    },
+    {
+      pairs: "with refused pairs",
+      optionValues: REFUSED_VALUES,
+      report: APP_REFUSED,
+      atLeast: "warning",
+      saved: undefined,
+    },
+  ]) {
+    test(`D-PO3-02 / D-PO3-03: a plugin that is ${label} keeps its row and says what became of its options, ${pairs}`, async () => {
+      await withHermeticHome(async (owner) => {
+        // arrange
+        const cwd = await seedUnsetOptionPlugins(owner);
+        const { baseConfigJsonPath } = locationsFor("user", cwd);
+        await mkdir(path.dirname(baseConfigJsonPath), { recursive: true });
+        await writeFile(baseConfigJsonPath, "{}");
+        const target = { scope: "project", cwd, marketplace: "mp", plugin: "app" } as const;
+        await owner.installPlugin({ ...jsonCommand(), ...target });
+        const { ctx, run, entries } = jsonCommand();
+
+        // act
+        await owner.installPlugin({
+          ctx,
+          run,
+          ...target,
+          ...flags,
+          ...(optionValues !== undefined && { optionValues }),
+        });
+
+        // assert
+        assert.deepStrictEqual(unsetOptionsOfResults(entries), [
+          {
+            status,
+            severity: severity === "info" ? (atLeast ?? severity) : severity,
+            ...report,
+          },
+        ]);
+        assert.deepStrictEqual(reasonsOfResults(entries), [[reason]]);
+        assert.deepStrictEqual(await pluginConfigsIn(baseConfigJsonPath), saved);
+      });
+    });
+  }
+}
+
+test("D-PO3-03: an orchestrated install of an installed plugin fails as before, saves nothing, and sends nothing", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const cwd = await seedUnsetOptionPlugins(owner);
+    const target = { scope: "project", cwd, marketplace: "mp", plugin: "app" } as const;
+    await owner.installPlugin({ ...jsonCommand(), ...target });
+    const { ctx, run, entries } = jsonCommand();
+
+    // act
+    const outcome = await owner.installPlugin({
+      ctx,
+      run,
+      ...target,
+      notifications: { mode: "orchestrated" },
+      optionValues: TYPED_VALUES,
+    });
+
+    // assert
+    assert.strictEqual(outcome.status, "failed");
+    assert.match(outcome.cause, /^Plugin "app" is already installed in marketplace "mp"\./u);
+    assert.deepStrictEqual(entries, []);
+    await assert.rejects(readFile(locationsFor("user", cwd).baseConfigJsonPath), {
+      code: "ENOENT",
+    });
   });
 });
 

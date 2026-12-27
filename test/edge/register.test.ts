@@ -3762,7 +3762,7 @@ const COMMAND_ARGUMENT_CASES = [
     verb: "install",
     operand: "alpha@official",
     usage:
-      "install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]",
+      "install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local] [--config KEY=VALUE ...]",
   },
   {
     verb: "uninstall",
@@ -4002,6 +4002,51 @@ for (const {
         assert.deepStrictEqual(notifications, [
           {
             message: `${diagnostic}\n\nUsage: /claude:plugin ${usage}`,
+            severity: "error",
+          },
+        ]);
+        assert.deepStrictEqual(await retryTree(cwd), []);
+        verifyBoundary();
+        verifyRegistrar();
+      });
+    }
+  }
+}
+
+// D-PO3-03 / D-PO1-09: the router ends the line of a command that does not take
+// `--config` at the flag. No such command runs, and no text repeats the value.
+for (const { verb, aliases = [], operand, usage, hostReads = 0 } of COMMAND_ARGUMENT_CASES.filter(
+  ({ verb }) => verb !== "install" && verb !== "configure",
+)) {
+  for (const spelling of [verb, ...aliases]) {
+    for (const { form, flag } of [
+      { form: "alone before its pair", flag: "--config token=marked" },
+      { form: "joined with its pair", flag: "--config=token=marked" },
+      { form: "in quotes with its pair", flag: "'--config token=marked'" },
+    ]) {
+      test(`registered ${spelling} refuses the option flag of install ${form} and repeats nothing after it`, async (t) => {
+        // arrange
+        const { cwd } = await createHermeticScope(t, "reject-config-flag");
+        const { ctx, notifications, verifyBoundary } = createNotificationBoundary(
+          1,
+          gateChecksCwd(verb, cwd),
+          3,
+        );
+        if (hostReads > 0) {
+          when(() => ctx.hasUI)
+            .thenReturn(true)
+            .times(hostReads);
+        }
+
+        const { registration, verifyRegistrar } = registerCommandUnderTest({ runs: 1 });
+
+        // act
+        await registration.handler(`${spelling} ${operand} ${flag} --local`, ctx);
+
+        // assert
+        assert.deepStrictEqual(notifications, [
+          {
+            message: `Unknown flag: "--config".\n\nUsage: /claude:plugin ${usage}`,
             severity: "error",
           },
         ]);

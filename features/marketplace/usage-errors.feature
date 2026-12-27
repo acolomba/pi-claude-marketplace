@@ -135,3 +135,37 @@ Feature: Marketplace usage errors
       | update '   '    | Marketplace name must not be empty. | Usage: /claude:plugin marketplace update [<name>] [--scope user\|project]                 |
       | autoupdate ''   | Marketplace name must not be empty. | Usage: /claude:plugin marketplace autoupdate [<name>] [--scope user\|project] [--local]   |
       | noautoupdate '' | Marketplace name must not be empty. | Usage: /claude:plugin marketplace noautoupdate [<name>] [--scope user\|project] [--local] |
+
+  Scenario Outline: A marketplace command names --config and repeats nothing after it (D-PO3-03, D-PO1-09)
+    When the user runs "/claude:plugin marketplace <arguments>"
+    Then the result has these fields:
+      | kind         | usage-error |
+      | severity     | error       |
+      | needs reload | false       |
+      | message      | <message>   |
+      | usage        | <usage>     |
+    Then no result of the command contains "dummy-value-7"
+
+    Examples:
+      | arguments                                          | message                   | usage                                                                                     |
+      | add ./tools --config=token=dummy-value-7           | Unknown flag: "--config". | Usage: /claude:plugin marketplace add <source> [--scope user\|project] [--local]          |
+      | add ./tools --config token=dummy-value-7           | Unknown flag: "--config". | Usage: /claude:plugin marketplace add <source> [--scope user\|project] [--local]          |
+      | remove fixtures --config=token=dummy-value-7       | Unknown flag: "--config". | Usage: /claude:plugin marketplace <remove\|rm> <name> [--scope user\|project] [--local]   |
+      | remove fixtures --config token=dummy-value-7       | Unknown flag: "--config". | Usage: /claude:plugin marketplace <remove\|rm> <name> [--scope user\|project] [--local]   |
+      | rm fixtures --config=token=dummy-value-7           | Unknown flag: "--config". | Usage: /claude:plugin marketplace <remove\|rm> <name> [--scope user\|project] [--local]   |
+      | rm fixtures --config token=dummy-value-7           | Unknown flag: "--config". | Usage: /claude:plugin marketplace <remove\|rm> <name> [--scope user\|project] [--local]   |
+      | list --config=token=dummy-value-7                  | Unknown flag: "--config". | Usage: /claude:plugin marketplace <list\|ls> [--scope user\|project]                      |
+      | list --config token=dummy-value-7                  | Unknown flag: "--config". | Usage: /claude:plugin marketplace <list\|ls> [--scope user\|project]                      |
+      | ls --config=token=dummy-value-7                    | Unknown flag: "--config". | Usage: /claude:plugin marketplace <list\|ls> [--scope user\|project]                      |
+      | ls --config token=dummy-value-7                    | Unknown flag: "--config". | Usage: /claude:plugin marketplace <list\|ls> [--scope user\|project]                      |
+      | info fixtures --config=token=dummy-value-7         | Unknown flag: "--config". | Usage: /claude:plugin marketplace info <name> [--scope user\|project]                     |
+      | info fixtures --config token=dummy-value-7         | Unknown flag: "--config". | Usage: /claude:plugin marketplace info <name> [--scope user\|project]                     |
+      | update fixtures --config=token=dummy-value-7       | Unknown flag: "--config". | Usage: /claude:plugin marketplace update [<name>] [--scope user\|project]                 |
+      | update fixtures --config token=dummy-value-7       | Unknown flag: "--config". | Usage: /claude:plugin marketplace update [<name>] [--scope user\|project]                 |
+      | autoupdate fixtures --config=token=dummy-value-7   | Unknown flag: "--config". | Usage: /claude:plugin marketplace autoupdate [<name>] [--scope user\|project] [--local]   |
+      | autoupdate fixtures --config token=dummy-value-7   | Unknown flag: "--config". | Usage: /claude:plugin marketplace autoupdate [<name>] [--scope user\|project] [--local]   |
+      | noautoupdate fixtures --config=token=dummy-value-7 | Unknown flag: "--config". | Usage: /claude:plugin marketplace noautoupdate [<name>] [--scope user\|project] [--local] |
+      | noautoupdate fixtures --config token=dummy-value-7 | Unknown flag: "--config". | Usage: /claude:plugin marketplace noautoupdate [<name>] [--scope user\|project] [--local] |
+      | help --config=token=dummy-value-7                  | Unknown flag: "--config". | Usage: /claude:plugin marketplace help                                                    |
+      | help --config token=dummy-value-7                  | Unknown flag: "--config". | Usage: /claude:plugin marketplace help                                                    |
+      | info fixtures --config --scope token=dummy-value-7 | Unknown flag: "--config". | Usage: /claude:plugin marketplace info <name> [--scope user\|project]                     |

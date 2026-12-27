@@ -1,17 +1,20 @@
 // orchestrators/plugin/install-flow-results.ts
 //
 // Typed install outcome, promotion, declaration, and warning projection.
+import { isDeepStrictEqual } from "node:util";
+
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
 import { unsetOptionsOf } from "../../domain/option-state.ts";
 import { parseUserConfig } from "../../domain/user-config.ts";
 import { writePluginConfigEntry } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
-import { isRecordedButDisabled } from "../../persistence/state-io.ts";
+import { isRecordedButDisabled, loadState } from "../../persistence/state-io.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
   errorMessage,
+  PluginShapeError,
   rethrowInvalidGitHubBaseUrl,
   type MarketplaceInLocalLayerOnlyError,
   type MarketplaceSourceUndeclarableError,
@@ -36,11 +39,15 @@ import {
   classifyInstallFailure,
   composeInstallFailureMessage,
   composePromotedRow,
+  configSaveLines,
+  configSaveReason,
   formatOrchestratedCause,
   unsetOptionsLine,
+  withConfigSaveReason,
 } from "./install.messaging.ts";
 import { readRecordMcpDependency } from "./mcp-verdict-read.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
+import { savePluginOptions, type OptionSaveAnswer, type TypedOption } from "./option-save.ts";
 import {
   localOnlyMarketplaceRefusal,
   overwriteDisabledMemberEntries,
@@ -84,6 +91,16 @@ import type {
 } from "./install-outcome.ts";
 import type { surfaceDiscoveryWarnings } from "./staging-diagnostics.ts";
 
+/** D-PO3-03: the option values that the user typed with an install. */
+export interface InstallOptionValues {
+  /** The pairs in the order typed. */
+  readonly pairs: readonly TypedOption[];
+  /** The sentences for arguments that are no pair. */
+  readonly faults: readonly string[];
+  /** Pi's trust answer for the install's `cwd`. */
+  readonly projectTrusted: boolean;
+}
+
 export interface ResultInstallOptions extends CascadeInstallOptions {
   readonly scope: Scope;
   readonly cwd: string;
@@ -91,6 +108,7 @@ export interface ResultInstallOptions extends CascadeInstallOptions {
   readonly plugin: string;
   readonly pinVersionOverride?: string;
   readonly notifications?: InstallPluginNotifications;
+  readonly optionValues?: InstallOptionValues;
 }
 
 export type HydratableMember = Pick<
@@ -310,11 +328,11 @@ export function failedRowOutcome(args: {
  * is set. `schema` holds the options that the plugin declares. It reads the
  * saved values of the user scope once, for a plugin of either scope (D-PO1-01).
  */
-export async function unsetOptionsReport(
+async function unsetOptionsReport(
   cwd: string,
   pluginId: string,
   schema: UserConfigSchema | undefined,
-): Promise<Pick<CascadeNotificationMessage, "advisories" | "unsetOptions">> {
+): Promise<OptionsReport["details"]> {
   const saved = await readSavedOptions(locationsFor("user", cwd));
   const unsetOptions = unsetOptionsOf(schema, saved.of(pluginId));
   return unsetOptions === undefined
@@ -322,8 +340,125 @@ export async function unsetOptionsReport(
     : { advisories: [unsetOptionsLine(pluginId, unsetOptions)], unsetOptions };
 }
 
+/** What an install reports about the options of the plugin that the user named. */
+export interface OptionsReport {
+  /** The members of the notification that speak of the options. */
+  readonly details: Pick<CascadeNotificationMessage, "advisories" | "unsetOptions">;
+  /** Why typed values were not saved, or not followed by the servers: a warning (D-PO3-03). */
+  readonly reason?: ContentReason | undefined;
+  /** The MCP config notices of the install, as they are after the save. */
+  readonly notices: readonly McpConfigNotice[];
+}
+
+/**
+ * The notices of an install after its option values were saved. The sync judged
+ * the named plugin's servers by the new values, so its notices replace those of
+ * the install that call such a server held back. A scope that the sync left out,
+ * or whose file it could not change, keeps them, and so does another plugin.
+ */
+function noticesAfterSave(
+  installed: readonly McpConfigNotice[],
+  { plugin, marketplace }: Pick<ResultInstallOptions, "plugin" | "marketplace">,
+  answer: OptionSaveAnswer,
+): readonly McpConfigNotice[] {
+  if (answer.kind !== "saved") {
+    return installed;
+  }
+
+  const unchanged = new Set(
+    answer.notices.filter(({ kind }) => kind === "left-unchanged").map(({ scope }) => scope),
+  );
+  const judged = new Set(
+    answer.scopes
+      .filter(({ scope, synced }) => synced && !unchanged.has(scope))
+      .map(({ scope }) => scope),
+  );
+  const kept = installed.filter(
+    (notice) =>
+      notice.kind !== "option-blocked" ||
+      notice.plugin !== plugin ||
+      notice.marketplace !== marketplace ||
+      !judged.has(notice.scope),
+  );
+  const added = answer.notices.filter(
+    (notice) => !kept.some((known) => isDeepStrictEqual(known, notice)),
+  );
+  return [...kept, ...added];
+}
+
+/**
+ * D-PO3-02 / D-PO3-03: saves the option values that the user typed with an
+ * install, and says what became of them and how many options are not set. The
+ * count comes after the save, so it knows the new values. The caller holds no
+ * lock: a save takes the lock of the user scope, and a lock never waits. An
+ * orchestrated install saves nothing and says nothing.
+ */
+export async function reportInstallOptions(
+  opts: ResultInstallOptions,
+  installed: {
+    /** The options that the plugin declares. */
+    readonly schema: UserConfigSchema | undefined;
+    /** Whether the plugin's own row asks for a reload. */
+    readonly needsReload: boolean;
+    readonly notices: readonly McpConfigNotice[];
+  },
+): Promise<OptionsReport> {
+  const { cwd, plugin, marketplace, optionValues, notifications } = opts;
+  const { schema, needsReload, notices } = installed;
+  if (notifications?.mode === "orchestrated") {
+    return { details: {}, notices };
+  }
+
+  const pluginId = `${plugin}@${marketplace}`;
+  if (optionValues === undefined) {
+    return { details: await unsetOptionsReport(cwd, pluginId, schema), notices };
+  }
+
+  const answer = await savePluginOptions({ cwd, plugin, marketplace, ...optionValues });
+  const unset = await unsetOptionsReport(cwd, pluginId, schema);
+  const lines = configSaveLines(pluginId, answer, needsReload);
+  return {
+    details: { ...unset, advisories: [...lines, ...(unset.advisories ?? [])] },
+    reason: configSaveReason(answer),
+    notices: noticesAfterSave(notices, opts, answer),
+  };
+}
+
+/**
+ * D-PO3-02 / D-PO3-03: the same report under the failed row of a plugin that is
+ * already installed. Its options come from the record of the target scope, and a
+ * record that is gone or cannot be read has none. Every other failure saves
+ * nothing and says nothing about the options.
+ */
+export async function reportCaughtInstallOptions(
+  opts: ResultInstallOptions,
+  err: unknown,
+  notices: readonly McpConfigNotice[],
+): Promise<OptionsReport> {
+  const { scope, cwd, plugin, marketplace, notifications } = opts;
+  const isReported =
+    notifications?.mode !== "orchestrated" &&
+    err instanceof PluginShapeError &&
+    err.shape.kind === "already-installed" &&
+    err.shape.plugin === plugin &&
+    err.shape.marketplace === marketplace;
+  if (!isReported) {
+    return { details: {}, notices };
+  }
+
+  const record = await loadState(locationsFor(scope, cwd).extensionRoot).then(
+    (state) => ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin),
+    () => undefined,
+  );
+  return reportInstallOptions(opts, {
+    schema: record === undefined ? undefined : recordedUserConfigOf(record),
+    needsReload: false,
+    notices,
+  });
+}
+
 /** The options that an install record holds, or none when they do not parse (D-PG10-25). */
-function recordedUserConfigOf(record: PluginInstallRecord): UserConfigSchema | undefined {
+export function recordedUserConfigOf(record: PluginInstallRecord): UserConfigSchema | undefined {
   const parsed = parseUserConfig(record.userConfig ?? {});
   return parsed.kind === "ok" ? parsed.schema : undefined;
 }
@@ -597,22 +732,23 @@ async function materializePromotedRecord(
  * declares-flags read the record's own inventory, so an orchestrated caller
  * describes the promoted plugin as it is rather than as empty. The row stamps
  * the reload hint on the same condition, as the enable verb's fresh row does.
- * D-PO3-02: the row's notification also says how many options are not set.
+ * D-PO3-02 / D-PO3-03: the row's notification also holds `options`, what the
+ * install says about the plugin's options.
  */
-export async function promotedRowOutcome(args: {
+export function promotedRowOutcome(args: {
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
-  readonly cwd: string;
   readonly marketplace: string;
   readonly scope: Scope;
   readonly plugin: string;
   readonly promotion: PromotionOutcome;
   readonly orchestrated: boolean;
+  readonly options: OptionsReport;
   /** D-SG-22: the command's clone notes, by `<plugin>@<marketplace>`. */
   readonly notes?: GitHubCloneNotes | undefined;
   /** D-MF-04: the marketplaces the install added to the target scope. */
   readonly addedMarketplaces?: readonly string[];
-}): Promise<InstallPluginOutcome> {
+}): InstallPluginOutcome {
   const { ctx, run, marketplace, scope, plugin, promotion, orchestrated } = args;
   const enabled = promotion.materialized.length > 0;
   const outcome: InstallPluginOutcome = {
@@ -635,20 +771,23 @@ export async function promotedRowOutcome(args: {
           scope,
           ...marketplaceBlockClone(args.notes, marketplace),
           plugins: [
-            composePromotedRow({
-              plugin,
-              version: promotion.version,
-              scope,
-              needsReload: enabled,
-              clone: args.notes?.noteFor(`${plugin}@${marketplace}`),
-            }),
+            withConfigSaveReason(
+              composePromotedRow({
+                plugin,
+                version: promotion.version,
+                scope,
+                needsReload: enabled,
+                clone: args.notes?.noteFor(`${plugin}@${marketplace}`),
+              }),
+              args.options.reason,
+            ),
           ],
         },
         ...addedMarketplaceBlocks(args.notes, scope, marketplace, args.addedMarketplaces),
       ],
       undefined,
       "single",
-      await unsetOptionsReport(args.cwd, `${plugin}@${marketplace}`, promotion.userConfig),
+      args.options.details,
     );
   }
 
@@ -682,6 +821,7 @@ function handleInstallThrow(args: {
   readonly rootKey: string;
   readonly notes: GitHubCloneNotes | undefined;
   readonly addedMarketplaces: readonly string[] | undefined;
+  readonly optionDetails: OptionsReport["details"] | undefined;
 }): InstallPluginOutcome {
   const { err, ctx, run, marketplace, scope, plugin, capture, orchestrated } = args;
   const rolledBackPartial = capture.rollbackPartials.length > 0;
@@ -723,6 +863,7 @@ function handleInstallThrow(args: {
     ],
     undefined,
     "single",
+    args.optionDetails,
   );
   // D-PL1-13 / D-PL1-24: only a standalone root failure reaches here; a
   // dependency's failure routes to `handleCascadeThrow`, so the shared
@@ -771,8 +912,10 @@ export function handleCaughtInstallFailure(args: {
   readonly notes?: GitHubCloneNotes | undefined;
   /** D-MF-04: the marketplaces the install added to the target scope. */
   readonly addedMarketplaces?: readonly string[];
+  /** D-PO3-02: what the failed row of a plugin that is already installed says of its options. */
+  readonly optionDetails?: OptionsReport["details"];
 }): InstallPluginOutcome {
-  const { err, capture, cascadeFailure, notes, addedMarketplaces, ...target } = args;
+  const { err, capture, cascadeFailure, notes, addedMarketplaces, optionDetails, ...target } = args;
   if (
     capture.rollbackPartials.length === 0 &&
     cascadeFailure.mcpConfigNotices.length === 0 &&
@@ -784,7 +927,7 @@ export function handleCaughtInstallFailure(args: {
   const subject = cascadeFailure.subject;
   return subject !== undefined
     ? handleCascadeThrow({ ...target, subject, notes, addedMarketplaces })
-    : handleInstallThrow({ ...target, err, capture, notes, addedMarketplaces });
+    : handleInstallThrow({ ...target, err, capture, notes, addedMarketplaces, optionDetails });
 }
 
 /**
@@ -1085,6 +1228,8 @@ export async function declareInstalledPlugin(args: {
  * outcome is the `installed` shape a promotion of a record on disk returns:
  * nothing changed on disk but the target layer. `mcpDependency` is the
  * record's MCP dependency, read from its recorded servers (D-P3-10).
+ * D-PO3-02 / D-PO3-03: the notification also holds `options`. The row keeps its
+ * one reason when typed values were not saved, and the result is a warning then.
  */
 export function declaredRowOutcome(args: {
   readonly ctx: NotificationContext;
@@ -1095,6 +1240,7 @@ export function declaredRowOutcome(args: {
   readonly record: PluginInstallRecord;
   readonly mcpDependency: McpDependency | false;
   readonly reason: "already installed in base layer" | "already installed in local layer";
+  readonly options: OptionsReport;
 }): InstallPluginOutcome {
   const { record } = args;
   const reasons: ContentReason[] = [args.reason];
@@ -1112,13 +1258,14 @@ export function declaredRowOutcome(args: {
             name: args.plugin,
             version: record.version,
             reasons,
-            severity: skipSeverity(reasons),
+            severity: args.options.reason === undefined ? skipSeverity(reasons) : "warning",
           },
         ],
       },
     ],
     undefined,
     "single",
+    args.options.details,
   );
   return {
     status: "installed",

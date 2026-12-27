@@ -57,13 +57,15 @@ import {
   movedRows,
   promoteDependencyRecord,
   promotedRowOutcome,
+  recordedUserConfigOf,
+  reportCaughtInstallOptions,
+  reportInstallOptions,
   standaloneMarketplaceRefusal,
-  unsetOptionsReport,
   writeOrchestratedDeclarations,
   writeReEnabledCascadeMemberConfigEntries,
 } from "./install-flow-results.ts";
 import { installedPluginOutcome, previewInstall } from "./install-outcome.ts";
-import { withCloneNote } from "./install.messaging.ts";
+import { withCloneNote, withConfigSaveReason } from "./install.messaging.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
 import {
   ledgerHookReasons,
@@ -105,7 +107,11 @@ import type {
 import type { InstallCloneCacheSeam } from "./install-clone-probe.ts";
 import type { InstallHooksRouting } from "./install-disable-cascade.ts";
 import type { CascadeFailureSink, InstallAdds } from "./install-flow-cascade-context.ts";
-import type { HydratableMember, InstallTransactionOutcome } from "./install-flow-results.ts";
+import type {
+  HydratableMember,
+  InstallOptionValues,
+  InstallTransactionOutcome,
+} from "./install-flow-results.ts";
 import type {
   InstallFailureCapture,
   InstallLedgerOptions,
@@ -267,6 +273,13 @@ export interface InstallPluginOptions {
   readonly transportContext?: PluginTransportContext;
   /** D-SI-02: reads the other claimants' records, as on `InstallLedgerOptions`. */
   readonly readWorkflowClaims?: InstallLedgerOptions["readWorkflowClaims"];
+  /**
+   * D-PO3-03: the option values that the user typed with `--config`. They are
+   * saved after the install, with its lock released, and a value that cannot be
+   * saved never fails the install. Only the edge handler sets it, so no config
+   * and no import can set an option.
+   */
+  readonly optionValues?: InstallOptionValues;
   /**
    * UPD-DEP-D1 / MISS-01: a later step of the caller installs the dependencies
    * a moved dependency's new version needs, so the dependency plan installs
@@ -1184,6 +1197,9 @@ async function installPluginWithTransaction(
     //
     // AFILE-04: the notices of the dependencies that committed before the
     // failure follow the failed row.
+    // D-PO3-02 / D-PO3-03: a plugin that is already installed gets the same
+    // report on its options as a new one.
+    const options = await reportCaughtInstallOptions(opts, err, cascadeFailure.mcpConfigNotices);
     const failed = handleCaughtInstallFailure({
       err,
       ctx,
@@ -1198,8 +1214,9 @@ async function installPluginWithTransaction(
       ...(moved !== undefined && { moved }),
       notes,
       addedMarketplaces: addedMarketplaceNames(carried, adds),
+      optionDetails: options.details,
     });
-    return withMcpConfigNotices(ctx, run, orchestrated, failed, cascadeFailure.mcpConfigNotices);
+    return withMcpConfigNotices(ctx, run, orchestrated, failed, options.notices);
   }
 
   await settleAddedMarketplaces(
@@ -1298,7 +1315,12 @@ async function installPluginWithTransaction(
       });
       break;
 
-    case "declared":
+    case "declared": {
+      const options = await reportInstallOptions(opts, {
+        schema: recordedUserConfigOf(outcome.record),
+        needsReload: false,
+        notices: priorNotices,
+      });
       finalOutcome = declaredRowOutcome({
         ctx,
         run,
@@ -1308,28 +1330,37 @@ async function installPluginWithTransaction(
         record: outcome.record,
         mcpDependency: outcome.mcpDependency,
         reason: outcome.reason,
+        options,
       });
+      notices = options.notices;
       break;
+    }
 
     // D-04-07: the promotion arm. State was saved and any hooks hydrated inside
     // the lock, and the cascade never ran, so there are no post-commit warnings
     // to collect. The row is the whole report, followed by the MCP config
     // notices of a re-materialization (AFILE-04).
-    case "promoted":
-      finalOutcome = await promotedRowOutcome({
+    case "promoted": {
+      const options = await reportInstallOptions(opts, {
+        schema: outcome.promotion.userConfig,
+        needsReload: outcome.promotion.materialized.length > 0,
+        notices: [...priorNotices, ...outcome.promotion.mcpConfigNotices],
+      });
+      finalOutcome = promotedRowOutcome({
         ctx,
         run,
-        cwd,
         marketplace,
         scope,
         plugin,
         promotion: outcome.promotion,
         orchestrated,
+        options,
         notes,
         addedMarketplaces: addedMarketplaceNames(carried, adds),
       });
-      notices = [...priorNotices, ...outcome.promotion.mcpConfigNotices];
+      notices = options.notices;
       break;
+    }
 
     // D-102-02: the ledger succeeded and the disable cascade then failed. The
     // shrunken record was already saved inside the lock, so state.json describes
@@ -1393,6 +1424,13 @@ async function installPluginWithTransaction(
         completionCache,
         orchestrated,
       );
+      // D-PO3-02 / D-PO3-03: the options of the plugin the user named, not of a
+      // dependency. A plugin that landed disabled needs no reload.
+      const options = await reportInstallOptions(opts, {
+        schema: installCtx.resolved.declaredUserConfig,
+        needsReload: !landedDisabled,
+        notices: [...priorNotices, ...outcome.mcpConfigNotices],
+      });
 
       if (!orchestrated) {
         // RH-3 / RH-4: ONE companion probe for the whole block. The row composers
@@ -1433,17 +1471,20 @@ async function installPluginWithTransaction(
                 scope,
                 rootKey,
                 notes,
-                rootRow: landedDisabled
-                  ? disableCascade.composeDisabledRow({
-                      plugin: installCtx.plugin,
-                      version: installCtx.version,
-                      resolution: {
-                        state: installCtx.resolved.state,
-                        unsupported: installCtx.resolved.unsupported,
-                      },
-                      frontmatterDegradations: installCtx.frontmatterDegradations,
-                    })
-                  : composeInstalledRow(installCtx, softDepProbe),
+                rootRow: withConfigSaveReason(
+                  landedDisabled
+                    ? disableCascade.composeDisabledRow({
+                        plugin: installCtx.plugin,
+                        version: installCtx.version,
+                        resolution: {
+                          state: installCtx.resolved.state,
+                          unsupported: installCtx.resolved.unsupported,
+                        },
+                        frontmatterDegradations: installCtx.frontmatterDegradations,
+                      })
+                    : composeInstalledRow(installCtx, softDepProbe),
+                  options.reason,
+                ),
                 installed: outcome.members,
                 alreadyInstalled: outcome.alreadyInstalled,
                 probe: softDepProbe,
@@ -1461,8 +1502,7 @@ async function installPluginWithTransaction(
           ],
           undefined,
           "single",
-          // D-PO3-02: the options of the plugin the user named, not of a dependency.
-          await unsetOptionsReport(cwd, rootKey, installCtx.resolved.declaredUserConfig),
+          options.details,
         );
         cascadeStagingDiagnostics(outcome.members, scope, {
           key: rootKey,
@@ -1479,7 +1519,7 @@ async function installPluginWithTransaction(
         ...movedMember(landed),
         ...dependencyInstallsMember(moved, outcome.members, rootKey, run.softDeps),
       };
-      notices = [...priorNotices, ...outcome.mcpConfigNotices];
+      notices = options.notices;
       break;
     }
   }

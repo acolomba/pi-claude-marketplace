@@ -40,6 +40,7 @@ import { SCOPES } from "../../shared/types.ts";
 import {
   completionFlagEntries,
   isCatalogVerb,
+  CONFIG_FLAG,
   LIMIT_FLAG,
   parseFlagNames,
 } from "../flag-catalog.ts";
@@ -322,6 +323,9 @@ function pluginRefBranchConfig(
  * The completions for the value of the flag in `prevToken`, or `undefined` when
  * `prevToken` is not a flag that takes a value.
  */
+// The flags whose value only the user knows, so completion offers none.
+const FLAGS_WITH_TYPED_VALUE: ReadonlySet<string> = new Set([LIMIT_FLAG, CONFIG_FLAG]);
+
 function flagValueCompletions(
   prevToken: string | undefined,
   verb: CatalogVerb | null,
@@ -334,8 +338,13 @@ function flagValueCompletions(
   }
 
   // SCMD-02, ER-F05: the next token is the limit's value, so `[]`, not `null`,
-  // keeps Pi from offering anything there.
-  if (prevToken === LIMIT_FLAG && verbFlags.includes(LIMIT_FLAG)) {
+  // keeps Pi from offering anything there. D-PO3-07: the same holds for the
+  // pair after install's `--config`.
+  if (
+    prevToken !== undefined &&
+    FLAGS_WITH_TYPED_VALUE.has(prevToken) &&
+    verbFlags.includes(prevToken)
+  ) {
     return [];
   }
 
@@ -460,7 +469,7 @@ const VERBS_WITH_MARKETPLACE_REF: ReadonlySet<CatalogVerb> = new Set([
 export function runsAsTyped(typed: string, suggestions: readonly AutocompleteItem[]): boolean {
   const lastWord = splitCompletionInput(typed).current;
   const { tokens, current } = readCompletionInput(typed);
-  if (lastWord === "" || lastWord === "--scope" || lastWord === LIMIT_FLAG) {
+  if (lastWord === "" || lastWord === "--scope" || FLAGS_WITH_TYPED_VALUE.has(lastWord)) {
     return false;
   }
 
@@ -480,8 +489,11 @@ export function runsAsTyped(typed: string, suggestions: readonly AutocompleteIte
   }
 
   const verbWords = verb.startsWith("marketplace ") ? 2 : 1;
-  // The value of `--limit` is not an argument that a verb needs.
-  const args = words.filter((word, i) => word !== LIMIT_FLAG && words[i - 1] !== LIMIT_FLAG);
+  // The value of `--limit` or `--config` is not an argument that a verb needs.
+  const args = words.filter(
+    (word, i) =>
+      !FLAGS_WITH_TYPED_VALUE.has(word) && !FLAGS_WITH_TYPED_VALUE.has(words[i - 1] ?? ""),
+  );
   const positionals = extractPositionals(args, [...parseFlagNames(verb)]);
   return positionals.length >= verbWords + (REQUIRED_ARG_COUNTS.get(verb) ?? 0);
 }

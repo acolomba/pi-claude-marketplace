@@ -67,6 +67,66 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-PO3-03: the save is told first, and the count comes after the save.
+    "success-with-config-saved": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        advisories: [
+          "Configuration saved.",
+          "1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 0 },
+      },
+    },
+
+    // D-PO3-03: a refused pair saves nothing. The plugin is installed all the
+    // same, so the result is a warning.
+    "success-with-config-refused": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                reasons: ["invalid options"],
+                severity: "warning",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        advisories: [
+          "--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure helper@official KEY=VALUE.",
+          'This plugin has no option "nokey". Known options: token, mode.',
+          "2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 2, required: 1 },
+      },
+    },
+
     // SEV-01: both declared companions are unloaded, so the otherwise-clean
     // install row stamps `warning` (silent degradation) and the cascade carries
     // the `needs attention` summary line. The per-row bytes are unchanged from
@@ -477,6 +537,63 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
             ],
           },
         ],
+      },
+    },
+
+    // D-PO3-02: the failed row of an installed plugin counts its options too.
+    "failure-already-installed-with-unset-options": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "failed",
+                name: "helper",
+                reasons: ["already installed"],
+                severity: "error",
+                needsReload: false,
+                cause: new Error('Plugin "helper" is already installed in marketplace "official".'),
+              },
+            ],
+          },
+        ],
+        advisories: [
+          "2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 2, required: 1 },
+      },
+    },
+
+    // D-PO3-03: the values are saved, and the row stays the failure it was.
+    "failure-already-installed-with-config": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "error",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "failed",
+                name: "helper",
+                reasons: ["already installed"],
+                severity: "error",
+                needsReload: false,
+                cause: new Error('Plugin "helper" is already installed in marketplace "official".'),
+              },
+            ],
+          },
+        ],
+        advisories: [
+          "Configuration saved. Run /reload to use the new values.",
+          "1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 0 },
       },
     },
 

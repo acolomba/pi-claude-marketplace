@@ -29,6 +29,7 @@ import { notifyUsageError } from "../shared/notification-dispatch.ts";
 import { acceptsLaterCommands } from "../shared/session-host.ts";
 
 import { tokenizeArgs } from "./args.ts";
+import { CONFIG_FLAG, isConfigFlag } from "./flag-catalog.ts";
 
 import type { ExtensionCommandContext } from "../platform/pi-api.ts";
 import type { NotificationRun } from "../shared/notification-run.ts";
@@ -356,17 +357,38 @@ const TOP_LEVEL_VERB_ROUTES: ReadonlyMap<string, VerbRoute> = new Map([
   ["reload", { commandId: "plugin reload", handler: "reload" }],
 ]);
 
+// The commands that read `--config` themselves. Both answer a wrong line with
+// fixed sentences that repeat nothing of it (D-PO3-03, D-PO1-09).
+const CONFIG_FLAG_READERS: ReadonlySet<string> = new Set(["install", "configure"]);
+
 /**
- * Selects canonical identity and dispatch together, preserving handler
- * arguments. Only the unknown-subcommand arm reads `host`, for its usage
- * (RELOADCMD-D1).
+ * The line up to and with its first `--config`, for a command that does not
+ * take the flag; a line without the flag comes back as it is.
+ *
+ * What stands after the flag can be a secret (D-PO1-09), and many places build
+ * a text from a line: the unknown flag errors, the values of `--scope` and
+ * `--limit`, and the unknown subcommands. So the rest of the line goes before
+ * any of them can read it, and a command that comes later is covered too. The
+ * flag stays, and every such command refuses it, so no refused line runs.
+ */
+function upToConfigFlag(args: string): string {
+  const flag = tokenizeArgs(args).find((token) => isConfigFlag(token.value));
+  return flag === undefined ? args : `${args.slice(0, flag.start)}${CONFIG_FLAG}`;
+}
+
+/**
+ * Selects canonical identity and dispatch together. The handler gets the rest
+ * of the line as typed, but a command that does not take `--config` gets
+ * nothing that stands after that flag (D-PO3-03). Only the unknown-subcommand
+ * arm reads `host`, for its usage (RELOADCMD-D1).
  */
 export function selectClaudePluginRoute(
   args: string,
   handlers: SubcommandHandlers,
   host: SessionHost,
 ): SelectedCommandRoute {
-  const [head, rest] = peelToken(args);
+  const [typedHead] = peelToken(args);
+  const [head, rest] = peelToken(CONFIG_FLAG_READERS.has(typedHead) ? args : upToConfigFlag(args));
 
   if (head === "") {
     // Bare `/claude:plugin` selects browse, including its mode admission.
