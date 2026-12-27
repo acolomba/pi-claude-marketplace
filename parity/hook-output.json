@@ -233,8 +233,8 @@
     {
       "id": "hook.output.CwdChanged.hookEventName",
       "capability": "Names `CwdChanged` as the event that the answer is for, beside its `watchPaths`.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "note": "The event does not run yet.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#cwdchanged-output"
@@ -242,8 +242,8 @@
     {
       "id": "hook.output.CwdChanged.watchPaths",
       "capability": "Replaces the list of files that the `FileChanged` hooks watch, after the working folder has changed.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "note": "The event does not run: the working folder of a Pi session does not change.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#cwdchanged-output"
@@ -341,9 +341,9 @@
     {
       "id": "hook.output.Notification.additionalContext",
       "capability": "Is accepted from a `Notification` hook, and Claude Code throws the text away.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The field does nothing in Claude Code, and the extension throws the text away too.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The field does nothing in Claude Code, and the extension throws the text away too.",
       "claudeCode": "2.1.358",
       "source": "sdk.d.ts#NotificationHookSpecificOutput"
     },
@@ -423,9 +423,9 @@
     {
       "id": "hook.output.PermissionRequest.decision.updatedPermissions",
       "capability": "Changes the permission rules or the permission mode with an `allow`, so that Claude Code does not ask again.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "Advice: defer. The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permission-update-entries"
     },
@@ -495,9 +495,9 @@
     {
       "id": "hook.output.PostToolUse.classifierContext",
       "capability": "Gives the model that judges tool calls in auto mode a note about the result of this call. Claude does not read it.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "Advice: decline. The note does nothing without auto mode, which Pi does not have, so the decision about auto mode comes first.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "The note does nothing without auto mode, which Pi does not have.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#annotate-a-result-for-the-auto-mode-classifier"
     },
@@ -754,9 +754,9 @@
     {
       "id": "hook.output.PreToolUse.permissionDisplay",
       "capability": "Gives the words that a desktop program shows on its permission card for the call.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code keeps the field for its own desktop program, and no documentation offers it to a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code keeps the field for its own desktop program, and no documentation offers it to a plugin.",
       "claudeCode": "2.1.358",
       "source": "binary:permissionDisplay"
     },
@@ -849,9 +849,9 @@
     {
       "id": "hook.output.Setup.additionalContext",
       "capability": "Is accepted from a `Setup` hook, and Claude Code throws the text away.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The field does nothing in Claude Code.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The field does nothing in Claude Code.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#setup-decision-control"
     },
@@ -937,7 +937,7 @@
         },
         {
           "text": "A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer.",
-          "requirement": "PLDG-09"
+          "requirement": "PHRN-15"
         }
       ],
       "claudeCode": "2.1.358",

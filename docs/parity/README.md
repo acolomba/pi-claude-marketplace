@@ -20,22 +20,22 @@ This page is generated from the ledger files under `parity/`. To change it, edit
 
 | Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [Agents](agents.md) | 39 | 11 | 0 | 4 | 0 | 0 | 22 |
-| [Commands](commands.md) | 47 | 17 | 0 | 0 | 1 | 0 | 11 |
-| [Hook events](hook-events.md) | 24 | 15 | 0 | 2 | 0 | 0 | 0 |
-| [Hook handlers](hook-handlers.md) | 36 | 24 | 0 | 0 | 0 | 0 | 45 |
-| [Hook input of the other events](hook-input-other-events.md) | 85 | 0 | 0 | 12 | 0 | 0 | 0 |
+| [Agents](agents.md) | 28 | 11 | 0 | 4 | 0 | 11 | 22 |
+| [Commands](commands.md) | 38 | 17 | 0 | 0 | 1 | 9 | 11 |
+| [Hook events](hook-events.md) | 16 | 15 | 0 | 10 | 0 | 0 | 0 |
+| [Hook handlers](hook-handlers.md) | 28 | 24 | 0 | 1 | 0 | 7 | 45 |
+| [Hook input of the other events](hook-input-other-events.md) | 70 | 0 | 0 | 27 | 0 | 0 | 0 |
 | [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 4 | 0 | 0 | 0 | 0 | 23 |
-| [Hook input](hook-input.md) | 15 | 27 | 0 | 0 | 1 | 0 | 22 |
-| [Hook matchers and conditions](hook-matchers.md) | 25 | 17 | 0 | 4 | 0 | 0 | 15 |
-| [Hook output](hook-output.md) | 54 | 25 | 0 | 0 | 0 | 0 | 16 |
-| [How hooks run](hook-running.md) | 39 | 5 | 0 | 2 | 1 | 0 | 29 |
-| [Tool names and notification types in hooks](hook-tool-names.md) | 46 | 2 | 0 | 28 | 2 | 0 | 9 |
-| [The plugin manifest](manifest.md) | 33 | 5 | 0 | 0 | 2 | 0 | 20 |
-| [Marketplaces](marketplaces.md) | 51 | 12 | 0 | 0 | 1 | 0 | 30 |
-| [MCP servers](mcp-servers.md) | 34 | 12 | 0 | 1 | 1 | 0 | 15 |
-| [Components and options of a plugin](plugin-components.md) | 17 | 18 | 0 | 0 | 5 | 0 | 9 |
-| [Settings and environment variables](settings-and-variables.md) | 87 | 7 | 0 | 1 | 16 | 0 | 7 |
-| [Fields of skills and commands](skill-and-command-fields.md) | 23 | 12 | 0 | 0 | 0 | 0 | 31 |
-| [Skills](skills.md) | 28 | 8 | 0 | 2 | 1 | 0 | 23 |
-| [Workflows](workflows.md) | 31 | 13 | 0 | 0 | 0 | 0 | 14 |
+| [Hook input](hook-input.md) | 14 | 27 | 0 | 0 | 1 | 1 | 22 |
+| [Hook matchers and conditions](hook-matchers.md) | 24 | 17 | 0 | 5 | 0 | 0 | 15 |
+| [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
+| [How hooks run](hook-running.md) | 34 | 5 | 0 | 6 | 1 | 1 | 29 |
+| [Tool names and notification types in hooks](hook-tool-names.md) | 19 | 2 | 0 | 35 | 2 | 20 | 9 |
+| [The plugin manifest](manifest.md) | 22 | 5 | 0 | 0 | 2 | 11 | 20 |
+| [Marketplaces](marketplaces.md) | 38 | 12 | 0 | 0 | 1 | 13 | 30 |
+| [MCP servers](mcp-servers.md) | 33 | 12 | 0 | 1 | 1 | 1 | 15 |
+| [Components and options of a plugin](plugin-components.md) | 16 | 18 | 0 | 0 | 5 | 1 | 9 |
+| [Settings and environment variables](settings-and-variables.md) | 61 | 7 | 0 | 1 | 16 | 26 | 7 |
+| [Fields of skills and commands](skill-and-command-fields.md) | 12 | 12 | 0 | 0 | 0 | 11 | 31 |
+| [Skills](skills.md) | 25 | 8 | 0 | 2 | 1 | 3 | 23 |
+| [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |

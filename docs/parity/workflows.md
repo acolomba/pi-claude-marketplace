@@ -6,7 +6,7 @@ Each row is a field or a function of a workflow script, an option of a call, or 
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (31)
+## Open (30)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -38,7 +38,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `workflow.global.clearTimeout` | Stops a timer that the script started with `setTimeout()`. Today the workflow engine does not have the function, so a script that calls it fails. | PWFL-05 | 2.1.358 (`binary:clearTimeout`) |
 | `workflow.global.setTimeout` | Lets the script run a function after a time, for example to wait between two tries. Today the workflow engine does not have the function, so a script that calls it fails. | PWFL-05 | 2.1.358 (`binary:setTimeout`) |
 | `workflow.global.workflow.scriptPath` | Runs the script in a file as a step, when `workflow()` gets `{ scriptPath }` in place of a name. Proposed: deferred. No workflow script of the official marketplace runs a step from a file. Today the workflow engine takes the value for the name of a workflow and fails. | PLDG-09 | 2.1.358 (`binary:workflow() expects a workflow name (string) or {scriptPath: string}`) |
-| `workflow.meta.model` | Is no key of `meta` that Claude Code reads: a script that sets it runs as a script without it. Proposed: not applicable. No script for Claude Code can count on this key. The workflow engine does read it, and runs each agent on that model that has none from its call, its type, or its phase. | PLDG-09 | 2.1.358 (`binary:to a phase entry when that phase uses a specific model override`) |
 | `workflow.meta.title` | Gives the workflow a title for people, beside the name that starts it. Proposed: deferred. The workflow engine does not read the title and shows the name in its place. No script of the official marketplace sets a title. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/agent-sdk/typescript#workflow) |
 | `workflow.meta.whenToUse` | Says for what tasks the workflow is right, so that the model, which knows the installed workflows, can choose it. Today the workflow engine does not read the key, and the model does not learn which workflows are installed. | PWFL-04 | 2.1.358 (`binary:whenToUse: '`) |
 | `workflow.tool.resumeFromRunId` | Goes on with an earlier run of the session: agents that finished give their saved answers, and the others run again. This works, and no scenario proves it: a scenario would have to give the model the id of the first run, which is new each time. It also has a limit: the workflow engine does not go on with a run that the user stopped, and it does not take a `name` in the same call. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/agent-sdk/typescript#workflow) |
@@ -63,6 +62,14 @@ It works, but not in every case. Each limit has a reason: a gap, a decision, or 
 | `workflow.global.pipeline` | Sends each item of a list through all stages. A stage gets the last result, the item, and its index, and an item whose stage fails gives `null`. | A failure that the workflow engine takes for a final one ends the whole call for all items, as with `parallel()`. Reason: PWFL-05<br>After a stage that gives `null`, the next stages still run for that item. Claude Code leaves them out. Reason: PWFL-05<br>[The \<global> of a workflow script gives the script the same value as in Claude Code](../../features/workflow/run.feature) | [2.1.358](https://code.claude.com/docs/en/workflows#what-the-saved-script-looks-like) |
 | `workflow.meta.phases` | Lists the phases of the run, each with a `title` and a `detail`, so that the user sees the plan before the first agent starts. No scenario shows the progress view, or the plan before the first agent starts. By its source, the `/workflows` view of the workflow engine lists every phase from the start of the run, also one with no agent yet. The panel below the editor leaves out a phase with no agent. | The workflow engine shows the title of each phase and never its `detail`. Reason: PLDG-07<br>[A workflow's agents run under the phase and the label that the script gives them](../../features/workflow/agent-steps.feature) | [2.1.358](https://code.claude.com/docs/en/workflows#edit-a-saved-script) |
 | `workflow.tool.args` | Gives the started workflow its input as a JSON value, such as a list or an object. | The workflow engine takes only an object. A call with a list or a text starts no run. Reason: PLDG-07<br>[The model starts a workflow by name with an argument object, and the script receives the object](../../features/workflow/run.feature) | [2.1.358](https://code.claude.com/docs/en/agent-sdk/typescript#workflow) |
+
+## Not applicable (1)
+
+This has no meaning for a plugin on Pi, and the maintainer approved that answer.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `workflow.meta.model` | Is no key of `meta` that Claude Code reads: a script that sets it runs as a script without it. | No script for Claude Code can count on this key. The workflow engine does read it, and runs each agent on that model that has none from its call, its type, or its phase.<br>D-CPL-07 | 2.1.358 (`binary:to a phase entry when that phase uses a specific model override`) |
 
 ## Works (14)
 

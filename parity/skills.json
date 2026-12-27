@@ -442,18 +442,18 @@
     {
       "id": "skill.behavior.rules-in-user-settings",
       "capability": "Lets the user allow or deny skills and subagents with `Skill(...)` and `Agent(...)` rules in the settings.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. These rules belong to the permission settings of Claude Code, which Pi does not have, and a plugin cannot set them.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "These rules belong to the permission settings of Claude Code, which Pi does not have, and a plugin cannot set them.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#restrict-claudes-skill-access"
     },
     {
       "id": "skill.behavior.scheduled-task-starts-a-skill",
       "capability": "Starts a skill at the time that a scheduled task of the user names.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The user sets up the schedule, and a skill holds nothing about it. Pi has no scheduler.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The user sets up the schedule, and a skill holds nothing about it. Pi has no scheduler.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/scheduled-tasks"
     },
@@ -534,9 +534,9 @@
     {
       "id": "skill.behavior.skill-doctor",
       "capability": "Shows the user what each skill costs in context and how often it is used, with the command `/skill-doctor`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. This is a command of Claude Code about the setup of the user, and a plugin adds nothing to it.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "This is a command of Claude Code about the setup of the user, and a plugin adds nothing to it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#find-unused-skills"
     },

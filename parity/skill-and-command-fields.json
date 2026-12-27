@@ -95,9 +95,9 @@
     {
       "id": "frontmatter.command.allowed-tools",
       "capability": "Lets Claude use the named tools with no question to the user while the command runs.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi never asks before a tool runs, so there is no question to skip.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi never asks before a tool runs, so there is no question to skip.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -136,9 +136,9 @@
     {
       "id": "frontmatter.command.compatibility",
       "capability": "Says which programs or which system the command needs. The page says that Claude Code accepts the text and does nothing with it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The program of Claude Code holds a text for the model about this field, and no run showed when it is used.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The program of Claude Code holds a text for the model about this field, and no run showed when it is used.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -226,27 +226,27 @@
     {
       "id": "frontmatter.command.hooks",
       "capability": "Is ignored in a command file. In the frontmatter of a skill, it sets hooks that start with the skill.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code ignores the field in a command file, as runs of it show, although the page does not say so. The install here names the field.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code ignores the field in a command file, as runs of it show, although the page does not say so. The install here names the field.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
     {
       "id": "frontmatter.command.license",
       "capability": "Names the license of the command. Claude Code accepts the text and does nothing with it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The field has no effect in Claude Code either.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The field has no effect in Claude Code either.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
     {
       "id": "frontmatter.command.metadata",
       "capability": "Holds data that the author of the command reads with tools of their own. Claude Code does nothing with it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The field has no effect in Claude Code either.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The field has no effect in Claude Code either.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -283,9 +283,9 @@
     {
       "id": "frontmatter.command.paths",
       "capability": "Is ignored in a command file. In a skill of the user or the project, it names the files that make the skill available.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code gives the field no effect in a command either. The install here names the field.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code gives the field no effect in a command either. The install here names the field.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -353,9 +353,9 @@
     {
       "id": "frontmatter.skill.allowed-tools",
       "capability": "Lets Claude use the named tools with no question to the user while the skill runs.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi never asks before a tool runs, so there is no question to skip.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi never asks before a tool runs, so there is no question to skip.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#pre-approve-tools-for-a-skill"
     },
@@ -396,9 +396,9 @@
     {
       "id": "frontmatter.skill.compatibility",
       "capability": "Says which programs or which system the skill needs. The page says that Claude Code accepts the text and does nothing with it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The program of Claude Code holds a text for the model about this field, and no run showed when it is used.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The program of Claude Code holds a text for the model about this field, and no run showed when it is used.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -506,18 +506,18 @@
     {
       "id": "frontmatter.skill.license",
       "capability": "Names the license of the skill. Claude Code accepts the text and does nothing with it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The field has no effect in Claude Code either.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The field has no effect in Claude Code either.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
     {
       "id": "frontmatter.skill.metadata",
       "capability": "Holds data that the author of the skill reads with tools of their own. Claude Code does nothing with it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The field has no effect in Claude Code either.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The field has no effect in Claude Code either.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },
@@ -555,9 +555,9 @@
     {
       "id": "frontmatter.skill.paths",
       "capability": "Names the files that make a skill of the user or the project available when Claude works on them. In the skill of a plugin, the field has no effect.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Runs of Claude Code show that it ignores the field in the skill of a plugin, although the page does not say so. The install here names the field.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Runs of Claude Code show that it ignores the field in the skill of a plugin, although the page does not say so. The install here names the field.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/skills#frontmatter-reference"
     },

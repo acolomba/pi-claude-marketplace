@@ -334,9 +334,9 @@
     {
       "id": "mcp.behavior.server-types-of-anthropic-hosts",
       "capability": "Connects servers of the types `sse-ide`, `ws-ide`, `sdk`, and `claudeai-proxy` for an editor or another program of Anthropic that hosts Claude Code.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Such a server lives in the program that starts Claude Code, and Pi is not started by one.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Such a server lives in the program that starts Claude Code, and Pi is not started by one.",
       "claudeCode": "2.1.358",
       "source": "binary:claudeai-proxy"
     },

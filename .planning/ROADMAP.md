@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 117 requirements)*
+- 🚧 **parity-ledger** Claude Code Parity Ledger *(in progress on branch `claude/hopeful-tesla-acwjv3`, started 2026-12-26; 24 phases, 120 requirements)*
 
 ### Completed milestones
 
@@ -40,7 +40,7 @@ plugin, whether this extension does it, and close every gap that Pi's feature
 set lets us close (D-CPL-01).
 
 Inputs: `.planning/PROJECT.md` (Current Milestone, D-CPL-01 to D-CPL-05),
-`.planning/REQUIREMENTS.md` (117 requirements with their rows), and
+`.planning/REQUIREMENTS.md` (120 requirements with their rows), and
 `.planning/research/` (2026-12-26). The research read code and documents. It
 ran nothing. `EV-12` and similar ids are rows of the FEATURES files.
 
@@ -94,7 +94,7 @@ Shared parts come before the phases that use them:
 | 2 | PLDG-03, PLDG-06 | all | - | - |
 | 3 | PLDG-04 | - | - | - |
 | 4 | PMDL-01..04 | 5 | - | PMDL-04 |
-| 5 | PMNF-01..06, PHRN-06 | 25 | - | PMNF-02, PMNF-06 |
+| 5 | PMNF-01..07, PHRN-06 | 25 | - | PMNF-02, PMNF-06 |
 | 6 | PHRN-01..04, PHRN-10 | 25 | - | - |
 | 7 | PHIO-07, PHIO-09, PHRN-07, PHRN-08, PENF-03 | 19 | - | - |
 | 8 | PHIO-01..04, PHIO-06, PHIO-10 | 24 | PHIO-04, PHIO-06, PHIO-10 | - |
@@ -102,18 +102,20 @@ Shared parts come before the phases that use them:
 | 10 | PENF-01, PENF-02, PHEV-03..05, PHEV-10 | 26 | PENF-01 | - |
 | 11 | PSKL-01, PSKL-06, PSKL-09, PHRN-05 | 13 | - | PSKL-09 |
 | 12 | PHEV-07, PSKL-03..05, PSKL-08 | 27 | - | - |
-| 13 | PHEV-06, PHEV-08, PHEV-11, PHEV-13, PHEV-16 | 53 | PHEV-08 | PHEV-16 |
+| 13 | PHEV-06, PHEV-08, PHEV-11, PHEV-13 | 13 | PHEV-08 | - |
 | 14 | PAGT-01..05 | 20 | PAGT-01, PAGT-03 | - |
 | 15 | PAGT-06, PAGT-08, PHRN-09, PSKL-02, PSKL-10 | 15 | - | PAGT-08 |
 | 16 | PKND-01, PKND-02, PAGT-07, PSKL-07 | 11 | - | - |
 | 17 | PSRK-01..03 | 6 | - | - |
 | 18 | PSRK-04, PSRK-05 | 11 | - | PSRK-05 |
 | 19 | POPT-01, POPT-02 | 7 | - | POPT-02 |
-| 20 | PCMD-01..06 | 19 | - | PCMD-04, PCMD-05 |
+| 20 | PCMD-01..07 | 19 | - | PCMD-04, PCMD-05 |
 | 21 | PMCP-01..06, PHEV-14 | 40 | PHEV-14 | PMCP-06 |
 | 22 | PWFL-01..04 | 8 | - | PWFL-03 |
 | 23 | PKND-03, PKND-04 | 6 | - | - |
 | 24 | PLDG-05, PLDG-07, PLDG-08, PLDG-09 | - | - | PLDG-09 |
+
+D-CPL-06 (2026-12-27) holds for each phase below: a feature that Pi lacks is not rebuilt. Before a phase is planned, its requirements are checked against that rule, and the maintainer sees what falls out.
 
 #### Pull requests
 
@@ -317,7 +319,7 @@ Plans:
   3. A `PostModelSwitch` hook that names `claude-opus-5-6` or `claude-sonnet-5-6` runs on a switch to that model, a hook for another model does not, and the install reports no matcher mismatch for these names (PMDL-02).
   4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a subagent runs on that model wherever Claude Code lets the variable decide (PMDL-03).
   5. An agent runs on the model of its frontmatter with no flag, or PMDL-04 is closed with the maintainer's decision ID (PMDL-04).
-**Plans**: 9/9 plans executed
+**Plans**: 9/10 plans executed
 
 Plans:
 **Wave 1**
@@ -341,11 +343,15 @@ Plans:
 - [x] 04-08-PLAN.md — Accept `--map-model` without any effect, in every layer, in both README files, and in the requirements document.
 - [x] 04-09-PLAN.md — Let `CLAUDE_CODE_SUBAGENT_MODEL` select the model of plugin agents and forks where neither the call nor a file names one.
 
+**Wave 7** *(after the review of 2026-12-27)*
+
+- [ ] 04-10-PLAN.md — Choose an OpenAI model of the same size when the user has no Claude model, and take our entries out of `/model`
+
 #### Phase 5: Plugin Names, Manifest, and Catalog
 
 **Goal**: What an author writes in `plugin.json` and `marketplace.json` has the effect that it has in Claude Code, and the user can read it.
 **Depends on**: Phase 3
-**Requirements**: PMNF-01, PMNF-02, PMNF-03, PMNF-04, PMNF-05, PMNF-06, PHRN-06
+**Requirements**: PMNF-01, PMNF-02, PMNF-03, PMNF-04, PMNF-05, PMNF-06, PMNF-07, PHRN-06
 **Decision first**: PMNF-02 renames the components of an installed plugin when its two names differ, so ask for the rule and the command that moves it. PMNF-06 comes after the phase looked for the contract. `binaries` needs the network (C-21, NFR-5). Ask too which Claude Code version the extension says that it matches for `engines` (M-18), and which commands can remove or rename a plugin that the catalog dropped or renamed, because a load changes nothing (K-11, K-13, APL-D1).
 **Trial first**: No.
 **Notes**: PHRN-06 is here because it uses the same fact as PMNF-02: two plugins can have one manifest name. PMNF-05 builds the reader of a plugin's `settings.json`, and Phase 16 reads the `agent` key with it.
@@ -409,7 +415,7 @@ Plans:
 
 **Goal**: A hook can end the turn after a tool, act on a whole batch of tool calls, and answer a permission dialog for the user.
 **Depends on**: Phase 6, Phase 8
-**Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12, PHEV-15, PHRN-11, PHRN-12, PHRN-13, PHRN-14
+**Requirements**: PHIO-05, PHIO-08, PHEV-01, PHEV-02, PHEV-09, PHEV-12, PHEV-15, PHRN-11, PHRN-12, PHRN-13, PHRN-14, PHRN-15
 **Decision first**: None.
 **Trial first**: PHIO-05. `ctx.abort()` marks the run as aborted, so the trial shows what the user sees and which hooks still run. `PostToolBatch`, `PermissionRequest`, and `Interrupt` rest on the result.
 **Notes**: The stop of a run comes first in the phase. An `Interrupt` hook must not run when our own stop ended the run. pi-mcp-adapter's approval event serves PHEV-02 and PHIO-08. Phase 2 settles which other notification types PHEV-12 covers.
@@ -473,8 +479,7 @@ Plans:
 
 **Goal**: The last hook events that Pi can carry run, and each event of this milestone also works in the hooks of a skill.
 **Depends on**: Phase 4, Phase 12
-**Requirements**: PHEV-06, PHEV-08, PHEV-11, PHEV-13, PHEV-16
-**Decision first**: PHEV-16. Six events report a feature that Pi lacks, and the extension could build each feature (`01-GAP-REVIEW.md`).
+**Requirements**: PHEV-06, PHEV-08, PHEV-11, PHEV-13
 **Trial first**: PHEV-08 (does the hook hold up the text, and does the first text show before the change). The research also asks for a trial of the way back in PHEV-06 (does it change the saved default model, EV-34) and of the changed call in PHEV-11 (EV-29).
 **Notes**: `PreModelSwitch` runs after Pi changed the model and puts it back, so the new model is active while the hook runs. The ledger row names that limit. PHEV-13 closes here because this is the last phase that adds an event. Phase 15 uses the worktree event. `01-GAP-REVIEW.md` section 6 holds the routes for the agents of a workflow.
 **Success Criteria** (what must be TRUE):
@@ -482,7 +487,6 @@ Plans:
   2. A `MessageDisplay` hook gets the model's text as it arrives and changes what the user sees, not what the model later reads. If the trial fails, the ledger names the gap (PHEV-08).
   3. A subagent call that asks for a worktree runs in the folder that a `WorktreeCreate` hook names, and a hook that fails stops the call (PHEV-11).
   4. A skill whose frontmatter has a hook on any event that Phases 9, 10, 12, or 13 added runs that hook while the skill is active (PHEV-13).
-  5. Each event of PHEV-16 runs, or its row names the maintainer's decision (PHEV-16).
 **Plans**: TBD
 
 #### Phase 14: Agent Fields and Context
@@ -581,7 +585,7 @@ Plans:
 
 **Goal**: A user who knows the `claude plugin` commands can use the same forms and flags here.
 **Depends on**: Phase 18, Phase 19
-**Requirements**: PCMD-01, PCMD-02, PCMD-03, PCMD-04, PCMD-05, PCMD-06
+**Requirements**: PCMD-01, PCMD-02, PCMD-03, PCMD-04, PCMD-05, PCMD-06, PCMD-07
 **Decision first**: PCMD-04 (commands for plugin authors) and PCMD-05 (a change with no `/reload`, which amends NFR-2). Ask too whether a local count of skill starts for `stats` fits IL-4 (X-45).
 **Trial first**: No.
 **Notes**: `install --marketplace` takes every marketplace form of Phase 18, so it comes after that phase. `validate` reuses the rules of Phase 5. Check first whether `DISABLE_UPDATES` has an effect on plugins upstream (N-15).
@@ -597,7 +601,7 @@ Plans:
 
 **Goal**: Each server form that starts in Claude Code starts here, and its resources, limits, and permissions work as there.
 **Depends on**: Phase 17, Phase 19
-**Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14, PMCP-07, PMCP-08, PMCP-09, PMCP-10, PMCP-11, PMCP-12, PMCP-13
+**Requirements**: PMCP-01, PMCP-02, PMCP-03, PMCP-04, PMCP-05, PMCP-06, PHEV-14, PMCP-07, PMCP-08, PMCP-09, PMCP-10, PMCP-11, PMCP-12, PMCP-13, PMCP-14
 **Decision first**: PMCP-06. The permission fields amend ANAME-07, and the phase first finds out whether Claude Code obeys them for a plugin's server. Ask too about the network row for a bundle at an address (P-29, NFR-5).
 **Trial first**: PHEV-14. A proxy or transport of ours stands between the MCP client and the server (`01-GAP-REVIEW.md` sections 7 to 9). The research did not run the relay for `ws` servers (P-04) or the way to keep a leading `~` (P-08), so try both early.
 **Notes**: Bundles use the archive reader of Phase 17 and the options of Phase 19. P-27 says that Claude Code refuses a path without `./`, so this row closes with a refusal. The protocol event of pi-mcp-adapter serves the skills of a server, and Phase 23 uses the same client.
@@ -654,6 +658,10 @@ Plans:
   3. The audit form of the gate finds no open row: each one is shipped, declined or deferred by the maintainer, or a named gap.
   4. `AGENTS.md` says that a parity milestone is audited against the ledger, and the milestone skill and the compatibility research skill use it (PLDG-08).
   5. Each row that is not applicable has a reason and a decision that the maintainer approved (PLDG-09).
+  6. `update` leaves a git plugin alone while the version that it names stays the same, and moves one that names none (PMNF-07).
+  7. A `SubagentStop` hook that needs more than one second still keeps the subagent working (PHRN-15).
+  8. `disable --scope project` turns off a plugin of the user scope in that project only, and `enable` turns it on again (PCMD-07).
+  9. The user's `allowedMcpServers` and `deniedMcpServers` decide which servers of a plugin run (PMCP-14).
 **Plans**: TBD
 
 <details>
@@ -810,7 +818,7 @@ Plans:
 | 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
 | 2. Every Row and the Corrected Documents | 22/22 | Complete    | 2026-12-26 |
 | 3. Release Check | 3/3 | Waits for the maintainer | - |
-| 4. Current Models | 9/9 | Waits for the maintainer | - |
+| 4. Current Models | 9/10 | In progress | - |
 | 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |
 | 6. Hook Matching and Sources | 0/TBD | Not started | - |
 | 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |

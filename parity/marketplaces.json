@@ -50,18 +50,18 @@
     {
       "id": "marketplace.behavior.marketplace-from-npm",
       "capability": "Has a name for a marketplace that comes as an npm package, but does not load one: it reports `NPM marketplace sources not yet implemented`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code itself cannot load such a marketplace, so no plugin author can use one.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code itself cannot load such a marketplace, so no plugin author can use one.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
     },
     {
       "id": "marketplace.behavior.marketplace-on-claude-ai",
       "capability": "Adds a marketplace that claude.ai lists for the user, such as the plugin library of an organization, by its name and with no source.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It needs a claude.ai account that the user signs in to with Claude Code, and the documentation names no way for another program to read the list.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It needs a claude.ai account that the user signs in to with Claude Code, and the documentation names no way for another program to read the list.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/install#add-a-marketplace-from-claude-ai"
     },
@@ -289,9 +289,9 @@
     {
       "id": "marketplace.entry.metadata",
       "capability": "Leaves room for the author's own data, in any form.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The data is for the author's own tools. Claude Code does not read it, so no effect is missing here.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The data is for the author's own tools. Claude Code does not read it, so no effect is missing here.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#plugin-entries"
     },
@@ -403,7 +403,7 @@
       "limits": [
         {
           "text": "The version does not hold a plugin from git: `update` also installs a new commit with the same version, and Claude Code waits for a new version.",
-          "requirement": "PLDG-09"
+          "requirement": "PMNF-07"
         },
         {
           "text": "Claude Code does not look at the version of a plugin in a marketplace from a local folder, and takes each edit at the next reload. Here `update` and a reload pass over an edited skill, command, agent, or hook list until the version changes. `/claude:plugin reinstall` takes the edit.",
@@ -416,9 +416,9 @@
     {
       "id": "marketplace.field.$schema",
       "capability": "Names the JSON schema with which the author's editor completes and checks `marketplace.json`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code itself ignores the field when it loads a catalog, and so does the extension.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code itself ignores the field when it loads a catalog, and so does the extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#top-level-fields"
     },
@@ -716,9 +716,9 @@
     {
       "id": "marketplace.source.git.skipLfs",
       "capability": "Is accepted in the source of a marketplace in a git repository, where it was meant to leave out the files of Git LFS.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code accepts the field and does nothing with it, so there is no effect to carry over.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code accepts the field and does nothing with it, so there is no effect to carry over.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
     },
@@ -799,9 +799,9 @@
     {
       "id": "marketplace.source.github.skipLfs",
       "capability": "Is accepted in the source of a marketplace on GitHub, where it was meant to leave out the files of Git LFS.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code accepts the field and does nothing with it, so there is no effect to carry over.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code accepts the field and does nothing with it, so there is no effect to carry over.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#fields-by-type"
     },
@@ -828,18 +828,18 @@
     {
       "id": "marketplace.source.hostPattern.hostPattern",
       "capability": "Holds the regular expression that the host of a marketplace is tested against before Claude Code fetches from it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#source-values-valid-only-in-policy-lists"
     },
     {
       "id": "marketplace.source.hostPattern.source",
       "capability": "Marks an element of an administrator's list as a pattern for the hosts of marketplaces.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#source-values-valid-only-in-policy-lists"
     },
@@ -879,18 +879,18 @@
     {
       "id": "marketplace.source.pathPattern.pathPattern",
       "capability": "Holds the regular expression that the path of a local marketplace is tested against before Claude Code reads it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#source-values-valid-only-in-policy-lists"
     },
     {
       "id": "marketplace.source.pathPattern.source",
       "capability": "Marks an element of an administrator's list as a pattern for the paths of local marketplaces.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#source-values-valid-only-in-policy-lists"
     },
@@ -930,27 +930,27 @@
     {
       "id": "marketplace.source.skills-dir.source",
       "capability": "Stands in an administrator's list for all plugins that lie in a skills folder, and says whether they may load.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "An administrator writes this value in a list of allowed or blocked marketplaces. It names no place from which a catalog or a plugin could come.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#source-values-valid-only-in-policy-lists"
     },
     {
       "id": "marketplace.source.unsupported.error",
       "capability": "Holds the message about the source of an entry that Claude Code could not read.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code writes this value itself when it cannot read the source of an entry, and it refuses an author who writes it.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code writes this value itself when it cannot read the source of an entry, and it refuses an author who writes it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#validation-messages"
     },
     {
       "id": "marketplace.source.unsupported.source",
       "capability": "Marks the source of an entry that Claude Code could not read, so that the other entries of the catalog still load.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code writes this value itself when it cannot read the source of an entry, and it refuses an author who writes it.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code writes this value itself when it cannot read the source of an entry, and it refuses an author who writes it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/marketplace-reference#validation-messages"
     },

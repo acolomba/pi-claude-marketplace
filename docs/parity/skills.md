@@ -6,7 +6,7 @@ Each row is a rule for how a skill is found, named, started, filled with its val
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (28)
+## Open (25)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -28,15 +28,12 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `skill.behavior.listing-budget` | Keeps the list of skills that the model sees within 1% of the model's context. Descriptions go first, starting with the skills that the user starts least, and every name stays. Today each description has a limit of its own, and the whole list has none. | PSKL-07 | [2.1.358](https://code.claude.com/docs/en/skills#skill-descriptions-are-cut-short) |
 | `skill.behavior.long-shell-output-goes-to-a-file` | Saves the output of a `!` command that is too long for the text, and puts the path of the file and a short preview in its place. Today the whole output goes into the text. | PSKL-03 | [2.1.358](https://code.claude.com/docs/en/skills#how-injected-commands-run) |
 | `skill.behavior.root-claude-md-is-not-loaded` | Never loads a `CLAUDE.md` at the root of a plugin as context. A plugin gives its instructions to the model in a skill. This works, and no scenario proves it: a scenario would have to show that the whole system prompt of a session holds no text of that file. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/plugins/components#skills) |
-| `skill.behavior.rules-in-user-settings` | Lets the user allow or deny skills and subagents with `Skill(...)` and `Agent(...)` rules in the settings. Proposed: not applicable. These rules belong to the permission settings of Claude Code, which Pi does not have, and a plugin cannot set them. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/skills#restrict-claudes-skill-access) |
-| `skill.behavior.scheduled-task-starts-a-skill` | Starts a skill at the time that a scheduled task of the user names. Proposed: not applicable. The user sets up the schedule, and a skill holds nothing about it. Pi has no scheduler. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/scheduled-tasks) |
 | `skill.behavior.search-with-no-match` | Takes exit code 1 of a search or comparison command, such as `grep`, as a result with no match. The skill starts all the same. Today every exit code but 0 stops the start of the skill. | PSKL-03 | [2.1.358](https://code.claude.com/docs/en/skills#when-an-injected-command-fails) |
 | `skill.behavior.second-start-with-the-same-content` | Adds a short note when the model starts a skill again whose text did not change, in place of a second copy of the text. Today each start sends the whole text again. | PSKL-08 | [2.1.358](https://code.claude.com/docs/en/skills#skill-content-lifecycle) |
 | `skill.behavior.several-skills-in-one-message` | Starts up to six skills whose names stand one after the other at the start of one message, and gives each of them the words that follow. Today the first name starts its skill, and the rest of the line is its arguments. | PSKL-08 | [2.1.358](https://code.claude.com/docs/en/skills#stack-several-skills-in-one-message) |
 | `skill.behavior.shell-command-in-a-start-by-the-model` | Runs the `!` commands in the text of a skill or command also when the model starts it. Today the model gets these commands as text. | PSKL-03 | [2.1.358](https://code.claude.com/docs/en/skills#inject-dynamic-context) |
 | `skill.behavior.shell-output-with-stderr` | Mixes the standard error of a `!` command into its standard output, in the order in which the command writes them. Today the whole error text stands after the output. | PSKL-03 | [2.1.358](https://code.claude.com/docs/en/skills#how-injected-commands-run) |
 | `skill.behavior.skill-at-the-plugin-root` | Finds one skill in the `SKILL.md` at the root of a plugin that has no `skills/` folder and no `skills` field. Today such a skill is found only when the manifest names the root in its `skills` field. | PSKL-06 | [2.1.358](https://code.claude.com/docs/en/plugins/components#skills) |
-| `skill.behavior.skill-doctor` | Shows the user what each skill costs in context and how often it is used, with the command `/skill-doctor`. Proposed: not applicable. This is a command of Claude Code about the setup of the user, and a plugin adds nothing to it. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/skills#find-unused-skills) |
 | `skill.behavior.skills-after-a-compaction` | Puts the skills that the session started back into the conversation after a compaction, with up to 5,000 tokens for each and 25,000 for all. The hooks of a started skill go on after a compaction today. Its text does not come back. | PSKL-08 | [2.1.358](https://code.claude.com/docs/en/skills#skill-content-lifecycle) |
 | `skill.behavior.stop-prompt-hook-ends-after-a-success` | Removes a `prompt` hook that a skill sets on `Stop` after its first success, also when the hook has no `once` field. The page does not say this. It comes from runs of Claude Code. Today the hook stays and checks each stop. | PHRN-09 | [2.1.358](https://code.claude.com/docs/en/hooks#hooks-in-skills-and-agents) |
 | `skill.behavior.ultrathink` | Asks the model for deeper thinking in one run when a prompt or the text of a skill holds the word `ultrathink`. | PSKL-05 | [2.1.358](https://code.claude.com/docs/en/model-config#use-ultrathink-for-one-off-deep-reasoning) |
@@ -72,6 +69,16 @@ The maintainer decided against this.
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `skill.behavior.file-reference-from-arguments` | Attaches a file also when its `@<path>` comes from the arguments of the user or from the output of a `!` command. Only a reference that the author of the skill or command wrote attaches a file. An argument could otherwise hand any file to the model, and Pi has no rules for reading files that would stop it. | D-PG11-02 | [2.1.358](https://code.claude.com/docs/en/common-workflows) |
+
+## Not applicable (3)
+
+This has no meaning for a plugin on Pi, and the maintainer approved that answer.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `skill.behavior.rules-in-user-settings` | Lets the user allow or deny skills and subagents with `Skill(...)` and `Agent(...)` rules in the settings. | These rules belong to the permission settings of Claude Code, which Pi does not have, and a plugin cannot set them.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/skills#restrict-claudes-skill-access) |
+| `skill.behavior.scheduled-task-starts-a-skill` | Starts a skill at the time that a scheduled task of the user names. | The user sets up the schedule, and a skill holds nothing about it. Pi has no scheduler.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/scheduled-tasks) |
+| `skill.behavior.skill-doctor` | Shows the user what each skill costs in context and how often it is used, with the command `/skill-doctor`. | This is a command of Claude Code about the setup of the user, and a plugin adds nothing to it.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/skills#find-unused-skills) |
 
 ## Works (23)
 

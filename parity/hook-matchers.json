@@ -387,7 +387,7 @@
       "capability": "Reads the `if` rule of a hook on `PermissionDenied`, the event of a tool call that auto mode denies.",
       "state": "open",
       "requirement": "PHEV-15",
-      "note": "PHEV-15 covers the tool calls of a subagent. The main session waits for PHEV-16.",
+      "note": "PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#common-fields"
     },
@@ -493,8 +493,8 @@
     {
       "id": "hook.matcher.DirectoryAdded",
       "capability": "Selects by the way the folder was added: `slash_command` or `register_repo_root`.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
@@ -529,7 +529,7 @@
       "capability": "Selects by the reason of the load: `session_start`, `nested_traversal`, `path_glob_match`, `include`, or `compact`.",
       "state": "open",
       "requirement": "PHEV-03",
-      "note": "PHEV-03 covers the files that load at the session start and after a compaction. The load reasons `nested_traversal`, `path_glob_match`, and `include` wait for PHEV-16.",
+      "note": "PHEV-03 covers the files that load at the session start and after a compaction. The load reasons `nested_traversal`, `path_glob_match`, and `include` are deferred (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },
@@ -562,7 +562,7 @@
       "capability": "Selects by the name of the tool whose call auto mode denied.",
       "state": "open",
       "requirement": "PHEV-15",
-      "note": "PHEV-15 covers the tool calls of a subagent. The main session waits for PHEV-16.",
+      "note": "PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#matcher-patterns"
     },

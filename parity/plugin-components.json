@@ -321,9 +321,9 @@
     {
       "id": "plugin.behavior.dependency-with-a-command-source",
       "capability": "Never installs a dependency by itself when its source is a `command` or its entry has a `headersHelper`; the user installs such a plugin first.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. A plugin with either one does not install here at all today, so there is nothing to hold back. The work that adds one of them has to bring this rule with it.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "A plugin with either one does not install here at all today, so there is nothing to hold back. The work that adds one of them has to bring this rule with it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/dependencies#constrain-a-dependency-that-has-a-non-git-source"
     },

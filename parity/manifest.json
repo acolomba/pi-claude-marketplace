@@ -29,9 +29,9 @@
     {
       "id": "manifest.command.allowedTools",
       "capability": "Names the tools that a command of a map entry may use without a question to the user.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi never asks before a tool runs, so there is no question to skip. The value is checked and then has no effect.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi never asks before a tool runs, so there is no question to skip. The value is checked and then has no effect.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#commands"
     },
@@ -91,9 +91,9 @@
     {
       "id": "manifest.plugin.$schema",
       "capability": "Names the JSON schema with which the author's editor completes and checks `plugin.json`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code itself ignores the field when it loads a plugin, and so does the extension.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code itself ignores the field when it loads a plugin, and so does the extension.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
     },
@@ -229,9 +229,9 @@
     {
       "id": "manifest.plugin.documentationUrl",
       "capability": "Links to the plugin's documentation from its page in Anthropic's web directory.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Only the web directory reads the link. A session of Claude Code never shows it.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Only the web directory reads the link. A session of Claude Code never shows it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields"
     },
@@ -256,9 +256,9 @@
     {
       "id": "manifest.plugin.experimental.evals",
       "capability": "Names the folder with the test cases that `claude plugin eval` runs against the plugin.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The test cases are for the author of a plugin and change nothing in the session of a user.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The test cases are for the author of a plugin and change nothing in the session of a user.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugin-evals#use-a-different-eval-directory"
     },
@@ -331,9 +331,9 @@
     {
       "id": "manifest.plugin.icon",
       "capability": "Gives the plugin's page in Anthropic's web directory a picture.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Only the web directory shows the picture. Claude Code ignores the field when it loads a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Only the web directory shows the picture. Claude Code ignores the field when it loads a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields"
     },
@@ -383,9 +383,9 @@
     {
       "id": "manifest.plugin.metadata",
       "capability": "Leaves room for the author's own data, in any form.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The data is for the author's own tools. Claude Code does not read it, so no effect is missing here.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The data is for the author's own tools. Claude Code does not read it, so no effect is missing here.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#metadata"
     },
@@ -401,9 +401,9 @@
     {
       "id": "manifest.plugin.network",
       "capability": "Lists the hosts that the plugin reaches, for people who check it with `claude plugin validate`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The list allows and blocks nothing in Claude Code. It is only shown by a command for authors that the extension does not have.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The list allows and blocks nothing in Claude Code. It is only shown by a command for authors that the extension does not have.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
     },
@@ -427,9 +427,9 @@
     {
       "id": "manifest.plugin.privacyPolicyUrl",
       "capability": "Links to the author's privacy policy from the plugin's page in Anthropic's web directory.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The link is part of the listing in the web directory. Claude Code ignores it when it loads a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The link is part of the listing in the web directory. Claude Code ignores it when it loads a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields"
     },
@@ -473,9 +473,9 @@
     {
       "id": "manifest.plugin.supportUrl",
       "capability": "Links to the place where users get help from the plugin's page in Anthropic's web directory.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It serves the visitors of the web directory. Nothing in Claude Code opens or shows it.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It serves the visitors of the web directory. Nothing in Claude Code opens or shows it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields"
     },
@@ -491,18 +491,18 @@
     {
       "id": "manifest.plugin.termsOfServiceUrl",
       "capability": "Links to the author's terms of service from the plugin's page in Anthropic's web directory.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The terms are shown in the web directory only. The field has no effect when a plugin is installed or loaded.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The terms are shown in the web directory only. The field has no effect when a plugin is installed or loaded.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#directory-listing-fields"
     },
     {
       "id": "manifest.plugin.types",
       "capability": "Names a `.d.ts` file with the types of a mod, for the author's editor.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The file helps the author of a mod to write it and is not read when the plugin runs.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The file helps the author of a mod to write it and is not read when the plugin runs.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/manifest-reference#fields"
     },
@@ -537,7 +537,7 @@
       "limits": [
         {
           "text": "The version does not hold a plugin from git: `update` also installs a new commit with the same version, and Claude Code waits for a new version.",
-          "requirement": "PLDG-09"
+          "requirement": "PMNF-07"
         },
         {
           "text": "Claude Code does not look at the version of a plugin in a marketplace from a local folder, and takes each edit at the next reload. Here `update` and a reload pass over an edited skill, command, agent, or hook list until the version changes. `/claude:plugin reinstall` takes the edit.",

@@ -5,18 +5,18 @@
     {
       "id": "hook.notification.agent_completed",
       "capability": "Runs the hook when a background session finishes or fails while the agent view is open.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "Pi has no background sessions with a view of their own, so the maintainer decides about that feature first.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "Pi has no background sessions with a view of their own.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },
     {
       "id": "hook.notification.agent_needs_input",
       "capability": "Runs the hook when a background session starts to wait for the user while the agent view is open.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "Pi has no background sessions with a view of their own, so the maintainer decides about that feature first. Claude Code also sends this type for a question of an agent team and for a notice of auto mode.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "Pi has no background sessions with a view of their own. Claude Code also sends this type for a question of an agent team and for a notice of auto mode.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },
@@ -113,27 +113,27 @@
     {
       "id": "hook.notification.quota_auto_resume_disabled",
       "capability": "Runs the hook when Claude Code stops to wait for the reset of a usage limit and does not go on with the task.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "Pi has no wait for a usage limit, so the maintainer decides about that feature first.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "Pi has no wait for a usage limit.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },
     {
       "id": "hook.notification.quota_auto_resume_fired",
       "capability": "Runs the hook when Claude Code goes on with a task that a usage limit had paused.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "Pi has no wait for a usage limit, so the maintainer decides about that feature first.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "Pi has no wait for a usage limit.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },
     {
       "id": "hook.notification.quota_auto_resume_stale",
       "capability": "Runs the hook when a usage limit was reset while the computer slept, and Claude Code waits for the user to go on.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "Pi has no wait for a usage limit, so the maintainer decides about that feature first.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "Pi has no wait for a usage limit.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#notification"
     },
@@ -159,9 +159,9 @@
     {
       "id": "hook.tool.Artifact",
       "capability": "Selects the calls of the tool that publishes a page on claude.ai.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no claude.ai account to publish to.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no claude.ai account to publish to.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -196,18 +196,18 @@
     {
       "id": "hook.tool.ClaudeDesign",
       "capability": "Selects the calls of the tool that works with the design service of Claude.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no access to that service.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no access to that service.",
       "claudeCode": "2.1.358",
       "source": "binary:ClaudeDesign"
     },
     {
       "id": "hook.tool.CodeHost",
       "capability": "Selects the calls of the tool that comments on a merge request or runs a failed check again during a `/ship` or `/steward` watch.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no such watch.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no such watch.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -253,9 +253,9 @@
     {
       "id": "hook.tool.EndConversation",
       "capability": "Selects the calls of the tool that ends the session.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code runs no hook for this tool.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code runs no hook for this tool.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference#endconversation-tool-behavior"
     },
@@ -270,9 +270,9 @@
     {
       "id": "hook.tool.EnterWorktree",
       "capability": "Selects the calls of the tool that moves the session into a git worktree.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "Pi cannot move a session to another folder, so the maintainer decides about that feature first.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "Pi cannot move a session to another folder.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference#enterworktree-tool-behavior"
     },
@@ -287,9 +287,9 @@
     {
       "id": "hook.tool.ExitWorktree",
       "capability": "Selects the calls of the tool that leaves the worktree of the session and goes back to the first folder.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "Pi cannot move a session to another folder, so the maintainer decides about that feature first.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "Pi cannot move a session to another folder.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -362,9 +362,9 @@
     {
       "id": "hook.tool.ListConnectors",
       "capability": "Selects the calls of the tool that lists the connectors of the claude.ai account.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It works only in a cloud session of Claude Code.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It works only in a cloud session of Claude Code.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -380,18 +380,18 @@
     {
       "id": "hook.tool.ListPlugins",
       "capability": "Selects the calls of the tool that lists the plugins of the claude.ai account.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no claude.ai account.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
     {
       "id": "hook.tool.ListSkills",
       "capability": "Selects the calls of the tool that lists the skills of the claude.ai account.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no claude.ai account.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -431,9 +431,9 @@
     {
       "id": "hook.tool.OfferChromeSetup",
       "capability": "Selects the calls of the tool that offers the user the setup of Claude in Chrome.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no such browser extension.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no such browser extension.",
       "claudeCode": "2.1.358",
       "source": "binary:OfferChromeSetup"
     },
@@ -450,9 +450,9 @@
     {
       "id": "hook.tool.Projects",
       "capability": "Selects the calls of the tool that works with the files of a project on claude.ai.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no claude.ai account.",
       "claudeCode": "2.1.358",
       "source": "binary:Projects"
     },
@@ -511,9 +511,9 @@
     {
       "id": "hook.tool.RemoteTrigger",
       "capability": "Selects the calls of the tool that plans and runs tasks in the cloud on claude.ai.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no claude.ai account.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -536,36 +536,36 @@
     {
       "id": "hook.tool.SearchMcpRegistry",
       "capability": "Selects the calls of the tool that searches for connectors of claude.ai.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It works only in a cloud session of Claude Code.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It works only in a cloud session of Claude Code.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
     {
       "id": "hook.tool.SearchPlugins",
       "capability": "Selects the calls of the tool that searches the plugin catalog of the claude.ai account.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no claude.ai account.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
     {
       "id": "hook.tool.SearchSkills",
       "capability": "Selects the calls of the tool that searches the skills of claude.ai.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no claude.ai account.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
     {
       "id": "hook.tool.SendFeedback",
       "capability": "Selects the calls of the tool that wrote a report for Anthropic, which Claude Code removed on December 7, 2026.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It sent its reports to Anthropic, and it no longer exists.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It sent its reports to Anthropic, and it no longer exists.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference#sendfeedback-tool-behavior"
     },
@@ -605,18 +605,18 @@
     {
       "id": "hook.tool.ShareOnboardingGuide",
       "capability": "Selects the calls of the tool that shares a guide for new teammates by a link.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The link opens in Claude Code and needs a claude.ai plan for a team.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The link opens in Claude Code and needs a claude.ai plan for a team.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
     {
       "id": "hook.tool.ShowOnboardingRolePicker",
       "capability": "Selects the calls of the tool that lets the user choose a role during the first steps with Claude.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no such first steps.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no such first steps.",
       "claudeCode": "2.1.358",
       "source": "binary:ShowOnboardingRolePicker"
     },
@@ -640,27 +640,27 @@
     {
       "id": "hook.tool.SuggestConnectors",
       "capability": "Selects the calls of the tool that suggests connectors of claude.ai.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It works only in a cloud session of Claude Code.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It works only in a cloud session of Claude Code.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
     {
       "id": "hook.tool.SuggestPluginInstall",
       "capability": "Selects the calls of the tool that shows the user a card with plugins to add.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It suggests plugins for the claude.ai account, which Pi does not have.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It suggests plugins for the claude.ai account, which Pi does not have.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
     {
       "id": "hook.tool.SuggestSkills",
       "capability": "Selects the calls of the tool that shows the user a card with skills of claude.ai to add.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no claude.ai account.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     },
@@ -787,9 +787,9 @@
     {
       "id": "hook.tool.propose_skills",
       "capability": "Selects the calls of the tool that shows the user a card with new skills to save to the claude.ai account.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no claude.ai account.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no claude.ai account.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/tools-reference"
     }

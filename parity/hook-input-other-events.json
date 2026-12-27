@@ -29,48 +29,48 @@
     {
       "id": "hook.input.CwdChanged.hook_event_name",
       "capability": "Names the event, `CwdChanged`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#cwdchanged-input"
     },
     {
       "id": "hook.input.CwdChanged.new_cwd",
       "capability": "Gives the folder that the session works in now, so that a script can load the settings that belong to it.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#cwdchanged-input"
     },
     {
       "id": "hook.input.CwdChanged.old_cwd",
       "capability": "Gives the folder that the session worked in before the change.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#cwdchanged-input"
     },
     {
       "id": "hook.input.DirectoryAdded.directory",
       "capability": "Gives the absolute path of the folder that was added to the session.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#directoryadded-input"
     },
     {
       "id": "hook.input.DirectoryAdded.hook_event_name",
       "capability": "Names the event, `DirectoryAdded`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#directoryadded-input"
     },
     {
       "id": "hook.input.DirectoryAdded.source",
       "capability": "Says how the folder was added: `slash_command` for `/add-dir`, or `register_repo_root` for a request of an SDK client. A matcher selects by this value.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#directoryadded-input"
     },
@@ -215,8 +215,8 @@
     {
       "id": "hook.input.InstructionsLoaded.globs",
       "capability": "Lists the path patterns from the `paths` field of the rule file, when a file that matches them made Claude Code load it.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
     },
@@ -248,16 +248,16 @@
     {
       "id": "hook.input.InstructionsLoaded.parent_file_path",
       "capability": "Gives the path of the instruction file that includes this one, when the file was loaded through an include.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
     },
     {
       "id": "hook.input.InstructionsLoaded.trigger_file_path",
       "capability": "Gives the path of the file whose use made Claude Code load the instruction file later in the session.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded-input"
     },
@@ -415,9 +415,9 @@
     {
       "id": "hook.input.PermissionRequest.permission_suggestions",
       "capability": "Lists the changes of the permission settings that Claude Code suggests for this request, such as a new allow rule. A hook can return one of them as it is.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "Advice: defer. The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissionrequest-input"
     },
@@ -736,24 +736,24 @@
     {
       "id": "hook.input.TeammateIdle.hook_event_name",
       "capability": "Names the event, `TeammateIdle`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#teammateidle-input"
     },
     {
       "id": "hook.input.TeammateIdle.team_name",
       "capability": "Names the agent team, with a name that comes from the session. The field is deprecated.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#teammateidle-input"
     },
     {
       "id": "hook.input.TeammateIdle.teammate_name",
       "capability": "Names the teammate that is about to go idle.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#teammateidle-input"
     },
@@ -776,16 +776,16 @@
     {
       "id": "hook.input.WorktreeRemove.hook_event_name",
       "capability": "Names the event, `WorktreeRemove`, so that one script can serve several events.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#worktreeremove-input"
     },
     {
       "id": "hook.input.WorktreeRemove.worktree_path",
       "capability": "Gives the absolute path of the worktree that Claude Code removes.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#worktreeremove-input"
     }

@@ -68,9 +68,9 @@
     {
       "id": "env.var.CLAUDE_CODE_DISABLE_BUNDLED_SKILLS",
       "capability": "Takes away the skills and workflows that come with Claude Code. Those of plugins stay.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi does not have these skills.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi does not have these skills.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -116,9 +116,9 @@
     {
       "id": "env.var.CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL",
       "capability": "Stops Claude Code from adding the official marketplace by itself.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. This extension never adds it by itself. The user runs `/claude:plugin bootstrap`.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "This extension never adds it by itself. The user runs `/claude:plugin bootstrap`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -160,9 +160,9 @@
     {
       "id": "env.var.CLAUDE_CODE_FORK_SUBAGENT",
       "capability": "Turns off, when it is set to `0`, the mode in which Claude starts forks of the conversation by itself and cannot wait for a subagent.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. In pi-subagents, each call says whether its agent gets the conversation and whether the model waits for it, so there is no such mode.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "In pi-subagents, each call says whether its agent gets the conversation and whether the model waits for it, so there is no such mode.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -221,9 +221,9 @@
     {
       "id": "env.var.CLAUDE_CODE_MCP_TOOL_DISCOVERY",
       "capability": "Sets whether Claude Code tells an MCP server, in the `_meta` of `tools/list`, that tool search or Code Mode is on.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The keys name two functions of Claude Code, and Pi has other ones.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The keys name two functions of Claude Code, and Pi has other ones.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -324,11 +324,11 @@
       "limits": [
         {
           "text": "An agent that a workflow, `/run` of pi-subagents, or another extension starts does not get the value, because no extension can set the model of such a start.",
-          "requirement": "PLDG-09"
+          "decision": "D-CPL-09"
         },
         {
           "text": "An agent that no plugin installed does not get the value, because this extension leaves the user's own agents alone. An agent that an earlier release installed without the model of its plugin gets it, also when the plugin names a model, until a reinstall.",
-          "requirement": "PLDG-09"
+          "decision": "D-CPL-09"
         }
       ],
       "note": "With a value that cannot run, the agent runs on the model of the conversation, and a warning says so. In Claude Code the agent fails. That difference is a limit of `frontmatter.agent.model`.",
@@ -421,9 +421,9 @@
     {
       "id": "env.var.ENABLE_CLAUDEAI_MCP_SERVERS",
       "capability": "Stops Claude Code from loading the MCP servers of the user's claude.ai account when it is set to `false`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about the connectors of a claude.ai account, and they do not come from a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is about the connectors of a claude.ai account, and they do not come from a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -467,9 +467,9 @@
     {
       "id": "env.var.MCP_CLIENT_SECRET",
       "capability": "Gives the secret for the sign-in to an MCP server, so that `claude mcp add` does not ask for it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is for a server that a user adds by hand, and not for one of a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is for a server that a user adds by hand, and not for one of a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -494,36 +494,36 @@
     {
       "id": "env.var.MCP_DISCOVERY_CACHE",
       "capability": "Turns on or off the cache that keeps what Claude Code knows about a remote MCP server between sessions.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
     {
       "id": "env.var.MCP_DISCOVERY_CACHE_MAX_STALE_S",
       "capability": "Sets after how many seconds Claude Code throws away what its cache holds about a remote MCP server. Without it, after 14,400.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
     {
       "id": "env.var.MCP_DISCOVERY_CACHE_STRIKES",
       "capability": "Sets how many refreshes in a row can fail before Claude Code throws away what its cache holds about a remote MCP server. Without it, one.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
     {
       "id": "env.var.MCP_DISCOVERY_CACHE_TTL_S",
       "capability": "Sets for how many seconds Claude Code uses what its cache holds about a remote MCP server before it refreshes it. Without it, for 900.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It controls a cache of Claude Code itself. pi-mcp-adapter has its own cache of the tool lists.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -608,18 +608,18 @@
     {
       "id": "setting.key.allowAllClaudeAiMcps",
       "capability": "Lets the MCP servers of a claude.ai account load beside the servers that an organization sets.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about the connectors of a claude.ai account, and they do not come from a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is about the connectors of a claude.ai account, and they do not come from a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#allowallclaudeaimcps"
     },
     {
       "id": "setting.key.allowClaudeInChromeWithManagedMcp",
       "capability": "Lets the MCP server for the Chrome browser run beside the servers that an organization sets.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. That server is a part of Claude Code and does not come from a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "That server is a part of Claude Code and does not come from a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#allowclaudeinchromewithmanagedmcp"
     },
@@ -682,8 +682,8 @@
       "id": "setting.key.allowedMcpServers",
       "capability": "Lists the MCP servers that may run. All others are blocked, those of plugins too.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "The setting has no effect here today. Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that.",
+      "requirement": "PMCP-14",
+      "note": "The setting has no effect here today. As a rule of an administrator it is declined. A user can also set it for themselves, and that part is planned.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#allowedmcpservers"
     },
@@ -767,17 +767,17 @@
       "id": "setting.key.deniedMcpServers",
       "capability": "Lists the MCP servers that may not run, wherever they come from.",
       "state": "open",
-      "requirement": "PLDG-09",
-      "note": "The setting has no effect here today. Proposed: declined. As a rule of an administrator it is declined already. A user can also set it for themselves, and no decision is about that.",
+      "requirement": "PMCP-14",
+      "note": "The setting has no effect here today. As a rule of an administrator it is declined. A user can also set it for themselves, and that part is planned.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#deniedmcpservers"
     },
     {
       "id": "setting.key.desktopMcpServersListScope",
       "capability": "Sets where the desktop app checks the MCP servers of its users against the lists of an organization.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is a setting for the desktop app of Claude only.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is a setting for the desktop app of Claude only.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#desktopmcpserverslistscope"
     },
@@ -793,18 +793,18 @@
     {
       "id": "setting.key.disableBundledSkills",
       "capability": "Takes away the skills and workflows that come with Claude Code.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi does not have these skills.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi does not have these skills.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#disablebundledskills"
     },
     {
       "id": "setting.key.disableClaudeAiConnectors",
       "capability": "Turns off the MCP servers of the user's claude.ai account.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about the connectors of a claude.ai account, and they do not come from a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is about the connectors of a claude.ai account, and they do not come from a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#disableclaudeaiconnectors"
     },
@@ -865,18 +865,18 @@
     {
       "id": "setting.key.disabledMcpjsonServers",
       "capability": "Refuses the named MCP servers of a project's own `.mcp.json`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about the `.mcp.json` of a project, and not about the servers of a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is about the `.mcp.json` of a project, and not about the servers of a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#disabledmcpjsonservers"
     },
     {
       "id": "setting.key.enableAllProjectMcpServers",
       "capability": "Allows every MCP server of a project's own `.mcp.json` without a question.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about the `.mcp.json` of a project, and not about the servers of a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is about the `.mcp.json` of a project, and not about the servers of a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#enableallprojectmcpservers"
     },
@@ -892,9 +892,9 @@
     {
       "id": "setting.key.enabledMcpjsonServers",
       "capability": "Allows the named MCP servers of a project's own `.mcp.json` without a question.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about the `.mcp.json` of a project, and not about the servers of a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is about the `.mcp.json` of a project, and not about the servers of a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#enabledmcpjsonservers"
     },
@@ -911,7 +911,7 @@
       "limits": [
         {
           "text": "A project cannot turn off a plugin of the user. Each of the two scopes has its own list, and `false` in a project counts only for a plugin that the project itself has.",
-          "requirement": "PLDG-09"
+          "requirement": "PCMD-07"
         },
         {
           "text": "A change that the user writes into the config file has no effect at a reload, unless `autoapply` is on. The reload says what would change, and `/claude:plugin apply` does it.",
@@ -985,9 +985,9 @@
     {
       "id": "setting.key.managedMcpServers",
       "capability": "Gives every user of an organization the MCP servers that its administrator lists.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "The setting has no effect here today. Proposed: not applicable. These servers come from an administrator and not from a plugin, and Pi has no settings of an administrator.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The setting has no effect here today. These servers come from an administrator and not from a plugin, and Pi has no settings of an administrator.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#managedmcpservers"
     },
@@ -1055,9 +1055,9 @@
     {
       "id": "setting.key.sandbox",
       "capability": "Runs the Bash commands of Claude in a sandbox. While it is on, an HTTP hook of a plugin reaches only the hosts of `sandbox.network.allowedDomains`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Pi has no sandbox of this kind for its Bash tool. Proposed: not applicable.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no sandbox of this kind for its Bash tool.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#sandbox"
     },
@@ -1088,9 +1088,9 @@
     {
       "id": "setting.key.statusLine",
       "capability": "Runs a command of the user and shows its output as a line below the input.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is a setting of the user. Claude Code takes only two settings from a plugin, and this is not one of them.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is a setting of the user. Claude Code takes only two settings from a plugin, and this is not one of them.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#statusline"
     },
@@ -1115,45 +1115,45 @@
     {
       "id": "setting.key.syncClaudeAiPlugins",
       "capability": "Turns off the download of the plugins that are on in the user's claude.ai account.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It needs a sign-in to claude.ai, and there is no public way to ask what the account has turned on.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It needs a sign-in to claude.ai, and there is no public way to ask what the account has turned on.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#syncclaudeaiplugins"
     },
     {
       "id": "setting.key.syncClaudeAiSkills",
       "capability": "Turns off the download of the skills that are on in the user's claude.ai account.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It needs a sign-in to claude.ai, and there is no public way to ask what the account has turned on.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It needs a sign-in to claude.ai, and there is no public way to ask what the account has turned on.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#syncclaudeaiskills"
     },
     {
       "id": "setting.key.ultracode",
       "capability": "Starts each session in the mode in which Claude plans a workflow for each larger task.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about workflows that Claude writes, and not about the workflows of a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is about workflows that Claude writes, and not about the workflows of a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#ultracode"
     },
     {
       "id": "setting.key.workflowKeywordTriggerEnabled",
       "capability": "Sets whether the word `ultracode` in a message starts a workflow.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about workflows that Claude writes, and not about the workflows of a plugin. The workflow engine has a switch for its own word `workflow`: `/workflows-trigger off`.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is about workflows that Claude writes, and not about the workflows of a plugin. The workflow engine has a switch for its own word `workflow`: `/workflows-trigger off`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#workflowkeywordtriggerenabled"
     },
     {
       "id": "setting.key.workflowSizeGuideline",
       "capability": "Tells Claude how many agents it should plan for when it writes a workflow.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about workflows that Claude writes, and not about the workflows of a plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is about workflows that Claude writes, and not about the workflows of a plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#workflowsizeguideline"
     }

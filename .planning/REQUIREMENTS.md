@@ -61,7 +61,6 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHEV-13**: Each event that this milestone adds also works in the hooks of a skill. Rows: FM-06.
 - [ ] **PHEV-14**: `Elicitation` and `ElicitationResult` hooks run for the servers of a plugin, under pi-mcp-adapter and under Pi's built-in MCP, and the notifications about an elicitation run too. An MCP tool hook also runs under Pi's built-in MCP, gets the error text of its tool, and stops the call at its timeout. **[trial]** Rows: EV-37 to EV-39, IE-120 to IE-130, OH-47, OH-48, EX-25, EX-26, MA-29, NT-03 to NT-06, HT-04, HF-45, HF-46, P-23.
 - [ ] **PHEV-15**: `PermissionDenied` hooks run when a model denies a tool call of a subagent. **[trial]** Rows: EV-09, IE-86 to IE-90, OH-42, EX-28, MA-27, IF-05.
-- [ ] **PHEV-16**: Each hook event that reports a Claude Code feature that Pi lacks has a decision of the maintainer: the extension builds the feature and runs the event, or the row is deferred or declined. The events are `TeammateIdle`, `CwdChanged`, `DirectoryAdded`, `WorktreeRemove`, `PermissionDenied` in the main session, and the load reasons `nested_traversal`, `path_glob_match` and `include` of `InstructionsLoaded` (D-CPL1-09). **[decision]** Rows: EV-22, EV-24, EV-26, EV-27, EV-31, IE-64 to IE-66, IE-96, IE-97, IE-103 to IE-106, IE-110, OH-43, EX-21, EX-22, EX-33, EX-34, MA-28, EN-18, TN-33, TN-34, NT-07, NT-08, NT-11, NT-12, NT-13, IE-81, OH-24, OH-41, IE-49.
 
 ### Hook input and output (PHIO)
 
@@ -93,6 +92,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PHRN-12**: An `agent` hook also checks the tool calls and the end of a subagent. Rows: HT-07.
 - [ ] **PHRN-13**: The tool hooks of a plugin run for each call of an MCP tool that pi-mcp-adapter makes inside its `mcp` tool, so that a `PreToolUse` hook can block the call. Rows: EV-07, EV-10, EV-11 (the limit about these calls).
 - [ ] **PHRN-14**: The tool hooks of a plugin run in a subagent that a background subagent starts in its own process, so that a `PreToolUse` hook can block its calls. Rows: EV-07, EV-10, EV-11 (the limit about these subagents).
+- [ ] **PHRN-15**: A `SubagentStop` hook that takes longer than one second can still keep the subagent working, up to its own timeout, as in Claude Code (D-CPL-09). **[trial]** Rows: the limits about this second under `SubagentStop`.
 
 ### Shell environment (PENF)
 
@@ -132,6 +132,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PMNF-04**: A catalog's own fields work, its owner included, and one bad entry does not refuse the catalog. A duplicate plugin name still does (D-PS-16). Rows: K-03, K-04, K-07 to K-11, K-13, E-05.
 - [ ] **PMNF-05**: A `settings.json` with no key that Claude Code honors does not make a plugin partial, and `info` names a manifest field that nothing reads. Rows: C-23, C-24.
 - [ ] **PMNF-06**: The `binaries` field has the effect that Claude Code gives it, once the phase finds the contract. **[decision]** Rows: C-21.
+- [ ] **PMNF-07**: `update` moves a plugin from git to a new commit only when the version that the plugin or its entry names has changed, as in Claude Code (D-CPL-09). A plugin that names no version moves with each commit, as today. Rows: the limits of `manifest.plugin.version` and `marketplace.entry.version`.
 
 ### Plugin sources (PSRK)
 
@@ -154,6 +155,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PCMD-04**: A plugin author can start, check, and tag a plugin with the commands that Claude Code has. **[decision]** Rows: X-28, X-31, X-33, X-34.
 - [ ] **PCMD-05**: A change to the installed plugins takes effect with no separate `/reload` where Claude Code needs none. **[decision]** Rows: X-49.
 - [ ] **PCMD-06**: The variables that make a run without a user wait for the install of its plugins, and that limit the wait, work, and `DISABLE_UPDATES` goes on turning off updates. Rows: N-08, N-09, N-15.
+- [ ] **PCMD-07**: A project can turn off a plugin that the user scope turned on, and `enable` and `disable` with `--scope project` work for such a plugin, as in Claude Code (D-CPL-09). Rows: the limits of `setting.key.enabledPlugins`, `cli.plugin.enable.scope`, and `cli.plugin.disable.scope`.
 
 ### MCP servers (PMCP)
 
@@ -170,6 +172,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [ ] **PMCP-11**: A server that fails is named to the model with its reason and tried again in the next session, a missing permission is asked for at the next sign-in, and an unset variable in a header stays as text. Rows: P-11, P-58, P-59.
 - [ ] **PMCP-12**: The prompts of a server run under the names of Claude Code, and a job that a server runs as an MCP task returns at once and gives its result later. Rows: P-36, P-40.
 - [ ] **PMCP-13**: A user can turn off one server of a plugin in one project while the plugin stays on, and the choice lasts, under each MCP implementation. Rows: G-30.
+- [ ] **PMCP-14**: The lists `allowedMcpServers` and `deniedMcpServers` of the user decide which MCP servers of a plugin run, as in Claude Code (D-CPL-09). A list of an administrator stays declined (D-CPL-05). Rows: `setting.key.allowedMcpServers`, `setting.key.deniedMcpServers`.
 
 ### Workflows (PWFL)
 
@@ -191,6 +194,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - **Declined, D-CPL-02** (themes, language servers, hooks modules): C-03, C-11, C-12, C-13, C-14, C-19, U-19, SRC-10, NT-14.
 - **Deferred to a later milestone, D-CPL-03** (tools of our own, and the rows that need one): IN-04, IN-05, N-29, P-42, AT-05, AT-06, AT-07, AT-08, TN-90, EV-17, EV-18, IE-91 to IE-95, EX-23, EX-24.
 - **Declined, D-CPL-05** (administrator policies, and the suggestions that work only for marketplaces that an administrator lists): E-11, G-05 to G-20, X-16.
+- **Deferred, D-CPL-06** (features that Pi lacks, BACKLOG PIFEATURE-01): the 40 rows and 2 limits that PHEV-16 held. The requirement is closed by that decision and gone from the list.
 
 ## Out of Scope
 
@@ -236,7 +240,6 @@ The roadmap fills this table.
 | PHEV-13 | Phase 13 | Pending |
 | PHEV-14 | Phase 21 | Pending |
 | PHEV-15 | Phase 9 | Pending |
-| PHEV-16 | Phase 13 | Pending |
 | PHIO-01 | Phase 8 | Pending |
 | PHIO-02 | Phase 8 | Pending |
 | PHIO-03 | Phase 8 | Pending |
@@ -262,6 +265,7 @@ The roadmap fills this table.
 | PHRN-12 | Phase 9 | Pending |
 | PHRN-13 | Phase 9 | Pending |
 | PHRN-14 | Phase 9 | Pending |
+| PHRN-15 | Phase 9 | Pending |
 | PENF-01 | Phase 10 | Pending |
 | PENF-02 | Phase 10 | Pending |
 | PENF-03 | Phase 7 | Pending |
@@ -289,6 +293,7 @@ The roadmap fills this table.
 | PMNF-04 | Phase 5 | Pending |
 | PMNF-05 | Phase 5 | Pending |
 | PMNF-06 | Phase 5 | Pending |
+| PMNF-07 | Phase 5 | Pending |
 | PSRK-01 | Phase 17 | Pending |
 | PSRK-02 | Phase 17 | Pending |
 | PSRK-03 | Phase 17 | Pending |
@@ -302,6 +307,7 @@ The roadmap fills this table.
 | PCMD-04 | Phase 20 | Pending |
 | PCMD-05 | Phase 20 | Pending |
 | PCMD-06 | Phase 20 | Pending |
+| PCMD-07 | Phase 20 | Pending |
 | PMCP-01 | Phase 21 | Pending |
 | PMCP-02 | Phase 21 | Pending |
 | PMCP-03 | Phase 21 | Pending |
@@ -315,6 +321,7 @@ The roadmap fills this table.
 | PMCP-11 | Phase 21 | Pending |
 | PMCP-12 | Phase 21 | Pending |
 | PMCP-13 | Phase 21 | Pending |
+| PMCP-14 | Phase 21 | Pending |
 | PWFL-01 | Phase 22 | Pending |
 | PWFL-02 | Phase 22 | Pending |
 | PWFL-03 | Phase 22 | Pending |

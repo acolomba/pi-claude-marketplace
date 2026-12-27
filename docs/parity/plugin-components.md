@@ -6,7 +6,7 @@ Each row is a component that a plugin can hold, a rule for its dependencies, or 
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (17)
+## Open (16)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -18,7 +18,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `frontmatter.style.name` | Names an output style. Without it, the name of the file is the name of the style. | PKND-01 | [2.1.358](https://code.claude.com/docs/en/output-styles#frontmatter-reference) |
 | `manifest.userConfig.sensitive` | Marks an option as secret: its input is masked, and its value goes to the credential store and not to `settings.json`. A part works today: the text of a skill, command, or agent shows a placeholder in place of the value. | POPT-02 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#user-configuration) |
 | `plugin.behavior.channel-answers-a-permission-question` | Sends a permission question also to a channel, so the user can answer it from a chat on another device. Proposed: deferred. It needs the channels of PKND-04 first, and Pi itself never asks before a tool runs, so there is no question to send today. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/channels-reference#relay-permission-prompts) |
-| `plugin.behavior.dependency-with-a-command-source` | Never installs a dependency by itself when its source is a `command` or its entry has a `headersHelper`; the user installs such a plugin first. Proposed: not applicable. A plugin with either one does not install here at all today, so there is nothing to hold back. The work that adds one of them has to bring this rule with it. | PLDG-09 | [2.1.358](https://code.claude.com/docs/en/plugins/dependencies#constrain-a-dependency-that-has-a-non-git-source) |
 | `plugin.behavior.monitor-that-always-runs` | Starts a monitor of a plugin with the session, and again when the plugins are reloaded. | PKND-03 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#monitors) |
 | `plugin.behavior.monitor-that-starts-with-a-skill` | Starts a monitor the first time that the skill runs that its `when` field names, as in `on-skill-invoke:deploy`. | PKND-03 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#monitors) |
 | `plugin.behavior.node-and-bun-packages.bun` | Installs the packages that a plugin's `bun.lock` lists with Bun, so its hooks and MCP servers can load them. This works, and no scenario proves it: a plugin with a `bun.lock` whose package a hook then loads. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/plugins/loading#node-js-package-dependencies) |
@@ -66,6 +65,14 @@ The maintainer decided against this.
 | `plugin.behavior.lsp-tool` | Gives the model a tool that asks a language server for definitions, references, and types, and reports the server's errors after each edit. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/tools-reference#lsp-tool-behavior) |
 | `plugin.behavior.mods` | Runs a plugin's own JavaScript or TypeScript handlers inside Claude Code, where they can change its interface and its behavior. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/mods/overview) |
 | `plugin.behavior.options-in-lsp-servers` | Replaces `${user_config.<key>}` in the settings of a language server with the value of the option. | D-CPL-02 | [2.1.358](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value) |
+
+## Not applicable (1)
+
+This has no meaning for a plugin on Pi, and the maintainer approved that answer.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `plugin.behavior.dependency-with-a-command-source` | Never installs a dependency by itself when its source is a `command` or its entry has a `headersHelper`; the user installs such a plugin first. | A plugin with either one does not install here at all today, so there is nothing to hold back. The work that adds one of them has to bring this rule with it.<br>D-CPL-07 | [2.1.358](https://code.claude.com/docs/en/plugins/dependencies#constrain-a-dependency-that-has-a-non-git-source) |
 
 ## Works (9)
 

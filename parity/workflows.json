@@ -545,9 +545,9 @@
     {
       "id": "workflow.meta.model",
       "capability": "Is no key of `meta` that Claude Code reads: a script that sets it runs as a script without it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. No script for Claude Code can count on this key. The workflow engine does read it, and runs each agent on that model that has none from its call, its type, or its phase.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "No script for Claude Code can count on this key. The workflow engine does read it, and runs each agent on that model that has none from its call, its type, or its phase.",
       "claudeCode": "2.1.358",
       "source": "binary:to a phase entry when that phase uses a specific model override"
     },

@@ -203,9 +203,9 @@
     {
       "id": "hook.env.CLAUDE_CODE_BRIDGE_SESSION_ID",
       "capability": "Gives the id of the session on claude.ai while the user steers it with Remote Control, so a script can link to it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no Remote Control, so there is no such id.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no Remote Control, so there is no such id.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
@@ -232,9 +232,9 @@
     {
       "id": "hook.env.CLAUDE_CODE_DISABLE_PERMISSION_PROMPT_NOTIFY_HOOKS",
       "capability": "Stops the `Notification` hooks for a permission request with no answer, in a session that another program hosts through the Agent SDK.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. It is about a program that hosts Claude Code, such as its desktop app.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "It is about a program that hosts Claude Code, such as its desktop app.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
@@ -250,27 +250,27 @@
     {
       "id": "hook.env.CLAUDE_CODE_ENTRYPOINT",
       "capability": "Tells a command that inherits it which program started Claude Code, such as the desktop app.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The name describes a start of Claude Code, and Pi is another program. The documentation does not name the variable. A value that Pi inherited reaches the hook as it is.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The name describes a start of Claude Code, and Pi is another program. The documentation does not name the variable. A value that Pi inherited reaches the hook as it is.",
       "claudeCode": "2.1.358",
       "source": "binary:CLAUDE_CODE_ENTRYPOINT"
     },
     {
       "id": "hook.env.CLAUDE_CODE_MESSAGING_SOCKET",
       "capability": "Gives the address at which other Claude Code sessions on the computer leave messages for this one.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The messages go between sessions of Claude Code, and Pi has no such inbox.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The messages go between sessions of Claude Code, and Pi has no such inbox.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
     {
       "id": "hook.env.CLAUDE_CODE_MESSAGING_TOKEN",
       "capability": "Gives the secret with which a script proves to the inbox of the session that it belongs to it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. The inbox between sessions of Claude Code does not exist in Pi, so nothing asks for the secret.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "The inbox between sessions of Claude Code does not exist in Pi, so nothing asks for the secret.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
@@ -286,18 +286,18 @@
     {
       "id": "hook.env.CLAUDE_CODE_PROPAGATE_TRACEPARENT",
       "capability": "Hands the trace of a request on to the commands of hooks, in `TRACEPARENT`, and to remote MCP servers, when the requests to the model go through a proxy of the user.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no trace of its requests that a hook could get.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no trace of its requests that a hook could get.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
     {
       "id": "hook.env.CLAUDE_CODE_REMOTE",
       "capability": "Is `true` in a session that runs in the cloud of Claude Code, so a hook can act in another way there.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no such cloud sessions, and a hook reads a missing variable as a local session, which is right.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no such cloud sessions, and a hook reads a missing variable as a local session, which is right.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars#variables"
     },
@@ -400,9 +400,9 @@
     {
       "id": "hook.env.CLAUDE_ENV_FILE.CwdChanged",
       "capability": "Gives the file also to a `CwdChanged` hook, so the variables follow the working folder.",
-      "state": "open",
-      "requirement": "PHEV-16",
-      "note": "It waits for the decision about the event.",
+      "state": "deferred",
+      "decision": "D-CPL-06",
+      "note": "The event does not run.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#cwdchanged"
     },

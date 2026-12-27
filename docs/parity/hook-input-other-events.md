@@ -6,7 +6,7 @@ Each row is a field that an event gives its hooks. The extension does not run th
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (85)
+## Open (70)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -15,12 +15,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.ConfigChange.file_path` | Gives the path of the configuration file that changed. The field can be missing. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
 | `hook.input.ConfigChange.hook_event_name` | Names the event, `ConfigChange`, so that one script can serve several events. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
 | `hook.input.ConfigChange.source` | Says which kind of configuration changed: `user_settings`, `project_settings`, `local_settings`, `policy_settings`, or `skills`. A matcher selects by this value. | PHEV-05 | [2.1.358](https://code.claude.com/docs/en/hooks#configchange-input) |
-| `hook.input.CwdChanged.hook_event_name` | Names the event, `CwdChanged`, so that one script can serve several events. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#cwdchanged-input) |
-| `hook.input.CwdChanged.new_cwd` | Gives the folder that the session works in now, so that a script can load the settings that belong to it. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#cwdchanged-input) |
-| `hook.input.CwdChanged.old_cwd` | Gives the folder that the session worked in before the change. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#cwdchanged-input) |
-| `hook.input.DirectoryAdded.directory` | Gives the absolute path of the folder that was added to the session. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#directoryadded-input) |
-| `hook.input.DirectoryAdded.hook_event_name` | Names the event, `DirectoryAdded`, so that one script can serve several events. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#directoryadded-input) |
-| `hook.input.DirectoryAdded.source` | Says how the folder was added: `slash_command` for `/add-dir`, or `register_repo_root` for a request of an SDK client. A matcher selects by this value. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#directoryadded-input) |
 | `hook.input.Elicitation.elicitation_id` | Holds the id that the MCP server gave to its request. The field can be missing. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
 | `hook.input.Elicitation.hook_event_name` | Names the event, `Elicitation`, so that one script can serve several events. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
 | `hook.input.Elicitation.mcp_server_name` | Names the MCP server that asks the user for input. A matcher selects by this name. PHEV-14 covers the servers of a plugin. Claude Code also runs the hook for a server that the user configured, and no requirement covers that part. | PHEV-14 | [2.1.358](https://code.claude.com/docs/en/hooks#elicitation-input) |
@@ -38,12 +32,9 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.FileChanged.file_path` | Gives the absolute path of the watched file that changed. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
 | `hook.input.FileChanged.hook_event_name` | Names the event, `FileChanged`, so that one script can serve several events. | PHEV-04 | [2.1.358](https://code.claude.com/docs/en/hooks#filechanged-input) |
 | `hook.input.InstructionsLoaded.file_path` | Gives the absolute path of the instruction file that went into the context. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
-| `hook.input.InstructionsLoaded.globs` | Lists the path patterns from the `paths` field of the rule file, when a file that matches them made Claude Code load it. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.InstructionsLoaded.hook_event_name` | Names the event, `InstructionsLoaded`, so that one script can serve several events. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.InstructionsLoaded.load_reason` | Says why the file was loaded: `session_start`, `compact`, `nested_traversal`, `path_glob_match`, or `include`. A matcher selects by this value. PHEV-03 covers `session_start` and `compact`. The other three values have their own rows, such as `hook.event.InstructionsLoaded.include`. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.InstructionsLoaded.memory_type` | Says to whom the instruction file belongs: `User`, `Project`, `Local`, or `Managed`. | PHEV-03 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
-| `hook.input.InstructionsLoaded.parent_file_path` | Gives the path of the instruction file that includes this one, when the file was loaded through an include. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
-| `hook.input.InstructionsLoaded.trigger_file_path` | Gives the path of the file whose use made Claude Code load the instruction file later in the session. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
 | `hook.input.Interrupt.hook_event_name` | Names the event, `Interrupt`, so that one script can serve several events. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
 | `hook.input.Interrupt.reason` | Says what ended the turn: `stop` for a stop key or request, `permission_denied` for a refused permission, `rewind` for a return to an earlier message, or `other`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
 | `hook.input.Interrupt.source` | Says who stopped the turn: `user` for a person, `session` for Claude in another session, or `system` for a hook, a plugin, a permission check, or a service. A matcher selects by this value. Pi can supply only `user`. | PHEV-09 | [2.1.358](https://code.claude.com/docs/en/hooks#interrupt-input) |
@@ -62,7 +53,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.PermissionDenied.tool_use_id` | Identifies the denied call. PHEV-15 covers the tool calls of a subagent. The main session has its own row, `hook.event.PermissionDenied.main-session`. | PHEV-15 | [2.1.358](https://code.claude.com/docs/en/hooks#permissiondenied-input) |
 | `hook.input.PermissionRequest.hook_event_name` | Names the event, `PermissionRequest`, so that one script can serve several events. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.PermissionRequest.mcp_server` | Says for a tool of an MCP server which server it belongs to, and with `source` where the server's definition comes from. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
-| `hook.input.PermissionRequest.permission_suggestions` | Lists the changes of the permission settings that Claude Code suggests for this request, such as a new allow rule. A hook can return one of them as it is. Advice: defer. The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.PermissionRequest.tool_input` | Holds the arguments of the call that needs the permission, so that a script can judge it. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.PermissionRequest.tool_name` | Names the tool that needs the permission, such as `Bash`, `Edit`, or `mcp__<server>__<tool>`. A matcher selects by this name. | PHEV-02 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.PostToolBatch.hook_event_name` | Names the event, `PostToolBatch`, so that one script can serve several events. | PHEV-01 | [2.1.358](https://code.claude.com/docs/en/hooks#posttoolbatch-input) |
@@ -90,20 +80,25 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `hook.input.PreSkillShellCommand.tool_use_id` | Identifies this command. The id belongs to no tool call in the transcript. | PHEV-07 | [2.1.358](https://code.claude.com/docs/en/hooks#preskillshellcommand-input) |
 | `hook.input.Setup.hook_event_name` | Names the event, `Setup`, so that one script can serve several events. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
 | `hook.input.Setup.trigger` | Says which kind of start runs the hook: `init` or `maintenance`. A matcher selects by this value. | PHEV-10 | [2.1.358](https://code.claude.com/docs/en/hooks#setup-input) |
-| `hook.input.TeammateIdle.hook_event_name` | Names the event, `TeammateIdle`, so that one script can serve several events. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle-input) |
-| `hook.input.TeammateIdle.team_name` | Names the agent team, with a name that comes from the session. The field is deprecated. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle-input) |
-| `hook.input.TeammateIdle.teammate_name` | Names the teammate that is about to go idle. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle-input) |
 | `hook.input.WorktreeCreate.hook_event_name` | Names the event, `WorktreeCreate`, so that one script can serve several events. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
 | `hook.input.WorktreeCreate.name` | Gives the short name of the new worktree, which the user chose or Claude Code made up, so that a script can name the folder after it. | PHEV-11 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreecreate-input) |
-| `hook.input.WorktreeRemove.hook_event_name` | Names the event, `WorktreeRemove`, so that one script can serve several events. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
-| `hook.input.WorktreeRemove.worktree_path` | Gives the absolute path of the worktree that Claude Code removes. | PHEV-16 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
 
-## Deferred (12)
+## Deferred (27)
 
 The maintainer put this off. It does not count as closed.
 
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
+| `hook.input.CwdChanged.hook_event_name` | Names the event, `CwdChanged`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#cwdchanged-input) |
+| `hook.input.CwdChanged.new_cwd` | Gives the folder that the session works in now, so that a script can load the settings that belong to it. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#cwdchanged-input) |
+| `hook.input.CwdChanged.old_cwd` | Gives the folder that the session worked in before the change. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#cwdchanged-input) |
+| `hook.input.DirectoryAdded.directory` | Gives the absolute path of the folder that was added to the session. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#directoryadded-input) |
+| `hook.input.DirectoryAdded.hook_event_name` | Names the event, `DirectoryAdded`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#directoryadded-input) |
+| `hook.input.DirectoryAdded.source` | Says how the folder was added: `slash_command` for `/add-dir`, or `register_repo_root` for a request of an SDK client. A matcher selects by this value. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#directoryadded-input) |
+| `hook.input.InstructionsLoaded.globs` | Lists the path patterns from the `paths` field of the rule file, when a file that matches them made Claude Code load it. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
+| `hook.input.InstructionsLoaded.parent_file_path` | Gives the path of the instruction file that includes this one, when the file was loaded through an include. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
+| `hook.input.InstructionsLoaded.trigger_file_path` | Gives the path of the file whose use made Claude Code load the instruction file later in the session. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#instructionsloaded-input) |
+| `hook.input.PermissionRequest.permission_suggestions` | Lists the changes of the permission settings that Claude Code suggests for this request, such as a new allow rule. A hook can return one of them as it is. The field needs permission rules, which Pi does not have. A hook that allows the call again at each question gives the user the same result. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#permissionrequest-input) |
 | `hook.input.TaskCompleted.hook_event_name` | Names the event, `TaskCompleted`, so that one script can serve several events. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcompleted-input) |
 | `hook.input.TaskCompleted.task_description` | Holds the longer description of the task that is being completed. The field can be missing. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcompleted-input) |
 | `hook.input.TaskCompleted.task_id` | Identifies the task that is being completed. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcompleted-input) |
@@ -116,3 +111,8 @@ The maintainer put this off. It does not count as closed.
 | `hook.input.TaskCreated.task_subject` | Holds the title of the new task, so that a script can check how it is written. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcreated-input) |
 | `hook.input.TaskCreated.team_name` | Names the agent team, with a name that comes from the session. The field is deprecated, and it can be missing. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcreated-input) |
 | `hook.input.TaskCreated.teammate_name` | Names the teammate of an agent team that creates the task. The field can be missing. | D-CPL-03 | [2.1.358](https://code.claude.com/docs/en/hooks#taskcreated-input) |
+| `hook.input.TeammateIdle.hook_event_name` | Names the event, `TeammateIdle`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle-input) |
+| `hook.input.TeammateIdle.team_name` | Names the agent team, with a name that comes from the session. The field is deprecated. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle-input) |
+| `hook.input.TeammateIdle.teammate_name` | Names the teammate that is about to go idle. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#teammateidle-input) |
+| `hook.input.WorktreeRemove.hook_event_name` | Names the event, `WorktreeRemove`, so that one script can serve several events. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |
+| `hook.input.WorktreeRemove.worktree_path` | Gives the absolute path of the worktree that Claude Code removes. | D-CPL-06 | [2.1.358](https://code.claude.com/docs/en/hooks#worktreeremove-input) |

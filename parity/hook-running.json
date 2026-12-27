@@ -184,9 +184,9 @@
     {
       "id": "hook.behavior.hooks-of-user-settings",
       "capability": "Runs the hooks of the user's `settings.json` files beside the hooks of the plugins.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. These hooks belong to the user and to no plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "These hooks belong to the user and to no plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#hook-locations"
     },
@@ -427,16 +427,16 @@
     {
       "id": "hook.exit.CwdChanged",
       "capability": "Shows the stderr of a `CwdChanged` hook that exits with code 2 to the user only. The folder stays changed.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
     {
       "id": "hook.exit.DirectoryAdded",
       "capability": "Writes the stderr of a `DirectoryAdded` hook that exits with code 2 to the debug log. The folder stays added.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -505,7 +505,7 @@
       "capability": "Ignores the exit code and the stderr of a `PermissionDenied` hook, because the call is already denied.",
       "state": "open",
       "requirement": "PHEV-15",
-      "note": "PHEV-15 covers the tool calls of a subagent. The main session waits for PHEV-16.",
+      "note": "PHEV-15 covers the tool calls of a subagent. The main session has no auto mode to deny a call, and the extension builds none (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -683,7 +683,7 @@
         },
         {
           "text": "A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer.",
-          "requirement": "PLDG-09"
+          "requirement": "PHRN-15"
         }
       ],
       "claudeCode": "2.1.358",
@@ -708,8 +708,8 @@
     {
       "id": "hook.exit.TeammateIdle",
       "capability": "Keeps the teammate working when a `TeammateIdle` hook exits with code 2.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     },
@@ -744,8 +744,8 @@
     {
       "id": "hook.exit.WorktreeRemove",
       "capability": "Fails the removal of the worktree when a `WorktreeRemove` hook exits with any code other than 0 and the folder still exists.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event"
     }

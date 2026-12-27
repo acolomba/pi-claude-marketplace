@@ -13,16 +13,16 @@
     {
       "id": "hook.event.CwdChanged",
       "capability": "Runs a hook when a shell command of the main conversation changes the working folder, and the hook can set variables for later commands and name files to watch.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#cwdchanged"
     },
     {
       "id": "hook.event.DirectoryAdded",
       "capability": "Runs a hook in the background after a working folder is added during a session, with `/add-dir` or by an SDK client.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#directoryadded"
     },
@@ -73,8 +73,8 @@
     {
       "id": "hook.event.InstructionsLoaded.include",
       "capability": "Runs the hook when an instruction file that includes another file brings that file into the context.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "note": "Pi does not follow an include in an instruction file. The extension would have to load the file itself.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded"
@@ -82,8 +82,8 @@
     {
       "id": "hook.event.InstructionsLoaded.nested_traversal",
       "capability": "Runs the hook when Claude uses a file in a subfolder and the instruction file of that subfolder goes into the context.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "note": "Pi does not load the instruction file of a subfolder later in a session. The extension would have to load the file itself.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded"
@@ -91,8 +91,8 @@
     {
       "id": "hook.event.InstructionsLoaded.path_glob_match",
       "capability": "Runs the hook when Claude uses a file that matches the `paths` of a rule file and the rule file goes into the context.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "note": "Pi does not read rule files. The extension would have to load the file itself.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#instructionsloaded"
@@ -133,7 +133,7 @@
         },
         {
           "text": "The types about background sessions and usage limits run no hook: `agent_needs_input`, `agent_completed`, `quota_auto_resume_fired`, `quota_auto_resume_stale`, and `quota_auto_resume_disabled`.",
-          "requirement": "PHEV-16"
+          "decision": "D-CPL-06"
         },
         {
           "text": "The types about a sign-in run no hook: `auth_success` and `auth_storage_failure`.",
@@ -159,8 +159,8 @@
     {
       "id": "hook.event.PermissionDenied.main-session",
       "capability": "Runs the hook when auto mode denies a tool call of the main conversation.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "note": "Pi has no auto mode, so no model judges the tool calls of the main session. The extension would have to build such a mode first.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#permissiondenied"
@@ -494,7 +494,7 @@
         },
         {
           "text": "A hook that takes longer than one second does not keep the subagent working, because pi-subagents ends the subagent one second after its last answer.",
-          "requirement": "PLDG-09"
+          "requirement": "PHRN-15"
         },
         {
           "text": "The hook does not run for the agents of a workflow of the plugin.",
@@ -527,8 +527,8 @@
     {
       "id": "hook.event.TeammateIdle",
       "capability": "Runs a hook when a teammate of an agent team is about to go idle, and the hook can send it back to work with feedback.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#teammateidle"
     },
@@ -581,7 +581,7 @@
       "capability": "Runs a hook in place of `git worktree` when Claude Code needs a separate working folder, and uses the folder that the hook returns.",
       "state": "open",
       "requirement": "PHEV-11",
-      "note": "This row is about a subagent call. The worktree of a workflow agent has its own row, `hook.event.WorktreeCreate.workflow`. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` waits for the decision about it (PHEV-16).",
+      "note": "This row is about a subagent call. The worktree of a workflow agent has its own row, `hook.event.WorktreeCreate.workflow`. Claude Code also runs the hook for a session in its own worktree. Pi has no such session, and `hook.event.WorktreeRemove` is deferred with it (D-CPL-06).",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#worktreecreate"
     },
@@ -596,8 +596,8 @@
     {
       "id": "hook.event.WorktreeRemove",
       "capability": "Runs a hook when Claude Code removes a worktree that a `WorktreeCreate` hook made, and the hook deletes the folder.",
-      "state": "open",
-      "requirement": "PHEV-16",
+      "state": "deferred",
+      "decision": "D-CPL-06",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#worktreeremove"
     }

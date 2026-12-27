@@ -6322,3 +6322,20 @@ Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the hook matchers). 
 The judge of the limits was called with these paths. Claude Code was run for `**/src/**` only.
 
 **When to pick up:** before the next release, because a guard of a plugin lets calls through.
+
+## PIFEATURE-01: Claude Code features that Pi lacks
+
+Put off by the maintainer on 2026-12-27 (D-CPL-06), who may look at it again later. The extension could build each of these with Pi's public API, and the hook events that report it would then run. The ledger rows are `deferred`. `phases/01-the-ledger-and-its-gate/01-GAP-REVIEW.md` of the milestone `parity-ledger` holds the way for the events.
+
+| Feature | Events or fields that wait for it | Size |
+| --- | --- | --- |
+| A `cd` in a bash call that lasts for the next call | `CwdChanged` | small |
+| An `/add-dir` command | `DirectoryAdded` | small |
+| A reader for `@path` imports in instruction files | `InstructionsLoaded`, reason `include` | small |
+| A loader for nested instruction files and path rules | `InstructionsLoaded`, reasons `nested_traversal` and `path_glob_match` | medium |
+| An auto mode, where a model judges tool calls | `PermissionDenied` in the main session, `classifierContext` | medium |
+| Permission rules | `permission_suggestions`, `updatedPermissions` | medium |
+| Sessions that run in a worktree | `WorktreeRemove`, the tools `EnterWorktree` and `ExitWorktree` | medium |
+| Background sessions with a view of their own | `Notification`, types `agent_needs_input` and `agent_completed` | not estimated |
+| The wait for a usage limit to reset | `Notification`, types `quota_auto_resume_*` | not estimated |
+| Agent teams | `TeammateIdle` | large |

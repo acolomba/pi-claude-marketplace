@@ -118,9 +118,9 @@
     {
       "id": "agent.behavior.built-in-names-of-claude-code",
       "capability": "Has the agents `claude`, `statusline-setup`, `claude-code-guide`, and `web-fetch` for work on Claude Code itself.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. These agents serve the screens, the documentation, and the web tool of Claude Code, and a plugin has no reason to start them on Pi.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "These agents serve the screens, the documentation, and the web tool of Claude Code, and a plugin has no reason to start them on Pi.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#built-in-subagents"
     },
@@ -400,9 +400,9 @@
     {
       "id": "agent.tool.AskUserQuestion",
       "capability": "Gives this tool, which asks the user a question with answers to choose from, to the main conversation and never to an agent.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. An agent has the tool in neither program. The row of the tool itself is about the main conversation.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "An agent has the tool in neither program. The row of the tool itself is about the main conversation.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#available-tools"
     },
@@ -544,9 +544,9 @@
     {
       "id": "agent.tool.Workflow",
       "capability": "Gives this tool, which runs a workflow, to the main conversation and never to an agent, also when `tools` names it.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. An agent whose `tools` names it does not get it here either. An agent without a `tools` list that runs in the background is offered the workflow engine's own tools.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "An agent whose `tools` names it does not get it here either. An agent without a `tools` list that runs in the background is offered the workflow engine's own tools.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/sub-agents#available-tools"
     },
@@ -647,18 +647,18 @@
     {
       "id": "frontmatter.agent.hooks",
       "capability": "Is ignored in the agent of a plugin. In an agent of the user or the project, it sets hooks that run while the agent works.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code ignores the field too, and the install says so. A plugin puts such hooks into `hooks/hooks.json`.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code ignores the field too, and the install says so. A plugin puts such hooks into `hooks/hooks.json`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
     },
     {
       "id": "frontmatter.agent.initialPrompt",
       "capability": "Is ignored in the agent of a plugin. In an agent of the user or the project, it is the first message when the main conversation runs as this agent.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code ignores the field too, and the install says so.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code ignores the field too, and the install says so.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
     },
@@ -683,9 +683,9 @@
     {
       "id": "frontmatter.agent.mcpServers",
       "capability": "Is ignored in the agent of a plugin. In an agent of the user or the project, it adds MCP servers for this agent.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code ignores the field too, and the install says so. A plugin declares its servers for the whole plugin.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code ignores the field too, and the install says so. A plugin declares its servers for the whole plugin.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
     },
@@ -789,36 +789,36 @@
     {
       "id": "frontmatter.agent.observeSubagents",
       "capability": "Is ignored in the agent of a plugin. In other agents, it belongs to a part of Claude Code that is not documented, where one agent watches another.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code ignores the field too, and its documentation does not name it. The install says so.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code ignores the field too, and its documentation does not name it. The install says so.",
       "claudeCode": "2.1.358",
       "source": "binary:observeSubagents"
     },
     {
       "id": "frontmatter.agent.observeToolResults",
       "capability": "Is ignored in the agent of a plugin. In other agents, it belongs to a part of Claude Code that is not documented, where one agent watches another and sees the results of its tools.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code ignores the field too, and its documentation does not name it.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code ignores the field too, and its documentation does not name it.",
       "claudeCode": "2.1.358",
       "source": "binary:observeToolResults"
     },
     {
       "id": "frontmatter.agent.observer",
       "capability": "Is ignored in the agent of a plugin. In other agents, it names the agent that watches this one, a part of Claude Code that is not documented.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code ignores the field too, and its documentation does not name it. The install says so.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code ignores the field too, and its documentation does not name it. The install says so.",
       "claudeCode": "2.1.358",
       "source": "binary:observer"
     },
     {
       "id": "frontmatter.agent.observerMessage",
       "capability": "Is ignored in the agent of a plugin. In other agents, it is the message for the agent that watches this one, a part of Claude Code that is not documented.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code ignores the field too, and its documentation does not name it. The install says so.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code ignores the field too, and its documentation does not name it. The install says so.",
       "claudeCode": "2.1.358",
       "source": "binary:observerMessage"
     },
@@ -834,9 +834,9 @@
     {
       "id": "frontmatter.agent.permissionMode",
       "capability": "Is ignored in the agent of a plugin. In an agent of the user or the project, it sets which actions the agent may take without a question to the user.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Claude Code ignores the field too, and the install says so. Pi has no permission modes.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Claude Code ignores the field too, and the install says so. Pi has no permission modes.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents"
     },

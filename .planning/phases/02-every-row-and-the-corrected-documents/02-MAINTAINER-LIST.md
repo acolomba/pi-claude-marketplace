@@ -1,8 +1,20 @@
 # Phase 2: What waits for the maintainer
 
-This is the one list of everything in the parity ledger that waits for you. Each section starts with what you have to do. Nothing here is answered yet. "Q" numbers are the questions in `tmp/parity-ledger-questionable-decisions.md`, which is not in git.
+This is the one list of everything in the parity ledger that waits for you. Each section starts with what you have to do. "Q" numbers are the questions in `tmp/parity-ledger-questionable-decisions.md`, which is not in git.
 
 The parity gate accepts a decision as a reason only when the row of the decision in `.planning/PROJECT.md` says that you made, reviewed, or confirmed it (D-CPL1-03). Until then a row is `open` with PLDG-09 (D-CPL2-12), or its limit names PLDG-09 or PLDG-07. The verdicts below come from a run of the gate's own check over the decision IDs.
+
+## Answers of 2026-12-27
+
+You answered a part of this list. The sections below stay as they were written, so read them with these answers:
+
+- **Not applicable (Q1):** yes. The 119 rows have that state now (D-CPL-07).
+- **Features that Pi lacks (Q4):** not built. The 40 rows and 2 limits of PHEV-16 are deferred (D-CPL-06), and later phases follow the same rule.
+- **`CLAUDE_CODE_SUBAGENT_MODEL` (Q23, Q26):** its two limits stay (D-CPL-09).
+- **To follow Claude Code (Q13):** a project turns off a plugin of the user (PCMD-07), `allowedMcpServers` and `deniedMcpServers` of the user count (PMCP-14), `update` waits for a new version (PMNF-07), and a `SubagentStop` hook may take longer than one second (PHRN-15).
+- **Models of agents (Q20, Q21):** the rule of D-CPL-08 replaces the one that this list describes.
+
+Everything else still waits for you.
 
 ## Declines that need a yes or a no
 

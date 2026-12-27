@@ -333,7 +333,7 @@
       "limits": [
         {
           "text": "The value is never `auto`. When Pi itself chooses the model after the first sign-in, the hook gets `command`. Pi has no other automatic change of the model.",
-          "requirement": "PHEV-16"
+          "decision": "D-CPL-06"
         },
         {
           "text": "A choice in the list of Pi's `/model` command gives `command` and not `picker`, because Pi reports both in the same way. Only the keys that go to the next model give `picker`.",
@@ -866,9 +866,9 @@
     {
       "id": "hook.input.SessionStart.agent_type",
       "capability": "Names the agent when the user started the session with `claude --agent <name>`.",
-      "state": "open",
-      "requirement": "PLDG-09",
-      "note": "Proposed: not applicable. Pi has no option that starts a session as an agent, and the field is optional.",
+      "state": "not-applicable",
+      "decision": "D-CPL-07",
+      "why": "Pi has no option that starts a session as an agent, and the field is optional.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#sessionstart-input"
     },

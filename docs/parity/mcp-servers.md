@@ -6,7 +6,7 @@ Each row is a field of an MCP server, a mark of one of its tools, or something t
 
 This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
 
-## Open (34)
+## Open (33)
 
 This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it.
 
@@ -30,7 +30,6 @@ This is not built, or nothing proves it, or it waits for a decision. The row nam
 | `mcp.behavior.roots` | Answers a server that asks for the working folders with the folder of the session and each folder that the user added. This works, and no scenario proves it: a server that sends `roots/list`, and the answer that it gets. It also has a limit: the answer holds the folder of the session only, because Pi has no added folders. Whether that changes waits for a decision. | PLDG-10 | 2.1.358 (`binary:roots/list`) |
 | `mcp.behavior.same-server-twice` | Connects a server once when a plugin and another source give the same URL or the same command. Today each of them runs. | PMCP-03 | [2.1.358](https://code.claude.com/docs/en/mcp#scope-hierarchy-and-precedence) |
 | `mcp.behavior.schema-with-a-choice-at-the-top` | Turns an input schema with `anyOf`, `oneOf`, or `allOf` at its top into one plain object, because the API takes no other form, and tells Claude which parameters belong together. Today such a tool reaches an Anthropic model without the parameters that stand inside the choice, so Claude has to guess them. | PMCP-08 | [2.1.358](https://code.claude.com/docs/en/mcp#tool-input-schemas-with-a-root-level-combinator) |
-| `mcp.behavior.server-types-of-anthropic-hosts` | Connects servers of the types `sse-ide`, `ws-ide`, `sdk`, and `claudeai-proxy` for an editor or another program of Anthropic that hosts Claude Code. Proposed: not applicable. Such a server lives in the program that starts Claude Code, and Pi is not started by one. | PLDG-09 | 2.1.358 (`binary:claudeai-proxy`) |
 | `mcp.behavior.sign-in-with-oauth` | Signs the user in to a remote server in the browser, from the `/mcp` menu, and keeps the token for later sessions. This works, and no scenario proves it: a server that refuses a call without a token, the sign-in, and the call that then succeeds. It also has a limit: `/claude:plugin info` says that a server needs a sign-in and does not name the command that starts it. | PLDG-10 | [2.1.358](https://code.claude.com/docs/en/mcp#authenticate-with-remote-mcp-servers) |
 | `mcp.behavior.skills-of-a-server` | Offers the skills of a plugin server as `plugin_<plugin>_<server>:<skill>`, beside the skills that the plugin holds itself. | PMCP-04 | [2.1.358](https://code.claude.com/docs/en/mcp#use-skills-from-mcp-servers) |
 | `mcp.behavior.tasks` | Lets a server take a long call as a task: the call returns at once, Claude goes on, and the result comes when the task ends. pi-mcp-adapter can do this, but only for a server whose entry names a newer protocol version, and the extension writes none. A `protocolVersion` that the user adds to the entry survives an update. Pi's built-in MCP has no tasks. | PMCP-12 | [2.1.358](https://code.claude.com/docs/en/mcp#mcp-tasks-that-run-on-the-server) |
@@ -81,6 +80,14 @@ The maintainer decided against this.
 | Id | Capability | Evidence | Claude Code |
 | --- | --- | --- | --- |
 | `mcp.behavior.sampling` | Offers a server no way to ask for a reply of the model, so no server spends the user's tokens by itself. pi-mcp-adapter does offer it and asks the user first. Its one switch, `settings.sampling`, is for all servers of the user, so the extension leaves it alone. Pi's built-in MCP offers it to no server. | D-PG9-08 | 2.1.358 (`binary:sampling/createMessage`) |
+
+## Not applicable (1)
+
+This has no meaning for a plugin on Pi, and the maintainer approved that answer.
+
+| Id | Capability | Evidence | Claude Code |
+| --- | --- | --- | --- |
+| `mcp.behavior.server-types-of-anthropic-hosts` | Connects servers of the types `sse-ide`, `ws-ide`, `sdk`, and `claudeai-proxy` for an editor or another program of Anthropic that hosts Claude Code. | Such a server lives in the program that starts Claude Code, and Pi is not started by one.<br>D-CPL-07 | 2.1.358 (`binary:claudeai-proxy`) |
 
 ## Works (15)
 
