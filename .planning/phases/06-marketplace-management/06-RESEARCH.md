@@ -380,7 +380,7 @@ The prefixes AD, BS, MU, AU, RM and MV are free: the 299 cases and the Phase 5 p
 | MU4 | One of several is unreachable: named, and Retry takes it alone | S48 | Pi |
 | MU5 | Plugins of the update: versions, lost, held, failed, new dependency | | Pi |
 | MU6 | Nothing new: `already up to date`, no reload | S62 | Pi |
-| MU7 | The record goes during the update | | unit |
+| MU7 | The record goes during the update | | Pi |
 | AU1 | One configuration: runs at once, and the row changes its verb | S37, S63 | pair |
 | AU2 | Two: a form on the deciding one | S68, S76 | pair |
 | AU3 | Local overrides: the result names it | S63, S65 | pair |
@@ -511,20 +511,25 @@ const autoupdate = effectiveMarketplaceAutoupdate(name, local ?? base);
 | A1 | `onOutcome`, the source as a value and `removal-plan.ts` pass the boundary and dead-code gates | questions 1, 2, 5 | another place for the seam |
 | A2 | The reason of an unreadable catalog reaches the entry without a second read | question 3 | one more read, or a general sentence |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+The orchestrator answered all three under "Decided after research" in `06-CONTEXT.md`. The user did not rule on them, so they are among the points for the user's acceptance at the end of the phase.
 
 1. **What does the page offer for a record that no configuration declares?**
    - What we know: it exists for a needed dependency. Update works, Autoupdate is refused, Remove changes nothing.
    - What's unclear: no decision covers it.
    - Recommendation: `Configuration: none`, no Autoupdate. Remove opens a question that names what holds the record. It offers the button only when nothing does.
+   - RESOLVED: entry [Undeclared record].
 2. **Does the form trim blanks around a source?**
    - What we know: the command refuses `" /m/tools "`, and the pin sends the text as it is.
    - What's unclear: D-10 says one argument. A paste often brings a blank.
    - Recommendation: trim both ends before the command, and keep the text in the field.
+   - RESOLVED: entry [Source text].
 3. **Is it enough that Remove gives only a reason for some unreadable catalogs?**
    - What we know: the command refuses, and Update cannot help when a folder is gone. The user must bring it back or run `reset`.
    - What's unclear: D-08 says that Remove repairs such a marketplace.
    - Recommendation: accept it here. A change of the typed command is work of its own.
+   - RESOLVED: entry [Unreadable catalog].
 
 ## Decisions to revisit
 

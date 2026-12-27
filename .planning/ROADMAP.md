@@ -355,8 +355,33 @@ Plans:
   5. Remove previews affected plugins, retained declarations and dependencies with Cancel focused. Confirmation preserves other scopes and clears obsolete rows and retries.
   6. The comparison route Q1-box runs to its full length. It ends early in Phase 5, because the prototype’s marketplace page has rows of this phase there.
 
-**Plans**: TBD
+**Plans**: 0/8 plans complete in 8 waves
 **UI hint**: yes
+
+Plans:
+**Wave 1**
+- [ ] 06-01-PLAN.md — Fill an empty browser with Bootstrap, and carry every marketplace command.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 06-02-PLAN.md — Add a marketplace from a form, and edit its Source like any other field.
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 06-03-PLAN.md — Say exactly what an add did, and keep the secrets of a source hidden.
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 06-04-PLAN.md — Update one marketplace or many, and say what changed.
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 06-05-PLAN.md — Show the facts of a marketplace, and switch autoupdate for one or many.
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 06-06-PLAN.md — Remove a marketplace after a question that names everything that goes.
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 06-07-PLAN.md — Say why something stays, and clear every trace of a removed marketplace.
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 06-08-PLAN.md — Prove everything in one session, and correct the documents.
 
 ### Phase 7: Pending and Autoapply
 
@@ -398,7 +423,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
 | 5. Installed Plugin Management | 9/9 | Complete    | 2026-12-27 |
-| 6. Marketplace Management | 0/TBD | Not started | - |
+| 6. Marketplace Management | 0/8 | Not started | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
 

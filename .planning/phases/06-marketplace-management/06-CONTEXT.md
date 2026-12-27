@@ -10,7 +10,7 @@ Fill an empty browser and manage each marketplace. This phase adds the form `Add
 
 Pending and Autoapply are Phase 7. Import, Reset and Help are Phase 8.
 
-D-PBT-01 to D-PBT-07 in PROJECT.md and TUI-S01 to TUI-S119 in sketches/MANIFEST.md govern the interaction. A later decision wins over an earlier one. For this phase the main ones are TUI-S04, S16, S32, S37, S38, S40, S43, S46, S48 to S51, S54, S56 to S60, S63 to S66, S68, S72 to S77, S81, S85, S89 to S98, S100, S101, S103 to S108, S110, S111, S113 and S118.
+D-PBT-01 to D-PBT-08 in PROJECT.md and TUI-S01 to TUI-S119 in sketches/MANIFEST.md govern the interaction. A later decision wins over an earlier one. For this phase the main ones are TUI-S04, S16, S32, S37, S38, S40, S43, S46, S48 to S51, S54, S56 to S60, S63 to S66, S68, S72 to S77, S81, S85, S89 to S98, S100, S101, S103 to S108, S110, S111, S113 and S118.
 
 </domain>
 
@@ -74,7 +74,7 @@ The IDs D-01 to D-30 are local to this file. Do not cite them in source, tests o
 
 ### Decided after research
 - [Effective autoupdate] The browser reads the value as `marketplace list` does: Local's own value, then Base's, then the default for the name. Today an entry of Local without a value hides Base's, so Info can say `off` while the command says on. The first plan fixes this with a test.
-- [Undeclared record] Q: "What does the page of a record without a declaration offer?" → Selected: "No Autoupdate. The removal question gives the reason." — Both commands would fail or change nothing.
+- [Undeclared record] Q: "What does the page of a record without a declaration offer?" → Selected: "No Autoupdate. The removal question gives the reason." — The typed Autoupdate fails there. Remove can still uninstall what nothing holds, and then the question offers it. Otherwise it gives only the reason.
 - [Unreadable catalog] D-08 is too strong for Remove. The command refuses it in some cases. The row stays, and the question gives the reason and offers no Remove.
 - [Source text] The browser gives the source to the handler as a value, not as command text, because a text that starts with `--` cannot pass as text. Blanks around it are removed for the command. The field keeps them.
 - [Outcomes] Add and Remove report a small typed fact of what they did. Their rows look the same for different ends. The typed commands do not change.
@@ -84,6 +84,7 @@ The IDs D-01 to D-30 are local to this file. Do not cite them in source, tests o
 - [Full removal] The question also names the dependencies that become unused, because the command uninstalls them. A plugin elsewhere that needs a removed one does not block a full removal, so the question warns: it still loads, and the next `/claude:plugin apply` disables it while the marketplace is missing.
 - [One of two configurations] Only this removal is refused with `{dependents remain}`. The question then gives the reason and offers no Remove.
 - [Evidence] The entry `marketplace actions` becomes three entries, so that each plan ends its own part.
+- [Info] The user decided on 2026-12-27 that Info says what an entry is, whatever its state (D-PBT-08). The page and Info of a marketplace use the same labels in every state, and show the state, such as the autoupdate value or an unreadable catalog, in a row of its own.
 
 ### Claude's Discretion
 Module layout, the exact words where the prototype has none, and how the browser learns the effective autoupdate and the removal plan without the network. List what a maintainer may want to revisit in each SUMMARY under "Decisions to revisit".
