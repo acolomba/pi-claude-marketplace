@@ -919,19 +919,18 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 
 <!-- fields: mcp-config-notice -->
 
-| Field path    | Type     | Presence    | Meaning                                                                                                                                                                                                      |
-| ------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `kind`        | string   | required    | McpConfigNoticeKind.                                                                                                                                                                                         |
-| `scope`       | Scope    | required    | Scope of the config file.                                                                                                                                                                                    |
-| `file`        | string   | required    | `mcp-adapter.json`, or `mcp.json` for a `comments-dropped` notice from `reset`.                                                                                                                              |
-| `plugin`      | string   | conditional | Required for every kind except `comments-dropped` and `left-unchanged`. Plugin that provides `server`.                                                                                                       |
-| `server`      | string   | conditional | Required where `plugin` is. Server key in `file`, or for `option-blocked` the server's declared name, whose entry in `file` is held back.                                                                    |
-| `marketplace` | string   | conditional | Required for `option-blocked`: marketplace of `plugin`.                                                                                                                                                      |
-| `fields`      | string[] | conditional | Required for `override-kept` and `tool-rules-unenforced`. Field names, in their file order.                                                                                                                  |
-| `names`       | string[] | conditional | Required for `variables-missing` and `credentials-blanked`: variable names. Required for `option-blocked`: option keys. Each in first-seen order.                                                            |
-| `reason`      | string   | conditional | Required for `ca-file-removed`: McpCaFileRemovedReason, why the entry no longer holds the `caFile`. Required for `option-blocked`: McpOptionBlockedReason, why the server is held back.                      |
-| `undeclared`  | string[] | optional    | For `option-blocked`: the keys of `names` that the plugin does not declare. Absent when there is none.                                                                                                       |
-| `resavable`   | string[] | optional    | For `option-blocked` with the reason `secret`: the keys of `names` that are a secret only because their value stands in `claude-plugins.secrets.json`, so a new save can move it. Absent when there is none. |
+| Field path    | Type     | Presence    | Meaning                                                                                                                                                                                 |
+| ------------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`        | string   | required    | McpConfigNoticeKind.                                                                                                                                                                    |
+| `scope`       | Scope    | required    | Scope of the config file.                                                                                                                                                               |
+| `file`        | string   | required    | `mcp-adapter.json`, or `mcp.json` for a `comments-dropped` notice from `reset`.                                                                                                         |
+| `plugin`      | string   | conditional | Required for every kind except `comments-dropped` and `left-unchanged`. Plugin that provides `server`.                                                                                  |
+| `server`      | string   | conditional | Required where `plugin` is. Server key in `file`, or for `option-blocked` the server's declared name, whose entry in `file` is held back.                                               |
+| `marketplace` | string   | conditional | Required for `option-blocked`: marketplace of `plugin`.                                                                                                                                 |
+| `fields`      | string[] | conditional | Required for `override-kept` and `tool-rules-unenforced`. Field names, in their file order.                                                                                             |
+| `names`       | string[] | conditional | Required for `variables-missing` and `credentials-blanked`: variable names. Required for `option-blocked`: option keys. Each in first-seen order.                                       |
+| `reason`      | string   | conditional | Required for `ca-file-removed`: McpCaFileRemovedReason, why the entry no longer holds the `caFile`. Required for `option-blocked`: McpOptionBlockedReason, why the server is held back. |
+| `undeclared`  | string[] | optional    | For `option-blocked`: the keys of `names` that the plugin does not declare. Absent when there is none.                                                                                  |
 
 <!-- /fields -->
 

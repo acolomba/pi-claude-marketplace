@@ -125,12 +125,6 @@ export interface ResolvedOptions {
    */
   readonly sensitive: ReadonlySet<string>;
   /**
-   * D-PO4-02: the keys of `sensitive` that the plugin declares and does not mark
-   * as sensitive, set only when there is one. Such an option is a secret only
-   * while its value stands in the secrets file, so a save can end that.
-   */
-  readonly fileSecrets?: ReadonlySet<string>;
-  /**
    * D-PG10-25: set only on the options of an install record whose stored
    * `userConfig` does not parse. They declare options with no values, so
    * every pass that names an option refuses it, and a hook says why.
@@ -537,20 +531,15 @@ export function resolveOptions(
     undeclared: new Set(),
   };
   resolveInto(draft, options, saved);
-  const secrets = valuesIn(saved.secrets);
   const sensitive = new Set([
     ...Array.from(options).flatMap(([key, option]) => (option.sensitive === true ? [key] : [])),
-    ...secrets.keys(),
+    ...valuesIn(saved.secrets).keys(),
   ]);
-  const fileSecrets = Array.from(options).flatMap(([key, option]) =>
-    option.sensitive !== true && secrets.has(key) ? [key] : [],
-  );
   const unread = unreadFilesOf(saved);
   const { refused, refusedUndeclared, undeclared, ...resolved } = draft;
   return {
     ...resolved,
     sensitive,
-    ...(fileSecrets.length === 0 ? {} : { fileSecrets: new Set(fileSecrets) }),
     ...(refused.size === 0 ? {} : { refused }),
     ...(refusedUndeclared.size === 0 ? {} : { refusedUndeclared }),
     ...(undeclared.size === 0 ? {} : { undeclared }),

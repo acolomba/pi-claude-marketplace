@@ -3475,14 +3475,6 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
       reason: "unset",
       undeclared: ["extra"],
     },
-    {
-      kind: "option-blocked",
-      ...subject,
-      marketplace: "mp",
-      names: ["token", "mode"],
-      reason: "secret",
-      resavable: ["mode"],
-    },
   ] as const;
 
   // act
@@ -3515,14 +3507,6 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
         names: ["token", "extra"],
         reason: "unset",
         undeclared: ["extra"],
-      },
-      {
-        kind: "option-blocked",
-        ...subject,
-        marketplace: "mp",
-        names: ["token", "mode"],
-        reason: "secret",
-        resavable: ["mode"],
       },
     ],
   });

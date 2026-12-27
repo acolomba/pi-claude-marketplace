@@ -45,7 +45,6 @@ import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
-import { withMovableFileSecrets } from "../file-secrets.ts";
 import { recordedMcpServers, recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
@@ -221,10 +220,7 @@ export async function syncPluginOptionServers(
     return synced.notices;
   }
 
-  const { owner } = facts;
-  const place = { scope, cwd, plugin, marketplace, owner };
-  const recorded = await withMovableFileSecrets(facts.options, place);
-  const options = declaredOptions(withAdapterOptionValues(recorded, env));
+  const options = declaredOptions(withAdapterOptionValues(facts.options, env));
   if (options === undefined) {
     return synced.notices;
   }

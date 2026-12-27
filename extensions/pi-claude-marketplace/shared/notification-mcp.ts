@@ -1,5 +1,4 @@
 import {
-  correctionFirst,
   correctSavedFiles,
   optionFileNames,
   optionRemedies,
@@ -136,33 +135,9 @@ function optionBlockedCause(notice: McpOptionBlockedNotice): string {
 }
 
 /**
- * What the user does about the keys that are a secret only because their value
- * stands in the secrets file: a new save moves the value (D-PO4-02). The text
- * does not promise that the server starts, because the server can name another
- * secret too.
- */
-function resaveRemedies(notice: McpOptionBlockedNotice): readonly string[] {
-  const keys = (notice.resavable ?? []).map(printable);
-  if (keys.length === 0) {
-    return [];
-  }
-
-  const [facts, values] =
-    keys.length === 1
-      ? ["is a secret only because its value stands", "the value"]
-      : ["are secrets only because their values stand", "the values"];
-  const id = printable(`${notice.plugin}@${notice.marketplace}`);
-  return [
-    `${keys.join(", ")} ${facts} in claude-plugins.secrets.json.`,
-    ...correctionFirst(notice.unread ?? []),
-    `To change this, save ${values} again with /claude:plugin configure ${id} KEY=VALUE, and then run /reload.`,
-  ];
-}
-
-/**
- * What the user does about the keys of a notice. A server that names an option
- * that its plugin marks as sensitive in a field other than `env` has no next step,
- * because no server gets a secret there yet (D-PO4-04, D-PO5-01).
+ * What the user does about the keys of a notice. A server that names a secret
+ * in `command`, `args`, or `url` has no next step, because no server gets a
+ * secret there yet (D-PO4-04, D-PO5-01).
  */
 function optionBlockedRemedies(
   notice: McpOptionBlockedNotice,
@@ -170,7 +145,7 @@ function optionBlockedRemedies(
 ): readonly string[] {
   switch (notice.reason) {
     case "secret":
-      return resaveRemedies(notice);
+      return [];
     case "unreadable":
       return [correctSavedFiles(awaitedFiles(notice))];
     case "refused":

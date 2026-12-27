@@ -2658,7 +2658,6 @@ describe("resolveRawSurface", () => {
           names: ["https://u:tok@h/k"],
           reason: "unset",
           undeclared: ["https://u:tok@h/k"],
-          resavable: ["https://u:tok@h/k"],
         },
       ],
     } as const;
@@ -2681,7 +2680,6 @@ describe("resolveRawSurface", () => {
           names: ["https://***@h/k"],
           reason: "unset",
           undeclared: ["https://***@h/k"],
-          resavable: ["https://***@h/k"],
         },
       ],
     });

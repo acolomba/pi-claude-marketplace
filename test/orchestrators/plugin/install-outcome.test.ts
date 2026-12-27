@@ -3419,7 +3419,7 @@ test("D-PG10-21: the mcp phase holds back and records a server that names a requ
   });
 });
 
-test("D-PO4-02: the mcp phase names an option that is a secret only through the secrets file", async (t) => {
+test("D-PO4-02: the mcp phase holds back a server whose argument names an option that is a secret only through the secrets file", async (t) => {
   // act
   const staged = await stagedOptionServers(
     t,
@@ -3441,7 +3441,6 @@ test("D-PO4-02: the mcp phase names an option that is a secret only through the 
         marketplace: "marketplace",
         names: ["token"],
         reason: "secret",
-        resavable: ["token"],
       },
     ],
   });

@@ -1169,7 +1169,6 @@ test("D-PO4-02: the servers of the plugin follow a value that replaces a secret"
           server: "keyed",
           names: ["count"],
           reason: "secret",
-          resavable: ["count"],
         },
       ],
       [],
