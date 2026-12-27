@@ -6,14 +6,17 @@
 // The list only reads. It takes no lock, as `list` and `info` take none, and it
 // works for a disabled plugin too. It finds the records with the search of the
 // save, so the list and the save always speak of the same installations. A
-// plugin that it cannot read gets the row that a save gets.
+// plugin that it cannot read gets the row that a save gets. Two scopes whose
+// records declare the same options share one list.
 //
 // The list says that an option is set and never what its value is (D-PO1-09).
 //
 // NFR-5: offline. It names no git surface.
 
+import { isDeepStrictEqual } from "node:util";
+
 import { optionStatesOf } from "../../domain/option-state.ts";
-import { parseUserConfig } from "../../domain/user-config.ts";
+import { parseUserConfig, type UserConfigSchema } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -28,7 +31,6 @@ import { installedPlugins } from "./option-save.ts";
 
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
-import type { PluginOptionList } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { InstalledPlugin } from "./option-save.ts";
 
@@ -41,6 +43,12 @@ export interface OptionListRequest {
   readonly marketplace: string;
   /** The scopes to read, in the order of their lists. */
   readonly scopes: readonly Scope[];
+}
+
+/** The options that the record of each scope in `scopes` declares. */
+interface Declaration {
+  readonly scopes: Scope[];
+  readonly schema: UserConfigSchema;
 }
 
 /** Sends the one failed row of a list that was not made. */
@@ -101,8 +109,7 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
   }
 
   const id = `${plugin}@${marketplace}`;
-  const saved = (await readSavedOptions(locationsFor("user", cwd))).of(id);
-  const lists: PluginOptionList[] = [];
+  const declarations: Declaration[] = [];
   for (const { scope, record } of installed) {
     // D-PG10-14: `null` records a plugin that declares no options.
     const declared = parseUserConfig(record.userConfig ?? {});
@@ -112,8 +119,19 @@ export async function listPluginOptions(request: OptionListRequest): Promise<voi
       return;
     }
 
-    lists.push({ scopes: [scope], options: optionStatesOf(declared.schema, saved) });
+    const { schema } = declared;
+    const equal = declarations.find((other) => isDeepStrictEqual(other.schema, schema));
+    if (equal === undefined) {
+      declarations.push({ scopes: [scope], schema });
+    } else {
+      equal.scopes.push(scope);
+    }
   }
 
+  const saved = (await readSavedOptions(locationsFor("user", cwd))).of(id);
+  const lists = declarations.map(({ scopes, schema }) => ({
+    scopes,
+    options: optionStatesOf(schema, saved),
+  }));
   notifyPluginOptions(ctx, run, { kind: "plugin-options", plugin: id, lists });
 }

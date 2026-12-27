@@ -6377,6 +6377,40 @@ Set values with /claude:plugin configure demo@tools KEY=VALUE.
 
 A saved value that does not fit its option has the reason below it. A sensitive option with a value in `claude-plugins.json` is not usable either.
 
+<!-- catalog-state: configure-list-unreadable -->
+
+```text
+Options for demo@tools:
+  url -- Server URL (required, claude-plugins.json cannot be read)
+  depth -- Depth (optional, claude-plugins.json cannot be read)
+
+Correct the user's claude-plugins.json, and then run /reload.
+```
+
+While the saved values cannot be read, the reason stands in the place of each state. The last line does not name the command, because `configure` can refuse to write such a file.
+
+<!-- catalog-state: configure-list-both-scopes -->
+
+```text
+Options for demo@tools [project]:
+  url -- Server URL (required, set)
+
+Options for demo@tools [user]:
+  depth -- Depth (optional, not set)
+
+Set values with /claude:plugin configure demo@tools KEY=VALUE.
+```
+
+A plugin that both scopes have installed gets one list when the two records declare the same options, and its heading names no scope. When the two records differ, each scope has its own list, the project's first. The saved values are the same for both.
+
+<!-- catalog-state: configure-list-no-options -->
+
+```text
+demo@tools has no options to set.
+```
+
+When only one of two scopes declares no option, its sentence names the scope, as in `demo@tools [user] has no options to set.`
+
 A plugin that is not installed, a record whose options do not parse, and a `state.json` that does not load give the failed row that a save gives: see [`/claude:plugin configure`](#claudeplugin-configure-pluginmarketplace-keyvalue-).
 
 ### Reload started (RELOADCMD-D1)

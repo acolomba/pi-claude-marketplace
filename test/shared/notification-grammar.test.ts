@@ -2911,7 +2911,9 @@ for (const { title, option, text } of [
       state: "unreadable",
       reason: "claude-plugins.json cannot be read",
     },
-    text: `  url -- Server URL (optional, claude-plugins.json cannot be read)${SET_VALUES_LINE}`,
+    text:
+      "  url -- Server URL (optional, claude-plugins.json cannot be read)\n\n" +
+      "Correct the user's claude-plugins.json, and then run /reload.",
   },
   {
     title: "a plugin with only sensitive options without the command that sets a value",
@@ -2932,6 +2934,65 @@ for (const { title, option, text } of [
 
     // assert
     assert.deepStrictEqual(notifyArguments, [`Options for demo@tools:\n${text}`, "info"]);
+  });
+}
+
+const URL_STATE = {
+  key: "url",
+  title: "Server URL",
+  required: true,
+  sensitive: false,
+  state: "set",
+} as const;
+const DEPTH_STATE = {
+  key: "depth",
+  title: "Depth",
+  required: false,
+  sensitive: false,
+  state: "not-set",
+} as const;
+
+for (const { title, lists, text } of [
+  {
+    title: "names no scope for one list of both scopes",
+    lists: [{ scopes: ["project", "user"], options: [URL_STATE] }],
+    text: `Options for demo@tools:\n  url -- Server URL (required, set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "names the scope of each of two lists",
+    lists: [
+      { scopes: ["project"], options: [URL_STATE] },
+      { scopes: ["user"], options: [DEPTH_STATE] },
+    ],
+    text:
+      "Options for demo@tools [project]:\n  url -- Server URL (required, set)\n\n" +
+      `Options for demo@tools [user]:\n  depth -- Depth (optional, not set)${SET_VALUES_LINE}`,
+  },
+  {
+    title: "names the scope without options beside a scope with options",
+    lists: [
+      { scopes: ["project"], options: [URL_STATE] },
+      { scopes: ["user"], options: [] },
+    ],
+    text:
+      "Options for demo@tools [project]:\n  url -- Server URL (required, set)\n\n" +
+      `demo@tools [user] has no options to set.${SET_VALUES_LINE}`,
+  },
+  {
+    title: "gives one sentence for a plugin without options",
+    lists: [{ scopes: ["user"], options: [] }],
+    text: "demo@tools has no options to set.",
+  },
+] as const) {
+  test(`D-PO3-05: formatRawSurface plugin-options ${title}`, () => {
+    // arrange
+    const surface = { kind: "plugin-options", plugin: "demo@tools", lists } as const;
+
+    // act
+    const notifyArguments = formatRawSurface(surface, "/reload");
+
+    // assert
+    assert.deepStrictEqual(notifyArguments, [text, "info"]);
   });
 }
 

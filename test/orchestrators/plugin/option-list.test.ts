@@ -110,6 +110,79 @@ for (const { scope, enabled } of [
   });
 }
 
+for (const { label, project, user, message } of [
+  {
+    label: "one list for two records that declare the same options",
+    project: URL_OPTION,
+    user: URL_OPTION,
+    message: `Options for demo@catalog:\n  url -- Server URL (optional, not set)\n\n${SET_LINE}`,
+  },
+  {
+    label: "a list for each scope, the project's first, for two records that differ",
+    project: URL_OPTION,
+    user: DEPTH_OPTION,
+    message:
+      "Options for demo@catalog [project]:\n  url -- Server URL (optional, not set)\n\n" +
+      `Options for demo@catalog [user]:\n  depth -- Depth (optional, not set)\n\n${SET_LINE}`,
+  },
+  {
+    label: "a list for each scope when only another field of the option differs",
+    project: URL_OPTION,
+    user: { url: { ...URL_OPTION.url, description: "Another server." } },
+    message:
+      "Options for demo@catalog [project]:\n  url -- Server URL (optional, not set)\n\n" +
+      `Options for demo@catalog [user]:\n  url -- Server URL (optional, not set)\n\n${SET_LINE}`,
+  },
+  {
+    label: "a sentence for the scope whose record declares no option",
+    project: null,
+    user: URL_OPTION,
+    message:
+      "demo@catalog [project] has no options to set.\n\n" +
+      `Options for demo@catalog [user]:\n  url -- Server URL (optional, not set)\n\n${SET_LINE}`,
+  },
+  {
+    label: "one sentence for two records that declare no option",
+    project: null,
+    user: {},
+    message: "demo@catalog has no options to set.",
+  },
+]) {
+  test(`D-PO3-05: gives ${label}`, async (t) => {
+    // arrange
+    const tree = await createTree(t);
+    await seedDemo(tree.project, project);
+    await seedDemo(tree.user, user);
+
+    // act
+    const notifications = await list(tree);
+
+    // assert
+    assert.deepStrictEqual(notifications, [{ message, severity: "info" }]);
+  });
+}
+
+test("D-PO3-05: says to correct the user's config while its saved values cannot be read", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.project, URL_OPTION);
+  await writeText(tree.user.baseConfigJsonPath, '{ "marked');
+
+  // act
+  const notifications = await list(tree);
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "Options for demo@catalog:\n" +
+        "  url -- Server URL (optional, claude-plugins.json cannot be read)\n\n" +
+        "Correct the user's claude-plugins.json, and then run /reload.",
+      severity: "info",
+    },
+  ]);
+});
+
 test("ISO-01: reads only the scopes of the request", async (t) => {
   // arrange
   const tree = await createTree(t);
@@ -138,7 +211,7 @@ test("D-PG10-14: takes a record with no userConfig as a plugin without options",
 
   // assert
   assert.deepStrictEqual(notifications, [
-    { message: "Options for demo@catalog:", severity: "info" },
+    { message: "demo@catalog has no options to set.", severity: "info" },
   ]);
 });
 

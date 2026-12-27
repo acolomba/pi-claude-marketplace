@@ -3,6 +3,7 @@ import { formatCauseChain } from "./errors.ts";
 import { composeMcpConfigNoticesText } from "./notification-mcp.ts";
 import { RAW_SURFACE_SEVERITY } from "./notification-resolve.ts";
 import { tallyCategory } from "./notification-summary.ts";
+import { CORRECT_SAVED_OPTIONS } from "./option-remedies.ts";
 import { stateGenerationRemedy } from "./state-generation-remedy.ts";
 
 import type { SerializedCauseChain } from "./errors.ts";
@@ -1518,20 +1519,41 @@ function pluginOptionLines(option: PluginOptionState): readonly string[] {
   ];
 }
 
+/** One list under its heading, or the sentence for a plugin that declares no option. */
+function pluginOptionBlock(subject: string, options: readonly PluginOptionState[]): string {
+  return options.length === 0
+    ? `${subject} has no options to set.`
+    : [`Options for ${subject}:`, ...options.flatMap(pluginOptionLines)].join("\n");
+}
+
 /**
- * D-PO3-05: the options of a plugin, and then the command that sets one. The
- * command refuses a sensitive option (D-PO1-07), so a plugin with no other
- * option gets no last line.
+ * What the user does next, if anything. `configure` can refuse to write a file
+ * whose saved values cannot be read, so the user corrects that file first. It
+ * always refuses a sensitive option (D-PO1-07).
+ */
+function pluginOptionStep(plugin: string, options: readonly PluginOptionState[]): string[] {
+  if (options.some(({ state }) => state === "unreadable")) {
+    return [CORRECT_SAVED_OPTIONS];
+  }
+
+  return options.some(({ sensitive }) => !sensitive)
+    ? [`Set values with /claude:plugin configure ${plugin} KEY=VALUE.`]
+    : [];
+}
+
+/**
+ * D-PO3-05: the options of a plugin, and then the next step. A list names its
+ * scope only beside another list.
  */
 function composePluginOptionsText({ plugin, lists }: PluginOptionsSurface): string {
-  const blocks = lists.map(({ options }) =>
-    [`Options for ${plugin}:`, ...options.flatMap(pluginOptionLines)].join("\n"),
+  const blocks = lists.map(({ scopes, options }) =>
+    pluginOptionBlock(lists.length === 1 ? plugin : `${plugin} [${scopes.join(", ")}]`, options),
   );
-  const canSet = lists.some(({ options }) => options.some(({ sensitive }) => !sensitive));
-  return [
-    ...blocks,
-    ...(canSet ? [`Set values with /claude:plugin configure ${plugin} KEY=VALUE.`] : []),
-  ].join("\n\n");
+  const step = pluginOptionStep(
+    plugin,
+    lists.flatMap(({ options }) => options),
+  );
+  return [...blocks, ...step].join("\n\n");
 }
 
 /**
