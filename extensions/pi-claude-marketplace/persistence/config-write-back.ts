@@ -190,6 +190,34 @@ export async function writePluginOptions(
 }
 
 /**
+ * D-PO4-06: deletes the whole `pluginConfigs` entry of each listed plugin in
+ * one write. A `pluginConfigs` with no entry left goes too, and every other
+ * member of the file stays. A `pluginConfigs` that is no object is the user's
+ * own text, so it throws and nothing is written.
+ */
+export async function deletePluginOptions(
+  current: ScopeConfig,
+  targetConfigPath: string,
+  scopeRoot: string,
+  pluginIds: readonly string[],
+): Promise<void> {
+  const patched: Record<string, unknown> = { ...current, schemaVersion: 1 };
+  const configs = objectMember(
+    patched,
+    "pluginConfigs",
+    `"pluginConfigs" in ${basename(targetConfigPath)}`,
+  );
+  const kept = Object.entries(configs).filter(([pluginId]) => !pluginIds.includes(pluginId));
+  if (kept.length === 0) {
+    delete patched.pluginConfigs;
+  } else {
+    patched.pluginConfigs = Object.fromEntries(kept);
+  }
+
+  await saveConfig(targetConfigPath, patched, scopeRoot);
+}
+
+/**
  * AAP-04: write the top-level `autoapply` value. Every other member, and any
  * unknown forward-compat key, is preserved (D-09).
  */

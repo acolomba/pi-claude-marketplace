@@ -442,3 +442,114 @@ Feature: Plugin uninstall
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
       | lib@tools | 1.0.0   | true    |
+
+  Scenario: Uninstalling a plugin from the project scope deletes its saved options and says so (D-PO4-06)
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "schemaVersion": 1,
+        "pluginConfigs": {
+          "other@fixtures": { "options": { "region": "eu" } },
+          "demo@fixtures": { "options": { "mode": "dummy-value-7" } }
+        },
+        "autoapply": false
+      }
+      """
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade                                                                                                                                                                                      |
+      | severity     | info                                                                                                                                                                                         |
+      | needs reload | true                                                                                                                                                                                         |
+      | advisories   | Deleted the saved options of demo@fixtures. If another project uses demo@fixtures, save its options there again with /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the user scope holds this text:
+      """
+      {
+        "schemaVersion": 1,
+        "pluginConfigs": {
+          "other@fixtures": {
+            "options": {
+              "region": "eu"
+            }
+          }
+        },
+        "autoapply": false
+      }
+
+      """
+
+  Scenario: Uninstalling a plugin from the user scope deletes its saved options and says nothing about them (D-PO4-06)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      {
+        "demo@fixtures": { "options": { "mode": "dummy-value-7" } },
+        "other@fixtures": { "options": { "region": "eu" } }
+      }
+      """
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | uninstalled |         | user  | 1.0.0   |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "other@fixtures": { "options": { "region": "eu" } } }
+      """
+
+  Scenario Outline: Uninstalling a plugin from the project scope keeps its saved options while the user scope <still has it> (D-PO4-06)
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given the user has run "<command>", which did not fail
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "plugins" member:
+      """
+      <declared plugins>
+      """
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      {
+        "demo@fixtures": { "options": { "mode": "dummy-value-7" } },
+        "other@fixtures": { "options": { "region": "eu" } }
+      }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
+    Then the config bytes of the user scope are unchanged
+
+    Examples:
+      | still has it                   | command                                               | declared plugins        |
+      | has it installed               | /claude:plugin list --scope user                      | {}                      |
+      | has it installed and disabled  | /claude:plugin disable demo@fixtures --scope user     | {}                      |
+      | only declares it in the config | /claude:plugin uninstall demo@fixtures --scope user   | { "demo@fixtures": {} } |
+
+  Scenario: Uninstalling a plugin with no saved options changes no byte of the user's config (D-PO4-06)
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given a config in scope user and layer base, with this text:
+      """
+      {"pluginConfigs": {"other@fixtures": {"options": {"region": "eu"}}}}
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin uninstall demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status      | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | uninstalled |         | project | 1.0.0   |
+    Then the config bytes of the user scope are unchanged
