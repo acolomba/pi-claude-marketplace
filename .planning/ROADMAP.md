@@ -319,7 +319,7 @@ Plans:
   3. A `PostModelSwitch` hook that names `claude-opus-5-6` or `claude-sonnet-5-6` runs on a switch to that model, a hook for another model does not, and the install reports no matcher mismatch for these names (PMDL-02).
   4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a subagent runs on that model wherever Claude Code lets the variable decide (PMDL-03).
   5. An agent runs on the model of its frontmatter with no flag, or PMDL-04 is closed with the maintainer's decision ID (PMDL-04).
-**Plans**: 9/10 plans executed
+**Plans**: 10/10 plans executed
 
 Plans:
 **Wave 1**
@@ -345,7 +345,7 @@ Plans:
 
 **Wave 7** *(after the review of 2026-12-27)*
 
-- [ ] 04-10-PLAN.md — Write the real model into each call that starts an agent, and take our entries out of `/model`
+- [x] 04-10-PLAN.md — Write the real model into each call that starts an agent, and take our entries out of `/model`
 
 #### Phase 5: Plugin Names, Manifest, and Catalog
 
@@ -818,7 +818,7 @@ Plans:
 | 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
 | 2. Every Row and the Corrected Documents | 22/22 | Complete    | 2026-12-26 |
 | 3. Release Check | 3/3 | Waits for the maintainer | - |
-| 4. Current Models | 9/10 | In progress | - |
+| 4. Current Models | 10/10 | Verification | - |
 | 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |
 | 6. Hook Matching and Sources | 0/TBD | Not started | - |
 | 7. Hook Process, Answers, and Notices | 0/TBD | Not started | - |
