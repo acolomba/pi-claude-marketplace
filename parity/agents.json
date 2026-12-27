@@ -702,7 +702,7 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "Nothing turns the notes off. The variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY` has no effect.",
+          "text": "Nothing turns the notes off. The setting `autoMemoryEnabled` and the variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY` have no effect.",
           "requirement": "PLDG-09"
         }
       ],

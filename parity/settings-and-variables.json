@@ -637,6 +637,15 @@
       "source": "https://code.claude.com/docs/en/settings-reference#appendplugins"
     },
     {
+      "id": "setting.key.autoMemoryEnabled",
+      "capability": "With `false`, turns off the memory of Claude Code, and with it the `memory` field of an agent.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "The setting has no effect here, and nothing else turns off the notes of an agent (`frontmatter.agent.memory`). Proposed: deferred. The variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY` does the same for one session.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#automemoryenabled"
+    },
+    {
       "id": "setting.key.autoUpdate",
       "capability": "Updates a marketplace and the plugins installed from it in the background. Unless it is set, most official marketplaces update by themselves, and most others do not.",
       "state": "shipped-with-limit",
@@ -854,6 +863,15 @@
       "source": "https://code.claude.com/docs/en/settings-reference#enabledplugins"
     },
     {
+      "id": "setting.key.env",
+      "capability": "Sets environment variables for each session and for the programs that it starts, such as the hooks and the MCP servers of a plugin.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "The setting has no effect here. A user can set the variables before Pi starts. Proposed: deferred.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#env"
+    },
+    {
       "id": "setting.key.extraKnownMarketplaces",
       "capability": "Names the marketplaces that Claude Code should know, each with its source, so that all who work in a project get the same ones.",
       "state": "shipped-with-limit",
@@ -975,6 +993,15 @@
       "source": "https://code.claude.com/docs/en/settings-reference#prependplugins"
     },
     {
+      "id": "setting.key.sandbox",
+      "capability": "Runs the Bash commands of Claude in a sandbox. While it is on, an HTTP hook of a plugin reaches only the hosts of `sandbox.network.allowedDomains`.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Pi has no sandbox of this kind for its Bash tool. Proposed: not applicable.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#sandbox"
+    },
+    {
       "id": "setting.key.skillListingBudgetFraction",
       "capability": "Sets which share of the context the list of skills may fill. When the list is longer, the skills used least lose their description.",
       "state": "open",
@@ -1042,6 +1069,15 @@
       "note": "Proposed: not applicable. It needs a sign-in to claude.ai, and there is no public way to ask what the account has turned on.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/settings-reference#syncclaudeaiskills"
+    },
+    {
+      "id": "setting.key.ultracode",
+      "capability": "Starts each session in the mode in which Claude plans a workflow for each larger task.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: not applicable. It is about workflows that Claude writes, and not about the workflows of a plugin.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/settings-reference#ultracode"
     },
     {
       "id": "setting.key.workflowKeywordTriggerEnabled",

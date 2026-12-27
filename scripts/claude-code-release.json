@@ -27,6 +27,7 @@
       "ids": [
         "setting.key.allowedMarketplaces",
         "setting.key.availableModelsMatch",
+        "setting.key.enforceAvailableModels",
         "setting.key.modelSettings"
       ],
       "standsIn": [
@@ -39,6 +40,7 @@
       "why": "The setting chooses or limits something that a plugin can bring, and the row of that thing covers it.",
       "ids": [
         "setting.key.agent",
+        "setting.key.preferredNotifChannel",
         "setting.key.subagentPromptCacheTtl",
         "setting.key.subagentStatusLine",
         "setting.key.theme",
@@ -49,7 +51,8 @@
         "frontmatter.agent.experimental.cacheTtl",
         "manifest.settings.subagentStatusLine",
         "manifest.plugin.experimental.themes",
-        "frontmatter.agent.isolation"
+        "frontmatter.agent.isolation",
+        "plugin.behavior.mods"
       ]
     },
     {
@@ -162,7 +165,6 @@
         "setting.key.autoDreamEnabled",
         "setting.key.autoInstallIdeExtension",
         "setting.key.autoMemoryDirectory",
-        "setting.key.autoMemoryEnabled",
         "setting.key.autoMode",
         "setting.key.autoScrollEnabled",
         "setting.key.autoUpdatesChannel",
@@ -206,8 +208,6 @@
         "setting.key.emojiCompletionEnabled",
         "setting.key.enableArtifact",
         "setting.key.enforceAnthropicSignIn",
-        "setting.key.enforceAvailableModels",
-        "setting.key.env",
         "setting.key.externalEditorContext",
         "setting.key.fallbackModel",
         "setting.key.fastMode",
@@ -247,7 +247,6 @@
         "setting.key.prStatusFooterEnabled",
         "setting.key.prUrlTemplate",
         "setting.key.precomputeCompactionEnabled",
-        "setting.key.preferredNotifChannel",
         "setting.key.prefersReducedMotion",
         "setting.key.processWrapper",
         "setting.key.promptCacheTtl",
@@ -259,7 +258,6 @@
         "setting.key.requiredMinimumVersion",
         "setting.key.respectGitignore",
         "setting.key.respondToBashCommands",
-        "setting.key.sandbox",
         "setting.key.showClearContextOnPlanAccept",
         "setting.key.showMessageTimestamps",
         "setting.key.showNotificationPreviews",
@@ -286,7 +284,6 @@
         "setting.key.timeZone",
         "setting.key.todoFeatureEnabled",
         "setting.key.tui",
-        "setting.key.ultracode",
         "setting.key.useAutoModeDuringPlan",
         "setting.key.verbose",
         "setting.key.viewMode",

@@ -9,6 +9,12 @@
         "N-34"
       ]
     },
+    "env.var.CLAUDE_AUTO_BACKGROUND_TASKS": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
     "env.var.CLAUDE_CODE_DISABLE_BACKGROUND_TASKS": {
       "research": [
         "FK-05"
@@ -18,6 +24,18 @@
       "research": [
         "N-17"
       ]
+    },
+    "env.var.CLAUDE_CODE_DISABLE_FILE_MENTIONS": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
+    "env.var.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
     },
     "env.var.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": {
       "research": [
@@ -49,6 +67,30 @@
         "N-29"
       ]
     },
+    "env.var.CLAUDE_CODE_FORK_SUBAGENT": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
+    "env.var.CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
+    "env.var.CLAUDE_CODE_MAX_MCP_DESCRIPTION_LENGTH": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
+    "env.var.CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
     "env.var.CLAUDE_CODE_MCP_ALLOWLIST_ENV": {
       "research": [
         "N-25"
@@ -63,6 +105,12 @@
       "research": [
         "N-27"
       ]
+    },
+    "env.var.CLAUDE_CODE_MCP_TOOL_DISCOVERY": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
     },
     "env.var.CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT": {
       "research": [
@@ -106,10 +154,22 @@
         "N-07"
       ]
     },
+    "env.var.CLAUDE_CODE_SUBAGENT_EFFORT": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
     "env.var.CLAUDE_CODE_SUBAGENT_MODEL": {
       "research": [
         "AR-14"
       ]
+    },
+    "env.var.CLAUDE_CODE_SUBAGENT_MODEL_FORCE": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
     },
     "env.var.CLAUDE_CODE_SYNC_PLUGIN_INSTALL": {
       "research": [
@@ -207,6 +267,24 @@
         "N-28"
       ]
     },
+    "env.var.MCP_DISCOVERY_CACHE_MAX_STALE_S": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
+    "env.var.MCP_DISCOVERY_CACHE_STRIKES": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
+    "env.var.MCP_DISCOVERY_CACHE_TTL_S": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
     "env.var.MCP_OAUTH_CALLBACK_PORT": {
       "research": [
         "N-26"
@@ -255,6 +333,12 @@
       "research": [
         "DN-18"
       ]
+    },
+    "setting.key.additionalMarketplaces": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
     },
     "setting.key.allowAllClaudeAiMcps": {
       "research": [
@@ -312,6 +396,12 @@
       "now": "declined D-CPL-02",
       "reason": "The setting orders mods only, and D-CPL-02 declines mods."
     },
+    "setting.key.autoMemoryEnabled": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
     "setting.key.autoUpdate": {
       "research": [
         "G-03"
@@ -320,6 +410,18 @@
       "now": "shipped-with-limit PLDG-07 PLDG-09",
       "reason": "Import does not copy the value (orchestrators/import/marketplaces.ts). The update runs again after each reload (docs/env-vars.md). D-PL8-02 is about that, but the gate refuses it, because nobody confirmed it. So the limit names PLDG-09.",
       "thin": "The second update after a reload is read from the code and the page and is in no scenario."
+    },
+    "setting.key.availableModels": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
+    "setting.key.bashEditDiffEnabled": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
     },
     "setting.key.blockedMarketplaces": {
       "research": [
@@ -432,6 +534,12 @@
       "reason": "Claude Code lets a project turn off a plugin of the user (plugins/loading, the table of six sources). A scenario that was run once and not kept showed that the skill of the user's plugin stays when claude-plugins.json of the project holds false for it and apply has run.",
       "thin": "The limit itself is in no scenario that stays."
     },
+    "setting.key.env": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
+    },
     "setting.key.extraKnownMarketplaces": {
       "research": [
         "G-02"
@@ -454,6 +562,12 @@
       "research": [
         "G-31"
       ]
+    },
+    "setting.key.maxEffortLevel": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
     },
     "setting.key.outputStyle": {
       "research": [
@@ -487,6 +601,12 @@
       "seed": "declined D-CPL-05",
       "now": "declined D-CPL-02",
       "reason": "The setting orders mods only, and D-CPL-02 declines mods."
+    },
+    "setting.key.sandbox": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
     },
     "setting.key.skillListingBudgetFraction": {
       "research": [
@@ -529,6 +649,12 @@
       "research": [
         "G-29"
       ]
+    },
+    "setting.key.ultracode": {
+      "research": [],
+      "seed": "no row",
+      "now": "open PLDG-09",
+      "reason": ""
     },
     "setting.key.workflowKeywordTriggerEnabled": {
       "research": [

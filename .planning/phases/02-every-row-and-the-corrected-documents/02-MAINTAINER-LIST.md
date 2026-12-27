@@ -26,7 +26,7 @@ These nine are question Q7.
 
 **To do:** give one general answer to each of the three groups, and name the rows that you want treated in another way. The note of each row gives its reason after the word "Proposed".
 
-**Not applicable (117 rows, question Q1).** The capability has no meaning for a plugin on Pi. The ledger has a state for it, and that state needs one decision of yours.
+**Not applicable (119 rows, question Q1).** The capability has no meaning for a plugin on Pi. The ledger has a state for it, and that state needs one decision of yours.
 
 - agents (11): `agent.behavior.built-in-names-of-claude-code`, `agent.tool.AskUserQuestion`, `agent.tool.Workflow`, `frontmatter.agent.hooks`, `frontmatter.agent.initialPrompt`, `frontmatter.agent.mcpServers`, `frontmatter.agent.observeSubagents`, `frontmatter.agent.observeToolResults`, `frontmatter.agent.observer`, `frontmatter.agent.observerMessage`, `frontmatter.agent.permissionMode`
 - commands (9): `cli.behavior.reload-plugins-force`, `cli.plugin.eval`, `cli.plugin.eval.init`, `cli.plugin.install.yes`, `cli.plugin.prune.yes`, `cli.plugin.restore-set-aside`, `cli.plugin.test`, `cli.plugin.uninstall.yes`, `cli.plugin.update.yes`
@@ -39,7 +39,7 @@ These nine are question Q7.
 - marketplaces (13): `marketplace.behavior.marketplace-from-npm`, `marketplace.behavior.marketplace-on-claude-ai`, `marketplace.entry.metadata`, `marketplace.field.$schema`, `marketplace.source.git.skipLfs`, `marketplace.source.github.skipLfs`, `marketplace.source.hostPattern.hostPattern`, `marketplace.source.hostPattern.source`, `marketplace.source.pathPattern.pathPattern`, `marketplace.source.pathPattern.source`, `marketplace.source.skills-dir.source`, `marketplace.source.unsupported.error`, `marketplace.source.unsupported.source`
 - mcp-servers (1): `mcp.behavior.server-types-of-anthropic-hosts`
 - plugin-components (1): `plugin.behavior.dependency-with-a-command-source`
-- settings-and-variables (24): `env.var.CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`, `env.var.CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL`, `env.var.CLAUDE_CODE_FORK_SUBAGENT`, `env.var.CLAUDE_CODE_MCP_TOOL_DISCOVERY`, `env.var.ENABLE_CLAUDEAI_MCP_SERVERS`, `env.var.MCP_CLIENT_SECRET`, `env.var.MCP_DISCOVERY_CACHE`, `env.var.MCP_DISCOVERY_CACHE_MAX_STALE_S`, `env.var.MCP_DISCOVERY_CACHE_STRIKES`, `env.var.MCP_DISCOVERY_CACHE_TTL_S`, `setting.key.allowAllClaudeAiMcps`, `setting.key.allowClaudeInChromeWithManagedMcp`, `setting.key.desktopMcpServersListScope`, `setting.key.disableBundledSkills`, `setting.key.disableClaudeAiConnectors`, `setting.key.disabledMcpjsonServers`, `setting.key.enableAllProjectMcpServers`, `setting.key.enabledMcpjsonServers`, `setting.key.managedMcpServers`, `setting.key.statusLine`, `setting.key.syncClaudeAiPlugins`, `setting.key.syncClaudeAiSkills`, `setting.key.workflowKeywordTriggerEnabled`, `setting.key.workflowSizeGuideline`
+- settings-and-variables (26): `env.var.CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`, `env.var.CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL`, `env.var.CLAUDE_CODE_FORK_SUBAGENT`, `env.var.CLAUDE_CODE_MCP_TOOL_DISCOVERY`, `env.var.ENABLE_CLAUDEAI_MCP_SERVERS`, `env.var.MCP_CLIENT_SECRET`, `env.var.MCP_DISCOVERY_CACHE`, `env.var.MCP_DISCOVERY_CACHE_MAX_STALE_S`, `env.var.MCP_DISCOVERY_CACHE_STRIKES`, `env.var.MCP_DISCOVERY_CACHE_TTL_S`, `setting.key.allowAllClaudeAiMcps`, `setting.key.allowClaudeInChromeWithManagedMcp`, `setting.key.desktopMcpServersListScope`, `setting.key.disableBundledSkills`, `setting.key.disableClaudeAiConnectors`, `setting.key.disabledMcpjsonServers`, `setting.key.enableAllProjectMcpServers`, `setting.key.enabledMcpjsonServers`, `setting.key.managedMcpServers`, `setting.key.sandbox`, `setting.key.statusLine`, `setting.key.syncClaudeAiPlugins`, `setting.key.syncClaudeAiSkills`, `setting.key.ultracode`, `setting.key.workflowKeywordTriggerEnabled`, `setting.key.workflowSizeGuideline`
 - skill-and-command-fields (11): `frontmatter.command.allowed-tools`, `frontmatter.command.compatibility`, `frontmatter.command.hooks`, `frontmatter.command.license`, `frontmatter.command.metadata`, `frontmatter.command.paths`, `frontmatter.skill.allowed-tools`, `frontmatter.skill.compatibility`, `frontmatter.skill.license`, `frontmatter.skill.metadata`, `frontmatter.skill.paths`
 - skills (3): `skill.behavior.rules-in-user-settings`, `skill.behavior.scheduled-task-starts-a-skill`, `skill.behavior.skill-doctor`
 - workflows (1): `workflow.meta.model`
@@ -56,13 +56,13 @@ These nine are question Q7.
 - skills (1): `skill.behavior.line-from-another-extension`
 - workflows (4): `workflow.behavior.clock-and-random-numbers`, `workflow.behavior.items-in-one-call`, `workflow.behavior.linked-script`, `workflow.behavior.meta-that-breaks-a-rule`
 
-**Deferred (25 rows, question Q9).** The capability can be built, and the advice is to wait.
+**Deferred (27 rows, question Q9).** The capability can be built, and the advice is to wait.
 
 - agents (1): `frontmatter.agent.color`
 - hook-handlers (4): `hook.env.CLAUDE_CODE_BASH_EDIT_DIFF`, `hook.env.CLAUDE_CODE_DISABLE_DEFERRED_TOOL_RESUME`, `hook.env.CLAUDE_CODE_DROP_UNAVAILABLE_DEFERRED_TOOL`, `hook.env.CLAUDE_CODE_POWERSHELL_RESPECT_EXECUTION_POLICY`
 - hook-tool-names (1): `hook.notification.auth_success`
 - plugin-components (1): `plugin.behavior.channel-answers-a-permission-question`
-- settings-and-variables (14): `env.var.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`, `env.var.CLAUDE_AUTO_BACKGROUND_TASKS`, `env.var.CLAUDE_CODE_DISABLE_FILE_MENTIONS`, `env.var.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND`, `env.var.CLAUDE_CODE_SUBAGENT_EFFORT`, `env.var.CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `env.var.CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS`, `env.var.MAX_STRUCTURED_OUTPUT_RETRIES`, `env.var.MCP_PROTOCOL_NEGOTIATION`, `env.var.MCP_SDK_GENERATION`, `setting.key.additionalMarketplaces`, `setting.key.availableModels`, `setting.key.bashEditDiffEnabled`, `setting.key.maxEffortLevel`
+- settings-and-variables (16): `env.var.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS`, `env.var.CLAUDE_AUTO_BACKGROUND_TASKS`, `env.var.CLAUDE_CODE_DISABLE_FILE_MENTIONS`, `env.var.CLAUDE_CODE_DISABLE_MCP_TASK_BACKGROUND`, `env.var.CLAUDE_CODE_SUBAGENT_EFFORT`, `env.var.CLAUDE_CODE_SUBAGENT_MODEL_FORCE`, `env.var.CLAUDE_CODE_WORKFLOW_PREFIX_STAGGER_MS`, `env.var.MAX_STRUCTURED_OUTPUT_RETRIES`, `env.var.MCP_PROTOCOL_NEGOTIATION`, `env.var.MCP_SDK_GENERATION`, `setting.key.additionalMarketplaces`, `setting.key.autoMemoryEnabled`, `setting.key.availableModels`, `setting.key.bashEditDiffEnabled`, `setting.key.env`, `setting.key.maxEffortLevel`
 - workflows (4): `workflow.agent.bashCommandClamp`, `workflow.agent.stallMs`, `workflow.global.workflow.scriptPath`, `workflow.meta.title`
 
 The rows that name PHEV-16 (40, and 2 limits) wait for question Q4: whether the extension builds features that Pi lacks, such as `/add-dir`, so that their hooks can run.
@@ -243,24 +243,24 @@ One text of the program is still wrong, and this phase did not change it. When a
 | marketplaces | 94 | 42 | 7 |
 | mcp-servers | 63 | 27 | 14 |
 | plugin-components | 49 | 27 | 6 |
-| settings-and-variables | 109 | 13 | 6 |
+| settings-and-variables | 113 | 13 | 6 |
 | skill-and-command-fields | 66 | 42 | 17 |
 | skills | 62 | 31 | 8 |
 | workflows | 58 | 27 | 8 |
-| **Total** | 1375 | 569 | 186 |
+| **Total** | 1379 | 569 | 186 |
 
 26 more rows are `open` with PLDG-10. Most of them work today, and no scenario proves it.
 
 ## What waits
 
-**To do:** nothing. The closed form of the gate refuses 1049 rows and limits today. The milestone can close when it refuses none.
+**To do:** nothing. The closed form of the gate refuses 1053 rows and limits today. The milestone can close when it refuses none.
 
 | What they wait for | Rows | Limits | Together |
 | --- | ---: | ---: | ---: |
-| An answer of yours (PLDG-09) | 166 | 80 | 246 |
+| An answer of yours (PLDG-09) | 170 | 80 | 250 |
 | A requirement of an area, built in its phase | 527 | 104 | 631 |
 | A limit that nobody planned to close yet, for Phase 24 (PLDG-07) | 0 | 146 | 146 |
 | A scenario, in Phase 24 (PLDG-10) | 26 | 0 | 26 |
-| **Together** | 719 | 330 | 1049 |
+| **Together** | 723 | 330 | 1053 |
 
-`waits` in `02-MAP.json` has the number for each requirement. 37 rows came later, when the check of new releases was built, and `02-MAP.json` does not count them.
+`waits` in `02-MAP.json` has the number for each requirement. 41 rows came later, when the check of new releases was built, and `02-MAP.json` does not count them.

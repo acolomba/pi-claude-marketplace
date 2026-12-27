@@ -83,3 +83,14 @@ Each finding was checked first, and all ten hold. A trial in a scratch copy plan
 
 - 153 settings have one common reason: they neither name nor limit a part of a plugin. One reading of the documentation and the types decided this, and no gate checks it.
 - A new part of a setting, such as `worktree.baseRef`, asks for no row. It shows only when the text of its key is compared.
+
+## The settings with no row, read again
+
+The verification found three settings whose reason was not true, and three doubtful ones. On 2026-12-27 the orchestrator then went through the 120 settings that the verifier had not read: a search of each entry of the settings reference for a word of a plugin part, and a reading of each sentence found. For 11 keys that page has no entry, so for them the reason rests on the types alone. No further false reason came up.
+
+| Setting | Now |
+| --- | --- |
+| `autoMemoryEnabled`, `env`, `sandbox`, `ultracode` | A row of its own |
+| `enforceAvailableModels` | Part of `setting.key.availableModels` |
+| `preferredNotifChannel` | Stands in `plugin.behavior.mods` |
+| `syntaxHighlightingDisabled` | Stays. It is about the diffs and the code blocks of the terminal |
