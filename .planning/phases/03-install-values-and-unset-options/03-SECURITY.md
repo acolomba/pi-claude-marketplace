@@ -79,7 +79,7 @@ The autonomous run accepted every row, on the plan's threat model and the named 
 | Risk ID | Threat Ref | Rationale | Documented for the user |
 |---------|------------|-----------|-------------------------|
 | AR-03-01 | T-03-04 | D-PO-03, a decision of the maintainer. A hook, a server, a skill, or a command that needs the option is refused with a reason. An agent keeps the reference and still runs (D-PO2-05) | `docs/env-vars.md`; `docs/agents-compatibility.md:80-87` |
-| AR-03-02 | T-03-08 | An undeclared key is named, as in `configure`. The text stays on the user's own screen and in the session | Not documented |
+| AR-03-02 | T-03-08 | An undeclared key is named, as in `configure`. The text stays on the user's own screen and in the session. Superseded on 2026-12-27: since `9d054bd` such a key is not repeated (T-04-21) | Not documented |
 | AR-03-03 | T-03-09 | Pi keeps at most 100 typed lines in memory and writes them to no file (spike 029) | `docs/env-vars.md:367` |
 | AR-03-04 | T-03-14 | D-PO-03. A guard hook without its option does not start and blocks nothing, unless its author set `onFailure` to `block` | `docs/hooks-compatibility.md:1376-1378` |
 | AR-03-05 | T-03-15 | A hook can choose a key that looks like the end of the sentence. It can already print any text in that place | Not documented |
