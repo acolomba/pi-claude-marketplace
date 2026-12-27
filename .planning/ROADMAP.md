@@ -185,7 +185,7 @@ Plans:
   4. Where no dialog can open, `configure` with no value lists each option as required or optional, sensitive or not, and set or not set. `info` shows which options are set. Tab completion offers `configure`, the installed plugins that declare options, and their option keys (OPTCMD-04, OPTCMD-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: 4/7 plans executed
+**Plans**: 6/7 plans executed
 
 Plans:
 **Wave 1**
@@ -199,8 +199,8 @@ Plans:
 - [x] 03-04-PLAN.md — `configure` with only a plugin lists its options and which are set
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 03-05-PLAN.md — `info` shows the options of a plugin and which are set, before and after the install
-- [ ] 03-06-PLAN.md — Tab after `configure` offers the plugins with options and their option keys
+- [x] 03-05-PLAN.md — `info` shows the options of a plugin and which are set, before and after the install
+- [x] 03-06-PLAN.md — Tab after `configure` offers the plugins with options and their option keys
 
 **Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 03-07-PLAN.md — The documents, the decision rows, and the changelog say how options are set and what an unset one stops
@@ -417,7 +417,7 @@ Plans:
 | --- | --- | --- | --- |
 | 1. Saved Values in Hooks and MCP Servers | 12/12 | Complete    | 2026-12-26 |
 | 2. Saved Values in Skills, Commands, and Agents | 5/5 | Complete    | 2026-12-26 |
-| 3. Install Values and Unset Options | 4/7 | In Progress | - |
+| 3. Install Values and Unset Options | 6/7 | In Progress | - |
 | 4. Secrets File and Lifecycle | 0/TBD | Not started | - |
 | 5. Secrets in MCP Servers | 0/TBD | Not started | - |
 | 6. Dialog and Documents | 0/TBD | Not started | - |
