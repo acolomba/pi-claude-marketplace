@@ -1,4 +1,4 @@
-import { correctSavedOptions, optionRemedies } from "./option-remedies.ts";
+import { correctionFirst, correctSavedOptions, optionRemedies } from "./option-remedies.ts";
 
 import type {
   McpCaFileRemovedNotice,
@@ -117,8 +117,34 @@ const OPTION_BLOCKED_CAUSES = {
 } as const satisfies Record<McpOptionBlockedNotice["reason"], string>;
 
 /**
- * What the user does about the keys of a notice. No step of the user starts a
- * server that names a secret yet (D-PO4-04).
+ * What the user does about the keys that are a secret only because their value
+ * stands in the secrets file: a new save moves the value (D-PO4-02). The text
+ * does not promise that the server starts, because the server can name another
+ * secret too. A project's record moves a value only while Pi trusts the project.
+ */
+function resaveRemedies(notice: McpOptionBlockedNotice): readonly string[] {
+  const keys = (notice.resavable ?? []).map(printable);
+  if (keys.length === 0) {
+    return [];
+  }
+
+  const [facts, values] =
+    keys.length === 1
+      ? ["is a secret only because its value stands", "the value"]
+      : ["are secrets only because their values stand", "the values"];
+  const trust = notice.scope === "project" ? "make sure that Pi trusts this project, " : "";
+  const id = printable(`${notice.plugin}@${notice.marketplace}`);
+  return [
+    `${keys.join(", ")} ${facts} in claude-plugins.secrets.json.`,
+    ...correctionFirst(notice.unread ?? []),
+    `To change this, ${trust}save ${values} again with /claude:plugin configure ${id} KEY=VALUE, and then run /reload.`,
+  ];
+}
+
+/**
+ * What the user does about the keys of a notice. A server that names an option
+ * that its plugin marks as sensitive has no next step, because no server can get
+ * a secret yet (D-PO4-04).
  */
 function optionBlockedRemedies(
   notice: McpOptionBlockedNotice,
@@ -126,7 +152,7 @@ function optionBlockedRemedies(
 ): readonly string[] {
   switch (notice.reason) {
     case "secret":
-      return [];
+      return resaveRemedies(notice);
     case "unreadable":
       // A server that names a sensitive option has the reason `secret`, so no
       // other server waits for the secrets file (D-PO4-04).

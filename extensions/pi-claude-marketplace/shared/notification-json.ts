@@ -340,6 +340,7 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
         names: [...notice.names],
         reason: notice.reason,
         ...(notice.undeclared === undefined ? {} : { undeclared: [...notice.undeclared] }),
+        ...(notice.resavable === undefined ? {} : { resavable: [...notice.resavable] }),
       };
   }
 }

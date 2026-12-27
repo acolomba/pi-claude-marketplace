@@ -1612,7 +1612,7 @@ Feature: MCP server saved options
     Then the command reports these results:
       | kind               | severity | needs reload | notices                                                                                                                                                             |
       | cascade            | info     | true         |                                                                                                                                                                     |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["region"],"reason":"secret"}] |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["region"],"reason":"secret","resavable":["region"]}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -1712,6 +1712,133 @@ Feature: MCP server saved options
             "env": {
               "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
               "CLAUDE_PLUGIN_DATA": "{agent dir}/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false,
+            "disabled": true,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 1800000,
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
+              },
+              "withheld": {}
+            }
+          }
+        }
+      }
+
+      """
+
+  @adapter-only
+  Scenario: A server that waits for a value saved before Pi trusted the project gets it once the user saves it again (D-PO4-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "title": { "type": "string", "title": "Title", "description": "The title." },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode." },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"titled": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.title}"]}, "both": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.title}", "${user_config.token}"]}}}
+      """
+    Given the project holds a pi settings file
+    Given pi runs with the scripted model in an untrusted project
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --config title=dummy-value-7 --config token=dummy-value-8", which did not fail
+    Given the user has chosen to trust the project
+    When the user restarts pi with pi-mcp-adapter
+    When the user runs "/claude:plugin configure demo@fixtures mode=slow"
+    Then the command reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                                                                                                                                       |
+      | cascade            | info     | true         |                                                                                                                                                                                                                                                                                                                                                                                               |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"titled","marketplace":"fixtures","names":["title"],"reason":"secret","resavable":["title"]},{"kind":"option-blocked","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"both","marketplace":"fixtures","names":["title","token"],"reason":"secret","resavable":["title"]}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | configured |         | project | 1.0.0   |
+    When the user runs "/claude:plugin configure demo@fixtures title=dummy-value-7"
+    Then the command reports these results:
+      | kind               | severity | needs reload | notices                                                                                                                                                              |
+      | cascade            | info     | true         |                                                                                                                                                                      |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"both","marketplace":"fixtures","names":["token"],"reason":"secret"}] |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | configured |         | project | 1.0.0   |
+    When the user reloads pi
+    Then the "claude-plugins.json" file of the user scope holds this text:
+      """
+      {
+        "schemaVersion": 1,
+        "pluginConfigs": {
+          "demo@fixtures": {
+            "options": {
+              "mode": "slow",
+              "title": "dummy-value-7"
+            }
+          }
+        }
+      }
+
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "token": "dummy-value-8"
+          }
+        }
+      }
+
+      """
+    Then the mcp configuration file "mcp-adapter.json" of the project scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "plugin_demo_titled_": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [
+              "${PI_CLAUDE_MARKETPLACE_OPTION_57bf2e90940ce177}"
+            ],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 1800000,
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
+              }
+            }
+          },
+          "plugin_demo_both_": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [
+              "${PI_CLAUDE_MARKETPLACE_OPTION_57bf2e90940ce177}",
+              "${PI_CLAUDE_MARKETPLACE_OPTION_3a682b5e5419c027}"
+            ],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"
             },
             "directTools": "search",
             "toolPrefix": "mcp",

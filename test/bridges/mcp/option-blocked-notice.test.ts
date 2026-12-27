@@ -116,4 +116,44 @@ describe("optionBlockedNotice", () => {
       reason: "secret",
     });
   });
+
+  test("names the keys that are a secret only because the secrets file holds their value (D-PO4-02)", () => {
+    // arrange
+    const text = { type: "string", title: "Text", description: "A text." } as const;
+    const options = resolveOptions(
+      { region: text, token: { ...text, sensitive: true } },
+      {
+        kind: "none",
+        secrets: {
+          kind: "values",
+          values: new Map([
+            ["region", "dummy-value-6"],
+            ["token", "dummy-value-7"],
+            ["extra", "dummy-value-8"],
+          ]),
+        },
+      },
+    );
+
+    // act
+    const notice = optionBlockedNotice(
+      SUBJECT,
+      { reason: "secret", keys: ["token", "region", "extra"] },
+      options,
+    );
+
+    // assert
+    assert.deepStrictEqual(notice, {
+      kind: "option-blocked",
+      scope: "project",
+      file: "mcp-adapter.json",
+      plugin: "demo",
+      marketplace: "mp",
+      server: "srv",
+      names: ["token", "region", "extra"],
+      reason: "secret",
+      undeclared: ["extra"],
+      resavable: ["region"],
+    });
+  });
 });

@@ -78,13 +78,14 @@ async function configure(
   tree: Tree,
   pairs: readonly TypedOption[],
   plugin = "demo",
+  projectTrusted = true,
 ): Promise<Notification> {
   const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
   await configurePlugin({
     ctx,
     run: runWithNothingLoaded(),
     cwd: tree.cwd,
-    projectTrusted: true,
+    projectTrusted,
     plugin,
     marketplace: "catalog",
     pairs,
@@ -115,6 +116,24 @@ test("saves the values of a user plugin and reports the version and the reload",
   assert.deepStrictEqual(written, {
     ...DECLARED,
     pluginConfigs: { "demo@catalog": { options: { mode: "slow", count: 3 } } },
+  });
+});
+
+test("D-PO4-02: says after the rows that a value became a secret for a project that Pi does not trust", async (t) => {
+  // arrange
+  const tree = await createTree(t, "untrusted");
+  await seedDemo(tree.project, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+
+  // act
+  const notification = await configure(tree, [{ key: "mode", text: MARKED }], "demo", false);
+
+  // assert
+  assert.deepStrictEqual(notification, {
+    message:
+      "● catalog [project]\n  ● demo v1.0.0 (configured)\n\n" +
+      "The value of mode is saved in claude-plugins.secrets.json as a secret, because Pi does " +
+      "not trust this project.\n\n/reload to pick up changes",
   });
 });
 

@@ -331,6 +331,54 @@ describe("composeMcpConfigNoticesText", () => {
     });
   }
 
+  for (const { label, notice, line } of [
+    {
+      label: "one key of the user scope",
+      notice: { scope: "user", names: ["region"], resavable: ["region"] },
+      line: "region. region is a secret only because its value stands in claude-plugins.secrets.json. To change this, save the value again with /claude:plugin configure hello@mp KEY=VALUE, and then run /reload.",
+    },
+    {
+      label: "two keys of a project, beside a key that is always a secret",
+      notice: {
+        scope: "project",
+        names: ["a\u2028b", "token", "mode"],
+        resavable: ["a\u2028b", "mode"],
+      },
+      line: "a\\u2028b, token, mode. a\\u2028b, mode are secrets only because their values stand in claude-plugins.secrets.json. To change this, make sure that Pi trusts this project, save the values again with /claude:plugin configure hello@mp KEY=VALUE, and then run /reload.",
+    },
+    {
+      label: "a key while claude-plugins.json cannot be read",
+      notice: {
+        scope: "user",
+        names: ["region"],
+        resavable: ["region"],
+        unread: ["claude-plugins.json"],
+      },
+      line: "region. region is a secret only because its value stands in claude-plugins.secrets.json. Correct the user's claude-plugins.json first, because its values cannot be read. To change this, save the value again with /claude:plugin configure hello@mp KEY=VALUE, and then run /reload.",
+    },
+  ] as const) {
+    test(`D-PO4-02: an option-blocked line says how a value leaves the secrets file for ${label}`, () => {
+      // act
+      const text = composeMcpConfigNoticesText("option-blocked", [
+        {
+          kind: "option-blocked",
+          file: "mcp-adapter.json",
+          plugin: "hello",
+          marketplace: "mp",
+          server: "srv",
+          reason: "secret",
+          ...notice,
+        },
+      ]);
+
+      // assert
+      assert.strictEqual(
+        text,
+        `MCP server left out.\n\nServer "srv" from hello is held back in the ${notice.scope}-scope mcp-adapter.json, because it names secret plugin options, and this server cannot get a secret yet: ${line}`,
+      );
+    });
+  }
+
   test("D-PO4-04: an option-blocked line with the reason secret ends after its last key, with control characters escaped", () => {
     // act
     const text = composeMcpConfigNoticesText("option-blocked", [

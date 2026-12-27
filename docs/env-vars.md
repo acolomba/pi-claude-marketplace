@@ -368,7 +368,7 @@ Only one value of an option counts (D-PO4-02, `features/hook/options.feature`):
 - The value in `claude-plugins.secrets.json` comes first, also when it does not fit the option.
 - A value of a sensitive option in `claude-plugins.json` is used too, and every part of the plugin treats it as a secret.
 - An option that the plugin does not mark as sensitive is a secret while its value stands in `claude-plugins.secrets.json`. You can write it there by hand. When you save that option later with `configure`, the new value goes into `claude-plugins.json`.
-- When only a project that Pi does not trust says that an option is not sensitive, `configure` and `install --config` save its value in `claude-plugins.secrets.json`.
+- When only a project that Pi does not trust says that an option is not sensitive, `configure` and `install --config` save its value in `claude-plugins.secrets.json`. The result says so and gives the reason. Such a save also takes an older value of the option out of `claude-plugins.json`. The option then stays a secret, also after you trust the project, until you save its value again with `configure` and run `/reload` (`features/mcp-server/saved-options.feature`).
 
 The next save of an option writes the right file and takes the key out of the other one (`features/plugin/secrets.feature`). No load moves a value.
 
@@ -376,7 +376,7 @@ These parts of the plugin get a secret (D-PO4-04):
 
 - The plugin's own command hooks get it in plain text, as `CLAUDE_PLUGIN_OPTION_<KEY>` and in the reference of an exec-form hook. When a hook has the reference in `args`, the secret stands in the machine's list of processes while the hook runs. So a hook that reads the variable is safer.
 - Skills, commands, and agents get `[sensitive option 'KEY' not available in skill content]` in its place (`features/skill/options.feature`, `features/agent/options.feature`).
-- An MCP server that names a secret is held back, because this release cannot give it one. See [Servers that wait for an option](mcp-compatibility.md#servers-that-wait-for-an-option).
+- An MCP server that names a secret is held back, because this release cannot give it one. When the plugin does not mark the option as sensitive, a new save can release the server. See [Servers that wait for an option](mcp-compatibility.md#servers-that-wait-for-an-option).
 
 No result, message, or debug line of this extension shows a secret, and no other file holds it. One scenario runs every command that names a plugin. Then it searches the files, Pi's environment, the debug log, and the session for the secret (D-PO4-05, `features/plugin/secrets.feature`). What a hook prints is the plugin's own text. If a hook prints its secret, the extension shows the text as it is, also in the debug log, and the text can reach the model and the session file.
 
@@ -453,7 +453,7 @@ Options for demo@fixtures:
 Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
 ```
 
-- `set` means that you saved a value that fits.
+- `set` means that you saved a value that fits. The word `sensitive` stands only for an option that the plugin marks, so an option that is a secret only through its file reads as any other option.
 - `not set` means that you saved no value, or an empty text. An option with a default is `not set` until you save a value, and the plugin uses the default.
 - `not usable` means that the plugin cannot get the saved value. The next line gives the reason. See [When a value cannot be used](#when-a-value-cannot-be-used).
 

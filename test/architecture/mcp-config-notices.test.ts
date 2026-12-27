@@ -7,7 +7,7 @@
 // reads the `mcp-comments-dropped`, `mcp-config-left-unchanged`,
 // `mcp-override-kept`, `mcp-variables-missing`, `mcp-credentials-blanked`,
 // `mcp-tool-rules-unenforced`, the four
-// `mcp-ca-file-removed` and the eight `mcp-option-blocked` blocks from docs/output-catalog.md and asserts that the tui text strategy
+// `mcp-ca-file-removed` and the nine `mcp-option-blocked` blocks from docs/output-catalog.md and asserts that the tui text strategy
 // emits each one byte for byte, in one warning-severity call, with a non-empty
 // summary line followed by a blank line (AFILE-06, AVAR-04, AVAR-05, ANAME-07,
 // D-PG9-14, D-PG10-11, D-PG10-21). In
@@ -191,6 +191,20 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
       server: "srv",
       names: ["token"],
       reason: "secret",
+    },
+  },
+  {
+    state: "mcp-option-blocked-secret-resavable",
+    notice: {
+      kind: "option-blocked",
+      scope: "project",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      marketplace: "mp",
+      server: "srv",
+      names: ["mode", "token"],
+      reason: "secret",
+      resavable: ["mode"],
     },
   },
   {

@@ -556,6 +556,11 @@ void ({ ...blockedServer, reason: "secret" } satisfies McpOptionBlockedNotice);
 void ({
   ...blockedServer,
   reason: "secret",
+  resavable: ["token"],
+} satisfies McpOptionBlockedNotice);
+void ({
+  ...blockedServer,
+  reason: "secret",
   // @ts-expect-error D-PO4-04: the reason secret says it for each key, so no member lists them
   sensitive: ["token"],
 } satisfies McpOptionBlockedNotice);

@@ -3343,8 +3343,14 @@ async function stagedOptionServers(
   t: TestContext,
   pluginJson: Record<string, unknown>,
   saved: Record<string, unknown> = {},
+  secrets: Record<string, unknown> = {},
 ): Promise<{ readonly names: readonly string[]; readonly notices: readonly unknown[] }> {
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-options-");
+  await writeFile(
+    locationsFor("user", environment.cwd).secretsJsonPath,
+    JSON.stringify({ pluginSecrets: { "empty@marketplace": secrets } }),
+    { mode: 0o600 },
+  );
   await writeFile(
     locationsFor("user", environment.cwd).baseConfigJsonPath,
     JSON.stringify({ pluginConfigs: { "empty@marketplace": { options: saved } } }),
@@ -3399,6 +3405,34 @@ test("D-PG10-21: the mcp phase holds back and records a server that names a requ
         marketplace: "marketplace",
         names: ["token"],
         reason: "unset",
+      },
+    ],
+  });
+});
+
+test("D-PO4-02: the mcp phase names an option that is a secret only through the secrets file", async (t) => {
+  // act
+  const staged = await stagedOptionServers(
+    t,
+    { userConfig: { token: { type: "string", title: "Token", description: "The token." } } },
+    {},
+    { token: "dummy-value-7" },
+  );
+
+  // assert
+  assert.deepStrictEqual(staged, {
+    names: ["keyed", "plain"],
+    notices: [
+      {
+        kind: "option-blocked",
+        scope: "project",
+        file: "mcp-adapter.json",
+        plugin: "empty",
+        server: "keyed",
+        marketplace: "marketplace",
+        names: ["token"],
+        reason: "secret",
+        resavable: ["token"],
       },
     ],
   });
