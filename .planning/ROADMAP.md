@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- 🚧 **plugin-options** Plugin Options *(in progress on branch `claude/zealous-carson-o7n21a`, started 2026-12-26; 6 phases, 32 requirements)*
+- 🚧 **plugin-options** Plugin Options *(in progress on branch `claude/zealous-carson-o7n21a`, started 2026-12-26; 6 phases, 33 requirements)*
 
 ### Completed milestones
 
@@ -40,7 +40,7 @@ in `userConfig`, secrets included, and every component of the plugin uses the
 saved values. The milestone closes BACKLOG USRCFG-01.
 
 Inputs: `.planning/PROJECT.md` (Current Milestone and D-PO-01 to D-PO-03) and
-`.planning/REQUIREMENTS.md` (32 requirements: OPTST-01..05, OPTUSE-01..05,
+`.planning/REQUIREMENTS.md` (33 requirements: OPTST-01..06, OPTUSE-01..05,
 OPTSEC-01..04, OPTCMD-01..06, OPTREQ-01..03, OPTDLG-01..06, OPTLIFE-01..02,
 OPTDOC-01). No domain research ran for this milestone. The files under
 `.planning/research/` belong to an earlier one.
@@ -255,7 +255,7 @@ Plans:
 
 **Goal**: An MCP server that needs a secret connects with it under pi-mcp-adapter and under Pi's built-in MCP. No other process that Pi starts can read the secret from its environment.
 **Depends on**: Phase 1, Phase 4
-**Requirements**: OPTSEC-01, OPTSEC-02, OPTSEC-03, OPTSEC-04
+**Requirements**: OPTST-06, OPTSEC-01, OPTSEC-02, OPTSEC-03, OPTSEC-04
 **Research first**: Yes. A spike proves the event `pi-mcp-adapter:runtime-register:v1` against the installed release before any other plan of this phase (D-PO-02). It answers these questions:
   - Does a registered server connect, and can the model call its tool through the proxy tool?
   - Does the adapter write the registration, or the secret in it, to any file, its cache of server metadata included?
@@ -272,6 +272,7 @@ Plans:
   3. While the server runs, the bash tool, another plugin's hook, and another MCP server do not find the secret in their environment. Of the files that the extension writes, only the secrets file holds it (OPTSEC-02).
   4. `list`, `info`, `disable`, `enable`, `update`, and `uninstall` treat the server as they treat the plugin's other servers. An agent or a hook that names one of its tools either works or is reported (OPTSEC-04).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
+  6. A plugin whose marketplace has the same name but another source gets no saved value and no secret, in hooks, content, and MCP servers. One source written in two ways gives the same values (OPTST-06, D-PO-06). This is built before a server gets a secret.
 
 **Plans**: TBD
 
