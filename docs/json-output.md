@@ -480,10 +480,10 @@ What `/claude:plugin configure <plugin>@<marketplace>` shows when the line has n
 
 <!-- use: common-fields -->
 
-| Field path | Type                                        | Presence | Meaning                                                                                                                 |
-| ---------- | ------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `plugin`   | string                                      | required | The plugin, as `<plugin>@<marketplace>`.                                                                                |
-| `lists`    | [Plugin option list](#plugin-option-list)[] | required | One list for each scope that has the plugin, the project's first. Two scopes whose options are the same share one list. |
+| Field path | Type                                        | Presence | Meaning                                                                                                                                                 |
+| ---------- | ------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `plugin`   | string                                      | required | The plugin, as `<plugin>@<marketplace>`.                                                                                                                |
+| `lists`    | [Plugin option list](#plugin-option-list)[] | required | One list for each scope that has the plugin, the project's first. Two scopes that have the plugin from one source with the same options share one list. |
 
 <!-- /fields -->
 
