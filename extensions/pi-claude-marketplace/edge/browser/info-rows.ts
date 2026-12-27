@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { caption, clean, shownVersion } from "./browser-text.ts";
 import { needsPartial } from "./install-form.ts";
+import { lostParts } from "./install-outcome.ts";
 import { versionLine } from "./update-form.ts";
 
 import type { ShownOffer } from "../../orchestrators/plugin/omitted-parts.ts";
@@ -183,8 +184,15 @@ function runtimeRows(info: PluginInfoRow): string[] {
   );
 }
 
+/** Whether a plugin needs Partial only for an option without a value, which is no lost part. */
+function lacksOnlyOptions({ reasons = [] }: PluginInfoRow): boolean {
+  return (
+    reasons.includes("options not set") && !reasons.some((reason) => lostParts.includes(reason))
+  );
+}
+
 /** The sentence above the description on the page of a plugin, if it needs one. */
-export function pageNote({ plugin, info }: InspectedPlugin): string {
+export function pageNote({ plugin, info, offer }: InspectedPlugin): string {
   if (plugin.status === "unavailable") {
     return clean(info.reasons?.[0] ?? "Unavailable; see Info.");
   }
@@ -194,12 +202,18 @@ export function pageNote({ plugin, info }: InspectedPlugin): string {
   }
 
   if (plugin.status === "partially-upgradable") {
-    return "Update introduces unsupported content; see Info.";
+    return offer && lacksOnlyOptions(offer)
+      ? "The update has options that are not set; see Info."
+      : "Update introduces unsupported content; see Info.";
   }
 
-  return plugin.status === "partially-installed"
-    ? "Installed without its unsupported content; see Info."
-    : "";
+  if (plugin.status !== "partially-installed") {
+    return "";
+  }
+
+  return lacksOnlyOptions(info)
+    ? "Some options are not set; see Info."
+    : "Installed without its unsupported content; see Info.";
 }
 
 /** What stays unknown before a fetch, and what an install cannot change. */
@@ -245,6 +259,13 @@ export function shownOffer({ offer }: Pick<InspectedPlugin, "offer">): ShownOffe
   return offer && needsPartial(offer.status) ? { row: offer } : {};
 }
 
+/** The statuses of an installation that is there and lacks nothing. A disabled plugin is not there. */
+const wholeStatuses: readonly PluginEntry["status"][] = [
+  "installed",
+  "upgradable",
+  "partially-upgradable",
+];
+
 /**
  * PBL-07: what the marketplace offers in the place of the installed version. Both versions
  * can be the same, or a plugin can have none, and still leave out another part. `above` has
@@ -262,14 +283,14 @@ function updateRows(detail: InspectedPlugin, above: readonly DocumentLine[]): Do
     return line;
   }
 
-  return plugin.status === "partially-installed"
-    ? [...line, "The offered version leaves out:", ...omitted]
-    : [
+  return wholeStatuses.includes(plugin.status) && !lacksOnlyOptions(row)
+    ? [
         ...line,
         "The current installation is supported. Updating introduces unsupported content:",
         ...omitted,
         ...supportedKinds(row).map((kind) => kind + " · supported"),
-      ];
+      ]
+    : [...line, "The offered version leaves out:", ...omitted];
 }
 
 /** The lines of Info, or of the offer in the install form. */

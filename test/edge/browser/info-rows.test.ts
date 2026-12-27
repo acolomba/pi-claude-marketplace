@@ -675,6 +675,31 @@ describe("infoRows with the offer of an update", () => {
       expected: [line, "The offered version leaves out:", ...omitted],
     },
     {
+      title: "what the offer leaves out, and nothing about an installation that is disabled",
+      status: "disabled",
+      offer: partial,
+      expected: [line, "The offered version leaves out:", ...omitted],
+    },
+    {
+      title: "the claim about the installation for a plugin that the list shows as current",
+      status: "installed",
+      offer: partial,
+      expected: [line, introduced, ...omitted, "Skills · supported"],
+    },
+    {
+      title: "no unsupported content of an offer that only lacks an option",
+      status: "partially-upgradable",
+      offer: resolved(
+        {},
+        {
+          version: "2.0.0",
+          reasons: ["options not set"],
+          notes: ['required option "key" is not set'],
+        },
+      ),
+      expected: [line, "The offered version leaves out:", 'required option "key" is not set'],
+    },
+    {
       title: "an option without a value by its note",
       status: "partially-installed",
       offer: resolved(
@@ -842,6 +867,16 @@ describe("pageNote", () => {
       note: "Update introduces unsupported content; see Info.",
     },
     { status: "installed", reasons: undefined, note: "" },
+    {
+      status: "partially-installed",
+      reasons: ["options not set"],
+      note: "Some options are not set; see Info.",
+    },
+    {
+      status: "partially-installed",
+      reasons: ["options not set", "unsupported mcp"],
+      note: "Installed without its unsupported content; see Info.",
+    },
   ] as const) {
     test("a plugin that is " + status + " with " + String(reasons) + " says " + note, () => {
       // arrange
@@ -849,6 +884,23 @@ describe("pageNote", () => {
 
       // act
       const actual = pageNote({ plugin: plugin({ status }), info });
+
+      // assert
+      assert.equal(actual, note);
+    });
+  }
+
+  for (const { reasons, note } of [
+    { reasons: ["options not set"], note: "The update has options that are not set; see Info." },
+    { reasons: ["lsp"], note: "Update introduces unsupported content; see Info." },
+  ] as const) {
+    test("an update whose offer has " + String(reasons) + " says " + note, () => {
+      // arrange
+      const offer = resolved({}, { reasons });
+      const info = resolved({}, { status: "installed" });
+
+      // act
+      const actual = pageNote({ plugin: plugin({ status: "partially-upgradable" }), info, offer });
 
       // assert
       assert.equal(actual, note);

@@ -897,6 +897,42 @@ Feature: Plugin TUI update
       | id       | version | enabled |
       | lib@gits | 3.0.0   | false   |
 
+  Scenario: Info of an update claims nothing about the installation of a disabled plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file "hooks/hooks.json" with this text:
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project --partial"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file "hooks/hooks.json" with this text:
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ◍ app@tools [project]
+      Version: 1.0.0
+      Status: disabled
+      No description provided.
+      Skills · supported
+      Update available: 1.0.0 → 2.0.0
+      The offered version leaves out:
+      ⊖ Hook: ConfigChange · unsupported
+      """
+    When the user presses "Escape Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: Update of a disabled plugin records the version and installs nothing
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
