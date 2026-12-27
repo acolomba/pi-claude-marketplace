@@ -36,3 +36,7 @@ The kept prohibitions stand in each plan's `must_haves.prohibitions`, with no `c
 | OPTCMD-06 | No text of the extension may tell a user to write a secret into claude-plugins.json | 04-08 |
 
 Plan 04-09 adds four prohibitions about its texts. No document shows a secret on a command line without saying where that line can stay, and none promises a behavior that no scenario, test, or line of code shows. No document presents an unverified point of the evidence as Claude Code's behavior, and the containment rule names no root that is wider than the one new file.
+
+## Upstream evidence
+
+This phase relies on the reading of Claude Code 2.1.358 from 2026-12-26 (`../01-saved-values-in-hooks-and-mcp-servers/01-UPSTREAM-PROBE.md`, `docs/research/claude-plugin-options.md`). It was one day old when the plans were written, so no task reads the program again.
