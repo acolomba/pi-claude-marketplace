@@ -1,14 +1,36 @@
 import { resolveClaudeModel } from "../../domain/claude-model.ts";
+import { shownValue } from "../../domain/invocation-frontmatter.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
-import type { ExtensionContext } from "../../platform/pi-api.ts";
+import type { ModelChoice } from "../../domain/claude-model.ts";
+import type { ExtensionContext, PiModel } from "../../platform/pi-api.ts";
 
-/** D-RG12-02: explicit choices use all providers. Defaults stay on this session's provider. */
+/**
+ * The model of a choice, with one debug line when it has another version than
+ * the wanted one (D-CPL4-09). `cause` says who lacks that version, and the
+ * line puts its name right after it.
+ */
+function chosenModel(
+  choice: Extract<ModelChoice<PiModel>, { kind: "model" }>,
+  cause: string,
+): PiModel {
+  const { model, wanted } = choice;
+  if (wanted !== undefined) {
+    hookDebugLog(`${cause} ${wanted}, so ${model.provider}/${model.id} runs`);
+  }
+
+  return model;
+}
+
+/**
+ * D-RG12-02: explicit choices use all providers. Defaults stay on this session's provider.
+ * D-CPL4-02: the default can be an older Haiku of that provider.
+ */
 export function selectPromptModel(
   raw: unknown,
   ctx: ExtensionContext,
   handlerType: "prompt" | "agent" = "prompt",
-): ReturnType<ExtensionContext["modelRegistry"]["getAll"]>[number] | undefined {
+): PiModel | undefined {
   const { model: session, modelRegistry } = ctx;
   if (!session) {
     return undefined;
@@ -24,7 +46,10 @@ export function selectPromptModel(
   if (raw !== undefined) {
     const explicit = resolveClaudeModel(raw, { session: current, all, available });
     if (explicit.kind === "model") {
-      return explicit.model;
+      return chosenModel(
+        explicit,
+        `${handlerType}: requested model ${shownValue(raw)}: no provider with a key offers`,
+      );
     }
 
     hookDebugLog(`${handlerType}: requested model unavailable, trying the session provider`);
@@ -35,5 +60,7 @@ export function selectPromptModel(
     all: all.filter(sameProvider),
     available: local,
   });
-  return haiku.kind === "model" ? haiku.model : sessionModel;
+  return haiku.kind === "model"
+    ? chosenModel(haiku, `${handlerType}: default model: the session provider lacks`)
+    : sessionModel;
 }

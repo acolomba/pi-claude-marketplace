@@ -121,8 +121,9 @@ test("D-RG7-02: no value reads nothing of the context and gives no model", () =>
   verify(ctx);
 });
 
-test("D-RG7-02: a value gives the model with a key that Pi's registry offers for it and warns nothing", () => {
+test("D-RG7-02: a value gives the model with a key that Pi's registry offers for it and warns nothing", (t) => {
   // arrange
+  const diagnostics = captureDebugLog(t);
   const pi = strictPi();
   const session = registryModel("faux-1");
   const haiku = registryModel("claude-haiku-5-5");
@@ -133,10 +134,37 @@ test("D-RG7-02: a value gives the model with a key that Pi's registry offers for
 
   // assert
   assert.strictEqual(target, haiku);
+  assert.deepStrictEqual(diagnostics, []);
   verify(pi);
   verify(ctx);
   verify(registry);
 });
+
+for (const { raw, shown } of [
+  { raw: "opus", shown: '"opus"' },
+  { raw: "\topus\t", shown: '"\\topus\\t"' },
+]) {
+  test(`D-CPL4-09: ${shown} gives an older version with one debug line and no notice`, (t) => {
+    // arrange
+    const diagnostics = captureDebugLog(t);
+    const pi = strictPi();
+    const session = registryModel("faux-1");
+    const older = registryModel("claude-opus-5-5");
+    const { ctx, registry } = registryContext(session, [session, older], [session, older]);
+
+    // act
+    const target = resolveRunModel(pi, ctx, raw, SKILL, invocationId);
+
+    // assert
+    assert.strictEqual(target, older);
+    assert.deepStrictEqual(diagnostics, [
+      `[run-settings] model ${shown}: no provider with a key offers claude-opus-5-6, so faux/claude-opus-5-5 runs`,
+    ]);
+    verify(pi);
+    verify(ctx);
+    verify(registry);
+  });
+}
 
 for (const { label, raw } of [
   { label: "is inherit", raw: "inherit" },
@@ -203,7 +231,7 @@ test("D-RG7-03: a value that only a provider without a key offers gives no model
   // arrange
   const pi = strictPi();
   const session = registryModel("faux-1");
-  const keyless = registryModel("claude-opus-5-5", "keyless");
+  const keyless = registryModel("claude-opus-5-6", "keyless");
   const { ctx } = registryContext(session, [session, keyless], [session], 1);
   expectNoticeRun(pi);
   expectWarning(
