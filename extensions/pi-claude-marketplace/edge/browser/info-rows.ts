@@ -1,8 +1,11 @@
 /** @fileoverview What the browser says about a plugin: its identity, its support and its needs. */
+import { isDeepStrictEqual } from "node:util";
+
 import { caption, clean, shownVersion } from "./browser-text.ts";
 import { needsPartial } from "./install-form.ts";
 import { versionLine } from "./update-form.ts";
 
+import type { ShownOffer } from "../../orchestrators/plugin/omitted-parts.ts";
 import type { InstalledDependents } from "../../orchestrators/plugin/removal-preview.ts";
 import type { HookSummaryEntry } from "../../shared/concerns/hooks.ts";
 import type { McpServerStatus, PluginInfoRow } from "../../shared/notification-types.ts";
@@ -234,26 +237,38 @@ function omittedRows(plugin: PluginEntry, info: PluginInfoRow): DocumentLine[] {
   return [...omissionRows(info), ...notes, ...reasonRows({ plugin, info }, named)];
 }
 
-/** PBL-07: what the marketplace offers in the place of the installed version. */
-function updateRows({ plugin, info, offer }: InspectedPlugin): DocumentLine[] {
+/**
+ * PBL-07: the offer whose omissions Info names, and the only one that an update may take as
+ * shown. An offer that needs no Partial, or that nobody can install, has no such rows.
+ */
+export function shownOffer({ offer }: Pick<InspectedPlugin, "offer">): ShownOffer {
+  return offer && needsPartial(offer.status) ? { row: offer } : {};
+}
+
+/**
+ * PBL-07: what the marketplace offers in the place of the installed version. Both versions
+ * can be the same, or a plugin can have none, and still leave out another part. `above` has
+ * the rows of the installation, so that Info does not repeat what both lack.
+ */
+function updateRows(detail: InspectedPlugin, above: readonly DocumentLine[]): DocumentLine[] {
+  const { plugin, info, offer } = detail;
   const version = shownVersion(offer?.version);
-  if (!offer || version === undefined || version === shownVersion(info.version)) {
-    return [];
+  const isNewer = version !== undefined && version !== shownVersion(info.version);
+  const line = isNewer ? [versionLine(info.version, version)] : [];
+  const { row } = shownOffer(detail);
+  const omitted = row ? omittedRows(plugin, row) : [];
+  const isAbove = omitted.every((lost) => above.some((shown) => isDeepStrictEqual(shown, lost)));
+  if (!row || (isAbove && !isNewer)) {
+    return line;
   }
 
-  const line = versionLine(info.version, version);
-  if (!needsPartial(offer.status)) {
-    return [line];
-  }
-
-  const omitted = omittedRows(plugin, offer);
   return plugin.status === "partially-installed"
-    ? [line, "The offered version leaves out:", ...omitted]
+    ? [...line, "The offered version leaves out:", ...omitted]
     : [
-        line,
+        ...line,
         "The current installation is supported. Updating introduces unsupported content:",
         ...omitted,
-        ...supportedKinds(offer).map((kind) => kind + " · supported"),
+        ...supportedKinds(row).map((kind) => kind + " · supported"),
       ];
 }
 
@@ -274,7 +289,7 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
   }
 
   const dependencies = (info.dependencies ?? []).map(clean).join(", ");
-  return [
+  const rows = [
     { inspection: title + " [" + plugin.scope + "]" },
     version,
     state,
@@ -289,6 +304,6 @@ export function infoRows(detail: InspectedPlugin, mode: "info" | "install"): Doc
     ...(dependencies ? ["Dependencies: " + dependencies] : []),
     ...dependentRows(detail.dependents),
     ...limitRows(plugin),
-    ...updateRows(detail),
   ];
+  return [...rows, ...updateRows(detail, rows)];
 }

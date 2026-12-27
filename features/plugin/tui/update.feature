@@ -199,6 +199,127 @@ Feature: Plugin TUI update
       Skills · supported
       """
 
+  Scenario: Info names what an update of the same version leaves out
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    Given the git repository "app" adds this file "hooks/hooks.json" to the plugin "app":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the user has run "/claude:plugin fetch app@gits --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Installed and offered: 1.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      Update
+      """
+    When the user presses "Space End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● app@gits [project]
+      Version: 1.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      The current installation is supported. Updating introduces unsupported content:
+      ⊖ Hook: ConfigChange · unsupported
+      Skills · supported
+      """
+    When the user presses "Escape End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◉ partially installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      1.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Reinstall
+      Uninstall
+      Fetch
+      Info
+      ✓ Updated app. Omitted: unsupported hooks.
+      Changes applied. Reload now ^R
+      """
+
+  Scenario: Info names what an update of a plugin without a version leaves out
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" publishes this manifest:
+      """
+      {"name": "tools", "owner": {"name": "features"}, "plugins": [{"name": "app", "source": "./plugins/app"}]}
+      """
+    Given the published plugin "app" of the marketplace "tools" has no plugin.json
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the published plugin "app" of the marketplace "tools" has the file "hooks/hooks.json" with this text:
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      Update
+      """
+    When the user presses "Space End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● app@tools [project]
+      Version: hash-3f59965541c8
+      Status: installed
+      No description provided.
+      Skills · supported
+      The current installation is supported. Updating introduces unsupported content:
+      ⊖ Hook: ConfigChange · unsupported
+      Skills · supported
+      """
+    When the user presses "Escape End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◉ partially installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      hash-21ab7af87769
+      Installed without its unsupported content; see Info.
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Reinstall
+      Uninstall
+      Info
+      ✓ Updated app. Omitted: unsupported hooks.
+      Changes applied. Reload now ^R
+      """
+
   Scenario: Update installs the newer version and says so
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:

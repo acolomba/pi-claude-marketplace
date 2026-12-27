@@ -1,6 +1,7 @@
 /** @fileoverview The lines that state what a plugin holds, needs and leaves unknown. */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { isDeepStrictEqual } from "node:util";
 
 import {
   componentSummary,
@@ -657,18 +658,15 @@ describe("infoRows with the offer of an update", () => {
     "⊖ MCP server: live · unsupported \u2014 ws",
     { inspection: "⊘ lsp" },
   ];
+  const introduced =
+    "The current installation is supported. Updating introduces unsupported content:";
   const supported = resolved({ skills: ["one"] }, { status: "available", version: "2.0.0" });
   for (const { title, status, offer, expected } of [
     {
       title: "each part that an update would leave out, and what it installs",
       status: "partially-upgradable",
       offer: partial,
-      expected: [
-        line,
-        "The current installation is supported. Updating introduces unsupported content:",
-        ...omitted,
-        "Skills · supported",
-      ],
+      expected: [line, introduced, ...omitted, "Skills · supported"],
     },
     {
       title: "what the offer leaves out too, for a plugin without some of its parts",
@@ -702,15 +700,39 @@ describe("infoRows with the offer of an update", () => {
       expected: [line],
     },
     {
-      title: "nothing of an offer with the installed version",
+      title: "what an offer under the installed version leaves out",
+      status: "partially-upgradable",
+      offer: { ...partial, version: "1.0.0" },
+      expected: [introduced, ...omitted, "Skills · supported"],
+    },
+    {
+      title: "what an offer leaves out whose version is only a hash",
+      status: "partially-upgradable",
+      offer: { ...partial, version: "hash-2ea95f85703d" },
+      expected: [introduced, ...omitted, "Skills · supported"],
+    },
+    {
+      title: "what an offer without a version leaves out",
+      status: "partially-upgradable",
+      offer: resolved({}, { reasons: ["lsp"] }),
+      expected: [introduced, { inspection: "⊘ lsp" }],
+    },
+    {
+      title: "what the same version leaves out now",
       status: "partially-installed",
       offer: { ...partial, version: "1.0.0" },
-      expected: [],
+      expected: ["The offered version leaves out:", ...omitted],
     },
     {
       title: "nothing of an offer without a version",
       status: "upgradable",
       offer: unresolved(),
+      expected: [],
+    },
+    {
+      title: "nothing of an offer that nobody can install",
+      status: "installed",
+      offer: { ...partial, version: "1.0.0", status: "unavailable" },
       expected: [],
     },
   ] as const) {
@@ -726,6 +748,20 @@ describe("infoRows with the offer of an update", () => {
       assert.deepStrictEqual(rows.slice(4), expected);
     });
   }
+
+  test("PBL-07: Info says once what both the installation and its up-to-date offer lack", () => {
+    // arrange
+    const info = { ...partial, status: "partially-installed", version: "1.0.0" } as const;
+    const subject = plugin({ status: "partially-installed", installed: true });
+    const detail = { plugin: subject, info };
+
+    // act
+    const rows = infoRows({ ...detail, offer: { ...partial, version: "1.0.0" } }, "info");
+
+    // assert
+    assert.deepStrictEqual(rows, infoRows(detail, "info"));
+    assert.ok(omitted.every((row) => rows.some((shown) => isDeepStrictEqual(shown, row))));
+  });
 
   test("PBL-07: an update gives a plugin without any version its offered one", () => {
     // arrange

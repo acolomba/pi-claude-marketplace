@@ -1473,13 +1473,17 @@ const updatedRow = {
 } as const satisfies PluginNotificationMessage;
 
 test("PBL-07: an update runs with the options of its form, in the order of the typed command", async (t) => {
+  // arrange
+  const offer = { status: "partially-available", reasons: ["lsp"] } as const;
+  const keys = [home, " ", down, " ", end];
+
   // act
-  const { calls } = await updateOfAlpha(t, [updatedRow], [home, " ", down, " ", end]);
+  const { calls } = await updateOfAlpha(t, [updatedRow], keys, infoOf({ offer }));
 
   // assert
-  const offer = { name: "alpha", status: "available", componentsResolved: true, components: {} };
+  const row = { name: "alpha", componentsResolved: true, components: {}, ...offer };
   assert.deepStrictEqual(calls, [
-    ["alpha@official --scope project --partial --map-model", { shownOffer: { row: offer } }],
+    ["alpha@official --scope project --partial --map-model", { shownOffer: { row } }],
   ]);
 });
 

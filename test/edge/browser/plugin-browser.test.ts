@@ -14917,6 +14917,12 @@ describe("Update now", () => {
   for (const [title, offer, shownOffer] of [
     ["the offer of its form", newestInPart, { row: read(newestInPart).offer }],
     ["no offer when its form had none", undefined, {}],
+    [
+      "the offer of its form under the installed version",
+      { ...newestInPart, version: "1.0.0" },
+      { row: read({ ...newestInPart, version: "1.0.0" }).offer },
+    ],
+    ["no offer when Info shows no omission of it", { ...newest, status: "unavailable" }, {}],
   ] as const) {
     test("PBL-07: the command gets " + title, async () => {
       // arrange

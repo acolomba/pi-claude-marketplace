@@ -41,7 +41,15 @@ import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./b
 import { bulkText, isStuck, unfinishedOf } from "./bulk-outcome.ts";
 import { versionStep } from "./change-outcome.ts";
 import { emptyHints, installHint, pluginHints } from "./footer-hints.ts";
-import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
+import {
+  componentSummary,
+  infoRows,
+  marks,
+  pageNote,
+  pluginId,
+  shownOffer,
+  statusWords,
+} from "./info-rows.ts";
 import {
   afterDownload,
   chosenOptions,
@@ -2557,10 +2565,9 @@ export class PluginBrowser {
   }
   /** Starts an operation on a plugin whose page or offer the browser just read. */
   private start(command: PluginChange, detail: Detail, subject: Subject): void {
-    const { plugin, info, offer } = detail;
+    const { plugin, info } = detail;
     if (command.action === "update") {
-      // PBL-07: a form without an offer showed nothing, so the update may leave nothing out.
-      const check: UpdateCheck = { kind: "update", shownOffer: offer ? { row: offer } : {} };
+      const check: UpdateCheck = { kind: "update", shownOffer: shownOffer(detail) };
       this.begin(command, subject, (work) => this.execute(command, work, check));
       return;
     }
