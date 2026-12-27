@@ -7,9 +7,7 @@
   - An agent now runs on the `model` of its file. This can cost more or less than the model of the conversation. `--map-model` has no effect any more.
   - An agent that you installed earlier changes with `reinstall` or with the next update of its plugin, also an automatic one.
   - If you cannot run an agent's model, the agent runs on the model of the conversation, and a warning says so.
-  - Pi's model list now shows models of `claude-plugins`, which stand for the models of agents. Do not choose one for a conversation.
-  - If `subagents.modelScope` is strict, add `claude-plugins/*` to its list for `/run`, for workflows, and for other extensions.
-  - Before you remove this extension, uninstall or disable your plugins, because their agents now need it. After a downgrade, reinstall them.
+  - An agent that `/run`, a workflow, or another extension starts keeps the model of the conversation or your `subagents.defaultModel`.
   - `opus` and `best` now select Opus 5.6, and `sonnet` and `opusplan` select Sonnet 5.6, in skills, commands, and hooks.
   - If the session's provider lacks that version, its next older model of the same family runs. Before, the session's model ran.
   - For a full id such as `claude-sonnet-4-5`, the nearest newer model of that provider runs if it has no older one. To keep one exact model, write `provider/id`.
@@ -17,7 +15,6 @@
   - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if the session's provider lacks their own version.
   - A call that starts an agent can now name `opus`, `sonnet`, `haiku`, or `fable`.
   - `CLAUDE_CODE_SUBAGENT_MODEL` now sets the model of plugin agents and forked skills that name none. It does not change your own agents.
-  - A workflow step that names a Claude family now runs on a model for which you have a key. If you have none for that family, it runs on the session's model.
   - A `PostModelSwitch` hook can now name `claude-opus-5-6` or `claude-sonnet-5-6` in its matcher.
   - A `prompt` or `agent` hook without a model now uses an older Haiku if the session's provider lacks the newest one.
   - Path rules in a hook's `if` and in `disallowed-tools` now also select files in the project folder and below a named folder, such as `server.key` for `**/*.key`.
