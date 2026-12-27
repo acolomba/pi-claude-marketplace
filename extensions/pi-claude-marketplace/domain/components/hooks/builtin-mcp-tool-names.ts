@@ -37,6 +37,9 @@ const NAME_HASH_SUFFIX = new RegExp(`_[0-9a-f]{${PI_NAME_HASH_DIGITS}}$`);
 // UTF-16 code unit.
 const PI_FOLDED_CHARACTER = /\W/g;
 
+// The same fold for a pattern over tool names, whose `*` stays.
+const PATTERN_FOLDED_CHARACTER = /[^\w*]/g;
+
 /** The text that starts every MCP tool name, in Claude Code and in Pi. */
 export const MCP_TOOL_PREFIX = "mcp__";
 
@@ -208,8 +211,12 @@ function toolServerOf({ builtinServer, memoryServer }: McpToolIdentity): FoldedS
   return memoryServer === undefined ? undefined : memoryServerNames(memoryServer);
 }
 
-function foldedToolName({ namespace }: FoldedServer, tool: string): string {
-  return `${namespace}${SEGMENT_SEPARATOR}${tool.replaceAll(PI_FOLDED_CHARACTER, "_")}`;
+function foldedToolName(
+  { namespace }: FoldedServer,
+  tool: string,
+  foldedCharacter = PI_FOLDED_CHARACTER,
+): string {
+  return `${namespace}${SEGMENT_SEPARATOR}${tool.replaceAll(foldedCharacter, "_")}`;
 }
 
 // Every name Pi can give the tool `tool` of the server `server`: the
@@ -281,6 +288,35 @@ export function cutNameMayBe(literal: string, tool: McpToolIdentity): boolean {
     tool.piName.replace(NAME_HASH_SUFFIX, "") ===
       foldedToolName(server, named).slice(0, PI_KEPT_NAME_LENGTH)
   );
+}
+
+/**
+ * D-PO5-04: the names that take the tool `tool` from an agent when the server
+ * with the key `key` runs in memory: every name that pi-mcp-adapter can give
+ * the tool, and the server's own proxy, which reaches each tool of the server.
+ *
+ * The hash of a cut name can cover the address of a resource, so a pattern
+ * stands for a name over the limit. `tool` can itself be a pattern, and no hash
+ * is known for one. When the text before its `*` is longer than the part that a
+ * cut name keeps, the pattern for a cut name stands beside it.
+ *
+ * The hash of a name that a second tool shares covers the server's own spelling
+ * of the tool. A deny that writes `get_it` for the tool `get.it` does not name
+ * that spelling, and a pattern wide enough for every hash would take other
+ * tools away too, so such a tool stays.
+ */
+export function memoryToolExcludes(key: string, tool: string): readonly string[] {
+  const server = memoryServerNames(key);
+  const folded = foldedToolName(server, tool, PATTERN_FOLDED_CHARACTER);
+  const cutNames = `${folded.slice(0, PI_KEPT_NAME_LENGTH)}_*`;
+  const patternAt = folded.indexOf("*");
+  if (patternAt !== -1) {
+    const isCutBefore = patternAt > PI_KEPT_NAME_LENGTH;
+    return [folded, ...(isCutBefore ? [cutNames] : []), server.namespace];
+  }
+
+  const names = folded.length > PI_NAME_LIMIT ? [cutNames] : piToolNames(server, tool);
+  return [...names, server.namespace];
 }
 
 /**

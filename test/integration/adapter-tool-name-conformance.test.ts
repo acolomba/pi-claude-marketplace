@@ -8,7 +8,8 @@
 // of the screenshot tool need the adapter's own function.
 // D-PO5-04: the names of a server that an extension registers in memory. No
 // scenario covers its long, shared, and hashed names, so the tool limits judge
-// here the names that the adapter's own functions give.
+// here the names that the adapter's own functions give, and so do the names that
+// a generated agent file excludes.
 //
 // pi-mcp-adapter is an optional peer. The test loads formatToolName from the
 // compiled dist/types.js of the version the suites run. A missing or wrong-
@@ -18,6 +19,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { createHookToolView } from "../../extensions/pi-claude-marketplace/bridges/hooks/mcp-tool-view.ts";
+import { memoryToolExcludes } from "../../extensions/pi-claude-marketplace/domain/components/hooks/builtin-mcp-tool-names.ts";
 import {
   adapterProxyName,
   profileFor,
@@ -282,6 +284,23 @@ for (const memoryCase of MEMORY_TOOL_CASES) {
       block: true,
       reason: `Error: No such tool available: ${toolName}`,
     });
+  });
+
+  test(`D-PO5-04: a deny in an agent covers pi-mcp-adapter's name of ${words} for a server in memory`, async (t) => {
+    // arrange
+    const peer = await findPiMcpAdapterPackage();
+    t.diagnostic(`pi-mcp-adapter ${peer.version} at ${peer.root}`);
+    const adapter = await loadPiMcpAdapterModule<PiMcpAdapterTypes>(peer, "types");
+    const toolName = deferredToolName(adapter, memoryCase);
+
+    // act
+    const excludes = memoryToolExcludes(serverKey, memoryCase.tool);
+
+    // assert
+    const covering = excludes.filter((name) =>
+      name.endsWith("*") ? toolName.startsWith(name.slice(0, -1)) : toolName === name,
+    );
+    assert.strictEqual(covering.length, 1);
   });
 
   test(`D-PO5-04: names the own proxy tool of ${words} as pi-mcp-adapter does`, async (t) => {

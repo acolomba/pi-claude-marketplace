@@ -13,6 +13,7 @@
 // their exact converted output.
 
 import { aliasModel, fullModelId } from "../../domain/claude-model.ts";
+import { memoryToolExcludes } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { agentMemoryPath, declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
 import { effortWord } from "../../domain/run-settings.ts";
@@ -108,13 +109,13 @@ const EVERY_MCP_TOOL_EXCLUDES: readonly string[] = ["mcp", EVERY_MCP_TOOL];
  * pi-subagents `mcp:` entry for every tool of the server under the form's MCP
  * implementation; `claudePrefix` is the Claude Code tool-name prefix of the
  * same server, `mcp__` plus the adapter key without its trailing `_`, which is
- * the same under both implementations. `excludeName` gives the `excludeTools`
- * registered name of one tool of the server from its tool part (D-PG1-10).
+ * the same under both implementations. `excludeNames` gives the `excludeTools`
+ * names of one tool of the server from its tool part (D-PG1-10, D-PO5-04).
  */
 interface McpGrant {
   readonly selector: string;
   readonly claudePrefix: string;
-  readonly excludeName: (tool: string) => string;
+  readonly excludeNames: (tool: string) => readonly string[];
 }
 
 /** ANAME-02: a Claude-form MCP name matched to a written server. */
@@ -123,23 +124,35 @@ interface McpGrantMatch {
   readonly server: string;
   /** The raw MCP tool name; absent when the name covers the whole server. */
   readonly tool?: string;
-  /** The registered `excludeTools` name of the matched tool (MGRT-01, D-PG1-10). */
-  readonly excludeName: (tool: string) => string;
+  /** The `excludeTools` names of the matched tool (MGRT-01, D-PG1-10, D-PO5-04). */
+  readonly excludeNames: (tool: string) => readonly string[];
 }
 
 /**
- * MGRT-01 / D-PG1-10: the `excludeTools` name of one per-tool MCP disallow is
- * the name under which the form's MCP implementation registers the tool.
- * pi-mcp-adapter replaces each `.` with `_` and cuts names over 64
+ * MGRT-01 / D-PG1-10: the first `excludeTools` name of one per-tool MCP
+ * disallow is the name under which the form's MCP implementation registers the
+ * tool. pi-mcp-adapter replaces each `.` with `_` and cuts names over 64
  * characters; Pi's built-in MCP uses its own registered name.
+ *
+ * D-PO5-04: the server can also run in memory when its text names an option,
+ * and there pi-mcp-adapter gives its tools other names. Saving an option value
+ * can move the server there, and nothing converts the agent again at that
+ * moment, so the adapter's form holds these names from the start. Pi's built-in
+ * MCP gives a tool the same name in both cases.
  */
-function excludeNameFor(
+function excludeNamesFor(
   id: McpImplementationId,
   pluginName: string,
   server: string,
-): (tool: string) => string {
+  namesOption: boolean,
+): (tool: string) => readonly string[] {
   const profile = profileFor(id);
-  return (tool) => profile.toolName(pluginName, server, tool);
+  return (tool) => [
+    profile.toolName(pluginName, server, tool),
+    ...(namesOption && id === "adapter"
+      ? memoryToolExcludes(generatedMcpServerKey(pluginName, server), tool)
+      : []),
+  ];
 }
 
 /**
@@ -147,13 +160,17 @@ function excludeNameFor(
  * `tools:` list. `exact` holds the Pi names and `mcp:` entries to remove;
  * `servers` holds the `mcp:` selector of each disallowed whole server, whose
  * per-tool entries are removed too. `perTool` keeps each per-tool disallow
- * with the selector of its server and the name the form's MCP implementation
- * registers for the tool, its `excludeTools` name (D-PG7-12, D-PG1-10).
+ * with the selector of its server and the names that the form's MCP
+ * implementation can register for the tool, its `excludeTools` names
+ * (D-PG7-12, D-PG1-10, D-PO5-04).
  */
 interface ExplicitDisallow {
   readonly exact: ReadonlySet<string>;
   readonly servers: ReadonlySet<string>;
-  readonly perTool: readonly { readonly server: string; readonly excludeName: string }[];
+  readonly perTool: readonly {
+    readonly server: string;
+    readonly excludeNames: readonly string[];
+  }[];
 }
 
 /**
@@ -199,7 +216,8 @@ interface OmittedToolMapping extends ToolMappingBase {
    * Names for `excludeTools:`: source disallowedTools via TOOL_MAP, plus each
    * per-tool MCP name of a written server as the form's implementation names
    * the registered tool (MGRT-01, D-PG1-10). pi-mcp-adapter replaces
-   * each `.` with `_` and cuts a name over 64 characters. A denied `mcp__*`
+   * each `.` with `_` and cuts a name over 64 characters. A server that can
+   * run in memory adds the names it gives there (D-PO5-04). A denied `mcp__*`
    * gives `EVERY_MCP_TOOL_EXCLUDES` (D-RG17-08).
    */
   readonly excludeTools: string[];
@@ -304,13 +322,14 @@ function mapModel(raw: string | undefined, mapModelFlag: boolean): ModelMapping 
 function buildMcpGrants(
   pluginName: string,
   serverNames: readonly string[] | undefined,
+  optionServerNames: ReadonlySet<string> | undefined,
   id: McpImplementationId,
 ): readonly McpGrant[] {
   const profile = profileFor(id);
   const grants = (serverNames ?? []).map((server) => ({
     selector: profile.grantSelector(pluginName, server),
     claudePrefix: `mcp__${generatedMcpServerKey(pluginName, server).slice(0, -1)}`,
-    excludeName: excludeNameFor(id, pluginName, server),
+    excludeNames: excludeNamesFor(id, pluginName, server, optionServerNames?.has(server) === true),
   }));
   grants.sort((a, b) => b.claudePrefix.length - a.claudePrefix.length);
   return grants;
@@ -337,13 +356,13 @@ function matchMcpGrant(token: string, grants: readonly McpGrant[]): McpGrantMatc
   }
 
   const server = grant.selector;
-  const { excludeName } = grant;
+  const { excludeNames } = grant;
   const tool = token.slice(grant.claudePrefix.length + 2);
   if (token === grant.claudePrefix || tool === "*") {
-    return { server, excludeName };
+    return { server, excludeNames };
   }
 
-  return tool === "" || /[\s,/]/u.test(tool) ? undefined : { server, tool, excludeName };
+  return tool === "" || /[\s,/]/u.test(tool) ? undefined : { server, tool, excludeNames };
 }
 
 function mcpEntry(match: McpGrantMatch): string {
@@ -462,7 +481,7 @@ function explicitDisallow(
     disallowedTokens.includes(EVERY_MCP_TOOL) ? grants.map(({ selector }) => selector) : [],
   );
   const exact = new Set(servers);
-  const perTool: { server: string; excludeName: string }[] = [];
+  const perTool: { server: string; excludeNames: readonly string[] }[] = [];
   for (const token of disallowedTokens) {
     const name = mapToolName(token, grants);
     if (name !== undefined) {
@@ -477,7 +496,7 @@ function explicitDisallow(
     if (match.tool === undefined) {
       servers.add(match.server);
     } else {
-      perTool.push({ server: match.server, excludeName: match.excludeName(match.tool) });
+      perTool.push({ server: match.server, excludeNames: match.excludeNames(match.tool) });
     }
   }
 
@@ -494,26 +513,31 @@ function isDisallowed(entry: string, disallow: ExplicitDisallow): boolean {
  * D-PG7-12 / PG-AGENT-09: the `excludeTools` names of the per-tool disallows
  * whose whole-server grant survives the filter, once each, in deny order.
  * pi-subagents applies `excludeTools` after it resolves an explicit list, so
- * the tool leaves the server's grant.
+ * the tool leaves the server's grant. One deny gives several names when the
+ * server can run in memory, and two denies of one server share the name of its
+ * own proxy tool (D-PO5-04).
  */
 function explicitExcludeTools(kept: readonly string[], disallow: ExplicitDisallow): string[] {
   const keptSet = new Set(kept);
   return dedupePreservingOrder(
     disallow.perTool
       .filter(({ server }) => keptSet.has(server))
-      .map(({ excludeName }) => excludeName),
+      .flatMap(({ excludeNames }) => excludeNames),
   );
 }
 
 /**
- * ANAME-02 / MGRT-01 / D-PG1-10: the `excludeTools` name of a per-tool MCP
- * disallow is the name its form's MCP implementation registers. pi-mcp-adapter
- * replaces each `.` with `_` and cuts names over 64 characters. A
+ * ANAME-02 / MGRT-01 / D-PG1-10: the `excludeTools` names of a per-tool MCP
+ * disallow are the names its form's MCP implementation can register: one, and
+ * the further ones of a server that can run in memory (D-PO5-04). A
  * whole-server name gets no `excludeTools` name, so its deny only warns.
  */
-function perToolMcpName(token: string, grants: readonly McpGrant[]): string | undefined {
+function perToolMcpNames(
+  token: string,
+  grants: readonly McpGrant[],
+): readonly string[] | undefined {
   const match = matchMcpGrant(token, grants);
-  return match?.tool === undefined ? undefined : match.excludeName(match.tool);
+  return match?.tool === undefined ? undefined : match.excludeNames(match.tool);
 }
 
 /**
@@ -525,7 +549,8 @@ function perToolMcpName(token: string, grants: readonly McpGrant[]): string | un
  * excludeTools, which every pi-subagents version at the declared floor
  * applies, so an emitted excludeTools warns of nothing (D-PG7-13). A per-tool
  * MCP name of a written server joins excludeTools in the form's spelling
- * (ANAME-02, MGRT-01), and `mcp__*` joins it as the names that cover every
+ * (ANAME-02, MGRT-01), under each name that a server in memory can give it
+ * (D-PO5-04), and `mcp__*` joins it as the names that cover every
  * MCP tool (D-RG17-08). A disallow token with no such mapping, such as another
  * pattern or a whole server, narrows nothing and warns: an author-written
  * restriction must not weaken without a trace (D-PG7-14).
@@ -552,11 +577,12 @@ function omittedToolMapping(
       continue;
     }
 
-    const name = TOOL_MAP.get(toolNameOf(token)) ?? perToolMcpName(token, grants);
-    if (name === undefined) {
+    const piName = TOOL_MAP.get(toolNameOf(token));
+    const names = piName === undefined ? perToolMcpNames(token, grants) : [piName];
+    if (names === undefined) {
       unmapped.push(token);
     } else {
-      excluded.push(name);
+      excluded.push(...names);
     }
   }
 
@@ -837,6 +863,12 @@ export interface ConvertAgentInput {
    */
   mcpServerNames?: readonly string[] | undefined;
   /**
+   * D-PO5-04: the declared names of the MCP servers whose text names an option.
+   * Such a server can run in memory, so the adapter form excludes a denied tool
+   * of it under each name that the tool can have.
+   */
+  optionServerNames?: ReadonlySet<string> | undefined;
+  /**
    * MGRT-01: the MCP implementation whose grant form the file gets: the
    * `mcp:` selectors, the per-tool `excludeTools` names, and the D-CF6-10
    * async warning. Absent means the adapter form.
@@ -904,6 +936,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
     projectDir,
     options,
     mcpServerNames,
+    optionServerNames,
     mcpImplementation = "adapter",
   } = input;
   const { raw, body, sourceName, generatedName, sourcePath } = discovered;
@@ -940,7 +973,7 @@ function convertAgentOrEmpty(input: ConvertAgentInput): AgentConversion {
   const toolsResult = mapTools(
     raw.tools,
     raw.disallowedTools,
-    buildMcpGrants(pluginName, mcpServerNames, mcpImplementation),
+    buildMcpGrants(pluginName, mcpServerNames, optionServerNames, mcpImplementation),
     memoryTools(raw.memory),
   );
   if (!hasMappedTools(toolsResult)) {

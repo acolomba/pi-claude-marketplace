@@ -8,6 +8,7 @@ import {
   isMcpProxyToolName,
   looksLikeCutAdapterToolName,
   memoryProxyKey,
+  memoryToolExcludes,
   recoverAdapterToolName,
   serverPrefixNames,
   toolLiteralNames,
@@ -778,6 +779,91 @@ describe("recoverAdapterToolName", () => {
 
       // assert
       assert.strictEqual(recovered, tool);
+    });
+  }
+});
+
+describe("memoryToolExcludes", () => {
+  for (const { title, key, tool, names } of [
+    {
+      title: "a plain tool",
+      key: "plugin_demo_srv_",
+      tool: "echo",
+      names: [
+        "mcp__plugin_demo_srv___echo",
+        "mcp__plugin_demo_srv___echo_de6732f1",
+        "mcp__plugin_demo_srv_",
+      ],
+    },
+    {
+      title: "a tool with a hyphen",
+      key: "plugin_demo_srv_",
+      tool: "get-it",
+      names: [
+        "mcp__plugin_demo_srv___get_it",
+        "mcp__plugin_demo_srv___get_it_8747b671",
+        "mcp__plugin_demo_srv_",
+      ],
+    },
+    {
+      title: "a tool with a dot",
+      key: "plugin_demo_srv_",
+      tool: "get.it",
+      names: [
+        "mcp__plugin_demo_srv___get_it",
+        "mcp__plugin_demo_srv___get_it_9fffc66c",
+        "mcp__plugin_demo_srv_",
+      ],
+    },
+    {
+      title: "a tool of a server whose key has a hyphen",
+      key: "plugin_my-demo_srv_",
+      tool: "echo",
+      names: [
+        "mcp__plugin_my_demo_srv___echo",
+        "mcp__plugin_my_demo_srv___echo_2dea2a52",
+        "mcp__plugin_my_demo_srv_",
+      ],
+    },
+    {
+      title: "a tool whose joined name has 64 characters",
+      key: "plugin_demo_srv_",
+      tool: "t".repeat(41),
+      names: [
+        `mcp__plugin_demo_srv___${"t".repeat(41)}`,
+        `mcp__plugin_demo_srv___${"t".repeat(32)}_9329d218`,
+        "mcp__plugin_demo_srv_",
+      ],
+    },
+    {
+      title: "a tool whose joined name has 65 characters",
+      key: "plugin_demo_srv_",
+      tool: "t".repeat(42),
+      names: [`mcp__plugin_demo_srv___${"t".repeat(32)}_*`, "mcp__plugin_demo_srv_"],
+    },
+    {
+      title: "a pattern over tools",
+      key: "plugin_demo_srv_",
+      tool: "get-*",
+      names: ["mcp__plugin_demo_srv___get_*", "mcp__plugin_demo_srv_"],
+    },
+    {
+      title: "a pattern over tools whose names are all cut before its *",
+      key: "plugin_demo_srv_",
+      tool: `${"t".repeat(33)}*`,
+      names: [
+        `mcp__plugin_demo_srv___${"t".repeat(33)}*`,
+        `mcp__plugin_demo_srv___${"t".repeat(32)}_*`,
+        "mcp__plugin_demo_srv_",
+      ],
+    },
+  ]) {
+    test(`gives the names in Pi that ${title} can have, and the server's own proxy (D-PO5-04)`, () => {
+      // act
+      const excludes = memoryToolExcludes(key, tool);
+
+      // assert
+      assert.deepStrictEqual(excludes, names);
     });
   }
 });
