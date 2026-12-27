@@ -105,7 +105,7 @@ import {
 } from "../../transaction/with-state-guard.ts";
 import { collectPluginClonesLocked } from "../plugin/clone-gc.ts";
 import { buildScopeDeclarationIndex, withoutDisabledHolders } from "../plugin/dependency-index.ts";
-import { removalOptionLines } from "../plugin/option-delete.messaging.ts";
+import { removalOptionLines, withOptionDeleteReason } from "../plugin/option-delete.messaging.ts";
 import { deleteSavedOptions } from "../plugin/option-delete.ts";
 import { applyPartialCascadeFold } from "../plugin/shared.ts";
 
@@ -364,20 +364,27 @@ function workflowKeptMember(plugins: readonly string[]): {
  * The standalone `(uninstalled)` child row of one unstaged plugin. D-SI-02 /
  * WISO-04: a plugin listed in `workflowKept` left a workflow file in place, so
  * its row says so. The row stays `info`, because the uninstall was carried out
- * in full.
+ * in full. D-PO4-06: a plugin whose saved options are still there, or may be,
+ * gets that reason too, and its row is a warning.
  */
 function unstagedPluginRow(
   name: string,
+  marketplace: string,
   workflowKept: readonly string[],
+  optionOutcome: OptionDeleteOutcome,
 ): PluginUninstalledMessage {
-  return {
-    status: "uninstalled",
-    name,
-    ...(workflowKept.includes(name) && { reasons: ["workflow kept"] as const }),
-    // D-03/D-06: realized uninstall transition -> info, reloads.
-    severity: "info",
-    needsReload: true,
-  };
+  return withOptionDeleteReason(
+    {
+      status: "uninstalled",
+      name,
+      ...(workflowKept.includes(name) && { reasons: ["workflow kept"] as const }),
+      // D-03/D-06: realized uninstall transition -> info, reloads.
+      severity: "info",
+      needsReload: true,
+    },
+    `${name}@${marketplace}`,
+    optionOutcome,
+  );
 }
 
 /**
@@ -395,6 +402,7 @@ function emitPartialFailure(args: {
   workflowKept: readonly string[];
   failedPlugins: readonly FailedPluginCascade[];
   mcpConfigNotices: readonly McpConfigNotice[];
+  optionOutcome: OptionDeleteOutcome;
 }): RemoveMarketplaceOutcome {
   const {
     opts,
@@ -404,6 +412,7 @@ function emitPartialFailure(args: {
     workflowKept,
     failedPlugins,
     mcpConfigNotices,
+    optionOutcome,
   } = args;
   // I1 / PR #51: surface BOTH unstaged successes AND per-plugin failures
   // through the typed outcome. The apply cascade caller composes one row
@@ -439,7 +448,9 @@ function emitPartialFailure(args: {
         // carry the granular reasons).
         severity: "error",
         plugins: [
-          ...successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept)),
+          ...successfullyUnstaged.map((name) =>
+            unstagedPluginRow(name, opts.name, workflowKept, optionOutcome),
+          ),
           ...failedPlugins.map(({ name, cause }): PluginFailedMessage => ({
             status: "failed",
             name,
@@ -452,7 +463,15 @@ function emitPartialFailure(args: {
         ],
       },
     ];
-    notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, partialRows, undefined, "single");
+    notifyWithContext(
+      opts.ctx,
+      opts.run,
+      REMOVE_CONTEXT,
+      partialRows,
+      undefined,
+      "single",
+      optionAdvisories(optionOutcome),
+    );
     notifyMcpConfigNotices(opts.ctx, opts.run, mcpConfigNotices);
   }
 
@@ -1539,6 +1558,7 @@ async function runRemoveOutcome(
       workflowKept,
       failedPlugins,
       mcpConfigNotices,
+      optionOutcome,
     });
   }
 
@@ -1605,7 +1625,9 @@ function emitCleanRemoval(
       name: opts.name,
       scope,
       status: "removed",
-      plugins: successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept)),
+      plugins: successfullyUnstaged.map((name) =>
+        unstagedPluginRow(name, opts.name, workflowKept, optionOutcome),
+      ),
     },
   ];
   notifyWithContext(

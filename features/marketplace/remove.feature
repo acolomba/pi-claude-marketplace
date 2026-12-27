@@ -1173,3 +1173,43 @@ Feature: Marketplace remove
       """
       { "zebra@tools": { "options": { "mode": "dummy-value-7" } } }
       """
+
+  Scenario: Removing a marketplace keeps the saved options and warns while a config of the project scope cannot be read (D-PO4-06)
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | zebra | 1.0.0   |
+      | amber | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install zebra@tools --scope user", which did not fail
+    Given the user has run "/claude:plugin install amber@tools --scope user", which did not fail
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      {
+        "zebra@tools": { "options": { "mode": "dummy-value-7" } },
+        "sentinel@extras": { "options": { "region": "eu" } }
+      }
+      """
+    Given a config in scope project and layer base, with this text:
+      """
+      {
+      """
+    When the user runs "/claude:plugin marketplace remove tools --scope user"
+    Then the result has these fields:
+      | kind         | cascade                                                                                                                                                                                                                                                                               |
+      | severity     | warning                                                                                                                                                                                                                                                                               |
+      | needs reload | true                                                                                                                                                                                                                                                                                  |
+      | summary      | A plugin operation needs attention.                                                                                                                                                                                                                                                   |
+      | advisories   | The saved options of zebra@tools were kept, because claude-plugins.json of the project scope cannot be read, so it is not known whether zebra@tools is still installed there. To delete them, remove the entry "zebra@tools" under "pluginConfigs" in the user's claude-plugins.json. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | marketplace status | id          | name  | status      | reasons    | scope |
+      | tools            | user              | removed            | zebra@tools | zebra | uninstalled | unreadable | user  |
+      | tools            | user              | removed            | amber@tools | amber | uninstalled |            | user  |
+    Then the user scope has no installed plugins
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      {
+        "zebra@tools": { "options": { "mode": "dummy-value-7" } },
+        "sentinel@extras": { "options": { "region": "eu" } }
+      }
+      """
