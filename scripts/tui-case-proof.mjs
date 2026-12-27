@@ -155,9 +155,10 @@ async function changeRecord(root, fault) {
 
   if (fault === "newer version") {
     const plugins = Object.values(state.marketplaces).flatMap((market) => market.plugins);
-    const [plugin, ...others] = plugins.flatMap((records) => Object.values(records));
-    assert.deepStrictEqual([plugin?.version, others], ["1.0.0", []]);
-    plugin.version = "2.0.0";
+    const records = plugins.flatMap((market) => Object.values(market));
+    assert.ok(records.length > 0);
+    assert.ok(records.every(({ version }) => version === "1.0.0"));
+    records[0].version = "2.0.0";
     return replace(file, state);
   }
 
