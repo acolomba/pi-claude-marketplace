@@ -69,9 +69,9 @@ The maintainer asked for an autonomous run. No question of this phase went to th
 - The agent files of the plugin get the new values at the next load, with the hooks. No reinstall is needed.
 - After the save, the MCP entries of the plugin follow the new values, as `configure` does, and the hooks use the values from the next `/reload`. The notices about held-back servers show the state after the save, so a server whose option came with `--config` is not reported.
 - The conversions, the limits, and the texts are those of `configure`. There is one place that judges a pair.
-- When the plugin is already installed, the pairs are saved too, as in Claude Code (probe A8). The row for the installed plugin stays as it is today.
+- When the plugin is already installed, the pairs are saved too, as in Claude Code (probe A8). The row for the installed plugin stays as it is today, and the line on unset options (D-PO3-02) stands under it too, as in Claude Code, with or without `--config`.
 - A save that fails after a good install (a held lock, a config that cannot be read) is reported like a refused pair, with its own reason. The install stays.
-- `--config` belongs to `install` only. `import`, `update`, `reinstall`, and the LLM tools do not take it. The form `<server>.<key>=<value>` of Claude Code for a `.mcpb` server is an undeclared key here.
+- `--config` belongs to `install` only. `import`, `update`, `reinstall`, and the LLM tools do not take it. Each command that refuses it names the flag as `--config` and never repeats the text after its `=` or after it (D-PO1-09). The form `<server>.<key>=<value>` of Claude Code for a `.mcpb` server is an undeclared key here.
 
 ### The parts that need the option (D-PO3-04; OPTREQ-03)
 
