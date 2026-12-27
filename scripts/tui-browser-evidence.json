@@ -251,6 +251,7 @@
   ["Z4-busy","adapter","1e9184345c75737b0754d2d5e002be9f54650340f60e74d71afc054c470031bc",12,"the plugin browser shows these rows:","lost notice","plugin/picker.steps.ts:352",19],
   ["Z5-journey","adapter","51e2c343cdca998fb33b9f305b6be7bbecc335c8fd8d36538326c82c538c0517",15,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",21],
   ["V5-journey","adapter","aeb3f364b0c8a1753d05edac020b4fe9613fa698b8197459988ee8c919452237",15,"the plugin browser shows these hints:","lost hidden count","plugin/picker-input.steps.ts:196",30],
+  ["V30-journey","adapter","2df5519571d01d512fb644fc2b5fa0a188c364f9f5d98cb6a506b05776a5c61f",26,"the plugin browser shows these rows:","lost result","plugin/picker.steps.ts:352",38],
   ["Y1-fetch","adapter","e062923411711a58640ded540c9b441c4be8a57de13c37cf8322bfc455f8ef0b",10,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",17],
   ["Y6-market","adapter","c54c5f53c9cdb7b186cad34b1ee06a95c34b58586fff64a5cef951cf82648d0d",12,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",20],
   ["J4-fail","adapter","5f6449e776acfe67e49c636564f53425539d60c79f78c607c91ed8d0b7e727ab",12,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",19],

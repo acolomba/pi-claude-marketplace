@@ -2753,6 +2753,20 @@ cases.push(
     catalog([tools(user), { name: "extras", scope: user, local: false }], [app, kitOfExtras]),
     ["X Space", typed("kit"), "Enter Space i Up Enter Back Down Enter Back Exit"],
   ),
+  route(
+    "V30-journey",
+    catalog(
+      [tools(project)],
+      [app, { ...app, name: "kit", dependencies: ["lib@tools"] }, lib],
+      [
+        outdated(app),
+        held(project, false, { ...app, name: "kit" }),
+        { ...held(project, false, lib), ...unasked },
+      ],
+    ),
+    "X Right Enter Down Enter Enter Down Enter Space End Enter Back Down Enter End Up Enter " +
+      "End Enter Right Enter Ctrl+A End Enter End Enter Back Right Right Exit",
+  ),
   route("G1-empty", repository, "X Right Right Right Exit"),
   route("G2-list", twoResults, [
     "X Right Enter End Up Enter End Enter Right Enter Back",
@@ -4441,6 +4455,11 @@ const branches = [
     "reload-now",
     "Several plugins work after a search, an install and Reload now",
     [["V5-journey", [], 15, "lost hidden count"]],
+  ],
+  [
+    "reload-now",
+    "Four operations in one browser need one Reload now",
+    [["V30-journey", [], 26, "lost result"]],
   ],
   [
     "retry",

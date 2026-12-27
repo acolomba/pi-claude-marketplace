@@ -28,6 +28,7 @@ The letters are those of the inventory: E for Enable and Disable, U for Update, 
 | [operations.feature](../../../features/plugin/tui/operations.feature) | X32-closed |
 | [messages.feature](../../../features/plugin/tui/messages.feature) | X30-rows, X31-message |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | The changed H6-second, which now also runs on the pin |
+| [reload-now.feature](../../../features/plugin/tui/reload-now.feature) | V30-journey |
 
 ## Rules of the comparison
 
@@ -335,6 +336,16 @@ A result that needs more than two rows starts with `See Messages.` The message a
 | X30-rows | At 60 columns, an update and a prune name Messages first, and their messages have every name | `late pointer` |
 | X31-message | Five lines for five plugins, with four lost hooks, though the result counts one of them. No `Open plugin` | `lost plugin line` |
 | X33-half (only Pi) | `rollback partial`. The message has the command that repairs it. After the file is gone, Retry updates | `lost retry` |
+
+## One browser, one reload
+
+V30-journey goes through all four single operations of this phase without a stop between them. The running Pi answers for its skills, not the disk.
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| V30-journey | `app` is updated to a version with a second skill and reinstalled with `Keep data`. `kit` goes, and its unused dependency `lib` with it. A prune finds nothing more. The reload notice stands from the first result on, and Messages has four rows with their commands. After one `Ctrl+R` the same process has `app-skill` and `app-extra`, and no skill of `kit` or `lib`. The saved file of `app` keeps its text. The next browser has no message and no notice | `lost result` |
+
+The pin runs the scenario up to the reload, and the comparison covers the same part.
 
 ## Inventory rows
 
@@ -658,6 +669,14 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | All cases at the default size and at 60x20 | Six parts, 720 names asked, 722 of 722 folders matched. `shard-full8-0.log` to `shard-full8-5.log` |
 | Self-test of the comparison | 38 passed |
 | Ledger | 392 rows. `--audit-cases`: adapter 372, builtin 20 |
+
+### The journey
+
+| Check | Result |
+| --- | --- |
+| No red run | V30-journey passed in Pi and on the pin the first time that its steps were right. No defect between two areas came up. Its proof is the fault run |
+| Faults and clean run | `0509/rec1`: the fault failed at the step with the four messages, and the clean run passed |
+| V30-journey in all 16 folders | 16 of 16 matched. `shard-j9-0.log` to `shard-j9-3.log` |
 
 ### The hold of a refresh
 

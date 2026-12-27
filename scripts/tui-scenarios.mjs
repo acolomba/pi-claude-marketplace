@@ -830,6 +830,10 @@ const firstOnlyInPi = new Map([
     "Several plugins work after a search, an install and Reload now",
     'the user opens the plugin picker with "/claude:plugin browse" in pi\'s terminal',
   ],
+  [
+    "Four operations in one browser need one Reload now",
+    'the user opens the plugin picker with "/claude:plugin browse" in pi\'s terminal',
+  ],
   ["Info shows which components Pi leaves out", "the user quits pi after browsing"],
   ["Info names the variables that a server does not get", "the user quits pi after browsing"],
   ["Info names the state of an installed server (BLT-05)", "the user quits pi after browsing"],
@@ -2056,10 +2060,10 @@ function checkDependencyOutcome(app, text, argument) {
   } else if (text.startsWith("the config and installation record bytes of ")) {
     assert.deepEqual(records(scope), ["app@tools:" + scope, "lib@tools:" + scope]);
   } else {
-    // Only Pi writes the actual files.
+    // Only Pi writes the actual files and loads them.
     assert.match(
       text,
-      /^(the staged skills directory of the project scope holds these files:|the user scope stages these skills and prompts:)$/,
+      /^(the staged skills directory of the project scope holds these files:$|the user scope stages these skills and prompts:$|the reinstall has kept the file |the running pi has )/,
     );
   }
 }

@@ -270,3 +270,129 @@ Feature: Plugin TUI reload now
       """
       No messages. Operation results appear here.
       """
+
+  Scenario: Four operations in one browser need one Reload now
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   |              |
+      | kit  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install kit@tools --scope project"
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 2.0.0   |              |
+      | kit  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the published plugin "app" of the marketplace "tools" has the skill "extra" described as "Another skill" with this body:
+      """
+      New in 2.0.0.
+      """
+    Given the browser terminal loads the plugin registry probe
+    Given the running pi has the skill "app-skill"
+    Given the running pi has the skill "kit-skill"
+    Given the running pi has the skill "lib-skill"
+    Given the running pi has no skill "app-extra"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      2.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Reinstall
+      Uninstall
+      Info
+      ✓ Updated app: 1.0.0 → 2.0.0.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Down Enter Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      2.0.0
+      Installed components: Skills
+      Disable plugin
+      Update now
+      ❯ Reinstall
+      Uninstall
+      Info
+      ✓ Reinstalled app. Data kept.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Down Enter End Up Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall kit?
+      Project / Base · kit
+      Applies to this repository. User installations are unchanged.
+      Delete saved plugin data, also of the unused dependencies.
+      Will uninstall:
+      kit@tools
+      lib@tools (unused dependency)
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      ✓ Uninstalled kit. Pruned: lib@tools.
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    When the user presses "Ctrl+A End Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      Reinstall plugins
+      ❯ Prune unused dependencies
+      ✓ No unused dependencies to prune.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ No unused dependencies to prune.  [project]
+      /claude:plugin prune --scope project
+      ✓ Uninstalled kit. Pruned: lib@tools.  [project]
+      /claude:plugin uninstall kit@tools --scope project --prune
+      ✓ Reinstalled app. Data kept.  [project]
+      /claude:plugin reinstall app@tools --scope project --keep-data
+      ✓ Updated app: 1.0.0 → 2.0.0.  [project]
+      /claude:plugin update app@tools --scope project
+      1\u20134 of 4   Changes applied. Reload now ^R
+      """
+    When the user presses "Ctrl+R" in the plugin browser, which reloads pi
+    Then the plugin picker is closed without a duplicate notice
+    Then the running pi has the skill "app-skill"
+    Then the running pi has the skill "app-extra"
+    Then the running pi has no skill "kit-skill"
+    Then the running pi has no skill "lib-skill"
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ● app (installed)  @tools  [project]
+      1\u20131 of 1
+      """
+    When the user presses "Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      No messages. Operation results appear here.
+      """
