@@ -3,6 +3,8 @@ import { describe, test } from "node:test";
 
 import {
   agentModelsOffered,
+  forgetMainModel,
+  mainModel,
   offerAgentModels,
   offerAgentStarts,
   offeredModelIds,
@@ -21,6 +23,9 @@ import type { AgentModelsPi } from "../../extensions/pi-claude-marketplace/share
 
 // The name is the contract between two copies of this extension's modules.
 const KEY = Symbol.for("pi-claude-marketplace.agent-models.v1");
+
+/** What stands for an open main session in the slot. */
+const MAIN = { session: "main" };
 
 const childPi: AgentModelsPi = {
   on: () => () => undefined,
@@ -45,21 +50,21 @@ function throwingSlot(): object {
 const MALFORMED: ReadonlyArray<{ readonly label: string; readonly held: unknown }> = [
   { label: "a string", held: "models" },
   { label: "null", held: null },
-  { label: "no ids", held: { sessions: new Map() } },
-  { label: "a list of sessions", held: { ids: new Set(), sessions: [] } },
+  { label: "no ids", held: { sessions: new Map(), mains: new Map() } },
+  { label: "a list of sessions", held: { ids: new Set(), sessions: [], mains: new Map() } },
   {
     label: "a function that is a text",
-    held: { register: "x", ids: new Set(), sessions: new Map() },
+    held: { register: "x", ids: new Set(), sessions: new Map(), mains: new Map() },
   },
   {
     label: "a handler that is a text",
-    held: { starts: "x", ids: new Set(), sessions: new Map() },
+    held: { starts: "x", ids: new Set(), sessions: new Map(), mains: new Map() },
   },
   {
     label: "an inherited model of another type",
-    held: { ids: new Set(), sessions: new Map(), inherited: 5 },
+    held: { ids: new Set(), sessions: new Map(), mains: new Map(), inherited: 5 },
   },
-  { label: "a main model of another type", held: { ids: new Set(), sessions: new Map(), main: 5 } },
+  { label: "a list of main sessions", held: { ids: new Set(), sessions: new Map(), mains: [] } },
 ];
 
 describe("offerAgentModels", () => {
@@ -109,7 +114,7 @@ describe("agentModelsOffered", () => {
   test("D-CPL4-09: a slot with a model of a session and no function offers nothing", () => {
     // arrange
     const slot = {};
-    rememberMainModel("faux/main", slot);
+    rememberMainModel(MAIN, "faux/main", slot);
 
     // act
     const offered = agentModelsOffered(slot);
@@ -283,6 +288,63 @@ describe("rememberSessionModel", () => {
   });
 });
 
+describe("mainModel", () => {
+  test("D-CPL4-09: each main session keeps a model of its own", () => {
+    // arrange
+    const slot = {};
+    rememberMainModel(MAIN, "faux/first", slot);
+    rememberMainModel({}, "faux/second", slot);
+
+    // act
+    const model = mainModel(MAIN, slot);
+
+    // assert
+    assert.strictEqual(model, "faux/first");
+  });
+
+  test("D-CPL4-09: an empty slot keeps none", () => {
+    // act
+    const model = mainModel(MAIN, {});
+
+    // assert
+    assert.strictEqual(model, undefined);
+  });
+});
+
+describe("forgetMainModel", () => {
+  test("D-CPL4-09: at the end of the second main session, the first one is left", () => {
+    // arrange
+    const slot = {};
+    const second = {};
+    rememberMainModel(MAIN, "faux/first", slot);
+    rememberMainModel(second, "faux/second", slot);
+
+    // act
+    const left = forgetMainModel(second, slot);
+
+    // assert
+    assert.strictEqual(left, true);
+    assert.strictEqual(startingModel(undefined, slot), "faux/first");
+  });
+
+  for (const { label, slot } of [
+    { label: "the only main session", slot: {} },
+    { label: "a session in a slot that refuses the write", slot: throwingSlot() },
+  ]) {
+    test(`D-CPL4-09: at the end of ${label}, none is left`, () => {
+      // arrange
+      rememberMainModel(MAIN, "faux/main", slot);
+
+      // act
+      const left = forgetMainModel(MAIN, slot);
+
+      // assert
+      assert.strictEqual(left, false);
+      assert.strictEqual(startingModel(undefined, slot), undefined);
+    });
+  }
+});
+
 describe("sessionModel", () => {
   for (const { label, file, model } of [
     { label: "a session that is known", file: "/sessions/child.jsonl", model: "faux/child" },
@@ -292,7 +354,7 @@ describe("sessionModel", () => {
     test(`D-CPL4-03: ${label} runs on ${String(model)}`, () => {
       // arrange
       const slot = {};
-      rememberMainModel("faux/main", slot);
+      rememberMainModel(MAIN, "faux/main", slot);
       rememberSessionModel("/sessions/child.jsonl", "faux/child", slot);
 
       // act
@@ -321,7 +383,7 @@ describe("startingModel", () => {
     test(`D-CPL4-03: the starting model of ${label}`, () => {
       // arrange
       const slot = {};
-      rememberMainModel("faux/main", slot);
+      rememberMainModel(MAIN, "faux/main", slot);
       rememberSessionModel("/sessions/child.jsonl", "faux/child", slot);
 
       // act
@@ -339,7 +401,7 @@ describe("startingModel", () => {
     test(`D-CPL4-03: beside the model that the process inherited, ${label} gives ${model}`, () => {
       // arrange
       const slot = {};
-      rememberMainModel("faux/main", slot);
+      rememberMainModel(MAIN, "faux/main", slot);
       rememberInheritedModel("faux/inherited", slot);
       rememberSessionModel("/sessions/child.jsonl", "faux/child", slot);
 
@@ -351,11 +413,38 @@ describe("startingModel", () => {
     });
   }
 
+  test("D-CPL4-03: a known session whose model is not known gives none", () => {
+    // arrange
+    const slot = {};
+    rememberMainModel(MAIN, "faux/main", slot);
+    rememberSessionModel("/sessions/second.jsonl", undefined, slot);
+
+    // act
+    const starting = startingModel("/sessions/second.jsonl", slot);
+
+    // assert
+    assert.strictEqual(starting, undefined);
+  });
+
+  test("D-CPL4-09: with two main sessions open, a child without a parent follows the one that kept its model last", () => {
+    // arrange
+    const slot = {};
+    rememberMainModel(MAIN, "faux/first", slot);
+    rememberMainModel({}, "faux/second", slot);
+    rememberMainModel(MAIN, "faux/again", slot);
+
+    // act
+    const starting = startingModel(undefined, slot);
+
+    // assert
+    assert.strictEqual(starting, "faux/again");
+  });
+
   test("D-CPL4-03: a main session on a virtual model gives none", () => {
     // arrange
     const slot = {};
-    rememberMainModel("faux/main", slot);
-    rememberMainModel(undefined, slot);
+    rememberMainModel(MAIN, "faux/main", slot);
+    rememberMainModel(MAIN, undefined, slot);
 
     // act
     const starting = startingModel(undefined, slot);

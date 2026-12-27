@@ -459,11 +459,10 @@ function expectAgentModelListeners(pi: ExtensionAPI, session: "main" | "child"):
       .thenReturn()
       .times(1);
     when(() => {
-      pi.on("tool_result", It.willCapture<EventListener<ToolResultEvent>>("agent models result"));
+      pi.on("tool_execution_end", It.willCapture("agent models call end"));
     })
       .thenReturn()
       .times(1);
-    return;
   }
 
   when(() => {
@@ -474,6 +473,9 @@ function expectAgentModelListeners(pi: ExtensionAPI, session: "main" | "child"):
   })
     .thenReturn()
     .times(1);
+  if (child) {
+    return;
+  }
 
   when(() => {
     pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("agent models"));

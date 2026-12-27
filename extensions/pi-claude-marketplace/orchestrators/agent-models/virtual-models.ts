@@ -14,7 +14,8 @@
 // A background child runs in a process of its own, so the session that starts
 // one leaves its real model and the ids in a variable first. A child in Pi's
 // own process shares the environment of the main Pi, so it puts the main
-// session's model back once its call ended.
+// session's model back once it has no such call open. Pi sends the end of a
+// call also when a hook, a limit, or the user stopped it before it ran.
 //
 // Inside one run the model stays: only a message of the user makes the router
 // choose again.
@@ -25,12 +26,15 @@ import {
   agentModelOf,
   agentModelValue,
   physicalModels,
+  realModel,
   resolveAgentModel,
 } from "../../domain/agent-model.ts";
 import { modelScopeOf } from "../../domain/model-scope.ts";
 import { THINKING_LEVELS, softDepStatus } from "../../platform/pi-api.ts";
 import {
   agentModelsOffered,
+  forgetMainModel,
+  mainModel,
   offerAgentModels,
   offeredModelIds,
   rememberInheritedModel,
@@ -63,7 +67,10 @@ type RealModel = ModelRoute["model"];
 export interface ModelsContext extends Pick<ExtensionContext, "cwd" | "isProjectTrusted"> {
   readonly model: ModelRef | undefined;
   readonly modelRegistry: Pick<ExtensionContext["modelRegistry"], "getAll" | "getAvailable">;
-  readonly sessionManager: Pick<ExtensionContext["sessionManager"], "getHeader" | "getSessionFile">;
+  readonly sessionManager: Pick<
+    ExtensionContext["sessionManager"],
+    "getBranch" | "getHeader" | "getSessionFile"
+  >;
 }
 
 /** The tools whose call starts agents. */
@@ -97,20 +104,33 @@ function isAgentModel({ provider }: ModelRef): boolean {
   return provider === AGENT_MODEL_PROVIDER;
 }
 
+/** Whether the session of `ctx` runs on the model `asked`. */
+function runsOn({ model }: ModelsContext, asked: ModelRef): boolean {
+  return model !== undefined && modelName(model) === modelName(asked);
+}
+
 /**
- * D-CPL4-03: the `provider/id` of the session that starts the agent. A real
- * model of `ctx` is that of the main session, whose registry a step of the
- * workflow engine shares. A main session on a virtual model has no session
- * above it.
+ * D-CPL4-03: the `provider/id` of the session that starts the agent, for a
+ * request for `asked`. A real model of `ctx` is that of the main session, whose
+ * registry a step of the workflow engine shares. While the main session is on a
+ * virtual model, its own request has no session above it, and a step follows
+ * the real model behind that one.
  */
-function parentName(ctx: ModelsContext, { kind, process }: Registrant): string | undefined {
+function parentName(
+  ctx: ModelsContext,
+  asked: ModelRef,
+  { kind, process }: Registrant,
+): string | undefined {
   if (ctx.model !== undefined && !isAgentModel(ctx.model)) {
     return modelName(ctx.model);
   }
 
-  return kind === "main"
-    ? undefined
-    : startingModel(ctx.sessionManager.getHeader()?.parentSession, process.slot);
+  if (kind === "child") {
+    return startingModel(ctx.sessionManager.getHeader()?.parentSession, process.slot);
+  }
+
+  const behind = runsOn(ctx, asked) ? undefined : realModel<ModelRef>(ctx.model, ctx);
+  return behind === undefined ? undefined : modelName(behind);
 }
 
 // D-CPL4-09: the user's list of models for subagents. It governs a child of
@@ -168,25 +188,20 @@ function publish(parent: string | undefined, { slot, env }: Process): void {
   writeChildModels(env, { parent, ids: offeredModelIds(slot) });
 }
 
-function keepMainModel(model: string | undefined, process: Process): void {
-  rememberMainModel(model, process.slot);
-  publish(model, process);
-}
-
-/** Keeps the real model of the session of `ctx`, for the agents that it starts. */
+/** Keeps `model`, the real model of the session of `ctx` or none, for the agents that it starts. */
 function rememberModel(
   ctx: Pick<ModelsContext, "sessionManager">,
-  model: ModelRef,
-  { kind, process }: Registrant,
+  model: string | undefined,
+  { kind, pi, process }: Registrant,
 ): void {
-  if (kind === "main") {
-    keepMainModel(modelName(model), process);
-    return;
-  }
-
   const file = ctx.sessionManager.getSessionFile();
   if (file !== undefined) {
-    rememberSessionModel(file, modelName(model), process.slot);
+    rememberSessionModel(file, model, process.slot);
+  }
+
+  if (kind === "main") {
+    rememberMainModel(pi, model, process.slot);
+    publish(model, process);
   }
 }
 
@@ -203,7 +218,7 @@ function route(
   }
 
   const available = physicalModels(ctx.modelRegistry.getAvailable());
-  const starting = parentName(ctx, registrant);
+  const starting = parentName(ctx, asked, registrant);
   const parent = available.find((model) => modelName(model) === starting);
   const choice = resolveAgentModel(value, {
     snapshot: { all: physicalModels(ctx.modelRegistry.getAll()), available },
@@ -213,8 +228,8 @@ function route(
   const model = chosenModel(asked.id, choice);
   reportChoice(asked.id, choice);
   // A step of the workflow engine asks for a model that is not its session's.
-  if (ctx.model !== undefined && modelName(ctx.model) === modelName(asked)) {
-    rememberModel(ctx, model, registrant);
+  if (runsOn(ctx, asked)) {
+    rememberModel(ctx, modelName(model), registrant);
   }
 
   return { model, thinkingLevel };
@@ -245,8 +260,9 @@ function ownModel(ctx: ModelsContext, slot: object): string | undefined {
 
 // Registers the models of the slot on a child's `pi`, and keeps the child's own
 // real model once its session runs. The router keeps the one of a child on a
-// virtual model. Around a call that starts agents, a background child of this
-// child inherits this child's model.
+// virtual model. While this child has a call open that starts agents, a
+// background child inherits this child's model. A child that ends sends no end
+// of its open calls.
 function registerChildModels(pi: AgentModelsPi, process: Process): void {
   const registrant: Registrant = { kind: "child", pi, process };
   for (const id of offeredModelIds(process.slot)) {
@@ -257,16 +273,24 @@ function registerChildModels(pi: AgentModelsPi, process: Process): void {
   pi.on("before_agent_start", (_event, ctx) => {
     if (!kept && ctx.model !== undefined && !isAgentModel(ctx.model)) {
       kept = true;
-      rememberModel(ctx, ctx.model, registrant);
+      rememberModel(ctx, modelName(ctx.model), registrant);
     }
   });
-  pi.on("tool_call", ({ toolName }, ctx) => {
+  const openCalls = new Set<string>();
+  pi.on("tool_call", ({ toolName, toolCallId }, ctx) => {
     if (startsAgents(toolName)) {
+      openCalls.add(toolCallId);
       publish(ownModel(ctx, process.slot), process);
     }
   });
-  pi.on("tool_result", ({ toolName }) => {
-    if (startsAgents(toolName)) {
+  pi.on("tool_execution_end", ({ toolCallId }) => {
+    if (openCalls.delete(toolCallId) && openCalls.size === 0) {
+      publish(startingModel(undefined, process.slot), process);
+    }
+  });
+  pi.on("session_shutdown", () => {
+    if (openCalls.size > 0) {
+      openCalls.clear();
       publish(startingModel(undefined, process.slot), process);
     }
   });
@@ -329,7 +353,7 @@ export interface MainAgentModels {
     model: ModelRef | undefined,
     values?: readonly string[],
   ) => void;
-  /** Takes the variable for the background children back. */
+  /** Gives the variable for the background children to another open main session, or removes it. */
   readonly end: () => void;
 }
 
@@ -341,6 +365,7 @@ export function createMainAgentModels(
   readSettings: ReadScopeSettings = readScopeSettings,
 ): MainAgentModels {
   const process: Process = { env, slot, readSettings };
+  const registrant: Registrant = { kind: "main", pi, process };
   const wanted = new Set(AGENT_MODEL_WORDS);
   const registered = new Set<string>();
   // The model of the last call, and at first a text that names none.
@@ -356,15 +381,10 @@ export function createMainAgentModels(
 
   // The router keeps the real model of a session on a virtual one, so only a
   // change of the session's model drops it.
-  function followModel(model: ModelRef | undefined): void {
+  function followModel(ctx: ModelsContext, model: ModelRef | undefined): void {
     const name = model === undefined ? undefined : modelName(model);
-    const isReal = model !== undefined && !isAgentModel(model);
-    if (isReal || name !== followed) {
-      keepMainModel(isReal ? name : undefined, process);
-    } else {
-      publish(startingModel(undefined, slot), process);
-    }
-
+    const kept = name === followed ? mainModel(pi, slot) : undefined;
+    rememberModel(ctx, model === undefined || isAgentModel(model) ? kept : name, registrant);
     followed = name;
   }
 
@@ -379,15 +399,19 @@ export function createMainAgentModels(
       }
 
       for (const id of [...wanted].filter((candidate) => !registered.has(candidate))) {
-        registerModel(id, { kind: "main", pi, process });
+        registerModel(id, registrant);
         registered.add(id);
       }
 
       offerToChildren([...wanted], process);
-      followModel(model);
+      followModel(ctx, model);
     },
     end: () => {
-      clearChildModels(env);
+      if (forgetMainModel(pi, slot)) {
+        publish(startingModel(undefined, slot), process);
+      } else {
+        clearChildModels(env);
+      }
     },
   };
 }

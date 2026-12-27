@@ -425,6 +425,29 @@ describe("registerAgentStarts", () => {
       ],
     );
   });
+
+  test("D-CPL4-09: with the handlers twice on the child of a waiting fork, the agents of each call are read once", async () => {
+    // arrange
+    const main = handlerPi();
+    const child = handlerPi();
+    const read: string[] = [];
+    const slot = {};
+    const { create } = readersOf(({ toolName }) => {
+      read.push(toolName);
+      return Promise.resolve([]);
+    });
+    registerAgentStarts(main.pi, recordingNotice([]), KNOWN, slot, create);
+    await main.fire("session_start", { type: "session_start" }, CTX);
+    registerOfferedStarts(child.pi, slot)();
+    registerOfferedStarts(child.pi, slot)();
+
+    // act
+    await child.fire("tool_call", callOf({ agent: "a" }), CTX);
+    await child.fire("tool_call", callOf({ agent: "a" }), CTX);
+
+    // assert
+    assert.deepStrictEqual(read, ["subagent", "subagent"]);
+  });
 });
 
 describe("the handlers around the hooks", () => {

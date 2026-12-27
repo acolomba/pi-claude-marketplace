@@ -10,6 +10,7 @@
 
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 
 import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
 
@@ -136,9 +137,19 @@ const AGENTS: readonly RealChildAgent[] = [
   },
 ];
 
-/** An agent file of the user's own that names `model`. */
-function userAgent(name: string, model: string): readonly [string, string] {
-  const lines = [`name: ${name}`, "description: The user's own.", `model: ${model}`, "tools: bash"];
+/** An agent file of the user's own that names `model`, with the further `lines` in its frontmatter. */
+function userAgent(
+  name: string,
+  model: string,
+  more: readonly string[] = [],
+): readonly [string, string] {
+  const lines = [
+    `name: ${name}`,
+    "description: The user's own.",
+    `model: ${model}`,
+    "tools: bash",
+    ...more,
+  ];
   return [name, `---\n${lines.join("\n")}\n---\nRun the tools the task names.\n`];
 }
 
@@ -387,7 +398,6 @@ test(
     const models = await modelsOfStarts({
       ...TABLE,
       agents: AGENTS,
-      forkSkills: [{ name: "after", text: forkSkill("after", "demo:opus"), calls: [BASH] }],
       starts: {
         "from a child in the foreground": nestedStarts("front", {}),
         "from a child in the background": nestedStarts("back", { async: true }),
@@ -398,9 +408,9 @@ test(
             [taskMarker("kept")]: [BASH],
           },
         },
-        "a background fork of the session, after that child": {
-          typed: "/skill:demo-after",
-          children: { [forkMarker("after")]: [BASH] },
+        "/run in the background, after that child": {
+          typed: `/run demo:opus ${taskText("after")} --bg`,
+          children: { [taskMarker("after")]: [BASH] },
         },
       },
     });
@@ -413,7 +423,106 @@ test(
         [taskMarker("keeper")]: [OPUS_5_5],
         [taskMarker("kept")]: [OPUS_5_5],
       },
-      "a background fork of the session, after that child": { [forkMarker("after")]: [OPUS_4_8] },
+      "/run in the background, after that child": { [taskMarker("after")]: [OPUS_4_8] },
+    });
+  },
+);
+
+/** The refusal of the hook in {@link REFUSE_OPUS_AGENT}. */
+const HOOK_REFUSAL = "That agent is not for you.";
+
+/** A hook of the plugin that refuses each call that starts `demo:opus`. */
+const REFUSE_OPUS_AGENT: RealStartsOptions["extraHooks"] = [
+  ["name", "event", "matcher", "form", "on reentry", "output", "when agent", "matched output"],
+  [
+    "refuse",
+    "PreToolUse",
+    "Agent",
+    "script",
+    "",
+    "",
+    "demo:opus",
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: "PreToolUse",
+        permissionDecision: "deny",
+        permissionDecisionReason: HOOK_REFUSAL,
+      },
+    }),
+  ],
+];
+
+test(
+  "D-CPL4-09: a background agent follows the session again after a hook refused the call of a child that starts an agent",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async () => {
+    // act
+    const observed = await realStarts.run({
+      ...TABLE,
+      agents: AGENTS,
+      extraHooks: REFUSE_OPUS_AGENT,
+      starts: {
+        "a child whose call a hook refuses": {
+          calls: [launch("demo:parent", "refused", { model: "claude-opus-5-5" })],
+          children: {
+            [taskMarker("refused")]: [launch("demo:opus", "never")],
+          },
+        },
+        "/run in the background, after that child": {
+          typed: `/run demo:opus ${taskText("after")} --bg`,
+          children: { [taskMarker("after")]: [BASH] },
+        },
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(askedModels(observed), {
+      "a child whose call a hook refuses": { [taskMarker("refused")]: [OPUS_5_5] },
+      "/run in the background, after that child": { [taskMarker("after")]: [OPUS_4_8] },
+    });
+    assert.deepStrictEqual(
+      observed["a child whose call a hook refuses"]?.childResults.map((result) =>
+        result.includes(HOOK_REFUSAL),
+      ),
+      [true],
+    );
+  },
+);
+
+/** This whole extension, which an agent file can list, so that its child loads it a second time. */
+const EXTENSION = fileURLToPath(
+  new URL("../../extensions/pi-claude-marketplace/index.ts", import.meta.url),
+);
+
+test(
+  "D-CPL4-09: a subagent whose file lists this extension leaves the model and the ids to the next background agent of the session",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async () => {
+    // act
+    const models = await modelsOfStarts({
+      ...TABLE,
+      agents: AGENTS,
+      userAgents: [userAgent("copy", OPUS_5_5, [`extensions: ${EXTENSION}`])],
+      starts: {
+        "an agent that lists this extension": oneCall("copy", "copy"),
+        "/run in the background, a word, after that agent": {
+          typed: `/run demo:opus ${taskText("word")} --bg`,
+          children: { [taskMarker("word")]: [BASH] },
+        },
+        "/run in the background, a full id, after that agent": {
+          typed: `/run demo:pinned ${taskText("full-id")} --bg`,
+          children: { [taskMarker("full-id")]: [BASH] },
+        },
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(models, {
+      "an agent that lists this extension": { [taskMarker("copy")]: [OPUS_5_5] },
+      "/run in the background, a word, after that agent": { [taskMarker("word")]: [OPUS_4_8] },
+      "/run in the background, a full id, after that agent": {
+        [taskMarker("full-id")]: [OPUS_5_5],
+      },
     });
   },
 );

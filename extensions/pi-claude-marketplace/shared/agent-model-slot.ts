@@ -11,6 +11,11 @@
 // can follow the session that starts it. A later load replaces the function
 // and keeps the rest, because a child of the earlier load can still run.
 //
+// One process can hold two main sessions: the file of an agent can name this
+// whole package as an extension, and then its child has a load of its own that
+// acts as a main session. A program that uses Pi's SDK can also open several.
+// So each main session keeps its own model here until it ends.
+//
 // T-04-15: any extension in Pi's process can reach the slot, as it can reach
 // `process.env`. The value is checked each time it is read, and a value of
 // another shape counts as none. A model in it is only a name to look up in
@@ -46,12 +51,12 @@ interface AgentModelState {
   register: RegisterAgentModels | undefined;
   starts: RegisterAgentStarts | undefined;
   readonly ids: Set<string>;
-  /** The model of each session, as `provider/id`, by the session's file. */
-  readonly sessions: Map<string, string>;
+  /** The model of each session, as `provider/id` or none, by the session's file. */
+  readonly sessions: Map<string, string | undefined>;
   /** The model that this process inherited from the session that started it, as `provider/id`. */
   inherited: string | undefined;
-  /** The model of the main session, as `provider/id`. */
-  main: string | undefined;
+  /** The model of each open main session, as `provider/id` or none. The last one kept its model last. */
+  readonly mains: Map<object, string | undefined>;
 }
 
 function isOptionalFunction(value: unknown): boolean {
@@ -67,7 +72,7 @@ function isState(value: unknown): value is AgentModelState {
     return false;
   }
 
-  const { register, starts, ids, sessions, inherited, main } = value as Partial<
+  const { register, starts, ids, sessions, inherited, mains } = value as Partial<
     Record<keyof AgentModelState, unknown>
   >;
   return (
@@ -76,7 +81,7 @@ function isState(value: unknown): value is AgentModelState {
     ids instanceof Set &&
     sessions instanceof Map &&
     isOptionalText(inherited) &&
-    isOptionalText(main)
+    mains instanceof Map
   );
 }
 
@@ -103,7 +108,7 @@ function sharedState(slot: object): AgentModelState {
     ids: new Set(),
     sessions: new Map(),
     inherited: undefined,
-    main: undefined,
+    mains: new Map(),
   };
   try {
     Reflect.set(slot, AGENT_MODELS_KEY, state);
@@ -179,8 +184,12 @@ export function registerOfferedStarts(pi: ExtensionAPI, slot: object = globalThi
   };
 }
 
-/** Keeps `model`, a `provider/id`, as the model of the session with the file `file`. */
-export function rememberSessionModel(file: string, model: string, slot: object = globalThis): void {
+/** Keeps `model`, a `provider/id` or none, as the model of the session with the file `file`. */
+export function rememberSessionModel(
+  file: string,
+  model: string | undefined,
+  slot: object = globalThis,
+): void {
   const { sessions } = sharedState(slot);
   sessions.delete(file);
   sessions.set(file, model);
@@ -195,9 +204,27 @@ export function rememberInheritedModel(model: string, slot: object = globalThis)
   sharedState(slot).inherited = model;
 }
 
-/** Keeps `model`, a `provider/id` or none, as the model of the main session. */
-export function rememberMainModel(model: string | undefined, slot: object = globalThis): void {
-  sharedState(slot).main = model;
+/** Keeps `model`, a `provider/id` or none, as the model of the open main session `owner`. */
+export function rememberMainModel(
+  owner: object,
+  model: string | undefined,
+  slot: object = globalThis,
+): void {
+  const { mains } = sharedState(slot);
+  mains.delete(owner);
+  mains.set(owner, model);
+}
+
+/** The `provider/id` that the main session `owner` keeps, when it is known. */
+export function mainModel(owner: object, slot: object = globalThis): string | undefined {
+  return standingState(slot)?.mains.get(owner);
+}
+
+/** Forgets the main session `owner`, which ended. Returns whether another one is open. */
+export function forgetMainModel(owner: object, slot: object = globalThis): boolean {
+  const { mains } = sharedState(slot);
+  mains.delete(owner);
+  return mains.size > 0;
 }
 
 /** The `provider/id` that the session with the file `file` runs on, when it is known. */
@@ -211,12 +238,19 @@ export function sessionModel(
 /**
  * The `provider/id` of the session that started a child whose header names
  * `parentFile`: the model of that session's file, else the one that this
- * process inherited, else that of the main session.
+ * process inherited, else that of the main session which kept its model last.
  */
 export function startingModel(
   parentFile: string | undefined,
   slot: object = globalThis,
 ): string | undefined {
   const state = standingState(slot);
-  return sessionModel(parentFile, slot) ?? state?.inherited ?? state?.main;
+  if (state === undefined) {
+    return undefined;
+  }
+
+  const { sessions, inherited, mains } = state;
+  return parentFile !== undefined && sessions.has(parentFile)
+    ? sessions.get(parentFile)
+    : (inherited ?? [...mains.values()].at(-1));
 }

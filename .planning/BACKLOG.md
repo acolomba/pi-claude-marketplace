@@ -6014,6 +6014,8 @@ Noted 2026-12-24 (D-FCH-02). An agent file can name this package under `extensio
 - It takes the running async hooks of the main session for orphans of an earlier load and stops them. It can do this on Linux only.
 - It can rewrite the MCP grants in the files of installed agents.
 
+The variable for the models of agents is no part of this harm: each main session keeps its own model (limit (g) of D-CPL4-09).
+
 D-FCH-02 only keeps the copy away from the hooks of other children, and the scenario "A subagent whose agent lists this extension leaves the hooks of the next subagent alone" in `features/hook/foreground-children.feature` proves it. The user's remedy is to take this extension out of the agent file, because the hooks run without it.
 
 Candidate direction: when another load of this extension has an open session in the same process, a new load leaves the environment, the process tables and the agent files alone. The slot of the offer already shows such a session.
