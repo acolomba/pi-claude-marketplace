@@ -995,3 +995,25 @@ Feature: Plugin configure
       | a save of both kinds                   | mode=dummy-value-8  | ● fixtures [user]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes                                                                                                                         |
       | a value that does not fit              | count=dummy-value-8 | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ demo (failed) {invalid options}\n    cause: count: It takes a number between 1 and 5.                                                 |
       | a key that the plugin does not declare | nokey=dummy-value-8 | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ demo (failed) {invalid options}\n    cause: This plugin has no option "nokey". Known options: mode, count, region, loud, size, token. |
+
+  Scenario: The option list of a plugin with only sensitive options names the command (D-PO4-03, D-PO3-05)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
+    Then pi's terminal shows this result of the command:
+      """
+      Options for demo@fixtures:
+        token -- Token (required, sensitive, not set)
+
+      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      """

@@ -3026,9 +3026,9 @@ for (const { title, option, text } of [
       "Correct the user's claude-plugins.json, and then run /reload.",
   },
   {
-    title: "a plugin with only sensitive options without the command that sets a value",
+    title: "a plugin with only sensitive options, with the command that sets a value",
     option: { key: "token", title: "Token", sensitive: true, state: "not-set" },
-    text: "  token -- Token (optional, sensitive, not set)",
+    text: `  token -- Token (optional, sensitive, not set)${SET_VALUES_LINE}`,
   },
 ] as const) {
   test(`D-PO3-05: formatRawSurface plugin-options shows ${title}`, () => {

@@ -116,8 +116,6 @@ function remediesFor(
         id: content.plugin,
         keys: [key],
         savedRefused: [key],
-        // A sensitive option gives its placeholder, so none is refused here.
-        sensitive: [],
         undeclared: content.options.refusedUndeclared?.has(key) === true ? [key] : [],
       });
 }

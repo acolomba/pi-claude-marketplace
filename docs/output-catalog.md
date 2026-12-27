@@ -4836,7 +4836,7 @@ Reconcile: 1 warning
 
 ### Load or apply warning, a saved option value that does not fit (D-PO1-08)
 
-An enabled plugin with a value under `pluginConfigs` in the user's `claude-plugins.json` that does not fit its option. The option has no value, not even its default. Each hook, skill, and command that names it does not start, each MCP server that names it is held back, and an agent that names it keeps the reference and still runs (D-PO1-05, D-PO2-07). The row is `(failed)` at `warning` severity with `{invalid options}`. It has one `cause:` line for each refused option, in the order of the manifest, and then the way out. No line repeats a saved value (D-PO1-09). `configure` cannot save a sensitive option, so for such an option the last line names the entry to remove from the file instead. The saved value of a key that the plugin does not declare has a row only when it is too long for an environment variable. Its line comes after those of the declared options, and the last line names the entry to correct by hand. A refusal of more than one kind has a line for each kind. The row follows the same rules as the row above: a plugin that this pass already reported gets none, a disabled plugin gets none, and it returns at each load until the value is corrected. `list` and `info` show the same reason. The trailing tally counts the row as one warning; no reload-hint.
+An enabled plugin with a value that does not fit its option, under `pluginConfigs` in the user's `claude-plugins.json` or under `pluginSecrets` in the user's `claude-plugins.secrets.json`. The option has no value, not even its default. Each hook, skill, and command that names it does not start, each MCP server that names it is held back, and an agent that names it keeps the reference and still runs (D-PO1-05, D-PO2-07). A skill, a command, or an agent that names a sensitive option never shows its value and still runs (D-PO4-04). The row is `(failed)` at `warning` severity with `{invalid options}`. It has one `cause:` line for each refused option, in the order of the manifest, and then the way out. No line repeats a saved value (D-PO1-09). The saved value of a key that the plugin does not declare has a row only when it is too long for an environment variable. Its line comes after those of the declared options, and the last line names the entry to correct by hand. A refusal of more than one kind has a line for each kind. The row follows the same rules as the row above: a plugin that this pass already reported gets none, a disabled plugin gets none, and it returns at each load until the value is corrected. `list` and `info` show the same reason. The trailing tally counts the row as one warning; no reload-hint.
 
 <!-- catalog-state: reconcile-plugin-options-refused -->
 
@@ -6411,7 +6411,7 @@ Options for demo@tools:
 Set values with /claude:plugin configure demo@tools KEY=VALUE.
 ```
 
-The key and the title stand on one line, also when the title holds a line break. An option with an empty title shows its key alone. The last line stands there only when at least one option is not sensitive, because `configure` does not save a sensitive option (D-PO1-02).
+The key and the title stand on one line, also when the title holds a line break. An option with an empty title shows its key alone. The last line names the command also when every option is sensitive, because `configure` saves a sensitive option in the user's `claude-plugins.secrets.json` (D-PO4-03).
 
 <!-- catalog-state: configure-list-not-usable -->
 

@@ -1508,3 +1508,49 @@ Feature: Plugin options
       | severity                       | info                                                                                                                                                                                                                                                                                       |
       | plugin scope                   | user                                                                                                                                                                                                                                                                                       |
     Then no result of the command contains "dummy-value"
+
+  Scenario: A reload names the command for a secret that does not fit, and the command repairs it (D-PO4-02, D-PO4-03)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "sensitive": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "count": "dummy-value-7" } } }
+      """
+    When the user reloads pi
+    Then the session reports these results:
+      | kind                      | severity | needs reload | summary                             | tally label | tally failures | tally warnings |
+      | reconcile-applied-cascade | warning  | false        | A plugin operation needs attention. | Reconcile   | 0              | 1              |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                                                                                                | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | count: It takes a number between 1 and 5., Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. | false           |       |                  |
+    When the user runs "/claude:plugin configure demo@fixtures count=3"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | scope | version | reasons |
+      | fixtures         | user              | demo@fixtures | demo | configured | user  | 1.0.0   |         |
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "count": "3"
+          }
+        }
+      }
+
+      """
+    When the user reloads pi
+    Then the session reports no results

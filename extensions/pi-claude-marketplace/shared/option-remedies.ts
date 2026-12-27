@@ -16,11 +16,6 @@ export function correctSavedOptions(file: OptionStoreFile): string {
   return `Correct the user's ${file}, and then run /reload.`;
 }
 
-/** Says why a sensitive option takes no value (D-PO1-02). */
-function sensitiveOptionSentence(key: string): string {
-  return `${key} is sensitive, and claude-plugins.json cannot hold its value.`;
-}
-
 /** The form of an option key, verbatim from Claude Code. No saved value has another key. */
 export const OPTION_KEY = /^[A-Za-z_]\w*$/;
 
@@ -31,28 +26,39 @@ export interface UnusableOptions {
   readonly keys: readonly string[];
   /** The keys of `keys` whose saved value is the fault. */
   readonly savedRefused: readonly string[];
-  readonly sensitive: readonly string[];
   /** The keys of `keys` that the plugin does not declare. */
   readonly undeclared: readonly string[];
+  /** The keys of `undeclared` that stand in the secrets file, whose value wins (D-PO4-02). */
+  readonly undeclaredSecrets?: readonly string[];
 }
 
-/** The member of the user's `claude-plugins.json` that holds the saved values of a plugin. */
-function savedEntry(id: string): string {
-  return `the entry of ${id} in "pluginConfigs" in the user's claude-plugins.json`;
+/** The member of `file` that holds the saved values of the plugin `id`. */
+function savedEntry(id: string, file: OptionStoreFile): string {
+  const member = file === "claude-plugins.json" ? "pluginConfigs" : "pluginSecrets";
+  return `the entry of ${id} in "${member}" in the user's ${file}`;
 }
 
 /**
  * What the user does about a key that the plugin does not declare. A value
  * written by hand still reaches the plugin's hooks and servers (D-PO1-02).
  */
-function undeclaredRemedy(key: string, { id, savedRefused }: UnusableOptions): string {
+function undeclaredRemedy(
+  key: string,
+  { id, savedRefused, undeclaredSecrets }: UnusableOptions,
+): string {
   if (!OPTION_KEY.test(key)) {
     return `The plugin does not declare ${key}, and no saved option can have this name.`;
   }
 
+  const entry = savedEntry(
+    id,
+    undeclaredSecrets?.includes(key) === true
+      ? "claude-plugins.secrets.json"
+      : "claude-plugins.json",
+  );
   const byHand = savedRefused.includes(key)
-    ? `Change or remove the value by hand in ${savedEntry(id)}`
-    : `You can write or correct the value by hand in ${savedEntry(id)}`;
+    ? `Change or remove the value by hand in ${entry}`
+    : `You can write or correct the value by hand in ${entry}`;
   return (
     `/claude:plugin configure cannot save ${key}, because the plugin does not declare it. ` +
     `${byHand}, and then run /reload.`
@@ -60,25 +66,18 @@ function undeclaredRemedy(key: string, { id, savedRefused }: UnusableOptions): s
 }
 
 /**
- * What the user does about each key. `/claude:plugin configure` saves no
- * sensitive option and no key that the plugin does not declare (D-PO1-07), so
- * neither gets that remedy.
+ * What the user does about each key. `/claude:plugin configure` saves every
+ * option that the plugin declares: it chooses the file, and it takes an old
+ * value out of the other one (D-PO4-02, D-PO4-03). It saves no key that the
+ * plugin does not declare (D-PO1-07), so such a key gets another remedy.
  */
 export function optionRemedies(options: UnusableOptions): readonly string[] {
   const { id, keys } = options;
   const undeclared = keys.filter((key) => options.undeclared.includes(key));
-  const sensitive = keys.filter((key) => options.sensitive.includes(key));
-  const removed = sensitive.filter((key) => options.savedRefused.includes(key));
-  const unsavable = sensitive.filter((key) => !options.savedRefused.includes(key));
-  const configurable = keys.filter((key) => !undeclared.includes(key) && !sensitive.includes(key));
   return [
-    ...(configurable.length > 0
+    ...(keys.length > undeclared.length
       ? [`Run /claude:plugin configure ${id} KEY=VALUE to save a new value, and then run /reload.`]
       : []),
-    ...(removed.length > 0
-      ? [`Remove ${removed.join(", ")} from ${savedEntry(id)}, and then run /reload.`]
-      : []),
-    ...unsavable.map(sensitiveOptionSentence),
     ...undeclared.map((key) => undeclaredRemedy(key, options)),
   ];
 }
