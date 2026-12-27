@@ -129,6 +129,8 @@ No framework is missing. Each gap of the research is closed by the task that nee
 
 Each task's command passed in its executor's worktree, as the summaries say. The review and the audit led to more cases, which `04-REVIEW-DISPOSITION.md` and `04-SECURITY.md` name.
 
-`npm run check:merge` passed under gVisor, which gives the container an IPv6 loopback, on `8717e73`, with an empty ESLint cache. `npm run test:cucumber` passed outside gVisor on the same commit, under both profiles. After it only planning documents changed.
+`npm run check:merge` passed under gVisor, which gives the container an IPv6 loopback, on `7577e71`, with an empty ESLint cache. `npm run test:cucumber` passed outside gVisor on the same commit, under both profiles. After it only planning documents changed.
+
+The verification found one gap after a first green run on `8717e73`: a hook was told the id of one of our models in `resolvedModel`. `8fb300b` closes it, and the runs above came after it.
 
 An earlier run of the whole suite, on `fadcee9`, found six scenarios of `features/hook/agent-offline.feature` red. Their setup compared Pi's whole list of models, which now holds those for agents. `be8fb6b` corrects the setup.
