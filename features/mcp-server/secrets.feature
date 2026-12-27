@@ -1,8 +1,9 @@
 Feature: MCP server secrets
 
-  A plugin's MCP server gets the secret that its env names. Under pi-mcp-adapter, the server's entry
-  holds a command that prints the secret when the server starts, and no secret. Stub servers and a
-  scripted model stand in for the real ones, and the servers' answers show the values.
+  A plugin's MCP server gets the secret that its env or its headers name. Under pi-mcp-adapter, the
+  server's entry holds a command that prints the secret when the server connects, and no secret. Stub
+  servers and a scripted model stand in for the real ones, and their answers and requests show the
+  values.
 
   # A secret that the model reads in an answer has six characters, because a longer one would read as
   # [secret] there.
@@ -518,6 +519,155 @@ Feature: MCP server secrets
             "lifecycle": "lazy-keep-alive",
             "openUi": false
           }
+        }
+      }
+      """
+
+  @mcp
+  Scenario: A remote server gets the saved secret that its header names (OPTSEC-01, OPTSEC-03, D-PO5-01)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the http mcp server "web" with these headers:
+      | header        | value                       |
+      | Authorization | Bearer ${user_config.token} |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "token": "dummy-value-7" } } } }
+      """
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the http mcp server "web" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "web" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the web server"
+    Then the last model call receives these messages under the mcp implementation:
+      | profile | role        | text                                                                                                                                     |
+      |         | user        | call the web server                                                                                                                      |
+      | adapter | assistant   | tool call mcp {"tool":"mcp__plugin_demo_web__echo","args":{"text":"ping"}}                                                               |
+      | adapter | tool result | mcp returned: echo:ping                                                                                                                  |
+      | builtin | assistant   | tool call tool_search {"query":"mcp__plugin_demo_web__echo","limit":1}                                                                   |
+      | builtin | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_web__echo: Echoes the text it is given. |
+      | builtin | assistant   | tool call mcp__plugin_demo_web__echo {"text":"ping"}                                                                                     |
+      | builtin | tool result | mcp__plugin_demo_web__echo returned: echo:ping                                                                                           |
+    Then every request that the http mcp server "web" receives has these headers:
+      | authorization        |
+      | Bearer dummy-value-7 |
+
+  @adapter-only
+  Scenario: A remote server uses OAuth only while the optional secret in its header is saved (D-PO5-01, D-PO1-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has this manifest, with the default of the option "url" set to the address of the http mcp server "web":
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Url", "description": "The server address." },
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"web": {"type": "http", "url": "${user_config.url}", "headers": {"X-Team": "${user_config.token}"}}}}
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
+    Given pi runs with the scripted model and the mcp implementation
+    Then the mcp-adapter.json entry "plugin_demo_web_" of the user scope is this, with its secret commands decoded:
+      """
+      {
+        "url": "${PI_CLAUDE_MARKETPLACE_OPTION_5c01a022ec248688}",
+        "headers": {
+          "X-Team": "${PI_CLAUDE_MARKETPLACE_OPTION_50c4b6a87a6b7b42}"
+        },
+        "directTools": "search",
+        "toolPrefix": "mcp",
+        "requestTimeoutMs": 300000,
+        "openUi": false,
+        "_piClaudeMarketplace": {
+          "plugin": "demo",
+          "marketplace": "fixtures",
+          "defaultFields": {
+            "requestTimeoutMs": 300000,
+            "openUi": false
+          },
+          "authLeftOut": true
+        }
+      }
+      """
+    When the user runs "/claude:plugin configure demo@fixtures token=dummy-value-7"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | user  | 1.0.0   |
+    When the user reloads pi
+    Then the mcp-adapter.json entry "plugin_demo_web_" of the user scope is this, with its secret commands decoded:
+      """
+      {
+        "url": "${PI_CLAUDE_MARKETPLACE_OPTION_5c01a022ec248688}",
+        "headers": {
+          "X-Team": {
+            "plugin": "demo@{home}/marketplaces/fixtures",
+            "secretsFile": "{agent dir}/claude-plugins.secrets.json",
+            "configFile": "{agent dir}/claude-plugins.json",
+            "fieldClass": "remote",
+            "parts": [
+              {
+                "kind": "secret",
+                "key": "token"
+              }
+            ]
+          }
+        },
+        "auth": "oauth",
+        "directTools": "search",
+        "toolPrefix": "mcp",
+        "requestTimeoutMs": 300000,
+        "openUi": false,
+        "_piClaudeMarketplace": {
+          "plugin": "demo",
+          "marketplace": "fixtures",
+          "defaultFields": {
+            "requestTimeoutMs": 300000,
+            "openUi": false
+          }
+        }
+      }
+      """
+    When the user rewrites the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": {} } } }
+      """
+    When the user reloads pi
+    Then the mcp-adapter.json entry "plugin_demo_web_" of the user scope is this, with its secret commands decoded:
+      """
+      {
+        "url": "${PI_CLAUDE_MARKETPLACE_OPTION_5c01a022ec248688}",
+        "headers": {
+          "X-Team": "${PI_CLAUDE_MARKETPLACE_OPTION_50c4b6a87a6b7b42}"
+        },
+        "directTools": "search",
+        "toolPrefix": "mcp",
+        "requestTimeoutMs": 300000,
+        "openUi": false,
+        "_piClaudeMarketplace": {
+          "plugin": "demo",
+          "marketplace": "fixtures",
+          "defaultFields": {
+            "requestTimeoutMs": 300000,
+            "openUi": false
+          },
+          "authLeftOut": true
         }
       }
       """

@@ -3416,7 +3416,7 @@ describe("prepareStageMcpServers", () => {
     });
   }
 
-  test("D-PO5-01 / D-PO5-02: stages a server with a saved secret in its env as a command, and holds back one that names it in its arguments", async (t) => {
+  test("D-PO5-01 / D-PO5-02: stages a server with a saved secret in its env or its header as a command, and holds back one that names it in its arguments", async (t) => {
     // arrange
     const { cwd, locations } = await createProjectScope(t, "mcp-stage-secret-env-");
     const token = { type: "string", title: "Token", description: "The token." } as const;
@@ -3448,6 +3448,11 @@ describe("prepareStageMcpServers", () => {
       options,
       servers: {
         keyed: { command: "node", env },
+        web: {
+          type: "http",
+          url: "https://x.example",
+          headers: { "X-Key": "${user_config.token}" },
+        },
         shown: { command: "node", args: ["${user_config.token}"] },
       },
     });
@@ -3456,10 +3461,17 @@ describe("prepareStageMcpServers", () => {
     assert.ok(prepared.kind === "staged");
     const servers = prepared._nextDoc.mcpServers as Record<string, Record<string, unknown>>;
     const user = locationsFor("user", cwd);
+    const saved = {
+      plugin: "acme@/marketplaces/catalog",
+      secretsFile: user.secretsJsonPath,
+      configFile: user.baseConfigJsonPath,
+    };
     assert.deepStrictEqual(
       {
         env: servers.plugin_acme_keyed_?.env,
         disabled: servers.plugin_acme_keyed_?.disabled,
+        headers: servers.plugin_acme_web_?.headers,
+        auth: servers.plugin_acme_web_?.auth,
         shown: servers.plugin_acme_shown_,
         notices: prepared.result.notices,
         holdsSecret: JSON.stringify(prepared).includes("dummy-value-7"),
@@ -3469,9 +3481,7 @@ describe("prepareStageMcpServers", () => {
           CLAUDE_PLUGIN_ROOT: path.join(cwd, "plugins", "acme"),
           CLAUDE_PLUGIN_DATA: path.join(cwd, "data", "acme"),
           TOKEN: secretFieldCommand({
-            plugin: "acme@/marketplaces/catalog",
-            secretsFile: user.secretsJsonPath,
-            configFile: user.baseConfigJsonPath,
+            ...saved,
             fieldClass: "plain",
             parts: [
               { kind: "text", text: "t " },
@@ -3482,6 +3492,14 @@ describe("prepareStageMcpServers", () => {
           MODE: `\${${ownedAcmeVariable("mode")}}`,
         },
         disabled: undefined,
+        headers: {
+          "X-Key": secretFieldCommand({
+            ...saved,
+            fieldClass: "remote",
+            parts: [{ kind: "secret", key: "token" }],
+          }),
+        },
+        auth: "oauth",
         shown: heldBackEntry(cwd, { command: "node", args: [`\${${OWNED_TOKEN}}`] }),
         notices: [
           {

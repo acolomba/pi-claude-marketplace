@@ -1103,6 +1103,31 @@ function taggedFacts(options: OwnedOptions): OwnerServerFacts {
   };
 }
 
+/** The command that gives the header of the server `web` its secret. */
+function tokenHeaderCommand(): string {
+  return tagCommand({
+    fieldClass: "remote",
+    parts: [
+      { kind: "text", text: "Bearer " },
+      { kind: "secret", key: "token" },
+    ],
+  });
+}
+
+/** The facts of `demo`, whose one server is remote and names the secret in a header. */
+function tokenHeaderFacts(options: OwnedOptions): OwnerServerFacts {
+  const config = {
+    type: "http",
+    url: "https://acme.example/mcp",
+    headers: { "X-Token": "Bearer ${user_config.token}" },
+  };
+  return {
+    servers: { kind: "recorded", servers: [{ name: "web", config }], bundle: false },
+    options,
+    ...FOLDERS,
+  };
+}
+
 describe("syncWithheldOptionServers: the command of a secret", () => {
   const saved = secretOptions("dummy-value-7");
   const REFERENCE = `t-${OPTION}`;
@@ -1188,6 +1213,108 @@ describe("syncWithheldOptionServers: the command of a secret", () => {
       // assert
       assert.strictEqual(await readFile(filePath, "utf8"), text);
       assert.deepStrictEqual(await fileIdentity(filePath), before);
+    });
+  }
+
+  const optionalSecret = (token?: string): OwnedOptions =>
+    demoOptions(
+      { token: { ...TOKEN, required: false, sensitive: true }, note: NOTE_OPTION },
+      token === undefined ? undefined : { kind: "values", values: new Map([["token", token]]) },
+    );
+  const REMOTE_REFERENCE = { "X-Token": `Bearer ${OPTION}` };
+  const REMOTE_COMMAND = { "X-Token": tokenHeaderCommand() };
+  for (const { title, token, before, after } of [
+    {
+      title: "a secret that arrives becomes a command, and the auth that was left out comes back",
+      token: "dummy-value-7",
+      before: remoteEntry({ headers: REMOTE_REFERENCE, authLeftOut: true }),
+      after: remoteEntry({ headers: REMOTE_COMMAND, auth: "oauth" }),
+    },
+    {
+      title: "a secret that is gone becomes the option variable, and takes the table's auth out",
+      token: undefined,
+      before: remoteEntry({ headers: REMOTE_COMMAND, auth: "oauth" }),
+      after: remoteEntry({ headers: REMOTE_REFERENCE, authLeftOut: true }),
+    },
+    {
+      title: "a secret that arrives adds no auth that the user removed",
+      token: "dummy-value-7",
+      before: remoteEntry({ headers: REMOTE_REFERENCE }),
+      after: remoteEntry({ headers: REMOTE_COMMAND }),
+    },
+    {
+      title: "a command gets no auth that the user removed",
+      token: "dummy-value-7",
+      before: remoteEntry({ headers: REMOTE_COMMAND }),
+      after: remoteEntry({ headers: REMOTE_COMMAND }),
+    },
+    {
+      title: "a header that the user wrote stays, and so does the auth that was left out",
+      token: "dummy-value-7",
+      before: remoteEntry({ headers: { "X-Token": "mine" }, authLeftOut: true }),
+      after: remoteEntry({ headers: { "X-Token": "mine" }, authLeftOut: true }),
+    },
+    {
+      title: "a header that the user added stays beside the command",
+      token: "dummy-value-7",
+      before: remoteEntry({ headers: { ...REMOTE_REFERENCE, "X-Mine": "m" }, authLeftOut: true }),
+      after: remoteEntry({ headers: { ...REMOTE_COMMAND, "X-Mine": "m" }, auth: "oauth" }),
+    },
+  ]) {
+    test(`D-PO5-01 / D-PO1-06: ${title}, and a second run writes nothing`, async (t) => {
+      // arrange
+      const filePath = await adapterFile(t, configText({ plugin_demo_web_: before }));
+      const scope = userScope(filePath, tokenHeaderFacts(optionalSecret(token)));
+
+      // act
+      await syncWithheldOptionServers(scope);
+      const first = { text: await readFile(filePath, "utf8"), file: await fileIdentity(filePath) };
+      await syncWithheldOptionServers(scope);
+
+      // assert
+      assert.strictEqual(first.text, configText({ plugin_demo_web_: after }));
+      assert.deepStrictEqual(await fileIdentity(filePath), first.file);
+    });
+  }
+
+  for (const { title, token, heldBefore, heldAfter } of [
+    {
+      title: "releases a header command whose secret has a value",
+      token: "dummy-value-7",
+      heldBefore: true,
+      heldAfter: false,
+    },
+    {
+      title: "holds back a header command whose secret has no value",
+      token: undefined,
+      heldBefore: false,
+      heldAfter: true,
+    },
+  ]) {
+    test(`UF-1 / D-PO5-01: with no declared server to judge, ${title}`, async (t) => {
+      // arrange
+      const entryOf = (held: boolean): Record<string, unknown> => ({
+        ...remoteEntry({
+          headers: REMOTE_COMMAND,
+          auth: "oauth",
+          ...(held && { disabled: true }),
+        }),
+        _piClaudeMarketplace: held ? HELD : MARKER,
+      });
+      const filePath = await adapterFile(t, configText({ plugin_demo_web_: entryOf(heldBefore) }));
+      const facts = {
+        ...tokenHeaderFacts(optionalSecret(token)),
+        servers: UNREADABLE_SERVERS,
+      };
+
+      // act
+      await syncWithheldOptionServers(userScope(filePath, facts));
+
+      // assert
+      assert.strictEqual(
+        await readFile(filePath, "utf8"),
+        configText({ plugin_demo_web_: entryOf(heldAfter) }),
+      );
     });
   }
 
@@ -1277,72 +1404,90 @@ describe("syncWithheldOptionServers: the command of a secret", () => {
     });
   }
 
-  test("D-PO5-02: gives the bytes that a stage with the secret or without it writes, and writes nothing after a stage", async (t) => {
-    // arrange
-    const { cwd } = await createHermeticEnvironment(t, "mcp-option-withhold-secret-");
-    const locations = locationsFor("project", cwd);
-    const folders = { pluginRoot: path.join(cwd, "demo"), pluginData: path.join(cwd, "data") };
-    const env = { PI_CM_HOST: "north" };
-    const config = {
-      command: "srv",
-      args: ["${CLAUDE_PLUGIN_ROOT}/${user_config.note}"],
-      env: {
-        TAG: "${PI_CM_HOST}${PI_CM_PORT:-80}${CLAUDE_PROJECT_DIR}${user_config.note}${user_config.token}",
-        NOTE: "${user_config.note}",
+  for (const { title, config } of [
+    {
+      title: "a command server",
+      config: {
+        command: "srv",
+        args: ["${CLAUDE_PLUGIN_ROOT}/${user_config.note}"],
+        env: {
+          TAG: "${PI_CM_HOST}${PI_CM_PORT:-80}${CLAUDE_PROJECT_DIR}${user_config.note}${user_config.token}",
+          NOTE: "${user_config.note}",
+        },
       },
-    };
-    const stagedBytes = async (options: OwnedOptions): Promise<string> => {
-      await rm(locations.mcpAdapterJsonPath, { force: true });
-      await commitPreparedMcp(
-        await prepareStageMcpServers({
-          locations,
-          cwd,
-          marketplaceName: "mp",
-          pluginName: "demo",
-          ...folders,
-          env,
-          options,
-          servers: { tagged: config },
-        }),
-      );
-      return readFile(locations.mcpAdapterJsonPath, "utf8");
-    };
-
-    const syncedBytes = async (options: OwnedOptions): Promise<string> => {
-      const facts: OwnerServerFacts = {
-        servers: { kind: "recorded", servers: [{ name: "tagged", config }], bundle: false },
-        options,
-        ...folders,
+    },
+    {
+      title: "a remote server, its auth among them",
+      config: {
+        type: "http",
+        url: "https://acme.example/${user_config.note}",
+        headers: {
+          "X-Token": "Bearer ${user_config.token}",
+          "X-Host": "${PI_CM_HOST}",
+          "X-Note": "${user_config.note}",
+        },
+      },
+    },
+  ]) {
+    test(`D-PO5-02: gives the bytes that a stage of ${title} with the secret or without it writes, and writes nothing after a stage`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "mcp-option-withhold-secret-");
+      const locations = locationsFor("project", cwd);
+      const folders = { pluginRoot: path.join(cwd, "demo"), pluginData: path.join(cwd, "data") };
+      const env = { PI_CM_HOST: "north" };
+      const stagedBytes = async (options: OwnedOptions): Promise<string> => {
+        await rm(locations.mcpAdapterJsonPath, { force: true });
+        await commitPreparedMcp(
+          await prepareStageMcpServers({
+            locations,
+            cwd,
+            marketplaceName: "mp",
+            pluginName: "demo",
+            ...folders,
+            env,
+            options,
+            servers: { tagged: config },
+          }),
+        );
+        return readFile(locations.mcpAdapterJsonPath, "utf8");
       };
-      await syncWithheldOptionServers({
-        scope: "project",
-        cwd,
-        filePath: locations.mcpAdapterJsonPath,
-        env,
-        factsOf: () => facts,
-      });
-      return readFile(locations.mcpAdapterJsonPath, "utf8");
-    };
 
-    const running = await stagedBytes(saved);
-    const heldBack = await stagedBytes(secretOptions());
-    const staged = await fileIdentity(locations.mcpAdapterJsonPath);
+      const syncedBytes = async (options: OwnedOptions): Promise<string> => {
+        const facts: OwnerServerFacts = {
+          servers: { kind: "recorded", servers: [{ name: "tagged", config }], bundle: false },
+          options,
+          ...folders,
+        };
+        await syncWithheldOptionServers({
+          scope: "project",
+          cwd,
+          filePath: locations.mcpAdapterJsonPath,
+          env,
+          factsOf: () => facts,
+        });
+        return readFile(locations.mcpAdapterJsonPath, "utf8");
+      };
 
-    // act
-    const unchanged = await syncedBytes(secretOptions());
-    const afterFirstSync = await fileIdentity(locations.mcpAdapterJsonPath);
-    const arrived = await syncedBytes(saved);
-    const afterArrival = await fileIdentity(locations.mcpAdapterJsonPath);
-    await syncedBytes(saved);
-    const afterSecondSync = await fileIdentity(locations.mcpAdapterJsonPath);
-    const lost = await syncedBytes(secretOptions());
+      const running = await stagedBytes(saved);
+      const heldBack = await stagedBytes(secretOptions());
+      const staged = await fileIdentity(locations.mcpAdapterJsonPath);
 
-    // assert
-    assert.deepStrictEqual(
-      { unchanged, arrived, lost },
-      { unchanged: heldBack, arrived: running, lost: heldBack },
-    );
-    assert.deepStrictEqual([afterFirstSync, afterSecondSync], [staged, afterArrival]);
-    assert.strictEqual(running.includes("dummy-value-7"), false);
-  });
+      // act
+      const unchanged = await syncedBytes(secretOptions());
+      const afterFirstSync = await fileIdentity(locations.mcpAdapterJsonPath);
+      const arrived = await syncedBytes(saved);
+      const afterArrival = await fileIdentity(locations.mcpAdapterJsonPath);
+      await syncedBytes(saved);
+      const afterSecondSync = await fileIdentity(locations.mcpAdapterJsonPath);
+      const lost = await syncedBytes(secretOptions());
+
+      // assert
+      assert.deepStrictEqual(
+        { unchanged, arrived, lost },
+        { unchanged: heldBack, arrived: running, lost: heldBack },
+      );
+      assert.deepStrictEqual([afterFirstSync, afterSecondSync], [staged, afterArrival]);
+      assert.strictEqual(running.includes("dummy-value-7"), false);
+    });
+  }
 });

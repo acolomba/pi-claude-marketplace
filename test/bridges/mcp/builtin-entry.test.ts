@@ -176,6 +176,27 @@ test("D-PO5-01: a server gets a saved secret in its env, escaped for Pi's built-
   });
 });
 
+test("D-PO5-01: a remote server gets a saved secret in its header, escaped for Pi's built-in MCP", () => {
+  // arrange
+  const server = {
+    type: "http",
+    url: "https://x.example/mcp",
+    headers: { Authorization: "Bearer ${user_config.token}" },
+  };
+
+  // act
+  const config = builtinServerConfig(server, SECRET_CONTEXT, undefined);
+
+  // assert
+  assert.deepStrictEqual(config, {
+    type: "http",
+    url: "https://x.example/mcp",
+    headers: { Authorization: "Bearer $$dummy-value-7" },
+    timeout: 300,
+    exposure: "deferred",
+  });
+});
+
 test("D-PO4-04: a server that names a saved secret in its arguments gives no config", () => {
   // arrange
   const server = {

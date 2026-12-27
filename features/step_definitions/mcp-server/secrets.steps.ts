@@ -21,7 +21,7 @@ const PRINT_OPTION = fileURLToPath(
   new URL("../../../extensions/pi-claude-marketplace/print-option.ts", import.meta.url),
 );
 
-/** An env value that starts a program with one argument, in the form of a POSIX shell. */
+/** An env or header value that starts a program with one argument, in the form of a POSIX shell. */
 const COMMAND = /^!'(?<node>[^']+)' '(?<program>[^']+)' (?<argument>[A-Za-z0-9_-]+)$/u;
 
 /** Returns what the argument of a secret's command says, and every other value as it is. */
@@ -33,6 +33,35 @@ function decodedCommand(value: string): unknown {
 
   assert.deepStrictEqual([node, program], [process.execPath, PRINT_OPTION]);
   return JSON.parse(Buffer.from(argument, "base64url").toString("utf8")) as unknown;
+}
+
+function decodedCommands(values: Readonly<Record<string, string>>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [name, decodedCommand(value)]),
+  );
+}
+
+/** The fields of an entry of `mcp-adapter.json` that the steps read. */
+interface AdapterEntry {
+  readonly url?: string;
+  readonly command?: string;
+  readonly args?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+/** The entry `name` in the `mcp-adapter.json` of a scope, which must hold one. */
+async function adapterEntry(
+  world: ScenarioWorld,
+  scope: string,
+  name: string,
+): Promise<AdapterEntry> {
+  const file = path.join(world.scopeRoot(scope), "mcp-adapter.json");
+  const { mcpServers } = JSON.parse(await readFile(file, "utf8")) as {
+    mcpServers: Record<string, AdapterEntry | undefined>;
+  };
+  const entry = mcpServers[name];
+  return entry ?? assert.fail(`${file} holds no entry "${name}"`);
 }
 
 // D-PO5-02: an update of Node can move its executable, so an entry from before
@@ -61,22 +90,20 @@ Given(
 Then(
   "the mcp-adapter.json entry {string} of the {word} scope is this, apart from the stub's command and path, and its secret commands decoded:",
   async function (this: ScenarioWorld, entryName: string, scope: string, text: string) {
-    const file = path.join(this.scopeRoot(scope), "mcp-adapter.json");
-    const { mcpServers } = JSON.parse(await readFile(file, "utf8")) as {
-      mcpServers: Record<
-        string,
-        { command: string; args: string[]; env: Record<string, string> } | undefined
-      >;
-    };
-    const { command, args = [], env = {}, ...fields } = mcpServers[entryName] ?? {};
+    const { command, args = [], env = {}, ...fields } = await adapterEntry(this, scope, entryName);
     assert.deepStrictEqual([command, args[0]], [process.execPath, MCP_STUB_SERVER]);
-    const shown = {
-      args: args.slice(1),
-      env: Object.fromEntries(
-        Object.entries(env).map(([name, value]) => [name, decodedCommand(value)]),
-      ),
-      ...fields,
-    };
+    const shown = { args: args.slice(1), env: decodedCommands(env), ...fields };
     assert.strictEqual(projectTokens("text", JSON.stringify(shown, null, 2), this.tokens), text);
+  },
+);
+
+// D-PO5-01: the entry of a remote server, whose headers can hold such commands.
+Then(
+  "the mcp-adapter.json entry {string} of the {word} scope is this, with its secret commands decoded:",
+  async function (this: ScenarioWorld, entryName: string, scope: string, text: string) {
+    const { url, headers = {}, ...fields } = await adapterEntry(this, scope, entryName);
+    const entry = { url, headers: decodedCommands(headers), ...fields };
+    const shown = JSON.stringify(entry, null, 2);
+    assert.strictEqual(projectTokens("text", shown, this.tokens), text);
   },
 );

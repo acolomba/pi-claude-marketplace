@@ -16,33 +16,35 @@
 // restage writes a fresh entry and reads the user's `disabled` from the
 // marker (`adapter-entry.ts`), and an unstage removes the entry as any other.
 //
-// D-08-04 / D-PO1-06: the sync also takes the OAuth decision of an entry
-// again, with the stage's own function (`oauthAnswer`), because an option can
-// fill a header and pi-mcp-adapter refuses OAuth beside an empty one. So `auth`
-// goes when the option in a header has no text, and comes back when it has
-// one. An entry without `auth` does not say who left it out, so the marker
-// member `authLeftOut` tells this extension's change from the user's: `auth`
-// comes back only beside that member, and any other `auth` than the table's
-// stays. The sync asks only about an entry whose headers name an option, since
-// no other entry can change with a value. pi-mcp-adapter asks the user again
-// to approve a project server when its entry changes, so the sync writes as few
-// fields as it can, and only a restage decides about a `caFile` (D-PG9-14).
+// D-08-04 / D-PO1-06: the sync also takes the OAuth decision of an entry again,
+// with the stage's own function (`oauthAnswer`), because an option can fill a
+// header and pi-mcp-adapter refuses OAuth beside an empty one. So `auth` goes
+// when the option in a header has no text, and comes back when it has one, also
+// when the text is a secret and the header holds a command for it. An entry
+// without `auth` does not say who left it out, so the marker member
+// `authLeftOut` tells this extension's change from the user's: `auth` comes
+// back only beside that member, and any other `auth` than the table's stays.
+// The sync asks only about an entry whose headers name an option, by its
+// variable or in a command, since no other entry can change with a value.
+// pi-mcp-adapter asks the user again to approve a project server when its entry
+// changes, so the sync writes as few fields as it can, and only a restage
+// decides about a `caFile` (D-PG9-14).
 //
-// D-PO5-02: a secret stands in a value of `env`, as a command that prints it.
-// An option with no value stands there as its process variable. So such a value
-// changes its form when a secret arrives or goes, and also when Node or this
-// package moved, whose paths the command names. The sync then takes the value
-// that a stage writes, and no other one: a text that the user wrote into `env`
-// stays. A new value of a secret changes no entry, because the command holds
-// none.
+// D-PO5-02: a secret stands in a value of `env` or `headers`, as a command that
+// prints it. An option with no value stands there as its process variable. So
+// such a value changes its form when a secret arrives or goes, and also when
+// Node or this package moved, whose paths the command names. The sync then
+// takes the value that a stage writes, and no other one: a text that the user
+// wrote into such a field stays. A new value of a secret changes no entry,
+// because the command holds none.
 //
 // The sync judges the servers of the owner's install record with the rule of
 // the stage. When the record's servers cannot be read (UF-1, NFR-10), when the
-// plugin's data folder is not inside the scope's (NFR-10), or when the
-// record does not name the entry's server, the text of the entry decides, and
-// no value of `env` changes: an entry that names an option is held back while
-// an option of the plugin has no usable value, or while the entry names an
-// option that has none.
+// plugin's data folder is not inside the scope's (NFR-10), or when the record
+// does not name the entry's server, the text of the entry decides, and no value
+// of the entry changes: an entry that names an option is held back while an
+// option of the plugin has no usable value, or while the entry names an option
+// that has none.
 //
 // An entry that its owner disables itself keeps its form, so an entry with no
 // `withheld` member always shows the user's own choice. An entry whose owner
@@ -113,10 +115,21 @@ export interface OptionWithholdInput {
   readonly keepCommentedFile?: boolean;
 }
 
-// An option reference is always written as `${PI_CLAUDE_MARKETPLACE_OPTION_<hex>}`
-// or with a `:-` default, and literal text never holds `${` unbroken
-// (`adapter-escape.ts`), so the text search finds exactly the option references.
+// An option reference is always written as
+// `${PI_CLAUDE_MARKETPLACE_OPTION_<hex>}` or with a `:-` default, and literal
+// text never holds `${` unbroken (`adapter-escape.ts`), so the text search
+// finds exactly the option references that the adapter fills. The argument of a
+// command of ours can name an option variable too, but it is encoded, so the
+// search does not find that one.
 const OPTION_REFERENCE = new RegExp(String.raw`\$\{(${OWNED_VARIABLE_PREFIX}\w+)`, "g");
+
+/** The fields of an entry that can hold a command of ours (D-PO5-01). */
+const COMMAND_FIELDS = ["env", "headers"] as const;
+
+/** The members of `value`, or none when it is no object. */
+function membersOf(value: unknown): Readonly<Record<string, unknown>> {
+  return isPlainObject(value) ? value : {};
+}
 
 /** `object` without its own member `name`, the others in their order. */
 function without(object: Readonly<Record<string, unknown>>, name: string): Record<string, unknown> {
@@ -202,6 +215,14 @@ function withAuthLeftOut(marker: MarkerObject): Record<string, unknown> {
   };
 }
 
+/** Whether a header holds the variable of an option or a command of ours. */
+function headersNameOption(headers: unknown): boolean {
+  return (
+    namedOptionVariables({ headers }).length > 0 ||
+    Object.values(membersOf(headers)).some((value) => secretFieldOf(value) !== undefined)
+  );
+}
+
 /** `entry` with the table's `auth`, at the place where a stage writes it. */
 function withTableAuth(entry: Readonly<Record<string, unknown>>): Record<string, unknown> {
   const before = Object.hasOwn(entry, "httpTransport") ? "httpTransport" : "headers";
@@ -218,16 +239,17 @@ function withTableAuth(entry: Readonly<Record<string, unknown>>): Record<string,
 
 /**
  * D-PO1-06: `entry` with `auth` as the option values in its headers decide it.
- * The table's `auth` goes, and the marker says so, when an option has no text.
- * It comes back beside that marker member only. An `auth` that the user wrote,
- * and one that the user removed, stay as they are.
+ * The headers hold the current commands already. The table's `auth` goes, and
+ * the marker says so, when an option has no text. It comes back beside that
+ * marker member only. An `auth` that the user wrote, and one that the user
+ * removed, stay as they are.
  */
 function withOAuthSetting(
   entry: Readonly<Record<string, unknown>>,
   marker: MarkerObject,
   env: ClaudeEnv,
 ): Readonly<Record<string, unknown>> {
-  if (namedOptionVariables({ headers: entry.headers }).length === 0) {
+  if (!headersNameOption(entry.headers)) {
     return entry;
   }
 
@@ -248,17 +270,16 @@ function withOAuthSetting(
 }
 
 /**
- * For each option that the commands in the `env` of an entry name, whether it
- * has a value (D-PO5-02). A command that names the saved values of another
- * source counts as one without a value (D-PO-06).
+ * For each option that the commands in `values` name, whether it has a value
+ * (D-PO5-02). A command that names the saved values of another source counts as
+ * one without a value (D-PO-06).
  */
 function commandOptions(
-  env: unknown,
+  values: readonly unknown[],
   options: OwnedOptions,
   variables: ReadonlySet<string>,
 ): readonly boolean[] {
   const secrets = serverSecretsOf(options);
-  const values = isPlainObject(env) ? Object.values(env) : [];
   return values
     .flatMap((value) => secretFieldOf(value) ?? [])
     .flatMap(({ plugin, parts }) =>
@@ -283,7 +304,11 @@ function namesUnusableOption(
   const variables = new Set([...owned.values()].map(({ name }) => name));
   const named = [
     ...namedOptionVariables(entry).map((name) => variables.has(name)),
-    ...commandOptions(entry.env, options, variables),
+    ...commandOptions(
+      COMMAND_FIELDS.flatMap((field) => Object.values(membersOf(entry[field]))),
+      options,
+      variables,
+    ),
   ];
   const lacksValue =
     options.unreadable === true ||
@@ -307,18 +332,18 @@ function declaredConfigOf(
 }
 
 /**
- * The `env` that a stage writes for `config`, or nothing when no config is
+ * The fields that a stage writes for `config`, or none when no config is
  * declared. The option values of `facts` are filled already.
  */
-function stagedEnv(
+function stagedEntry(
   config: unknown,
   owner: McpMarkerOwner,
   facts: OwnerServerFacts,
   { scope, cwd, env }: OptionWithholdInput,
-): unknown {
+): Readonly<Record<string, unknown>> {
   const { pluginRoot, pluginData, options } = facts;
   if (!isPlainObject(config) || pluginData === undefined) {
-    return undefined;
+    return {};
   }
 
   const { substitution, encoder } = adapterSubstitution({
@@ -331,8 +356,24 @@ function stagedEnv(
     options: options.declared ? options : undefined,
     servers: [config],
   });
-  return substituteAndInject(translateMcpServer(config, undefined), substitution, encoder).entry
-    .env;
+  return substituteAndInject(translateMcpServer(config, undefined), substitution, encoder).entry;
+}
+
+/** The values of one field of an entry, as `withCurrentCommands` gives them. */
+function currentValues(
+  values: Readonly<Record<string, unknown>>,
+  staged: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const current: Record<string, unknown> = {};
+  for (const [name, present] of Object.entries(values)) {
+    const wanted = Object.hasOwn(staged, name) ? staged[name] : present;
+    const outdated =
+      secretFieldOf(present) !== undefined ||
+      (secretFieldOf(wanted) !== undefined && namedOptionVariables({ present }).length > 0);
+    safeSet(current, name, outdated ? wanted : present);
+  }
+
+  return current;
 }
 
 /**
@@ -342,22 +383,17 @@ function stagedEnv(
  */
 function withCurrentCommands(
   entry: Readonly<Record<string, unknown>>,
-  staged: unknown,
+  staged: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
-  if (!isPlainObject(entry.env) || !isPlainObject(staged)) {
-    return entry;
+  const next: Record<string, unknown> = { ...entry };
+  for (const field of COMMAND_FIELDS) {
+    const values = entry[field];
+    if (isPlainObject(values)) {
+      next[field] = currentValues(values, membersOf(staged[field]));
+    }
   }
 
-  const env: Record<string, unknown> = {};
-  for (const [name, present] of Object.entries(entry.env)) {
-    const wanted = Object.hasOwn(staged, name) ? staged[name] : present;
-    const outdated =
-      secretFieldOf(present) !== undefined ||
-      (secretFieldOf(wanted) !== undefined && namedOptionVariables({ present }).length > 0);
-    safeSet(env, name, outdated ? wanted : present);
-  }
-
-  return { ...entry, env };
+  return next;
 }
 
 /** The entry the sync leaves in place of `entry`; `entry` itself when nothing changes. */
@@ -379,7 +415,7 @@ function nextEntry(key: string, entry: unknown, input: OptionWithholdInput): unk
   const config = declaredConfigOf(key, owner, recorded);
   const current = withCurrentCommands(
     entry,
-    stagedEnv(config, owner, { ...recorded, options }, input),
+    stagedEntry(config, owner, { ...recorded, options }, input),
   );
   return withHeldBackState(
     withOAuthSetting(current, marker, adapterEnv),
