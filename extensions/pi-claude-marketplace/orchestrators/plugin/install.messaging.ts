@@ -805,8 +805,8 @@ function writeRefusalLines(refusal: ConfigWriteRefusal): readonly string[] {
  * save has one line, which names the reload when the result does not ask for
  * one and an enabled plugin waits for it. When the servers of a scope could not
  * follow, two more lines give the sentence of `configure` and the failure. A
- * refusal has the line that says so, and then one line for each reason. No line
- * repeats a value (D-PO1-09).
+ * refusal, and a save that stopped halfway (D-PO4-03), have the line that says
+ * so, and then one line for each reason. No line repeats a value (D-PO1-09).
  */
 export function configSaveLines(
   pluginId: string,
@@ -823,6 +823,14 @@ export function configSaveLines(
     ];
   }
 
+  if (answer.kind === "partial") {
+    return [
+      "--config was applied in part. " +
+        `To save the rest, run /claude:plugin configure ${pluginId} KEY=VALUE.`,
+      ...answer.sentences,
+    ];
+  }
+
   return [
     "--config was not applied, so no option value was saved. " +
       `To save the values, run /claude:plugin configure ${pluginId} KEY=VALUE.`,
@@ -832,7 +840,7 @@ export function configSaveLines(
 
 /**
  * The reason that the row of an installed plugin gets for its `--config` pairs:
- * why nothing was saved, or why the servers of a scope could not follow the
+ * why a value was not saved, or why the servers of a scope could not follow the
  * values. It is absent when all of it worked (D-PO3-03).
  */
 export function configSaveReason(answer: OptionSaveAnswer): ContentReason | undefined {
@@ -840,6 +848,7 @@ export function configSaveReason(answer: OptionSaveAnswer): ContentReason | unde
     case "saved":
       return answer.scopes.find(({ failure }) => failure !== undefined)?.failure?.reason;
     case "refused":
+    case "partial":
       return answer.reason;
     case "not-written":
       return "unreadable";

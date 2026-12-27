@@ -4,7 +4,7 @@
 // states the notification and the bytes of the user's config file.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -178,7 +178,7 @@ test("D-PO1-07: gives every undeclared key in one line and each refused value it
 
   // act
   const notification = await configure(tree, [
-    { key: "token", text: MARKED },
+    { key: "token", text: `${MARKED}\n` },
     { key: "nokey", text: MARKED },
     { key: "mode", text: "slow" },
     { key: "count", text: MARKED },
@@ -193,11 +193,39 @@ test("D-PO1-07: gives every undeclared key in one line and each refused value it
       "A plugin operation has failed.\n\n● catalog [user]\n" +
       "  ⊘ demo (failed) {invalid options}\n" +
       '    cause: This plugin has no options "nokey", "other". Known options: mode, count, token.\n' +
-      "    cause: token is sensitive, and claude-plugins.json cannot hold its value.\n" +
+      "    cause: token must be a single line.\n" +
       "    cause: count: It takes a number between 1 and 5.",
     severity: "error",
   });
   assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+});
+
+test("D-PO4-03: a save that stopped halfway is one failed row with what is saved and the error", async (t) => {
+  // arrange
+  const tree = await createTree(t, "partial");
+  await seedDemo(tree.user, OPTIONS);
+  const target = path.join(tree.cwd, "synced.json");
+  await writeFile(target, JSON.stringify(DECLARED));
+  await symlink(target, tree.user.baseConfigJsonPath);
+
+  // act
+  const notification = await configure(tree, [
+    { key: "token", text: MARKED },
+    { key: "mode", text: "slow" },
+  ]);
+
+  // assert
+  assert.deepStrictEqual(notification, {
+    message:
+      "A plugin operation has failed.\n\n● catalog [user]\n" +
+      "  ⊘ demo (failed) {unreadable}\n" +
+      "    cause: The value of token is saved in claude-plugins.secrets.json, but " +
+      "claude-plugins.json could not be written. The value of mode is not saved. Make sure that " +
+      "the user's claude-plugins.json is writable, and then run the command again.\n" +
+      "    cause: saveConfig contains symlink claude-plugins.json -> synced.json " +
+      "(parent: agent, target: claude-plugins.json).",
+    severity: "error",
+  });
 });
 
 test("D-PO1-07: gives JSON output one cause entry for each reason and no other member", async (t) => {

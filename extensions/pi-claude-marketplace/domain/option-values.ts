@@ -9,8 +9,6 @@
 // The module is in `domain/` because it is pure. It imports nothing from
 // `user-config.ts`, whose resolver asks it for the text of each saved value.
 
-import { sensitiveOptionSentence } from "../shared/option-remedies.ts";
-
 import type { OptionStoreFile } from "../shared/option-remedies.ts";
 
 /** The fields of a declared option that its value rules read. */
@@ -54,7 +52,7 @@ export type RefusedOption =
 export type SavedOptionText =
   { readonly ok: true; readonly text: string } | { readonly ok: false; readonly reason: string };
 
-/** A value that `configure` saves, in the JSON type of its option. */
+/** A typed value in the JSON type of its option. A secret is saved as its text (D-PO4-01). */
 export type OptionValue = string | number | boolean;
 
 /** The value that a typed text saves, or why the text does not fit. */
@@ -205,12 +203,20 @@ export function savedSecretText(key: string, option: OptionRule, value: unknown)
     : { ok: false, reason: `${key} must be a text in claude-plugins.secrets.json.` };
 }
 
+/** The refusal of an empty text, with the place where the user removes a saved value (D-PO4-03). */
+function emptyTextSentence(key: string, option: OptionRule): string {
+  const place =
+    option.sensitive === true
+      ? '"pluginSecrets" in claude-plugins.secrets.json'
+      : '"pluginConfigs" in claude-plugins.json';
+  return (
+    `${key} must not be empty. To remove a saved value, delete its key from the entry of the ` +
+    `plugin in ${place}.`
+  );
+}
+
 /** Says why a typed text gives no value, or nothing for a text that fits. */
 function typedTextRefusal(key: string, option: OptionRule, text: string): string | undefined {
-  if (option.sensitive === true) {
-    return sensitiveOptionSentence(key);
-  }
-
   // The limits hold for the text as typed: a line end is refused at its end too.
   const refusal = textRefusal(key, text);
   if (refusal !== undefined) {
@@ -218,10 +224,7 @@ function typedTextRefusal(key: string, option: OptionRule, text: string): string
   }
 
   const trimmed = text.trim();
-  return trimmed === ""
-    ? `${key} must not be empty. To remove a saved value, delete its key from the entry of the ` +
-        `plugin in "pluginConfigs" in claude-plugins.json.`
-    : optionTextRefusal(key, option, trimmed);
+  return trimmed === "" ? emptyTextSentence(key, option) : optionTextRefusal(key, option, trimmed);
 }
 
 /**

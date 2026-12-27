@@ -1,8 +1,8 @@
 Feature: Plugin secrets
 
-  The user's secrets stand in claude-plugins.secrets.json, which only the user can read. Commands
-  other than a save and an uninstall leave them as they are. The scenarios write the file by hand
-  and use a local marketplace in place of a published one.
+  The user's secrets stand in claude-plugins.secrets.json, which only the user can read. A save of a
+  sensitive option puts the value there, and commands other than a save and an uninstall leave the
+  file as it is. A local marketplace stands in for a published one.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -312,3 +312,338 @@ Feature: Plugin secrets
       }
 
       """
+
+  Scenario: Configure saves a secret that only the user can read, and a hook gets it after a reload (D-PO4-03, D-PO4-01)
+    Given pi runs with the scripted model and saves its session
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 644 and this text:
+      """
+      { "pluginSecrets": { "other@fixtures": { "token": "dummy-value-8" } } }
+      """
+    Given the config bytes of the user scope are remembered
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user runs "/claude:plugin configure demo@fixtures token=dummy-value-7"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "other@fixtures": {
+            "token": "dummy-value-8"
+          },
+          "demo@fixtures": {
+            "token": "dummy-value-7"
+          }
+        }
+      }
+
+      """
+    Then the config bytes of the user scope are unchanged
+    When the user reloads pi
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | slow                      | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
+  Scenario: Configure saves each kind of secret as a text (D-PO4-01)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "pin": { "type": "number", "title": "Pin", "description": "The pin.", "min": 1, "max": 9, "sensitive": true },
+          "strict": { "type": "boolean", "title": "Strict", "description": "A switch.", "sensitive": true },
+          "keys": { "type": "string", "title": "Keys", "description": "The keys.", "multiple": true, "sensitive": true }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope user"
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures pin=7.0 strict=yes keys=dummy-value-7,dummy-value-6"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "token": "dummy-value-7",
+            "pin": "7",
+            "strict": "true",
+            "keys": "dummy-value-7,dummy-value-6"
+          },
+          "other@fixtures": {
+            "token": "dummy-value-8"
+          }
+        }
+      }
+
+      """
+    Then the config bytes of the user scope are unchanged
+
+  Scenario: Saving a sensitive option takes its old value out of the user's config (D-PO4-02)
+    Given pi runs with the scripted model and saves its session
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope user"
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      {
+        "demo@fixtures": { "options": { "token": "dummy-value-6" } },
+        "other@fixtures": { "options": { "mode": "slow" } }
+      }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      {}
+      """
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user runs "/claude:plugin configure demo@fixtures token=dummy-value-7"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "other@fixtures": { "options": { "mode": "slow" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "token": "dummy-value-7"
+          }
+        }
+      }
+
+      """
+    When the user reloads pi
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | fast                      | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
+  Scenario: A save that stops halfway says which values are saved, and the same command completes it (D-PO4-03)
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "token": "dummy-value-6" } } }
+      """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      {}
+      """
+    Given the user has moved the claude-plugins.json of the user scope to "synced.json" beside it and left a symbolic link in its place
+    When the user runs "/claude:plugin configure demo@fixtures token=dummy-value-7 mode=quick"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons    | scope | cause chain                                                                                                                                                                                                                                                                                                                                                                                                | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json could not be written. The value of mode is not saved. The old value of token is still in claude-plugins.json. Make sure that the user's claude-plugins.json is writable, and then run the command again., saveConfig contains symlink claude-plugins.json -> synced.json (parent: agent, target: claude-plugins.json). | false           |       |                  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "token": "dummy-value-6" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "token": "dummy-value-7"
+          }
+        }
+      }
+
+      """
+    When the user puts the file "synced.json" back in the place of the link at the claude-plugins.json of the user scope
+    When the user runs "/claude:plugin configure demo@fixtures token=dummy-value-7 mode=quick"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "mode": "quick" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "token": "dummy-value-7"
+          }
+        }
+      }
+
+      """
+
+  @mcp
+  Scenario: A secret stands in the secrets file and nowhere else after every command that names the plugin (D-PO4-05)
+    Given pi runs with the scripted model, the mcp implementation, and its debug log on, and saves its session
+    Given the published plugin "alpha" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "alpha",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "count": { "type": "number", "title": "Count", "description": "The count.", "default": 2 }
+        }
+      }
+      """
+    Given the published plugin "alpha" of the marketplace "fixtures" has the file "skills/keyed/SKILL.md" with this text:
+      """
+      ---
+      name: keyed
+      description: Uses the token.
+      ---
+
+      Use ${user_config.token}.
+      """
+    Given the published plugin "alpha" of the marketplace "fixtures" has the file "agents/keyed.md" with this text:
+      """
+      ---
+      name: keyed
+      description: Uses the token.
+      ---
+
+      Use ${user_config.token}.
+      """
+    Given the published plugin "alpha" of the marketplace "fixtures" has the file ".mcp.json" with this text:
+      """
+      {
+        "mcpServers": {
+          "keyed": { "command": "pi-features-absent-mcp-server", "args": ["${user_config.token}"] },
+          "tagged": { "command": "pi-features-absent-mcp-server", "args": ["${user_config.mode}"] }
+        }
+      }
+      """
+    Given the published plugin "alpha" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form   | stderr |
+      | option-hook | UserPromptSubmit |         | script | noted  |
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      {}
+      """
+    # Reset empties the extension's folder, so it runs before the commands
+    # whose files the search below reads.
+    Given the user has run "/claude:plugin install alpha@fixtures --scope user --config token=dummy-value-7 --config mode=dummy-value-3", which did not fail
+    Given the user has run "/claude:plugin reset", which did not fail
+    Given the user has run "/claude:plugin uninstall alpha@fixtures"
+    Given the user has run "/claude:plugin install alpha@fixtures --scope user --config token=dummy-value-7 --config mode=dummy-value-3", which did not fail
+    Given the user has run "/claude:plugin configure alpha@fixtures token=dummy-value-7 mode=dummy-value-3", which did not fail
+    Given the user has run "/claude:plugin configure alpha@fixtures"
+    Given the user has run "/claude:plugin configure alpha@fixtures token=dummy-value-7 count=many", which failed
+    Given the user has run "/claude:plugin info alpha@fixtures"
+    Given the user has run "/claude:plugin list"
+    Given the user has run "/claude:plugin search alpha"
+    Given the user has run "/claude:plugin pending"
+    Given the user has run "/claude:plugin update alpha@fixtures"
+    Given the user has run "/claude:plugin fetch alpha@fixtures"
+    Given the user has run "/claude:plugin reinstall alpha@fixtures", which did not fail
+    Given the user has run "/claude:plugin disable alpha@fixtures"
+    Given the user has run "/claude:plugin enable alpha@fixtures", which did not fail
+    Given the user has run "/claude:plugin apply"
+    Given the user has run "/claude:plugin marketplace info fixtures"
+    Given the user has run "/claude:plugin marketplace update fixtures"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                 |
+      |       | bash | {"command": "env \| grep -c 'dummy-[v]alue-7' \|\| true"} |
+      |       | bash | {"command": "env \| grep -c 'dummy-[v]alue-3' \|\| true"} |
+      | Done. |      |                                                           |
+    When the user prompts "count the values"
+    Then the model receives these calls:
+      | call | role        | text                                                                    |
+      | 1    | user        | count the values                                                        |
+      | 2    | user        | count the values                                                        |
+      | 2    | assistant   | tool call bash {"command":"env \| grep -c 'dummy-[v]alue-7' \|\| true"} |
+      | 2    | tool result | bash returned: 0\n                                                      |
+      | 3    | user        | count the values                                                        |
+      | 3    | assistant   | tool call bash {"command":"env \| grep -c 'dummy-[v]alue-7' \|\| true"} |
+      | 3    | tool result | bash returned: 0\n                                                      |
+      | 3    | assistant   | tool call bash {"command":"env \| grep -c 'dummy-[v]alue-3' \|\| true"} |
+      | 3    | tool result | bash returned: 1\n                                                      |
+    Then the hooks record these runs:
+      | event            | session | prompt           | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                         | CLAUDE_PLUGIN_DATA                                    | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_COUNT | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | count the values | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/alpha | {agent dir}/pi-claude-marketplace/data/fixtures/alpha | dummy-value-3             | 2                          | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then everything pi wrote to its debug log since it started holds the line "[hooks] exec: stderr (alpha/UserPromptSubmit): noted" and not "dummy-value-7"
+    Then the saved session holds these results:
+      | command            | kind                      | severity |
+      | plugin install     | cascade                   | warning  |
+      | plugin install     | mcp-config-notices        | warning  |
+      | plugin reset       | reconcile-applied-cascade | info     |
+      | plugin reset       | diagnostic                | warning  |
+      | plugin reset       | mcp-config-notices        | warning  |
+      | plugin uninstall   | cascade                   | info     |
+      | plugin install     | cascade                   | warning  |
+      | plugin install     | mcp-config-notices        | warning  |
+      | plugin configure   | cascade                   | info     |
+      | plugin configure   | mcp-config-notices        | warning  |
+      | plugin configure   | plugin-options            | info     |
+      | plugin configure   | cascade                   | error    |
+      | plugin info        | plugin-info               | info     |
+      | plugin list        | cascade                   | info     |
+      | plugin search      | plugin-search             | info     |
+      | plugin pending     | reconcile-pending-empty   | info     |
+      | plugin update      | cascade                   | info     |
+      | plugin fetch       | cascade                   | info     |
+      | plugin reinstall   | cascade                   | warning  |
+      | plugin reinstall   | mcp-config-notices        | warning  |
+      | plugin disable     | cascade                   | info     |
+      | plugin enable      | cascade                   | warning  |
+      | plugin enable      | mcp-config-notices        | warning  |
+      | plugin apply       | reconcile-pending-empty   | info     |
+      | marketplace info   | marketplace-info          | info     |
+      | marketplace update | cascade                   | info     |
+      | plugin reload      | reload-started            | info     |
+    Then of all files below the home, the agent folder, and the project, these hold "dummy-value-7":
+      | file                                    |
+      | {agent dir}/claude-plugins.secrets.json |
+      | {home}/harness/hook-runs.jsonl          |
+    When the user runs "/claude:plugin uninstall alpha@fixtures"
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id             | name  | status      | reasons | scope | version |
+      | fixtures         | user              | alpha@fixtures | alpha | uninstalled |         | user  | 1.0.0   |
+    Then of all files below the home, the agent folder, and the project, these hold "dummy-value-7":
+      | file                           |
+      | {home}/harness/hook-runs.jsonl |

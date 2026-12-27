@@ -1,7 +1,8 @@
 /**
  * @fileoverview Steps about the MCP implementation a profile Pi runs: the
  * profile Pi that runs the profile's implementation, also with one
- * environment variable set when it starts, the built-in stand-in
+ * environment variable set when it starts, or with its debug log on and its
+ * session saved, the built-in stand-in
  * that serves a stub server to Pi's built-in MCP, the wait for the first
  * listing of a stub's tools, the allowance of a project's plugin servers,
  * turning Pi's built-in MCP off in the user's
@@ -76,6 +77,23 @@ Given(
     await this.usePiWithProfile({
       ...launch,
       leadingExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+    });
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
+  },
+);
+
+// D-PO4-05: a scenario that looks for a secret reads everything this Pi writes:
+// its debug log, on from the first load, and its saved session.
+Given(
+  "pi runs with the scripted model, the mcp implementation, and its debug log on, and saves its session",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    const variables = { PI_CLAUDE_MARKETPLACE_DEBUG: "1" };
+    await writeLaunchEnvironment(this.tokens.home, variables);
+    await this.usePiWithProfile({
+      ...mcpImplementationLaunch(this.mcpProfile),
+      leadingExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION],
+      session: "saved",
     });
     assert.deepStrictEqual(await readAppliedLaunchEnvironments(this.profileHarness()), [variables]);
   },

@@ -1808,6 +1808,28 @@ describe("configSaveLines", () => {
     ]);
   });
 
+  test("D-PO4-03: says that --config was applied in part, and gives every sentence", () => {
+    // act
+    const lines = configSaveLines(
+      "demo@fixtures",
+      {
+        kind: "partial",
+        scope: "user",
+        reason: "unreadable",
+        sentences: ["First sentence.", "Second sentence."],
+      },
+      true,
+    );
+
+    // assert
+    assert.deepStrictEqual(lines, [
+      "--config was applied in part. " +
+        "To save the rest, run /claude:plugin configure demo@fixtures KEY=VALUE.",
+      "First sentence.",
+      "Second sentence.",
+    ]);
+  });
+
   for (const { label, answer, reasons } of [
     {
       label: "every sentence of a refusal",
@@ -1902,6 +1924,11 @@ describe("configSaveReason", () => {
       label: "the reason of a refusal",
       answer: { kind: "refused", scope: "user", reason: "invalid options", sentences: [] },
       reason: "invalid options",
+    },
+    {
+      label: "the reason of a save that stopped halfway",
+      answer: { kind: "partial", scope: "user", reason: "lock held", sentences: [] },
+      reason: "lock held",
     },
     {
       label: "unreadable for a write that did not run",

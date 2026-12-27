@@ -5,7 +5,6 @@ import {
   correctSavedOptions,
   OPTION_STORE_FILES,
   optionRemedies,
-  sensitiveOptionSentence,
   type UnusableOptions,
 } from "../../extensions/pi-claude-marketplace/shared/option-remedies.ts";
 
@@ -41,17 +40,6 @@ for (const { file, sentence } of [
     assert.strictEqual(remedy, sentence);
   });
 }
-
-test("says why a sensitive option takes no value (D-PO1-02)", () => {
-  // act
-  const sentence = sensitiveOptionSentence("token");
-
-  // assert
-  assert.strictEqual(
-    sentence,
-    "token is sensitive, and claude-plugins.json cannot hold its value.",
-  );
-});
 
 for (const { label, options, sentences } of [
   { label: "no key", options: { keys: [] }, sentences: [] },

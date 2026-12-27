@@ -438,7 +438,7 @@ describe("writePluginSecrets", () => {
       const renameSpy = t.mock.method(fs, "rename");
 
       // act
-      await writePluginSecrets(user, content, "demo@fixtures", { remove });
+      await writePluginSecrets(user, content, "demo@fixtures", { set: new Map(), remove });
 
       // assert
       assert.strictEqual(
@@ -450,6 +450,95 @@ describe("writePluginSecrets", () => {
       assert.deepStrictEqual(content, contentBefore);
     });
   }
+
+  for (const { label, content, set, remove, expected } of [
+    {
+      label: "saves the first secret in the content of an absent file",
+      content: {},
+      set: new Map([["token", SECRET]]),
+      remove: [],
+      expected: { pluginSecrets: { "demo@fixtures": { token: SECRET } } },
+    },
+    {
+      label: "adds an entry and a key after what stands there",
+      content: { pluginSecrets: { "other@fixtures": { mode: "dummy-value-8" } }, note: 1 },
+      set: new Map([
+        ["token", SECRET],
+        ["pin", "7"],
+      ]),
+      remove: [],
+      expected: {
+        pluginSecrets: {
+          "other@fixtures": { mode: "dummy-value-8" },
+          "demo@fixtures": { token: SECRET, pin: "7" },
+        },
+        note: 1,
+      },
+    },
+    {
+      label: "replaces a key in its place, takes another one out, and adds a new one last",
+      content: {
+        pluginSecrets: {
+          "demo@fixtures": { size: 3, token: "dummy-value-6", mode: "old", note: null },
+          "other@fixtures": {},
+        },
+      },
+      set: new Map([
+        ["pin", "7"],
+        ["token", SECRET],
+      ]),
+      remove: ["mode"],
+      expected: {
+        pluginSecrets: {
+          "demo@fixtures": { size: 3, token: SECRET, note: null, pin: "7" },
+          "other@fixtures": {},
+        },
+      },
+    },
+  ]) {
+    test(`${label} (D-PO4-03)`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "secrets-set-");
+      const user = locationsFor("user", cwd);
+      const contentBefore = structuredClone(content);
+      const renameSpy = t.mock.method(fs, "rename");
+
+      // act
+      await writePluginSecrets(user, content, "demo@fixtures", { set, remove });
+
+      // assert
+      assert.strictEqual(
+        await readFile(user.secretsJsonPath, "utf8"),
+        `${JSON.stringify(expected, null, 2)}\n`,
+      );
+      assert.strictEqual((await stat(user.secretsJsonPath)).mode & 0o777, 0o600);
+      assert.strictEqual(renameSpy.mock.callCount(), 1);
+      assert.deepStrictEqual(content, contentBefore);
+    });
+  }
+
+  test("saves a key named __proto__ as a key of the entry (D-PO4-03)", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "secrets-set-proto-");
+    const user = locationsFor("user", cwd);
+    const set = new Map([["__proto__", SECRET]]);
+
+    // act
+    await writePluginSecrets(user, {}, "demo@fixtures", { set, remove: [] });
+
+    // assert
+    assert.strictEqual(
+      await readFile(user.secretsJsonPath, "utf8"),
+      `{
+  "pluginSecrets": {
+    "demo@fixtures": {
+      "__proto__": "${SECRET}"
+    }
+  }
+}
+`,
+    );
+  });
 
   for (const { label, content, message } of [
     {
@@ -477,7 +566,8 @@ describe("writePluginSecrets", () => {
 
       // act
       await assert.rejects(
-        () => writePluginSecrets(user, content, "demo@fixtures", { remove: ["mode"] }),
+        () =>
+          writePluginSecrets(user, content, "demo@fixtures", { set: new Map(), remove: ["mode"] }),
         new TypeError(message),
       );
 
@@ -496,7 +586,11 @@ describe("writePluginSecrets", () => {
 
     // act
     await assert.rejects(
-      () => writePluginSecrets(user, { pluginSecrets: {} }, "demo@fixtures", { remove: [] }),
+      () =>
+        writePluginSecrets(user, { pluginSecrets: {} }, "demo@fixtures", {
+          set: new Map([["token", SECRET]]),
+          remove: [],
+        }),
       SymlinkRefusedError,
     );
 

@@ -90,33 +90,38 @@ async function baseWriteRefusal(loc: ScopedLocations): Promise<ConfigWriteRefusa
 
 /**
  * Runs `write` under the lock of the target's scope, with the current content
- * of the target file, or an empty config when the file is absent. It returns
- * what `write` returned. A held lock, a folder that cannot be made, and an
+ * of the target file, or an empty config when the file is absent. `write` also
+ * gets a check that throws once the lock is lost: a write replaces a whole file,
+ * so `write` calls the check before each one (D-06). It returns what `write`
+ * returned. A held lock, a lock that was lost, a folder that cannot be made, and an
  * error of `write` are thrown.
  */
 export async function writeConfigUnderLock<Written>(
   target: ConfigWriteTarget,
-  write: (current: ScopeConfig) => Promise<Written>,
+  write: (current: ScopeConfig, assertLockHeld: () => void) => Promise<Written>,
 ): Promise<ConfigWriteOutcome<Written>> {
   const { cwd, loc, filePath } = target;
   await mkdir(loc.extensionRoot, { recursive: true });
-  return withExistingScopeLock(loc, async (): Promise<ConfigWriteOutcome<Written>> => {
-    const files = await loadConfigFiles(cwd);
-    if (files.some((file) => file.result.status === "invalid")) {
-      return { kind: "invalid", files };
-    }
-
-    if (filePath === loc.baseConfigJsonPath) {
-      const refusal = await baseWriteRefusal(loc);
-      if (refusal !== undefined) {
-        return refusal;
+  return withExistingScopeLock(
+    loc,
+    async (assertLockHeld): Promise<ConfigWriteOutcome<Written>> => {
+      const files = await loadConfigFiles(cwd);
+      if (files.some((file) => file.result.status === "invalid")) {
+        return { kind: "invalid", files };
       }
-    }
 
-    const current = await loadConfig(filePath);
-    const written = await write(current.status === "valid" ? current.config : {});
-    return { kind: "written", written };
-  });
+      if (filePath === loc.baseConfigJsonPath) {
+        const refusal = await baseWriteRefusal(loc);
+        if (refusal !== undefined) {
+          return refusal;
+        }
+      }
+
+      const current = await loadConfig(filePath);
+      const written = await write(current.status === "valid" ? current.config : {}, assertLockHeld);
+      return { kind: "written", written };
+    },
+  );
 }
 
 /** The closed-set reason of a write that threw: a held lock, or a failed write. */

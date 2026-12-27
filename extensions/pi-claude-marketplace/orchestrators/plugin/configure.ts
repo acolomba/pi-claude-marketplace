@@ -1,11 +1,13 @@
 // orchestrators/plugin/configure.ts
 //
 // D-PO1-07: `/claude:plugin configure` saves option values of one plugin.
-// `savePluginOptions` judges the pairs, saves all of them or none, and brings
+// `savePluginOptions` judges the pairs, saves each value in its file, and brings
 // the plugin's MCP servers up to date. This module turns its answer into rows:
-// one for each scope that has the plugin, or the one row that says why nothing
-// was saved. A scope whose servers could not follow gets a warning, and the
-// values stay saved.
+// one for each scope that has the plugin, or the one row that says why a value
+// was not saved. A save that stopped between the two files is one failed row
+// too, because the command did not do all that the user asked (D-PO4-03). A
+// scope whose servers could not follow gets a warning, and the values stay
+// saved.
 //
 // No message repeats a value that the user typed or saved (D-PO1-09).
 //
@@ -58,7 +60,7 @@ function savedRow(plugin: string, { scope, version, enabled, failure }: SavedSco
   };
 }
 
-/** The rows of a save, or the one row of a refusal. */
+/** The rows of a save, or the one row of a save that was refused or stopped halfway. */
 function answerRows(
   plugin: string,
   answer: Exclude<OptionSaveAnswer, { kind: "not-written" }>,
@@ -73,9 +75,9 @@ function answerRows(
 }
 
 /**
- * Saves the option values of `pairs` for one installed plugin, all of them or
- * none, and sends one row for each scope that has the plugin, or one row that
- * says why nothing was saved. The notices about the plugin's MCP servers follow
+ * Saves the option values of `pairs` for one installed plugin, and sends one row
+ * for each scope that has the plugin, or one row that says why a value was not
+ * saved. The notices about the plugin's MCP servers follow
  * the rows (D-PO1-07). A plugin with no record and a held lock have their row
  * in the user scope, whose lock and file it is.
  */

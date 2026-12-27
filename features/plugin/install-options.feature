@@ -1,8 +1,8 @@
 Feature: Plugin install options
 
   An install takes values for the plugin's options, one --config KEY=VALUE for each value. It saves
-  them after the plugin is installed, as configure does, and all of them or none. A pair that
-  cannot be saved never stops the install. A local marketplace stands in for a published one, and a
+  them after the plugin is installed, as configure does: a sensitive one in the secrets file, and
+  nothing at all when one pair is refused. A pair that cannot be saved never stops the install. A local marketplace stands in for a published one, and a
   scripted model and stub servers for real ones.
 
   Background:
@@ -265,10 +265,10 @@ Feature: Plugin install options
     Then the config bytes of the user scope are unchanged
 
     Examples:
-      | pair         | sentence                                                                                                                                |
-      | count=6      | count: It takes a number between 1 and 5.                                                                                               |
-      | mode=        | mode must not be empty. To remove a saved value, delete its key from the entry of the plugin in "pluginConfigs" in claude-plugins.json. |
-      | secret=dummy | secret is sensitive, and claude-plugins.json cannot hold its value.                                                                     |
+      | pair    | sentence                                                                                                                                          |
+      | count=6 | count: It takes a number between 1 and 5.                                                                                                         |
+      | mode=   | mode must not be empty. To remove a saved value, delete its key from the entry of the plugin in "pluginConfigs" in claude-plugins.json.           |
+      | secret= | secret must not be empty. To remove a saved value, delete its key from the entry of the plugin in "pluginSecrets" in claude-plugins.secrets.json. |
 
   Scenario: A plugin without options is installed, and the pair is refused (D-PO3-03)
     Given the marketplace "fixtures" offers these plugins:
@@ -580,3 +580,97 @@ Feature: Plugin install options
       | demo@fixtures --config token=dummy-value-7 --config mode=dummy-value-8 | Warning: A plugin operation needs attention.\n\n● fixtures [user]\n  ● demo v1.0.0 (installed) {invalid options}\n\n--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures\nKEY=VALUE.\nmode must be one of: fast, slow\n2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.\n\n/reload to pick up changes |
       | demo@fixtures --config token=two dummy-value-7                         | Error: install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with\nspaces.\n\nUsage: /claude:plugin install <plugin>@<marketplace> [--scope user\|project] [--map-model] [--partial] [--local]\n[--config KEY=VALUE ...]                                                                                                                                                       |
       | other@fixtures --config token=dummy-value-7                            | Error: A plugin operation has failed.\n\n● fixtures [user]\n  ⊘ other (failed) {not in manifest}\n    cause: Plugin "other" not found in marketplace "fixtures".                                                                                                                                                                                                                                                              |
+
+  Scenario: An install saves a secret in the secrets file and the other value in the user's config (D-PO4-03)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config token=dummy-value-7 --config mode=slow"
+    Then the result has these fields:
+      | kind         | cascade              |
+      | severity     | info                 |
+      | needs reload | true                 |
+      | advisories   | Configuration saved. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the user scope holds this text:
+      """
+      {
+        "schemaVersion": 1,
+        "pluginConfigs": {
+          "demo@fixtures": {
+            "options": {
+              "mode": "slow"
+            }
+          }
+        }
+      }
+
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "token": "dummy-value-7"
+          }
+        }
+      }
+
+      """
+
+  Scenario: An install whose secret is saved and whose other value is not says so (D-PO4-03)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given a config in scope user and layer base, with this text:
+      """
+      { "schemaVersion": 1 }
+      """
+    Given the user has moved the claude-plugins.json of the user scope to "synced.json" beside it and left a symbolic link in its place
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config token=dummy-value-7 --config mode=slow"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+      | severity               | warning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+      | needs reload           | true                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+      | summary                | A plugin operation needs attention.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+      | unset options count    | 1                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+      | unset options required | 0                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+      | advisories             | --config was applied in part. To save the rest, run /claude:plugin configure demo@fixtures KEY=VALUE., The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json could not be written. The value of mode is not saved. Make sure that the user's claude-plugins.json is writable, and then run the command again., saveConfig contains symlink claude-plugins.json -> synced.json (parent: agent, target: claude-plugins.json)., 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons    | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed | unreadable | project | 1.0.0   |
+    Then the "claude-plugins.json" file of the user scope holds this text:
+      """
+      { "schemaVersion": 1 }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "token": "dummy-value-7"
+          }
+        }
+      }
+
+      """
