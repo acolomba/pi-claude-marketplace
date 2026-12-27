@@ -8,7 +8,8 @@
   - An agent that you installed earlier changes with `reinstall` or with the next update of its plugin, also an automatic one.
   - An agent that you installed earlier with `--map-model` and that names a Claude model changes at once, with its next call.
   - If you cannot run an agent's model, the agent runs on the model of the conversation, and a warning says so.
-  - An agent that `/run`, a workflow, or another extension starts keeps the model of the conversation or your `subagents.defaultModel`.
+  - An agent that `/run` or another extension starts keeps the model of the conversation or your `subagents.defaultModel`.
+  - An agent step of a plugin's workflow runs on Pi's default model, or on the `medium` model of the workflow engine if you set one.
   - `opus` and `best` now select Opus 5.6, and `sonnet` and `opusplan` select Sonnet 5.6, in skills, commands, and hooks.
   - If the session's provider lacks that version, its next older model of the same family runs. Before, the session's model ran.
   - For a full id such as `claude-sonnet-4-5`, the nearest newer model of that provider runs if it has no older one. To keep one exact model, write `provider/id`.
