@@ -3,6 +3,7 @@ import { test } from "node:test";
 
 import {
   adapterFieldEncoder,
+  RUNTIME_FIELD_ENCODER,
   substituteAndInject,
   type McpFieldEncoder,
   type McpSubstitutionContext,
@@ -798,14 +799,36 @@ test("AVAR-02 / AVAR-05: the variables beside a secret in a header are withheld 
   });
 });
 
-test("D-PO5-01: a text-form encoder gets a saved secret in an env and a header value, and in no other field", () => {
+test("D-PO5-03: the encoder of a definition breaks a marker in a text and keeps a reference", () => {
+  // act
+  const written = RUNTIME_FIELD_ENCODER.expanded(
+    [
+      { kind: "text", text: "$env:A " },
+      { kind: "ref", name: "PI_CM_SET" },
+    ],
+    false,
+    {},
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    [written, RUNTIME_FIELD_ENCODER.optionForm],
+    ["$env{env:PI_CLAUDE_MARKETPLACE_EMPTY}:A ${PI_CM_SET}", { kind: "text" }],
+  );
+});
+
+test("D-PO5-03: a text-form encoder gets a saved secret in each of the five fields", () => {
   // arrange
   const context: McpSubstitutionContext = { ...PROJECT_CONTEXT, options: SECRET_OPTIONS };
   const encoder = segmentsEncoder({ kind: "text" });
 
   // act
   const local = substituteAndInject(
-    { command: "node", args: ["${user_config.token}"], env: { TOKEN: "${user_config.token}" } },
+    {
+      command: "${user_config.token}",
+      args: ["${user_config.token}"],
+      env: { TOKEN: "${user_config.token}" },
+    },
     context,
     encoder,
   );
@@ -816,10 +839,12 @@ test("D-PO5-01: a text-form encoder gets a saved secret in an env and a header v
   );
 
   // assert
-  const unfilled = JSON.stringify([{ kind: "text", text: "${user_config.token}" }]);
   const filled = JSON.stringify([{ kind: "text", text: "dummy-value-7" }]);
   assert.deepStrictEqual(
-    [local.entry.args, local.entry.env, remote.entry],
-    [[unfilled], { ...INJECTED_ENV, TOKEN: filled }, { url: unfilled, headers: { H: filled } }],
+    [local.entry, remote.entry],
+    [
+      { command: filled, args: [filled], env: { ...INJECTED_ENV, TOKEN: filled } },
+      { url: filled, headers: { H: filled } },
+    ],
   );
 });

@@ -55,6 +55,7 @@ import {
   resyncBuiltinRegistrations,
 } from "./orchestrators/mcp/builtin-registration-step.ts";
 import { recordedMcpServerNames } from "./orchestrators/mcp/recorded-servers.ts";
+import { createRuntimeServers } from "./orchestrators/mcp/runtime-servers.ts";
 import { createMcpSessionMaterializer } from "./orchestrators/mcp/session-materialize.ts";
 import { createOptionSync } from "./orchestrators/option-sync.ts";
 import { createUpdateOperations } from "./orchestrators/plugin/operations.ts";
@@ -436,9 +437,11 @@ export default async function claudeMarketplaceExtension(
   // setting, hook, alias, command, or model call.
   registerTypedRefusal(pi, createTypedRefusalResolver(pi, pluginNames));
   // D-PO5-04: the one live set of the keys of the MCP servers that this session
-  // registered with pi-mcp-adapter in memory. No two keys of the set may have
+  // registered with pi-mcp-adapter in memory. `runtimeServers` fills it, and the
+  // tool limits and the hooks bridge read it. No two keys of the set may have
   // the same namespace in Pi (`adapterProxyName`).
   const memoryServers = new Set<string>();
+  const runtimeServers = createRuntimeServers({ keys: memoryServers, env: process.env });
   // FMRUN-02: one judge of the run's tool limits per extension load. Creating
   // it reads nothing from Pi. Its early refusal registers before the hooks
   // bridge, so no PreToolUse hook runs for a limited MCP call.
@@ -487,11 +490,11 @@ export default async function claudeMarketplaceExtension(
     { loadState },
     { hooksRouting, completionCache },
   );
-  // D-MB-10: the MCP session steps that `session_start` runs, the built-in
-  // registration first and the agent grants second. Building it reads nothing
-  // from Pi (MSEL-01).
+  // D-MB-10: the MCP session steps that `session_start` runs, in this order.
+  // Building it reads nothing from Pi (MSEL-01).
   const materializeMcpSession = createMcpSessionMaterializer({
     builtinRegistrationStep,
+    runtimeRegistrationStep: runtimeServers.atSessionStart,
     agentGrantsStep: (input) => agentGrantsStep(input, process.env),
   });
 

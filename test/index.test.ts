@@ -538,6 +538,7 @@ async function loadExtension(
   },
   trustReads = TRUST_READS_PER_DISCOVER * probes,
   buildRuntime?: typeof createHooksRuntime,
+  tools: Parameters<typeof expectSoftDepProbes>[2] = [],
 ): Promise<LoadedExtension> {
   const boundary = createNotificationBoundary(emissions, cwd, modeReads);
   // T-02-17: the untrusted case states its own expectation.
@@ -549,7 +550,7 @@ async function loadExtension(
 
   const pi = mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
   if (output?.inventoryError === undefined) {
-    expectSoftDepProbes(pi, probes);
+    expectSoftDepProbes(pi, probes, tools);
   } else if (probes > 0) {
     when(() => pi.getAllTools())
       .thenThrow(output.inventoryError)
@@ -3341,6 +3342,49 @@ test("D-PO1-06: session_start in a trusted project sets the project's option var
     [process.env[name], process.env.PI_CLAUDE_MARKETPLACE_OPTIONS],
     ["fast", `project:${name}`],
   );
+  verifyBoundary();
+});
+
+test("D-PO5-03: session_start under pi-mcp-adapter looks for the servers that run from its memory", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "memory-session-start");
+  const pluginRoot = path.join(scope.cwd, "mp-src", "plugins", "plug");
+  await seedEnabledPlugin(scope.cwd, pluginRoot, {
+    userConfig: {
+      token: {
+        type: "string",
+        title: "Token",
+        description: "The token.",
+        sensitive: true,
+        required: true,
+      },
+    },
+    mcpServerConfigs: [
+      { name: "srv", config: { command: "node", args: ["${user_config.token}"] } },
+    ],
+  });
+  const logged = captureDebugLog(t);
+  const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_SESSION_START,
+    { value: scope.cwd, reads: CWD_READS_PER_SESSION_START + 2 },
+    MODE_READS_PER_SESSION_START,
+    undefined,
+    TRUST_READS_PER_SESSION_START + 2,
+    undefined,
+    [{ name: "mcp", sourceInfo: { source: "npm:pi-mcp-adapter" } }],
+  );
+
+  // act
+  await sessionEnv(
+    { type: "session_start", reason: "startup" },
+    contextWithSessionId(ctx, () => "session-1"),
+  );
+
+  // assert
+  assert.deepStrictEqual(logged, [
+    "[mcp] MCP server plugin_plug_srv_ does not run from memory: secret (token)",
+  ]);
   verifyBoundary();
 });
 

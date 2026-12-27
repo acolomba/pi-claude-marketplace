@@ -38,7 +38,8 @@
  * MSEL-03: under pi-mcp-adapter, or with no implementation active, both steps
  * return before they read the context, the state, or Pi's registry. Pi reports
  * a registration nothing connects as an extension error, and the adapter
- * would proxy a duplicate.
+ * would proxy a duplicate. `runtime-servers.ts` registers servers with the
+ * adapter itself (D-PO5-03).
  *
  * `enabled-records.ts` walks the records, and refuses one whose plugin root lies
  * outside its own clone root (UF-1, NFR-10).

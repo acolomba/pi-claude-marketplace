@@ -6,6 +6,7 @@ import {
   mcpOptionBlock,
   isPlainSegment,
   isServerSecret,
+  runsFromMemory,
   scanClaudeServerVariables,
   serverOptionKeys,
   serverSecretsOf,
@@ -1498,6 +1499,123 @@ describe("serverSecretsOf", () => {
       ]),
     );
   });
+});
+
+describe("runsFromMemory", () => {
+  const secretsSaved = resolveOptions(SECRET_SCHEMA, {
+    kind: "values",
+    values: new Map([["region", "eu"]]),
+    secrets: {
+      kind: "values",
+      values: new Map([
+        ["key", "dummy-value-7"],
+        ["count", "4"],
+      ]),
+    },
+  });
+
+  for (const { title, server, options, inMemory } of [
+    {
+      title: "a secret in command",
+      server: { command: "${user_config.key}/bin" },
+      options: secretsSaved,
+      inMemory: true,
+    },
+    {
+      title: "a secret in an argument",
+      server: { type: "stdio", command: "node", args: ["--region", "k=${user_config.key}"] },
+      options: secretsSaved,
+      inMemory: true,
+    },
+    {
+      title: "a secret in url",
+      server: { type: "http", url: "https://example.com/${user_config.key}" },
+      options: secretsSaved,
+      inMemory: true,
+    },
+    {
+      title: "a secret in an argument and in env",
+      server: {
+        command: "node",
+        args: ["${user_config.key}"],
+        env: { KEY: "${user_config.key}" },
+      },
+      options: secretsSaved,
+      inMemory: true,
+    },
+    {
+      title: "an option that is not sensitive with its value in the secrets file",
+      server: { command: "node", args: ["${user_config.count}"] },
+      options: secretsSaved,
+      inMemory: true,
+    },
+    {
+      title: "a secret only in env",
+      server: { command: "node", args: ["server.js"], env: { KEY: "${user_config.key}" } },
+      options: secretsSaved,
+      inMemory: false,
+    },
+    {
+      title: "a secret only in headers",
+      server: {
+        type: "http",
+        url: "https://example.com",
+        headers: { Authorization: "Bearer ${user_config.key}" },
+      },
+      options: secretsSaved,
+      inMemory: false,
+    },
+    {
+      title: "a required sensitive option with no value",
+      server: { command: "node", args: ["${user_config.token}"] },
+      options: secretsSaved,
+      inMemory: false,
+    },
+    {
+      title: "an optional sensitive option with no value",
+      server: { command: "node", args: ["${user_config.key}"] },
+      options: resolveOptions(SECRET_SCHEMA, { kind: "none" }),
+      inMemory: false,
+    },
+    {
+      title: "a sensitive option with a declared default",
+      server: { command: "node", args: ["${user_config.pin}"] },
+      options: secretsSaved,
+      inMemory: false,
+    },
+    {
+      title: "an option that is no secret",
+      server: { command: "node", args: ["${user_config.region}"] },
+      options: secretsSaved,
+      inMemory: false,
+    },
+    {
+      title: "a type that Claude Code does not know",
+      server: { type: "pipe", command: "${user_config.key}" },
+      options: secretsSaved,
+      inMemory: false,
+    },
+    {
+      title: "a server that is no object",
+      server: "${user_config.key}",
+      options: secretsSaved,
+      inMemory: false,
+    },
+    {
+      title: "a plugin that declares no option",
+      server: { command: "${user_config.key}" },
+      options: undefined,
+      inMemory: false,
+    },
+  ]) {
+    test(`D-PO5-03: answers ${String(inMemory)} for ${title}`, () => {
+      // act
+      const answer = runsFromMemory(server, options);
+
+      // assert
+      assert.strictEqual(answer, inMemory);
+    });
+  }
 });
 
 describe("isPlainSegment", () => {
