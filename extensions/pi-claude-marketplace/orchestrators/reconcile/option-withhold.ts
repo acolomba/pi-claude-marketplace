@@ -33,7 +33,7 @@ import { ADAPTER_SERVER_KEYS, readMcpConfigDoc } from "../../bridges/mcp/adapter
 import { withAdapterOptionValues } from "../../bridges/mcp/adapter-escape.ts";
 import { optionBlockedNotice, syncWithheldOptionServers } from "../../bridges/mcp/index.ts";
 import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
-import { declaredOptions } from "../../domain/user-config.ts";
+import { declaredOptions, ownedOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
@@ -80,7 +80,7 @@ async function serverFactsOf(
       const facts: OwnedServerFacts = {
         owner,
         servers: await recordedMcpServers(recordedServersSourceFor(locations, mp, plugin)),
-        options: recordedOptionsOf(record, saved.of(owner)),
+        options: ownedOptions(recordedOptionsOf(record, saved.of(owner)), owner),
       };
       return [plugin, facts] as const;
     });

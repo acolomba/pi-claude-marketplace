@@ -178,7 +178,10 @@ function ownedValue(value: string): string {
  * held-back entries, and the process variables all read this result, so they
  * decide on the text that the adapter will use.
  */
-export function withAdapterOptionValues(options: ResolvedOptions, env: ClaudeEnv): ResolvedOptions {
+export function withAdapterOptionValues<Options extends ResolvedOptions>(
+  options: Options,
+  env: ClaudeEnv,
+): Options {
   const filled = [...options.mcpValues].map(
     ([key, value]) => [key, fillOptionValue(value, env, EVERY_FIELD_CLASS)] as const,
   );

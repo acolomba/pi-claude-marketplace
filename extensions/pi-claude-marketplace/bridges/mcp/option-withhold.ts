@@ -69,7 +69,7 @@ import { safeSet } from "./safe-set.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { RecordedMcpServers } from "../../domain/mcp-implementation.ts";
-import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { OwnedOptions, ResolvedOptions } from "../../domain/user-config.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 
@@ -77,7 +77,7 @@ import type { Scope } from "../../shared/types.ts";
 export interface OwnerServerFacts {
   readonly servers: RecordedMcpServers;
   /** The options as resolved; the sync fills the variable names inside their values. */
-  readonly options: ResolvedOptions;
+  readonly options: OwnedOptions;
 }
 
 /** One scope's `mcp-adapter.json`, and the facts that decide the state of its entries. */

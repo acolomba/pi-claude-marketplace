@@ -99,7 +99,12 @@ import {
 } from "../../domain/mcp-implementation.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
-import { declaredOptions, resolveOptions, type ResolvedOptions } from "../../domain/user-config.ts";
+import {
+  declaredOptions,
+  ownedOptions,
+  resolveOptions,
+  type ResolvedOptions,
+} from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
@@ -500,7 +505,7 @@ async function prepareUpdateHandles(
       env: args.env,
       // D-PG10-21: a server that names an option with no usable value in the new
       // version is held back.
-      options,
+      options: ownedOptions(options, owner),
     });
     handles.workflows = await prepareStageWorkflows({
       locations,

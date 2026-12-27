@@ -1,7 +1,9 @@
 // persistence/secrets-io.ts
 //
 // D-PO4-01: the one reader and the one writer of the secrets file,
-// `claude-plugins.secrets.json` in the user scope. What an entry looks like and
+// `claude-plugins.secrets.json` in the user scope, for the extension. The program
+// `print-option.ts` reads the file too, through `domain/option-stores.ts` and with
+// no module that writes (D-PO5-02). What an entry looks like and
 // how a save changes it is the rule of `domain/option-stores.ts`: an entry goes
 // by the plugin and the source of its marketplace, as in `claude-plugins.json`
 // (D-PO-06), and its secrets stand in the member `options`.

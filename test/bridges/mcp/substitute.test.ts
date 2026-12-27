@@ -23,8 +23,11 @@ interface FieldShape {
 
 const SERVER_URL = "https://mcp.example.test";
 
+/** The writer of a value that names a secret, which no entry here does. */
+const noSecretField = (): string => assert.fail("no value here names a secret");
+
 // The adapter's encoder for a plugin that declares no options.
-const ADAPTER_FIELD_ENCODER = adapterFieldEncoder(new Map());
+const ADAPTER_FIELD_ENCODER = adapterFieldEncoder(new Map(), noSecretField);
 
 function remoteShape(entry: (value: string) => Record<string, unknown>): FieldShape {
   return { entry, writtenEntry: (value) => entry(value) };
@@ -608,7 +611,11 @@ test("D-PG10-11: the adapter encoder writes each option as a reference to its pr
   };
 
   // act
-  const substituted = substituteAndInject(server, context, adapterFieldEncoder(TOKEN_NAMES));
+  const substituted = substituteAndInject(
+    server,
+    context,
+    adapterFieldEncoder(TOKEN_NAMES, noSecretField),
+  );
 
   // assert
   assert.deepStrictEqual(substituted, {
@@ -629,7 +636,7 @@ test("D-PG10-21: a plugin that declares no options keeps an option reference as 
   const substituted = substituteAndInject(
     server,
     PROJECT_CONTEXT,
-    adapterFieldEncoder(TOKEN_NAMES),
+    adapterFieldEncoder(TOKEN_NAMES, noSecretField),
   );
 
   // assert
@@ -689,4 +696,77 @@ test("D-PG10-11: a text-form encoder gets each option's MCP value as a text segm
     JSON.stringify([{ kind: "text", text: "abc" }]),
     JSON.stringify([{ kind: "text", text: "" }]),
   ]);
+});
+
+// D-PO5-01: a saved secret, and one that is optional and has no value.
+const SECRET_OPTIONS = resolveOptions(
+  {
+    token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+    region: { type: "string", title: "Region", description: "The region.", sensitive: true },
+  },
+  { kind: "values", values: new Map([["token", "dummy-value-7"]]) },
+);
+
+test("D-PO5-02: the adapter encoder gives the writer a whole env value with a secret, and no other field", () => {
+  // arrange
+  const context: McpSubstitutionContext = { ...PROJECT_CONTEXT, options: SECRET_OPTIONS };
+  const encoder = adapterFieldEncoder(
+    TOKEN_NAMES,
+    (segments, fieldClass) => `!${fieldClass} ${JSON.stringify(segments)}`,
+  );
+  const reference = `\${${OWNED_TOKEN}}`;
+
+  // act
+  const local = substituteAndInject(
+    {
+      command: "${user_config.token}",
+      args: ["${user_config.token}"],
+      env: { TOKEN: "a ${user_config.token}", REGION: "${user_config.region}" },
+    },
+    context,
+    encoder,
+  );
+  const remote = substituteAndInject(
+    { url: "https://x/${user_config.token}", headers: { H: "${user_config.token}" } },
+    context,
+    encoder,
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    [local.entry, remote.entry],
+    [
+      {
+        command: reference,
+        args: [reference],
+        env: {
+          ...INJECTED_ENV,
+          TOKEN: '!plain [{"kind":"text","text":"a "},{"kind":"secret","key":"token"}]',
+          REGION: `\${${OWNED_REGION}}`,
+        },
+      },
+      { url: `https://x/${reference}`, headers: { H: reference } },
+    ],
+  );
+});
+
+test("D-PO5-01: a text-form encoder gets a saved secret in an env value, and in no other field", () => {
+  // arrange
+  const context: McpSubstitutionContext = { ...PROJECT_CONTEXT, options: SECRET_OPTIONS };
+
+  // act
+  const { entry } = substituteAndInject(
+    { command: "node", args: ["${user_config.token}"], env: { TOKEN: "${user_config.token}" } },
+    context,
+    segmentsEncoder({ kind: "text" }),
+  );
+
+  // assert
+  assert.deepStrictEqual(
+    [entry.args, entry.env],
+    [
+      [JSON.stringify([{ kind: "text", text: "${user_config.token}" }])],
+      { ...INJECTED_ENV, TOKEN: JSON.stringify([{ kind: "text", text: "dummy-value-7" }]) },
+    ],
+  );
 });

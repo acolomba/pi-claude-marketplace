@@ -3351,6 +3351,7 @@ async function stagedOptionServers(
   pluginJson: Record<string, unknown>,
   saved: Record<string, unknown> = {},
   secrets: Record<string, unknown> = {},
+  keyed: Record<string, unknown> = { command: "node", args: ["${user_config.token}"] },
 ): Promise<{ readonly names: readonly string[]; readonly notices: readonly unknown[] }> {
   const environment = await createHermeticEnvironment(t, "install-outcome-mcp-options-");
   const key = savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"));
@@ -3366,7 +3367,7 @@ async function stagedOptionServers(
   const seeded = await seedPlugin(environment.cwd, {
     pluginJson,
     mcpServers: {
-      keyed: { command: "node", args: ["${user_config.token}"] },
+      keyed,
       plain: { command: "node" },
     },
   });
@@ -3444,6 +3445,24 @@ test("D-PO4-02: the mcp phase names an option that is a secret only through the 
       },
     ],
   });
+});
+
+test("D-PO5-01: the mcp phase stages a server with a saved secret in its env, with no notice", async (t) => {
+  // act
+  const staged = await stagedOptionServers(
+    t,
+    {
+      userConfig: {
+        token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+      },
+    },
+    {},
+    { token: "dummy-value-7" },
+    { command: "node", env: { TOKEN: "${user_config.token}" } },
+  );
+
+  // assert
+  assert.deepStrictEqual(staged, { names: ["keyed", "plain"], notices: [] });
 });
 
 test("D-PO1-05: the mcp phase stages a server whose required option has a saved value", async (t) => {

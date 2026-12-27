@@ -17,12 +17,15 @@ import {
   prepareStageMcpServers,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/stage.ts";
 import { adapterFieldEncoder } from "../../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
-import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import {
+  ownedOptions,
+  resolveOptions,
+} from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import type { OwnerServerFacts } from "../../../extensions/pi-claude-marketplace/bridges/mcp/option-withhold.ts";
-import type { ResolvedOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import type { OwnedOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
 // The process variables of the options `token` and `note` of `demo@mp` in the
 // user scope.
@@ -43,30 +46,39 @@ const NOTE_OPTION = {
   default: "n",
 } as const;
 
+/** What `resolveOptions` gives for `demo`, with the key of its saved entry. */
+function demoOptions(...saved: Parameters<typeof resolveOptions>): OwnedOptions {
+  return ownedOptions(resolveOptions(...saved), {
+    id: "demo@mp",
+    key: "demo@/marketplaces/mp",
+    marketplace: "mp",
+  });
+}
+
 /** The options `token` and `note` of `demo`, with what the user saved for `token`. */
-function tokenOptions(token?: unknown): ResolvedOptions {
-  return resolveOptions(
+function tokenOptions(token?: unknown): OwnedOptions {
+  return demoOptions(
     { token: TOKEN, note: NOTE_OPTION },
     token === undefined ? undefined : { kind: "values", values: new Map([["token", token]]) },
   );
 }
 
 /** `tokenOptions` with a sensitive `token`. */
-function secretOptions(token?: unknown): ResolvedOptions {
-  return resolveOptions(
+function secretOptions(token?: unknown): OwnedOptions {
+  return demoOptions(
     { token: { ...TOKEN, sensitive: true }, note: NOTE_OPTION },
     token === undefined ? undefined : { kind: "values", values: new Map([["token", token]]) },
   );
 }
 
 /** The option `note` of `demo`, beside a saved `token` that it does not declare and that is too long. */
-const LONG_UNDECLARED = resolveOptions(
+const LONG_UNDECLARED = demoOptions(
   { note: NOTE_OPTION },
   { kind: "values", values: new Map([["token", "漢".repeat(50_000)]]) },
 );
 
 /** The facts of `demo`, whose servers `keyed`, `noted`, and `plain` name an option or none. */
-function factsWith(options: ResolvedOptions): OwnerServerFacts {
+function factsWith(options: OwnedOptions): OwnerServerFacts {
   return {
     servers: {
       kind: "recorded",
@@ -121,7 +133,7 @@ function teamOption(value: string) {
 }
 
 /** The facts of `demo` with one remote server, whose header names the option `team`. */
-function webFacts(options: ResolvedOptions): OwnerServerFacts {
+function webFacts(options: OwnedOptions): OwnerServerFacts {
   const config = {
     type: "http",
     url: "https://acme.example/mcp",
@@ -166,7 +178,7 @@ function stagedInPlaceOf(previous: unknown): Record<string, unknown> {
       env: {},
       options: undefined,
     },
-    encoder: adapterFieldEncoder(new Map()),
+    encoder: adapterFieldEncoder(new Map(), () => assert.fail("no value here names a secret")),
     previous: { keyed: previous },
     keptOverrides: {},
   });
@@ -490,7 +502,7 @@ describe("syncWithheldOptionServers", () => {
     },
     {
       title: "belongs to a record that does not parse",
-      facts: factsWith({ ...resolveOptions({}), unreadable: true }),
+      facts: factsWith({ ...demoOptions({}), unreadable: true }),
       env: {},
     },
   ]) {
@@ -543,7 +555,7 @@ describe("syncWithheldOptionServers", () => {
     {
       title: "a plugin that declares no options",
       servers: { plugin_demo_keyed_: entry("${user_config.token}") },
-      facts: factsWith(resolveOptions(undefined)),
+      facts: factsWith(demoOptions(undefined)),
     },
   ]) {
     test(`D-PO1-05: writes nothing for ${title}`, async (t) => {
@@ -598,7 +610,7 @@ describe("syncWithheldOptionServers", () => {
       key: "plugin_demo_keyed_",
       facts: {
         servers: UNREADABLE_SERVERS,
-        options: { ...resolveOptions({}), unreadable: true as const },
+        options: { ...demoOptions({}), unreadable: true as const },
       },
       arg: OPTION,
       heldBefore: false,
@@ -607,7 +619,7 @@ describe("syncWithheldOptionServers", () => {
     {
       title: "holds back an entry that names an option that the plugin does not declare",
       key: "plugin_demo_keyed_",
-      facts: { servers: UNREADABLE_SERVERS, options: resolveOptions({ note: NOTE_OPTION }) },
+      facts: { servers: UNREADABLE_SERVERS, options: demoOptions({ note: NOTE_OPTION }) },
       arg: OPTION,
       heldBefore: false,
       heldAfter: true,
@@ -672,7 +684,7 @@ describe("syncWithheldOptionServers", () => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "mcp-option-withhold-stage-");
     const locations = locationsFor("user", cwd);
-    const stagedBytes = async (options: ResolvedOptions): Promise<string> => {
+    const stagedBytes = async (options: OwnedOptions): Promise<string> => {
       await rm(locations.mcpAdapterJsonPath, { force: true });
       await commitPreparedMcp(
         await prepareStageMcpServers({
@@ -690,7 +702,7 @@ describe("syncWithheldOptionServers", () => {
       return readFile(locations.mcpAdapterJsonPath, "utf8");
     };
 
-    const syncedBytes = async (options: ResolvedOptions): Promise<string> => {
+    const syncedBytes = async (options: OwnedOptions): Promise<string> => {
       await syncWithheldOptionServers(userScope(locations.mcpAdapterJsonPath, factsWith(options)));
       return readFile(locations.mcpAdapterJsonPath, "utf8");
     };
@@ -826,7 +838,7 @@ describe("syncWithheldOptionServers", () => {
     test(`D-PO1-06: ${title}, and a second run writes nothing`, async (t) => {
       // arrange
       const filePath = await adapterFile(t, configText({ plugin_demo_web_: before }));
-      const scope = userScope(filePath, webFacts(resolveOptions({ team: teamOption(team) })));
+      const scope = userScope(filePath, webFacts(demoOptions({ team: teamOption(team) })));
 
       // act
       await syncWithheldOptionServers(scope);
@@ -855,7 +867,7 @@ describe("syncWithheldOptionServers", () => {
 
       // act
       await syncWithheldOptionServers({
-        ...userScope(filePath, webFacts(resolveOptions({ team: TOKEN }))),
+        ...userScope(filePath, webFacts(demoOptions({ team: TOKEN }))),
         env: { [TEAM_VARIABLE]: "old" },
       });
 
@@ -919,7 +931,7 @@ describe("syncWithheldOptionServers", () => {
       url: "https://acme.example/mcp",
       headers: { "X-Token": "${user_config.token}" },
     };
-    const stagedBytes = async (options: ResolvedOptions): Promise<string> => {
+    const stagedBytes = async (options: OwnedOptions): Promise<string> => {
       await rm(locations.mcpAdapterJsonPath, { force: true });
       await commitPreparedMcp(
         await prepareStageMcpServers({
@@ -937,7 +949,7 @@ describe("syncWithheldOptionServers", () => {
       return readFile(locations.mcpAdapterJsonPath, "utf8");
     };
 
-    const syncedBytes = async (options: ResolvedOptions): Promise<string> => {
+    const syncedBytes = async (options: OwnedOptions): Promise<string> => {
       const facts = {
         servers: {
           kind: "recorded" as const,

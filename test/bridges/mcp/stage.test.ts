@@ -3,6 +3,7 @@ import { chmod, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
+import { secretFieldCommand } from "../../../extensions/pi-claude-marketplace/bridges/mcp/secret-command.ts";
 import {
   abortPreparedMcp,
   commitPreparedMcp,
@@ -10,7 +11,12 @@ import {
   replacePreparedMcp,
   rollbackMcpReplacement,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/stage.ts";
-import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import {
+  ownedOptions,
+  ownedOptionVariableName,
+  resolveOptions,
+  type OwnedOptions,
+} from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   McpConfigFileError,
@@ -23,18 +29,37 @@ import { createHermeticEnvironment } from "../../platform/hermetic-environment.t
 
 import type { PreparedMcpStaging } from "../../../extensions/pi-claude-marketplace/bridges/mcp/types.ts";
 
+/** The process variable of an option of `acme` in the project scope. */
+function ownedAcmeVariable(key: string): string {
+  return ownedOptionVariableName({
+    scope: "project",
+    marketplace: "catalog",
+    plugin: "acme",
+    key,
+  });
+}
+
+/** What `resolveOptions` gives for `acme`, with the key of its saved entry. */
+function acmeOptions(...saved: Parameters<typeof resolveOptions>): OwnedOptions {
+  return ownedOptions(resolveOptions(...saved), {
+    id: "acme@catalog",
+    key: "acme@/marketplaces/catalog",
+    marketplace: "catalog",
+  });
+}
+
 // D-PG10-20: the full option shape; `token` is required and has no default.
-const TOKEN_REQUIRED_OPTIONS = resolveOptions({
+const TOKEN_REQUIRED_OPTIONS = acmeOptions({
   token: { type: "string", title: "Token", description: "The token.", required: true },
 });
 
 // D-PG10-20: the full option shape; `mode` has a default that no entry may hold.
-const MODE_OPTIONS = resolveOptions({
+const MODE_OPTIONS = acmeOptions({
   mode: { type: "string", title: "Mode", description: "The mode.", default: "fast-default" },
 });
 
 // D-PG10-20: the full option shape; the options a remote server names.
-const REMOTE_OPTIONS = resolveOptions({
+const REMOTE_OPTIONS = acmeOptions({
   host: { type: "string", title: "Host", description: "The host.", default: "acme.example" },
   team: { type: "string", title: "Team", description: "The team.", default: "core" },
 });
@@ -3335,7 +3360,7 @@ describe("prepareStageMcpServers", () => {
     test(`D-PO4-04: holds back a server that names ${title}, with the variable in its entry and no value`, async (t) => {
       // arrange
       const { cwd, locations } = await createProjectScope(t, "mcp-stage-secret-");
-      const options = resolveOptions(
+      const options = acmeOptions(
         {
           token: {
             type: "string",
@@ -3390,6 +3415,90 @@ describe("prepareStageMcpServers", () => {
       );
     });
   }
+
+  test("D-PO5-01 / D-PO5-02: stages a server with a saved secret in its env as a command, and holds back one that names it in its arguments", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-secret-env-");
+    const token = { type: "string", title: "Token", description: "The token." } as const;
+    const options = acmeOptions(
+      { token: { ...token, sensitive: true }, note: { ...token, sensitive: true }, mode: token },
+      {
+        kind: "values",
+        values: new Map([
+          ["token", "dummy-value-7"],
+          ["mode", "fast"],
+        ]),
+      },
+    );
+    const env = {
+      TOKEN: "t ${user_config.token}",
+      NOTE: "${user_config.note}",
+      MODE: "${user_config.mode}",
+    };
+
+    // act
+    const prepared = await prepareStageMcpServers({
+      locations,
+      cwd,
+      marketplaceName: "catalog",
+      pluginName: "acme",
+      pluginRoot: path.join(cwd, "plugins", "acme"),
+      pluginData: path.join(cwd, "data", "acme"),
+      env: {},
+      options,
+      servers: {
+        keyed: { command: "node", env },
+        shown: { command: "node", args: ["${user_config.token}"] },
+      },
+    });
+
+    // assert
+    assert.ok(prepared.kind === "staged");
+    const servers = prepared._nextDoc.mcpServers as Record<string, Record<string, unknown>>;
+    const user = locationsFor("user", cwd);
+    assert.deepStrictEqual(
+      {
+        env: servers.plugin_acme_keyed_?.env,
+        disabled: servers.plugin_acme_keyed_?.disabled,
+        shown: servers.plugin_acme_shown_,
+        notices: prepared.result.notices,
+        holdsSecret: JSON.stringify(prepared).includes("dummy-value-7"),
+      },
+      {
+        env: {
+          CLAUDE_PLUGIN_ROOT: path.join(cwd, "plugins", "acme"),
+          CLAUDE_PLUGIN_DATA: path.join(cwd, "data", "acme"),
+          TOKEN: secretFieldCommand({
+            plugin: "acme@/marketplaces/catalog",
+            secretsFile: user.secretsJsonPath,
+            configFile: user.baseConfigJsonPath,
+            fieldClass: "plain",
+            parts: [
+              { kind: "text", text: "t " },
+              { kind: "secret", key: "token" },
+            ],
+          }),
+          NOTE: `\${${ownedAcmeVariable("note")}}`,
+          MODE: `\${${ownedAcmeVariable("mode")}}`,
+        },
+        disabled: undefined,
+        shown: heldBackEntry(cwd, { command: "node", args: [`\${${OWNED_TOKEN}}`] }),
+        notices: [
+          {
+            kind: "option-blocked",
+            scope: "project",
+            file: "mcp-adapter.json",
+            plugin: "acme",
+            server: "shown",
+            marketplace: "catalog",
+            names: ["token"],
+            reason: "secret",
+          },
+        ],
+        holdsSecret: false,
+      },
+    );
+  });
 
   test("D-PO1-05: a restage of a server whose option lost its value replaces its running entry with a held-back one", async (t) => {
     // arrange
@@ -3625,7 +3734,7 @@ describe("prepareStageMcpServers", () => {
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: { PI_CM_TOOLS: "~/tools" },
-      options: resolveOptions({
+      options: acmeOptions({
         tool: {
           type: "string",
           title: "Tool",
@@ -3687,7 +3796,7 @@ describe("prepareStageMcpServers", () => {
       pluginRoot: path.join(cwd, "plugins", "acme"),
       pluginData: path.join(cwd, "data", "acme"),
       env: { PI_CM_HOST: "acme.example" },
-      options: resolveOptions({
+      options: acmeOptions({
         host: { type: "string", title: "Host", description: "The host.", default: "${PI_CM_HOST}" },
       }),
       servers: { remote: { type: "http", url: "https://${user_config.host}/v2/mcp" } },

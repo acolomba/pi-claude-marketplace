@@ -110,6 +110,12 @@ interface LastLoad {
   readonly projectTrusted: boolean;
 }
 
+/** The members of `ResolvedOptions` that say which option is a secret, with none. */
+const NO_SECRETS = {
+  values: new Map<string, string>(),
+  sensitive: new Set<string>(),
+} as const;
+
 /** One scope's option variables, and the names of those that a server in use must not get. */
 interface StateVariables {
   readonly variables: readonly (readonly [string, string])[];
@@ -138,7 +144,7 @@ async function keptServerKeys(
       const mcpValues = new Map([...named.map((key) => [key, ""] as const), ...values]);
       return [
         ...named.filter((key) => !values.has(key)),
-        ...(mcpOptionBlock(config, { mcpValues, sensitive: new Set() }, env)?.keys ?? []),
+        ...(mcpOptionBlock(config, { ...NO_SECRETS, mcpValues }, env)?.keys ?? []),
       ];
     }),
   );

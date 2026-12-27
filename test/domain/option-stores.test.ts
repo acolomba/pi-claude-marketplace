@@ -3,8 +3,10 @@ import { describe, test } from "node:test";
 
 import {
   changedStore,
+  isJsonObject,
   jsonObjectIn,
   savedOptionsIn,
+  savedSecretIn,
   secretsOf,
   type EntryChange,
   type SecretsFile,
@@ -104,6 +106,23 @@ function wrongLevels(
     },
   ];
 }
+
+describe("isJsonObject", () => {
+  for (const { label, parsed, isObject } of [
+    { label: "an object", parsed: { a: 1 }, isObject: true },
+    { label: "a list", parsed: [1], isObject: false },
+    { label: "null", parsed: null, isObject: false },
+    { label: "a text", parsed: "text", isObject: false },
+  ]) {
+    test(`answers ${String(isObject)} for ${label} (D-PO4-02)`, () => {
+      // act
+      const answer = isJsonObject(parsed);
+
+      // assert
+      assert.strictEqual(answer, isObject);
+    });
+  }
+});
 
 describe("jsonObjectIn", () => {
   for (const { label, text, object } of [
@@ -394,5 +413,84 @@ describe("changedStore", () => {
         );
       });
     }
+  }
+});
+
+describe("savedSecretIn", () => {
+  const inSecrets = (key: string, value: unknown, owner: string = DEMO.key): string =>
+    `{ "pluginSecrets": { ${JSON.stringify(owner)}: { "options": { ${JSON.stringify(key)}: ${JSON.stringify(value)} } } } }`;
+  const inConfig = (key: string, value: unknown): string =>
+    `{ "pluginConfigs": { ${JSON.stringify(DEMO.key)}: { "options": { ${JSON.stringify(key)}: ${JSON.stringify(value)} } } } }`;
+  const rows: readonly {
+    readonly label: string;
+    readonly key?: string;
+    readonly secrets?: string;
+    readonly config?: string;
+    readonly text: string | undefined;
+  }[] = [
+    { label: "the value of the secrets file", secrets: inSecrets("token", SECRET), text: SECRET },
+    {
+      label: "nothing for the same plugin from another source",
+      secrets: inSecrets("token", SECRET, "demo@/another/source"),
+      text: undefined,
+    },
+    {
+      label: "nothing for an entry under the marketplace name",
+      secrets: inSecrets("token", SECRET, DEMO.id),
+      text: undefined,
+    },
+    {
+      label: "the value of the secrets file when both files hold one",
+      secrets: inSecrets("token", SECRET),
+      config: inConfig("token", "of-the-config"),
+      text: SECRET,
+    },
+    {
+      label: "the value of the config when only that file holds one",
+      secrets: inSecrets("other", SECRET),
+      config: inConfig("token", "of-the-config"),
+      text: "of-the-config",
+    },
+    { label: "a number of the config as text", config: inConfig("token", 42), text: "42" },
+    {
+      label: "the value of the config while the secrets file is no JSON",
+      secrets: `{ "token": ${SECRET} }`,
+      config: inConfig("token", "of-the-config"),
+      text: "of-the-config",
+    },
+    {
+      label: "nothing for a value of the secrets file that is no text",
+      secrets: inSecrets("token", 42),
+      config: inConfig("token", "of-the-config"),
+      text: undefined,
+    },
+    {
+      label: "nothing for a value of the secrets file with a line end",
+      secrets: inSecrets("token", `${SECRET}\n`),
+      config: inConfig("token", "of-the-config"),
+      text: undefined,
+    },
+    {
+      label: "nothing for a key that every object inherits",
+      key: "constructor",
+      secrets: inSecrets("token", SECRET),
+      text: undefined,
+    },
+    {
+      label: "the value of a key such as __proto__",
+      key: "__proto__",
+      secrets: inSecrets("__proto__", SECRET),
+      text: SECRET,
+    },
+    { label: "nothing without either file", text: undefined },
+  ];
+  for (const { label, key = "token", secrets, config, text } of rows) {
+    test(`gives ${label} (D-PO5-02, D-PO4-02, D-PO-06)`, () => {
+      // act
+      const found = savedSecretIn({ secrets, config }, DEMO.key, key);
+
+      // assert
+      assert.strictEqual(found, text);
+    });
   }
 });

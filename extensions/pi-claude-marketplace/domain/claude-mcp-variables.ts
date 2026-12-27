@@ -59,6 +59,15 @@ export type Segment =
   | { readonly kind: "ref"; readonly name: string; readonly fallback?: string };
 
 /**
+ * The place of a plugin's secret in an expanded value (D-PO5-01). It names the
+ * option and never holds its text, and only the reference form has it.
+ */
+export interface SecretSegment {
+  readonly kind: "secret";
+  readonly key: string;
+}
+
+/**
  * The builtin paths. `projectDir` is the project root at project scope and
  * `undefined` at user scope, where Pi's process supplies `CLAUDE_PROJECT_DIR`
  * at runtime (MENV-03).
@@ -81,7 +90,7 @@ export interface WithheldReference {
  * order. A name used twice appears twice.
  */
 export interface ExpandedValue {
-  readonly segments: readonly Segment[];
+  readonly segments: readonly (Segment | SecretSegment)[];
   readonly missing: readonly string[];
   readonly withheld: readonly WithheldReference[];
 }
@@ -197,16 +206,29 @@ function segmentFor(inner: string, state: ScanState): Segment {
 /**
  * D-PG10-11: the option pass of one field. `reference` writes each option as
  * a reference to the process variable `names` gives for its key, for
- * pi-mcp-adapter to expand when it connects. `text` writes each option's MCP
- * value, filled for the field (D-PO1-05). A key the form lacks keeps its
- * `${user_config.KEY}` text.
+ * pi-mcp-adapter to expand when it connects, and each key of `secrets` as a
+ * `SecretSegment` (D-PO5-02). `text` writes each option's MCP value, filled for
+ * the field (D-PO1-05). A key the form lacks keeps its `${user_config.KEY}`
+ * text.
  */
 export type McpOptionPass =
-  | { readonly form: "reference"; readonly names: ReadonlyMap<string, string> }
+  | {
+      readonly form: "reference";
+      readonly names: ReadonlyMap<string, string>;
+      readonly secrets: ReadonlySet<string>;
+    }
   | { readonly form: "text"; readonly mcpValues: ReadonlyMap<string, string> };
 
-function optionSegment(key: string, pass: McpOptionPass, state: ScanState): Segment | undefined {
+function optionSegment(
+  key: string,
+  pass: McpOptionPass,
+  state: ScanState,
+): Segment | SecretSegment | undefined {
   if (pass.form === "reference") {
+    if (pass.secrets.has(key)) {
+      return { kind: "secret", key };
+    }
+
     const name = pass.names.get(key);
     return name === undefined ? undefined : { kind: "ref", name };
   }
@@ -229,12 +251,12 @@ function optionPieces(
   text: string,
   pass: McpOptionPass | undefined,
   state: ScanState,
-): Array<string | Segment> {
+): Array<string | Segment | SecretSegment> {
   if (pass === undefined) {
     return [text];
   }
 
-  const pieces: Array<string | Segment> = [];
+  const pieces: Array<string | Segment | SecretSegment> = [];
   let start = 0;
   replaceUserConfigReferences(text, (key, matched) => {
     const segment = optionSegment(key, pass, state);
@@ -312,12 +334,14 @@ export interface ServerVariableScan {
 }
 
 /**
- * The string values of one server's expanded fields and their deny-list, and
- * the values pi-mcp-adapter expands a leading `~` in.
+ * The string values of one server's expanded fields and their deny-list, those
+ * of the fields in which no secret can reach the server (D-PO5-01), and the
+ * values pi-mcp-adapter expands a leading `~` in.
  */
 interface ScannedFields {
   readonly fieldClass: FieldClass;
   readonly values: readonly string[];
+  readonly direct: readonly string[];
   readonly homeExpanded: readonly string[];
 }
 
@@ -366,21 +390,21 @@ function scannedFields(server: unknown): ScannedFields | undefined {
 
   const { type } = server;
   if (type === undefined || type === "stdio") {
-    const command = stringsOf([server.command]);
-    const args = Array.isArray(server.args) ? stringsOf(server.args) : [];
+    const direct = [
+      ...stringsOf([server.command]),
+      ...(Array.isArray(server.args) ? stringsOf(server.args) : []),
+    ];
     return {
       fieldClass: "plain",
-      values: [...command, ...args, ...recordStrings(server.env, LITERAL_ENV_KEYS)],
-      homeExpanded: [...command, ...args],
+      values: [...direct, ...recordStrings(server.env, LITERAL_ENV_KEYS)],
+      direct,
+      homeExpanded: direct,
     };
   }
 
   if (typeof type === "string" && REMOTE_TYPES.has(type)) {
-    return {
-      fieldClass: "remote",
-      values: [...stringsOf([server.url]), ...recordStrings(server.headers, NO_KEYS)],
-      homeExpanded: [],
-    };
+    const direct = [...stringsOf([server.url]), ...recordStrings(server.headers, NO_KEYS)];
+    return { fieldClass: "remote", values: direct, direct, homeExpanded: [] };
   }
 
   return undefined;
@@ -416,12 +440,12 @@ export function scanClaudeServerVariables(server: unknown, env: ClaudeEnv): Serv
 
 /**
  * D-PG10-21 / D-PO1-05: why a plugin MCP server does not run. `secret`
- * (D-PO4-04): a field names a sensitive option, and no MCP server can get a
- * secret yet. `unreadable`: a field names an option while the saved values, or
+ * (D-PO4-04): a field other than a value of `env` names a sensitive option, and
+ * only `env` can hold a secret (D-PO5-01). `unreadable`: a field names an option while the saved values, or
  * the options that the install record stores, cannot be read. `refused`: a
  * field names an option whose saved value does not fit. `too-long`: a field
  * names an option whose text is too long for a process variable. `unset`: a
- * field names an option that has no value. `home-path` (D-PG10-11): the first
+ * field names an option that has no value; a blank secret counts as none. `home-path` (D-PG10-11): the first
  * text of `command` or of an `args` element is the value of an option, and
  * pi-mcp-adapter expands it to a path under the user's home.
  */
@@ -435,9 +459,10 @@ export interface McpOptionBlock {
 }
 
 /**
- * D-PO4-04: whether `key` is a sensitive option whose value no MCP server can
- * get yet: one that the user saved, or a required one that is still missing. A
- * declared default is no secret, because the plugin's manifest shows it, and
+ * D-PO4-04: whether `key` is a sensitive option whose text no entry and no
+ * process variable may show: one that the user saved, or a required one that is
+ * still missing. A server can get it through `serverSecretsOf`. A declared
+ * default is no secret, because the plugin's manifest shows it, and
  * neither is the empty text of an option that nobody set.
  */
 export function isServerSecret(
@@ -445,6 +470,20 @@ export function isServerSecret(
   key: string,
 ): boolean {
   return options.sensitive.has(key) && !options.mcpValues.has(key);
+}
+
+/**
+ * D-PO5-01: the secrets that a value of a server's `env` can get, by option key:
+ * each saved one whose text is not blank. pi-mcp-adapter does not start a server
+ * whose secret is blank, so such a text counts as no value. `mcpValues` never
+ * gets one of them, because a process variable and an entry would show it.
+ */
+export function serverSecretsOf(
+  options: Pick<ResolvedOptions, "values" | "mcpValues" | "sensitive">,
+): ReadonlyMap<string, string> {
+  return new Map(
+    [...options.values].filter(([key, text]) => isServerSecret(options, key) && text.trim() !== ""),
+  );
 }
 
 /**
@@ -463,7 +502,8 @@ export function isServerSecret(
  * order. `undefined` options, for a plugin that declares no `userConfig`,
  * block nothing: Claude runs no option pass for it. A server that names no
  * option is never blocked. The home path is judged on the values as given, so
- * the caller fills the variable names inside them first.
+ * the caller fills the variable names inside them first. A saved secret blocks
+ * no value of `env` (D-PO5-01).
  *
  * `adapterEnv` is the environment that pi-mcp-adapter expands the entry with. A
  * variable before the option that is empty in it leaves the option at the
@@ -475,7 +515,7 @@ export function mcpOptionBlock(
   options:
     | Pick<
         ResolvedOptions,
-        "mcpValues" | "sensitive" | "refused" | "refusedUndeclared" | "unreadable"
+        "values" | "mcpValues" | "sensitive" | "refused" | "refusedUndeclared" | "unreadable"
       >
     | undefined,
   adapterEnv: ClaudeEnv | undefined,
@@ -486,15 +526,22 @@ export function mcpOptionBlock(
   }
 
   const named = namedOptionKeys(fields.values);
+  const secrets = serverSecretsOf(options);
   const refusals = refusalsOf(options);
   const refusedFor = (cause: RefusedOption["cause"]): string[] =>
     named.filter((key) => refusals.get(key)?.cause === cause);
   const blocks: readonly McpOptionBlock[] = [
-    { reason: "secret", keys: named.filter((key) => isServerSecret(options, key)) },
+    {
+      reason: "secret",
+      keys: namedOptionKeys(fields.direct).filter((key) => isServerSecret(options, key)),
+    },
     { reason: "unreadable", keys: options.unreadable === true ? named : refusedFor("store") },
     { reason: "refused", keys: refusedFor("value") },
     { reason: "too-long", keys: refusedFor("length") },
-    { reason: "unset", keys: named.filter((key) => !options.mcpValues.has(key)) },
+    {
+      reason: "unset",
+      keys: named.filter((key) => !options.mcpValues.has(key) && !secrets.has(key)),
+    },
     {
       reason: "home-path",
       keys: homePathOptionKeys(fields.homeExpanded, options.mcpValues, adapterEnv),
@@ -533,6 +580,11 @@ function namedOptionKeys(values: readonly string[]): string[] {
 // counts.
 function adapterExpandsHome(value: string): boolean {
   return value === "~" || value.startsWith("~/") || value.startsWith(`~${path.sep}`);
+}
+
+/** Whether `segment` is one that an encoding writes, and no place of a secret (D-PO5-02). */
+export function isPlainSegment(segment: Segment | SecretSegment): segment is Segment {
+  return segment.kind !== "secret";
 }
 
 /** The first text of a field: the value of an option, or other text. */
@@ -578,9 +630,10 @@ function homePathOptionKeys(
 
   const keys = new Set<string>();
   for (const raw of values) {
-    const pass: McpOptionPass = { form: "reference", names };
+    const pass: McpOptionPass = { form: "reference", names, secrets: NO_KEYS };
     const { segments } = expandClaudeValue(raw, "plain", env ?? {}, SCAN_BUILTINS, pass);
     const first = segments
+      .filter(isPlainSegment)
       .map((segment) => leadingText(segment, options, env))
       .find(({ text }) => text !== "");
     if (first?.option !== undefined && adapterExpandsHome(first.text)) {

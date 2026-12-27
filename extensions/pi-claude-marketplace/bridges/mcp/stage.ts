@@ -36,10 +36,9 @@ import path from "node:path";
 
 import writeFileAtomic from "write-file-atomic";
 
-import { mcpOptionBlock, serverOptionKeys } from "../../domain/claude-mcp-variables.ts";
+import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { unenforcedToolRules } from "../../domain/mcp-server-features.ts";
 import { foldedMcpServerKey, generatedMcpServerKey } from "../../domain/name.ts";
-import { ownedOptionVariableName } from "../../domain/user-config.ts";
 import { atomicWriteJson } from "../../shared/atomic-json.ts";
 import {
   McpConfigFileError,
@@ -61,13 +60,13 @@ import {
   type McpConfigDoc,
 } from "./adapter-doc.ts";
 import { inactiveOverrideFields, stampServers } from "./adapter-entry.ts";
-import { withAdapterOptionValues, withCurrentOptionVariables } from "./adapter-escape.ts";
+import { withAdapterOptionValues } from "./adapter-escape.ts";
+import { adapterSubstitution } from "./adapter-substitution.ts";
 import { walkMcpSources, type McpSourceWalk } from "./collision-slots.ts";
 import { isOwnedBy, isPlainObject, pluginSetFieldsOf } from "./marker.ts";
 import { optionBlockedNotice } from "./option-blocked-notice.ts";
 import { withHeldBackState } from "./option-withhold.ts";
 import { safeSet } from "./safe-set.ts";
-import { adapterFieldEncoder } from "./substitute.ts";
 
 import type {
   McpCaFileRemovedNotice,
@@ -82,7 +81,7 @@ import type {
 } from "../../shared/notification-types.ts";
 import type { StagingWarning } from "../../shared/staging-warnings.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { McpFieldEncoder, McpSubstitutionContext, VariableReport } from "./substitute.ts";
+import type { VariableReport } from "./substitute.ts";
 import type {
   McpReplacement,
   PreparedMcpStaged,
@@ -467,52 +466,6 @@ function overStoredChoices(
 }
 
 /**
- * The substitution and the encoder of one plugin's adapter entries. The
- * CLAUDE_PROJECT_DIR arm is decided here, once (MENV-03): project scope
- * resolves `${CLAUDE_PROJECT_DIR}` at install to the project root `cwd` (NOT
- * scopeRoot); user scope carries `undefined`, so the reference stays in the
- * entry for Pi's process to supply at runtime (AVAR-01). `env` is the
- * caller's environment, which Claude's rule reads to decide which variables
- * are set (AVAR-02, D-08-06).
- *
- * D-PG10-11 / D-PG10-23: each option that a server names becomes a reference
- * to its owned process variable, also an option with no value, whose server
- * is held back until the option gets one (D-PO1-05). `env` gets the variable
- * of each option that has a value, with the escaped text that Pi's process
- * gets for it, and no other option variable. So the `caFile` origin rule and
- * the OAuth decision read an option as the adapter will. The name comes from the function that names the process
- * variables, so a restage of an unchanged plugin writes the same reference.
- */
-function adapterSubstitution(input: StageMcpInput): {
-  readonly substitution: McpSubstitutionContext;
-  readonly encoder: McpFieldEncoder;
-} {
-  const { locations, cwd, options } = input;
-  const plugin = {
-    scope: locations.scope,
-    marketplace: input.marketplaceName,
-    plugin: input.pluginName,
-  };
-  const named = Object.values(input.servers).flatMap((server) => serverOptionKeys(server));
-  return {
-    substitution: {
-      pluginRoot: input.pluginRoot,
-      pluginData: input.pluginData,
-      projectDir: locations.scope === "project" ? cwd : undefined,
-      env: withCurrentOptionVariables(
-        input.env,
-        plugin,
-        options?.mcpValues ?? new Map<string, string>(),
-      ),
-      options,
-    },
-    encoder: adapterFieldEncoder(
-      new Map(named.map((key) => [key, ownedOptionVariableName({ ...plugin, key })])),
-    ),
-  };
-}
-
-/**
  * MC-6 prepare: in-memory only. Reads the scope's `mcp-adapter.json`,
  * partitions existing entries by marker across both server keys, checks each
  * new key against the full definitions in pi-mcp-adapter's nine config
@@ -608,7 +561,17 @@ export async function prepareStageMcpServers(given: StageMcpInput): Promise<Prep
     servers: keyed,
     pluginName,
     marketplaceName,
-    ...adapterSubstitution(input),
+    ...adapterSubstitution({
+      scope: locations.scope,
+      marketplace: marketplaceName,
+      plugin: pluginName,
+      pluginRoot: input.pluginRoot,
+      pluginData: input.pluginData,
+      cwd,
+      env: input.env,
+      options: input.options,
+      servers: Object.values(input.servers),
+    }),
     previous: { ...stored, ...ours, ...overStoredChoices(overlays, stored) },
     keptOverrides: { ...keptOverrides, ...overlays },
     description: input.description,

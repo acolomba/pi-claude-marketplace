@@ -4,8 +4,11 @@ import { describe, test } from "node:test";
 import {
   expandClaudeValue,
   mcpOptionBlock,
+  isPlainSegment,
+  isServerSecret,
   scanClaudeServerVariables,
   serverOptionKeys,
+  serverSecretsOf,
 } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
 import { resolveOptions } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
@@ -646,7 +649,9 @@ const REFERENCES: McpOptionPass = {
     ["a", "PI_CLAUDE_MARKETPLACE_OPTION_aaaaaaaaaaaaaaaa"],
     ["b", "PI_CLAUDE_MARKETPLACE_OPTION_bbbbbbbbbbbbbbbb"],
     ["ANTHROPIC_API_KEY", "PI_CLAUDE_MARKETPLACE_OPTION_cccccccccccccccc"],
+    ["token", "PI_CLAUDE_MARKETPLACE_OPTION_dddddddddddddddd"],
   ]),
+  secrets: new Set(["token"]),
 };
 
 const VALUES: McpOptionPass = {
@@ -771,6 +776,20 @@ const OPTION_PASS_ROWS: readonly OptionPassRow[] = [
     env: {},
     options: VALUES,
     segments: [{ kind: "text", text: "${user_config.other}" }],
+  },
+  {
+    title:
+      "D-PO5-02: the reference form names the place of a secret, also when the key has a variable",
+    raw: "a-${user_config.token}-${user_config.mode}",
+    fieldClass: "plain",
+    env: {},
+    options: REFERENCES,
+    segments: [
+      { kind: "text", text: "a-" },
+      { kind: "secret", key: "token" },
+      { kind: "text", text: "-" },
+      { kind: "ref", name: OWNED_MODE },
+    ],
   },
   {
     title: "D-PG10-11: a key the reference form lacks keeps its reference text",
@@ -1028,7 +1047,59 @@ const SECRETS = resolveOptions(SECRET_SCHEMA, {
   ]),
 });
 
+const UNREAD_SECRETS = resolveOptions(SECRET_SCHEMA, {
+  kind: "none",
+  secrets: { kind: "unreadable", reason: "it is no JSON" },
+});
+
 const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
+  {
+    title: "D-PO5-01: a saved secret in an env value blocks nothing",
+    server: { command: "node", env: { KEY: "k ${user_config.key}" } },
+    options: SECRETS,
+    block: undefined,
+  },
+  {
+    title: "D-PO5-01: a blank secret in an env value counts as no value",
+    server: { command: "node", env: { KEY: "${user_config.key}" } },
+    options: resolveOptions(SECRET_SCHEMA, { kind: "values", values: new Map([["key", " "]]) }),
+    block: { reason: "unset", keys: ["key"] },
+  },
+  {
+    title:
+      "D-PO5-01: a sensitive option in an env value waits while the secrets file cannot be read",
+    server: { command: "node", env: { KEY: "${user_config.key}", TOOL: "${user_config.tool}" } },
+    options: UNREAD_SECRETS,
+    block: { reason: "unreadable", keys: ["key"] },
+  },
+  {
+    title:
+      "D-PO4-04: a secret in an args element blocks the server, also when an env value names it too",
+    server: {
+      command: "node",
+      args: ["${user_config.key}"],
+      env: { KEY: "${user_config.key}", TOKEN: "${user_config.token}" },
+    },
+    options: SECRETS,
+    block: { reason: "secret", keys: ["key"] },
+  },
+  {
+    title: "D-PO4-04: a secret in the address and in a header blocks the server",
+    server: {
+      type: "http",
+      url: "https://x.example/${user_config.token}",
+      headers: { A: "${user_config.key}" },
+    },
+    options: SECRETS,
+    block: { reason: "secret", keys: ["token", "key"] },
+  },
+  {
+    title:
+      "D-PO5-01: an optional secret with no value and one with a declared default block nothing",
+    server: { command: "node", env: { KEY: "${user_config.key}", PIN: "${user_config.pin}" } },
+    options: resolveOptions(SECRET_SCHEMA),
+    block: undefined,
+  },
   {
     title: "D-PO4-04: a sensitive option with a saved value blocks the server as a secret",
     server: { command: "node", args: ["${user_config.key}"] },
@@ -1036,10 +1107,11 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
     block: { reason: "secret", keys: ["key"] },
   },
   {
-    title: "D-PO4-04: a required sensitive option with no value blocks the server as a secret",
+    title:
+      "D-PO5-01: a required sensitive option with no value in an env value blocks the server as unset",
     server: { command: "node", env: { TOKEN: "${user_config.token}" } },
     options: SECRETS,
-    block: { reason: "secret", keys: ["token"] },
+    block: UNSET_TOKEN,
   },
   {
     title:
@@ -1357,6 +1429,72 @@ const BEFORE_OPTION_ENV = {
   PI_CM_EMPTY: "",
   CLAUDE_CODE_OAUTH_TOKEN: "dummy-token",
 };
+
+describe("isServerSecret", () => {
+  for (const { key, secret } of [
+    { key: "key", secret: true },
+    { key: "token", secret: true },
+    { key: "pin", secret: false },
+    { key: "tool", secret: false },
+    { key: "missing", secret: false },
+  ]) {
+    test(`D-PO4-04: answers ${String(secret)} for ${key}`, () => {
+      // act
+      const answer = isServerSecret(SECRETS, key);
+
+      // assert
+      assert.strictEqual(answer, secret);
+    });
+  }
+});
+
+describe("serverSecretsOf", () => {
+  test("D-PO5-01: gives each saved secret, and no default, no other option, and no blank text", () => {
+    // arrange
+    const options = resolveOptions(SECRET_SCHEMA, {
+      kind: "values",
+      values: new Map([
+        ["count", "3"],
+        ["token", " \t"],
+      ]),
+      secrets: {
+        kind: "values",
+        values: new Map([
+          ["key", "dummy-value-7"],
+          ["undeclared", "dummy-value-8"],
+        ]),
+      },
+    });
+
+    // act
+    const secrets = serverSecretsOf(options);
+
+    // assert
+    assert.deepStrictEqual(
+      secrets,
+      new Map([
+        ["key", "dummy-value-7"],
+        ["undeclared", "dummy-value-8"],
+      ]),
+    );
+  });
+});
+
+describe("isPlainSegment", () => {
+  for (const { segment, plain } of [
+    { segment: { kind: "text", text: "a" }, plain: true },
+    { segment: { kind: "ref", name: "A" }, plain: true },
+    { segment: { kind: "secret", key: "token" }, plain: false },
+  ] as const) {
+    test(`D-PO5-02: answers ${String(plain)} for a segment of the kind ${segment.kind}`, () => {
+      // act
+      const answer = isPlainSegment(segment);
+
+      // assert
+      assert.strictEqual(answer, plain);
+    });
+  }
+});
 
 describe("mcpOptionBlock: what stands before an option with a home path", () => {
   for (const { title, before } of [

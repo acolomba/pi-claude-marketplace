@@ -1357,6 +1357,34 @@ test("D-PO1-03 / D-PO1-05: a swap keeps the option reference in its skill and ju
   );
 });
 
+test("D-PO5-01: a swap to a version whose server names a saved secret in its env stages it, with no notice", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-secret-env-");
+  await writeFile(
+    locationsFor("user", cwd).secretsJsonPath,
+    JSON.stringify({
+      pluginSecrets: {
+        [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options: { region: "dummy-value-7" } },
+      },
+    }),
+    { mode: 0o600 },
+  );
+
+  // act
+  const swapped = await swapOptionServers(
+    cwd,
+    { region: { ...MODE_OPTION, sensitive: true } },
+    { command: "srv", env: { REGION: "${user_config.region}" } },
+  );
+
+  // assert
+  assert.deepStrictEqual(swapped, {
+    staged: ["keyed", "plain"],
+    notices: undefined,
+    entries: ["plugin_hello_keyed_", "plugin_hello_plain_"],
+  });
+});
+
 test("D-PG10-21: a swap to a version that declares no options keeps its skill's references", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-skill-no-options-");
@@ -1448,6 +1476,7 @@ test("D-PG10-21: a swap to a version that declares no options keeps its agent's 
 async function swapOptionServers(
   cwd: string,
   declared: Record<string, unknown> | undefined,
+  keyed: Record<string, unknown> = { command: "srv", args: ["--region", "${user_config.region}"] },
 ): Promise<{
   readonly staged: readonly string[] | undefined;
   readonly notices: unknown;
@@ -1462,7 +1491,7 @@ async function swapOptionServers(
     path.join(cwd, "mp-src", "plugins", "hello", ".mcp.json"),
     JSON.stringify({
       mcpServers: {
-        keyed: { command: "srv", args: ["--region", "${user_config.region}"] },
+        keyed,
         plain: { command: "srv" },
       },
     }),

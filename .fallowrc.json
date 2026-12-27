@@ -31,6 +31,10 @@
         "patterns": ["extensions/pi-claude-marketplace/child-hooks.ts"]
       },
       {
+        "name": "print-option",
+        "patterns": ["extensions/pi-claude-marketplace/print-option.ts"]
+      },
+      {
         "name": "edge",
         "patterns": ["extensions/pi-claude-marketplace/edge/**"]
       },
@@ -105,6 +109,10 @@
         "allow": ["platform", "shared"]
       },
       {
+        "from": "print-option",
+        "allow": ["domain", "shared"]
+      },
+      {
         "from": "edge",
         "allow": ["orchestrators", "domain", "shared", "platform"]
       },
@@ -135,7 +143,7 @@
       },
       {
         "from": "bridges-mcp",
-        "allow": ["domain", "persistence", "shared", "platform"]
+        "allow": ["print-option", "domain", "persistence", "shared", "platform"]
       },
       {
         "from": "bridges-skills",

@@ -124,7 +124,12 @@ import {
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
 import { parsePluginSource, type ParsedSource, type PathSource } from "../../domain/source.ts";
-import { declaredOptions, resolveOptions, type ResolvedOptions } from "../../domain/user-config.ts";
+import {
+  declaredOptions,
+  ownedOptions,
+  resolveOptions,
+  type ResolvedOptions,
+} from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
@@ -1672,7 +1677,7 @@ async function runInstallLedgerBody(
         env: opts.env,
         // D-PG10-21 / D-PO1-05: a server that names an option with no usable value
         // is held back. The value that the user saved counts here.
-        options: installCtx.options,
+        options: ownedOptions(installCtx.options, owner),
       });
       installCtx.mcpReplacement = await replacePreparedMcp(prep);
       const result = prep.result;

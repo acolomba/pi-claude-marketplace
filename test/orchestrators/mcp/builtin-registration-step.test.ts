@@ -1051,6 +1051,52 @@ describe("builtinRegistrationStep", () => {
     verify(ctx);
   });
 
+  test("D-PO5-01 / D-PO1-09: a server gets the secret that its env names, one with a secret in its arguments is skipped, and no debug line holds the secret", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    const logged = captureDebugLog(t);
+    await writeState(fixture, "user", {
+      demo: {
+        ...installRecord(fixture.pluginRoot, [
+          { name: "keyed", config: { command: "node", env: { TOKEN: "${user_config.token}" } } },
+          { name: "shown", config: { command: "node", args: ["${user_config.token}"] } },
+        ]),
+        userConfig: {
+          token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+        },
+      },
+    });
+    await writeJson(path.join(fixture.environment.agentDir, "claude-plugins.secrets.json"), {
+      pluginSecrets: {
+        [savedKey("demo@mp", fixture.marketplaceRoot)]: { options: { token: "$dummy-value-7" } },
+      },
+    });
+    const ctx = sessionContext(fixture, false);
+    const pi = emptyRegistry();
+    when(() => {
+      pi.registerMcpServer("plugin_demo_keyed", {
+        command: "node",
+        env: {
+          CLAUDE_PLUGIN_ROOT: fixture.pluginRoot,
+          CLAUDE_PLUGIN_DATA: dataDir(fixture, "user"),
+          TOKEN: "$$dummy-value-7",
+        },
+        timeout: 1800,
+        exposure: "deferred",
+      });
+    }).thenReturn(undefined);
+
+    // act
+    await builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") });
+
+    // assert
+    assert.deepStrictEqual(logged, [
+      "[mcp] MCP server plugin_demo_shown not registered: it names plugin options (secret): token",
+    ]);
+    verify(pi);
+    verify(ctx);
+  });
+
   test("D-PG10-25: a record whose userConfig does not parse skips each server that names an option, and the plugin's other server registers", async (t) => {
     // arrange
     const fixture = await session(t);
