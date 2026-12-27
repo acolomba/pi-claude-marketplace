@@ -13,6 +13,7 @@ import {
   OptionInCommandError,
   RefusedPluginOptionError,
   UnreadablePluginOptionsError,
+  UnsetPluginOptionError,
 } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 
 import type { ContentOptions } from "../../extensions/pi-claude-marketplace/domain/option-fill.ts";
@@ -121,7 +122,7 @@ describe("createOptionMarks", () => {
       filled: "[]",
     },
     {
-      title: "keeps a reference to an option with no value and no default",
+      title: "keeps a reference to an option that is not required and has no value",
       options: optionsWith({ note: TEXT }),
       text: "${user_config.note}",
       filled: "${user_config.note}",
@@ -229,6 +230,69 @@ describe("createOptionMarks", () => {
       },
     );
   });
+
+  test("D-PO3-04: refuses a text that names a required option that is not set, and says how to set it", () => {
+    // arrange
+    const marks = createOptionMarks(optionsWith({ note: { ...TEXT, required: true } }), TOKEN);
+
+    // act & assert
+    assert.throws(
+      () => marks.mark("Note: ${user_config.note}"),
+      (error: unknown) => {
+        assert.ok(error instanceof UnsetPluginOptionError);
+        assert.deepStrictEqual(
+          [error.key, error.message],
+          [
+            "note",
+            `Plugin option "note" isn't set. Run /claude:plugin configure demo@catalog KEY=VALUE ` +
+              "to save a new value, and then run /reload.",
+          ],
+        );
+        return true;
+      },
+    );
+  });
+
+  for (const { title, schema, values, text, filled } of [
+    {
+      title: "shows the placeholder of a sensitive option that is required and not set",
+      schema: { token: { ...TEXT, sensitive: true, required: true } },
+      values: {},
+      text: "${user_config.token}",
+      filled: "[sensitive option 'token' not available in skill content]",
+    },
+    {
+      title: "fills the saved empty text of a required option",
+      schema: { note: { ...TEXT, required: true } },
+      values: { note: "" },
+      text: "[${user_config.note}]",
+      filled: "[]",
+    },
+    {
+      title: "refuses nothing for a required option that is not set and that a text does not name",
+      schema: { note: { ...TEXT, required: true }, other: TEXT },
+      values: { other: "b" },
+      text: "${user_config.other} ${user_config.Note}",
+      filled: "b ${user_config.Note}",
+    },
+  ] satisfies readonly {
+    title: string;
+    schema: UserConfigSchema;
+    values: Readonly<Record<string, unknown>>;
+    text: string;
+    filled: string;
+  }[]) {
+    test(`D-PO3-04: ${title}`, () => {
+      // arrange
+      const marks = createOptionMarks(optionsWith(schema, values), TOKEN);
+
+      // act
+      const shown = marks.fill(marks.mark(text));
+
+      // assert
+      assert.strictEqual(shown, filled);
+    });
+  }
 
   test("D-PO2-07: a refused option that a text does not name refuses nothing", () => {
     // arrange
@@ -339,6 +403,10 @@ describe("fillAgentOptions", () => {
 
   for (const { title, options } of [
     { title: "has no value", options: resolveOptions({ note: TEXT }) },
+    {
+      title: "is required and not set",
+      options: resolveOptions({ note: { ...TEXT, required: true } }),
+    },
     {
       title: "has a saved value that does not fit",
       options: resolveOptions({ note: { ...TEXT, type: "number" } }, saved({ note: "many" })),

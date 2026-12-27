@@ -324,17 +324,15 @@ export class SkillFrontmatterNodeError extends Error {
 }
 
 /**
- * D-PG10-08: an exec-form hook names `${user_config.KEY}` for a key with no
- * value, so the run fails before the spawn. The text is Claude Code's,
- * verbatim.
+ * D-PO3-04: a hook, a skill, or a command needs an option that has no value,
+ * so it does not start. `remedies` are the sentences that say what the user
+ * does about it. Claude Code's text names a command that Pi does not have, so
+ * this text is the extension's.
  */
 export class UnsetPluginOptionError extends Error {
   readonly key: string;
-  constructor(key: string) {
-    super(
-      `Plugin option "${key}" isn't set. Open /plugin manage to configure it, or check that ` +
-        `the plugin's userConfig schema declares "${key}".`,
-    );
+  constructor(key: string, remedies: readonly string[]) {
+    super([`Plugin option "${key}" isn't set.`, ...remedies].join(" "));
     this.name = "UnsetPluginOptionError";
     this.key = key;
   }

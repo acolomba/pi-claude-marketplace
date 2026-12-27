@@ -767,3 +767,75 @@ Feature: Skill options
       | needs reload | false                                                                                                                           |
       | message      | Shell command failed for pattern "!`printf ${user_config.word}`": [stderr]\nbash: line 1: ${user_config.word}: bad substitution |
       | usage        |                                                                                                                                 |
+
+  Scenario: A typed skill that needs an unset required option does not start (D-PO3-04)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the token.
+      ---
+
+      Token: ${user_config.token}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    When the user runs "/skill:demo-options"
+    Then the result has these fields:
+      | kind         | usage-error                                                                                                                      |
+      | severity     | error                                                                                                                            |
+      | needs reload | false                                                                                                                            |
+      | message      | Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | usage        |                                                                                                                                  |
+
+  Scenario: A skill keeps the fixed text of a sensitive option that is required and not set (D-PO3-04)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "sensitive": true, "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the token.
+      ---
+
+      Token: ${user_config.token}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-options"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                                                                   |
+      | 1    | user | <skill name="demo-options" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options.\n\nToken: [sensitive option 'token' not available in skill content]\n</skill> |

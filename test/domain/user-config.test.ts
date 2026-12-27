@@ -14,6 +14,8 @@ import {
   replaceUserConfigReferences,
   resolveOptions,
   unsavableOptionsOf,
+  unsetHookVariables,
+  unsetOptionError,
   withoutLongMcpValues,
   type OwnedOptionAddress,
   type ResolvedOptions,
@@ -848,6 +850,116 @@ describe("hookVariableRefusals", () => {
     // assert
     assert.deepStrictEqual(refused, []);
   });
+});
+
+describe("unsetHookVariables", () => {
+  const required = {
+    type: "string",
+    title: "Text",
+    description: "A text.",
+    required: true,
+  } as const;
+
+  for (const { name, schema, saved, keys } of [
+    {
+      name: "a required key with no value, and not an optional one",
+      schema: { token: required, note: { ...required, required: false } },
+      saved: [],
+      keys: ["token"],
+    },
+    { name: "no key with a saved empty text", schema: { token: required }, saved: [["token", ""]] },
+    {
+      name: "no key whose variable another declared key fills",
+      schema: { Token: required, token: { ...required, default: "" } },
+      saved: [],
+    },
+    {
+      name: "no key whose variable a saved key that is not declared fills",
+      schema: { token: required },
+      saved: [["TOKEN", "x"]],
+    },
+    {
+      name: "both of two unset keys with one variable",
+      schema: { Token: required, token: required },
+      saved: [],
+      keys: ["Token", "token"],
+    },
+  ] satisfies readonly {
+    name: string;
+    schema: UserConfigSchema;
+    saved: ReadonlyArray<readonly [string, unknown]>;
+    keys?: readonly string[];
+  }[]) {
+    test(`names ${name} (D-PO3-04)`, () => {
+      // arrange
+      const options = resolveOptions(schema, savedValues(saved));
+
+      // act
+      const unset = unsetHookVariables(options);
+
+      // assert
+      assert.deepStrictEqual(unset, keys ?? []);
+    });
+  }
+});
+
+describe("unsetOptionError", () => {
+  const text = { type: "string", title: "Text", description: "A text." } as const;
+
+  for (const { name, key, remedy } of [
+    {
+      name: "the command for a required option",
+      key: "url",
+      remedy:
+        "Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload.",
+    },
+    {
+      name: "the command for an optional option",
+      key: "note",
+      remedy:
+        "Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload.",
+    },
+    {
+      name: "the reason and no command for a sensitive option",
+      key: "token",
+      remedy: "token is sensitive, and claude-plugins.json cannot hold its value.",
+    },
+    {
+      name: "the way by hand for a key that the plugin does not declare",
+      key: "Url",
+      remedy:
+        "/claude:plugin configure cannot save Url, because the plugin does not declare it. You can " +
+        'write or correct the value by hand in the entry of demo@fixtures in "pluginConfigs" in ' +
+        "the user's claude-plugins.json, and then run /reload.",
+    },
+    {
+      name: "no way out for a name that no option can have",
+      key: "a-b",
+      remedy: "The plugin does not declare a-b, and no saved option can have this name.",
+    },
+  ]) {
+    test(`gives ${name} (D-PO3-04)`, () => {
+      // arrange
+      const options = resolveOptions({
+        url: { ...text, required: true },
+        note: text,
+        token: { ...text, required: true, sensitive: true },
+      });
+
+      // act
+      const error = unsetOptionError("demo@fixtures", key, options);
+
+      // assert
+      assert.deepStrictEqual(
+        { name: error.name, key: error.key, message: error.message },
+        {
+          name: "UnsetPluginOptionError",
+          key,
+          message: `Plugin option "${key}" isn't set. ${remedy}`,
+        },
+      );
+    });
+  }
 });
 
 describe("withoutLongMcpValues", () => {

@@ -377,3 +377,38 @@ Feature: Skill model reads
       | tool result | read returned: ---\nname: demo-options\ndescription: Reports the note.\ndisallowed-tools: Write\npi-claude-marketplace: {"names":["demo:options","options"],"pluginRoot":"{home}/marketplaces/fixtures/plugins/demo","pluginData":"{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"}\n---\n\nNote: blue\nPostToolUse:Read hook blocking error from command: "${CLAUDE_PLUGIN_ROOT}/hooks/post.sh": check the note |
       | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                                                                                                                                                                                                                                     |
       | tool result | write failed: Permission to use Write has been denied.                                                                                                                                                                                                                                                                                                                                                                       |
+
+  Scenario: A skill that the model reads gives the refusal in place of its text (D-PO3-04)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the token.
+      ---
+
+      Token: ${user_config.token}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool | arguments                                                                                 |
+      |        | read | {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"} |
+      | Noted. |      |                                                                                           |
+    When the user prompts "Report the token."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                          |
+      | 1    | user        | Report the token.                                                                                                                             |
+      | 2    | user        | Report the token.                                                                                                                             |
+      | 2    | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-options/SKILL.md"}                                      |
+      | 2    | tool result | read failed: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |

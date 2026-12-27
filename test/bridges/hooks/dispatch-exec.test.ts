@@ -2022,10 +2022,12 @@ test("blocks a hook that cannot start when onFailure is block", async (t) => {
 });
 
 const UNSET_TOKEN_MESSAGE =
-  `Plugin option "token" isn't set. Open /plugin manage to configure it, or check that ` +
-  `the plugin's userConfig schema declares "token".`;
+  `Plugin option "token" isn't set. /claude:plugin configure cannot save token, because the ` +
+  "plugin does not declare it. You can write or correct the value by hand in the entry of " +
+  `dispatch-plugin@dispatch-marketplace in "pluginConfigs" in the user's claude-plugins.json, ` +
+  "and then run /reload.";
 
-test("D-PG10-08: fails an exec-form hook that names an unset option without spawning it", async (t) => {
+test("D-PO3-04: fails an exec-form hook that names an unset option without spawning it", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
   const caseRoot = await makeCaseRoot(t, "dispatch-exec-unset-option-");
@@ -2051,7 +2053,7 @@ test("D-PG10-08: fails an exec-form hook that names an unset option without spaw
   assert.deepStrictEqual(processBoundary.calls, []);
 });
 
-test("D-PG10-08: blocks an exec-form hook that names an unset option when onFailure is block", async (t) => {
+test("D-PO3-04: blocks an exec-form hook that names an unset option when onFailure is block", async (t) => {
   // arrange
   const runtime = createHooksRuntime();
   const caseRoot = await makeCaseRoot(t, "dispatch-exec-unset-option-block-");

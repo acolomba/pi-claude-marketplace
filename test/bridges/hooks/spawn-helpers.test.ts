@@ -112,6 +112,21 @@ function longUndeclaredMode(): RoutingEntry["options"] {
   );
 }
 
+const UNSET_SCHEMA = {
+  token: { type: "string", title: "Token", description: "The token.", required: true },
+  note: { type: "string", title: "Note", description: "The note." },
+  count: { type: "number", title: "Count", description: "The count.", min: 1, max: 5 },
+} satisfies UserConfigSchema;
+
+/** The options of `UNSET_SCHEMA` with `saved`, where `token` and `note` have no other value. */
+function unsetToken(saved: Readonly<Record<string, unknown>> = {}): RoutingEntry["options"] {
+  return resolveOptions(UNSET_SCHEMA, savedValues(saved));
+}
+
+const UNSET_TOKEN_MESSAGE =
+  `Plugin option "token" isn't set. Run /claude:plugin configure exec-substitution@catalog ` +
+  "KEY=VALUE to save a new value, and then run /reload.";
+
 function shellForm(entry: RoutingEntry, command: string): RoutingEntry {
   return { ...entry, handlerDecl: { type: "command", command } };
 }
@@ -243,12 +258,12 @@ describe("planSpawn", () => {
       key: "token",
     },
     {
-      name: "D-PG10-08: the command, for a key the plugin does not declare",
+      name: "D-PO3-04: the command, for a key the plugin does not declare",
       entry: optionEntry("/usr/bin/${user_config.missing}", []),
       key: "missing",
     },
     {
-      name: "D-PG10-08: a key that is not an identifier",
+      name: "D-PO3-04: a key that is not an identifier",
       entry: optionEntry("/usr/bin/hook", ["${user_config.a-b}"]),
       key: "a-b",
     },
@@ -266,6 +281,127 @@ describe("planSpawn", () => {
       );
     });
   }
+
+  const tokenVariable = "run $CLAUDE_PLUGIN_OPTION_TOKEN";
+  for (const { name, entry } of [
+    {
+      name: "an exec-form argument that references it",
+      entry: execEntry("/usr/bin/hook", ["${user_config.token}"]),
+    },
+    {
+      name: "an exec-form command that references it",
+      entry: execEntry("/usr/bin/${user_config.token}", []),
+    },
+    {
+      name: "an exec-form argument that names its variable",
+      entry: execEntry("/bin/sh", ["-c", tokenVariable]),
+    },
+    {
+      name: "a shell-form command that names its variable",
+      entry: shellForm(execEntry("", []), tokenVariable),
+    },
+  ]) {
+    test(`D-PO3-04: refuses ${name} for a required option with no value, and says how to set it`, () => {
+      // arrange
+      const unsetEntry = { ...entry, options: unsetToken() };
+
+      // act & assert
+      assert.throws(() => planSpawn(unsetEntry, PATH_VARS), {
+        name: "UnsetPluginOptionError",
+        key: "token",
+        message: UNSET_TOKEN_MESSAGE,
+      });
+    });
+  }
+
+  for (const { name, options, text } of [
+    {
+      name: "the variable of an optional option with no value",
+      options: unsetToken(),
+      text: "run $CLAUDE_PLUGIN_OPTION_NOTE",
+    },
+    {
+      name: "the variable of a required option with a saved empty text",
+      options: unsetToken({ token: "" }),
+      text: tokenVariable,
+    },
+    {
+      name: "the variable of an unset option that another key gives a value",
+      options: unsetToken({ Token: "other" }),
+      text: tokenVariable,
+    },
+    {
+      name: "a longer name than the variable of an unset option",
+      options: unsetToken(),
+      text: "run $CLAUDE_PLUGIN_OPTION_TOKENS",
+    },
+  ]) {
+    test(`D-PO3-04: runs an exec-form hook that names ${name}`, () => {
+      // arrange
+      const entry = { ...execEntry("/bin/sh", ["-c", text]), options };
+
+      // act
+      const spawnPlan = planSpawn(entry, PATH_VARS);
+
+      // assert
+      assert.deepStrictEqual(spawnPlan, { command: "/bin/sh", args: ["-c", text], shell: false });
+    });
+
+    test(`D-PO3-04: runs a shell-form hook that names ${name}`, () => {
+      // arrange
+      const entry = { ...shellForm(execEntry("", []), text), options };
+
+      // act
+      const spawnPlan = planSpawn(entry, PATH_VARS);
+
+      // assert
+      assert.deepStrictEqual(spawnPlan, { command: text, args: [], shell: true });
+    });
+  }
+
+  test("D-PO3-04: gives a hook the empty text that the user saved for a required option", () => {
+    // arrange
+    const entry = {
+      ...execEntry("/usr/bin/hook", ["--token=${user_config.token}"]),
+      options: unsetToken({ token: "" }),
+    };
+
+    // act
+    const spawnPlan = planSpawn(entry, PATH_VARS);
+
+    // assert
+    assert.deepStrictEqual(spawnPlan, {
+      command: "/usr/bin/hook",
+      args: ["--token="],
+      shell: false,
+    });
+  });
+
+  test("D-PO3-04: refuses a hook by the exact key, also when a key in other letters gives the variable a value", () => {
+    // arrange
+    const entry = {
+      ...execEntry("/usr/bin/hook", ["${user_config.token}"]),
+      options: unsetToken({ Token: "other" }),
+    };
+
+    // act & assert
+    assert.throws(() => planSpawn(entry, PATH_VARS), {
+      name: "UnsetPluginOptionError",
+      key: "token",
+      message: UNSET_TOKEN_MESSAGE,
+    });
+  });
+
+  test("D-PO3-04: names a refused option before one that is not set", () => {
+    // arrange
+    const entry = {
+      ...execEntry("/usr/bin/hook", ["${user_config.token}", "${user_config.count}"]),
+      options: unsetToken({ count: REFUSED_VALUE }),
+    };
+
+    // act & assert
+    assert.throws(() => planSpawn(entry, PATH_VARS), isCountRefusal);
+  });
 
   test("D-PG10-25: an option argument of a record whose options do not parse fails the run as unreadable", () => {
     // arrange

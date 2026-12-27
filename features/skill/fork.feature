@@ -1330,3 +1330,50 @@ Feature: Skill fork
       """
     Then the project of the real fork holds these files:
       | name |
+
+  Scenario: A forked skill that needs an unset required option starts no subagent (D-PO3-04)
+    Given pi runs with the scripted model and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "options" with this skill file:
+      """
+      ---
+      name: options
+      description: Reports the token.
+      context: fork
+      background: false
+      ---
+
+      Token: ${user_config.token}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user runs "/skill:demo-options"
+    Then the result has these fields:
+      | kind         | usage-error                                                                                                                      |
+      | severity     | error                                                                                                                            |
+      | needs reload | false                                                                                                                            |
+      | message      | Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | usage        |                                                                                                                                  |
+    When the user prompts "And then?"
+    Then the model receives these calls:
+      | call | role | text      |
+      | 1    | user | And then? |

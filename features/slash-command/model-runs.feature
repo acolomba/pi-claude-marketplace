@@ -304,3 +304,37 @@ Feature: Slash command model runs
       | 3    | tool result | run_plugin_command failed: Plugin option "count" has no usable value. count: It takes a number between 1 and 5. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
       | 3    | assistant   | tool call write {"path":"notes.txt","content":"changed"}                                                                                                                                                        |
       | 3    | tool result | write returned: Successfully wrote to notes.txt                                                                                                                                                                 |
+
+  Scenario: The model gets the refusal of a command that needs an unset required option (D-PO3-04)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "options" with this command file:
+      """
+      ---
+      description: Reports the token.
+      ---
+
+      Token: ${user_config.token}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  | tool               | arguments                  |
+      |        | run_plugin_command | {"command":"demo:options"} |
+      | Noted. |                    |                            |
+    When the user prompts "Report the token."
+    Then the model receives these calls:
+      | call | role        | text                                                                                                                                                        |
+      | 1    | user        | Report the token.                                                                                                                                           |
+      | 2    | user        | Report the token.                                                                                                                                           |
+      | 2    | assistant   | tool call run_plugin_command {"command":"demo:options"}                                                                                                     |
+      | 2    | tool result | run_plugin_command failed: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |

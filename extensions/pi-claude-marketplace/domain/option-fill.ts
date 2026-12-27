@@ -14,8 +14,10 @@
 // the start.
 //
 // D-PO2-01: a sensitive option gives Claude Code's placeholder and never its
-// value. D-PO2-07: an option that has no usable value stops a start whose text
-// names it. No error of this module holds a value (D-PO1-09).
+// value. D-PO2-07 / D-PO3-04: an option that has no usable value, and a required
+// one that is not set, stop a start whose text names them. An option that is
+// not required and has no value keeps its reference. No error of this module
+// holds a value (D-PO1-09).
 //
 // D-PO2-05: pi-subagents reads an agent file itself, and no program expands
 // anything in its body. So an agent's text needs no marks: `fillAgentOptions`
@@ -29,7 +31,7 @@ import {
 import { CORRECT_SAVED_OPTIONS, optionRemedies } from "../shared/option-remedies.ts";
 
 import { assertInvocationSize } from "./argument-substitution.ts";
-import { refusalsOf, replaceUserConfigReferences } from "./user-config.ts";
+import { refusalsOf, replaceUserConfigReferences, unsetOptionError } from "./user-config.ts";
 
 import type { RefusedOption } from "./option-values.ts";
 import type { ResolvedOptions } from "./user-config.ts";
@@ -45,10 +47,13 @@ export interface ContentOptions {
 export interface OptionMarks {
   /**
    * Puts a mark in place of each option reference that has a text. A
-   * reference with no value stays as written.
+   * reference to an option that is not required and has no value stays as
+   * written.
    *
    * @throws RefusedPluginOptionError or UnreadablePluginOptionsError when the
-   * text names an option that has no usable value (D-PO2-07).
+   * text names an option that has no usable value (D-PO2-07), and
+   * UnsetPluginOptionError when it names a required one that is not set
+   * (D-PO3-04).
    */
   readonly mark: (text: string) => string;
   /**
@@ -125,12 +130,16 @@ function sensitiveOptionText(key: string): string {
   return `[sensitive option '${key}' not available in skill content]`;
 }
 
-/** What stands for one option in content: a text, the reference as written, or no usable value. */
+/**
+ * What stands for one option in content: a text, the reference as written, no
+ * usable value, or a required option that is not set.
+ */
 type OptionChoice =
   | { readonly kind: "text"; readonly text: string }
   | { readonly kind: "reference" }
   | { readonly kind: "unreadable" }
-  | { readonly kind: "refused"; readonly refusal: RefusedOption };
+  | { readonly kind: "refused"; readonly refusal: RefusedOption }
+  | { readonly kind: "unset" };
 
 function chooseOption(options: ResolvedOptions, key: string): OptionChoice {
   // Claude Code runs no option pass for a plugin with no `userConfig` (D-PG10-21).
@@ -150,6 +159,10 @@ function chooseOption(options: ResolvedOptions, key: string): OptionChoice {
   const refusal = refusalsOf(options).get(key);
   if (refusal !== undefined) {
     return { kind: "refused", refusal };
+  }
+
+  if (options.unsetRequired.includes(key)) {
+    return { kind: "unset" };
   }
 
   const text = options.values.get(key);
@@ -172,13 +185,16 @@ function optionTextOf(content: ContentOptions, key: string): string | undefined 
         choice.refusal.reason,
         remediesFor(content, key, choice.refusal),
       );
+    case "unset":
+      throw unsetOptionError(content.plugin, key, content.options);
   }
 }
 
 /**
  * Fills each option reference of an agent's text in one pass, so a value is
  * never scanned (D-PO2-02). It never throws: nothing here can stop an agent, so
- * an option with no usable value keeps its reference (D-PO2-07).
+ * an option with no usable value and one that is not set keep their reference
+ * (D-PO2-07, D-PO3-04).
  */
 export function fillAgentOptions(template: string, options: ResolvedOptions): string {
   return replaceUserConfigReferences(template, (key, matched) => {
