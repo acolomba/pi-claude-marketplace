@@ -11,7 +11,6 @@ const SESSION = piModel(false);
 const HAIKU = { ...SESSION, id: "claude-haiku-5-5" };
 const REMOTE = { ...HAIKU, provider: "other" };
 const SONNET = { ...SESSION, id: "claude-sonnet-5-6", provider: "other" };
-const SONNET_OF_SESSION = { ...SESSION, id: "claude-sonnet-5-6" };
 const VIRTUAL = { ...SESSION, id: "router", provider: "virtual", api: "pi-virtual" };
 
 for (const [label, raw, expected] of [
@@ -132,7 +131,7 @@ test("D-CPL4-02: the default of a session on Bedrock is Haiku 4.5, with no debug
   assert.deepStrictEqual(diagnostics, []);
 });
 
-test("D-CPL4-09: a requested model that gives an older version writes one debug line", (t) => {
+test("D-CPL4-02: a requested model that gives an older version writes one debug line", (t) => {
   // arrange
   const older = { ...SONNET, id: "claude-sonnet-5-5" };
   const { ctx } = createPromptRegistry(SESSION, [SESSION, HAIKU, older]);
@@ -146,57 +145,6 @@ test("D-CPL4-09: a requested model that gives an older version writes one debug 
   assert.deepStrictEqual(diagnostics, [
     '[hooks] agent: requested model "\\tsonnet": other has no claude-sonnet-5-6, so other/claude-sonnet-5-5 runs',
   ]);
-});
-
-for (const { label, raw, all, expected } of [
-  {
-    label: "the default is a Haiku of the real model's provider",
-    raw: undefined,
-    all: [REMOTE, HAIKU],
-    expected: HAIKU,
-  },
-  {
-    label: "with no Haiku of that provider the default is the real model",
-    raw: undefined,
-    all: [REMOTE],
-    expected: SONNET_OF_SESSION,
-  },
-  {
-    label: "a request for an agent model gives the default",
-    raw: "claude-plugins/haiku",
-    all: [HAIKU],
-    expected: HAIKU,
-  },
-]) {
-  test(`D-CPL4-09: in a session on an agent model, ${label}`, () => {
-    // arrange
-    const agentSonnet = { ...SESSION, provider: "claude-plugins", id: "sonnet" };
-    const agentHaiku = { ...agentSonnet, id: "haiku" };
-    const { ctx } = createPromptRegistry(agentSonnet, [
-      agentSonnet,
-      agentHaiku,
-      SONNET_OF_SESSION,
-      ...all,
-    ]);
-
-    // act
-    const selected = selectPromptModel(raw, ctx);
-
-    // assert
-    assert.strictEqual(selected, expected);
-  });
-}
-
-test("D-CPL4-09: a session on an agent model that no model can run checks nothing", () => {
-  // arrange
-  const agentOpus = { ...SESSION, provider: "claude-plugins", id: "opus" };
-  const { ctx } = createPromptRegistry(agentOpus, [agentOpus, HAIKU]);
-
-  // act
-  const selected = selectPromptModel("haiku", ctx);
-
-  // assert
-  assert.strictEqual(selected, undefined);
 });
 
 test("uses no default when the session provider is unavailable", () => {

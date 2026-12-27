@@ -78,7 +78,6 @@
 // no status. The launch call of the next child reads the status once before it
 // waits for the ends in progress.
 
-import { isAgentModelName } from "../../domain/agent-model.ts";
 import {
   SUBAGENT_RESUME_TOOL_NAME,
   SUBAGENT_TOOL_NAME,
@@ -168,7 +167,6 @@ interface ChildEntry {
   sessionFile?: string;
   durationMs?: number;
   toolCount?: number;
-  model?: string;
   error?: string;
   halted?: true;
 }
@@ -305,9 +303,7 @@ function noteResult(entry: ChildEntry, result: Fields, sessionFile: string | und
   }
 }
 
-// Keeps the totals of the newest progress snapshot that names them, and the
-// model of the child's last answer. Before the first answer, a snapshot names
-// the model of the launch, which can be one of ours (D-CPL4-09).
+// Keeps the totals of the newest progress snapshot that names them.
 function noteProgress(entry: ChildEntry, progress: Fields): void {
   const durationMs = countOf(progress, "durationMs");
   const toolCount = countOf(progress, "toolCount");
@@ -318,20 +314,14 @@ function noteProgress(entry: ChildEntry, progress: Fields): void {
   if (toolCount !== undefined) {
     entry.toolCount = toolCount;
   }
-
-  const model = textOf(progress, "model");
-  if (model !== undefined && !isAgentModelName(model)) {
-    entry.model = model;
-  }
 }
 
 // HMAT-01: the facts of a child that its Agent response names.
-function childFacts({ agentId, durationMs, toolCount, model }: ChildEntry): HookToolFacts {
+function childFacts({ agentId, durationMs, toolCount }: ChildEntry): HookToolFacts {
   return {
     ...(agentId === undefined ? {} : { hookAgentId: agentId }),
     ...(durationMs === undefined ? {} : { hookAgentDurationMs: durationMs }),
     ...(toolCount === undefined ? {} : { hookAgentToolCount: toolCount }),
-    ...(model === undefined ? {} : { hookAgentModel: model }),
   };
 }
 

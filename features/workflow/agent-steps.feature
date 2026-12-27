@@ -39,7 +39,7 @@ Feature: Workflow agent steps
       | call | model       |
       | 1    | faux/faux-1 |
 
-  Scenario: A workflow step that names a plugin agent runs on the model of that agent
+  Scenario: A workflow step on a plugin agent that names a Claude family runs on the session's model
     Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
       | companion            |
       | pi-subagents         |
@@ -62,8 +62,8 @@ Feature: Workflow agent steps
     When the user runs the workflow command "/demo:ask", whose agent steps the model answers
     Then the workflow run ends with the status "completed" and the result "The answer."
     Then the model calls run on these models:
-      | call | model                 |
-      | 1    | faux/claude-haiku-5-5 |
+      | call | model       |
+      | 1    | faux/faux-1 |
 
   Scenario: A workflow step on a plugin agent whose quoted description holds a colon runs on the agent's body
     Given pi runs with the scripted model and these companions:
@@ -253,51 +253,6 @@ Feature: Workflow agent steps
       | 1    | faux/faux-1           |
       | 2    | faux/claude-haiku-5-5 |
       | 3    | faux/claude-haiku-5-5 |
-
-  Scenario: A workflow step that names a Claude family runs on the session's model when no provider has a key for that family
-    Given pi runs with the scripted model and these companions:
-      | companion            |
-      | pi-dynamic-workflows |
-    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/route.js" with this text:
-      """
-      export const meta = {name:"route",description:"Names a family."};
-
-      return await agent("Read the files.", {model:"haiku"});
-      """
-    Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user"
-    Given the user has reloaded pi
-    Given the scripted model plays these steps:
-      | reply | tool | arguments |
-      | Read. |      |           |
-    When the user runs the workflow command "/demo:route", whose agent steps the model answers
-    Then the workflow run ends with the status "completed" and the result "Read."
-    Then the model calls run on these models:
-      | call | model       |
-      | 1    | faux/faux-1 |
-
-  Scenario: A workflow step that names a Claude family runs on the real model of a session on a model of the plugin agents when no provider has a key for that family
-    Given pi runs with the scripted model, the extra model "claude-opus-5-6", and these companions:
-      | companion            |
-      | pi-dynamic-workflows |
-    Given the published plugin "demo" of the marketplace "fixtures" has the file "workflows/route.js" with this text:
-      """
-      export const meta = {name:"route",description:"Names a family."};
-
-      return await agent("Read the files.", {model:"haiku"});
-      """
-    Given the marketplace "fixtures" is added to the user scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope user"
-    Given the user has reloaded pi
-    Given the user has switched the model to "claude-plugins/opus"
-    Given the scripted model plays these steps:
-      | reply | tool | arguments |
-      | Read. |      |           |
-    When the user runs the workflow command "/demo:route", whose agent steps the model answers
-    Then the workflow run ends with the status "completed" and the result "Read."
-    Then the model calls run on these models:
-      | call | model                |
-      | 1    | faux/claude-opus-5-6 |
 
   Scenario: A workflow's agent that fails gives its script null
     Given pi runs with the scripted model and these companions:

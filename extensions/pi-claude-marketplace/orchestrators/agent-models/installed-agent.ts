@@ -1,14 +1,13 @@
 // orchestrators/agent-models/installed-agent.ts
 //
 // D-CPL4-05: the installed agent that a call or a fork names, from the index
-// of its scope, and what the `model` line of its generated file says. The
+// of its scope, and which model its plugin gave it. The
 // project scope comes first, and only while it loads (D-LOC-01, D-SI-01).
 //
 // A row keeps no namespace (D-CF4-01), so a row matches a declared name when
 // both its declared name and its generated name are those of the name's
 // namespace. pi-subagents also knows an agent by its generated name.
 
-import { AGENT_MODEL_PROVIDER, agentModelOf, agentModelValue } from "../../domain/agent-model.ts";
 import { declaredAgentName, generatedAgentName } from "../../domain/name.ts";
 import { loadAgentsIndex } from "../../persistence/agents-index-io.ts";
 import { locationsFor } from "../../persistence/locations.ts";
@@ -33,17 +32,13 @@ export interface InstalledAgentRow {
 }
 
 /**
- * What the `model` line of a generated agent file says. `none` has no line, so
- * pi-subagents' own default holds. `session` and `unusable` have an empty one,
- * which gives the session's model. `real` names a model of Pi's registry, as an
- * earlier release wrote it.
+ * The model that the plugin of an installed agent gave it. `none` is no value,
+ * and `session` stands for `inherit`.
  */
 export type AgentFileModel =
   | { readonly kind: "none" }
   | { readonly kind: "session" }
-  | { readonly kind: "unusable"; readonly written: string }
-  | { readonly kind: "virtual"; readonly value: string; readonly written: string }
-  | { readonly kind: "real" };
+  | { readonly kind: "value"; readonly value: string };
 
 /** A scope whose agents index dropped a row and names the agent in no other. */
 export class DroppedRowError extends Error {
@@ -102,27 +97,18 @@ export async function findInstalledAgent(
 }
 
 /**
- * What the `model` line of the frontmatter of a generated file says.
- * `originalModel` is the value that the plugin wrote, as the row holds it.
+ * The model of an installed agent, from its row (D-CPL-08). The `model` line of
+ * the generated file does not count: it is empty for `inherit`, and an earlier
+ * release wrote the Claude id there that the value meant to it.
  */
-export function agentFileModel(
-  frontmatter: Readonly<Record<string, unknown>>,
-  originalModel: string | undefined,
-): AgentFileModel {
-  if (!Object.hasOwn(frontmatter, "model")) {
+export function agentFileModel({
+  originalModel,
+}: Pick<AgentsIndexRow, "originalModel">): AgentFileModel {
+  if (originalModel === undefined) {
     return { kind: "none" };
   }
 
-  const { model } = frontmatter;
-  if (typeof model !== "string" || model === "") {
-    return originalModel !== undefined && agentModelOf(originalModel).kind === "unusable"
-      ? { kind: "unusable", written: originalModel }
-      : { kind: "session" };
-  }
-
-  const prefix = `${AGENT_MODEL_PROVIDER}/`;
-  const value = model.startsWith(prefix) ? agentModelValue(model.slice(prefix.length)) : undefined;
-  return value === undefined
-    ? { kind: "real" }
-    : { kind: "virtual", value, written: originalModel ?? value };
+  return originalModel.trim().toLowerCase() === "inherit"
+    ? { kind: "session" }
+    : { kind: "value", value: originalModel };
 }

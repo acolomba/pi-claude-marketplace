@@ -497,14 +497,13 @@ test("NFR-2: a session start whose record rejects resolves with one debug line",
 async function sessionLookup(
   found: PiModel | undefined,
   keyed?: boolean,
-  asked: Pick<PiModel, "provider" | "id"> = FAUX,
 ): Promise<Parameters<RunRecord["sessionStarted"]>[2]> {
   const { record, lookups } = recordingRecord();
   const registry = mock<ExtensionContext["modelRegistry"]>({
     exactParams: true,
     name: "model registry",
   });
-  when(() => registry.find(asked.provider, asked.id))
+  when(() => registry.find(FAUX.provider, FAUX.id))
     .thenReturn(found)
     .times(1);
   if (found !== undefined && keyed !== undefined) {
@@ -541,18 +540,6 @@ for (const { label, found, keyed, model } of [
     assert.strictEqual(result, model);
   });
 }
-
-test("D-RG7-04, D-CPL4-09: the lookup of a session start gives a model of the plugin agents", async () => {
-  // arrange
-  const agentOpus: PiModel = { ...FAUX, provider: "claude-plugins", id: "opus" };
-  const lookup = await sessionLookup(agentOpus, true, agentOpus);
-
-  // act
-  const result = lookup({ provider: "claude-plugins", id: "opus" });
-
-  // assert
-  assert.strictEqual(result, agentOpus);
-});
 
 for (const { label, behavior, idle, queued } of [
   { label: "an idle input", behavior: undefined, idle: true, queued: false },

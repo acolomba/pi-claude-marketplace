@@ -31,8 +31,6 @@ export interface HookToolFacts {
   readonly hookAgentDurationMs?: number;
   /** HMAT-01: the tool calls the child made, from its last progress update. */
   readonly hookAgentToolCount?: number;
-  /** D-CPL4-09: the real model of the child's last answer, as `provider/id`. */
-  readonly hookAgentModel?: string;
 }
 
 /**

@@ -5,8 +5,6 @@
 // `prompt` is the call's own `task`: pi-subagents redacts the task of each
 // result.
 
-import { isAgentModelName } from "../../domain/agent-model.ts";
-
 import type { ToolResultEvent } from "../../platform/pi-api.ts";
 import type { HookToolFacts } from "./payloads/tool-event-facts.ts";
 
@@ -32,16 +30,6 @@ function firstResult(details: Fields): Fields {
   return record(first) ? first : {};
 }
 
-// D-CPL4-09: the model that the child ran on. The result names the model of the
-// launch, which can be one of ours, and no such name reaches a hook.
-function childModel(event: HookToolFacts, result: Fields): string | undefined {
-  const launched = stringField(result, "model");
-  return (
-    event.hookAgentModel ??
-    (launched === undefined || isAgentModelName(launched) ? undefined : launched)
-  );
-}
-
 // HMAT-01: the child's id and totals come from the facts the parent's
 // observer of the child gives the event, in Claude Code's field order.
 function completedResponse(
@@ -51,7 +39,7 @@ function completedResponse(
   const result = firstResult(details);
   const agentType = stringField(result, "agent");
   const text = stringField(result, "finalOutput");
-  const resolvedModel = childModel(event, result);
+  const resolvedModel = stringField(result, "model");
   const { hookAgentId, hookAgentDurationMs, hookAgentToolCount } = event;
   return {
     status: "completed",

@@ -26,12 +26,6 @@ import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
-import { installedModelValues } from "./orchestrators/agent-models/installed-models.ts";
-import {
-  createMainAgentModels,
-  registerBackgroundModels,
-  startsAgents,
-} from "./orchestrators/agent-models/virtual-models.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
 import {
   isForkChild,
@@ -105,8 +99,6 @@ import { openNotificationRun, requireNotificationMode } from "./shared/notificat
 import { createOwnModelSwitches } from "./shared/own-model-switch.ts";
 import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 
-import type { AgentModelNotice } from "./edge/agent-model.ts";
-import type { MainAgentModels } from "./orchestrators/agent-models/virtual-models.ts";
 import type { ForkBinding } from "./orchestrators/fork/fork-launch.ts";
 import type { ForkRunner } from "./orchestrators/fork/run-fork.ts";
 import type { ScopeRootsRelation } from "./orchestrators/scope-roots.ts";
@@ -133,8 +125,6 @@ interface ChildHooksOffering {
   ) => (subject: S, ctx: ExtensionContext) => R;
   /** Whether this load's own offer stands. */
   readonly stands: () => boolean;
-  /** Whether pi-subagents loads the entry of the children in the session of the last offer. */
-  readonly loadsEntry: () => boolean;
   /** What the children of this load did themselves, and those of the load that holds the offer. */
   readonly reports: OfferedReports;
   /** Ends all offers of this load. */
@@ -210,7 +200,6 @@ function createChildHooksOffering(
       return launch(subject, ctx);
     },
     stands,
-    loadsEntry: entry.registered,
     // D-FCH-04: a load inside a child has its offer refused, so the children
     // that it starts report to the main session. A load's own reports answer
     // first, because pi-subagents can still show a child or end a fork after
@@ -238,78 +227,6 @@ function registerChildHooksOffering(pi: ExtensionAPI, childHooks: ChildHooksOffe
     }
   });
   pi.on("session_shutdown", childHooks.withdraw);
-}
-
-/**
- * D-CPL4-09: gives Pi the models that the files of plugin agents name, once
- * the session has a model, and keeps the session's model for its agents. The
- * factory itself registers none, so Pi never starts on one of them. A call
- * that starts agents reads the installed agents again, because an install after
- * the start of the session can name another model. A failure leaves one debug
- * line and never stops the call (NFR-2).
- */
-function registerAgentModels(pi: ExtensionAPI, models: MainAgentModels): void {
-  async function follow(
-    ctx: ExtensionContext,
-    model: ExtensionContext["model"],
-    readValues: () => Promise<readonly string[]>,
-  ): Promise<void> {
-    try {
-      models.follow(ctx, model, await readValues());
-    } catch (error: unknown) {
-      hookDebugLog(`the models of agents are not registered: ${errorMessage(error)}`, "models");
-    }
-  }
-
-  async function followInstalled(ctx: ExtensionContext): Promise<void> {
-    await follow(ctx, ctx.model, () => installedModelValues(ctx.cwd, ctx.isProjectTrusted()));
-  }
-
-  pi.on("session_start", async (_event, ctx) => {
-    await followInstalled(ctx);
-  });
-  pi.on("model_select", async (event, ctx) => {
-    await follow(ctx, event.model, () => Promise.resolve([]));
-  });
-  pi.on("tool_call", async ({ toolName }, ctx) => {
-    if (startsAgents(toolName)) {
-      await followInstalled(ctx);
-    }
-  });
-  pi.on("session_shutdown", () => {
-    models.end();
-  });
-}
-
-/**
- * D-CPL4-09: gives a background child the models of agents while it loads,
- * because pi-subagents looks up its model right after that. A failure leaves
- * one debug line, and the child starts without them.
- */
-function registerInheritedAgentModels(pi: ExtensionAPI): void {
-  try {
-    registerBackgroundModels(pi);
-  } catch (error: unknown) {
-    hookDebugLog(`the models of agents are not registered: ${errorMessage(error)}`, "models");
-  }
-}
-
-/**
- * D-CPL4-04, D-CPL4-05, D-CPL4-09: registers the handlers of the calls that
- * start agents that come before the hooks, and answers the function that
- * registers the last one. That one comes after the hooks and the tool limits,
- * which judge a call as the model wrote it, and after the offer, whose answer
- * it reads. A background child has no offer, and it shows no warning, because
- * no user reads its notices.
- */
-function registerAgentCalls(
-  pi: ExtensionAPI,
-  notice: AgentModelNotice,
-  childHooks: ChildHooksOffering | undefined,
-): () => void {
-  return childHooks === undefined
-    ? registerBackgroundAgentStarts(pi)
-    : registerAgentStarts(pi, notice, childHooks.loadsEntry);
 }
 
 /**
@@ -495,16 +412,14 @@ export default async function claudeMarketplaceExtension(
   // it reads nothing from Pi. Its early refusal registers before the hooks
   // bridge, so no PreToolUse hook runs for a limited MCP call.
   const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits);
-  // D-CPL4-09: the models of agents stand before the run settings heal a
-  // crashed run, which can give the session back one of them (D-RG7-04).
-  if (!child) {
-    registerAgentModels(pi, createMainAgentModels(pi));
-  }
-
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
-  // D-CPL4-04: the hooks see a call that starts agents as the model wrote it,
-  // so one part of its handlers comes before the bridge and one after it.
-  const registerLastOfAgentCalls = registerAgentCalls(pi, agentModelNotice, childHooks);
+  // D-CPL4-04, D-CPL-08: the hooks see a call that starts agents as the model
+  // wrote it, so one part of its handlers comes before the bridge and one after
+  // the hooks and the tool limits. A background child shows no warning, because
+  // no user reads its notices.
+  const registerLastOfAgentCalls = child
+    ? registerBackgroundAgentStarts(pi)
+    : registerAgentStarts(pi, agentModelNotice);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   const hooksHydration = createHooksHydration(hooksRuntime, HOOKS_HYDRATION);
   // RECON-01..05: one reconcile apply operation and one load reconcile step
@@ -764,11 +679,6 @@ export default async function claudeMarketplaceExtension(
       hookDebugLog(`MCP session steps skipped: ${errorMessage(err)}`, "mcp");
     }
   });
-  // D-CPL4-09: after the hooks bridge, so a call that a hook refuses never
-  // changes the model that a background child inherits.
-  if (child) {
-    registerInheritedAgentModels(pi);
-  }
 
   // AUP-01 / D-PL8-01 / D-PL8-13: the first message arms one background
   // autoupdate pass. It is a separate run, not a load, so `resources_discover`

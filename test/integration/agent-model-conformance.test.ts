@@ -1,20 +1,14 @@
 // test/integration/agent-model-conformance.test.ts
 //
-// Peer conformance (ITSCOPE-01) against pi-subagents and Pi's virtual models.
-// The extension registers one virtual model for each Claude name that an agent
-// can hold, in the main Pi and in each child, and the model that a child asks
-// for is chosen when it sends its first request (D-CPL4-09). Only the
-// installed pi-subagents shows whether a child finds such a model, so these
-// cases start real children and compare the model of every request that each
-// child sent to a scripted provider.
+// Peer conformance (ITSCOPE-01) against pi-subagents. The extension writes the
+// real model of an agent into each call that starts it, and the file of the
+// agent names none (D-CPL-08). Only the installed pi-subagents shows which
+// model a child then runs on, so these cases start real children and compare
+// the model of every request that each child sent to a scripted provider.
 
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 
-import { getBuiltinProviders } from "@earendil-works/pi-ai/providers/all";
-
-import { AGENT_MODEL_PROVIDER } from "../../extensions/pi-claude-marketplace/domain/agent-model.ts";
 import {
   FIXTURE_TIMEOUT_MS,
   realStarts,
@@ -25,7 +19,6 @@ import type {
   RealChildAgent,
   RealChildObservation,
   RealStart,
-  RealStartObservation,
   RealStartsOptions,
   ScriptedToolCall,
 } from "../../features/lib/real-subagent-child.ts";
@@ -54,16 +47,8 @@ function modelsAsked(run: RealChildObservation, agent: string): readonly (string
     .map(({ model }) => model);
 }
 
-test("D-CPL4-09: Pi's own catalog has no provider with the id of the agent models", () => {
-  // act
-  const providers: readonly string[] = getBuiltinProviders();
-
-  // assert
-  assert.ok(!providers.includes(AGENT_MODEL_PROVIDER));
-});
-
 test(
-  "D-CPL4-09: a child in the foreground runs on the model that its agent's name selects",
+  "D-CPL-08: a child in the foreground runs on the model that its agent's value selects",
   { timeout: FIXTURE_TIMEOUT_MS },
   async () => {
     // act
@@ -120,7 +105,7 @@ function modelAgent(name: string, model: string | undefined): RealChildAgent {
   };
 }
 
-/** The agents of the table. A model beside the six words reaches Pi through the index of the install. */
+/** The agents of the table. */
 const AGENTS: readonly RealChildAgent[] = [
   modelAgent("opus", "opus"),
   modelAgent("pinned", "claude-opus-5-5"),
@@ -242,8 +227,9 @@ function nestedStarts(name: string, members: Readonly<Record<string, unknown>>):
 
 type StartModels = Readonly<Record<string, Readonly<Record<string, readonly string[]>>>>;
 
-/** The models that the children of each start asked, each named once, by the child's marker. */
-function askedModels(observed: Readonly<Record<string, RealStartObservation>>): StartModels {
+/** Makes the starts of `options`, and returns the models that their children asked, each named once, by the child's marker. */
+async function modelsOfStarts(options: RealStartsOptions): Promise<StartModels> {
+  const observed = await realStarts.run(options);
   return Object.fromEntries(
     Object.entries(observed).map(([name, { models }]) => [
       name,
@@ -254,13 +240,8 @@ function askedModels(observed: Readonly<Record<string, RealStartObservation>>): 
   );
 }
 
-/** Makes the starts of `options`, and returns the {@link askedModels} of their children. */
-async function modelsOfStarts(options: RealStartsOptions): Promise<StartModels> {
-  return askedModels(await realStarts.run(options));
-}
-
 test(
-  "D-CPL4-09: every way of one Pi to start a subagent gives it the model that its agent's name selects",
+  "D-CPL-08: an agent gets the model that its value selects where a tool call or a fork starts it, and elsewhere the model of its starter",
   { timeout: 2 * FIXTURE_TIMEOUT_MS },
   async () => {
     // act
@@ -366,16 +347,19 @@ test(
       },
       "subagent_workflow in the foreground": {
         [taskMarker("front-opus")]: [OPUS_4_8],
-        [taskMarker("front-haiku")]: [HAIKU],
+        [taskMarker("front-haiku")]: [OPUS_4_8],
       },
       "subagent_workflow in the background": {
         [taskMarker("back-opus")]: [OPUS_4_8],
-        [taskMarker("back-haiku")]: [HAIKU],
+        [taskMarker("back-haiku")]: [OPUS_4_8],
       },
-      "a step of the workflow engine": { [taskMarker("engine")]: [HAIKU] },
+      // An engine step without a model runs on Pi's default model.
+      "a step of the workflow engine": {
+        [taskMarker("engine")]: [`${realStarts.provider}/scripted`],
+      },
       "a background fork, over the event bus": { [forkMarker("beside")]: [HAIKU] },
       "a waiting fork": { [forkMarker("waiting")]: [HAIKU] },
-      "/run, typed": { [taskMarker("run")]: [HAIKU] },
+      "/run, typed": { [taskMarker("run")]: [OPUS_4_8] },
     });
   },
 );
@@ -391,7 +375,7 @@ function nestedModels(name: string): Readonly<Record<string, readonly string[]>>
 }
 
 test(
-  "D-CPL4-09: an agent that a subagent starts gets the model that its name selects",
+  "D-CPL-08: an agent that a subagent starts gets the model that its value selects",
   { timeout: 2 * FIXTURE_TIMEOUT_MS },
   async () => {
     // act
@@ -408,10 +392,6 @@ test(
             [taskMarker("kept")]: [BASH],
           },
         },
-        "/run in the background, after that child": {
-          typed: `/run demo:opus ${taskText("after")} --bg`,
-          children: { [taskMarker("after")]: [BASH] },
-        },
       },
     });
 
@@ -422,106 +402,6 @@ test(
       "in the background, of the family of a child in the foreground": {
         [taskMarker("keeper")]: [OPUS_5_5],
         [taskMarker("kept")]: [OPUS_5_5],
-      },
-      "/run in the background, after that child": { [taskMarker("after")]: [OPUS_4_8] },
-    });
-  },
-);
-
-/** The refusal of the hook in {@link REFUSE_OPUS_AGENT}. */
-const HOOK_REFUSAL = "That agent is not for you.";
-
-/** A hook of the plugin that refuses each call that starts `demo:opus`. */
-const REFUSE_OPUS_AGENT: RealStartsOptions["extraHooks"] = [
-  ["name", "event", "matcher", "form", "on reentry", "output", "when agent", "matched output"],
-  [
-    "refuse",
-    "PreToolUse",
-    "Agent",
-    "script",
-    "",
-    "",
-    "demo:opus",
-    JSON.stringify({
-      hookSpecificOutput: {
-        hookEventName: "PreToolUse",
-        permissionDecision: "deny",
-        permissionDecisionReason: HOOK_REFUSAL,
-      },
-    }),
-  ],
-];
-
-test(
-  "D-CPL4-09: a background agent follows the session again after a hook refused the call of a child that starts an agent",
-  { timeout: FIXTURE_TIMEOUT_MS },
-  async () => {
-    // act
-    const observed = await realStarts.run({
-      ...TABLE,
-      agents: AGENTS,
-      extraHooks: REFUSE_OPUS_AGENT,
-      starts: {
-        "a child whose call a hook refuses": {
-          calls: [launch("demo:parent", "refused", { model: "claude-opus-5-5" })],
-          children: {
-            [taskMarker("refused")]: [launch("demo:opus", "never")],
-          },
-        },
-        "/run in the background, after that child": {
-          typed: `/run demo:opus ${taskText("after")} --bg`,
-          children: { [taskMarker("after")]: [BASH] },
-        },
-      },
-    });
-
-    // assert
-    assert.deepStrictEqual(askedModels(observed), {
-      "a child whose call a hook refuses": { [taskMarker("refused")]: [OPUS_5_5] },
-      "/run in the background, after that child": { [taskMarker("after")]: [OPUS_4_8] },
-    });
-    assert.deepStrictEqual(
-      observed["a child whose call a hook refuses"]?.childResults.map((result) =>
-        result.includes(HOOK_REFUSAL),
-      ),
-      [true],
-    );
-  },
-);
-
-/** This whole extension, which an agent file can list, so that its child loads it a second time. */
-const EXTENSION = fileURLToPath(
-  new URL("../../extensions/pi-claude-marketplace/index.ts", import.meta.url),
-);
-
-test(
-  "D-CPL4-09: a subagent whose file lists this extension leaves the model and the ids to the next background agent of the session",
-  { timeout: FIXTURE_TIMEOUT_MS },
-  async () => {
-    // act
-    const models = await modelsOfStarts({
-      ...TABLE,
-      agents: AGENTS,
-      userAgents: [userAgent("copy", OPUS_5_5, [`extensions: ${EXTENSION}`])],
-      starts: {
-        "an agent that lists this extension": oneCall("copy", "copy"),
-        "/run in the background, a word, after that agent": {
-          typed: `/run demo:opus ${taskText("word")} --bg`,
-          children: { [taskMarker("word")]: [BASH] },
-        },
-        "/run in the background, a full id, after that agent": {
-          typed: `/run demo:pinned ${taskText("full-id")} --bg`,
-          children: { [taskMarker("full-id")]: [BASH] },
-        },
-      },
-    });
-
-    // assert
-    assert.deepStrictEqual(models, {
-      "an agent that lists this extension": { [taskMarker("copy")]: [OPUS_5_5] },
-      "/run in the background, a word, after that agent": { [taskMarker("word")]: [OPUS_4_8] },
-      "/run in the background, a full id, after that agent": {
-        [taskMarker("full-id")]: [OPUS_5_5],
       },
     });
   },
@@ -575,7 +455,7 @@ test(
 );
 
 test(
-  "D-CPL4-09: a subagent on one of our models still counts for pi-subagents as a session of the provider claude-plugins",
+  "D-CPL-08: a subagent counts for pi-subagents as a session of the provider of its real model",
   { timeout: 2 * FIXTURE_TIMEOUT_MS },
   async () => {
     // arrange
@@ -586,7 +466,7 @@ test(
     };
 
     // act
-    const observed = await realStarts.run({
+    const models = await modelsOfStarts({
       ...TABLE,
       agents: AGENTS,
       starts: {
@@ -602,6 +482,7 @@ test(
               launch("bare", "nested-bare"),
               launch("demo:plain", "nested-override"),
             ],
+            [taskMarker("nested-bare")]: [BASH],
             [taskMarker("nested-override")]: [BASH],
           },
         },
@@ -609,26 +490,20 @@ test(
     });
 
     // assert
-    assert.deepStrictEqual(askedModels(observed), {
+    assert.deepStrictEqual(models, {
       "the session starts an agent with a bare id": { [taskMarker("main-bare")]: [HAIKU] },
       "the session starts an agent with an override": { [taskMarker("main-override")]: [SONNET_5] },
       "the subagent starts both": {
         [taskMarker("nested")]: [HAIKU],
-        [taskMarker("nested-override")]: [HAIKU],
+        [taskMarker("nested-bare")]: [HAIKU],
+        [taskMarker("nested-override")]: [SONNET_5],
       },
     });
-    assert.ok(
-      observed["the subagent starts both"]?.childResults.some((result) =>
-        result.startsWith(
-          "Unknown subagent model 'claude-haiku-5-5' in the active Pi model registry.",
-        ),
-      ),
-    );
   },
 );
 
 test(
-  "D-CPL4-09: each step of options.chain runs on the model that its agent's name selects",
+  "D-CPL-08: each step of options.chain runs on the model that its agent's value selects",
   { timeout: FIXTURE_TIMEOUT_MS },
   async () => {
     // act
@@ -671,7 +546,7 @@ test(
 );
 
 test(
-  "D-CPL4-09: a child in the background that does not load this extension runs on the model that its agent's name selects",
+  "D-CPL-08: a child in the background that does not load this extension runs on the model that its agent's value selects",
   { timeout: FIXTURE_TIMEOUT_MS },
   async () => {
     // act
@@ -695,20 +570,8 @@ test(
   },
 );
 
-/** What pi-subagents says when it refuses a model that the setting leaves out. */
-const SCOPE_REFUSAL = "is outside the configured subagent model scope (modelScope)";
-
-/** `/run` of `agent` while the user's settings hold `modelScope`. */
-function scopedRun(agent: string, task: string, modelScope: object): RealStart {
-  return {
-    typed: `/run ${agent} ${taskText(task)}`,
-    subagentSettings: { modelScope },
-    children: { [taskMarker(task)]: [BASH] },
-  };
-}
-
 test(
-  "D-CPL4-09: the subagents.modelScope of the project replaces the user's for our models too",
+  "D-CPL4-04: the subagents.modelScope of the project replaces the user's",
   { timeout: FIXTURE_TIMEOUT_MS },
   async () => {
     // act
@@ -717,7 +580,8 @@ test(
       agents: AGENTS,
       starts: {
         "a project's list without enforce": {
-          ...scopedRun("demo:pinned", "project-pinned", { enforce: true, allow: [HAIKU] }),
+          ...oneCall("demo:pinned", "project-pinned"),
+          subagentSettings: { modelScope: { enforce: true, allow: [HAIKU] } },
           projectSubagentSettings: { modelScope: { allow: [OPUS_4_8] } },
         },
       },
@@ -731,55 +595,7 @@ test(
 );
 
 test(
-  "T-04-34: a subagent on one of our models stays inside the user's subagents.modelScope",
-  { timeout: 2 * FIXTURE_TIMEOUT_MS },
-  async () => {
-    // arrange
-    const allow = [OPUS_4_8, HAIKU];
-    const warned = { enforce: true, allow };
-    const strict = { enforce: true, strict: true, allow: [...allow, "claude-plugins/*"] };
-    const without = { enforce: true, strict: true, allow };
-
-    // act
-    const observed = await realStarts.run({
-      ...TABLE,
-      agents: AGENTS,
-      starts: {
-        "enforce, an allowed model": scopedRun("demo:haiku", "warned-haiku", warned),
-        "enforce, a model outside": scopedRun("demo:older", "warned-older", warned),
-        "strict, an allowed model": scopedRun("demo:haiku", "strict-haiku", strict),
-        "strict, a model outside": scopedRun("demo:older", "strict-older", strict),
-        "strict, without our provider": {
-          ...scopedRun("demo:haiku", "without-haiku", without),
-          refusal: SCOPE_REFUSAL,
-        },
-        "strict, without our provider, a model outside": {
-          ...scopedRun("demo:older", "without-older", without),
-          refusal: SCOPE_REFUSAL,
-        },
-      },
-    });
-
-    // assert
-    assert.deepStrictEqual(askedModels(observed), {
-      "enforce, an allowed model": { [taskMarker("warned-haiku")]: [HAIKU] },
-      "enforce, a model outside": { [taskMarker("warned-older")]: [OPUS_4_8] },
-      "strict, an allowed model": { [taskMarker("strict-haiku")]: [HAIKU] },
-      "strict, a model outside": { [taskMarker("strict-older")]: [OPUS_4_8] },
-      "strict, without our provider": { [taskMarker("without-haiku")]: [] },
-      "strict, without our provider, a model outside": { [taskMarker("without-older")]: [] },
-    });
-    assert.deepStrictEqual(
-      Object.entries(observed)
-        .filter(([, { records }]) => records.includes(SCOPE_REFUSAL))
-        .map(([name]) => name),
-      ["strict, without our provider", "strict, without our provider, a model outside"],
-    );
-  },
-);
-
-test(
-  "D-CPL4-09: a call starts an agent on the real model that the user's subagents.modelScope allows",
+  "T-04-34: a call starts an agent on the model that the user's subagents.modelScope allows",
   { timeout: 3 * FIXTURE_TIMEOUT_MS },
   async () => {
     // arrange

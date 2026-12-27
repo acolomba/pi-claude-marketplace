@@ -153,14 +153,7 @@ for (const { words, agent, line, originalModel, takes } of [
     takes: undefined,
   },
   {
-    words: "a plugin agent with one of our models",
-    agent: "demo:reviewer",
-    line: "model: claude-plugins/sonnet",
-    originalModel: "sonnet",
-    takes: undefined,
-  },
-  {
-    words: "a plugin agent whose file lost the model that its plugin wrote",
+    words: "a plugin agent with a model",
     agent: "demo:reviewer",
     originalModel: "sonnet",
     takes: undefined,
@@ -254,13 +247,11 @@ test("D-RG6-03: a plugin agent the project scope lacks runs the user scope's cop
   });
 });
 
-test("D-CPL4-05: a plugin agent's answer names the model of its file and the value of the plugin", async (t) => {
+test("D-CPL4-05: a plugin agent's answer names the value that its plugin wrote", async (t) => {
   // arrange
   const environment = await environmentOf(t);
   const agent = reviewer("user");
-  await installAgents(scopeRoot(environment, "user"), [
-    { ...agent, lines: [...agent.lines, "model: claude-plugins/opus"] },
-  ]);
+  await installAgents(scopeRoot(environment, "user"), [{ ...agent, originalModel: "opus" }]);
 
   // act
   const resolved = await resolveForkAgent("demo-fork", "demo:reviewer", {
@@ -271,8 +262,8 @@ test("D-CPL4-05: a plugin agent's answer names the model of its file and the val
   // assert
   assert.deepStrictEqual(resolved, {
     claudeName: "demo:reviewer",
-    definition: { ...reviewerCopy("user"), model: "claude-plugins/opus" },
-    model: { kind: "virtual", value: "opus", written: "opus" },
+    definition: reviewerCopy("user"),
+    model: { kind: "value", value: "opus" },
   });
 });
 

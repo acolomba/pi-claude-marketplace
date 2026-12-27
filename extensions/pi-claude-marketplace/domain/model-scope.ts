@@ -1,13 +1,12 @@
 // domain/model-scope.ts
 //
-// D-CPL4-09: `subagents.modelScope` of Pi's settings lists the models that a
-// subagent may use. pi-subagents compares the name in the agent file or in the
-// call with the list, so it never sees which real model one of our models
-// selects. This module reads the setting by the rules of pi-subagents'
-// `src/runs/shared/model-scope.js`, so that the router can hold a choice to it.
+// T-04-34: `subagents.modelScope` of Pi's settings lists the models that a
+// subagent may use. pi-subagents refuses a call that names another one, so the
+// model that a call gets is chosen from the list. This module reads the setting
+// by the rules of pi-subagents' `src/runs/shared/model-scope.js`.
 //
-// It also reads the two settings that give an agent a model of its own, for
-// the same reason (D-CPL4-04).
+// It also reads the two settings that give an agent a model of its own, because
+// they rank before the agent's file and behind it (D-CPL4-04).
 //
 // The `modelScope` of the project replaces the whole one of the user, as in
 // pi-subagents: a project that sets only a part of it takes over no other part.

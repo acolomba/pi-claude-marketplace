@@ -80,12 +80,10 @@ function contextOf(
   mode: ExtensionMode,
   getContextUsage: ExtensionContext["getContextUsage"] = () => undefined,
   branch: Branch = [],
-  models: readonly Model[] = [],
 ): ExtensionContext {
   return {
     mode,
     getContextUsage,
-    modelRegistry: { getAll: () => [...models], getAvailable: () => [...models] },
     sessionManager: { getBranch: () => branch },
   } as unknown as ExtensionContext;
 }
@@ -430,129 +428,6 @@ test("D-RG3-03: a switch from a model with a prompt cache that has not answered 
         estimated_cache_write_usd: 0,
       },
     ],
-  );
-});
-
-/** The model `id` of the plugin agents. */
-function agentModel(id: string): Model {
-  return { ...model(id), provider: "claude-plugins" };
-}
-
-test("D-CPL4-09: a switch to a model of the plugin agents names the real model behind it, with that model's costs", async () => {
-  // arrange
-  const runtime = runtimeWith([switchEntry("watcher")]);
-  const { executor, calls } = recordingExecutor();
-  const branch = answeredBy("claude-haiku-5-5");
-  const change = SessionManager.inMemory("/sessions");
-  change.appendModelChange("claude-plugins", "opus");
-
-  // act
-  await switchAndYield(
-    runtime,
-    executor,
-    { ...switchTo("opus"), model: agentModel("opus"), previousModel: model("claude-haiku-5-5") },
-    contextOf(
-      "rpc",
-      USAGE_2000,
-      [...branch, ...change.getBranch()],
-      [agentModel("opus"), model("claude-haiku-5-5"), cachedModel("claude-opus-5-6")],
-    ),
-  );
-
-  // assert
-  assert.deepStrictEqual(
-    calls.map((call) => call.event),
-    [
-      {
-        from_model: "claude-haiku-5-5",
-        to_model: "claude-opus-5-6",
-        requested_model: "claude-opus-5-6",
-        source: "sdk",
-        context_tokens: 2000,
-        cache_ttl: "5m",
-        estimated_cache_write_usd: 0.0075,
-      },
-    ],
-  );
-});
-
-test("D-CPL4-09: a switch away from a model of the plugin agents names the model that answered on it as the source", async () => {
-  // arrange
-  const runtime = runtimeWith([switchEntry("watcher")]);
-  const { executor, calls } = recordingExecutor();
-  const branch = answeredBy("claude-opus-4-6");
-  const change = SessionManager.inMemory("/sessions");
-  change.appendModelChange("faux", "claude-haiku-5-5");
-  const handler = modelSelectHandlerFor(pi, runtime, runtime.currentGeneration(), executor, {
-    clock: () => Date.parse(ANSWERED_AT) + 1000,
-    env: NO_RETENTION,
-  });
-
-  // act
-  handler(
-    { ...switchTo("claude-haiku-5-5"), previousModel: agentModel("opus") },
-    contextOf(
-      "rpc",
-      undefined,
-      [...branch, ...change.getBranch()],
-      [agentModel("opus"), cachedModel("claude-opus-4-6"), model("claude-opus-5-6")],
-    ),
-  );
-  await setImmediate();
-
-  // assert
-  assert.deepStrictEqual(
-    calls.map((call) => call.event),
-    [
-      {
-        from_model: "claude-opus-4-6",
-        to_model: "claude-haiku-5-5",
-        requested_model: "claude-haiku-5-5",
-        source: "sdk",
-        prompt_cache_warm: true,
-      },
-    ],
-  );
-});
-
-test("D-CPL4-09: a switch to a model of the plugin agents that no model can run starts no hook", async (t) => {
-  // arrange
-  const diagnostics = captureDebugLog(t);
-  const runtime = runtimeWith([switchEntry("watcher")]);
-  const { executor, calls } = recordingExecutor();
-
-  // act
-  await switchAndYield(
-    runtime,
-    executor,
-    { ...switchTo("opus"), model: agentModel("opus") },
-    contextOf("rpc", undefined, [], [agentModel("opus"), model("faux-1")]),
-  );
-
-  // assert
-  assert.deepStrictEqual(calls, []);
-  assert.deepStrictEqual(diagnostics, [
-    "[hooks] PostModelSwitch: no model can run the selected one, so no hook runs",
-  ]);
-});
-
-test("D-CPL4-09: a switch away from a model of the plugin agents that no model can run leaves the source out", async () => {
-  // arrange
-  const runtime = runtimeWith([switchEntry("watcher")]);
-  const { executor, calls } = recordingExecutor();
-
-  // act
-  await switchAndYield(
-    runtime,
-    executor,
-    { ...switchTo("faux-1"), previousModel: agentModel("opus") },
-    contextOf("rpc", undefined, [], [agentModel("opus"), model("faux-1")]),
-  );
-
-  // assert
-  assert.deepStrictEqual(
-    calls.map((call) => call.event),
-    [{ to_model: "faux-1", requested_model: "faux-1", source: "sdk" }],
   );
 });
 
@@ -1147,8 +1022,6 @@ function resumedContext(
       find: (provider: string, id: string) =>
         models.find((candidate) => candidate.provider === provider && candidate.id === id),
       hasConfiguredAuth: () => true,
-      getAll: () => [...models],
-      getAvailable: () => [...models],
     },
     getContextUsage,
   } as unknown as ExtensionContext;
@@ -1305,105 +1178,6 @@ test("D-RG3-04: with scoped models a resumed session switches from the first sco
     ],
   );
 });
-
-/** A session that resumed on the plugin agents' model `opus`, with the models `real` beside it. */
-function resumedOnAgentModel(real: readonly Model[]): ExtensionContext {
-  const sessionManager = SessionManager.inMemory("/sessions");
-  sessionManager.appendModelChange("claude-plugins", "opus");
-  return {
-    ...resumedContext(undefined, [], [agentModel("opus"), agentModel("haiku"), ...real]),
-    sessionManager,
-    model: agentModel("opus"),
-  };
-}
-
-// A Pi API whose settings name the plugin agents' model `id`.
-function agentSettingsPi(id: string): ExtensionAPI {
-  return {
-    getSettings: () => ({ defaultProvider: "claude-plugins", defaultModel: id }),
-  } as unknown as ExtensionAPI;
-}
-
-for (const { label, host, from } of [
-  { label: "from another model", host: settingsPi("faux-1"), from: { from_model: "faux-1" } },
-  {
-    label: "from a model of the plugin agents",
-    host: agentSettingsPi("haiku"),
-    from: { from_model: "claude-haiku-5-5" },
-  },
-]) {
-  test(`D-CPL4-09: a session that resumes on a model of the plugin agents ${label} names the real models`, async () => {
-    // arrange
-    const runtime = runtimeWith([switchEntry("watcher")]);
-    const { executor, calls } = recordingExecutor();
-    const ctx = resumedOnAgentModel([
-      model("faux-1"),
-      model("claude-opus-5-6"),
-      model("claude-haiku-5-5"),
-    ]);
-
-    // act
-    await resumeAndYield(host, runtime, executor, ctx);
-
-    // assert
-    assert.deepStrictEqual(
-      calls.map((call) => call.event),
-      [
-        {
-          ...from,
-          to_model: "claude-opus-5-6",
-          requested_model: "claude-opus-5-6",
-          source: "resume",
-        },
-      ],
-    );
-  });
-}
-
-test("D-CPL4-09: a resumed session leaves out a fresh model of the plugin agents that no model can run", async () => {
-  // arrange
-  const runtime = runtimeWith([switchEntry("watcher")]);
-  const { executor, calls } = recordingExecutor();
-
-  // act
-  await resumeAndYield(
-    agentSettingsPi("haiku"),
-    runtime,
-    executor,
-    resumedOnAgentModel([model("claude-opus-5-6")]),
-  );
-
-  // assert
-  assert.deepStrictEqual(
-    calls.map((call) => call.event),
-    [{ to_model: "claude-opus-5-6", requested_model: "claude-opus-5-6", source: "resume" }],
-  );
-});
-
-for (const { label, host, real } of [
-  {
-    label: "whose real model is the one a fresh start uses",
-    host: settingsPi("claude-opus-5-6"),
-    real: [model("claude-opus-5-6")],
-  },
-  {
-    label: "that no model can run",
-    host: settingsPi("faux-1"),
-    real: [model("faux-1")],
-  },
-]) {
-  test(`D-CPL4-09: a session that resumes on a model of the plugin agents ${label} runs no hook`, async () => {
-    // arrange
-    const runtime = runtimeWith([switchEntry("watcher")]);
-    const { executor, calls } = recordingExecutor();
-
-    // act
-    await resumeAndYield(host, runtime, executor, resumedOnAgentModel(real));
-
-    // assert
-    assert.deepStrictEqual(calls, []);
-  });
-}
 
 test("D-RG3-04: the resume check returns before the hook run settles", async () => {
   // arrange

@@ -12,7 +12,6 @@
 // Model, tool, and thinking mappings are user contracts; owner tests assert
 // their exact converted output.
 
-import { AGENT_MODEL_PROVIDER, agentModelOf } from "../../domain/agent-model.ts";
 import { profileFor } from "../../domain/mcp-implementation.ts";
 import { agentMemoryPath, declaredAgentName, generatedMcpServerKey } from "../../domain/name.ts";
 import { effortWord } from "../../domain/run-settings.ts";
@@ -62,10 +61,10 @@ const SUPPORTED_SOURCE_FIELDS = new Set([
 ]);
 
 /**
- * D-PG7-17: the `model:` value written for a source `inherit`, and for a value
- * that names no model (D-CPL4-01), an empty quoted string. pi-subagents reads
- * it as an empty model, which keeps `subagents.defaultModel` off the agent and
- * runs the child on the parent's model. The workflow engine reads an empty model as no model, so an
+ * D-PG7-17: the `model:` value written for a source `inherit`, an empty quoted
+ * string. pi-subagents reads it as an empty model, which keeps
+ * `subagents.defaultModel` off the agent and runs the child on the parent's
+ * model. The workflow engine reads an empty model as no model, so an
  * `agent({agentType})` step runs as it does for an agent with no `model:`.
  * The engine reads `model: inherit` as a model ID and fails the step.
  */
@@ -258,24 +257,21 @@ interface ModelMapping {
 
 /**
  * AG-7 / D-CPL4-01: the `model:` line of an agent whose source names `raw`.
- * D-CPL4-09: a name of a model gives the virtual model of this extension that
- * stands for it, and the real model is chosen when the agent starts.
- * `inherit`, and a value that names no model, write `INHERIT_MODEL_VALUE`, so
- * the agent runs on the session's model and not on `subagents.defaultModel`,
- * as Claude Code ranks the field above its default subagent model (D-PG7-11,
- * D-PG7-17). `originalModel` keeps every source value but a blank one.
+ * D-CPL-08: a value writes no line, and the start of the agent reads it from
+ * `originalModel`. `inherit` writes `INHERIT_MODEL_VALUE`, so the agent runs on
+ * the session's model and not on `subagents.defaultModel`, as Claude Code ranks
+ * the field above its default subagent model (D-PG7-11, D-PG7-17).
  */
 function modelMappingOf(raw: string | undefined): ModelMapping {
-  const model = agentModelOf(raw);
-  switch (model.kind) {
-    case "none":
-      return { emit: undefined, originalModel: undefined };
-    case "inherit":
-    case "unusable":
-      return { emit: INHERIT_MODEL_VALUE, originalModel: raw };
-    case "model":
-      return { emit: `${AGENT_MODEL_PROVIDER}/${model.id}`, originalModel: raw };
+  const value = raw?.trim() ?? "";
+  if (value === "") {
+    return { emit: undefined, originalModel: undefined };
   }
+
+  return {
+    emit: value.toLowerCase() === "inherit" ? INHERIT_MODEL_VALUE : undefined,
+    originalModel: raw,
+  };
 }
 
 /**

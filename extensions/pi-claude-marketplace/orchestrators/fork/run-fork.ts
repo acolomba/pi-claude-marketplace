@@ -93,7 +93,7 @@ import {
 import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
-import { forkAgentModel, forkVariableModel } from "../agent-models/agent-start.ts";
+import { forkAgentModel, subagentModelVariable } from "../agent-models/agent-start.ts";
 
 import {
   canonicalBindingsBytes,
@@ -287,9 +287,9 @@ interface ForkAgent {
 }
 
 // D-RG7-06: the start's model replaces the agent's own model. D-CPL4-05:
-// without one, the definition names the real model that the value of a plugin
-// agent selects now. D-CPL4-04: the variable of `env` decides when neither the
-// skill nor the agent has a value.
+// without one, the definition names the model that the value of a plugin agent
+// selects now. D-CPL4-04: the variable of `env` decides when neither the skill
+// nor the agent has a value.
 function withStartModel(
   { claudeName, definition, model: fileModel, takesVariable }: ResolvedForkAgent,
   start: ForkStart,
@@ -301,10 +301,11 @@ function withStartModel(
     return { definition: { ...definition, model }, fallback: undefined };
   }
 
-  const { model, fallback } =
+  const variable =
     takesVariable === true && start.fork.namesModel !== true
-      ? forkVariableModel(claudeName, ctx, env)
-      : forkAgentModel(claudeName, fileModel, ctx);
+      ? subagentModelVariable(env)
+      : undefined;
+  const { model, fallback } = forkAgentModel(claudeName, { model: fileModel, variable }, ctx);
   return {
     definition: model === undefined ? definition : { ...definition, model },
     fallback,

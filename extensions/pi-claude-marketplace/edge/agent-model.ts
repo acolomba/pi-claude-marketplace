@@ -5,12 +5,10 @@
 // shows it for its own agent. The main session shows it once for each agent
 // and value, until its next `session_start`.
 //
-// D-CPL4-09: the same handler writes the real model into a call where the name
-// of one of our models would stop the agent. It runs in the children too.
-//
-// D-CPL4-04: it also writes the model of `CLAUDE_CODE_SUBAGENT_MODEL`. The
-// handler comes after the hooks, and two handlers before them show each later
-// event of the call to the hooks as the model wrote it.
+// D-CPL-08: the same handler writes the real model of each agent into the call.
+// It runs in the children too. It comes after the hooks, and two handlers
+// before them show each later event of the call to the hooks as the model
+// wrote it.
 //
 // Pi blocks a call whose handler throws, so a failure leaves one debug line, and
 // no handler refuses a call.
@@ -18,9 +16,11 @@
 
 import { cutAtCodePoint } from "../domain/fork-agent.ts";
 import { shownValue } from "../domain/invocation-frontmatter.ts";
-import { createAgentStarts } from "../orchestrators/agent-models/agent-start.ts";
+import {
+  createAgentStarts,
+  SUBAGENT_MODEL_VARIABLE,
+} from "../orchestrators/agent-models/agent-start.ts";
 import { createChangedCalls } from "../orchestrators/agent-models/changed-calls.ts";
-import { SUBAGENT_MODEL_VARIABLE } from "../orchestrators/agent-models/subagent-default.ts";
 import { offerAgentStarts } from "../shared/agent-model-slot.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
 import { errorMessage } from "../shared/errors.ts";
@@ -117,9 +117,9 @@ function showCallsAsWritten(pi: ExtensionAPI, calls: ChangedCalls): void {
   );
 }
 
-// D-CPL4-05, D-CPL4-09: the handler after the hooks. It writes the model into a
-// call that needs one, which is the only field that it changes, and gives
-// `warn` each agent that falls back.
+// D-CPL4-05, D-CPL-08: the handler after the hooks. It writes the model into the
+// entries of a call, which is the only field that it changes, and gives `warn`
+// each agent that falls back.
 function writeModels(
   pi: ExtensionAPI,
   starts: AgentStarts,
@@ -129,18 +129,19 @@ function writeModels(
   pi.on("tool_call", (event, ctx) =>
     guarded(async () => {
       const found = await starts.read(event, ctx);
-      const changed = found.flatMap(({ index, agents, asked, fields, model }): ChangedEntry[] =>
-        model === undefined ? [] : [{ index, agents, asked, own: fields.model, model }],
-      );
+      const changed = found.map(({ index, agents, asked, fields, model }): ChangedEntry => ({
+        index,
+        agents,
+        asked,
+        own: fields.model,
+        model,
+      }));
       if (changed.length > 0) {
         calls.remember(event.toolCallId, changed);
       }
 
       for (const { fields, model, fallback } of found) {
-        if (model !== undefined) {
-          fields.model = model;
-        }
-
+        fields.model = model;
         if (fallback !== undefined) {
           warn?.(ctx, fallback);
         }
@@ -163,51 +164,28 @@ function registerAround(
   };
 }
 
-// The child of a waiting fork gets the handlers twice, from each of its two
-// entries. Pi gives one event to all handlers of a call, and the call stays as
-// the first set left it, so the second set reads nothing.
-function readOnce(starts: AgentStarts, calls: WeakSet<object>): AgentStarts {
-  return {
-    read: async (event, ctx) => {
-      if (calls.has(event)) {
-        return [];
-      }
-
-      calls.add(event);
-      return starts.read(event, ctx);
-    },
-  };
-}
-
 /**
  * Registers the handlers of the main session that come before the hooks, and
- * answers the function that registers the one after them. `childrenKnow` says
- * whether the session's children load the models of agents. A child in Pi's own
+ * answers the function that registers the one after them. A child in Pi's own
  * process gets its handlers through `slot`, with the trust of this session and
- * without a warning. It loads this extension's entry for the children, so the
- * children that it starts do so too.
+ * without a warning. The child of a waiting fork gets them twice, from each of
+ * its two entries. The second handler finds real models only and leaves them.
  */
 export function registerAgentStarts(
   pi: ExtensionAPI,
   notice: AgentModelNotice,
-  childrenKnow: () => boolean,
   slot: object = globalThis,
   createStarts: typeof createAgentStarts = createAgentStarts,
 ): () => void {
-  const calls = new WeakSet();
   pi.on("session_start", (_event, ctx) => {
     notice.forget();
     const projectTrusted = ctx.isProjectTrusted();
     offerAgentStarts(
-      (childPi) =>
-        registerAround(
-          childPi,
-          readOnce(createStarts(childPi, { childrenKnow: () => true, projectTrusted }), calls),
-        ),
+      (childPi) => registerAround(childPi, createStarts(childPi, { projectTrusted })),
       slot,
     );
   });
-  return registerAround(pi, createStarts(pi, { childrenKnow }), notice.warn);
+  return registerAround(pi, createStarts(pi), notice.warn);
 }
 
 /** The same for a background child, which shows no warning. */
@@ -215,5 +193,5 @@ export function registerBackgroundAgentStarts(
   pi: ExtensionAPI,
   createStarts: typeof createAgentStarts = createAgentStarts,
 ): () => void {
-  return registerAround(pi, createStarts(pi, { childrenKnow: () => true }));
+  return registerAround(pi, createStarts(pi));
 }

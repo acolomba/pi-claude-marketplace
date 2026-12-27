@@ -617,7 +617,7 @@ Feature: Hook agent tool
       | event | session | tool name | tool use id | tool input | tool response | duration ms | cwd | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT | CLAUDE_PLUGIN_DATA | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | PostToolUse | first | Agent | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer","run_in_background":false} | {"status":"completed","prompt":"Review the README.","agentId":"second","agentType":"demo:reviewer","content":[{"type":"text","text":"The README has no problems."}],"resolvedModel":"faux/claude-opus-5-6","totalDurationMs":{milliseconds},"totalToolUseCount":0} | {milliseconds} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
-  Scenario: A hook that keeps the model of an Agent call reads the name that a plugin writes, and the agent runs on that model
+  Scenario: A hook that replaces an Agent call reads the model as the call names it, and the agent runs on the model that the hook names
     Given pi runs with the scripted model, these extra models, and these companions:
       | kind      | name              |
       | model     | claude-opus-5-6   |
@@ -629,7 +629,7 @@ Feature: Hook agent tool
       | demo | 1.0.0   |
     Given the published plugin "demo" of the marketplace "fixtures" has these agents:
       | file        | name     | description                    | model  | body                                |
-      | reviewer.md | reviewer | Reviews the files it is given. | sonnet | Review the files named in the task. |
+      | reviewer.md | reviewer | Reviews the files it is given. | haiku  | Review the files named in the task. |
     Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
       | name    | event       | matcher | form   | output |
       | rewrite | PreToolUse  | Agent   | script | {"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"prompt":"Review the LICENSE.","subagent_type":"demo:reviewer","run_in_background":false,"model":"opus"}}} |
@@ -639,7 +639,7 @@ Feature: Hook agent tool
     Given the user has reloaded pi
     Given the scripted model plays these steps:
       | reply                           | tool     | arguments |
-      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"model":"claude-plugins/opus"} |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false,"model":"sonnet"} |
       | The LICENSE has no problems.    |          |           |
       | The reviewer found no problems. |          |           |
     When the user prompts "Ask the reviewer to check the README."
@@ -650,5 +650,5 @@ Feature: Hook agent tool
       | 3    | faux/faux-1          |
     Then the hooks record these runs:
       | event | session | tool name | tool use id | tool input | tool response | duration ms | cwd | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT | CLAUDE_PLUGIN_DATA | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
-      | PreToolUse | first | Agent | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer","run_in_background":false,"model":"opus"} | | | {project dir} |                 | rewrite     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+      | PreToolUse | first | Agent | {tool use 1} | {"prompt":"Review the README.","subagent_type":"demo:reviewer","run_in_background":false,"model":"sonnet"} | | | {project dir} |                 | rewrite     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PostToolUse | first | Agent | {tool use 1} | {"prompt":"Review the LICENSE.","subagent_type":"demo:reviewer","run_in_background":false,"model":"opus"} | {"status":"completed","prompt":"Review the LICENSE.","agentId":"second","agentType":"demo:reviewer","content":[{"type":"text","text":"The LICENSE has no problems."}],"resolvedModel":"faux/claude-opus-5-6","totalDurationMs":{milliseconds},"totalToolUseCount":0} | {milliseconds} | {project dir} |                 | after     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |

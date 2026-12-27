@@ -47,7 +47,7 @@ import type { AgentFileModel, AgentPlace } from "../agent-models/installed-agent
 export interface ResolvedForkAgent {
   readonly claudeName: string;
   readonly definition: ForkAgentDefinition;
-  /** What the `model` line of a plugin agent's file says; absent for a built-in agent. */
+  /** The model that a plugin gave its agent; absent for a built-in agent. */
   readonly model?: AgentFileModel;
   /**
    * D-CPL4-04: set for an agent that names no model and takes the one of
@@ -93,8 +93,8 @@ function failureReason(error: unknown): string {
   return error instanceof Error ? error.name : typeof error;
 }
 
-// The copy of the plugin agent named `agent` and what its `model` line says, or
-// undefined when no scope that loads has such a row.
+// The copy of the plugin agent named `agent` and the model that its plugin gave
+// it, or undefined when no scope that loads has such a row.
 async function pluginAgent(
   agent: string,
   place: AgentPlace,
@@ -108,11 +108,11 @@ async function pluginAgent(
   const { row, locations } = installed;
   await assertPathInside(locations.agentsDir, row.targetPath, "agent target path");
   const { frontmatter, body } = parseFrontmatter(await reads.readText(row.targetPath));
-  const model = agentFileModel(frontmatter, row.originalModel);
+  const model = agentFileModel(row);
   return {
     definition: pluginAgentCopy(frontmatter, body, path.dirname(row.targetPath)),
     model,
-    ...(model.kind === "none" && row.originalModel === undefined && { takesVariable: true }),
+    ...(model.kind === "none" && { takesVariable: true }),
   };
 }
 

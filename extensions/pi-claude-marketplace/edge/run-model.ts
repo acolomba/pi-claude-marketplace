@@ -6,16 +6,13 @@
 //
 // D-RG7-03: a value that this user cannot run leaves the start on the
 // session's model, and one warning diagnostic names the start and the value.
-// D-CPL4-09: a value that gives another version of its family writes one debug
-// line and shows no notice. The models of the plugin agents are for agents
-// only, so a start never runs on one of them, and a session on one of them
-// counts with the real model behind it.
+// D-CPL4-02: a value that gives another version of its family writes one debug
+// line and shows no notice.
 // IL-2: the warning goes through the notify chokepoint, in the command-origin
 // run that a fork's notice uses.
 
 import { randomUUID } from "node:crypto";
 
-import { physicalModels, realModel } from "../domain/agent-model.ts";
 import { resolveClaudeModel } from "../domain/claude-model.ts";
 import { shownValue } from "../domain/invocation-frontmatter.ts";
 import { hookDebugLog } from "../shared/debug-log.ts";
@@ -45,7 +42,7 @@ export function unavailableLine(reason: UnavailableReason, raw: string): string 
  * sends one warning diagnostic about `subject`. NFR-2: the function never
  * throws, because its callers have already run the body's `!` commands; a
  * registry read or a warning that throws writes one debug line, and so does a
- * model of another version than the value asks for (D-CPL4-09).
+ * model of another version than the value asks for (D-CPL4-02).
  */
 export function resolveRunModel(
   pi: ExtensionAPI,
@@ -61,9 +58,9 @@ export function resolveRunModel(
   let choice: ModelChoice<PiModel>;
   try {
     const snapshot: ModelSnapshot<PiModel> = {
-      session: realModel(ctx.model, ctx),
-      all: physicalModels(ctx.modelRegistry.getAll()),
-      available: physicalModels(ctx.modelRegistry.getAvailable()),
+      session: ctx.model,
+      all: ctx.modelRegistry.getAll(),
+      available: ctx.modelRegistry.getAvailable(),
     };
     choice = resolveClaudeModel(raw, snapshot);
   } catch (err) {

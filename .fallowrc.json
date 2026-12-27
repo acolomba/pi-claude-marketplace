@@ -102,7 +102,7 @@
       },
       {
         "from": "child-hooks",
-        "allow": ["orchestrators", "platform", "shared"]
+        "allow": ["platform", "shared"]
       },
       {
         "from": "edge",

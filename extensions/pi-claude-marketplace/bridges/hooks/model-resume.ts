@@ -48,8 +48,7 @@ export interface ResumedSwitch {
   readonly to: ModelKey;
 }
 
-/** Whether `left` and `right` name one model. */
-export function sameModel(left: ModelKey, right: ModelKey): boolean {
+function sameModel(left: ModelKey, right: ModelKey): boolean {
   return left.provider === right.provider && left.id === right.id;
 }
 

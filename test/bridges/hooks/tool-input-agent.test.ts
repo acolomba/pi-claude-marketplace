@@ -25,11 +25,6 @@ describe("hookToolInputOf (D-RG4-03)", () => {
       },
     },
     {
-      label: "the value behind a model of the plugin agents (D-CPL4-09)",
-      input: { agent: "demo:reviewer", task: "Review.", model: "claude-plugins/opus" },
-      expected: { prompt: "Review.", subagent_type: "demo:reviewer", model: "opus" },
-    },
-    {
       label: "a background call",
       input: { agent: "demo:reviewer", task: "Review.", async: true },
       expected: { prompt: "Review.", subagent_type: "demo:reviewer", run_in_background: true },
@@ -169,42 +164,6 @@ describe("decodeAgentToolInput (D-RG4-03)", () => {
     });
   }
 
-  for (const { label, model, expected } of [
-    {
-      label: "keeps the model of the call for a rewrite that keeps the shown one (D-CPL4-09)",
-      model: "opus",
-      expected: "claude-plugins/opus",
-    },
-    {
-      label: "takes another model for a call on a model of the plugin agents (D-CPL4-09)",
-      model: "sonnet",
-      expected: "sonnet",
-    },
-  ]) {
-    test(label, () => {
-      // arrange
-      const original = { ...ORIGINAL, model: "claude-plugins/opus" };
-
-      // act
-      const decoded = decodeAgentToolInput(
-        original,
-        {
-          prompt: "Review the LICENSE.",
-          subagent_type: "demo:reviewer",
-          run_in_background: false,
-          model,
-        },
-        "single",
-      );
-
-      // assert
-      assert.deepStrictEqual(decoded, {
-        kind: "accepted",
-        input: { ...ORIGINAL, task: "Review the LICENSE.", model: expected },
-      });
-    });
-  }
-
   for (const { label, candidate, category } of [
     { label: "a string", candidate: "Review.", category: "shape" },
     { label: "null", candidate: null, category: "shape" },
@@ -276,16 +235,6 @@ describe("decodeAgentToolInput (D-RG4-03)", () => {
         description: "License review",
       },
       expected: { ...LAUNCH, task: "Review the LICENSE." },
-    },
-    {
-      label: "keeps the model of a launch that hooks read by its value (D-CPL4-09)",
-      original: { ...LAUNCH, model: "claude-plugins/opus" },
-      candidate: {
-        prompt: "Review the LICENSE.",
-        subagent_type: "demo:reviewer",
-        model: "opus",
-      },
-      expected: { ...LAUNCH, model: "claude-plugins/opus", task: "Review the LICENSE." },
     },
     {
       label: "takes a task for a fresh launch that names no agent (HMAT-03)",

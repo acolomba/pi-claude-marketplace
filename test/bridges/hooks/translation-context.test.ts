@@ -10,8 +10,7 @@
 //     empty string fallback (the first `SessionStart` may fire before
 //     Pi creates the session file);
 //   - the active model's id and the session's name are copied when Pi has
-//     them and left out when it has none, and a model of the plugin agents
-//     gives the id of the real model behind it (D-CPL4-09);
+//     them and left out when it has none;
 //   - a known child's root, when it has one, gives the hook-facing session
 //     fields, and `ownSessionId` stays the child's own (D-PG6-01, D-PG6-03).
 
@@ -34,8 +33,6 @@ import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace
 
 interface SessionFacts {
   readonly model?: NonNullable<ExtensionContext["model"]>;
-  /** What Pi's registry lists, each with a key. Without it no read is allowed. */
-  readonly models?: () => NonNullable<ExtensionContext["model"]>[];
   readonly sessionName?: string;
   /** A folder for a saved session, whose file Pi names before it writes it. */
   readonly sessionDir?: string;
@@ -65,15 +62,6 @@ function inMemoryContext(
     cwd,
     sessionManager,
     get modelRegistry(): ExtensionContext["modelRegistry"] {
-      const { models } = facts;
-      if (models !== undefined) {
-        // Pi owns the private state of its registry; only the lists are read.
-        return {
-          getAll: models,
-          getAvailable: models,
-        } as unknown as ExtensionContext["modelRegistry"];
-      }
-
       throw new Error("buildTranslationContext must not read modelRegistry");
     },
     model: facts.model,
@@ -353,47 +341,6 @@ describe("buildTranslationContext", () => {
       model: "sonnet-5",
       sessionTitle: "Release prep",
     });
-  });
-
-  test("D-CPL4-09: names the real model of a session on a model of the plugin agents", () => {
-    // arrange
-    const agentSonnet = { ...SONNET_MODEL, provider: "claude-plugins", id: "sonnet" };
-    const real = { ...SONNET_MODEL, id: "claude-sonnet-5-6" };
-    const context = inMemoryContext("agent-model-session", "/workspace/agent-model", {
-      model: agentSonnet,
-      models: () => [agentSonnet, real],
-    });
-
-    // act
-    const translationContext = buildTranslationContext(context);
-
-    // assert
-    assert.strictEqual(translationContext.model, "claude-sonnet-5-6");
-  });
-
-  test("NFR-2: leaves out the model and logs once when the models of Pi cannot be read", (t) => {
-    // arrange
-    const logged = captureDebugLog(t);
-    const context = inMemoryContext("agent-model-session", "/workspace/agent-model", {
-      model: { ...SONNET_MODEL, provider: "claude-plugins", id: "sonnet" },
-      models: () => {
-        throw new Error("runtime not bound");
-      },
-    });
-
-    // act
-    const translationContext = buildTranslationContext(context);
-
-    // assert
-    assert.deepStrictEqual(translationContext, {
-      sessionId: "agent-model-session",
-      transcriptPath: "",
-      cwd: "/workspace/agent-model",
-      ownSessionId: "agent-model-session",
-    });
-    assert.deepStrictEqual(logged, [
-      "[hooks] translation-context: reading Pi's models failed: runtime not bound",
-    ]);
   });
 
   test("leaves out the model and the title when Pi has no model and no session name (D-PG6-09)", () => {

@@ -127,14 +127,14 @@ test("MGRT-01: a built-in run writes the built-in form and records both forms on
   });
 });
 
-test("D-CPL4-01: both stored forms of an agent with a model name that model", () => {
+test("D-CPL4-01: both stored forms of an agent with a model leave the line out and record the value", () => {
   // arrange
   const input = agentInput({
     description: "d",
     model: "opus",
     tools: "Read, mcp__plugin_acme_db__query",
   });
-  const model = { modelLine: "model: claude-plugins/opus", originalModel: "opus" };
+  const model = { originalModel: "opus" };
 
   // act
   const { agent, recorded } = convertAgentGrantForms(input, {
