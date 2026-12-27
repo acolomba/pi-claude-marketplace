@@ -42,11 +42,11 @@ files_reviewed_list:
   - extensions/pi-claude-marketplace/shared/probe-classifiers.ts
 findings:
   critical: 0
-  warning: 1
-  info: 5
-  total: 6
+  warning: 0
+  info: 0
+  total: 0
   necessity: 0
-status: issues_found
+status: clean
 ---
 
 # Phase 3: Code Review Report
@@ -54,11 +54,11 @@ status: issues_found
 **Reviewed:** 2026-12-27T03:40:00Z
 **Depth:** standard
 **Files Reviewed:** 36
-**Status:** issues_found
+**Status:** clean. WR-01, IN-01, and IN-05 are resolved by `62c85d2`, IN-02 by `4e90758`, IN-03 by `92d17e3`, IN-04 by `1b31ee4`. IN-06 of the second review is resolved by `9771200`.
 
 ## Summary
 
-The review covered `git diff bd14c6fb3fb609123ed3fc982413510f65b7a50b 7e462c1743bc8b8130a63de67f8caef8327c32a5` over the 36 source files. One warning: tab completion can change a value that the user typed after `install --config`, and the changed value is then saved. Five smaller points follow.
+The review covered `git diff bd14c6fb3fb609123ed3fc982413510f65b7a50b 7e462c1743bc8b8130a63de67f8caef8327c32a5` over the 36 source files. The first review found one warning, that tab completion can change a value that the user typed after `install --config`, and five smaller points.
 
 Probes ran the extension with a stub Pi host, a throwaway home, and dummy values. The first two areas below were checked by probe and by reading, the other three by reading only. All are clean:
 
@@ -73,6 +73,8 @@ Probes ran the extension with a stub Pi host, a throwaway home, and dummy values
 ## Warnings
 
 ### WR-01: Completion after `install --config` rewrites the typed value
+
+**Status:** Resolved by 62c85d2. See [Second review](#second-review).
 
 **File:** `extensions/pi-claude-marketplace/edge/completions/provider.ts:406-443`
 
@@ -102,6 +104,8 @@ Use `head` for every `install` item, the plugin reference items too. Add a unit 
 
 ### IN-01: A pair before the plugin reference stops plugin completion
 
+**Status:** Resolved by 62c85d2. See [Second review](#second-review).
+
 **File:** `extensions/pi-claude-marketplace/edge/completions/provider.ts:421-423`
 
 **Issue:** D-PO3-03 lets `--config` stand anywhere after `install`. `extractPositionals` drops the flag but keeps its pair as a positional, so `install --config url=1 de<Tab>` offers nothing. `install --partial de<Tab>` offers `demo@fx`.
@@ -109,6 +113,8 @@ Use `head` for every `install` item, the plugin reference items too. Add a unit 
 **Fix:** For `install`, remove each `--config` and the word after it before the positionals are counted.
 
 ### IN-02: A quoted whole argument is echoed by the commands that refuse `--config`
+
+**Status:** Resolved by 4e90758. See [Second review](#second-review).
 
 **File:** `extensions/pi-claude-marketplace/edge/router.ts:375-378`
 
@@ -118,6 +124,8 @@ Use `head` for every `install` item, the plugin reference items too. Add a unit 
 
 ### IN-03: A line without `--config` gets the `--config` sentence
 
+**Status:** Resolved by 92d17e3. See [Second review](#second-review).
+
 **File:** `extensions/pi-claude-marketplace/edge/handlers/plugin/option-pairs.ts:106` and `:139`
 
 **Issue:** Any `install` line that holds `=` goes through `isPlainInstallLine`. `install demo@fx --scope=user` now says `install takes one <plugin>@<marketplace> reference and its flags. Put quotes around a --config value with spaces.` Before this phase it said `Unknown flag: "--scope=user".` The new text does not name the fault.
@@ -125,6 +133,8 @@ Use `head` for every `install` item, the plugin reference items too. Add a unit 
 **Fix:** Drop the second sentence when the line holds no `--config`. The first sentence repeats nothing of the line, so D-PO1-09 still holds.
 
 ### IN-04: Format characters in an option title reach the list
+
+**Status:** Resolved by 1b31ee4. See [Second review](#second-review).
 
 **File:** `extensions/pi-claude-marketplace/shared/notification-grammar.ts:1517-1519`
 
@@ -134,11 +144,56 @@ Use `head` for every `install` item, the plugin reference items too. Add a unit 
 
 ### IN-05: A doc comment stands on the wrong declaration
 
+**Status:** Resolved by 62c85d2. See [Second review](#second-review).
+
 **File:** `extensions/pi-claude-marketplace/edge/completions/provider.ts:317-324`
 
 **Issue:** The block that describes `flagValueCompletions` now stands above `FLAGS_WITH_TYPED_VALUE`, and the function has no comment.
 
 **Fix:** Move the constant above the block.
+
+## Second review
+
+**Reviewed:** 2026-12-27T04:06:10Z
+**Scope:** `git diff b9fd4b6 1b31ee4 -- extensions features test` (the production diff was read; the tests and scenarios were not read)
+**Result:** The six findings are resolved. One case of the IN-02 kind remains in `configure` (IN-06). It is older than the fixes.
+
+Probes ran with a stub Pi host and dummy homes below the scratchpad. No test suite was run.
+
+| Finding | First failing input, run again | Cases near the fix |
+| --- | --- | --- |
+| WR-01 | `... url="a  b" --pa` keeps both spaces | A tab before `--scope <Tab>` stays. An open quote, a pair position, a joined `--config=`, and `--config --pa` offer nothing |
+| IN-01 | `install --config depth=1 de` offers `demo@fx` | A pair before and after the reference, `--local --scope user`, and `--partial` complete. `runsAsTyped` is true for a complete line in both orders |
+| IN-02 | `uninstall "demo@fx --config url=DUMMY"` gives `Unknown flag: "--config".`, also with an open quote | `list`, `update`, `marketplace info`, a quote in mid-word, and a quoted whole line echo nothing. `marketplace add` of a quoted path with spaces and `-config` in it works |
+| IN-03 | `install demo@fx --scope=user` gives `Unknown flag: "--scope=user".` | `--scope=a=DUMMY`, `url=DUMMY`, `-config url=DUMMY`, and `--Config=url=DUMMY` keep the fixed sentence and echo nothing |
+| IN-04 | U+202E and U+2066 no longer reach the list | U+200D stays, as intended |
+| IN-05 | The comment stands above `flagValueCompletions` | None |
+
+`search` keeps a quoted term that holds `--config`, and still refuses the flag.
+
+`install --config` with a dependency cascade and with `--partial`, not probed in the first review, is clean:
+
+- Only the named plugin's values are saved. A dependency gets no entry, and its held-back notice stays.
+- A key that only the dependency declares is refused as unknown, and nothing is saved.
+- A cascade that fails on a partial dependency saves nothing. With `--partial`, it saves the pair for the named plugin only.
+- A later `install` of the promoted dependency with its own pair saves it and leaves the other entry as it was.
+
+## Info
+
+### IN-06: `configure` echoes a quoted argument that holds `--config`
+
+**Status:** resolved by `9771200`, with a scenario row and a unit row that failed before.
+
+**File:** `extensions/pi-claude-marketplace/edge/handlers/plugin/configure.ts:72`
+
+**Issue:** `configure` reads `--config` itself, so the router does not cut its line, and `parseConfigureLine` refuses a reference only when it holds `=`. `configure "demo@fx --config DUMMY"` prints `● fx --config DUMMY [user]` with `⊘ demo (failed) {not installed}`, and JSON mode records the same. A pair after the quoted argument does not change this. It needs three user errors (the flag, the quote, and a value without `=`), so the risk is low. `install` refuses the same argument.
+
+**Fix:**
+
+```ts
+const target =
+  ref.includes("=") || holdsConfigFlag(ref) ? undefined : splitPluginMarketplaceRef(ref);
+```
 
 ---
 
