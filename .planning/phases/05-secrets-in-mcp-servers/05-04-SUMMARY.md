@@ -88,7 +88,7 @@ status: complete
 | A server of a plugin from another source with the same names gets no secret | the notice had `"reason":"secret"`, expected `"reason":"unset"` |
 | A server that waits for a required secret starts with it after configure and a reload | the answer was `echo:ping`, expected `core-7:echo:ping` |
 | An optional secret gives an empty text until the user saves it | the second answer was `echo:ping`, expected `core-7:echo:ping` |
-| An entry whose command names another Node gets the right one | `the adapter mcp implementation did not finish listing the tools of demo/tagged` |
+| An entry whose command names another Node is written again when pi starts | `the adapter mcp implementation did not finish listing the tools of demo/tagged` |
 | The packed npm package ... prints a secret | the build stopped: `bridges/mcp/secret-command.ts uses import.meta in an unknown way` |
 | A changed secret reaches the server at the next reload | guard, passed before Task 2 |
 | The model gets [secret] in the answer of a server that got the secret in its env | written after the code of Task 1. It proves that a secret which a server now has is replaced in that server's results |
@@ -114,7 +114,7 @@ A second run found an import under another name (`w`) and a namespace import (`n
 | `saved-options.feature` with `builtin-options.feature` under the builtin profile, after Task 1 | passed |
 | Unit tests of the plan's lists | passed |
 | Direct coverage of the changed sources | 100% |
-| Integration: `adapter-expansion-conformance`, `mcp-adapter-entry-conformance` | 117 passed |
+| Integration: `adapter-expansion-conformance`, `mcp-adapter-entry-conformance`, after Task 1 | 117 passed |
 | `test/e2e/packaged-extension.test.ts` | passed |
 | `npm run build:package`, with `print-option.cjs` and without `print-option.js` | passed |
 | `npx tsc --noEmit`, `npm run fallow`, `npm run check:features`, 1139 architecture tests, on the last commit | passed |
