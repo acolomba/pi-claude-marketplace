@@ -52,6 +52,10 @@ const WRITING_TOKENS: ReadonlyMap<CommandId, ReadonlySet<string>> = new Map<
   ["plugin autoapply", new Set(["on", "off"])],
 ]);
 
+// D-PO3-05: `configure` lists the options of the plugin that is its one token.
+// Any second token can be a pair to save.
+const CONFIGURE_COMMAND_ID: CommandId = "plugin configure";
+
 const USER_VIEW: ScopeReadView = { scope: "user" };
 
 function isReadOnly(commandId: CommandId, args: string): boolean {
@@ -59,8 +63,13 @@ function isReadOnly(commandId: CommandId, args: string): boolean {
     return true;
   }
 
+  const tokens = tokenizeArgs(args);
+  if (commandId === CONFIGURE_COMMAND_ID) {
+    return tokens.length <= 1;
+  }
+
   const writing = WRITING_TOKENS.get(commandId);
-  return writing !== undefined && tokenizeArgs(args).every((token) => !writing.has(token.value));
+  return writing !== undefined && tokens.every((token) => !writing.has(token.value));
 }
 
 // ISO-03: a probe that throws cannot tell two folders apart, so the command

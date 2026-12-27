@@ -18,6 +18,7 @@ import { QUOTE_REFUSED, quotesEncloseWholeValues, splitOptionPair } from "./opti
 import { splitPluginMarketplaceRef, type PluginMarketplaceRef } from "./shared.ts";
 
 import type { TypedOption } from "../../../orchestrators/plugin/option-save.ts";
+import type { Scope } from "../../../shared/types.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 const USAGE = "Usage: /claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]";
@@ -83,7 +84,7 @@ function parseConfigureLine(args: string): ParsedLine {
 
 /** Factory: returns the handler, which forwards the router's command run (D-05). */
 export function makeConfigureHandler(): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
+  return async (args, ctx, run, view): Promise<void> => {
     const parsed = parseConfigureLine(args);
     if (!parsed.ok) {
       notifyUsageError(ctx, run, { message: parsed.message, usage: USAGE });
@@ -93,7 +94,9 @@ export function makeConfigureHandler(): SubcommandHandler {
     // The runtime context is read only once the arguments are valid.
     const { pairs, ...target } = parsed.line;
     if (pairs.length === 0) {
-      await listPluginOptions({ ctx, run, cwd: ctx.cwd, ...target, scopes: ["project", "user"] });
+      // ISO-01: a shared store is read once, as the user scope.
+      const scopes: readonly Scope[] = view === undefined ? ["project", "user"] : [view.scope];
+      await listPluginOptions({ ctx, run, cwd: ctx.cwd, ...target, scopes });
       return;
     }
 

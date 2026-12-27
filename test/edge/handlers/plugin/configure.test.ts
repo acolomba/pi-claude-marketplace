@@ -85,34 +85,54 @@ test("ends each key at its first = and keeps the text of a quoted value or pair"
   verifyBoundary();
 });
 
-test("D-PO3-05: lists the options of a project plugin for a line with no pair", async (t) => {
-  // arrange
-  const { cwd } = await createHermeticEnvironment(t, "configure-handler-");
-  const project = locationsFor("project", cwd);
-  const record = {
-    ...pluginRecord("/sources/catalog/demo", true),
-    userConfig: { url: { type: "string", title: "Server URL", description: "The server." } },
-  };
-  await seedState(project.extensionRoot, stateFor("project", "/sources/catalog", { demo: record }));
-  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
-    value: cwd,
-    reads: 1,
+for (const { label, view, message } of [
+  {
+    label: "both scopes without a read view",
+    view: undefined,
+    message:
+      "Options for demo@catalog [project]:\n  url -- Server URL (optional, not set)\n\n" +
+      "Options for demo@catalog [user]:\n  key -- Key (optional, not set)\n\n" +
+      "Set values with /claude:plugin configure demo@catalog KEY=VALUE.",
+  },
+  {
+    label: "the user scope alone with a read view",
+    view: { scope: "user" },
+    message:
+      "Options for demo@catalog:\n  key -- Key (optional, not set)\n\n" +
+      "Set values with /claude:plugin configure demo@catalog KEY=VALUE.",
+  },
+] as const) {
+  test(`D-PO3-05 / ISO-01: lists the options of ${label}, for a line with no pair`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "configure-handler-");
+    for (const { scope, userConfig } of [
+      {
+        scope: "project",
+        userConfig: { url: { type: "string", title: "Server URL", description: "The server." } },
+      },
+      {
+        scope: "user",
+        userConfig: { key: { type: "string", title: "Key", description: "The key." } },
+      },
+    ] as const) {
+      const demo = { ...pluginRecord("/sources/catalog/demo", true), userConfig };
+      const { extensionRoot } = locationsFor(scope, cwd);
+      await seedState(extensionRoot, stateFor(scope, "/sources/catalog", { demo }));
+    }
+
+    const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1, {
+      value: cwd,
+      reads: 1,
+    });
+
+    // act
+    await makeConfigureHandler()("demo@catalog", ctx, runWithNothingLoaded(), view);
+
+    // assert
+    assert.deepStrictEqual(notifications, [{ message, severity: "info" }]);
+    verifyBoundary();
   });
-
-  // act
-  await makeConfigureHandler()("demo@catalog", ctx, runWithNothingLoaded());
-
-  // assert
-  assert.deepStrictEqual(notifications, [
-    {
-      message:
-        "Options for demo@catalog:\n  url -- Server URL (optional, not set)\n\n" +
-        "Set values with /claude:plugin configure demo@catalog KEY=VALUE.",
-      severity: "info",
-    },
-  ]);
-  verifyBoundary();
-});
+}
 
 for (const { label, args, sentence } of [
   {
