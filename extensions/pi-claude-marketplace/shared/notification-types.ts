@@ -297,11 +297,6 @@ export type Reason =
   // `requires pi-mcp-adapter` when only the adapter would.
   | "requires mcp"
   | "requires builtin mcp"
-  // D-PG10-06: a required plugin option has no default, so `--partial`
-  // installs the plugin with that option unset. A typed kind, not a note, as
-  // `unsupported mcp` is: the token rides the row, and the option keys ride
-  // the resolver note and the info advisory line.
-  | "options not set"
   // D-SG-07 / SG-PRC-06: a git-source operation found no usable git on PATH:
   // git is absent, the macOS xcrun shim stands in for it, or only a batch
   // launcher is found (D-SG-04). A token cannot interpolate, so the
@@ -328,10 +323,9 @@ export type Reason =
   | "workflow kept"
   // D-PO1-08: a saved option value does not fit its option. In the result of
   // `/claude:plugin configure`, also a key that the plugin does not declare or
-  // a typed value that does not fit. `options not set` means a required option
-  // that has no value, and `unreadable` means that the saved values or the
-  // options of a record cannot be read. The keys ride the row's cause line,
-  // and no text repeats a value (D-PO1-09).
+  // a typed value that does not fit. `unreadable` means that the saved values
+  // or the options of a record cannot be read. The keys ride the row's cause
+  // line, and no text repeats a value (D-PO1-09).
   | "invalid options";
 
 /** Reasons that describe a content row rather than marketplace absence. */
@@ -1157,6 +1151,12 @@ export interface RetainedWorkflowStaging {
   readonly envelopeCount?: number;
 }
 
+/** D-PO3-02: how many options of an installed plugin are not set, and how many of them are required. */
+export interface UnsetOptionCount {
+  readonly count: number;
+  readonly required: number;
+}
+
 /** Standard marketplace/plugin notification cascade. */
 export interface CascadeNotificationMessage {
   readonly kind?: "cascade";
@@ -1175,6 +1175,12 @@ export interface CascadeNotificationMessage {
    */
   readonly advisories?: readonly string[];
   readonly retainedWorkflows?: readonly RetainedWorkflowStaging[];
+  /**
+   * D-PO3-02: set only by an install that leaves options unset. The text form
+   * says it with the line in `advisories`, and the JSON form also carries the
+   * two numbers.
+   */
+  readonly unsetOptions?: UnsetOptionCount;
   /**
    * APL-04 / D-14: set only by the `pending` composer, when its list holds a
    * change `/claude:plugin apply` would make. It selects the apply trailer.

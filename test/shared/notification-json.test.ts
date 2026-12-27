@@ -1164,6 +1164,25 @@ test("keeps empty advisory and retained-workflow lists as empty arrays", () => {
   });
 });
 
+test("D-PO3-02: writes the two numbers of unset options and no other field of the carrier", () => {
+  // arrange
+  const unsetOptions = { count: 2, required: 0, keys: ["mode"] };
+  const presentation: CascadePresentation = { ...presentationOf([]), unsetOptions };
+
+  // act
+  const payload = toWirePayload(presentation, {
+    kind: "command",
+    commandId: "plugin",
+    invocationId: "test-run",
+  });
+
+  // assert
+  assert.deepStrictEqual(payload, {
+    ...expectedInfoPayload([]),
+    unsetOptions: { count: 2, required: 0 },
+  });
+});
+
 test("gives each of two adjacent rows its own explicit scope", () => {
   // arrange
   const presentation = presentationOf([

@@ -39,6 +39,34 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-PO3-02: the line stands after the rows and before the reload hint. The
+    // count moves no severity, so the row stays at `info`.
+    "success-with-unset-options": {
+      pi: piWithBothLoaded(),
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                severity: "info",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        advisories: [
+          "2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 2, required: 1 },
+      },
+    },
+
     // SEV-01: both declared companions are unloaded, so the otherwise-clean
     // install row stamps `warning` (silent degradation) and the cascade carries
     // the `needs attention` summary line. The per-row bytes are unchanged from
@@ -392,31 +420,6 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
                 status: "partially-available",
                 name: "helper",
                 reasons: ["unsupported mcp"],
-                partialHint: true,
-                severity: "error",
-              },
-            ],
-          },
-        ],
-      },
-    },
-
-    // D-PG10-06: a required option has no default, so the plugin is partially
-    // available and a normal install refuses with `{options not set}` and the
-    // `--partial` hint. The option keys ride the resolver note, not the token.
-    "failure-options-not-set": {
-      pi: piWithBothLoaded(),
-      expectedSeverity: "error",
-      message: {
-        marketplaces: [
-          {
-            name: "official",
-            scope: "user",
-            plugins: [
-              {
-                status: "partially-available",
-                name: "helper",
-                reasons: ["options not set"],
                 partialHint: true,
                 severity: "error",
               },

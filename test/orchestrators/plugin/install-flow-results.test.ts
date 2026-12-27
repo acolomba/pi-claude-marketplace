@@ -22,6 +22,7 @@ import {
   promoteDependencyRecord,
   promotedRowOutcome,
   standaloneMarketplaceRefusal,
+  unsetOptionsReport,
   writeOrchestratedDeclarations,
   writeReEnabledCascadeMemberConfigEntries,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-flow-results.ts";
@@ -394,14 +395,15 @@ describe("row outcomes", () => {
       resourcesChanged: true,
     },
   ] as const) {
-    test(`projects a ${orchestrated ? "silent" : "rendered"} promotion`, () => {
+    test(`projects a ${orchestrated ? "silent" : "rendered"} promotion`, async () => {
       // arrange
       const { ctx, run, notifications } = makeCtx();
 
       // act
-      const outcome = promotedRowOutcome({
+      const outcome = await promotedRowOutcome({
         ctx,
         run,
+        cwd: "/workspace",
         marketplace: "mp",
         scope: "project",
         plugin: "app",
@@ -410,6 +412,7 @@ describe("row outcomes", () => {
           declaresAgents: true,
           declaresMcp: false,
           declaresWorkflows: true,
+          userConfig: undefined,
           materialized,
           mcpConfigNotices: [],
         },
@@ -429,6 +432,41 @@ describe("row outcomes", () => {
       assert.strictEqual(notifications.length, orchestrated ? 0 : 1);
     });
   }
+
+  test("D-PO3-02: renders the line on unset options after a promotion's row", async () => {
+    // arrange
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await promotedRowOutcome({
+      ctx,
+      run,
+      cwd: "/workspace",
+      marketplace: "mp",
+      scope: "project",
+      plugin: "app",
+      promotion: {
+        version: "1.2.3",
+        declaresAgents: false,
+        declaresMcp: false,
+        declaresWorkflows: false,
+        userConfig: { mode: { type: "string", title: "Mode", description: "The mode." } },
+        materialized: [],
+        mcpConfigNotices: [],
+      },
+      orchestrated: false,
+    });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "● mp [project]\n" +
+          "  ● app v1.2.3 (installed) {already installed, dependency promoted}\n\n" +
+          "1 userConfig option not yet set -- run /claude:plugin configure app@mp KEY=VALUE.",
+      },
+    ]);
+  });
 
   test("renders a declaration-only install from the stored record", () => {
     // arrange
@@ -531,6 +569,55 @@ describe("row outcomes", () => {
   }
 });
 
+describe("unsetOptionsReport", () => {
+  const schema = {
+    token: { type: "string", title: "Token", description: "The token.", required: true },
+    mode: { type: "string", title: "Mode", description: "The mode.", default: "fast" },
+  } as const;
+
+  for (const { label, declared, options, expected } of [
+    {
+      label: "nothing for a plugin without options",
+      declared: undefined,
+      options: {},
+      expected: {},
+    },
+    {
+      label: "nothing when every option has a saved value",
+      declared: schema,
+      options: { token: "dummy", mode: "slow" },
+      expected: {},
+    },
+    {
+      label: "the line and the numbers for the options without a saved value",
+      declared: schema,
+      options: { mode: "slow" },
+      expected: {
+        advisories: [
+          "1 userConfig option not yet set (1 required) -- run /claude:plugin configure app@mp KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 1 },
+      },
+    },
+  ]) {
+    test(`D-PO3-02: gives ${label}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "install-results-unset-options-");
+      const { baseConfigJsonPath } = locationsFor("user", cwd);
+      await writeFile(
+        baseConfigJsonPath,
+        JSON.stringify({ pluginConfigs: { "app@mp": { options } } }),
+      );
+
+      // act
+      const report = await unsetOptionsReport(cwd, "app@mp", declared);
+
+      // assert
+      assert.deepStrictEqual(report, expected);
+    });
+  }
+});
+
 describe("promotion", () => {
   test("ignores absent, direct, pinned, and unaccepted partial records", async (t) => {
     // arrange
@@ -623,10 +710,53 @@ describe("promotion", () => {
       declaresAgents: true,
       declaresMcp: { kind: "mcp", runEvery: "adapter" },
       declaresWorkflows: false,
+      userConfig: {},
       materialized: [],
       mcpConfigNotices: [],
     });
   });
+
+  for (const { label, recorded, userConfig } of [
+    {
+      label: "the options that the record holds",
+      recorded: { mode: { type: "string", title: "Mode", description: "The mode." } },
+      userConfig: { mode: { type: "string", title: "Mode", description: "The mode." } },
+    },
+    {
+      label: "no options when those of the record do not parse",
+      recorded: { mode: { type: "string" } },
+      userConfig: undefined,
+    },
+  ]) {
+    test(`D-PO3-02: an enabled dependency promoted without materializing carries ${label}`, async (t) => {
+      // arrange
+      const { cwd, locations } = await tempLocations(t, "install-results-promotion-options-");
+      const { ctx, run } = makeCtx();
+      const record = pluginRecord({ provenance: "dependency", userConfig: recorded });
+
+      // act
+      const promotion = await promoteDependencyRecord({
+        opts: { ctx, run, scope: "project", cwd, marketplace: "mp", plugin: "app" },
+        state: stateWith(record),
+        locations,
+        orchestrated: true,
+        config: {
+          current: { schemaVersion: 1 },
+          other: { schemaVersion: 1 },
+          targetIsLocal: false,
+        },
+        capture: { rollbackPartials: [], version: undefined },
+        transaction: { runPhases, withLockedStateTransaction },
+        sink: { mcpConfigNotices: [] },
+        env: {},
+        removalOps: REMOVAL_OPS,
+      });
+
+      // assert
+      assert.strictEqual(record.provenance, "explicit");
+      assert.deepStrictEqual(promotion?.userConfig, userConfig);
+    });
+  }
 
   for (const { label, hookEntries, declaresAgents } of [
     {
@@ -707,6 +837,7 @@ describe("promotion", () => {
         declaresAgents,
         declaresMcp: false,
         declaresWorkflows: false,
+        userConfig: {},
         materialized: [],
         mcpConfigNotices: [],
       });
@@ -843,7 +974,8 @@ describe("promotion", () => {
       })),
       [{ key: "app@mp", userConfig, hasStagedHooks: false }],
     );
-    assert.strictEqual(promotion?.version, "1.2.3");
+    assert.deepStrictEqual(promotion?.userConfig, userConfig);
+    assert.strictEqual(promotion.version, "1.2.3");
     assert.deepStrictEqual(sink.mcpConfigNotices, []);
   });
 
@@ -982,6 +1114,7 @@ describe("promotion", () => {
         declaresAgents,
         declaresMcp,
         declaresWorkflows: false,
+        userConfig: undefined,
         materialized: [
           {
             key: "app@mp",
@@ -1674,14 +1807,15 @@ describe("D-SG-22: clone notes on the install's rows", () => {
     ]);
   });
 
-  test("names the clone a re-materialized promotion made", () => {
+  test("names the clone a re-materialized promotion made", async () => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
 
     // act
-    promotedRowOutcome({
+    await promotedRowOutcome({
       ctx,
       run,
+      cwd: "/workspace",
       marketplace: "mp",
       scope: "project",
       plugin: "app",
@@ -1690,6 +1824,7 @@ describe("D-SG-22: clone notes on the install's rows", () => {
         declaresAgents: false,
         declaresMcp: false,
         declaresWorkflows: false,
+        userConfig: undefined,
         materialized: [],
         mcpConfigNotices: [],
       },
@@ -1886,14 +2021,15 @@ describe("D-SG-22 / D-MF-04: the blocks of the marketplaces an install added", (
     );
   });
 
-  test("appends the block after a promotion's block", () => {
+  test("appends the block after a promotion's block", async () => {
     // arrange
     const { ctx, run, notifications } = makeCtx();
 
     // act
-    promotedRowOutcome({
+    await promotedRowOutcome({
       ctx,
       run,
+      cwd: "/workspace",
       marketplace: "mp",
       scope: "project",
       plugin: "app",
@@ -1902,6 +2038,7 @@ describe("D-SG-22 / D-MF-04: the blocks of the marketplaces an install added", (
         declaresAgents: false,
         declaresMcp: false,
         declaresWorkflows: false,
+        userConfig: undefined,
         materialized: [],
         mcpConfigNotices: [],
       },

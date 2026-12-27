@@ -17,6 +17,7 @@ import {
   type PluginPartiallyInstalledMessage,
   type PluginUnavailableMessage,
   type StatusToken,
+  type UnsetOptionCount,
 } from "../../shared/notification-types.ts";
 import { PathContainmentError } from "../../shared/path-safety.ts";
 import {
@@ -26,7 +27,6 @@ import {
   SOURCE_DIR_MISSING_NOTE,
   STRICT_CONFLICT_NOTE_TAIL,
   USER_CONFIG_MALFORMED_NOTE,
-  USER_CONFIG_UNSET_NOTE,
 } from "../../shared/probe-classifiers.ts";
 import { redactCauseChain, redactedRollbackPartials } from "../../shared/redact-absolute-paths.ts";
 
@@ -583,26 +583,6 @@ function errnoReasonFromNote(reason: string): ContentReason | undefined {
 }
 
 /**
- * D-PG10-05 / D-PG10-06: the two option notes, mirroring
- * `classifyResolverNote`. The unset note follows the `contains <kind>` rule
- * for the kind `userConfig`. Returns undefined for any other note.
- */
-function userConfigNoteReasons(
-  reason: string,
-  partialable: boolean,
-): readonly ContentReason[] | undefined {
-  if (reason.startsWith(USER_CONFIG_MALFORMED_NOTE)) {
-    return ["invalid manifest"];
-  }
-
-  if (reason.startsWith(USER_CONFIG_UNSET_NOTE)) {
-    return partialable ? narrowUnsupportedKinds(["userConfig"]) : ["unsupported source"];
-  }
-
-  return undefined;
-}
-
-/**
  * Map ONE resolver note to its closed-set reason tokens. Arm order is
  * load-bearing and documented on `narrowResolverReasons`; returns an empty
  * list for a note that classifies to nothing.
@@ -668,11 +648,10 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
     return ["unreadable manifest"];
   }
 
-  // D-PG10-05 / D-PG10-06: option keys are author text, so the option notes
-  // run before the `includes("source")` catch-all.
-  const optionReasons = userConfigNoteReasons(reason, partialable);
-  if (optionReasons !== undefined) {
-    return optionReasons;
+  // D-PG10-05: an option key is author text, so the option note runs before
+  // the `includes("source")` catch-all.
+  if (reason.startsWith(USER_CONFIG_MALFORMED_NOTE)) {
+    return ["invalid manifest"];
   }
 
   if (reason.includes("source")) {
@@ -707,10 +686,8 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
  *   2. the `source dir does not exist` note -> `source missing` (SRC-01);
  *      the `plugin manifest resolves outside the` note -> `unreadable
  *      manifest` (D-PL2-24); the `malformed userConfig` note -> `invalid
- *      manifest` (D-PG10-05); the `required userConfig options have no
- *      default` note -> the `userConfig` kind marker when partialable and
- *      `unsupported source` beside a structural note (D-PG10-06); any other
- *      "source" substring -> `unsupported source`
+ *      manifest` (D-PG10-05); any other "source" substring ->
+ *      `unsupported source`
  *   3. errno-like substrings (EACCES / EPERM / ENOENT / SyntaxError)
  *   4. permissive fallback: `unsupported source`
  * Steps 3-4 are defensive for notes already serialised by deeper helpers;
@@ -728,11 +705,11 @@ function classifyResolverReason(reason: string, partialable: boolean): readonly 
  *
  * SURF-01 / WR-01 / D-64-07: `partialable` is the resolver arm discriminant
  * (`err.shape.partialable`). It defaults to the `unavailable` arm (`false`)
- * and affects the non-carve-out `contains <kind>` note handler (step 1b) and
- * the unset-options note (step 2) -- the component-axis token is emitted for
- * such a note on the partially-available arm; beside a structural note the
- * `unavailable` arm keeps it on the source axis (`unsupported source`),
- * agreeing with `narrowResolverNotes`.
+ * and affects only the non-carve-out `contains <kind>` note handler (step 1b):
+ * the component-axis token is emitted for such a note on the
+ * partially-available arm; beside a structural note the `unavailable` arm
+ * keeps it on the source axis (`unsupported source`), agreeing with
+ * `narrowResolverNotes`.
  *
  * D-90-05: on the `unavailable` arm, when every note names an unsupported
  * kind, the plugin is unavailable only for its kinds, and the row takes the
@@ -779,6 +756,19 @@ export function narrowNotInstallableReasons(
   shape: Extract<PluginShapeErrorShape, { kind: "not-installable" | "no-longer-installable" }>,
 ): readonly ContentReason[] {
   return narrowResolverReasons(shape.reasons, shape.unsupportedKinds, shape.partialable);
+}
+
+/**
+ * D-PO3-02: the one line that says how many options of the plugin are not set,
+ * and which command sets them. It names no option and no value (D-PO1-09).
+ */
+export function unsetOptionsLine(pluginId: string, { count, required }: UnsetOptionCount): string {
+  const options = count === 1 ? "option" : "options";
+  const ofRequired = required > 0 ? ` (${required} required)` : "";
+  return (
+    `${count} userConfig ${options} not yet set${ofRequired} -- ` +
+    `run /claude:plugin configure ${pluginId} KEY=VALUE.`
+  );
 }
 
 export function classifyInstallFailure(

@@ -58,6 +58,7 @@ import {
   promoteDependencyRecord,
   promotedRowOutcome,
   standaloneMarketplaceRefusal,
+  unsetOptionsReport,
   writeOrchestratedDeclarations,
   writeReEnabledCascadeMemberConfigEntries,
 } from "./install-flow-results.ts";
@@ -1315,9 +1316,10 @@ async function installPluginWithTransaction(
     // to collect. The row is the whole report, followed by the MCP config
     // notices of a re-materialization (AFILE-04).
     case "promoted":
-      finalOutcome = promotedRowOutcome({
+      finalOutcome = await promotedRowOutcome({
         ctx,
         run,
+        cwd,
         marketplace,
         scope,
         plugin,
@@ -1459,6 +1461,8 @@ async function installPluginWithTransaction(
           ],
           undefined,
           "single",
+          // D-PO3-02: the options of the plugin the user named, not of a dependency.
+          await unsetOptionsReport(cwd, rootKey, installCtx.resolved.declaredUserConfig),
         );
         cascadeStagingDiagnostics(outcome.members, scope, {
           key: rootKey,

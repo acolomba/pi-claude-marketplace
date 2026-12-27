@@ -161,7 +161,6 @@ const REASONS = {
   "already added": true,
   "requires mcp": true,
   "requires builtin mcp": true,
-  "options not set": true,
   "git missing": true,
   "hook type mismatch": true,
   "hook matcher mismatch": true,
@@ -385,6 +384,12 @@ const ENVELOPE_FIELDS = {
   summary: Type.Optional(Type.String()),
 };
 
+/** D-PO3-02: how many options of an installed plugin are not set. */
+const UNSET_OPTIONS = Type.Object(
+  { count: COUNT, required: COUNT },
+  { additionalProperties: false },
+);
+
 /**
  * D-04: a cascade. `marketplaces: []` is the empty cascade. Exported for the
  * JSON strategy's cascade overload, which reads its static type.
@@ -399,6 +404,7 @@ export const CASCADE_PAYLOAD_SCHEMA = Type.Object(
     marketplaces: Type.Array(MARKETPLACE_BLOCK),
     advisories: Type.Optional(Type.Array(Type.String())),
     retainedWorkflows: Type.Optional(Type.Array(RETAINED_WORKFLOW)),
+    unsetOptions: Type.Optional(UNSET_OPTIONS),
   },
   { additionalProperties: false },
 );

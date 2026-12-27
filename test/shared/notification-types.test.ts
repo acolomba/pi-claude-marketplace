@@ -72,6 +72,12 @@ void ({
 } satisfies ReconcilePendingEmptyMessage);
 // @ts-expect-error D-08 / D-14: a pending empty message names the command that found nothing.
 void ({ kind: "reconcile-pending-empty" } satisfies ReconcilePendingEmptyMessage);
+void ({
+  marketplaces: [],
+  unsetOptions: { count: 2, required: 1 },
+} satisfies CascadeNotificationMessage);
+// @ts-expect-error D-PO3-02: the count of unset options names the required ones too.
+void ({ marketplaces: [], unsetOptions: { count: 2 } } satisfies CascadeNotificationMessage);
 // @ts-expect-error retained workflow observations carry facts, not formatted lines.
 void ({ marketplaces: [], retainedWorkflows: ["staging"] } satisfies CascadeNotificationMessage);
 void ({
@@ -187,7 +193,6 @@ const EXPECTED_REASONS = [
   "already added",
   "requires mcp",
   "requires builtin mcp",
-  "options not set",
   "git missing",
   "hook type mismatch",
   "hook matcher mismatch",
