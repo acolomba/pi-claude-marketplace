@@ -295,6 +295,13 @@ const rowFaults = {
       ["app stays at 1.0.0: version 2.0.0 falls", "Updated app: 1.0.0 \u2192 2.0.0. It falls"],
       ["Also enabled: lib@tools.", "lib@tools installed (dependency enabled)"],
       ["app@tools [user]: unreadable.", "lib@tools [user]: unreadable."],
+      [
+        "The offered version leaves out:",
+        "The current installation is supported. Updating introduces unsupported content:",
+      ],
+      ["Update failed for app: marketplace not added.", "A marketplace operation has failed."],
+      [" Already updated: app@tools.", ""],
+      ["\u2713 Reinstalled 1 plugin.", "\u2713 Reinstalled 1 plugin. Content left out: opt."],
       ["Pruned 1 unused dependency: fresh@tools", "Pruned 1 unused dependency: old@tools"],
     ];
     const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
@@ -312,6 +319,16 @@ const rowFaults = {
   "false reload": (lines) => {
     assert.equal(lines.at(-3).trim(), "", "a reload is offered already");
     return lines.with(-3, "  Changes applied. Reload now ^R");
+  },
+  "needless hint": (lines) => {
+    const hint = "Enter select \u00b7 Esc back";
+    assert.ok(lines.at(-1).includes(hint), "no question with one answer");
+    return lines.with(-1, lines.at(-1).replace(hint, "Tab/\u2190\u2192 choose \u00b7 " + hint));
+  },
+  "older offer": (lines) => {
+    const row = lines.findIndex((line) => line.includes("Update available: 1.0.0 \u2192 3.0.0"));
+    assert.ok(row >= 0, "no form names the newest offer");
+    return lines.with(row, "    Installed and offered: 1.0.0");
   },
   "lost hints": (lines) => lines.toSpliced(-2, 2, "", ""),
   "forged action": (lines) => {

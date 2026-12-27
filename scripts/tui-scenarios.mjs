@@ -1673,6 +1673,16 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "Info names what an update of the same version leaves out",
+  "Info names what an update of a plugin without a version leaves out",
+  "Info of an update claims nothing about the installation of a disabled plugin",
+  "An update after the marketplace is gone names the plugin and the reason",
+  "An error that ends an update names the plugins that moved",
+  "An error that ends a reinstall asks for a reload",
+  "An option without a value is no content that a reinstall left out",
+  "A question with one answer names no key that chooses",
+  "Enabling a plugin without all its parts names what stays out",
+  "Retry of the last plugin shows the offer that needs Partial now",
   "A prune after a dry run removes what is unused then",
   "A prune keeps what the user installed and what a disabled plugin needs",
   "A prune that cannot read a plugin's dependencies removes nothing",

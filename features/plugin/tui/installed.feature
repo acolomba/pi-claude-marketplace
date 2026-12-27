@@ -597,7 +597,7 @@ Feature: Plugin TUI installed
       """
       ❯ ◉ app (partially-installed)  @tools  [project]
       ✓ Enabled app. Omitted: unsupported hooks.
-      1-1 of 1   Changes applied. Reload now ^R
+      1\u20131 of 1   Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |

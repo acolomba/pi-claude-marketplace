@@ -1810,7 +1810,7 @@ Feature: Plugin TUI retry
       ⊘ Update failed: network error.  [project]
       /claude:plugin update --scope project
       ✓ Updated lib: 1.0.0 → 3.0.0. Omitted: unsupported hooks.
-      1-3 of 3   Changes applied. Reload now ^R
+      1\u20133 of 3   Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |

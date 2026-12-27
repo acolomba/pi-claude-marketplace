@@ -1106,6 +1106,30 @@ cases.push(
     ["X Right Enter Down Enter Home End", fails, "Back Right Right Enter Back Exit"],
   ),
   route(
+    "U41-same",
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
+    "X Right Enter Down Enter End Up Enter Back Back Back Exit",
+    "Only Pi can offer other content under the installed version. The comparison has a newer one.",
+  ),
+  route(
+    "U41-none",
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
+    "X Right Enter Down Enter Down Down Enter Back Back Back Exit",
+    "Only Pi has a plugin without a version. The comparison has two versions.",
+  ),
+  route(
+    "U42-off",
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib, false), ...newer }]),
+    "X Right Enter Down Enter Up Enter Back Back Back Exit",
+    "The pin calls the installation of a disabled plugin supported. The comparison has an offer that Pi can use whole.",
+  ),
+  route(
+    "U43-gone",
+    catalog([tools(project)], [app], [{ ...held(project), ...newer }]),
+    "X Right Enter Down Enter Home End Back Back Exit",
+    "Only Pi has another process that removes the marketplace. The comparison ends in the form.",
+  ),
+  route(
     "R31-form",
     catalog(
       [{ ...tools(project), layers: twoLayers }],
@@ -1205,6 +1229,24 @@ cases.push(
     ...click("Update plugins"),
     "Enter End Enter Back Exit",
   ]),
+  route(
+    "B10-thrown",
+    bulk,
+    "X Right Ctrl+A Enter End Back Back Exit",
+    "No command of the pin ends with an error. The comparison ends in the form.",
+  ),
+  route(
+    "B10-again",
+    bulk,
+    "X Right Ctrl+A Down Enter Enter Home Back Back Exit",
+    "No command of the pin ends with an error. The comparison ends in the form.",
+  ),
+  route(
+    "B11-option",
+    catalog([tools(project)], [app], [held(project)]),
+    "X Right Ctrl+A Down Enter Enter Home Enter Back Right Right Enter Back Exit",
+    "The pin has no plugin with options. The comparison reinstalls one without any.",
+  ),
   route(
     "B8-installed",
     catalog([tools(project), more], [app, tool], [held(project), held(user, false, tool)]),
@@ -1997,6 +2039,12 @@ cases.push(
     "Only Pi has data on the disk.",
   ),
   route(
+    "Y36-needs",
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
+    "X Right Enter Down Enter End Enter Up Enter Back Back Back Exit",
+    "Only Pi has a source that moves before Retry. The comparison refuses in the form.",
+  ),
+  route(
     "Y34-changed",
     {
       ...catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
@@ -2221,6 +2269,15 @@ cases.push(
     "Another Pi installs other after the question, so lib stays.",
   ),
   route(
+    "N38-one",
+    needed([
+      ["lib", [], unasked],
+      ["top", ["lib"]],
+    ]),
+    "X Right Enter End Up Enter End Back Back Exit",
+    "The pin offers to remove a dependency that the command refuses to remove.",
+  ),
+  route(
     "N35-needed",
     needed([
       ["lib", [], unasked],
@@ -2304,6 +2361,12 @@ cases.push(
     ),
     "X I Enter End Enter Back Back Exit",
     "The pin disables a plugin that another one needs.",
+  ),
+  route(
+    "E37-part",
+    catalog([tools(project)], [app], [held(project, false, app, false)]),
+    "X I Enter Back Exit",
+    "The result of the pin names nothing that stays out.",
   ),
   route(
     "E35-back",
@@ -4209,6 +4272,56 @@ const branches = [
     "update",
     "The form of an update opens without its source",
     [["U32-unknown", [], 15, "unexpected request"]],
+  ],
+  [
+    "update",
+    "Info names what an update of the same version leaves out",
+    [["U41-same", [], 12, "lost omission"]],
+  ],
+  [
+    "update",
+    "Info names what an update of a plugin without a version leaves out",
+    [["U41-none", [], 12, "lost omission"]],
+  ],
+  [
+    "update",
+    "Info of an update claims nothing about the installation of a disabled plugin",
+    [["U42-off", [], 11, "wrong reason"]],
+  ],
+  [
+    "update",
+    "An update after the marketplace is gone names the plugin and the reason",
+    [["U43-gone", [], 9, "wrong reason"]],
+  ],
+  [
+    "bulk",
+    "An error that ends an update names the plugins that moved",
+    [["B10-thrown", [], 14, "wrong reason"]],
+  ],
+  [
+    "bulk",
+    "An error that ends a reinstall asks for a reload",
+    [["B10-again", [], 14, "lost notice"]],
+  ],
+  [
+    "bulk",
+    "An option without a value is no content that a reinstall left out",
+    [["B11-option", [], 10, "wrong reason"]],
+  ],
+  [
+    "uninstall",
+    "A question with one answer names no key that chooses",
+    [["N38-one", [], 7, "needless hint"]],
+  ],
+  [
+    "installed",
+    "Enabling a plugin without all its parts names what stays out",
+    [["E37-part", [], 9, "lost omission"]],
+  ],
+  [
+    "retry",
+    "Retry of the last plugin shows the offer that needs Partial now",
+    [["Y36-needs", [], 14, "older offer"]],
   ],
   ["update", "Info shows what an update brings", [["U33-info", [], 11, "lost omission"]]],
   [
