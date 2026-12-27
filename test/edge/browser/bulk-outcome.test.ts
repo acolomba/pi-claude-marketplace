@@ -93,6 +93,7 @@ function resultOf({ rows = [], events, notes = [], command = {}, market = "" }: 
   return report && bulkText(report, { action: "update", ...command }, market);
 }
 
+const many = Array.from({ length: 40 }, (_, i) => "p" + String(i));
 const app = "app@tools [project]: 1.0.0 \u2192 2.0.0.";
 
 describe("The result of an update of several plugins", () => {
@@ -295,6 +296,13 @@ describe("The result of an update of several plugins", () => {
       market: "tools in Project scope",
       text: "The plugins of tools in Project scope are already up to date.",
       causes: [],
+    },
+    {
+      title: "three of forty plugins, and each of them in the message",
+      rows: [moved("app"), ...many.map((name) => failing(name, ["source missing"]))],
+      text: "Updated 1 plugin. Failed: p0, p1, p2 and 37 more.",
+      isError: true,
+      causes: [app, ...many.map((name) => name + "@tools [project]: source missing.")],
     },
     {
       title: "no plugin in either scope",

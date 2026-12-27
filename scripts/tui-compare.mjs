@@ -1452,6 +1452,14 @@ const lengths = {
   "Y7-secret": 8,
   "Y8-dependency": 9,
   "Y9-refused": 12,
+  "B1-actions": 12,
+  "B2-installed": 11,
+  "B2-count": 7,
+  "B3-market": 19,
+  "B4-local": 16,
+  "B5-causes": 12,
+  "B6-stopped": 13,
+  "B7-none": 25,
 };
 for (const [target, install, second, pending] of [
   ["user-base", 7, 9, 10],

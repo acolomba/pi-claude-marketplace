@@ -142,6 +142,20 @@ node scripts/tui-compare.mjs --case R31-form,R33-moves,R33-moves-60x20-dark-colo
 
 A reinstall deletes the saved data unless `Keep data` is on. The form must open on that box, with the box off, and `Enter` there must start nothing. The pin has no files, so only Pi can show what happened to them. "Reinstall deletes or keeps the saved data as chosen" reads the data folder and the staged files on disk. "A reinstall that fails keeps the saved data" holds the lock of the scope. "Reinstall needs no network" counts the requests at a git host that answers 503.
 
+### Check what Update plugins leaves out
+
+The scenarios are in `features/plugin/tui/bulk.feature`. The first command runs the five that the pin shares.
+
+```sh
+node scripts/tui-scenarios.mjs '^(Installed has its actions|Update plugins)'
+npm run test:cucumber:profile -- --profile adapter features/plugin/tui/bulk.feature --parallel 4
+node scripts/tui-compare.mjs --case B1-actions,B2-installed,B3-market,B4-local,B7-none
+```
+
+The result must name each plugin that did not get its new version. The pin has no group for a plugin whose new version came in with parts left out, so `scripts/tui-reference.mjs` adds the group `Content left out` to its words. It also adds a line for each plugin to the message.
+
+The pin holds no plugin back, and its updates never fail or stop early. So three scenarios run only in Pi: "An update of several plugins says how far it is", "The result of a bulk update names each plugin by its cause" and "A bulk update that stops names what it did not start". The last one also compares the files of the other scope before and after the command.
+
 ### Replay a changed case
 
 Use `--record-selected DIRECTORY ID,ID` while you work on one area. Give the checker a new directory and the exact case IDs, separated by commas without spaces. Run the shared steps on the pin first. Then run the same scenarios in Pi. These examples use the adapter profile. For a case that also runs under the builtin profile, collect both profiles in that directory.

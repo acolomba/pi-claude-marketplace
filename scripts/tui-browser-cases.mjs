@@ -245,6 +245,7 @@ const withCommand = {
   ...newer,
   candidateComponents: ["Skills", "Commands"].map((kind) => ({ kind, state: "supported" })),
 };
+const outdated = (plugin) => ({ ...held(project, false, plugin), ...newer });
 const toggleForm = "X I Enter Enter Back Enter End Enter Back Exit";
 const removal = "X I Enter End Up Enter ";
 const confirmed = "End Enter Right Enter Back Exit";
@@ -253,6 +254,8 @@ const race =
   "A second Pi changes Local. Refuse stale confirmation, refresh and cancel the new preview.";
 const lib = { ...app, name: "lib" };
 const util = { ...app, name: "util" };
+const more = { ...tools(user), name: "more" };
+const tool = { ...app, name: "tool", market: "more" };
 const top = { ...app, name: "top", dependencies: ["app"] };
 const needsLib = { ...app, name: "top", dependencies: ["lib"] };
 const scopedMarkets = [tools(project), { name: "extras", scope: user, local: false }];
@@ -450,6 +453,19 @@ const threeHeld = catalog(
   [tools(project)],
   [app, lib, lintOffer],
   [app, lib, lintOffer].map((plugin) => held(project, false, plugin)),
+);
+
+/** Each plugin has an update. That of `lib` loses a hook, and `off` is disabled. */
+const off = { ...app, name: "off" };
+const bulk = catalog(
+  [tools(project), more],
+  [app, lib, off, tool],
+  [
+    outdated(app),
+    { ...held(project, false, lib), ...newerInPart },
+    { ...outdated(off), enabled: false },
+    { ...held(user, false, tool), ...newer },
+  ],
 );
 
 /** Pi leaves out these hooks. */
@@ -1050,6 +1066,62 @@ cases.push(
     openReinstall + "End Back Back Exit",
     "The message of the pin has a Retry that Pi does not have yet. The comparison ends in the form.",
   ),
+  route("B1-actions", repository, [
+    "X Right",
+    ignored("Ctrl+A"),
+    "Left Enter Enter Enter Back Right Ctrl+A Back Exit",
+  ]),
+  route("B2-installed", bulk, "X Right Ctrl+A Enter Enter Back Right Right Enter Back Exit"),
+  route(
+    "B2-count",
+    catalog([tools(project)], [app, lib], [app, lib].map(outdated)),
+    "X Right Ctrl+A Enter Enter Back Exit",
+    "The pin ends an update at once, so only Pi can show how far it is.",
+  ),
+  route(
+    "B3-market",
+    catalog(
+      [more, tools(user)],
+      [app, lib, tool],
+      [
+        { ...held(user), ...newer },
+        { ...held(user, false, lib), ...newerInPart },
+        { ...held(user, false, tool), ...newer },
+      ],
+    ),
+    [
+      "X Right Right Down Enter",
+      ...click("Update plugins"),
+      "Enter Down Space End Enter Enter Back Back Right Enter Back Exit",
+    ],
+  ),
+  route(
+    "B4-local",
+    catalog(
+      [{ ...tools(project), layers: twoLayers }],
+      [app, lib, util],
+      [{ ...outdated(app), layers: twoLayers }, outdated(lib), { ...outdated(util), local: true }],
+    ),
+    "X Right Ctrl+A Enter Down Down Down Space Home Enter Back Right Right Enter Back Exit",
+  ),
+  route(
+    "B5-causes",
+    bulk,
+    "X Right Ctrl+A Enter Down Enter Back Right Right Enter Back Exit",
+    "The pin holds no plugin back, and none of its plugins fails or leaves its marketplace.",
+  ),
+  route(
+    "B6-stopped",
+    bulk,
+    "X Right Ctrl+A Enter Down Down Enter Back Right Right Enter Back Exit",
+    "The pin updates from the facts that it holds, so no command of it stops early.",
+  ),
+  route("B7-none", catalog([tools(user)], [app], [held(user)]), [
+    "X Right Ctrl+A Enter Enter Enter Down Enter Enter Down Down Down Space Home Enter",
+    "Back Right Enter",
+    ...click("Update plugins"),
+    "Enter End Enter Back Exit",
+  ]),
   route(
     "X32-closed",
     catalog([tools(project)], [app], [{ ...held(project), ...newer }]),
@@ -4246,6 +4318,46 @@ const branches = [
     "operations",
     "An update ends by itself after the browser closes",
     [["X32-closed", [], 27, "lost versions"]],
+  ],
+  [
+    "bulk",
+    "Installed has its actions once a plugin is installed",
+    [["B1-actions", [], 11, "lost scope action"]],
+  ],
+  [
+    "bulk",
+    "Update plugins takes both scopes and names what it leaves out",
+    [["B2-installed", [], 17, "wrong neighbor"]],
+  ],
+  [
+    "bulk",
+    "An update of several plugins says how far it is",
+    [["B2-count", [], 17, "lost progress"]],
+  ],
+  [
+    "bulk",
+    "Update plugins of a marketplace opens on Configurations",
+    [["B3-market", [], 15, "wrong neighbor"]],
+  ],
+  [
+    "bulk",
+    "Update plugins can take only the plugins of Local",
+    [["B4-local", [], 15, "wider update"]],
+  ],
+  [
+    "bulk",
+    "The result of a bulk update names each plugin by its cause",
+    [["B5-causes", [], 16, "lost group"]],
+  ],
+  [
+    "bulk",
+    "A bulk update that stops names what it did not start",
+    [["B6-stopped", [], 20, "lost group"]],
+  ],
+  [
+    "bulk",
+    "Update plugins with nothing to do changes nothing",
+    [["B7-none", [], 8, "false reload"]],
   ],
 ];
 

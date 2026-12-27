@@ -171,6 +171,9 @@ async function changeRecord(root, fault) {
       path.join(root, "pi-claude-marketplace", "resources", "skills", "lib-skill"),
       path.join(root, "pruned-skill"),
     );
+  } else if (fault === "wider update") {
+    assert.equal(plugins.app.version, "1.0.0");
+    plugins.app.version = "2.0.0";
   } else {
     plugins.app.enabled = fault === "unchanged enabled";
   }
@@ -245,6 +248,12 @@ const rowFaults = {
       lines[row].replace(/ and \d+ more| (?:Unavailable|Needs Partial): [^.]+\./u, ""),
     );
   },
+  "lost group": (lines) => {
+    const group = / (?:Held|Not started): [^.]+\./u;
+    const row = lines.findIndex((line) => line.startsWith("  \u2298 ") && group.test(line));
+    assert.ok(row >= 0, "no result has a group of plugins that stayed");
+    return lines.with(row, lines[row].replace(group, ""));
+  },
   "lost hidden count": (lines) => {
     const count = / \(\d+ hidden\)/u;
     const row = lines.findIndex((line) => count.test(line));
@@ -312,6 +321,11 @@ const rowFaults = {
     const info = lines.findIndex((line) => line.slice(4) === "Info");
     assert.ok(info >= 0, "missing action");
     return lines.toSpliced(info, 0, "    Fetch");
+  },
+  "lost scope action": (lines) => {
+    const row = lines.findIndex((line) => line.endsWith("Actions ^A"));
+    assert.ok(row >= 0, "the scope control has no action");
+    return lines.with(row, lines[row].replace(/ +Actions \^A$/u, ""));
   },
   "lost action": (lines) => {
     assert.ok(
@@ -702,6 +716,7 @@ const recordFaults = new Set([
   "started member",
   "kept dependency",
   "newer version",
+  "wider update",
 ]);
 
 async function inject(world, fault, text) {

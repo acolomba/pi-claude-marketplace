@@ -120,6 +120,192 @@ Feature: Plugin TUI bulk
       Changes applied. Reload now ^R
       """
 
+  Scenario: Update plugins of a marketplace opens on Configurations
+    Given the marketplace "more" is published as a dir source
+    Given the marketplace "more" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the marketplace "more" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install tool@more --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install lib@tools --scope user"
+    Given the marketplace "more" offers these plugins:
+      | name | version |
+      | tool | 2.0.0   |
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+      | lib  | 2.0.0   |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Down Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update plugins · tools
+      Scope: User (all projects)
+      ❯ Configurations: (x) All  ( ) Local only
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Update
+      """
+    When the user presses "Down Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [user]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   app, lib
+      Autoupdate:  off
+      Browse plugins (2)
+      ❯ Update plugins
+      ✓ Updated 2 plugins of tools. Content left out: lib.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+      | lib@tools | 2.0.0   | true    |
+      | tool@more | 1.0.0   | true    |
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update plugins · tools
+      Scope: User (all projects)
+      ❯ Configurations: (x) All  ( ) Local only
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Update
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Updated 2 plugins of tools. Content left out: lib.
+      app@tools [user]: 1.0.0 → 2.0.0.
+      lib@tools [user]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).
+      Scope: [user]
+      /claude:plugin update @tools --scope user --partial
+      ❯ Open marketplace
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Update plugins can take only the plugins of Local
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | both | 1.0.0   |
+      | loc  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install both@tools --scope project"
+    Given the user has run "/claude:plugin install both@tools --scope project --local"
+    Given the user has run "/claude:plugin install loc@tools --scope project --local"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+      | both | 2.0.0   |
+      | loc  | 2.0.0   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Enter Down Down Down Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update plugins
+      Scope
+      All
+      Project
+      User
+      ❯ Configurations: ( ) All  (x) Local only
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      """
+    When the user presses "Home Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      ✓ Updated 2 plugins.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 1.0.0   | true    |
+      | both@tools | 2.0.0   | true    |
+      | loc@tools  | 2.0.0   | true    |
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Updated 2 plugins.
+      both@tools [project]: 1.0.0 → 2.0.0.
+      loc@tools [project]: 1.0.0 → 2.0.0.
+      Scope: [project] [user]
+      /claude:plugin update --local
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Update plugins with nothing to do changes nothing
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the config and installation record bytes of the user scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      ✓ Already up to date.
+      """
+    When the user presses "Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      ✓ Nothing to update: no plugins are installed in Project scope.
+      """
+    When the user presses "Enter Down Down Down Space Home Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      ✓ Nothing to update: no plugins are declared in Local of either scope.
+      """
+    When the user presses "Escape Right Enter Down Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [user]
+      Source:      {home}/marketplaces/tools
+      Available:   1 plugin
+      Installed:   app
+      Autoupdate:  off
+      Browse plugins (1)
+      ❯ Update plugins
+      ✓ The plugins of tools are already up to date.
+      """
+    Then the config and installation record bytes of the user scope are unchanged
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
   Scenario: An update of several plugins says how far it is
     Given the git repository "ghp" holds these plugins:
       | name | version | path |
