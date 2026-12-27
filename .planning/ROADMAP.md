@@ -217,7 +217,7 @@ Plans:
   1. A saved secret is only in the secrets file, whose mode is 0600. A search for it in `claude-plugins.json`, `state.json`, `mcp-adapter.json`, and every staged file finds nothing. The plugin's hooks still read it in `CLAUDE_PLUGIN_OPTION_<KEY>` (OPTST-02).
   2. No command output, notification, error, or debug line shows a secret, also when a command that carries one fails (OPTST-04).
   3. `install --config` and `configure` handle a sensitive option as the maintainer decided, and the result of the typed-line check is on record (OPTCMD-06).
-  4. The uninstall of a plugin's last installation deletes its saved values and its secrets. They stay while the plugin is installed in the other scope or while an install record cannot be read. `update`, `reinstall`, `disable`, `enable`, `apply`, and `reset` keep them (OPTLIFE-01, OPTLIFE-02).
+  4. No uninstall deletes a plugin's saved values or its secrets (D-PO-05, changed by the user on 2026-12-27 after the phase was complete). `update`, `reinstall`, `disable`, `enable`, `apply`, and `reset` keep them (OPTLIFE-01, OPTLIFE-02).
   5. Each of these behaviors has a cucumber scenario that fails without the change. One scenario looks for the secret in Pi's environment and in every file that the extension writes.
 
 **Plans**: 9/9 plans complete
