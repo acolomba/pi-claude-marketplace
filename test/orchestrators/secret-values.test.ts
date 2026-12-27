@@ -224,6 +224,27 @@ test("NFR-2 / D-PO1-09: gives the secrets of the scope that can be read, with on
   ]);
 });
 
+test("NFR-2 / D-PO5-06: gives the user's secrets when it can't tell whether the project loads", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const secretValues = createSecretValues({
+    ...readsOf({
+      states: { user: stateFor("user", FIRST, { demo: secretRecord() }) },
+      saved: { [savedKey("demo@catalog", FIRST)]: secrets({ token: "of-the-first" }) },
+    }),
+    projectScopeLoads: () => Promise.reject(new RangeError("no folder")),
+  });
+
+  // act
+  const known = await secretValues.known(CWD, true);
+
+  // assert
+  assert.deepStrictEqual(known, new Set(["of-the-first"]));
+  assert.deepStrictEqual(logged, [
+    "[mcp] secrets of tool results: the project scope can't be read: RangeError",
+  ]);
+});
+
 test("NFR-2: does not reject when a read fails with a value that is no error", async (t) => {
   // arrange
   const logged = captureDebugLog(t);

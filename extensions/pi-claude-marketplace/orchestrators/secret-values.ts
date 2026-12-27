@@ -70,9 +70,14 @@ export function createSecretValues(deps: SecretValuesDependencies): SecretValues
   async function secretsOfScope(
     scope: Scope,
     cwd: string,
+    projectTrusted: boolean,
     saved: Promise<SavedOptions>,
   ): Promise<readonly string[]> {
     try {
+      if (scope === "project" && !(await deps.projectScopeLoads(cwd, projectTrusted))) {
+        return [];
+      }
+
       const { extensionRoot } = locationsFor(scope, cwd);
       const [state, store] = await Promise.all([deps.loadState(extensionRoot), saved]);
       return secretsIn(state, store);
@@ -85,10 +90,10 @@ export function createSecretValues(deps: SecretValuesDependencies): SecretValues
 
   return {
     known: async (cwd, projectTrusted) => {
-      const projectLoads = await deps.projectScopeLoads(cwd, projectTrusted);
-      const scopes = SCOPES.filter((scope) => scope === "user" || projectLoads);
       const saved = deps.readSavedOptions(locationsFor("user", cwd));
-      const secrets = await Promise.all(scopes.map((scope) => secretsOfScope(scope, cwd, saved)));
+      const secrets = await Promise.all(
+        SCOPES.map((scope) => secretsOfScope(scope, cwd, projectTrusted, saved)),
+      );
       for (const secret of secrets.flat()) {
         seen.add(secret);
         seen.add(fillOptionValue(secret, deps.env, ["plain"]));
