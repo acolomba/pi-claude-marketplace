@@ -38,7 +38,7 @@ import {
   nearestAction,
 } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
-import { bulkText, isStuck } from "./bulk-outcome.ts";
+import { bulkText, isStuck, unfinishedOf } from "./bulk-outcome.ts";
 import { versionStep } from "./change-outcome.ts";
 import { emptyHints, installHint, pluginHints } from "./footer-hints.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
@@ -122,10 +122,8 @@ import type {
   FetchedSource,
   FetchProgress,
 } from "../../orchestrators/plugin/fetch.ts";
-import type { ShownOffer } from "../../orchestrators/plugin/omitted-parts.ts";
 import type { InstalledDependents } from "../../orchestrators/plugin/removal-preview.ts";
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
-import type { UpdateProgress } from "../../orchestrators/plugin/update-preflight.ts";
 import type { Theme } from "../../platform/pi-api.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
@@ -137,12 +135,18 @@ import type {
   MarketPage,
   ScopeChoice,
 } from "./browser-list.ts";
-import type { BrowserSession, ConfirmedOffer, Message, Selection } from "./browser-session.ts";
+import type {
+  BrowserSession,
+  ConfirmedOffer,
+  Message,
+  Selection,
+  UpdateConsent,
+} from "./browser-session.ts";
 import type { DocumentLine } from "./browser-text.ts";
 import type { BulkReport } from "./bulk-outcome.ts";
 import type { ChangeOutcome } from "./change-outcome.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
-import type { FetchEnd, FetchReport } from "./operation.ts";
+import type { ChangeProgress, FetchEnd, FetchReport } from "./operation.ts";
 import type { Button, HitTarget } from "./pointer.ts";
 import type { Checked, PluginName } from "./selection.ts";
 import type { Tab } from "./tab-strip.ts";
@@ -209,6 +213,8 @@ export interface BulkChange {
   readonly prune?: undefined;
   /** Whether a prune only names what it would take (PBL-09). */
   readonly dryRun?: boolean;
+  /** One command for each plugin that a new attempt still has to change (PBO-05). */
+  readonly only?: readonly PluginChange[];
 }
 /** The install of the checked plugins, one typed command after the other (PBL-05). */
 export interface BulkInstall {
@@ -323,13 +329,13 @@ export interface OfferCheck {
  */
 export interface UpdateCheck {
   readonly kind: "update";
-  readonly shownOffer?: ShownOffer | undefined;
+  readonly shownOffer?: UpdateConsent | undefined;
 }
 
 /** What a change of several plugins does while it runs. Nothing can stop it. */
 export interface BulkCheck {
   readonly kind: "bulk";
-  readonly onProgress: (event: UpdateProgress) => void;
+  readonly onProgress: (event: ChangeProgress) => void;
 }
 
 export interface PluginBrowserOptions {
@@ -695,6 +701,17 @@ function selectionOf(command: Command): Selection {
     ...chosenRemoval({ keepData, prune, retainedBy: null }),
   };
   return { action, plugin, marketplace, scope, local, ...chosen };
+}
+
+/** The scopes that an operation can change. */
+function scopesOf(command: Command): readonly Scope[] {
+  if (command.scope) {
+    return [command.scope];
+  }
+
+  const both = ["project", "user"] as const;
+  const only = isBulkChange(command) ? command.only : undefined;
+  return only ? both.filter((scope) => only.some((change) => change.scope === scope)) : both;
 }
 
 /** Whether the same command can still do what it failed to do (PBO-05). */
@@ -2071,9 +2088,12 @@ export class PluginBrowser {
     }
 
     if (selection.plugin === undefined) {
-      // Nothing offers a new attempt of a prune or of another change of several plugins.
-      assert.ok(selection.action === "fetch");
-      this.fetchSeveral(selection);
+      if (selection.action === "fetch") {
+        this.fetchSeveral(selection);
+      } else {
+        this.runSeveral(selection);
+      }
+
       return;
     }
 
@@ -2102,7 +2122,10 @@ export class PluginBrowser {
         );
       },
       update: () => {
-        this.moveAgain(selection, "update", plugin, { kind: "update", shownOffer });
+        // The form of several plugins showed no parts, so its choice holds for the last one too.
+        const isRest = message.selection.plugin === undefined;
+        const consent = isRest ? "any" : shownOffer;
+        this.moveAgain(selection, "update", plugin, { kind: "update", shownOffer: consent });
       },
       reinstall: () => {
         this.moveAgain(selection, "reinstall", plugin);
@@ -2350,10 +2373,7 @@ export class PluginBrowser {
         label: caption("prune"),
         run: () => {
           const { scope, dryRun } = page;
-          const command: BulkChange = { action: "prune", scope, ...(dryRun && { dryRun }) };
-          const target = "unused dependencies" + (dryRun ? " (dry run)" : "");
-          const subject = { target, place: "", from: undefined };
-          this.begin(command, subject, (work) => this.execute(command, work));
+          this.runSeveral({ action: "prune", scope, ...(dryRun && { dryRun }) });
         },
       },
     ];
@@ -2423,15 +2443,23 @@ export class PluginBrowser {
     { operation: action, market, local, keepData, ...options }: ChangePage,
     scope: Scope | undefined,
   ): void {
-    const command: BulkChange = {
+    this.runSeveral({
       action,
       ...(market && { marketplace: market.name }),
       ...(scope && { scope }),
       ...(local && { local }),
       ...chosenOptions(options),
       ...(keepData && { keepData }),
-    };
-    this.begin(command, this.severalSubject(command), (work) => this.execute(command, work));
+    });
+  }
+  /** Runs a change of several plugins, as its form asks for it or once more. */
+  private runSeveral(command: BulkChange): void {
+    const target = "unused dependencies" + (command.dryRun ? " (dry run)" : "");
+    const subject =
+      command.action === "prune"
+        ? { target, place: "", from: undefined }
+        : this.severalSubject(command);
+    this.begin(command, subject, (work) => this.execute(command, work));
   }
   /** The scopes to choose from. One without a source is no item, so the marker passes it. */
   private scopeItems(): Item[] {
@@ -2679,7 +2707,7 @@ export class PluginBrowser {
     work.isCanceling = true;
     return true;
   }
-  /** The work of an update outlives its browser, so its row draws in the one that is open. */
+  /** The work of a change outlives its browser, so its row draws in the one that is open. */
   private followerOf(work: Work): BulkCheck {
     return {
       kind: "bulk",
@@ -2697,8 +2725,10 @@ export class PluginBrowser {
     work.isRunning = true;
     const several =
       command.action === "fetch" && command.plugin === undefined ? command : undefined;
-    // Until the command names its sources, only a retry knows what is left.
-    let unfinished: readonly FetchedSource[] | undefined = several ? several.only : [];
+    const bulk = isBulkChange(command) ? command : undefined;
+    const group = several ?? bulk;
+    // Until the command names its plugins, only a retry knows what is left.
+    let unfinished: readonly FetchedSource[] | undefined = group ? group.only : [];
     const control = work.cancel && {
       signal: work.cancel.signal,
       ...(several && { only: several.only }),
@@ -2717,9 +2747,10 @@ export class PluginBrowser {
         ? { shownOffer: check.shownOffer }
         : { confirmed: check?.confirmed && confirmedOffer(check.confirmed, check.source) };
     try {
-      const follower = isBulkChange(command) ? this.followerOf(work) : check;
+      const follower = bulk ? this.followerOf(work) : check;
       const outcome = await this.options.perform(command, follower, control);
-      return { ...outcome, unfinished, ...seen };
+      const left = outcome.bulk ? unfinishedOf(outcome.bulk) : unfinished;
+      return { ...outcome, unfinished: left, ...seen };
     } catch {
       const text = "Command failed unexpectedly.";
       return { text, success: false, reload: false, unfinished, ...seen };
@@ -2918,7 +2949,7 @@ export class PluginBrowser {
     const message: Omit<Message, "id"> = {
       lines: [text, ...causes],
       isError,
-      scopes: command.scope ? [command.scope] : ["project", "user"],
+      scopes: scopesOf(command),
       commands: shownCommands(command).map(shownText),
       selection: selectionOf(command),
       from,

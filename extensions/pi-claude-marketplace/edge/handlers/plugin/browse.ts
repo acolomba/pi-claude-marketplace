@@ -27,7 +27,12 @@ import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
 import { listOf } from "../../browser/batch.ts";
-import { bulkReport, pruneReport, reinstallReport } from "../../browser/bulk-outcome.ts";
+import {
+  bulkReport,
+  pruneReport,
+  reinstallReport,
+  restReport,
+} from "../../browser/bulk-outcome.ts";
 import {
   changeOutcome,
   changeText,
@@ -42,9 +47,12 @@ import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
   PluginBrowser,
+  type BulkChange,
+  type BulkCheck,
   type OfferCheck,
   type MarketplaceEntry,
   type BrowserResult,
+  type PluginChange,
   type PluginEntry,
   type PluginSelection,
   type PickerResult,
@@ -61,7 +69,6 @@ import type {
   FetchedSource,
   FetchProgress,
 } from "../../../orchestrators/plugin/fetch.ts";
-import type { ShownOffer } from "../../../orchestrators/plugin/omitted-parts.ts";
 import type { UpdateProgress } from "../../../orchestrators/plugin/update-preflight.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
@@ -69,8 +76,8 @@ import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { PluginFailedMessage, Reason } from "../../../shared/notification-types.ts";
 import type { Scope } from "../../../shared/types.ts";
-import type { BrowserSession } from "../../browser/browser-session.ts";
-import type { CommandRow } from "../../browser/bulk-outcome.ts";
+import type { BrowserSession, UpdateConsent } from "../../browser/browser-session.ts";
+import type { CommandRow, RestEnd } from "../../browser/bulk-outcome.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { FetchHandler } from "./fetch.ts";
 import type { UninstallHandler } from "./uninstall.ts";
@@ -218,8 +225,8 @@ interface RunOptions {
   readonly offerOnly?: boolean;
   /** Follows and stops a fetch. Every fetch of the browser has one. */
   readonly control?: FetchControl | undefined;
-  /** PBL-07: what the form of an update showed. */
-  readonly shownOffer?: ShownOffer | undefined;
+  /** PBL-07: what an update may leave out. Without it, an omission declines. */
+  readonly shownOffer?: UpdateConsent | undefined;
   /** Follows an update of several plugins. */
   readonly onProgress?: (event: UpdateProgress) => void;
 }
@@ -252,9 +259,11 @@ function selectedHandler(
   }
 
   if (selection.action === "update") {
-    // For one plugin, an omission that no offer showed declines. The Partial of several is
-    // a consent to every omission, as in the typed command, so that has no shown offer.
-    const browser = onProgress ? { onProgress } : { shownOffer };
+    // The typed command has no shown offer, and its Partial covers every omission.
+    const browser = {
+      ...(onProgress && { onProgress }),
+      ...(shownOffer !== "any" && { shownOffer }),
+    };
     return (input, context, capture, view) =>
       handlers.update(input, context, capture, view, browser);
   }
@@ -798,6 +807,13 @@ function pruneResult(items: readonly TuiPresentation[], isDry: boolean): Browser
   return { text: textOf(items), info: undefined, success: false, reload, bulk };
 }
 
+/** What one command of several said. One that threw said nothing. */
+function saidBy(items: readonly TuiPresentation[]): NonNullable<RestEnd["said"]> {
+  const notes = actionFacts(items).filter((fact) => typeof fact === "string");
+  const text = items.length ? textOf(items) : "Command failed unexpectedly.";
+  return { rows: items.flatMap(cascadeRows), notes, text };
+}
+
 /** Reads how a command ended. `recorded` is the version of its plugin after it, when known. */
 function resultFor(
   selection: PluginSelection,
@@ -1093,7 +1109,7 @@ export function makeBrowseHandler(
      */
     async function movePlugin(
       selection: PluginSelection,
-      shownOffer?: ShownOffer,
+      shownOffer?: UpdateConsent,
     ): Promise<BrowserResult> {
       const items = await runSelection(handlers, selection, ctx, run, { shownOffer });
       const result = resultFor(selection, items);
@@ -1107,11 +1123,63 @@ export function makeBrowseHandler(
       return resultFor(selection, items, resultFor(lookup, read).info?.version);
     }
 
+    /**
+     * PBO-05: runs one typed command for each plugin that is left, one after the other. It has
+     * no signal, so closing the browser stops none of them. A command that ends before its
+     * plugin could not sync the marketplace, so no other plugin of that one starts.
+     */
+    async function changeRest(
+      action: BulkChange["action"],
+      only: readonly PluginChange[],
+      follow: BulkCheck["onProgress"],
+    ): Promise<BrowserResult> {
+      const steps = only.map((command) => {
+        const { scope, marketplace, plugin } = command;
+        return { command, target: { scope, marketplace, plugin } };
+      });
+      follow({ kind: "started", targets: steps.map(({ target }) => target) });
+      const ends: RestEnd[] = [];
+      const stopped = new Set<string>();
+      let reload = false;
+      for (const { command, target } of steps) {
+        const market = target.scope + " " + target.marketplace;
+        if (stopped.has(market)) {
+          ends.push({ target });
+          continue;
+        }
+
+        follow({ kind: "begun", target });
+        let last: UpdateProgress["kind"] | undefined;
+        const options: RunOptions = {
+          shownOffer: "any",
+          onProgress: ({ kind }) => {
+            last = kind;
+          },
+        };
+        // eslint-disable-next-line no-await-in-loop -- The commands share the state lock of a scope.
+        const items = await runSelection(handlers, command, ctx, run, options).catch(() => []);
+        follow({ kind: "settled", target });
+        if (last === "begun") {
+          stopped.add(market);
+        }
+
+        ends.push({ target, said: saidBy(items) });
+        reload ||= needsReload(items);
+      }
+
+      const bulk = restReport(action, ends);
+      return { text: "", info: undefined, success: false, reload, bulk };
+    }
+
     /** Runs a change of several plugins. An update has events, which name what never began. */
     async function changeSeveral(
-      selection: PickerResult,
-      follow: (event: UpdateProgress) => void,
+      selection: BulkChange,
+      follow: BulkCheck["onProgress"],
     ): Promise<BrowserResult> {
+      if (selection.only) {
+        return changeRest(selection.action, selection.only, follow);
+      }
+
       if (selection.action !== "update") {
         const items = await runSelection(handlers, selection, ctx, run);
         return selection.action === "prune"
@@ -1121,6 +1189,7 @@ export function makeBrowseHandler(
 
       const events: UpdateProgress[] = [];
       const items = await runSelection(handlers, selection, ctx, run, {
+        shownOffer: "any",
         onProgress(event) {
           events.push(event);
           follow(event);
@@ -1147,6 +1216,7 @@ export function makeBrowseHandler(
               }
 
               if (check?.kind === "bulk") {
+                assert(selection.plugin === undefined && selection.action !== "fetch");
                 return changeSeveral(selection, check.onProgress);
               }
 

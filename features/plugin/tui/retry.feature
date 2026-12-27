@@ -1740,3 +1740,266 @@ Feature: Plugin TUI retry
       | lib@tools | 2.0.0   | true    |
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Retry after several plugins runs only what is left
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "gits" is published as a url source
+    Given the marketplace "gits" offers these plugins:
+      | name | version |
+      | one  | 1.0.0   |
+      | two  | 1.0.0   |
+    Given the marketplace "gits" is added to the project scope
+    Given the marketplace "more" is published as a dir source
+    Given the marketplace "more" offers these plugins:
+      | name  | version |
+      | three | 1.0.0   |
+    Given the marketplace "more" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install one@gits --scope project"
+    Given the user has run "/claude:plugin install two@gits --scope project"
+    Given the user has run "/claude:plugin install three@more --scope project --local"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the marketplace "gits" offers these plugins:
+      | name | version |
+      | one  | 2.0.0   |
+      | two  | 2.0.0   |
+    Given the marketplace "more" offers these plugins:
+      | name  | version |
+      | three | 2.0.0   |
+    Given the git host answers 404 for the marketplace "gits"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Enter Down Enter" in the plugin browser
+    Then the git host receives these requests:
+      | method | path                                             | status |
+      | GET    | /acme/gits.git/info/refs?service=git-upload-pack | 404    |
+      | GET    | /acme/gits.git/info/refs?service=git-upload-pack | 404    |
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      Reinstall plugins
+      Prune unused dependencies
+      ⊘ Updated 1 plugin. Failed: gits. Not started: one, two, three. See Messages.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 2.0.0   | true    |
+      | one@gits   | 1.0.0   | true    |
+      | three@more | 1.0.0   | true    |
+      | two@gits   | 1.0.0   | true    |
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Updated 1 plugin. Failed: gits. Not started: one, two, three.
+      gits [project]: network error.
+      404 on https://{git host}/acme/gits.git
+      git ls-remote failed: repository-not-found, exit code 128
+      git printed: fatal: repository 'https://{git host}/acme/gits.git/' not found
+      app@tools [project]: 1.0.0 → 2.0.0.
+      one@gits [project]: not started.
+      two@gits [project]: not started.
+      three@more [project]: not started.
+      Scope: [project]
+      /claude:plugin update --scope project
+      ❯ Retry
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the git host receives these requests:
+      | method | path                                             | status |
+      | GET    | /acme/gits.git/info/refs?service=git-upload-pack | 404    |
+      | GET    | /acme/gits.git/info/refs?service=git-upload-pack | 404    |
+    Then the plugin browser shows these rows:
+      """
+      ❯ ⊘ Updated 1 plugin. Failed: one. Not started: two.  [project]
+      /claude:plugin update one@gits --scope project  +2 more
+      ⊘ Updated 1 plugin. Failed: gits. Not started: one, two, three.  [project]
+      /claude:plugin update --scope project
+      ⊘ Updated 1 plugin. Failed: one. Not started: two. See Messages.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 2.0.0   | true    |
+      | one@gits   | 1.0.0   | true    |
+      | three@more | 2.0.0   | true    |
+      | two@gits   | 1.0.0   | true    |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id         |
+      | three@more |
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Updated 1 plugin. Failed: one. Not started: two.
+      one@gits [project]: network error.
+      404 on https://{git host}/acme/gits.git
+      git ls-remote failed: repository-not-found, exit code 128
+      git printed: fatal: repository 'https://{git host}/acme/gits.git/' not found
+      two@gits [project]: not started.
+      three@more [project]: 1.0.0 → 2.0.0.
+      Scope: [project]
+      /claude:plugin update one@gits --scope project
+      /claude:plugin update two@gits --scope project
+      /claude:plugin update three@more --scope project --local
+      ❯ Retry
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the git host serves the marketplace "gits" again
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Updated 2 plugins.  [project]
+      /claude:plugin update one@gits --scope project  +1 more
+      ⊘ Updated 1 plugin. Failed: one. Not started: two.  [project]
+      /claude:plugin update one@gits --scope project  +2 more
+      ⊘ Updated 1 plugin. Failed: gits. Not started: one, two, three.  [project]
+      /claude:plugin update --scope project
+      ✓ Updated 2 plugins.
+      1\u20133 of 3   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id         | version | enabled |
+      | app@tools  | 2.0.0   | true    |
+      | one@gits   | 2.0.0   | true    |
+      | three@more | 2.0.0   | true    |
+      | two@gits   | 2.0.0   | true    |
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Retry of several plugins goes on after the browser closes
+    Given the git repository "one" holds these plugins:
+      | name | version | path |
+      | one  | 1.0.0   |      |
+    Given the git repository "two" holds these plugins:
+      | name | version | path |
+      | two  | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | one  | github      | one        | false  |
+      | two  | github      | two        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install one@gits --scope project"
+    Given the user has run "/claude:plugin install two@gits --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the git repository "one" holds these plugins:
+      | name | version | path |
+      | one  | 2.0.0   |      |
+    Given the git repository "two" holds these plugins:
+      | name | version | path |
+      | two  | 2.0.0   |      |
+    Given the git host answers 404 for the plugin "one"
+    Given the git host answers 404 for the plugin "two"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Enter Enter" in the plugin browser
+    Then the plugin browser waits until it says "⊘ Updated 1 plugin. Failed: one, two. See Messages."
+    When the git host serves the plugin "one" again
+    When the git host serves the plugin "two" again
+    When the git host holds its answer for the plugin "one"
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    When the user presses "Enter", which reads the lists and then says "Updating one@gits: 0 of 2 done"
+    Then the git host is holding a request for "one"
+    Then the browser says "Updating one@gits: 0 of 2 done" above its hints
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    When the git host gives its answer for the plugin "one"
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+      | one@gits  | 2.0.0   | true    |
+      | two@gits  | 2.0.0   | true    |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Updated 2 plugins.  [project]
+      /claude:plugin update one@gits --scope project  +1 more
+      ⊘ Updated 1 plugin. Failed: one, two.  [project] [user]
+      /claude:plugin update
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Retry of a prune repeats it in the same scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   |              |
+      | gone | 1.0.0   | lib, old     |
+      | lib  | 1.0.0   |              |
+      | mine | 1.0.0   | own          |
+      | old  | 1.0.0   |              |
+      | own  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the user scope
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install gone@tools --scope user"
+    Given the user has run "/claude:plugin uninstall gone@tools --scope user"
+    Given the user has run "/claude:plugin install mine@tools --scope project"
+    Given the user has run "/claude:plugin uninstall mine@tools --scope project"
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the files of the user scope are remembered
+    When the user presses "Right Ctrl+A End Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Prune
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      [ ] Dry run
+      The saved data of what it removes is deleted.
+      ❯ Prune
+      ⊘ Prune failed: lock held. See Messages.
+      """
+    Then the files of the user scope are unchanged
+    When the user presses "Escape Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Prune failed: lock held.
+      Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes.
+      Lock file is already being held
+      Scope: [user]
+      /claude:plugin prune --scope user
+      ❯ Retry
+      Dismiss message
+      """
+    When the other process releases the state lock of the user scope
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Pruned 2 unused dependencies: lib@tools, old@tools  [user]
+      /claude:plugin prune --scope user
+      ⊘ Prune failed: lock held.  [user]
+      /claude:plugin prune --scope user
+      ✓ Pruned 2 unused dependencies: lib@tools, old@tools
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | own@tools | 1.0.0   | true    |
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

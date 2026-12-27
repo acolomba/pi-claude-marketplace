@@ -20,6 +20,7 @@ import { pickerBoxes, withoutFreeBox } from "../../../features/lib/plugin-picker
 
 import type { Message } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
 import type { BulkMember } from "../../../extensions/pi-claude-marketplace/edge/browser/bulk-outcome.ts";
+import type { ChangeProgress } from "../../../extensions/pi-claude-marketplace/edge/browser/operation.ts";
 import type {
   FetchControl,
   FetchedSource,
@@ -33,6 +34,7 @@ import type {
   McpServerStatus,
   PluginInfoRow,
 } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 const enter = "\r",
   escape = "\x1b",
@@ -4180,6 +4182,8 @@ const toScopes = [...toActions, down, enter];
 const toPrune = [...toActions, end, enter];
 const toReinstallAll = [...toActions, end, up, enter];
 const toMarketMessage = [...toMarket, down, down, enter, escape, right, enter];
+const messageMenuOf = (screen: string) =>
+  screen.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu);
 
 // Each control with the way to its page, and the keys that do what a click on it does.
 const pointerTargets = [
@@ -8202,19 +8206,24 @@ describe("Reinstall of several plugins", () => {
     await setImmediate();
   });
 
-  test("PBL-07: no message offers the same reinstall again", async () => {
+  test("PBL-07: a reinstall that an error ended runs again whole, with the same words", async () => {
     // arrange
-    const view = reinstalling(endedAs(member("failed", "lock held")));
-    await view.press(...toMarketReinstall, end, enter);
+    const view = reinstalling({ success: false, text: "It stopped." });
+    await view.press(...toMarketReinstall, home, " ", down, " ", end, enter);
+    const message = await view.press(escape, right, enter);
 
     // act
-    const message = await view.press(escape, escape, right, enter);
+    await view.press(down, enter);
 
     // assert
-    assert.deepStrictEqual(message.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu), [
+    const local = { local: true, keepData: true };
+    const command = { action: "reinstall", marketplace: "tools", scope: "project", ...local };
+    assert.deepStrictEqual(messageMenuOf(message), [
       "❯ Open marketplace",
+      "Retry",
       "Dismiss message",
     ]);
+    assert.deepStrictEqual(view.calls, [command, command]);
   });
 });
 
@@ -8375,19 +8384,32 @@ describe("Prune", () => {
     });
   }
 
-  test("PBL-09: no message offers the same prune again", async () => {
-    // arrange
-    const view = pruning({ success: false, text: "A gate refused it." });
-    await view.press(...toPrune, end, enter);
+  for (const { title, keys, selection } of [
+    { title: "a prune", keys: [end, enter], selection: { scope: "user" } },
+    {
+      title: "a dry run",
+      keys: [down, " ", down, enter],
+      selection: { scope: "user", dryRun: true },
+    },
+  ]) {
+    test("PBL-09: Retry repeats " + title + " that failed, in the same scope", async () => {
+      // arrange
+      const view = pruning({ success: false, text: "A gate refused it." });
+      await view.press(...toPrune, ...keys);
+      const message = await view.press(escape, right, right, enter);
 
-    // act
-    const message = await view.press(escape, right, right, enter);
+      // act
+      const list = await view.press(enter);
 
-    // assert
-    assert.deepStrictEqual(message.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu), [
-      "❯ Dismiss message",
-    ]);
-  });
+      // assert
+      const command = { action: "prune", ...selection };
+      const [first, second] = view.session.messages;
+      assert.deepStrictEqual(messageMenuOf(message), ["❯ Retry", "Dismiss message"]);
+      assert.deepStrictEqual(view.calls, [command, command]);
+      assert.deepStrictEqual(first?.commands, second?.commands);
+      assert.match(list, /❯ ⊘ A gate refused it\.[\s\S]*\n1\u20132 of 2/u);
+    });
+  }
 });
 
 describe("Update of several plugins", () => {
@@ -8692,19 +8714,23 @@ describe("Update of several plugins", () => {
     assert.equal(view.session.messages.length, 1);
   });
 
-  test("PBL-07: no message offers the same update again", async () => {
+  test("PBO-05: an update that named no plugin runs again whole", async () => {
     // arrange
     const view = updating([market([held])], { success: false, text: "A gate refused it." });
     await view.press(...toMarketUpdate, end, enter);
-
-    // act
     const message = await view.press(escape, right, enter);
 
+    // act
+    await view.press(down, enter);
+
     // assert
-    assert.deepStrictEqual(message.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu), [
+    const command = { action: "update", marketplace: "tools", scope: "project" };
+    assert.deepStrictEqual(messageMenuOf(message), [
       "❯ Open marketplace",
+      "Retry",
       "Dismiss message",
     ]);
+    assert.deepStrictEqual(view.calls, [command, command]);
   });
 
   test("PBO-02: the choices stay while the update runs, and nothing else starts", async () => {
@@ -8752,8 +8778,6 @@ const failedTo = (
     ...changes,
   });
 const toFirstMessage = [right, right, right, enter];
-const messageMenuOf = (screen: string) =>
-  screen.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu);
 
 /** A browser with one failed message, whose next lists a test can replace. */
 function failedView(
@@ -10916,6 +10940,329 @@ describe("Retry of an update or a reinstall", () => {
       assert.equal(view.session.messages[0].shownOffer, undefined);
     });
   }
+});
+
+describe("Retry of a change of several plugins", () => {
+  const targetOf = (name: string, scope: Scope = "project"): UpdateTarget => ({
+    scope,
+    marketplace: "tools",
+    plugin: name,
+  });
+  const member = (
+    kind: BulkMember["kind"],
+    name: string,
+    scope: Scope = "project",
+  ): BulkMember => ({
+    name,
+    target: targetOf(name, scope),
+    kind,
+    reasons: kind === "failed" ? ["lock held"] : [],
+    isPartial: false,
+    lines: [name + " " + kind],
+  });
+  const endedAs = (...members: BulkMember[]) =>
+    outcome({ success: false, reload: false, bulk: { members, notes: [] } });
+  const have = (...all: string[]) => [market(all.map((name) => installed({ name })))];
+  const command = (
+    action: "update" | "reinstall",
+    name: string,
+    options: object = {},
+    scope: Scope = "project",
+  ) => ({ action, ...targetOf(name, scope), ...options });
+
+  /** A browser with a failed message, whose commands end as `ends` say. An error rejects. */
+  function retrying(
+    selection: Message["selection"],
+    left: Message["unfinished"],
+    markets: MarketplaceEntry[],
+    ...ends: (BrowserResult | Error)[]
+  ) {
+    const ran: (readonly unknown[])[] = [];
+    const opened = failedView(
+      failedTo(selection, { unfinished: left }),
+      markets,
+      (asked, check, control) => {
+        if (asked.action === "info") {
+          return answer(asked);
+        }
+
+        assert.equal(control, undefined);
+        ran.push([asked, check?.kind === "bulk" ? "bulk" : check]);
+        const result = ends[ran.length - 1];
+        assert(result);
+        return result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
+      },
+    );
+    return { ...opened, ran };
+  }
+
+  for (const { title, selection, options } of [
+    {
+      title: "an update",
+      selection: { action: "update", partial: true, mapModel: true },
+      options: { partial: true, mapModel: true },
+    },
+    {
+      title: "a reinstall",
+      selection: { action: "reinstall", keepData: true },
+      options: { keepData: true },
+    },
+  ] as const) {
+    test(
+      "PBO-05: " + title + " of what is left has one command for each, and can run again",
+      async () => {
+        // arrange
+        const { action } = selection;
+        const left = ["app", "kit", "lib"].map((name) => targetOf(name));
+        const ends = [
+          endedAs(member("failed", "app"), member("done", "kit"), member("not-started", "lib")),
+          endedAs(member("done", "app"), member("done", "lib")),
+        ];
+        const { view, ran } = retrying(selection, left, have("app", "kit", "lib"), ...ends);
+
+        // act
+        const list = await view.press(...toFirstMessage, enter);
+        const last = await view.press(enter, enter);
+
+        // assert
+        const all = ["app", "kit", "lib"].map((name) => command(action, name, options));
+        const again = [all[0], all[2]];
+        assert.deepStrictEqual(ran, [
+          [{ ...selection, only: all }, "bulk"],
+          [{ ...selection, only: again }, "bulk"],
+        ]);
+        const word = action === "update" ? "Updated" : "Reinstalled";
+        const first = `⊘ ${word} 1 plugin. Failed: app. Not started: lib.`;
+        assert.ok(list.includes("❯ " + first), list);
+        assert.ok(list.includes(first + " See Messages.\n"), list);
+        assert.ok(last.includes(`❯ ✓ ${word} 2 plugins.`), last);
+        const [newest, second] = view.session.messages;
+        assert.equal(newest?.commands.length, 2);
+        assert.equal(second?.commands.length, 3);
+        assert.deepStrictEqual(newest.scopes, ["project"]);
+      },
+    );
+  }
+
+  test("PBO-05: a new attempt in both scopes names both, and one in User only that", async () => {
+    // arrange
+    const own = installed({ name: "app", layer: "local" });
+    const inUser = installed({ name: "app", scope: "user" });
+    const kit = installed({ name: "kit", scope: "user" });
+    const markets = [market([own]), market([inUser, kit], { scope: "user" })];
+    const left = [targetOf("app"), targetOf("app", "user"), targetOf("kit", "user")];
+    const { view } = retrying(
+      { action: "update" },
+      left,
+      markets,
+      endedAs(
+        member("done", "app"),
+        member("failed", "app", "user"),
+        member("failed", "kit", "user"),
+      ),
+      endedAs(member("done", "app", "user"), member("done", "kit", "user")),
+    );
+
+    // act
+    await view.press(...toFirstMessage, enter, enter, enter);
+
+    // assert
+    const [newest, second] = view.session.messages;
+    assert.deepStrictEqual(newest?.scopes, ["user"]);
+    assert.deepStrictEqual(second?.scopes, ["project", "user"]);
+    assert.deepStrictEqual(second.commands, [
+      "/claude:plugin update app@tools --scope project --local",
+      "/claude:plugin update app@tools --scope user",
+      "/claude:plugin update kit@tools --scope user",
+    ]);
+  });
+
+  test("PBL-07: the last plugin of a bulk update keeps its consent, also a second time", async () => {
+    // arrange
+    const failure = { reason: "lock held", causes: [] };
+    const locked = outcome({ success: false, reload: false, failure });
+    const { view, ran } = retrying(
+      { action: "update", partial: true },
+      [targetOf("fmt")],
+      have("fmt"),
+      locked,
+      outcome(),
+    );
+
+    // act
+    const list = await view.press(...toFirstMessage, enter);
+    await view.press(enter, down, enter);
+
+    // assert
+    const consent = { kind: "update", shownOffer: "any" };
+    const attempt = command("update", "fmt", { partial: true });
+    assert.deepStrictEqual(ran, [
+      [attempt, consent],
+      [{ ...attempt, local: false }, consent],
+    ]);
+    assert.match(list, /❯ ⊘ Update failed for fmt: lock held\./u);
+  });
+
+  test("PBL-07: the last plugin without Partial asks in its form, and only the answer counts", async () => {
+    // arrange
+    const change = { kind: "needs-partial" } as const;
+    const { view, ran } = retrying(
+      { action: "update" },
+      [targetOf("fmt")],
+      have("fmt"),
+      outcome({ success: false, reload: false, change, text: "It needs Partial." }),
+      outcome(),
+    );
+
+    // act
+    const form = await view.press(...toFirstMessage, enter);
+    await view.press(home, down, " ", end, enter);
+
+    // assert
+    const [first, second] = ran;
+    assert.match(form, /‹ Update · fmt\n/u);
+    assert.deepStrictEqual(first?.[1], { kind: "update", shownOffer: "any" });
+    assert.deepStrictEqual(second?.[1], { kind: "update", shownOffer: {} });
+    assert.equal(view.session.messages[1]?.shownOffer, undefined);
+  });
+
+  test("PBL-07: the last plugin of a bulk reinstall runs with the same choice", async () => {
+    // arrange
+    const selection = { action: "reinstall", keepData: true } as const;
+    const { view, ran } = retrying(selection, [targetOf("fmt")], have("fmt"), outcome());
+
+    // act
+    await view.press(...toFirstMessage, enter);
+
+    // assert
+    assert.deepStrictEqual(ran, [[command("reinstall", "fmt", { keepData: true }), undefined]]);
+  });
+
+  test("PBO-05: a new attempt that ends without a report keeps what was left", async () => {
+    // arrange
+    const left = [targetOf("app"), targetOf("kit")];
+    const selection = { action: "update" } as const;
+    const broken = new Error("broken");
+    const { view, ran } = retrying(selection, left, have("app", "kit"), broken, broken);
+
+    // act
+    await view.press(...toFirstMessage, enter, enter, enter);
+
+    // assert
+    const only = [command("update", "app"), command("update", "kit")];
+    const attempt = [{ ...selection, only }, "bulk"];
+    assert.deepStrictEqual(ran, [attempt, attempt]);
+  });
+
+  test("PBO-05: a bulk change that ended for reasons of its own offers no Retry", async () => {
+    // arrange
+    const view = setup(have("fmt"), {
+      perform: () => Promise.resolve(endedAs(member("held", "fmt"))),
+    });
+
+    // act
+    const page = await view.press(...toUpdate, enter);
+    const message = await view.press(escape, right, right, enter);
+
+    // assert
+    assert.match(page, /⊘ Nothing updated\. Held: fmt\. See Messages\./u);
+    assert.deepStrictEqual(messageMenuOf(message), ["❯ Dismiss message"]);
+  });
+
+  test("PBO-05: runs nothing when another Pi settled what was left", async () => {
+    // arrange
+    const left = [targetOf("app"), targetOf("kit")];
+    const { view, ran, next } = retrying({ action: "reinstall" }, left, have("app", "kit"));
+    await view.press(...toFirstMessage);
+    next([market([installed({ name: "app", status: "disabled" }), plugin({ name: "kit" })])]);
+
+    // act
+    const list = await view.press(enter);
+
+    // assert
+    assert.deepStrictEqual(ran, []);
+    assert.match(list, /\n✓ Nothing left to retry\.\n/u);
+  });
+
+  test("PBO-05: runs nothing while a catalog that it needs cannot be read", async () => {
+    // arrange
+    const left = [targetOf("app"), targetOf("kit")];
+    const markets = [market([installed({ name: "app" })], { pluginCount: undefined })];
+    const { view, ran } = retrying({ action: "update" }, left, markets);
+
+    // act
+    const list = await view.press(...toFirstMessage, enter);
+
+    // assert
+    assert.deepStrictEqual(ran, []);
+    assert.match(list, /\n⊘ Cannot read tools \[project\]\.\n/u);
+  });
+
+  test("PBO-05: a browser that closes while Retry reads the lists starts nothing", async () => {
+    // arrange
+    const lists = delayedCommand<MarketplaceEntry[]>();
+    const ran: PickerResult[] = [];
+    const reads = [Promise.resolve(have("app", "kit")), lists.promise];
+    const view = setup(have("app", "kit"), {
+      refresh: () => reads.shift() ?? Promise.resolve([]),
+      perform: (selection) => {
+        ran.push(selection);
+        return Promise.resolve(outcome());
+      },
+    });
+    const unfinished = [targetOf("app"), targetOf("kit")];
+    view.session.add(failedTo({ action: "update" }, { unfinished }));
+    await view.press(...toFirstMessage, enter, escape, escape);
+
+    // act
+    lists.resolve(have("app", "kit"));
+    await setImmediate();
+
+    // assert
+    assert.equal(view.exits(), 1);
+    assert.deepStrictEqual(ran, []);
+    assert.equal(view.session.work, undefined);
+  });
+
+  test("PBO-05: a new attempt counts on in the next browser, which cannot stop it or reload", async () => {
+    // arrange
+    const go = delayedCommand();
+    let follow: ((event: ChangeProgress) => void) | undefined;
+    const left = [targetOf("app"), targetOf("kit")];
+    const { view } = failedView(
+      failedTo({ action: "reinstall" }, { unfinished: left }),
+      have("app", "kit"),
+      (_selection, check) => {
+        assert(check?.kind === "bulk");
+        follow = check.onProgress;
+        return go.promise;
+      },
+    );
+    view.session.changed();
+    await view.press(...toFirstMessage, enter);
+    assert(follow);
+    follow({ kind: "started", targets: left });
+    follow({ kind: "begun", target: targetOf("app") });
+    const running = view.screen();
+    await view.press("\x03");
+    const later = setup(have("app", "kit"), { session: view.session });
+
+    // act
+    follow({ kind: "settled", target: targetOf("app") });
+    follow({ kind: "begun", target: targetOf("kit") });
+    const counted = later.screen();
+    const refused = await later.press("\x18", "\x12");
+
+    // assert
+    assert.match(running, /\nReinstalling app@tools: 0 of 2 done\n/u);
+    assert.equal(view.exits(), 1);
+    assert.match(counted, /\nReinstalling kit@tools: 1 of 2 done\n/u);
+    assert.match(refused, /\nStill reinstalling plugins\. Wait for it to finish\.\n/u);
+    assert.equal(later.exits(), 0);
+    go.resolve(endedAs(member("done", "app"), member("done", "kit")));
+    await setImmediate();
+    assert.match(later.screen(), /\n✓ Reinstalled 2 plugins\.\n/u);
+  });
 });
 
 describe("Retry of several plugins", () => {

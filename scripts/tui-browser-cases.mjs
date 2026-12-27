@@ -455,6 +455,8 @@ const threeHeld = catalog(
   [app, lib, lintOffer].map((plugin) => held(project, false, plugin)),
 );
 
+const twoOutdated = catalog([tools(project)], [app, lib], [app, lib].map(outdated));
+
 /** Each plugin has an update. That of `lib` loses a hook, and `off` is disabled. */
 const off = { ...app, name: "off" };
 const bulk = catalog(
@@ -1111,7 +1113,7 @@ cases.push(
   route("B2-installed", bulk, "X Right Ctrl+A Enter Enter Back Right Right Enter Back Exit"),
   route(
     "B2-count",
-    catalog([tools(project)], [app, lib], [app, lib].map(outdated)),
+    twoOutdated,
     "X Right Ctrl+A Enter Enter Back Exit",
     "The pin ends an update at once, so only Pi can show how far it is.",
   ),
@@ -1246,9 +1248,9 @@ cases.push(
   ),
   route(
     "P34-locked",
-    oneUnused,
-    "X Right Ctrl+A End Enter Down Space End Enter Enter End Enter Back Exit",
-    "The pin has no lock, so its prune goes through.",
+    { ...oneUnused, failure: lockHeld("Prune", user) },
+    ["X Right Ctrl+A End Enter End", fails, "Enter Back Exit"],
+    "The first operation of the pin fails, so the comparison leaves out the dry run.",
   ),
   route(
     "P34-unreadable",
@@ -1959,6 +1961,27 @@ cases.push(
     ["X Right Enter Down Enter Space End", fails, "Back Right Right Enter Back Exit"],
     "Only Pi has a source that moves before Retry. The comparison ends with the message.",
   ),
+  route(
+    "Y31-rest",
+    catalog(
+      [tools(project), { ...more, scope: project }],
+      [app, lib, tool],
+      [outdated(app), outdated(lib), outdated(tool)],
+    ),
+    "X Right Ctrl+A Enter Down Enter Back Right Right Enter Back Exit",
+    "The pin has one failure for a whole command, and its Retry repeats that command.",
+  ),
+  route(
+    "Y31-closed",
+    twoOutdated,
+    "X Right Ctrl+A Enter Enter Interrupt",
+    "The pin ends an operation at once, so nothing outlives its browser.",
+  ),
+  route("Y35-prune", { ...unused, failure: lockHeld("Prune", user) }, [
+    "X Right Ctrl+A End Enter End",
+    fails,
+    "Back Back Right Right Enter Enter Down Enter Back Exit",
+  ]),
   route(
     "Y33-again",
     {
@@ -4375,6 +4398,17 @@ const branches = [
     "Retry of an update asks again when it would leave out more",
     [["Y34-changed", [], 18, "newer version"]],
   ],
+  [
+    "retry",
+    "Retry after several plugins runs only what is left",
+    [["Y31-rest", [], 31, "lost option"]],
+  ],
+  [
+    "retry",
+    "Retry of several plugins goes on after the browser closes",
+    [["Y31-closed", [], 26, "lost progress"]],
+  ],
+  ["retry", "Retry of a prune repeats it in the same scope", [["Y35-prune", [], 17, "lost retry"]]],
   ["retry", "Retry of a removal asks again", [["Y4-remove", [], 14, "lost focus"]]],
   [
     "retry",

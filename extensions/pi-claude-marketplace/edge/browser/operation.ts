@@ -5,7 +5,7 @@ import { visibleWidth } from "@earendil-works/pi-tui";
 import { clean, cut } from "./browser-text.ts";
 
 import type { FetchedSource, FetchProgress } from "../../orchestrators/plugin/fetch.ts";
-import type { UpdateProgress } from "../../orchestrators/plugin/update-preflight.ts";
+import type { UpdateProgress, UpdateTarget } from "../../orchestrators/plugin/update-preflight.ts";
 import type { Scope } from "../../shared/types.ts";
 
 /** Each action as the browser says it while it runs and once it is done. */
@@ -56,10 +56,15 @@ export interface Work {
   isCanceling?: boolean;
 }
 
-/** Takes an event of a fetch or of an update into its row. */
+/** How far a change of several plugins is, without how each one ended. */
+export type ChangeProgress =
+  | Extract<UpdateProgress, { readonly kind: "started" | "begun" }>
+  | { readonly kind: "settled"; readonly target: UpdateTarget };
+
+/** Takes an event of a fetch or of a change into its row. */
 export function progressAfter(
   progress: Progress | undefined,
-  event: FetchProgress | UpdateProgress,
+  event: FetchProgress | ChangeProgress,
 ): Progress | undefined {
   if (event.kind === "started") {
     const { length } = "targets" in event ? event.targets : event.sources;

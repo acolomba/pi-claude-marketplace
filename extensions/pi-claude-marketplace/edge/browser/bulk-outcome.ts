@@ -22,6 +22,8 @@ export interface CommandRow {
 /** What the command says about one plugin, or about the marketplace that stopped it. */
 export interface BulkMember {
   readonly name: string;
+  /** The plugin that it is about. Nothing for a row of the marketplace, or of the command itself. */
+  readonly target?: UpdateTarget;
   readonly kind:
     /** The command did for it what it does. */
     | "done"
@@ -123,6 +125,17 @@ function isOf({ scope, marketplace, plugin }: UpdateTarget, member: CommandRow):
   return member.scope === scope && member.marketplace === marketplace && member.row.name === plugin;
 }
 
+function idOf({ plugin, marketplace }: UpdateTarget): string {
+  return plugin + "@" + marketplace;
+}
+
+/** What the row of a target says about it. */
+function targetMember(member: CommandRow, endOf = updateEnd): BulkMember {
+  const { row, marketplace, scope } = member;
+  const target = { plugin: row.name, marketplace, scope };
+  return { ...memberOf(member, idOf(target), endOf), target };
+}
+
 /** A dependency that came in with a plugin, whose name holds its marketplace. */
 function dependencyOf(member: CommandRow): BulkMember {
   const { row } = member;
@@ -176,10 +189,13 @@ export function reinstallReport(
   notes: readonly string[],
 ): BulkReport | undefined {
   const members = rows.map((member) => {
-    const { row, marketplace } = member;
-    const own = memberOf(member, row.name + "@" + marketplace, reinstallEnd);
-    // The row `(reinstall)` stands for the command, and its result already says that it failed.
-    return row.name === "(reinstall)" ? { ...own, lines: own.lines.slice(1) } : own;
+    if (member.row.name !== "(reinstall)") {
+      return targetMember(member, reinstallEnd);
+    }
+
+    // The row stands for the command, and its result already says that it failed.
+    const own = memberOf(member, "");
+    return { ...own, lines: own.lines.slice(1) };
   });
   const targets = new Set(
     rows.map(({ row, marketplace, scope }) => [scope, marketplace, row.name].join(" ")),
@@ -250,16 +266,15 @@ export function bulkReport(
   const settled = events.filter((event) => event.kind === "settled");
   const waiting = first.targets.slice(settled.length);
   const named = rows.map((member) => {
-    const { row, marketplace } = member;
-    if (row.name.includes("@")) {
+    if (member.row.name.includes("@")) {
       return dependencyOf(member);
     }
 
     if (settled.some(({ target }) => isOf(target, member))) {
-      return memberOf(member, row.name + "@" + marketplace);
+      return targetMember(member);
     }
 
-    return isStop(member, waiting[0]) ? memberOf(member, marketplace) : undefined;
+    return isStop(member, waiting[0]) ? memberOf(member, member.marketplace) : undefined;
   });
   const members = named.filter((member) => member !== undefined);
   // A plugin that is up to date can have no row.
@@ -283,12 +298,66 @@ export function bulkReport(
 }
 
 /** A target that the command says nothing about. */
-function silentMember(
-  { plugin, marketplace, scope }: UpdateTarget,
-  kind: "current" | "not-started",
-): BulkMember {
-  const lines = kind === "current" ? [] : [`${plugin}@${marketplace} [${scope}]: not started.`];
-  return { name: plugin, kind, reasons: [], isPartial: false, lines };
+function silentMember(target: UpdateTarget, kind: "current" | "not-started"): BulkMember {
+  const lines = kind === "current" ? [] : [`${idOf(target)} [${target.scope}]: not started.`];
+  return { name: target.plugin, target, kind, reasons: [], isPartial: false, lines };
+}
+
+/** What one command of a new attempt said (PBO-05). */
+export interface RestEnd {
+  readonly target: UpdateTarget;
+  /** Nothing when the command did not start. */
+  readonly said?: {
+    readonly rows: readonly CommandRow[];
+    readonly notes: readonly string[];
+    /** All of it, for a command without a row about its plugin. */
+    readonly text: string;
+  };
+}
+
+/** The member of a command that has one plugin, and what else that command said. */
+function restMember(
+  action: BulkChange["action"],
+  { target, said: words }: RestEnd,
+): { readonly members: readonly BulkMember[]; readonly notes: readonly string[] } {
+  if (!words) {
+    return { members: [silentMember(target, "not-started")], notes: [] };
+  }
+
+  const { rows, notes, text } = words;
+  // A command that fails before it comes to the plugin names its row after something else.
+  const row =
+    rows.find((member) => isOf(target, member)) ?? rows.find((m) => m.row.status === "failed");
+  const others = rows.filter((member) => member !== row).map(dependencyOf);
+  const base = { name: target.plugin, target };
+  if (row) {
+    const own = memberOf(row, idOf(target), action === "update" ? updateEnd : reinstallEnd);
+    return { members: [{ ...own, ...base }, ...others], notes };
+  }
+
+  const lines = [`${idOf(target)} [${target.scope}]: ${text}`];
+  const failed = { ...base, kind: "failed", reasons: [], isPartial: false, lines } as const;
+  return { members: [failed, ...others], notes: [] };
+}
+
+/** The report of the commands of a new attempt together, each with one plugin (PBO-05). */
+export function restReport(action: BulkChange["action"], ends: readonly RestEnd[]): BulkReport {
+  const parts = ends.map((end) => restMember(action, end));
+  return {
+    members: parts.flatMap(({ members }) => members),
+    notes: parts.flatMap(({ notes }) => notes),
+  };
+}
+
+/**
+ * PBO-05: the plugins that failed or did not start. Nothing when the command named no plugin,
+ * so that nobody knows which ones are left.
+ */
+export function unfinishedOf({ members }: BulkReport): readonly UpdateTarget[] | undefined {
+  const isLeft = ({ kind }: BulkMember) => kind === "failed" || kind === "not-started";
+  return members.some(({ target }) => target)
+    ? members.filter(isLeft).flatMap(({ target }) => target ?? [])
+    : undefined;
 }
 
 /** Whether nothing moved, and another run could still change that. */

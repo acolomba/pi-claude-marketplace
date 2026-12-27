@@ -127,7 +127,20 @@ test("PBO-04: shows the command that a user could type, with the same arguments"
     ],
   });
 
+  const only = [
+    { ...base, action: "update", local: true },
+    { ...base, action: "update", plugin: "kit", scope: "user" },
+  ] as const;
+  const rest = shownCommands({ action: "update", local: true, only });
+
   // assert
+  assert.deepStrictEqual(rest, [
+    "/claude:plugin update app@tools --scope project --local",
+    "/claude:plugin update kit@tools --scope user",
+  ]);
+  assert.deepStrictEqual(shownCommands({ action: "prune", scope: "user", dryRun: true }), [
+    "/claude:plugin prune --scope user --dry-run",
+  ]);
   assert.deepStrictEqual(
     commands,
     ["install", "uninstall", "enable", "disable"].map(

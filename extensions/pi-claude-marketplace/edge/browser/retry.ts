@@ -3,12 +3,19 @@
 import { isDeepStrictEqual } from "node:util";
 
 import { isInstallable } from "./install-form.ts";
+import { isTypable } from "./shown-command.ts";
 
 import type { PluginInfoRow, Reason } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ConfirmedOffer, Message, Selection } from "./browser-session.ts";
 import type { ChangeOutcome } from "./change-outcome.ts";
-import type { BulkInstall, MarketplaceEntry, PluginEntry } from "./plugin-browser.ts";
+import type {
+  BulkChange,
+  BulkFetch,
+  BulkInstall,
+  MarketplaceEntry,
+  PluginEntry,
+} from "./plugin-browser.ts";
 
 type PluginChange = Extract<Selection, { readonly plugin: string }>;
 
@@ -242,35 +249,42 @@ function remainingInstalls(
 }
 
 /**
- * What a new attempt would do now, or nothing when nothing is left. It has the
- * scope, the configuration and the options of the first attempt, and of several
- * plugins only those that are not done. A fetch of several runs whole when it
- * failed before it named a source. A target counts while its catalog cannot be read.
+ * The update or the reinstall of the plugins that are left, each with the options of the first
+ * attempt, or nothing when none is. The configuration follows the plugin: the first attempt took
+ * one that Local alone declares also without `--local`, and the command of one does not.
  */
-export function retrySelection(
-  message: Message,
+function remainingChanges(
+  selection: BulkChange & { readonly action: "update" | "reinstall" },
+  unfinished: NonNullable<Message["unfinished"]>,
   markets: readonly MarketplaceEntry[],
 ): Selection | undefined {
-  const { selection, unfinished, mayRetry } = message;
-  if (!mayRetry) {
-    return undefined;
-  }
+  const { action, local, partial, mapModel, keepData } = selection;
+  const only = unfinished.filter(isTypable).flatMap(({ plugin, marketplace, scope }) => {
+    const market = marketIn(markets, marketplace, scope);
+    const entry = entryOf(market, plugin);
+    const isLocal = entry?.layer === "local" || (local && entry && isInBoth(entry));
+    const command: PluginChange = {
+      action,
+      plugin,
+      marketplace,
+      scope,
+      ...(isLocal && { local: true }),
+      ...(partial && { partial }),
+      ...(mapModel && { mapModel }),
+      ...(keepData && { keepData }),
+    };
+    const isLeft = (!local || isLocal) && isPending(markets, command);
+    return market && (isUnread(market) || isLeft) ? [command] : [];
+  });
+  return only.length > 1 ? { ...selection, only } : only[0];
+}
 
-  if (isBatch(selection)) {
-    return remainingInstalls(selection, unfinished, markets);
-  }
-
-  if (selection.plugin !== undefined) {
-    const isOpen = unreadMarket(message, markets) ?? isPending(markets, selection);
-    return isOpen ? selection : undefined;
-  }
-
-  // Of the commands on several plugins, only a fetch can start again here. A prune selects
-  // its plugins again whenever it runs.
-  if (selection.action !== "fetch") {
-    return undefined;
-  }
-
+/** The fetch of the sources that are left, or nothing when none is. */
+function remainingFetch(
+  selection: BulkFetch,
+  unfinished: Message["unfinished"],
+  markets: readonly MarketplaceEntry[],
+): BulkFetch | undefined {
   if (!unfinished) {
     const { marketplace, scope } = selection;
     const isOpen = markets.some(
@@ -293,4 +307,39 @@ export function retrySelection(
     return names ? names.has(plugin) : fetchable.has(scope + marketplace);
   });
   return only.length ? { ...selection, only } : undefined;
+}
+
+/**
+ * What a new attempt would do now, or nothing when nothing is left. It has the
+ * scope, the configuration and the options of the first attempt, and of several
+ * plugins only those that are not done. A command that failed before it named a
+ * plugin runs whole, and so does a prune, which selects its plugins again whenever
+ * it runs. A target counts while its catalog cannot be read.
+ */
+export function retrySelection(
+  message: Message,
+  markets: readonly MarketplaceEntry[],
+): Selection | undefined {
+  const { selection, unfinished, mayRetry } = message;
+  if (!mayRetry) {
+    return undefined;
+  }
+
+  if (isBatch(selection)) {
+    return remainingInstalls(selection, unfinished, markets);
+  }
+
+  if (selection.plugin !== undefined) {
+    const isOpen = unreadMarket(message, markets) ?? isPending(markets, selection);
+    return isOpen ? selection : undefined;
+  }
+
+  const { action } = selection;
+  if (action === "fetch") {
+    return remainingFetch(selection, unfinished, markets);
+  }
+
+  return action === "prune" || !unfinished
+    ? selection
+    : remainingChanges({ ...selection, action }, unfinished, markets);
 }

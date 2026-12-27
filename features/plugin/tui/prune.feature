@@ -390,7 +390,8 @@ Feature: Plugin TUI prune
       cannot read the dependencies of app@tools: its own manifest is present but cannot be read
       Scope: [user]
       /claude:plugin prune --scope user
-      ❯ Dismiss message
+      ❯ Retry
+      Dismiss message
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

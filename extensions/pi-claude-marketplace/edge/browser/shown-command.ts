@@ -60,11 +60,19 @@ function shownCommand(selection: PickerResult): string {
   return ("/claude:plugin " + selection.action + " " + commandArgs(selection)).trimEnd();
 }
 
-/** What a user types for an operation, one command for each plugin of an install of several. */
+/** The commands of an operation. An install and a new attempt of several plugins have one for each. */
+function commandsOf(selection: PickerResult | BulkInstall): readonly PickerResult[] {
+  if ("installs" in selection) {
+    return selection.installs.map(({ command }) => command);
+  }
+
+  const isChange = selection.plugin === undefined && selection.action !== "fetch";
+  return isChange ? (selection.only ?? [selection]) : [selection];
+}
+
+/** What a user types for an operation. */
 export function shownCommands(selection: PickerResult | BulkInstall): string[] {
-  const commands =
-    "installs" in selection ? selection.installs.map(({ command }) => command) : [selection];
-  return commands.map(shownCommand);
+  return commandsOf(selection).map(shownCommand);
 }
 
 /** Takes credentials, absolute paths and control characters out of one line. */

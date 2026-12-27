@@ -1527,7 +1527,7 @@ function seedNotes(app, fixture) {
 
 /**
  * The pin keeps the form or the question of an operation that failed. Pi leaves it, except
- * the form of an install of several plugins.
+ * the form of an installation or a change of several plugins.
  */
 function leaveAfterFailure(app) {
   const handleInput = app.handleInput.bind(app);
@@ -1539,7 +1539,9 @@ function leaveAfterFailure(app) {
     }
 
     const { notice, detail } = app;
-    if (detail?.operation === "install" && Array.isArray(detail.subject)) {
+    const { operation, subject } = detail ?? {};
+    const changesSeveral = ["update", "reinstall", "prune"].includes(operation) && !subject?.market;
+    if (changesSeveral || (operation === "install" && Array.isArray(subject))) {
       return;
     }
 
@@ -1775,6 +1777,8 @@ const onlyInPi = new Set([
   "Retry leaves out what another Pi installed",
   "Retry of a removal keeps the choices and names what goes now",
   "Retry of an update asks again when it would leave out more",
+  "Retry after several plugins runs only what is left",
+  "Retry of several plugins goes on after the browser closes",
   "Retry repeats a fetch that failed before it named a plugin",
   "Selected plugins shows what the scope of the form offers",
   "Space changes a plugin without leaving the list",

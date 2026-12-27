@@ -706,10 +706,11 @@ export function seedFailure(app, failure) {
       return;
     }
 
-    const isBatch = text === operation + " failed" + generic;
-    assert.ok(isBatch || text.startsWith(operation + " failed for "), text);
-    const lines = isBatch
-      ? app.detail.subject.flatMap((p) => [`${p.name}@${p.market}: ${reason}.`, ...causes])
+    const isPlain = text === operation + " failed" + generic;
+    assert.ok(isPlain || text.startsWith(operation + " failed for "), text);
+    const { subject } = app.detail;
+    const lines = Array.isArray(subject)
+      ? subject.flatMap((p) => [`${p.name}@${p.market}: ${reason}.`, ...causes])
       : causes;
     notify(text.slice(0, -generic.length) + ": " + reason + ".", ...args);
     const [message] = app.messages;

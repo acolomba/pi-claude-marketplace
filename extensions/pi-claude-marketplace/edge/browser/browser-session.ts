@@ -18,6 +18,12 @@ import type { PluginName } from "./selection.ts";
 export type Selection =
   Omit<PluginChange, "expectedRemoval"> | BulkFetch | BulkChange | BulkInstall;
 
+/**
+ * PBL-07: what an update may leave out. Either no more than its form showed, or `any` part:
+ * the form of several plugins shows none, so its Partial covers whatever each one loses.
+ */
+export type UpdateConsent = ShownOffer | "any";
+
 /** What the user saw and accepted before an install. */
 export interface ConfirmedOffer {
   /** What Info said of it. Nothing when nobody could read it. */
@@ -56,10 +62,10 @@ export interface Message {
   /** Only an install has one. */
   readonly confirmed?: ConfirmedOffer | undefined;
   /**
-   * PBL-07: what the form of an update of one plugin showed. A new attempt may leave out no
-   * more than that. Nothing after an end that asks the user again.
+   * The consent to an update of one plugin, which a new attempt has too. Nothing after an end
+   * that asks the user again.
    */
-  readonly shownOffer?: ShownOffer | undefined;
+  readonly shownOffer?: UpdateConsent | undefined;
   /** The only plugin that an install of several ones installed. */
   readonly installed?: PluginName | undefined;
 }

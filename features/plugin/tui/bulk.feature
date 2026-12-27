@@ -425,7 +425,8 @@ Feature: Plugin TUI bulk
       bad@tools [project]: source missing.
       Scope: [project] [user]
       /claude:plugin update
-      ❯ Dismiss message
+      ❯ Retry
+      Dismiss message
       Changes applied. Reload now ^R
       """
     When the user presses "Escape Escape" in the plugin browser
@@ -499,7 +500,8 @@ Feature: Plugin TUI bulk
       three@more [user]: not started.
       Scope: [project] [user]
       /claude:plugin update
-      ❯ Dismiss message
+      ❯ Retry
+      Dismiss message
       Changes applied. Reload now ^R
       """
     When the user presses "Escape Escape" in the plugin browser

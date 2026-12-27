@@ -945,7 +945,7 @@ function checkPlainDestination(scenario, index, lines) {
 const back = { name: "Back", text: "\x1b" };
 const failureRule = "03-CASES.md#a-failure-on-both-sides";
 // The pin keeps the form or the question of an operation that failed. Pi leaves it, except
-// the form of an install of several plugins.
+// the form of an installation or a change of several plugins.
 const isForm = ({ rows }) =>
   /^ {2}‹ (?!Install · \d+ plugins?$)(?:(?:Install|Fetch(?: plugins)?|Uninstall|Enable|Disable|Update|Reinstall) · .+|Uninstall .+\?)$/u.test(
     rowText(rows[3]),
@@ -1449,6 +1449,9 @@ const lengths = {
   "Y30-update": 20,
   "Y30-reinstall": 19,
   "Y34-changed": 14,
+  "Y31-rest": 12,
+  "Y31-closed": 6,
+  "Y35-prune": 17,
   "Y33-again": 19,
   "Y5-canceled": 12,
   "Y6-market": 15,
@@ -1471,7 +1474,7 @@ const lengths = {
   "P32-prune": 15,
   "P32-none": 16,
   "P33-kept": 9,
-  "P34-locked": 14,
+  "P34-locked": 10,
   "P34-unreadable": 13,
   "P34-changed": 15,
 };

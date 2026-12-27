@@ -441,9 +441,11 @@ describe("retrySelection", () => {
       change("reinstall"),
       [market([installed({ layer: "none" })])],
     ],
-    ["a reinstall of several plugins", { action: "reinstall" }, [market([installed()])]],
-    ["a prune", { action: "prune", scope: "user" }, [market([installed()])]],
-    ["a prune that only names", { action: "prune", scope: "user", dryRun: true }, []],
+    [
+      "a reinstall of several plugins that left none",
+      { action: "reinstall" },
+      [market([installed()])],
+    ],
   ] satisfies [string, Selection, MarketplaceEntry[]][]) {
     test("PBO-05: does not offer " + title, () => {
       // arrange
@@ -456,6 +458,157 @@ describe("retrySelection", () => {
       assert.equal(again, undefined);
     });
   }
+
+  for (const [title, selection, unfinished] of [
+    ["a prune", { action: "prune", scope: "user" }, undefined],
+    ["a prune that only names", { action: "prune", scope: "user", dryRun: true }, undefined],
+    [
+      "an update that named no plugin",
+      { action: "update", marketplace: "tools", scope: "user", local: true, partial: true },
+      undefined,
+    ],
+    [
+      "a reinstall that named no plugin",
+      { action: "reinstall", local: true, keepData: true },
+      undefined,
+    ],
+  ] satisfies [string, Selection, undefined][]) {
+    test("PBO-05: " + title + " runs again as it was", () => {
+      // arrange
+      const message = failed(selection, { unfinished });
+
+      // act
+      const again = retrySelection(message, [market([installed()])]);
+
+      // assert
+      assert.equal(again, selection);
+    });
+  }
+
+  describe("with several plugins that are left", () => {
+    const left = (plugin: string, scope: Scope = "project", marketplace = "tools") => ({
+      scope,
+      marketplace,
+      plugin,
+    });
+    const base = installed({ name: "base" });
+    const own = installed({ name: "own", layer: "local" });
+    const both = installed({ name: "both", layer: "both" });
+    const over = disabled({ name: "over", layer: "override" });
+    const dep = installed({ name: "dep", layer: "none", isDependency: true });
+    const all = [base, own, both, over, dep];
+    const every = all.map(({ name }) => left(name));
+    const update = (name: string, options: object = {}, scope: Scope = "project") => ({
+      action: "update",
+      ...left(name, scope),
+      ...options,
+    });
+    const local = { local: true };
+
+    for (const { title, selection, unfinished = every, markets = [market(all)], only } of [
+      {
+        title: "All names Local for the plugin that Local alone declares",
+        selection: { action: "update" },
+        only: [update("base"), update("own", local), update("both"), update("over"), update("dep")],
+      },
+      {
+        title: "Local only leaves out what Local does not declare any more",
+        selection: { action: "update", scope: "project", local: true },
+        only: [update("own", local), update("both", local), update("over", local)],
+      },
+      {
+        title: "the options of an update go with each command",
+        selection: { action: "update", marketplace: "tools", partial: true, mapModel: true },
+        unfinished: [left("own"), left("base")],
+        only: [
+          update("own", { ...local, partial: true, mapModel: true }),
+          update("base", { partial: true, mapModel: true }),
+        ],
+      },
+      {
+        title: "a reinstall keeps the data of each plugin and leaves a disabled one",
+        selection: { action: "reinstall", keepData: true },
+        only: [
+          { action: "reinstall", ...left("base"), keepData: true },
+          { action: "reinstall", ...left("own"), ...local, keepData: true },
+          { action: "reinstall", ...left("both"), keepData: true },
+          { action: "reinstall", ...left("dep"), keepData: true },
+        ],
+      },
+      {
+        title: "one name in two scopes stays two plugins, each with its own configuration",
+        selection: { action: "update" },
+        unfinished: [left("app"), left("app", "user")],
+        markets: [market([installed({ layer: "local" })]), inUser([installed()])],
+        only: [update("app", local), update("app", {}, "user")],
+      },
+      {
+        title: "a plugin that is gone, and one that nobody can type, are left out",
+        selection: { action: "update" },
+        unfinished: [
+          left("base"),
+          left("gone"),
+          left("two words"),
+          left("own"),
+          left("app", "user"),
+        ],
+        markets: [market([base, own, installed({ name: "two words" }), plugin({ name: "gone" })])],
+        only: [update("base"), update("own", local)],
+      },
+      {
+        title: "a plugin counts while its catalog cannot be read",
+        selection: { action: "update" },
+        unfinished: [left("app"), left("far")],
+        markets: [unread],
+        only: [update("app"), update("far")],
+      },
+    ] satisfies {
+      title: string;
+      selection: Selection;
+      unfinished?: FetchedSource[];
+      markets?: MarketplaceEntry[];
+      only: object[];
+    }[]) {
+      test("PBO-05: " + title, () => {
+        // arrange
+        const message = failed(selection, { unfinished });
+
+        // act
+        const again = retrySelection(message, markets);
+
+        // assert
+        assert.deepStrictEqual(again, { ...selection, only });
+      });
+    }
+
+    test("PBO-05: the last plugin that is left is an operation on that plugin", () => {
+      // arrange
+      const selection = { action: "update", local: true, partial: true } as const;
+      const message = failed(selection, { unfinished: [left("base"), left("own")] });
+
+      // act
+      const again = retrySelection(message, [market([base, own])]);
+
+      // assert
+      assert.deepStrictEqual(again, update("own", { ...local, partial: true }));
+    });
+
+    test("PBO-05: another attempt repeats the choice, not the commands of the one before", () => {
+      // arrange
+      const first = failed({ action: "update", partial: true }, { unfinished: every });
+      const again = retrySelection(first, [market(all)]);
+      assert.ok(again);
+      const second = failed(again, { unfinished: [left("own"), left("base")] });
+
+      // act
+      const third = retrySelection(second, [market(all)]);
+
+      // assert
+      const partial = { partial: true };
+      const only = [update("own", { ...local, ...partial }), update("base", partial)];
+      assert.deepStrictEqual(third, { action: "update", ...partial, only });
+    });
+  });
 
   test("PBO-05: a message that may not be tried again offers nothing", () => {
     // arrange

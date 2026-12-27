@@ -7,9 +7,14 @@ import {
   isStuck,
   pruneReport,
   reinstallReport,
+  restReport,
+  unfinishedOf,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/bulk-outcome.ts";
 
-import type { CommandRow } from "../../../extensions/pi-claude-marketplace/edge/browser/bulk-outcome.ts";
+import type {
+  CommandRow,
+  RestEnd,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/bulk-outcome.ts";
 import type { BulkChange } from "../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
 import type {
   UpdateProgress,
@@ -731,6 +736,184 @@ describe("The result of a reinstall of several plugins", () => {
 
       // assert
       assert.equal(report, undefined);
+    });
+  }
+});
+
+describe("The commands of a new attempt together", () => {
+  const ended = (plugin: string, ...rows: CommandRow[]): RestEnd => ({
+    target: target(plugin),
+    said: { rows, notes: [], text: "Its text." },
+  });
+  const reinstalled = (name: string, ...reasons: Reason[]) =>
+    inTools({ ...quiet, name, status: "reinstalled", version: "1.0.0", reasons });
+
+  for (const { title, action = "update", ends, text, causes, left, isError = true } of [
+    {
+      title: "that all did it",
+      ends: [ended("app", moved("app")), ended("kit", partly("kit", "unsupported hooks"))],
+      text: "Updated 2 plugins. Content left out: kit.",
+      causes: [
+        app,
+        "kit@tools [project]: 1.0.0 \u2192 2.0.0. Content left out (unsupported hooks).",
+      ],
+      left: [],
+      isError: false,
+    },
+    {
+      title: "with a marketplace that could not be synced",
+      ends: [
+        ended("app", failing("tools", ["network error"], "No answer.")),
+        { target: target("kit") },
+        ended("web", moved("web")),
+      ],
+      text: "Updated 1 plugin. Failed: app. Not started: kit.",
+      causes: [
+        "app@tools [project]: network error.",
+        "No answer.",
+        "kit@tools [project]: not started.",
+        "web@tools [project]: 1.0.0 \u2192 2.0.0.",
+      ],
+      left: [target("app"), target("kit")],
+    },
+    {
+      title: "that all failed for one reason",
+      ends: [
+        ended("app", failing("app", ["lock held"])),
+        ended("kit", failing("kit", ["lock held"])),
+      ],
+      text: "Update failed: lock held.",
+      causes: ["app@tools [project]: lock held.", "kit@tools [project]: lock held."],
+      left: [target("app"), target("kit")],
+    },
+    {
+      title: "that have no row about a plugin",
+      ends: [ended("app"), ended("kit", inTools({ ...moved("dep@tools").row }))],
+      text: "Update failed.",
+      causes: [
+        "app@tools [project]: Its text.",
+        "kit@tools [project]: Its text.",
+        "dep@tools [project]: 1.0.0 \u2192 2.0.0.",
+      ],
+      left: [target("app"), target("kit")],
+    },
+    {
+      title: "that ask for something else first",
+      ends: [
+        ended("app", needing("app", "unsupported hooks")),
+        ended("kit", skipped("kit", "up-to-date")),
+        ended("off", failing("off", ["lock held"])),
+      ],
+      text: "Update failed: lock held. Needs Partial: app.",
+      causes: [
+        "app@tools [project]: needs Partial (unsupported hooks).",
+        "off@tools [project]: lock held.",
+      ],
+      left: [target("off")],
+    },
+    {
+      title: "of a reinstall",
+      action: "reinstall",
+      ends: [
+        ended("app", reinstalled("app", "data kept")),
+        ended("kit", failing("(reinstall)", ["unreadable"])),
+      ],
+      text: "Reinstalled 1 plugin. Failed: kit. Data kept.",
+      causes: ["app@tools [project]: reinstalled.", "kit@tools [project]: unreadable."],
+      left: [target("kit")],
+    },
+  ] satisfies {
+    title: string;
+    action?: BulkChange["action"];
+    ends: RestEnd[];
+    text: string;
+    causes: string[];
+    left: UpdateTarget[];
+    isError?: boolean;
+  }[]) {
+    test("PBO-05: several commands " + title + " have one result", () => {
+      // act
+      const report = restReport(action, ends);
+
+      // assert
+      assert.deepStrictEqual(bulkText(report, { action }, ""), { text, causes, isError });
+      assert.deepStrictEqual(unfinishedOf(report), left);
+    });
+  }
+
+  test("PBO-05: the notes of each command stay, except where they already say why it failed", () => {
+    // arrange
+    const saidBeside = { notes: ["Beside it."], text: "Beside it." };
+
+    // act
+    const { notes } = restReport("update", [
+      { target: target("app"), said: { rows: [moved("app")], ...saidBeside } },
+      { target: target("kit"), said: { rows: [], ...saidBeside } },
+    ]);
+
+    // assert
+    assert.deepStrictEqual(notes, ["Beside it."]);
+  });
+});
+
+describe("The plugins that a command left", () => {
+  for (const { title, report, left } of [
+    {
+      title: "are those after a marketplace that could not be synced, without its own row",
+      report: bulkReport(
+        [moved("app"), failing("tools", ["network error"])],
+        eventsOf([target("app")], [target("kit"), target("web", "more")]),
+        [],
+      ),
+      left: [target("kit"), target("web", "more")],
+    },
+    {
+      title: "are those that failed, in the scope of their own row",
+      report: reinstallReport(
+        [
+          failing("app", ["lock held"]),
+          inUser(failing("app", ["lock held"])),
+          skipped("off", "already disabled"),
+        ],
+        false,
+        [],
+      ),
+      left: [target("app"), { ...target("app"), scope: "user" }],
+    },
+    {
+      title: "are none when all of them stay for a reason of their own",
+      report: bulkReport(
+        [skipped("app", "dependents constrain"), needing("kit", "unsupported hooks")],
+        eventsOf([target("app"), target("kit")]),
+        [],
+      ),
+      left: [],
+    },
+    {
+      title: "are unknown when a reinstall could not read its targets",
+      report: reinstallReport([failing("(reinstall)", ["unreadable"])], false, []),
+      left: undefined,
+    },
+    {
+      title: "are unknown when an update could not read its targets",
+      report: bulkReport([failing("(update)", ["unreadable"])], [], []),
+      left: undefined,
+    },
+    {
+      title: "are unknown when a prune failed",
+      report: pruneReport([failing("app", ["lock held"])], { isDry: false, isEmpty: false }, []),
+      left: undefined,
+    },
+  ]) {
+    test("PBO-05: the plugins that are left " + title, () => {
+      // arrange
+      assert.ok(report);
+
+      // act
+      const unfinished = unfinishedOf(report);
+
+      // assert
+      assert.deepStrictEqual(unfinished, left);
     });
   }
 });

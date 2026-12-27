@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { It, mock, verify, when } from "strong-mock";
 
@@ -35,6 +36,7 @@ import { runWithNothingLoaded, runWithSoftDeps } from "../../../shared/notificat
 import { createJsonCapture } from "../../json-capture.ts";
 import { buildInstalledPluginRecord, mergeMarketplaceIntoState } from "../marketplace-seed.ts";
 
+import type { BulkChange } from "../../../../extensions/pi-claude-marketplace/edge/browser/plugin-browser.ts";
 import type { FetchHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/fetch.ts";
 import type { SubcommandHandler } from "../../../../extensions/pi-claude-marketplace/edge/router.ts";
 import type {
@@ -438,6 +440,7 @@ async function mount(
   run: NotificationRun = runWithNothingLoaded(),
   cache?: CompletionCache,
   session = createBrowserSession(),
+  given = (ctx: ExtensionCommandContext) => ctx,
 ) {
   const opened = deferred<Factory>();
   const closed = deferred<null>();
@@ -460,7 +463,7 @@ async function mount(
     ),
   ).thenReturn(closed.promise);
   const handlers = { ...createMockActionHandlers().handlers, ...actions };
-  const command = makeBrowseHandler(handlers, session, cache)("", ctx, run);
+  const command = makeBrowseHandler(handlers, session, cache)("", given(ctx), run);
   const factory = await opened.promise;
   const theme = {
     fg: (_color: string, s: string) => s,
@@ -1635,6 +1638,302 @@ for (const { title, update, expected } of [
   });
 }
 
+const ofOne = (marketplace: string, plugin: string): UpdateTarget => ({
+  scope: "project",
+  marketplace,
+  plugin,
+});
+
+/**
+ * Tries a failed command on alpha of two marketplaces and beta of the first again. `meanwhile`
+ * gets the browser during the first command.
+ */
+async function retryRest(
+  t: TestContext,
+  selection: BulkChange & { readonly action: "update" | "reinstall" },
+  run: BrowseActionHandlers["update"],
+  meanwhile?: (
+    browser: Awaited<ReturnType<typeof mount>>,
+    cwd: string,
+    endSession: () => void,
+  ) => Promise<void> | void,
+) {
+  const { cwd } = await createHermeticScope(t, "retry several");
+  const { alpha: record } = oneInstalledPlugin();
+  assert.ok(record);
+  await seedMarketplace(cwd, "official", { alpha: record, beta: record });
+  await seedMarketplace(cwd, "tools", { alpha: record });
+  for (const [file, ...plugins] of [
+    ["claude-plugins.json", "alpha@official", "alpha@tools"],
+    ["claude-plugins.local.json", "beta@official"],
+  ] as const) {
+    await writeFile(
+      path.join(cwd, ".pi", file),
+      JSON.stringify({
+        schemaVersion: 1,
+        plugins: Object.fromEntries(plugins.map((name) => [name, {}])),
+      }),
+    );
+  }
+
+  const session = createBrowserSession();
+  session.add({
+    lines: ["Failed."],
+    isError: true,
+    scopes: ["project"],
+    commands: ["/claude:plugin " + selection.action],
+    selection,
+    from: undefined,
+    mayRetry: true,
+    unfinished: [ofOne("official", "alpha"), ofOne("official", "beta"), ofOne("tools", "alpha")],
+  });
+  const calls: unknown[] = [];
+  const started = deferred<undefined>();
+  const go = deferred<undefined>();
+  const command: BrowseActionHandlers["update"] = async (...given) => {
+    calls.push([given[0], Object.keys(given[4] ?? {})]);
+    if (calls.length === 1) {
+      started.resolve(undefined);
+      await go.promise;
+    }
+
+    await run(...given);
+  };
+
+  let isOver = false;
+  const browser = await mount(
+    cwd,
+    { [selection.action]: command },
+    undefined,
+    undefined,
+    session,
+    (ctx) =>
+      new Proxy(ctx, {
+        get(target, key) {
+          assert.ok(!isOver, "Pi ended the session of this context");
+          return Reflect.get(target, key) as unknown;
+        },
+      }),
+  );
+  browser.press(right, right, right);
+  await browser.choose();
+  browser.press(enter);
+  await started.promise;
+  await meanwhile?.(browser, cwd, () => {
+    isOver = true;
+  });
+  go.resolve(undefined);
+  await (meanwhile ? browser.command : browser.settle());
+  while (session.work) {
+    await setImmediate();
+  }
+
+  const [message] = session.messages;
+  return { browser, calls, message, reload: session.reloadDue };
+}
+
+/** One command on the plugin of its words, which prints `row`. */
+const printing =
+  (
+    row: (plugin: string, marketplace: string) => PluginNotificationMessage | undefined,
+  ): BrowseActionHandlers["update"] =>
+  (args, ctx, run, _view, options) => {
+    const [plugin = "", marketplace = ""] = args.split(" ", 1).join("").split("@");
+    const target = ofOne(marketplace, plugin);
+    options?.onProgress?.({ kind: "started", targets: [target] });
+    options?.onProgress?.({ kind: "begun", target });
+    const printed = row(plugin, marketplace);
+    if (printed) {
+      options?.onProgress?.({ kind: "settled", target, outcome: "updated" });
+      const plugins = [printed];
+      notify(ctx, run, { marketplaces: [{ name: marketplace, scope: "project", plugins }] });
+      return Promise.resolve();
+    }
+
+    const failed = {
+      name: marketplace,
+      status: "failed",
+      reasons: ["network error"],
+      severity: "error",
+      cause: new Error("No answer."),
+    } satisfies PluginNotificationMessage;
+    notify(ctx, run, {
+      marketplaces: [{ name: marketplace, scope: "project", plugins: [failed] }],
+    });
+    return Promise.resolve();
+  };
+
+const updatedTo2 = (name: string) => ({ ...updatedRow, name });
+const reinstalledRow = {
+  name: "alpha",
+  status: "reinstalled",
+  from: "1.0.0",
+  version: "1.0.0",
+  dependencies: [],
+  severity: "info",
+  needsReload: true,
+} as const satisfies PluginNotificationMessage;
+const reinstalledAt1 = (name: string) => ({ ...reinstalledRow, name });
+
+for (const { title, selection, row, words, given } of [
+  {
+    title: "an update without an option",
+    selection: { action: "update" },
+    row: updatedTo2,
+    words: "",
+    given: ["onProgress"],
+  },
+  {
+    title: "an update with both options",
+    selection: { action: "update", partial: true, mapModel: true },
+    row: updatedTo2,
+    words: " --partial --map-model",
+    given: ["onProgress"],
+  },
+  {
+    title: "a reinstall that keeps the data",
+    selection: { action: "reinstall", keepData: true },
+    row: reinstalledAt1,
+    words: " --keep-data",
+    given: [],
+  },
+] as const) {
+  test("PBO-05: Retry of " + title + " gives each plugin its exact words", async (t) => {
+    // act
+    const { browser, calls, message, reload } = await retryRest(t, selection, printing(row));
+
+    // assert
+    await browser.close();
+    assert.deepStrictEqual(calls, [
+      ["alpha@official --scope project" + words, given],
+      ["beta@official --scope project --local" + words, given],
+      ["alpha@tools --scope project" + words, given],
+    ]);
+    const word = selection.action === "update" ? "Updated" : "Reinstalled";
+    assert.equal(message?.lines[0], word + " 3 plugins.");
+    assert.deepStrictEqual(
+      message.commands,
+      calls.map((call) => "/claude:plugin " + selection.action + " " + String([call].flat(2)[0])),
+    );
+    assert.equal(reload, true);
+  });
+
+  for (const [way, leave] of [
+    ["closes its browser", "\x03"],
+    ["loses its browser to Pi", undefined],
+  ] as const) {
+    test("PBO-02: Retry of " + title + " runs to its end when the user " + way, async (t) => {
+      // act
+      const { calls, message } = await retryRest(t, selection, printing(row), (browser) => {
+        if (leave === undefined) {
+          void browser.dismiss();
+        } else {
+          browser.press(leave);
+        }
+      });
+
+      // assert
+      assert.equal(calls.length, 3);
+      assert.equal(message?.isError, false);
+    });
+  }
+}
+
+test("PBO-05: a marketplace that cannot be synced stops only its own plugins", async (t) => {
+  // arrange
+  const update = printing((name, marketplace) =>
+    marketplace === "tools" ? updatedTo2(name) : undefined,
+  );
+
+  // act
+  const { browser, calls, message } = await retryRest(t, { action: "update" }, update);
+
+  // assert
+  await browser.close();
+  assert.deepStrictEqual(calls, [
+    ["alpha@official --scope project", ["onProgress"]],
+    ["alpha@tools --scope project", ["onProgress"]],
+  ]);
+  assert.deepStrictEqual(message?.lines, [
+    "Updated 1 plugin. Failed: alpha. Not started: beta.",
+    "alpha@official [project]: network error.",
+    "No answer.",
+    "beta@official [project]: not started.",
+    "alpha@tools [project]: 1.0.0 \u2192 2.0.0.",
+  ]);
+  assert.deepStrictEqual(message.unfinished, [
+    ofOne("official", "alpha"),
+    ofOne("official", "beta"),
+  ]);
+});
+
+test("PBO-05: a plugin that fails, and one whose command throws, stop no other one", async (t) => {
+  // arrange
+  const done = printing((name, marketplace) =>
+    marketplace === "tools"
+      ? updatedTo2(name)
+      : { name, status: "failed", reasons: ["lock held"], severity: "error" },
+  );
+  const update: BrowseActionHandlers["update"] = (...given) =>
+    given[0].startsWith("beta") ? Promise.reject(new Error("private")) : done(...given);
+
+  // act
+  const { browser, calls, message } = await retryRest(t, { action: "update" }, update);
+
+  // assert
+  await browser.close();
+  assert.equal(calls.length, 3);
+  assert.deepStrictEqual(message?.lines, [
+    "Updated 1 plugin. Failed: alpha, beta.",
+    "alpha@official [project]: lock held.",
+    "beta@official [project]: Command failed unexpectedly.",
+    "alpha@tools [project]: 1.0.0 \u2192 2.0.0.",
+  ]);
+  assert.deepStrictEqual(message.unfinished, [
+    ofOne("official", "alpha"),
+    ofOne("official", "beta"),
+  ]);
+});
+
+for (const [title, change] of [
+  [
+    "both scopes share one folder",
+    async (cwd: string) => {
+      const user = locationsFor("user", cwd).scopeRoot;
+      await rm(user, { recursive: true, force: true });
+      await mkdir(path.dirname(user), { recursive: true });
+      await symlink(locationsFor("project", cwd).scopeRoot, user);
+    },
+  ],
+  [
+    "Pi reloaded or began another session",
+    (_cwd: string, endSession: () => void) => {
+      endSession();
+    },
+  ],
+] as const) {
+  test("PBO-05: a new attempt starts no other command once " + title, async (t) => {
+    // act
+    const { calls, message } = await retryRest(
+      t,
+      { action: "update" },
+      printing(updatedTo2),
+      async (browser, cwd, endSession) => {
+        void browser.dismiss();
+        await change(cwd, endSession);
+      },
+    );
+
+    // assert
+    assert.equal(calls.length, 1);
+    assert.equal(message?.isError, true);
+    assert.deepStrictEqual(message.unfinished?.slice(-2), [
+      ofOne("official", "beta"),
+      ofOne("tools", "alpha"),
+    ]);
+  });
+}
+
 test("PBL-07: an update of a marketplace that no command can name runs nothing", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "unnamed marketplace");
@@ -2193,16 +2492,6 @@ async function reinstallOfAlpha(
   await browser.close();
   return { calls, shown };
 }
-
-const reinstalledRow = {
-  name: "alpha",
-  status: "reinstalled",
-  from: "1.0.0",
-  version: "1.0.0",
-  dependencies: [],
-  severity: "info",
-  needsReload: true,
-} as const satisfies PluginNotificationMessage;
 
 for (const [title, keys, args] of [
   ["without Keep data", [], "alpha@official --scope project"],
