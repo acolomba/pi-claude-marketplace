@@ -1673,6 +1673,12 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "Info announces no unsupported content for an update that changes nothing",
+  "Info of a current plugin names only what its installation does not name",
+  "Info of an update calls an option without a value no missing part",
+  "A fetch after the marketplace is gone names the plugin and the reason",
+  "An install after the marketplace is gone names the plugin and the reason",
+  "Disabling a plugin whose marketplace is gone names the plugin and the reason",
   "Info names what an update of the same version leaves out",
   "Info names what an update of a plugin without a version leaves out",
   "Info of an update claims nothing about the installation of a disabled plugin",

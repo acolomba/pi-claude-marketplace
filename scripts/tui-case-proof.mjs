@@ -300,6 +300,9 @@ const rowFaults = {
         "The current installation is supported. Updating introduces unsupported content:",
       ],
       ["Update failed for app: marketplace not added.", "A marketplace operation has failed."],
+      ["Install failed for app: marketplace not added.", "A marketplace operation has failed."],
+      ["Fetch failed for ghp: its marketplace does not offer it now.", "(no marketplaces)"],
+      ["Disable failed for app: not installed", "No change. A plugin operation has failed"],
       [" Already updated: app@tools.", ""],
       ["\u2713 Reinstalled 1 plugin.", "\u2713 Reinstalled 1 plugin. Content left out: opt."],
       ["Pruned 1 unused dependency: fresh@tools", "Pruned 1 unused dependency: old@tools"],
@@ -324,6 +327,17 @@ const rowFaults = {
     const hint = "Enter select \u00b7 Esc back";
     assert.ok(lines.at(-1).includes(hint), "no question with one answer");
     return lines.with(-1, lines.at(-1).replace(hint, "Tab/\u2190\u2192 choose \u00b7 " + hint));
+  },
+  "repeated omission": (lines) => {
+    const row = lines.findIndex((line) => line.includes("The offered version leaves out:"));
+    const above = lines.findLast((line, index) => index < row && line.includes("⊘ "));
+    assert.ok(above, "nothing is named above");
+    return lines.toSpliced(row + 1, 0, above);
+  },
+  "false loss": (lines) => {
+    const row = lines.findIndex((line) => line.includes("so it is not set"));
+    assert.ok(row >= 0, "no option without a value");
+    return lines.toSpliced(row, 0, "    The offered version leaves out:");
   },
   "older offer": (lines) => {
     const row = lines.findIndex((line) => line.includes("Update available: 1.0.0 \u2192 3.0.0"));

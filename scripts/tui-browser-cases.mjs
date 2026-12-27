@@ -951,6 +951,12 @@ cases.push(
     "Only Pi holds the refreshed inspection until the checked write settles.",
   ),
   route(
+    "R15-gone",
+    catalog([tools(project)], [app]),
+    "X Enter Enter Back Back Exit",
+    "Only Pi has another process that removes the marketplace. The comparison ends in the form.",
+  ),
+  route(
     "R14-short",
     catalog(resultMarkets, [withAgent]),
     scopedDetail + " Enter Enter Back Back Back Exit",
@@ -1128,6 +1134,24 @@ cases.push(
     catalog([tools(project)], [app], [{ ...held(project), ...newer }]),
     "X Right Enter Down Enter Home End Back Back Exit",
     "Only Pi has another process that removes the marketplace. The comparison ends in the form.",
+  ),
+  route(
+    "U44-path",
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
+    "X Right Enter Down Enter End Up Enter Back Back Back Exit",
+    "Only Pi can offer other content under the installed version. The comparison has a newer one.",
+  ),
+  route(
+    "U45-named",
+    catalog([tools(project)], [lib], [held(project, false, lib)]),
+    "X Right Enter Down Enter Up Enter Back Back Back Exit",
+    "The pin names no part that a current version leaves out. The comparison has a version that Pi can use whole.",
+  ),
+  route(
+    "U46-option",
+    catalog([tools(project)], [app], [{ ...held(project), ...newer }]),
+    "X Right Enter Down Enter Up Enter Back Back Back Exit",
+    "The pin has no plugin with options. The comparison updates one without any.",
   ),
   route(
     "R31-form",
@@ -1466,6 +1490,12 @@ cases.push(
       typed("lin"),
       "Enter Enter Down Enter Back Ctrl+F Down Space Back Back Exit",
     ],
+  ),
+  route(
+    "X16-gone",
+    catalog([gits(project)], [remotely(ghp)]),
+    "X Enter Down Back Exit",
+    "Only Pi has another process that removes the marketplace. The comparison ends on the page.",
   ),
   route(
     "X5-fail",
@@ -2367,6 +2397,12 @@ cases.push(
     catalog([tools(project)], [app], [held(project, false, app, false)]),
     "X I Enter Back Exit",
     "The result of the pin names nothing that stays out.",
+  ),
+  route(
+    "E38-gone",
+    catalog([tools(project)], [app], [held(project)]),
+    "X Right Enter Down Back Exit",
+    "Only Pi has another process that removes the marketplace. The comparison ends on the page.",
   ),
   route(
     "E35-back",
@@ -4276,7 +4312,7 @@ const branches = [
   [
     "update",
     "Info names what an update of the same version leaves out",
-    [["U41-same", [], 12, "lost omission"]],
+    [["U41-same", [], 12, "wrong reason"]],
   ],
   [
     "update",
@@ -4322,6 +4358,36 @@ const branches = [
     "retry",
     "Retry of the last plugin shows the offer that needs Partial now",
     [["Y36-needs", [], 14, "older offer"]],
+  ],
+  [
+    "update",
+    "Info announces no unsupported content for an update that changes nothing",
+    [["U44-path", [], 8, "wrong reason"]],
+  ],
+  [
+    "update",
+    "Info of a current plugin names only what its installation does not name",
+    [["U45-named", [], 9, "repeated omission"]],
+  ],
+  [
+    "update",
+    "Info of an update calls an option without a value no missing part",
+    [["U46-option", [], 9, "false loss"]],
+  ],
+  [
+    "fetch",
+    "A fetch after the marketplace is gone names the plugin and the reason",
+    [["X16-gone", [], 9, "wrong reason"]],
+  ],
+  [
+    "install-results",
+    "An install after the marketplace is gone names the plugin and the reason",
+    [["R15-gone", [], 8, "wrong reason"]],
+  ],
+  [
+    "installed",
+    "Disabling a plugin whose marketplace is gone names the plugin and the reason",
+    [["E38-gone", [], 10, "wrong reason"]],
   ],
   ["update", "Info shows what an update brings", [["U33-info", [], 11, "lost omission"]]],
   [
