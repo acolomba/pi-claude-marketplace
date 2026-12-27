@@ -248,6 +248,11 @@ describe("retrySelection", () => {
       [market([disabled({ layer: "both" })])],
     ],
     ["a disable of an enabled plugin", change("disable"), [market([installed()])]],
+    [
+      "a disable in Base while Local decides",
+      change("disable"),
+      [market([installed({ layer: "override" })])],
+    ],
     ["a removal of an installed plugin", change("uninstall"), [market([installed()])]],
     ["a removal of a disabled plugin", change("uninstall"), [market([disabled()])]],
     [

@@ -25,6 +25,7 @@ import {
 import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
+import { changeOutcome, changeText } from "../../browser/change-outcome.ts";
 import { installOutcome, unavailableText } from "../../browser/install-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
@@ -179,16 +180,20 @@ async function readScope(
 }
 
 function pluginLayer({ current, other }: Layers, key: string) {
-  const base = ownValue(current.plugins, key) !== undefined;
+  const base = ownValue(current.plugins, key);
   const local = ownValue(other.plugins, key);
-  if (local !== undefined) {
-    return {
-      layer: base ? "both" : "local",
-      toggleLocal: !base || (Object.hasOwn(local, "enabled") && local.enabled !== undefined),
-    } as const;
+  if (local === undefined) {
+    return { layer: base ? "base" : "none", toggleLocal: false } as const;
   }
 
-  return { layer: base ? "base" : "none", toggleLocal: false } as const;
+  if (!base) {
+    return { layer: "local", toggleLocal: true } as const;
+  }
+
+  // Base without a value counts as on.
+  const toggleLocal = local.enabled !== undefined;
+  const overrides = toggleLocal && local.enabled !== (base.enabled ?? true);
+  return { layer: overrides ? "override" : "both", toggleLocal } as const;
 }
 
 interface RunOptions {
@@ -625,6 +630,12 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
 
   if (selection.action === "install") {
     return installResult(target, facts, fallback);
+  }
+
+  const change = changeOutcome(row.status, row.reasons);
+  if (change) {
+    const notes = otherNotes(target, facts);
+    return { ...fallback, change, text: changeText(change, row.name), notes };
   }
 
   if (row.status === "failed" && row.reasons.length > 0) {

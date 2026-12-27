@@ -2418,6 +2418,57 @@ for (const [toggleLocal, layer, radio] of [
   });
 }
 
+describe("a change of Base that Local overrides (TUI-S68)", () => {
+  const text = "fmt stays enabled: Local enables it. Choose Local to disable it.";
+  const change = { kind: "overridden", isEnabled: true } as const;
+  /** Local decides from the first change on, as when another Pi just wrote it. */
+  function overtaken(first: PluginEntry) {
+    const decided = installed({ layer: "both", toggleLocal: true });
+    const view = setup([market([first])], {
+      perform: (selection) =>
+        Promise.resolve(
+          selection.action === "disable" && !selection.local
+            ? outcome({ success: false, reload: false, text, change })
+            : outcome(),
+        ),
+      refresh: () => Promise.resolve([market([decided])]),
+    });
+    const locals = () => view.calls.filter((c) => c.action === "disable").map((c) => c.local);
+    return { ...view, locals };
+  }
+
+  test("the form stays on its action, and its message offers no Retry", async () => {
+    // arrange
+    const view = overtaken(installed({ layer: "override", toggleLocal: true }));
+
+    // act
+    const form = await view.press(right, enter, enter, " ", end, enter);
+    const page = await view.press(escape);
+    const message = await view.press(escape, right, right, enter);
+
+    // assert
+    assert.match(form, /‹ Disable · fmt[\s\S]*\(x\) Base {2}\( \) Local\n❯ Disable\n/u);
+    assert.ok(form.includes("⊘ " + text), form);
+    assert.match(page, /Scope: +project \(Base, Local\)/u);
+    assert.match(message, /❯ Open plugin\nDismiss message/u);
+    assert.deepStrictEqual(view.locals(), [false]);
+  });
+
+  test("Space on the list says so, and the next Space writes Local", async () => {
+    // arrange
+    const view = overtaken(installed());
+
+    // act
+    const refused = await view.press(right, " ");
+    await view.press(" ");
+
+    // assert
+    assert.match(refused, /❯ ● fmt \(installed\)/u);
+    assert.ok(refused.includes("⊘ " + text), refused);
+    assert.deepStrictEqual(view.locals(), [false, true]);
+  });
+});
+
 test("a retained removal keeps focus and an earlier reload reminder", async () => {
   // arrange
   const both = installed({ layer: "both", toggleLocal: true });

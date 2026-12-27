@@ -120,9 +120,14 @@ export function isSameOffer(seen: ConfirmedOffer, now: ConfirmedOffer, target: S
   return isDeepStrictEqual(contentOf(before, isMoved), contentOf(info, isMoved));
 }
 
+/** Whether both configurations of the scope declare the plugin of an entry. */
+export function isInBoth({ layer }: PluginEntry): boolean {
+  return layer === "both" || layer === "override";
+}
+
 /** Whether the chosen configuration of the scope declares the plugin of an entry. */
-function isDeclared({ layer }: PluginEntry, local: boolean | undefined): boolean {
-  return layer === "both" || layer === (local ? "local" : "base");
+function isDeclared(entry: PluginEntry, local: boolean | undefined): boolean {
+  return isInBoth(entry) || entry.layer === (local ? "local" : "base");
 }
 
 /**

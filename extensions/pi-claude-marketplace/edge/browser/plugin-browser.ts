@@ -72,6 +72,7 @@ import {
   installScopes,
   isBatch,
   isDependencyIn,
+  isInBoth,
   isSameOffer,
   offerIn,
   retrySelection,
@@ -121,6 +122,7 @@ import type {
 } from "./browser-list.ts";
 import type { BrowserSession, ConfirmedOffer, Message, Selection } from "./browser-session.ts";
 import type { DocumentLine } from "./browser-text.ts";
+import type { ChangeOutcome } from "./change-outcome.ts";
 import type { InspectedPlugin } from "./info-rows.ts";
 import type { FetchEnd, FetchReport } from "./operation.ts";
 import type { Button, HitTarget } from "./pointer.ts";
@@ -180,7 +182,14 @@ export type PickerResult = PluginSelection | BulkFetch;
 const NOTICE_MS = 10_000;
 /** How long the result of a stopped batch waits for a read. */
 const STOPPED_MS = 2000;
-const layerLabels = { none: "", base: "", local: " (Local)", both: " (Base, Local)" };
+const layerLabels = {
+  none: "",
+  base: "",
+  local: " (Local)",
+  both: " (Base, Local)",
+  // Local turns the plugin on or off against Base (TUI-S68).
+  override: " (Local overrides Base)",
+};
 export interface PluginEntry {
   readonly name: string;
   readonly displayName: string | undefined;
@@ -225,6 +234,8 @@ export interface BrowserResult {
   readonly canceled?: boolean;
   /** How an install ended, as far as its row says it. */
   readonly outcome?: InstallOutcome | undefined;
+  /** Why a change of an installed plugin was refused, when `text` says all of it. */
+  readonly change?: ChangeOutcome;
   /** Why the target scope refused the plugin, before any command ran. */
   readonly problem?: "unreadable" | "installed" | "changed";
   /** How a fetch of several plugins ended. The browser finds the words. */
@@ -472,6 +483,11 @@ function lacksConsent({ outcome }: Outcome): boolean {
   return outcome?.kind === "needs-partial";
 }
 
+/** Whether Local decides against the change of Base that the form asked for. */
+function isOverridden({ change }: Outcome): boolean {
+  return change?.kind === "overridden";
+}
+
 /** The first line of a result. */
 function summaryOf({ action, partial }: Command, target: string, outcome: Outcome): string {
   const { success, failure, canceled, text } = outcome;
@@ -538,7 +554,7 @@ function sourceScopes(markets: readonly MarketplaceEntry[]): readonly Scope[] {
 function removalPreview({ detail, scope, local }: Form): RemovalExpectation {
   const { name, marketplace, layer } = detail.plugin;
   const other = local ? "base" : "local";
-  const retainedBy = layer === "both" ? other : null;
+  const retainedBy = isInBoth(detail.plugin) ? other : null;
   return {
     plugin: name,
     marketplace,
@@ -1386,7 +1402,7 @@ export class PluginBrowser {
     const { local } = form;
     if (form.kind !== "batch" && form.operation !== "install") {
       // A fetch writes no declaration.
-      const hasLayers = form.operation !== "fetch" && form.detail.plugin.layer === "both";
+      const hasLayers = form.operation !== "fetch" && isInBoth(form.detail.plugin);
       return { scopes: form.scopes, scope: form.scope, local, hasLayers };
     }
 
@@ -2217,7 +2233,7 @@ export class PluginBrowser {
   }
   /** The end of the text of a success. It tells the installation or its layer from another one. */
   private placeOf({ action, scope, local }: PluginSelection, plugin: PluginEntry): string {
-    if (plugin.layer === "both" && (action === "disable" || action === "enable")) {
+    if (isInBoth(plugin) && (action === "disable" || action === "enable")) {
       return local ? " in Local" : " in Base";
     }
 
@@ -2294,7 +2310,7 @@ export class PluginBrowser {
     work.isRunning = false;
     this.own = work;
     const form = isThere ? this.formToAskAgain(page, outcome) : undefined;
-    if (isThere && !form && !this.keepsBatch(outcome)) {
+    if (isThere && !form && !this.keepsForm(outcome)) {
       await this.showResult(command, outcome, { isFresh: markets !== undefined, hasMoved });
       return true;
     }
@@ -2330,9 +2346,16 @@ export class PluginBrowser {
       this.sourceOf(offerOf(page).plugin, this.choicesOf(page).scope) !== undefined;
     return isAsked ? page : undefined;
   }
-  /** Whether a batch that installed nothing leaves plugins on its form, for another attempt. */
-  private keepsBatch({ installed }: Outcome): boolean {
-    return installed?.length === 0 && this.page.kind === "batch";
+  /**
+   * Whether the form stays for another attempt: that of a batch that installed nothing
+   * and left plugins on it, and one whose other configuration can make the change.
+   */
+  private keepsForm(outcome: Outcome): boolean {
+    const { kind } = this.page;
+    return (
+      (kind === "batch" && outcome.installed?.length === 0) ||
+      (kind === "form" && isOverridden(outcome))
+    );
   }
   /** Goes back from the form that led to the operation, and from actions that Installed lost. */
   private leaveForm(): void {
@@ -2380,6 +2403,7 @@ export class PluginBrowser {
         isError &&
         !isBarred(outcome) &&
         !lacksConsent(outcome) &&
+        !isOverridden(outcome) &&
         outcome.declaration !== "removed" &&
         (!outcome.end || !!outcome.unfinished?.length) &&
         isTypable(command),

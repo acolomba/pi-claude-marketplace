@@ -267,6 +267,7 @@ const rowFaults = {
       ["Unavailable: ", "Failed: "],
       ["Installed as a dependency: ", "Not started: "],
       ["⊘ The offer changed. Check it again.", "✓ Installed app."],
+      ["Local enables it. Choose Local", "Base enables it. Choose Base"],
     ];
     const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
     assert.ok(reason, "no failure");

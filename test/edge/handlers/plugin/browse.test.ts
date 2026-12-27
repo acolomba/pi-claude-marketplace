@@ -1012,6 +1012,35 @@ for (const both of [false, true]) {
   );
 }
 
+for (const { base, local, shown } of [
+  { base: { enabled: true }, local: { enabled: false }, shown: "Local overrides Base" },
+  { base: { enabled: false }, local: { enabled: true }, shown: "Local overrides Base" },
+  { base: {}, local: { enabled: false }, shown: "Local overrides Base" },
+  { base: {}, local: { enabled: true }, shown: "Base, Local" },
+  { base: { enabled: false }, local: { enabled: false }, shown: "Base, Local" },
+  { base: { enabled: false }, local: {}, shown: "Base, Local" },
+]) {
+  const title = JSON.stringify(base) + " and Local " + JSON.stringify(local);
+  test("TUI-S68: the Scope row says " + shown + " for Base " + title, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "override");
+    await seedMarketplace(cwd, "official", oneInstalledPlugin());
+    const paths = locationsFor("project", cwd);
+    const config = (entry: object) => JSON.stringify({ plugins: { "alpha@official": entry } });
+    await writeFile(paths.baseConfigJsonPath, config(base));
+    await writeFile(paths.localConfigJsonPath, config(local));
+    const browser = await mount(cwd, { pluginInfo: inspect });
+    browser.press(right);
+
+    // act
+    const rows = await browser.choose();
+
+    // assert
+    assert.ok(rows.includes("Scope:        project (" + shown + ")"), rows.join("\n"));
+    await browser.close();
+  });
+}
+
 for (const [local, choice] of [
   [{ enabled: true }, "( ) Base  (x) Local"],
   [{ enabled: false }, "( ) Base  (x) Local"],
@@ -1247,6 +1276,41 @@ test("a disable that fails without a reason keeps the text of its command", asyn
   // assert
   assert.match(rows.join(" "), /⊘ A plugin operation has failed\..*alpha \(failed\)/u);
   assert.doesNotMatch(rows.join(" "), /Disabled|Reload now/u);
+  await browser.close();
+});
+
+test("PBL-06: a disable that Local overrides says so in place of the reason", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "overridden-disable");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const browser = await mount(cwd, {
+    pluginInfo: inspect,
+    disable: (_args, ctx, run) => {
+      const row = {
+        name: "alpha",
+        status: "failed",
+        reasons: ["enabled in local layer"],
+        cause: new Error("Run the command again with --local to disable it."),
+        severity: "error",
+        needsReload: false,
+      } as const;
+      notify(ctx, run, {
+        marketplaces: [{ name: "official", scope: "project", plugins: [row] }],
+      });
+      return Promise.resolve();
+    },
+  });
+  browser.press(right);
+  await browser.choose();
+
+  // act
+  const rows = await browser.choose();
+
+  // assert
+  assert.match(
+    rows.join(" "),
+    /⊘ alpha stays enabled: Local enables it\. Choose Local to disable it\.$/u,
+  );
   await browser.close();
 });
 

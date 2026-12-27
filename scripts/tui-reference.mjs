@@ -192,6 +192,22 @@ export function seed(app, fixture) {
     }
   };
 
+  // TUI-S68. Only Pi says in the Scope row that Local decides against Base.
+  const layerTag = app.layerTag.bind(app);
+  app.layerTag = (record) => {
+    const tag = layerTag(record);
+    const { base = true, local = base } = record.enabledLayers ?? {};
+    return tag === " (Base, Local)" && local !== base ? " (Local overrides Base)" : tag;
+  };
+
+  // Every message about a plugin leads to it in Pi. That of a refused change offers no Retry.
+  const notify = app.notify.bind(app);
+  app.notify = (text, error, command, intent, scope) => {
+    const isRefused = error && !intent && / stays (?:en|dis)abled: Local /u.test(text);
+    const refusal = { detail: { ...app.detail }, target: { ...app.target }, noRetry: true };
+    notify(text, error, command, isRefused ? refusal : intent, scope);
+  };
+
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
     if (!layers) {

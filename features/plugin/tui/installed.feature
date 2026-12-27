@@ -406,7 +406,7 @@ Feature: Plugin TUI installed
       ‹ app
       Status:       <status>
       Marketplace:  tools
-      Scope:        project (Base, Local)
+      Scope:        project (<layers>)
       Version:      1.0.0
       Installed components: Skills
       ❯ <next> plugin
@@ -425,7 +425,68 @@ Feature: Plugin TUI installed
     Then the plugin picker attempts to lock the project scope 1 time during confirmation
 
     Examples:
-      | local | prepare | active | action  | layer | enabled | choice               | status      | next    |
-      | true  | enable  | true   | Disable | Local | false   | ( ) Base  (x) Local  | ◍ disabled  | Enable  |
-      | false | disable | false  | Enable  | Local | true    | ( ) Base  (x) Local  | ● installed | Disable |
-      |       | enable  | true   | Disable | Base  | false   | (x) Base  ( ) Local  | ◍ disabled  | Enable  |
+      | local | prepare | active | action  | layer | enabled | choice               | status      | next    | layers               |
+      | true  | enable  | true   | Disable | Local | false   | ( ) Base  (x) Local  | ◍ disabled  | Enable  | Local overrides Base |
+      | false | disable | false  | Enable  | Local | true    | ( ) Base  (x) Local  | ● installed | Disable | Base, Local          |
+      |       | enable  | true   | Disable | Base  | false   | (x) Base  ( ) Local  | ◍ disabled  | Enable  | Base, Local          |
+
+  Scenario: Choosing the configuration that Local overrides changes nothing
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the user has run "/claude:plugin enable app@tools --scope project --local"
+    Given a config in scope project and layer base, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | true    |
+      | tools       | later  | false   |
+    Given a config in scope project and layer local, with these plugins:
+      | marketplace | plugin | enabled |
+      | tools       | app    | true    |
+      | tools       | other  | true    |
+    Given both scopes' declarations and staged files are remembered
+    Given pi traces plugin picker file operations
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Enter Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Disable · app
+      Scope: Project (this repository)
+      Configuration: (x) Base  ( ) Local
+      ❯ Disable
+      ⊘ app stays enabled: Local enables it. Choose Local to disable it.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    When the user starts tracing the confirmation
+    When the user presses "Up Space End Enter" in the plugin browser
+    Then only the project "Local" declaration of "app@tools" changes to false
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◍ disabled
+      Marketplace:  tools
+      Scope:        project (Local overrides Base)
+      Version:      1.0.0
+      Installed components: Skills
+      ❯ Enable plugin
+      Uninstall
+      Info
+      ✓ Disabled app in Local.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Right Right Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      app stays enabled: Local enables it. Choose Local to disable it.
+      Scope: [project]
+      /claude:plugin disable app@tools --scope project
+      ❯ Open plugin
+      Dismiss message
+      Changes applied. Reload now ^R
+      """

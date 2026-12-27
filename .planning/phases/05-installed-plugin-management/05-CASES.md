@@ -1,0 +1,154 @@
+# Phase 5 browser cases and evidence contract
+
+This file records the cases of Enable and Disable, Update, Reinstall, Uninstall, Prune and their bulk forms. The execution rules, the meaning of **Read**, **Write** and **Cancel**, and the reference are those of [01-CASES.md](../01-persistent-browser-and-first-install/01-CASES.md). The pin is `a0b0e3cbfb846f1d7d836abd227ca34d931dd849`. The decisions are in [05-CONTEXT.md](05-CONTEXT.md).
+
+A new case needs all of these:
+
+- a scenario that passes on the pin and in Pi
+- a comparison case in `scripts/tui-browser-cases.mjs` and its number of transitions in `scripts/tui-compare.mjs`
+- a fault run that fails at the named step
+- a row in `scripts/tui-browser-evidence.json`
+
+A scenario that the pin cannot run goes into the `onlyInPi` list of `scripts/tui-scenarios.mjs`, and one that the pin can run up to a step into `firstOnlyInPi`. The comparison case then has a route with the nearest screens that both sides have.
+
+The letters are those of the inventory: E for Enable and Disable, U for Update, R for Reinstall, N for Uninstall, B for the bulk forms, P for Prune, X for results and Messages, and Y for Retry. Numbers start at 30, because these letters have older cases.
+
+## Production feature files
+
+| Feature | Cases |
+| --- | --- |
+| [installed.feature](../../../features/plugin/tui/installed.feature) | E32-base, and the changed M5-form-true, M5-form-false, M5-form-absent |
+
+## Rules of the comparison
+
+`scripts/tui-unshipped.mjs` holds one entry for each control that the pin has and Pi does not have yet. The table of the entries is in [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md), "Rules of the comparison". `plugin updates` and `removal options` end in this phase. The other entries belong to later phases. No plan adds an entry or widens a rule.
+
+When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scripts/tui-reference.mjs` gives it to the pin from the fixture. The pin lays it out and moves over it with its own code, so both sides show one page and every cell is compared. The words come from the plans, never from the output of Pi.
+
+| Words | What `seed` does | Reason |
+| --- | --- | --- |
+| `(Local overrides Base)` in the Scope row | Wraps `layerTag` for a plugin whose two values of `enabled` differ. A marketplace keeps the words of the pin | D-05 |
+| `Open plugin` on the message of a change that Local overrides | Gives the message its plugin, and no Retry | TUI-S71: every message about a plugin leads to it |
+
+## The ends of an Enable or Disable
+
+`changeOutcome` in `edge/browser/change-outcome.ts` reads the status and the reasons of the row, never its text. A row without one of these reasons keeps the text that it had.
+
+| Typed row | Kind | What the browser says | Retry |
+| --- | --- | --- | --- |
+| `failed {enabled in local layer}` | `overridden` | `app stays enabled: Local enables it. Choose Local to disable it.` | No. The form stays |
+| `failed {disabled in local layer}` | `overridden` | `app stays disabled: Local disables it. Choose Local to enable it.` | No. The form stays |
+
+Local overrides Base when Local has a value for `enabled` and Base says something else. Base without a value counts as on.
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| E32-base | `app` is on in Base and in Local. With Base picked, `Disable` says that Local decides, the form stays with the marker on `Disable`, and no declaration, record or staged file changes. No reload is due. With Local picked it writes only Local, and the page says `project (Local overrides Base)`. The message of the refusal has no Retry | `wrong reason` |
+| M5-form-true, M5-form-false, M5-form-absent | As before. The Scope row says `(Local overrides Base)` after the first one, and `(Base, Local)` after the other two | `wrong configuration`, `wrong plugin key`, `wrong configuration` |
+
+## Inventory rows
+
+The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype behavior". The third column names the one plan that owns the row. The numbers of the plans in the research are older.
+
+| ID | Behavior | Plan | Evidence |
+| --- | --- | --- | --- |
+| E30 | The page shows the effective state and what decides it | 05-01 | E32-base and M5-form-true: `project (Local overrides Base)`. M5-form-false and M5-form-absent: `project (Base, Local)`. `browse.test.ts` has each pair of values |
+| E31 | Space writes the deciding configuration, both ways, one and two configurations | 05-01 | M5-space-true, M5-space-false, M5-space-absent, and M2-space for one configuration in each of two scopes |
+| E32 | Refusal because Local overrides: Base picked in the form | 05-01 | E32-base |
+| E33 | Info names dependencies and `Required by` (D) | 05-01 | |
+| E34 | A dependent blocks Disable, names in the result | 05-01 | |
+| E35 | Enable brings disabled dependencies back, all named | 05-01 | |
+| E36 | Unreadable catalog: Info says so, Disable refuses | 05-01 | |
+| U30 | `Update now` on every installed plugin | 05-03 | |
+| U31 | The form: rows, opening row with and without Partial | 05-03 | |
+| U32 | Installed, offered and unknown version (D) | 05-03 | |
+| U33 | Info in the form shows the offer | 05-03 | |
+| U34 | Updated, also with the same version | 05-03 | |
+| U35 | Up to date | 05-03 | |
+| U36 | Needs Partial: nothing changes, form stays | 05-03 | |
+| U37 | With Partial: omissions named | 05-03 | |
+| U38 | Offer changed after consent: nothing changes, asked again | 05-04 | |
+| U39 | Disabled: version recorded, nothing installed | 05-04 | |
+| U40 | Held by a dependent's range | 05-04 | |
+| R30 | `Reinstall` on an enabled plugin only | 05-05 | |
+| R31 | The form, opens on Keep data (D) | 05-05 | |
+| R32 | Data folder with and without Keep data, and after a failure | 05-05 | |
+| R33 | Version change, omitted content, `Data kept.` | 05-05 | |
+| R34 | Works offline | 05-05 | |
+| N30 | Keep data off, Prune on, both absent while the other configuration declares it | 05-02 | |
+| N31 | The question: lists first, Cancel selected, scroll at 60×20 | 05-02 | |
+| N32 | It names prune members and dependents (D) | 05-02 | |
+| N33 | Data folder, also of pruned plugins | 05-02 | |
+| N34 | More would go: refusal, fresh question. Fewer: proceeds | 05-02 | |
+| N35 | Undeclared dependency that is needed: reason, no button | 05-02 | |
+| N36 | Dependents are disabled after Reload | 05-02 | |
+| N37 | Unreadable catalog: the question says so | 05-02 | |
+| N38 | After the removal: back to the list | 05-02 | |
+| B1 | `Actions ^A`: rows, order, when it shows | 05-06 | |
+| B2 | Update plugins on Installed | 05-06 | |
+| B3 | Update plugins on a marketplace page | 05-06 | |
+| B4 | One command for both scopes, `Local only` | 05-06 | |
+| B5 | The result names every plugin left out, by cause | 05-06 | |
+| B6 | An abort names what was not started (D) | 05-06 | |
+| B7 | Nothing installed, all up to date | 05-06 | |
+| B8 | Reinstall plugins, both places, opens on Keep data (D) | 05-07 | |
+| B9 | It names the disabled ones that it left alone | 05-07 | |
+| P30 | Prune form: scope, Dry run, action | 05-07 | |
+| P31 | Dry run: names, no change, no reload | 05-07 | |
+| P32 | Prune: names, reload due. Nothing to prune | 05-07 | |
+| P33 | Explicit plugins and dependencies of disabled ones stay | 05-07 | |
+| P34 | Lock held, unreadable catalog, change after a dry run | 05-07 | |
+| X30 | Two rows and `See Messages.` for each new kind | 05-08 | |
+| X31 | Messages: command, scopes, causes, full lists | 05-08 | |
+| X32 | Work rows `Updating`, `Reinstalling`, `Pruning`, no Cancel, also after closing | 05-04 | |
+| X33 | Half-failed update: the hint | 05-08 | |
+| Y30 | Retry of Update and Reinstall of one | 05-08 | |
+| Y31 | Retry of a bulk run: failed and not started only | 05-08 | |
+| Y32 | No Retry for needs Partial, held, `stays installed` | 05-08 | |
+| Y33 | Retry of a removal asks again with new facts | 05-02 | |
+| Y34 | Retry with Partial after the offer changed opens the form | 05-08 | |
+| Y35 | Retry of a prune | 05-08 | |
+
+## Reviewed differences
+
+The two rows of the table in "Rules of the comparison" are lasting differences from the pin. The pin keeps `(Base, Local)` when the two values differ, and its message of a refused change leads nowhere.
+
+The reviewed differences of [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) still hold, up to the one that ends with this phase.
+
+## Prohibitions that a person must judge
+
+No tool checks these sentences as a whole. Each row says where to look.
+
+| Rule | Where the proof is |
+| --- | --- |
+| PBL-06. The browser must never show a state that another configuration overrides as the effective one | The mark and the status of a plugin come from the merged configuration and the record, through the rows of `list`. `pluginLayer` in `handlers/plugin/browse.ts` adds which configuration decides. E32-base picks Base under a Local that decides, and the page keeps the state of Local |
+
+## Flagged assumptions
+
+- PBL-06: two configurations that declare the same state show no override. `browse.test.ts` has the pairs of values, and nobody asked a user whether the row should say more.
+- PBL-06: a scope whose records cannot be read offers no change of its plugins. The browser does not open then, and it keeps the lists that it has when a later read fails.
+
+## Pi only
+
+| Case | Why the pin cannot show it |
+| --- | --- |
+
+## Where the two sides are not compared
+
+| Cases | What the comparison shows instead |
+| --- | --- |
+
+## Weak proofs
+
+- The case where another Pi writes Local between the look and `Space` on the list has a unit test alone, in `plugin-browser.test.ts`: "Space on the list says so, and the next Space writes Local".
+
+## Evidence
+
+Each folder is under `/var/tmp/pbt`, on the machine of the run.
+
+### What Local decides
+
+| Check | Result |
+| --- | --- |
+| Red in Pi before the change | E32-base failed at the rows after `End Enter`: the page of `app` with `⊘ Disable failed for app in Base: enabled in local layer. See Messages.` M5-form-true failed at the Scope row. `0501-red1.log` |
+| Faults and clean run | `0501/t1`: 4 of 4 faults failed at their step, 4 of 4 clean runs passed |
