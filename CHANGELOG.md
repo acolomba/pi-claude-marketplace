@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+- Claude model names, path rules, and plugin sources now work as in Claude Code.
+
+  - A plugin source such as `plugins/formatter` no longer installs the GitHub repository of that name. Marketplace authors must write `./plugins/formatter`.
+  - A plugin that you installed through such a source keeps the files of that repository. `/claude:plugin update` shows it as `{no longer installable}`. Read its files, and uninstall it if you do not trust them.
+  - A plugin whose source is `"."` now installs from the root of its marketplace.
+  - Hooks and `!` commands no longer get the login token and the telemetry variables of Claude Code.
+
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 
 - Pi's `/` menu now suggests plugin skill and command aliases before you type a colon. Skill aliases replace the matching `/skill:` rows. Thanks to @rakesh-vs, who reported #389. (#392)

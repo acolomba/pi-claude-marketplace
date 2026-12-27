@@ -112,9 +112,17 @@
     {
       "id": "hook.behavior.removed-telemetry-and-token-variables",
       "capability": "Removes the `OTEL_*` variables and `CLAUDE_CODE_OAUTH_TOKEN` from the environment of a hook, so a script of a plugin does not read them.",
-      "state": "open",
-      "requirement": "PENF-03",
-      "note": "A hook gets the whole environment of Pi here.",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/hook/process.feature :: A hook command does not get the telemetry and token variables that Claude Code removes"
+      ],
+      "limits": [
+        {
+          "text": "Pi's Bash tool, and the programs that the model starts with it, still get these variables. Claude Code removes them there too.",
+          "requirement": "PENF-03"
+        }
+      ],
+      "note": "Removed are every name that begins with `OTEL_`, and `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR`, `CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR`, `CLAUDE_CODE_WEBSOCKET_AUTH_FILE_DESCRIPTOR`, `CCR_AGENT_PROXY_TOKEN_FILE_DESCRIPTOR`, and `CLAUDE_TRUSTED_DEVICE_TOKEN`. Claude Code also removes the names with which it controls its own process. They hold no secret, and a hook still sees them here.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#environment-variables-a-hook-inherits"
     },

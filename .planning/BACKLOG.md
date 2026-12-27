@@ -6285,7 +6285,9 @@ Noted 2026-12-26 (D-CPR-03, moved here from the closed seed SEED-261212-hfz). pi
 
 **When to pick up:** with the next change to the generated agent files.
 
-## BAREPLUGINSRC-01: a catalog entry with a path that lacks `./` is cloned from GitHub
+## ~~BAREPLUGINSRC-01: a catalog entry with a path that lacks `./` is cloned from GitHub~~ -- CLOSED
+
+**CLOSED 2026-12-27** by D-CPL4-08. `parseEntrySource` in `domain/source.ts` reads the source of a catalog entry in every reader: a text is `.` or starts with `./`, and any other text is refused as `{unsupported source}` with no request to a git host. The scenarios "Installing a plugin whose source is a text without a leading ./ is refused and asks no git host", "The plugin list shows a plugin whose source lacks its leading ./ as unavailable beside the other plugins of the catalog", and "Updating a plugin whose entry now has a source without a leading ./ clones nothing and keeps the installed version" in `features/plugin/git-source.feature` pin it, and "Installing an entry whose source is a single dot installs the plugin at the root of the marketplace" in `features/skill/root-source-entries.feature` pins the dot. A bare word under `metadata.pluginRoot` stays refused until PMNF-04. Original report follows.
 
 Noted 2026-12-26 (parity-ledger, Phase 2, second reading of the marketplace rows). The `source` of a plugin entry may be a text only when it is a relative path that starts with `./`. Claude Code refuses another text with `Invalid string: must start with "./"`. `parsePluginSource` in `domain/source.ts` reads `plugins/formatter` as the GitHub repository `plugins/formatter`, and `classifySourceSupport` in `domain/plugin-resolver.ts` accepts that kind. So an author who forgets the `./` makes the install clone a repository of somebody else. The parse was run, and such an install was not.
 
