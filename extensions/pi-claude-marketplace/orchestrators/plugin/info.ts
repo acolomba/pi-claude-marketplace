@@ -78,7 +78,6 @@ import {
 import { rowClaimsInstallDisabled } from "../../domain/unsupported-components.ts";
 import {
   parseUserConfig,
-  resolveOptions,
   type ResolvedOptions,
   type UserConfigSchema,
 } from "../../domain/user-config.ts";
@@ -1028,8 +1027,6 @@ async function hookSummaryEntriesOf(
  * WFLW-04 / WR-09: the workflow names and the file advisories come from one
  * pass, `previewFileAdvisories`.
  *
- * D-PG10-06: the line that names the unset required options comes last.
- *
  * SURF-01: object-literal field placement is documentation
  * only -- the renderer iterates `COMPONENT_KINDS` to enforce the
  * `["agents", "commands", "hooks", "mcp", "skills", "workflows"]` ordering.
@@ -1059,7 +1056,7 @@ async function composeResolvedComponents(
     readonly hookTypeMismatches?: MaterializablePlugin["hookTypeMismatches"];
     /** HEVT-02: carried by the materializable arms only. */
     readonly hookMatcherMismatches?: MaterializablePlugin["hookMatcherMismatches"];
-    /** D-PG10-06: carried by the materializable arms only. */
+    /** D-PO3-06: carried by the materializable arms only. */
     readonly declaredUserConfig?: UserConfigSchema;
   },
   pluginName: string,
@@ -1079,6 +1076,7 @@ async function composeResolvedComponents(
   /** D-RG6-07: how many listed skills and commands fork, for the `requires:` line. */
   readonly forkCount: number;
   readonly agentHookFlags: AgentHookFlags;
+  readonly declaredUserConfig: UserConfigSchema | undefined;
 }> {
   const agents = componentNames(
     await discoverComponentFiles(reader, pluginRoot, resolved.componentPaths.agents, "agents"),
@@ -1125,14 +1123,11 @@ async function composeResolvedComponents(
       ...(skills.length > 0 && { skills }),
       ...(workflows.length > 0 && { workflows }),
     },
-    notes: [
-      ...notes,
-      ...mcpToolHookNotes(resolved, mcpImplementation),
-      ...unsetOptionNotes(resolveOptions(resolved.declaredUserConfig).unsetRequired),
-    ],
+    notes: [...notes, ...mcpToolHookNotes(resolved, mcpImplementation)],
     mcpDependency: mcpDependencyOf(Object.values(resolved.declaredMcpServers), resolved),
     forkCount: await forkingFileCount(reader, [...skillFiles.values(), ...commandFiles.values()]),
     agentHookFlags: agentHookFlagsOf(resolved),
+    declaredUserConfig: resolved.declaredUserConfig,
   };
 }
 
@@ -1253,24 +1248,6 @@ function mcpToolHookNotes(
   mcpImplementation: ActiveMcpImplementation,
 ): readonly string[] {
   return mcpImplementation === "builtin" && hasMcpToolHook(flags) ? [MCP_TOOL_HOOK_NOTE] : [];
-}
-
-/**
- * D-PG10-06: one line naming each required option with no default, in
- * declaration order. It names keys only, never a default or a value; a key
- * passed the schema's identifier pattern at resolution.
- */
-function unsetOptionNotes(unsetRequired: readonly string[]): readonly string[] {
-  if (unsetRequired.length === 0) {
-    return [];
-  }
-
-  const keys = unsetRequired.map((key) => `"${key}"`).join(", ");
-  return [
-    unsetRequired.length === 1
-      ? `required option ${keys} has no default, so it is not set`
-      : `required options ${keys} have no default, so they are not set`,
-  ];
 }
 
 /**
@@ -1466,6 +1443,11 @@ interface InfoBlock extends CompanionNeeds {
  */
 interface ComposedRow extends CompanionNeeds {
   readonly row: PluginInfoRow;
+  /**
+   * D-PO3-06: the options that the plugin's files declare. Only the rows of a
+   * plugin that is not installed take them; an installation record has its own.
+   */
+  readonly declaredUserConfig?: UserConfigSchema | undefined;
 }
 
 /**
@@ -1556,6 +1538,8 @@ async function buildBlock(args: {
   readonly relateWorkflowDirs: typeof workflowDirsRelation;
   /** MREC-04 / D-P3-05: the run's MCP implementation, whose view every row reads. */
   readonly mcpImplementation: ActiveMcpImplementation;
+  /** D-PO1-03: what the user saved for the plugin's options, in either scope. */
+  readonly saved: SavedPluginOptions;
   fetchCtx?: InfoFetchContext;
 }): Promise<InfoBlock> {
   const {
@@ -1570,6 +1554,7 @@ async function buildBlock(args: {
     cwd,
     relateWorkflowDirs,
     mcpImplementation,
+    saved,
     fetchCtx,
   } = args;
   const marketplaceDetails = { autoupdate };
@@ -1632,6 +1617,7 @@ async function buildBlock(args: {
     mcpImplementation,
     cwd,
     relateWorkflowDirs,
+    saved,
   });
   const lookup = lookupDeclaredPlugin(manifest, pluginName);
   if (lookup.kind === "absent") {
@@ -1770,7 +1756,7 @@ async function buildBlock(args: {
     marketplace,
     scope,
     marketplaceDetails,
-    applyInstallDisabledRowShape(composed.row, entry, declaredEnabled),
+    applyInstallDisabledRowShape(withDeclaredOptions(composed, saved), entry, declaredEnabled),
     composed,
   );
 }
@@ -1785,8 +1771,6 @@ interface InstalledRecordView {
   readonly verdict: Awaited<ReturnType<typeof readRecordMcpVerdict>>;
   /** The run's MCP implementation, whose view `verdict` is. */
   readonly mcpImplementation: ActiveMcpImplementation;
-  /** D-PO1-03: what the user saved for the plugin's options. */
-  readonly saved: SavedPluginOptions;
   /** D-PO1-08: the record's options with the values that the user saved. */
   readonly options: ResolvedOptions;
   /** RMV-04: the components the record holds, which every installed row lists. */
@@ -1806,6 +1790,8 @@ async function readInstalledRecord(args: {
   readonly mcpImplementation: ActiveMcpImplementation;
   readonly cwd: string;
   readonly relateWorkflowDirs: typeof workflowDirsRelation;
+  /** D-PO1-03: what the user saved for the plugin's options. */
+  readonly saved: SavedPluginOptions;
 }): Promise<InstalledRecordView | undefined> {
   const { locations, mpRecord, pluginName, mcpImplementation } = args;
   const record = ownValue(mpRecord.plugins, pluginName);
@@ -1817,10 +1803,8 @@ async function readInstalledRecord(args: {
     recordedServersSourceFor(locations, mpRecord, pluginName),
     mcpImplementation,
   );
-  const store = await readSavedOptions(locationsFor("user", args.cwd));
-  const saved = store.of(`${pluginName}@${mpRecord.name}`);
-  const options = recordedOptionsOf(record, saved);
-  const view = { record, verdict, mcpImplementation, saved, options };
+  const options = recordedOptionsOf(record, args.saved);
+  const view = { record, verdict, mcpImplementation, options };
   const inventory = composeRecordComponents(args, view);
   const folderNotes = await workflowFolderNotes(args, record);
   return { ...view, inventory: { ...inventory, notes: [...inventory.notes, ...folderNotes] } };
@@ -2136,6 +2120,19 @@ function applyInstallDisabledRowShape(
 }
 
 /**
+ * D-PO3-06: the row of a plugin that is not installed, with the options that
+ * its files declare. A value that the user saved before counts. A plugin whose
+ * files are not read has no options here. Applied at the one consumer of the
+ * not-installed builders, as `applyInstallDisabledRowShape` is.
+ */
+function withDeclaredOptions(
+  { row, declaredUserConfig }: ComposedRow,
+  saved: SavedPluginOptions,
+): PluginInfoRow {
+  return { ...row, ...optionFields(optionStatesOf(declaredUserConfig ?? {}, saved)) };
+}
+
+/**
  * D-100-08 / ENBL-17 / D-96-04: the producer's answer to "why would a `--fetch`
  * do nothing here". `manifestAbsent` is the caller's arm, not a re-derivation:
  * only the state-only arm has no manifest entry to fetch from. Disabled-ness
@@ -2314,10 +2311,14 @@ interface RecordInventory {
  * the record holds them, and no hooks file is opened.
  */
 function composeRecordComponents(
-  args: { readonly env: ClaudeEnv; readonly pluginName: string },
+  args: {
+    readonly env: ClaudeEnv;
+    readonly pluginName: string;
+    readonly saved: SavedPluginOptions;
+  },
   installed: Omit<InstalledRecordView, "inventory">,
 ): RecordInventory {
-  const { env, pluginName } = args;
+  const { env, pluginName, saved } = args;
   const { record } = installed;
   const agents = sortComponentNames(record.resources.agents);
   const commands = sortComponentNames(record.resources.prompts);
@@ -2338,7 +2339,7 @@ function composeRecordComponents(
     mcpDependency: recordMcpDependency(installed.verdict.recorded, record),
     forkCount: record.forkCount ?? 0,
     agentHookFlags: agentHookFlagsOf(record),
-    options: recordOptionStates(record, installed.saved),
+    options: recordOptionStates(record, saved),
     notes: [
       ...(isRecordedButDisabled(record)
         ? []
@@ -2500,7 +2501,7 @@ async function buildNotInstallablePathRowFields(
   resolverReasons: readonly ContentReason[],
   source: PathSourceInMarketplace,
   mcpImplementation: ActiveMcpImplementation,
-): Promise<CompanionNeeds & { readonly fields: NotInstallableRowFields }> {
+): Promise<Omit<ComposedRow, "row"> & { readonly fields: NotInstallableRowFields }> {
   const pluginRoot = await derivePluginRootForInfo(source.marketplaceRoot, source.parsedSource);
   // NFR-7 / INFO-05: only `resolveComponents` and `composeResolvedComponents`
   // failures (component-dir EACCES, hooks-file EACCES/EIO, malformed JSON the
@@ -2528,6 +2529,7 @@ async function buildNotInstallablePathRowFields(
       mcpDependency: resolvedComponents.mcpDependency,
       forkCount: resolvedComponents.forkCount,
       agentHookFlags: resolvedComponents.agentHookFlags,
+      declaredUserConfig: resolvedComponents.declaredUserConfig,
     };
   } catch (err) {
     return {
@@ -3241,7 +3243,7 @@ async function buildNotInstalledPathRow(
   const { env, pluginName, version, description, entry, mpRecord, parsedSource } = opts;
   const { mcpImplementation } = opts;
   try {
-    const { fields, mcpDependency, forkCount, agentHookFlags } = await buildNonInstallableRowFields(
+    const { fields, ...beside } = await buildNonInstallableRowFields(
       reader,
       env,
       pluginName,
@@ -3258,9 +3260,7 @@ async function buildNotInstalledPathRow(
         ...(description !== undefined && { description }),
         ...fields,
       },
-      mcpDependency,
-      forkCount,
-      agentHookFlags,
+      ...beside,
     };
   } catch (err) {
     // The probe-error catch arm stays `unavailable` (structural).
@@ -3498,6 +3498,7 @@ async function buildWarmGitNonInstallableRow(
       mcpDependency: composed.mcpDependency,
       forkCount: composed.forkCount,
       agentHookFlags: composed.agentHookFlags,
+      declaredUserConfig: composed.declaredUserConfig,
     };
   } catch (err) {
     return withoutMcpDependency({
@@ -3733,6 +3734,7 @@ async function buildAvailableRow(opts: {
       mcpDependency: composed.mcpDependency,
       forkCount: composed.forkCount,
       agentHookFlags: composed.agentHookFlags,
+      declaredUserConfig: composed.declaredUserConfig,
     };
   } catch (err) {
     const reasons: readonly ContentReason[] = [narrowProbeError(err)];
@@ -3998,8 +4000,9 @@ async function buildScopeBlock(args: {
   readonly scoped: ScopedMarketplaceRecord;
   readonly fetchCtx: InfoFetchContext | undefined;
   readonly projectRecord: PluginInstallRecord | undefined;
+  readonly saved: SavedPluginOptions;
 }): Promise<InfoBlock> {
-  const { reader, env, relateWorkflowDirs, opts, scoped, fetchCtx, projectRecord } = args;
+  const { reader, env, relateWorkflowDirs, opts, scoped, fetchCtx, projectRecord, saved } = args;
   const scopeFetch =
     fetchCtx === undefined
       ? undefined
@@ -4016,6 +4019,7 @@ async function buildScopeBlock(args: {
     cwd: opts.cwd,
     relateWorkflowDirs,
     mcpImplementation: opts.run.softDeps.mcpImplementation,
+    saved,
     ...(scopeFetch !== undefined && { fetchCtx: scopeFetch }),
   });
   const noted: InfoBlock = {
@@ -4039,6 +4043,7 @@ async function getPluginInfoWithReader(
   env: ClaudeEnv,
   newTransportContext: () => PluginTransportContext,
   relateWorkflowDirs: typeof workflowDirsRelation,
+  readSaved: typeof readSavedOptions,
   opts: GetPluginInfoOptions,
 ): Promise<void> {
   // INFO-03 iteration order: project-first per MSG-GR-3 when both
@@ -4091,6 +4096,11 @@ async function getPluginInfoWithReader(
 
   const projectRecord = await readProjectInstallRecord(opts, found);
 
+  // D-PO1-01: the user scope holds the saved values of both scopes, so one read
+  // serves every block of the command.
+  const store = await readSaved(locationsFor("user", opts.cwd));
+  const saved = store.of(`${opts.plugin}@${opts.marketplace}`);
+
   // D-100-08 / ENBL-17: every found scope goes to `buildBlock`, including a
   // recorded-but-disabled one. A disabled record its manifest still declares
   // resolves exactly as an uninstalled one does, and a disabled record the
@@ -4111,6 +4121,7 @@ async function getPluginInfoWithReader(
       scoped,
       fetchCtx,
       projectRecord,
+      saved,
     });
   const [sole, ...rest] = found;
   if (sole !== undefined && rest.length === 0) {
@@ -4173,14 +4184,16 @@ async function getPluginInfoWithReader(
  * environment. `newTransportContext` makes the one transport context of an
  * `info --fetch` command whose caller gives none (D-SG-19).
  * `relateWorkflowDirs` compares the project's and the user's saved workflow
- * folders (WISO-05).
+ * folders (WISO-05). `readSaved` reads the option values that the user saved
+ * (D-PO1-01), once for each command.
  */
 export function createGetPluginInfo(
   reader: PluginInfoReader,
   env: ClaudeEnv = process.env,
   newTransportContext: () => PluginTransportContext = defaultPluginTransportContext,
   relateWorkflowDirs: typeof workflowDirsRelation = workflowDirsRelation,
+  readSaved: typeof readSavedOptions = readSavedOptions,
 ): (opts: GetPluginInfoOptions) => Promise<void> {
   return (opts) =>
-    getPluginInfoWithReader(reader, env, newTransportContext, relateWorkflowDirs, opts);
+    getPluginInfoWithReader(reader, env, newTransportContext, relateWorkflowDirs, readSaved, opts);
 }

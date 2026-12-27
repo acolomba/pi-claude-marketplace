@@ -137,7 +137,7 @@ Feature: Plugin options
       | id            | version | enabled |
       | demo@fixtures | 1.0.0   | true    |
 
-  Scenario: Info names the required options of a plugin that are not set (D-PG10-06)
+  Scenario: Info shows the options of a plugin that is not installed (D-PO3-06)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -152,20 +152,20 @@ Feature: Plugin options
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
-      | kind                           | plugin-info                                              |
-      | marketplace details autoupdate | false                                                    |
-      | marketplace name               | fixtures                                                 |
-      | marketplace scope              | project                                                  |
-      | needs reload                   | false                                                    |
-      | plugin components resolved     | true                                                     |
-      | plugin components skills       | demo-skill                                               |
-      | plugin id                      | demo@fixtures                                            |
-      | plugin name                    | demo                                                     |
-      | plugin notes                   | required option "token" has no default, so it is not set |
-      | plugin reasons                 |                                                          |
-      | plugin status                  | available                                                |
-      | plugin version                 | 1.0.0                                                    |
-      | severity                       | info                                                     |
+      | kind                           | plugin-info                                                                                                                                                              |
+      | marketplace details autoupdate | false                                                                                                                                                                    |
+      | marketplace name               | fixtures                                                                                                                                                                 |
+      | marketplace scope              | project                                                                                                                                                                  |
+      | needs reload                   | false                                                                                                                                                                    |
+      | plugin components resolved     | true                                                                                                                                                                     |
+      | plugin components skills       | demo-skill                                                                                                                                                               |
+      | plugin id                      | demo@fixtures                                                                                                                                                            |
+      | plugin name                    | demo                                                                                                                                                                     |
+      | plugin options                 | [{"key":"token","title":"Token","required":true,"sensitive":false,"state":"not-set"},{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"not-set"}] |
+      | plugin reasons                 |                                                                                                                                                                          |
+      | plugin status                  | available                                                                                                                                                                |
+      | plugin version                 | 1.0.0                                                                                                                                                                    |
+      | severity                       | info                                                                                                                                                                     |
 
   Scenario: The bash tool's environment holds the option variable of a trusted project's plugin (D-PG10-11)
     Given pi runs with the scripted model
@@ -1251,3 +1251,39 @@ Feature: Plugin options
         ● demo v1.0.0 (installed)
           skills: demo-skill
       """
+
+  Scenario: Info of a plugin that is not installed counts a value that the user saved before (D-PO3-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The server.", "required": true }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin info demo@fixtures"
+    Then the result has these fields:
+      | kind                           | plugin-info                                                                          |
+      | marketplace details autoupdate | false                                                                                |
+      | marketplace name               | fixtures                                                                             |
+      | marketplace scope              | project                                                                              |
+      | needs reload                   | false                                                                                |
+      | plugin components resolved     | true                                                                                 |
+      | plugin components skills       | demo-skill                                                                           |
+      | plugin id                      | demo@fixtures                                                                        |
+      | plugin name                    | demo                                                                                 |
+      | plugin options                 | [{"key":"url","title":"Server URL","required":true,"sensitive":false,"state":"set"}] |
+      | plugin reasons                 |                                                                                      |
+      | plugin status                  | available                                                                            |
+      | plugin version                 | 1.0.0                                                                                |
+      | severity                       | info                                                                                 |
+    Then no result of the command contains "dummy-value-7"

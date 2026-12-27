@@ -719,7 +719,8 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
     },
 
     // D-PO3-01: an unset required option never changes the verdict, so the
-    // not-installed row stays available. The advisory line names the unset keys.
+    // not-installed row stays available. D-PO3-06: the options line shows the
+    // options that the plugin's files declare.
     "available-with-unset-options": {
       pi: piWithBothLoaded(),
       message: {
@@ -732,7 +733,10 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           name: "deploy-tools",
           version: "1.0.0",
           description: "Deployment tools for everyday releases.",
-          notes: ['required options "token", "region" have no default, so they are not set'],
+          options: [
+            { key: "token", title: "Token", required: true, sensitive: false, state: "not-set" },
+            { key: "region", title: "Region", required: true, sensitive: false, state: "not-set" },
+          ],
           componentsResolved: true,
           components: { skills: ["deploy"] },
         },

@@ -19,7 +19,7 @@ const CATALOG_PATH = path.join(REPO_ROOT, "docs/output-catalog.md");
 const EXPECTED_MODULE_COUNT = 28;
 const EXPECTED_SECTION_COUNT = 30;
 const EXPECTED_STATE_COUNT = 394;
-const EXPECTED_UTF8_BYTES = 76_371;
+const EXPECTED_UTF8_BYTES = 76_356;
 
 const FIXTURE_SECTION_ORDER = [
   "/claude:plugin list",
