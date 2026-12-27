@@ -39,8 +39,6 @@ import {
   refusedListedSkillPathMessages,
   resolveContainedComponentPath,
 } from "../../domain/component-paths.ts";
-import { BUCKET_A_EVENTS } from "../../domain/components/hook-events.ts";
-import { isClaudeHookEvent } from "../../domain/components/hooks/claude-hook-events.ts";
 import {
   type AgentHookFlags,
   needsPiSubagents,
@@ -153,6 +151,12 @@ import {
 import { readRecordMcpVerdict } from "./mcp-verdict-read.ts";
 import { mcpDependencyOf, recordMcpDependency } from "./mcp-verdict.ts";
 import {
+  type HookFields,
+  lenientHookEntries,
+  omittedHookEntries,
+  shownHookEntries,
+} from "./omitted-parts.ts";
+import {
   hookMatcherMismatchText,
   hookTypeMismatchText,
   resolveDeclaredPluginVersion,
@@ -177,11 +181,6 @@ import type { CloneTransport, PluginTransportContext } from "../github-transport
 import type { PinnedGitSource } from "./clone-cache.ts";
 import type { WorkflowNoteScript } from "./discover-names.ts";
 import type { Dirent } from "node:fs";
-
-// INFO-05: BUCKET_A_EVENTS is a string[] tuple; rewrap as a Set for O(1)
-// membership tests in `readLenientHookSummary`'s per-event supported flag.
-// Module-scope so the Set is allocated once across all info.ts call sites.
-const BUCKET_A_EVENTS_SET: ReadonlySet<string> = new Set<string>(BUCKET_A_EVENTS);
 
 export interface GetPluginInfoOptions {
   /** The browser may install a User offer in Project even when User already has it. */
@@ -794,46 +793,6 @@ async function readOwnManifestDependencies(
 }
 
 /**
- * PHOOK-05 / D-71-05: project the partition's `dropped` enumeration to
- * lenient `HookSummaryEntry` rows so a partially-available plugin enumerates
- * the handlers the install path WILL drop. A `kind:"event"` drop (a whole
- * non-bucket-A event, P1) renders bare `<event> (unsupported)`; a
- * `kind:"group"` (P2-P5) or `kind:"handler"` (P6) drop renders at
- * matcher-group granularity `<event>(<matcher>) (unsupported)`. Multiple
- * handler drops sharing one matcher group collapse to a single line
- * (matcher-group granularity), so the dropped block mirrors the supported
- * block's one-line-per-group convention (FSTAT-07 dropped-component detail).
- */
-function projectDroppedHookEntries(
-  dropped: NonNullable<MaterializablePlugin["droppedHooks"]>,
-): readonly HookSummaryEntry[] {
-  const entries: HookSummaryEntry[] = [];
-  const seen = new Set<string>();
-  for (const drop of dropped) {
-    const matcher = drop.kind === "event" ? undefined : drop.matcher;
-    // The separator is U+0000 because it cannot occur in an event name or a
-    // matcher, so no `(event, matcher)` pair can collide with another. Written
-    // as an ESCAPE rather than a literal control character: a raw NUL byte in
-    // the source makes `grep` and other line tools classify this whole file as
-    // binary and refuse to print matches.
-    const key = `${drop.event}\u0000${matcher ?? ""}`;
-    if (seen.has(key)) {
-      continue;
-    }
-
-    seen.add(key);
-    entries.push({
-      kind: "lenient",
-      event: drop.event,
-      supported: false,
-      ...(matcher !== undefined && { matcher }),
-    });
-  }
-
-  return entries;
-}
-
-/**
  * INFO-05 / HOOK-01: best-effort hooks reader for the info surface ONLY.
  * Runs only for the stand-in of an unavailable plugin that carries no
  * declared hook events (`lenientHooksFile`), such as a plugin that a
@@ -887,15 +846,6 @@ async function readLenientHookSummary(
   return events.length === 0 ? undefined : lenientHookEntries(events);
 }
 
-/** INFO-05: one lenient line per event, flagged by its bucket-A membership. */
-function lenientHookEntries(events: readonly string[]): readonly HookSummaryEntry[] {
-  return events.map((event) => ({
-    kind: "lenient",
-    event,
-    supported: BUCKET_A_EVENTS_SET.has(event),
-  }));
-}
-
 /**
  * Lenient hooks file read. ENOENT / ENOTDIR collapse to `undefined`
  * (no hooks file, or a parent path component is not a directory --
@@ -931,13 +881,8 @@ function parseLenientHooksJson(raw: string): unknown {
 }
 
 /** The hook fields of a resolved plugin, or of an info stand-in for one. */
-interface ResolvedHookFields extends AgentHookFlags, McpToolHookFlags {
-  /** HSRC-05: carried by the materializable arms only. */
-  readonly hooksValue?: MaterializablePlugin["hooksValue"];
+interface ResolvedHookFields extends HookFields, AgentHookFlags, McpToolHookFlags {
   readonly skillHttpHookHosts?: readonly string[];
-  readonly droppedHooks?: MaterializablePlugin["droppedHooks"];
-  /** HSRC-05: carried by every arm whose composed hooks stage nothing. */
-  readonly hooksDeclaredEvents?: readonly string[];
   /**
    * INFO-05: set on the stand-in of an unavailable plugin that carries no
    * declared events, such as one a malformed source refused.
@@ -947,25 +892,6 @@ interface ResolvedHookFields extends AgentHookFlags, McpToolHookFlags {
   readonly refusal?: string;
   /** D-CF5-20: the marketplace entry's `hooks` is a path or an array. */
   readonly hooksEntryFormRefused?: true;
-}
-
-/**
- * D-RG2-02: the hooks line as info shows it. The plugin writes each event name
- * and matcher, so every control and format character in them is escaped, as
- * in a refusal note, and a line break cannot start a line of its own.
- */
-function shownHookEntries(entries: readonly HookSummaryEntry[]): readonly HookSummaryEntry[] {
-  return entries.map((entry) => {
-    if ("kind" in entry) {
-      return {
-        ...entry,
-        event: forMessage(entry.event),
-        ...(entry.matcher !== undefined && { matcher: forMessage(entry.matcher) }),
-      };
-    }
-
-    return "matcher" in entry ? { ...entry, matcher: forMessage(entry.matcher) } : entry;
-  });
 }
 
 /**
@@ -981,20 +907,11 @@ async function hookSummaryEntriesOf(
   resolved: ResolvedHookFields,
 ): Promise<readonly HookSummaryEntry[] | undefined> {
   if (resolved.hooksValue !== undefined) {
-    return [
-      ...projectHookSummaryEntries(resolved.hooksValue),
-      ...projectDroppedHookEntries(resolved.droppedHooks ?? []),
-    ];
+    return [...projectHookSummaryEntries(resolved.hooksValue), ...omittedHookEntries(resolved)];
   }
 
-  // D-RG10-05: a skill can drop hooks even when the plugin stages none.
   if (resolved.hooksDeclaredEvents !== undefined || resolved.droppedHooks !== undefined) {
-    const events = resolved.hooksDeclaredEvents ?? [];
-    const dropped = projectDroppedHookEntries(resolved.droppedHooks ?? []);
-    return [
-      ...lenientHookEntries(events),
-      ...dropped.filter((hook) => isClaudeHookEvent(hook.event) && !events.includes(hook.event)),
-    ];
+    return omittedHookEntries(resolved);
   }
 
   return resolved.lenientHooksFile === true

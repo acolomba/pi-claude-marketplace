@@ -229,19 +229,26 @@ describe("renewInspection", () => {
     assert.deepStrictEqual(renewed, [{ page: now }, { page: { kind: "info", of: now } }]);
   });
 
-  test("PBL-07: gives the form of an update the new offer, and keeps its choices", () => {
-    // arrange
-    const form = { kind: "form", operation: "update", detail, ...choices } as const;
-    const offer: PluginInfoRow = { ...info, version: "2" };
-    const renewed = [{ page: form }];
+  for (const [title, version, partial] of [
+    ["the same offer, and keeps the consent", "2", true],
+    ["another offer, and ends the consent", "3", false],
+  ] as const) {
+    test("PBL-07: gives the form of an update " + title, () => {
+      // arrange
+      const offer: PluginInfoRow = { ...info, version: "2" };
+      const shown = { ...detail, offer };
+      const options = { ...choices, partial: true };
+      const form = { kind: "form", operation: "update", detail: shown, ...options } as const;
+      const renewed = [{ page: form }];
 
-    // act
-    renewInspection(renewed, { plugin: current, info: read, offer });
+      // act
+      renewInspection(renewed, { plugin: current, info: read, offer: { ...offer, version } });
 
-    // assert
-    const now = { kind: "detail", plugin: current, info: read, offer };
-    assert.deepStrictEqual(renewed, [{ page: { ...form, detail: now } }]);
-  });
+      // assert
+      const now = { kind: "detail", plugin: current, info: read, offer: { ...offer, version } };
+      assert.deepStrictEqual(renewed, [{ page: { ...form, detail: now, partial } }]);
+    });
+  }
 
   for (const [title, other] of [
     ["name", { name: "lib" }],

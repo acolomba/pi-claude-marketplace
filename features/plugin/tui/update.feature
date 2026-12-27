@@ -410,3 +410,356 @@ Feature: Plugin TUI update
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | lib@tools | 2.0.0   | true    |
+
+  @mcp
+  Scenario: An update asks again when it would leave out another part than its form showed
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 2.0.0   |      |
+    Given the git repository "app" adds this file "hooks/hooks.json" to the plugin "app":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the user has run "/claude:plugin fetch app@gits --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter Space Down Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      [x] Partial (omit unsupported components)
+      ❯ [x] Map model (Claude to Pi)
+      Info
+      Update
+      """
+    When the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 3.0.0   |      |
+    When the git repository "app" adds this .mcp.json to the plugin "app":
+      """
+      {"mcpServers": {"live": {"type": "ws", "url": "ws://127.0.0.1:9/"}}}
+      """
+    When the user notes both scopes' declarations and staged files
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Update available: 1.0.0 → 3.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Partial (omit unsupported components)
+      [x] Map model (Claude to Pi)
+      Info
+      Update
+      ⊘ The offer changed. Check it again.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◉ partially installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      3.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills · unsupported: MCP server: live
+      Disable plugin
+      ❯ Update now
+      Uninstall
+      Fetch
+      Info
+      ✓ Updated app: 1.0.0 → 3.0.0. Omitted: unsupported mcp.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | app@gits | 3.0.0   | true    |
+
+  Scenario: An update asks again when it would leave out one more part than its form showed
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 2.0.0   |      |
+    Given the git repository "app" adds this file "hooks/hooks.json" to the plugin "app":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the user has run "/claude:plugin fetch app@gits --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter Space Down Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      [x] Partial (omit unsupported components)
+      ❯ [x] Map model (Claude to Pi)
+      Info
+      Update
+      """
+    When the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 3.0.0   |      |
+    When the git repository "app" adds this file "hooks/hooks.json" to the plugin "app":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}], "CwdChanged": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    When the user notes both scopes' declarations and staged files
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Update available: 1.0.0 → 3.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Partial (omit unsupported components)
+      [x] Map model (Claude to Pi)
+      Info
+      Update
+      ⊘ The offer changed. Check it again.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◉ partially installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      3.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Uninstall
+      Fetch
+      Info
+      ✓ Updated app: 1.0.0 → 3.0.0. Omitted: unsupported hooks.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | app@gits | 3.0.0   | true    |
+
+  Scenario: An update that leaves out less than its form showed goes on
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 2.0.0   |      |
+    Given the git repository "app" adds this file "hooks/hooks.json" to the plugin "app":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the user has run "/claude:plugin fetch app@gits --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter Space Down Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      [x] Partial (omit unsupported components)
+      ❯ [x] Map model (Claude to Pi)
+      Info
+      Update
+      """
+    When the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 3.0.0   |      |
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      3.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Uninstall
+      Fetch
+      Info
+      ✓ Updated app: 1.0.0 → 3.0.0.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | app@gits | 3.0.0   | true    |
+
+  Scenario: An update whose offer nobody could read asks before it leaves something out
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | true   |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 2.0.0   |      |
+    Given the git repository "app" adds this file "hooks/hooks.json" to the plugin "app":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | true   |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Installed: 1.0.0. The offered version is not known here.
+      Scope: Project (this repository)
+      Configuration: Base
+      [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      ❯ Update
+      """
+    When the user notes both scopes' declarations and staged files
+    When the user presses "Home Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · app
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      Update
+      ⊘ The offer changed. Check it again.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ◉ partially installed
+      Marketplace:  gits
+      Scope:        project
+      Version:      2.0.0
+      Installed without its unsupported content; see Info.
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Uninstall
+      Info
+      ✓ Updated app: 1.0.0 → 2.0.0. Omitted: unsupported hooks.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | app@gits | 2.0.0   | true    |
+
+  Scenario: A disabled plugin records no loss that its form did not show
+    Given the git repository "lib" holds these plugins:
+      | name | version | path |
+      | lib  | 1.0.0   |      |
+    Given the git repository "lib" adds this file "hooks/hooks.json" to the plugin "lib":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | lib  | github      | lib        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install lib@gits --scope project --partial"
+    Given the user has run "/claude:plugin disable lib@gits --scope project"
+    Given the git repository "lib" holds these plugins:
+      | name | version | path |
+      | lib  | 2.0.0   |      |
+    Given the git repository "lib" adds this file "hooks/hooks.json" to the plugin "lib":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the user has run "/claude:plugin fetch lib@gits --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · lib
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      Update
+      """
+    When the git repository "lib" holds these plugins:
+      | name | version | path |
+      | lib  | 3.0.0   |      |
+    When the git repository "lib" adds this file "hooks/hooks.json" to the plugin "lib":
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}], "CwdChanged": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    When the user notes both scopes' declarations and staged files
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · lib
+      Update available: 1.0.0 → 3.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      Update
+      ⊘ The offer changed. Check it again.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ lib
+      Status:       ◍ disabled
+      Marketplace:  gits
+      Scope:        project
+      Version:      3.0.0
+      Installed components: Skills
+      Enable plugin
+      ❯ Update now
+      Uninstall
+      Fetch
+      Info
+      ✓ lib is disabled: version 3.0.0 recorded, nothing installed.
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | lib@gits | 3.0.0   | false   |

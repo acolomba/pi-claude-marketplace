@@ -616,6 +616,30 @@ test("forwards the exact direct update request through the required update opera
   ]);
 });
 
+for (const [title, browser, expected] of [
+  ["the offer that the browser showed", { shownOffer: {} }, { shownOffer: {} }],
+  ["nothing about an offer that the browser left out", {}, {}],
+] as const) {
+  test("PBL-07: gives the update " + title, async (t) => {
+    // arrange
+    const workspace = await createHermeticWorkspace(t, "shown-offer");
+    const { ctx } = createNotificationBoundary(1, { value: workspace.cwd, reads: 1 });
+    const calls: unknown[] = [];
+    const updateHandler = makeUpdateHandler((options) => {
+      calls.push(options);
+      return Promise.resolve();
+    });
+    const run = runWithNothingLoaded();
+
+    // act
+    await updateHandler("one@alpha", ctx, run, undefined, browser);
+
+    // assert
+    const target = { kind: "plugin", plugin: "one", marketplace: "alpha" };
+    assert.deepStrictEqual(calls, [{ ctx, run, cwd: workspace.cwd, target, ...expected }]);
+  });
+}
+
 // ---------------------------------------------------------------------------
 // The three target forms. Each excludes something the other two include, so a
 // form that collapsed into another is visible rather than merely unproven. The

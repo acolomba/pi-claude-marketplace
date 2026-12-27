@@ -44,6 +44,7 @@ import {
   type PluginEntry,
   type PluginSelection,
   type PickerResult,
+  type UpdateCheck,
 } from "../../browser/plugin-browser.ts";
 import { commandArgs, isTypable, selectionFlags } from "../../browser/shown-command.ts";
 import { offeredPluginCount } from "../../marketplace-counts.ts";
@@ -57,6 +58,7 @@ import type {
   FetchedSource,
   FetchProgress,
 } from "../../../orchestrators/plugin/fetch.ts";
+import type { ShownOffer } from "../../../orchestrators/plugin/omitted-parts.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { CompletionCache } from "../../../shared/completion-cache.ts";
 import type { ResolvedRow } from "../../../shared/notification-resolve.ts";
@@ -67,6 +69,7 @@ import type { BrowserSession } from "../../browser/browser-session.ts";
 import type { SubcommandHandler } from "../../router.ts";
 import type { FetchHandler } from "./fetch.ts";
 import type { UninstallHandler } from "./uninstall.ts";
+import type { UpdateHandler } from "./update.ts";
 import type { TuiMouseEvent } from "@earendil-works/pi-tui";
 
 const USAGE = "Usage: /claude:plugin browse";
@@ -83,7 +86,7 @@ export interface BrowseActionHandlers {
   readonly pluginInfo: (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void>;
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
-  readonly update: SubcommandHandler;
+  readonly update: UpdateHandler;
   readonly fetch: FetchHandler;
   readonly reload: SubcommandHandler;
 }
@@ -208,12 +211,14 @@ interface RunOptions {
   readonly offerOnly?: boolean;
   /** Follows and stops a fetch. Every fetch of the browser has one. */
   readonly control?: FetchControl | undefined;
+  /** PBL-07: what the form of an update showed. */
+  readonly shownOffer?: ShownOffer | undefined;
 }
 
 function selectedHandler(
   handlers: BrowseActionHandlers,
   selection: PickerResult,
-  { offerOnly, control }: RunOptions,
+  { offerOnly, control, shownOffer = {} }: RunOptions,
 ): SubcommandHandler {
   if (selection.action === "fetch") {
     // PBO-03: the abort scope holds this one call. The reads after it are outside.
@@ -235,6 +240,12 @@ function selectedHandler(
       assert(selection.expectedRemoval);
       return handlers.uninstall(input, context, capture, undefined, selection.expectedRemoval);
     };
+  }
+
+  if (selection.action === "update") {
+    // Without a shown offer every omission declines, so the browser always gives one.
+    return (input, context, capture, view) =>
+      handlers.update(input, context, capture, view, { shownOffer });
   }
 
   return handlers[selection.action];
@@ -660,7 +671,7 @@ function updateResult(
 
   if (change) {
     const text = updateText(change, row.name, marketplace);
-    const unchanged = change.kind === "current";
+    const unchanged = change.kind === "current" || change.kind === "recorded";
     return { ...fallback, change, text, unchanged, notes: otherNotes(target, facts) };
   }
 
@@ -971,6 +982,28 @@ export function makeBrowseHandler(
       return { ...resultFor(selection, items), dependents, ...(isKnown && { offer }) };
     }
 
+    /**
+     * Runs an update against the offer that its form showed. The row of a disabled plugin
+     * does not name the version, so the record tells it. That read uses no network.
+     */
+    async function updatePlugin(
+      selection: PluginSelection,
+      { shownOffer }: UpdateCheck,
+    ): Promise<BrowserResult> {
+      const items = await runSelection(handlers, selection, ctx, run, { shownOffer });
+      const result = resultFor(selection, items);
+      const { plugin, marketplace, scope } = selection;
+      if (result.change?.kind !== "recorded") {
+        return result;
+      }
+
+      const lookup = { action: "info", plugin, marketplace, scope } as const;
+      const read = await runSelection(handlers, lookup, ctx, run);
+      const { info } = resultFor(lookup, read);
+      const change = { ...result.change, version: info?.version };
+      return { ...result, change, text: updateText(change, plugin, marketplace) };
+    }
+
     let opened: PluginBrowser | undefined;
     let next: "reload" | undefined;
     try {
@@ -991,6 +1024,11 @@ export function makeBrowseHandler(
               assert(selection.plugin !== undefined);
               if (selection.action === "info" && (!check || check.kind === "update")) {
                 return inspectPlugin(selection, check !== undefined);
+              }
+
+              if (selection.action === "update") {
+                assert(check?.kind === "update");
+                return updatePlugin(selection, check);
               }
 
               assert(check?.kind === undefined);

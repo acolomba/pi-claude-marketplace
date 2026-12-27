@@ -45,6 +45,7 @@ import type { ExtensionState } from "../../../../extensions/pi-claude-marketplac
 import type { ExtensionCommandContext } from "../../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { NotificationRun } from "../../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
 import type {
+  PluginInfoRow,
   MarketplaceNotificationMessage,
   PluginNotificationMessage,
   Reason,
@@ -1420,14 +1421,15 @@ async function updateOfAlpha(
   t: TestContext,
   rows: PluginNotificationMessage[],
   keys: readonly string[] = [],
+  pluginInfo: BrowseActionHandlers["pluginInfo"] = inspect,
 ) {
   const { cwd } = await createHermeticScope(t, "update");
   await seedMarketplace(cwd, "official", oneInstalledPlugin());
-  const calls: string[] = [];
+  const calls: unknown[] = [];
   const browser = await mount(cwd, {
-    pluginInfo: inspect,
-    update: (args, ctx, run) => {
-      calls.push(args);
+    pluginInfo,
+    update: (args, ctx, run, _view, given) => {
+      calls.push([args, given]);
       notify(ctx, run, {
         marketplaces: [{ name: "official", scope: "project", plugins: rows }],
       });
@@ -1459,8 +1461,98 @@ test("PBL-07: an update runs with the options of its form, in the order of the t
   const { calls } = await updateOfAlpha(t, [updatedRow], [home, " ", down, " ", end]);
 
   // assert
-  assert.deepStrictEqual(calls, ["alpha@official --scope project --partial --map-model"]);
+  const offer = { name: "alpha", status: "available", componentsResolved: true, components: {} };
+  assert.deepStrictEqual(calls, [
+    ["alpha@official --scope project --partial --map-model", { shownOffer: { row: offer } }],
+  ]);
 });
+
+/** Info of alpha, whose offer read and whose read after the update end as `answers` says. */
+function infoOf(answers: {
+  readonly offer: Partial<PluginInfoRow> | "nothing";
+  readonly record?: () => Partial<PluginInfoRow>;
+}): BrowseActionHandlers["pluginInfo"] {
+  return (_args, ctx, run, _view, offerOnly) => {
+    const answer = offerOnly ? answers.offer : answers.record?.();
+    if (answer !== "nothing") {
+      const row = { name: "alpha", status: "installed", componentsResolved: true, components: {} };
+      notify(ctx, run, {
+        kind: "plugin-info",
+        marketplaceName: "official",
+        marketplaceScope: "project",
+        marketplaceDetails: { autoupdate: false },
+        plugin: { ...row, ...answer } as PluginInfoRow,
+      });
+    }
+
+    return Promise.resolve();
+  };
+}
+
+for (const [title, offer] of [
+  ["whose offer reads as failed", { status: "failed", componentsResolved: false }],
+  ["whose offer nobody reported", "nothing"],
+] as const) {
+  test("PBL-07: an update " + title + " says that its form showed nothing", async (t) => {
+    // act
+    const { calls } = await updateOfAlpha(t, [updatedRow], [], infoOf({ offer }));
+
+    // assert
+    assert.deepStrictEqual(calls, [["alpha@official --scope project", { shownOffer: {} }]]);
+  });
+}
+
+test("PBL-07: an update that would leave out more keeps its form and asks again", async (t) => {
+  // act
+  const { shown } = await updateOfAlpha(t, [
+    {
+      name: "alpha",
+      status: "skipped",
+      reasons: ["unsupported hooks"],
+      severity: "warning",
+      needsReload: false,
+    },
+  ]);
+
+  // assert
+  assert.equal(shown[0], "‹ Update · alpha");
+  assert.equal(shown.at(-1), "⊘ The offer changed. Check it again.");
+});
+
+for (const [title, record, version] of [
+  ["the version of its record", () => ({ version: "2.0.0" }), "version 2.0.0"],
+  [
+    "that it is recorded when nobody can read the record",
+    () => {
+      throw new Error("broken");
+    },
+    "the offered version is",
+  ],
+] as const) {
+  test("PBL-07: an update of a disabled plugin says " + title, async (t) => {
+    // arrange
+    let isUpdated = false;
+    const infos = infoOf({ offer: {}, record: () => (isUpdated ? record() : {}) });
+    const row = {
+      name: "alpha",
+      status: "skipped",
+      reasons: ["already disabled"],
+      severity: "info",
+      get needsReload() {
+        isUpdated = true;
+        return false;
+      },
+    } as const;
+
+    // act
+    const { shown } = await updateOfAlpha(t, [row], [], infos);
+
+    // assert
+    const text = `✓ alpha is disabled: ${version} recorded, nothing installed.`;
+    assert.ok(shown.join(" ").includes(text), shown.join("\n"));
+    assert.doesNotMatch(shown.join(" "), /Reload now/u);
+  });
+}
 
 for (const { title, rows, expected } of [
   {
@@ -1610,9 +1702,9 @@ for (const { title, offer, expected } of [
 
 for (const [title, row, text] of [
   [
-    "a disabled plugin",
-    { status: "skipped", reasons: ["already disabled"], severity: "info" },
-    /⊘ No change\. .*alpha.*already disabled/u,
+    "a plugin that was left out for another reason",
+    { status: "skipped", reasons: ["not installed"], severity: "warning" },
+    /⊘ No change\. .*alpha.*not installed/u,
   ],
   [
     "a failure without a reason",

@@ -1,5 +1,7 @@
 /** @fileoverview Gives the open pages the current records after the browser read its data again. */
 
+import { isDeepStrictEqual } from "node:util";
+
 import { marketPage, type MarketPage } from "./browser-list.ts";
 import { same } from "./retry.ts";
 
@@ -19,6 +21,7 @@ type RecordPage =
       readonly kind: "form" | "remove";
       readonly operation: string;
       readonly detail: InspectedPlugin;
+      readonly partial?: boolean;
     }
   | (BatchPage & { readonly kind: "batch"; readonly offer?: InspectedPlugin | undefined })
   | (BatchPage & { readonly kind: "members" });
@@ -91,7 +94,8 @@ export function renewPages(positions: readonly OpenPage[], records: Records): vo
 
 /**
  * Gives the open pages of a plugin what was just read about it, also the form of its
- * update. The form of an installation has an offer of its own.
+ * update. The form of an installation has an offer of its own. PBL-07: the consent to
+ * leave parts out belongs to one offer, so another offer ends it.
  */
 // fallow-ignore-next-line private-type-leak -- The same page types as those of `renewPages`.
 export function renewInspection(positions: readonly OpenPage[], current: InspectedPlugin): void {
@@ -104,7 +108,9 @@ export function renewInspection(positions: readonly OpenPage[], current: Inspect
     } else if (page.kind === "info" && page.of.kind === "detail" && isOf(page.of)) {
       position.page = { ...page, of: { ...page.of, ...current } };
     } else if (page.kind === "form" && page.operation === "update" && isOf(page.detail)) {
-      position.page = { ...page, detail: { ...page.detail, ...current } };
+      const isSame = isDeepStrictEqual(page.detail.offer, current.offer);
+      const detail = { ...page.detail, ...current };
+      position.page = { ...page, detail, ...(!isSame && { partial: false }) };
     }
   }
 }

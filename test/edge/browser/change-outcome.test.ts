@@ -132,8 +132,18 @@ describe("updateOutcome", () => {
       expected: { kind: "gone", version: "1.0.0" },
     },
     {
-      title: "nothing in a disabled plugin",
+      title: "that a disabled plugin got the offered version into its record",
       ended: { ...row, status: "skipped", reasons: ["already disabled"] },
+      expected: { kind: "recorded" },
+    },
+    {
+      title: "that a version leaves out a part that the form did not show",
+      ended: { ...row, status: "skipped", severity: "warning", reasons: ["unsupported hooks"] },
+      expected: { kind: "offer-changed" },
+    },
+    {
+      title: "nothing in a plugin that was left out for another reason",
+      ended: { ...row, status: "skipped", severity: "warning", reasons: ["not installed"] },
       expected: undefined,
     },
     {
@@ -156,6 +166,12 @@ describe("updateText", () => {
   for (const [outcome, expected] of [
     [{ kind: "current" }, "app is already up to date."],
     [{ kind: "needs-partial" }, "app needs Partial. Info lists what it omits."],
+    [{ kind: "offer-changed" }, "The offer changed. Check it again."],
+    [
+      { kind: "recorded", version: "2.0.0" },
+      "app is disabled: version 2.0.0 recorded, nothing installed.",
+    ],
+    [{ kind: "recorded" }, "app is disabled: the offered version is recorded, nothing installed."],
     [{ kind: "gone", version: "1.0.0" }, "app stays at 1.0.0. tools does not offer it any more."],
     [
       { kind: "gone", version: "hash-2ea95f85703d" },

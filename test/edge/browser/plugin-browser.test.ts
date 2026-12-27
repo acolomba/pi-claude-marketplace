@@ -13284,4 +13284,134 @@ describe("Update now", () => {
     assert.doesNotMatch(form, /Reload now/u);
     assert.match(info, /\nUpdate available: 1\.0\.0 → 3\.0\.0\n/u);
   });
+
+  const unshown = {
+    change: { kind: "offer-changed" },
+    text: "The offer changed. Check it again.",
+    success: false,
+    reload: false,
+  } as const;
+  const changedText = "\n⊘ The offer changed. Check it again.";
+
+  for (const [title, offer, shownOffer] of [
+    ["the offer of its form", newestInPart, { row: read(newestInPart).offer }],
+    ["no offer when its form had none", undefined, {}],
+  ] as const) {
+    test("PBL-07: the command gets " + title, async () => {
+      // arrange
+      const checks: unknown[] = [];
+      const view = setup([market([installed()])], {
+        perform({ action }, check) {
+          checks.push([action, check]);
+          return Promise.resolve(
+            action === "info" ? read(offer) : outcome({ change: newer, info: undefined }),
+          );
+        },
+      });
+      await view.press(right, enter, down, enter);
+
+      // act
+      await view.press(end, enter);
+
+      // assert
+      const updates = checks.filter((entry) => (entry as unknown[])[0] === "update");
+      assert.deepStrictEqual(updates, [["update", { kind: "update", shownOffer }]]);
+    });
+  }
+
+  /** Runs an update that the command declines. The offer is `next` from then on. */
+  function decliner(next: () => Promise<BrowserResult>) {
+    let answered = () => Promise.resolve(read(newestInPart));
+    const actions: string[] = [];
+    const entry = installed({ status: "partially-upgradable", layer: "both" });
+    const held = delayedCommand<undefined>();
+    const view = setup([market([entry])], {
+      async perform({ action }) {
+        actions.push(action);
+        if (action === "info") {
+          return answered();
+        }
+
+        await held.promise;
+        answered = next;
+        return outcome({ ...unshown, info: undefined });
+      },
+    });
+    return { view, actions, held };
+  }
+
+  const third = { ...newestInPart, version: "3.0.0" } as const;
+
+  test("PBL-07: another offer ends the consent, keeps the other choices, and stands in the form", async () => {
+    // arrange
+    const { view, actions, held } = decliner(() => Promise.resolve(read(third)));
+    held.resolve(undefined);
+    // Local, Partial and Map model.
+    await view.press(right, enter, down, enter, up, " ", down, " ", down, " ");
+    actions.length = 0;
+
+    // act
+    const form = await view.press(end, enter);
+
+    // assert
+    assert.match(
+      form,
+      /‹ Update · fmt\nUpdate available: 1\.0\.0 → 3\.0\.0\n.*\nConfiguration: \( \) Base {2}\(x\) Local\n/u,
+    );
+    assert.ok(form.includes("\n[x] Map model"), form);
+    assert.equal(focusedRow(form), "❯ " + partialRow);
+    assert.ok(form.includes(changedText), form);
+    assert.doesNotMatch(form, /Retry|Reload now/u);
+    // One read is enough for the form and for the page behind it.
+    assert.deepStrictEqual(actions, ["update", "info"]);
+    assert.match(await view.press(escape, end, enter), /\nUpdate available: 1\.0\.0 → 3\.0\.0\n/u);
+  });
+
+  test("PBL-07: a failed read after a declined update leaves a form that showed nothing", async () => {
+    // arrange
+    const { view, held } = decliner(() => Promise.reject(new Error("broken")));
+    held.resolve(undefined);
+    await view.press(right, enter, down, enter, " ");
+
+    // act
+    const form = await view.press(end, enter);
+
+    // assert
+    assert.match(form, /‹ Update · fmt\nInstalled: 1\.0\.0\. The offered version is not known/u);
+    assert.ok(form.includes("\n" + partialRow), form);
+    assert.equal(focusedRow(form), "❯ Update");
+    assert.ok(form.includes(changedText), form);
+  });
+
+  test("PBL-07: Escape during the read after a declined update leaves the form", async () => {
+    // arrange
+    const slow = delayedCommand();
+    const { view, held } = decliner(() => slow.promise);
+    held.resolve(undefined);
+    await view.press(right, enter, down, enter, " ", end, enter);
+
+    // act
+    const page = await view.press(escape);
+    slow.resolve(read(third));
+    await setImmediate();
+
+    // assert
+    assert.match(page, /‹ fmt\n/u);
+    assert.equal(view.screen(), page);
+  });
+
+  test("PBL-07: a declined update opens no form for a user who left it", async () => {
+    // arrange
+    const { view, held } = decliner(() => Promise.resolve(read(third)));
+    await view.press(right, enter, down, enter, " ", end, enter, escape);
+
+    // act
+    held.resolve(undefined);
+    await setImmediate();
+
+    // assert
+    const page = view.screen();
+    assert.match(page, /‹ fmt\n/u);
+    assert.ok(page.includes(changedText), page);
+  });
 });

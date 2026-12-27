@@ -8945,6 +8945,63 @@ test("XSURF-03 / FORCE-03: without --partial the partially-upgradable candidate 
   });
 });
 
+for (const { title, given, row, severity, version } of [
+  {
+    title: "declines without the --partial hint what the form did not show",
+    given: { shownOffer: {} },
+    row: "  \u2298 hello v1.0.0 (skipped) {unsupported component}",
+    severity: "warning",
+    version: "1.0.0",
+  },
+  {
+    title: "compares nothing for the typed command",
+    given: {},
+    row: "  \u25C9 hello v1.0.0 \u2192 v1.1.0 (partially-installed) {unsupported component}",
+    severity: undefined,
+    version: "1.1.0",
+  },
+] as const) {
+  test(`PBL-07: an update with --partial ${title}`, async () => {
+    await withHermeticHome(async () => {
+      const cwd = await createCaseDir("update-shown-offer-");
+      try {
+        // arrange
+        const locations = locationsFor("project", cwd);
+        const seeded = await seedPathMarketplace({
+          cwd,
+          marketplaceRoot: path.join(cwd, "mp-src"),
+          marketplaceName: "mp",
+          manifestPlugins: { hello: { version: "1.1.0", hasSkill: true } },
+          installedVersions: { hello: "1.0.0" },
+        });
+        await makeCandidateUnsupported(seeded.marketplaceRoot, "hello", "1.1.0");
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await updatePlugins({
+          ctx,
+          run,
+          scope: "project",
+          cwd,
+          target: { kind: "plugin", plugin: "hello", marketplace: "mp" },
+          partial: true,
+          ...given,
+        });
+
+        // assert
+        const { message, severity: shown } = notifications[0]!;
+        assert.ok(message.split("\n").includes(row), message);
+        assert.strictEqual(shown, severity);
+        assert.doesNotMatch(message, /Re-run with --partial/u);
+        const after = await loadState(locations.extensionRoot);
+        assert.strictEqual(after.marketplaces["mp"]?.plugins["hello"]?.version, version);
+      } finally {
+        await rm(cwd, { recursive: true, force: true });
+      }
+    });
+  });
+}
+
 // SEV-04 / D-69-02 / XSURF-03: a BULK (`@marketplace`) update that skips a
 // partially-upgradable candidate the user did not target is benign -> info
 // (contrast FORCE-03, the TARGETED decline that stays warning). Same

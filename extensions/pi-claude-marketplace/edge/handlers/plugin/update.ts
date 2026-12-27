@@ -17,6 +17,7 @@ import { extractLocalFlag } from "../shared.ts";
 
 import { parseMapModelArgs, parsePluginTarget } from "./shared.ts";
 
+import type { ShownOffer } from "../../../orchestrators/plugin/omitted-parts.ts";
 import type { UpdatePluginsFn } from "../../../orchestrators/plugin/update-flow.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
@@ -28,8 +29,17 @@ const USAGE =
 // extractLocalFlag itself.
 const PASS_THROUGH_FLAGS = passThroughFlagNames("update");
 
-export function makeUpdateHandler(updatePlugins: UpdatePluginsFn): SubcommandHandler {
-  return async (args, ctx, run): Promise<void> => {
+/** PBL-07: what the browser adds to the typed command. */
+export interface BrowserUpdate {
+  readonly shownOffer?: ShownOffer;
+}
+
+export type UpdateHandler = (
+  ...params: [...Parameters<SubcommandHandler>, BrowserUpdate?]
+) => Promise<void>;
+
+export function makeUpdateHandler(updatePlugins: UpdatePluginsFn): UpdateHandler {
+  return async (args, ctx, run, _view, browser): Promise<void> => {
     // Shared scanner; see edge/handlers/shared.ts. The catalog-derived
     // pass-through flags are downstream-consumed; pass through verbatim.
     const localFlag = extractLocalFlag(args, { ctx, run, usage: USAGE }, PASS_THROUGH_FLAGS);
@@ -65,6 +75,7 @@ export function makeUpdateHandler(updatePlugins: UpdatePluginsFn): SubcommandHan
       // degrades instead of blocking.
       ...(partial && { partial: true }),
       ...(localFlag.local && { local: true }),
+      ...(browser?.shownOffer !== undefined && { shownOffer: browser.shownOffer }),
     });
   };
 }

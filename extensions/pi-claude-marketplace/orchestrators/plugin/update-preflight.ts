@@ -49,6 +49,7 @@ import {
 } from "./clone-cache.ts";
 import { admitResolvedVersion, evaluateCatalogConstraint } from "./constraint-fold.ts";
 import { newlyDroppedKinds } from "./mcp-verdict.ts";
+import { omitsMore } from "./omitted-parts.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
 import {
   isRecordedCandidate,
@@ -91,6 +92,7 @@ import type {
   UpdateTagPin,
 } from "./constraint-fold.ts";
 import type { RecordDegradeBaselineReader } from "./mcp-verdict.ts";
+import type { ShownOffer } from "./omitted-parts.ts";
 import type { UpdateConstraintOptions } from "./update-constraint-gate.ts";
 
 /** Target selected by the three public plugin-update invocation forms. */
@@ -121,6 +123,8 @@ export interface UpdatePluginsOptions {
   readonly mapModel?: boolean;
   readonly local?: boolean;
   readonly partial?: boolean;
+  /** PBL-07: the offer that the form of the browser showed; the typed command has none. */
+  readonly shownOffer?: ShownOffer;
   /**
    * D-SG-19: the command's GitHub transport context, which every plugin clone
    * and `ls-remote` of the command shares. The update root creates one when
@@ -217,6 +221,12 @@ export interface PreparePluginUpdateOptions {
   /** State I/O for the disabled-pin refresh; production callers omit it. */
   readonly stateTransaction?: LockedStateTransactionDeps;
   readonly partial?: boolean;
+  /**
+   * PBL-07: the offer that the user agreed to. A candidate that leaves out
+   * another part is declined. Absent, nothing is compared: the typed command,
+   * a cascade, and a dependency move leave it out.
+   */
+  readonly shownOffer?: ShownOffer;
   /**
    * D-P3-11: the MCP implementation of the calling run. The candidate gate
    * asks for `--partial` against this implementation's view. It is required,
@@ -1197,6 +1207,33 @@ function selectConstraintGate(
   return options.policy.searchReleaseTags ? evaluateUpdateConstraint : evaluateCatalogConstraint;
 }
 
+/**
+ * PBL-07: declines a candidate that leaves out a part which the form did not
+ * show. The row has no `--partial` hint, because the flag would not help. This
+ * also covers a disabled record that lacks parts, which needs no `--partial`.
+ *
+ * It notices what an info row names (`omitsMore`). The files of a plugin in a
+ * local folder can still change between this check and the copy. The
+ * dependencies that the update moves or brings in are not compared.
+ */
+function declineUnshownOmissions(
+  options: PreparePluginUpdateOptions,
+  { installable, fromVersion }: PreparedPluginUpdate,
+): PluginUpdateSkippedOutcome | undefined {
+  if (options.shownOffer === undefined) {
+    return undefined;
+  }
+
+  const view = resolutionFor(installable, options.mcpImplementation);
+  return omitsMore(view, options.shownOffer.row)
+    ? skippedCandidate(
+        { plugin: options.plugin, fromVersion },
+        ["the version leaves out a part that the form did not show"],
+        narrowUnsupportedKinds(view.unsupported),
+      )
+    : undefined;
+}
+
 /** Resolves, validates, and classifies one plugin before any staged replacement. */
 export async function preparePluginUpdate(
   options: PreparePluginUpdateOptions,
@@ -1341,8 +1378,21 @@ export async function preparePluginUpdate(
     ...(resolvedSha !== undefined && { resolvedSha }),
     ...(pin !== undefined && { resolvedVersion: pin.version }),
   };
-  return isRecordedButDisabled(triaged.record) && options.judgeOnly !== true
-    ? finishDisabledPreflight(options, prepared, constraintFromVerdict(verdict))
+  return finishPreflight(options, prepared);
+}
+
+/** Declines a prepared candidate, settles it for a disabled record, or gives it to the swap. */
+async function finishPreflight(
+  options: PreparePluginUpdateOptions,
+  prepared: PreparedPluginUpdate,
+): Promise<PreparedPluginUpdate | UpdatePreflightOutcome> {
+  const declined = declineUnshownOmissions(options, prepared);
+  if (declined !== undefined) {
+    return declined;
+  }
+
+  return isRecordedButDisabled(prepared.record) && options.judgeOnly !== true
+    ? finishDisabledPreflight(options, prepared, prepared.constraint)
     : prepared;
 }
 

@@ -3,7 +3,7 @@
 import type { PluginNotificationMessage, Reason } from "../../shared/notification-types.ts";
 
 /** The reasons that name what a partial install left out. Any other names a need of the plugin. */
-const omissions: readonly Reason[] = [
+export const omissions: readonly Reason[] = [
   "lsp",
   "unsupported component",
   "unsupported hooks",

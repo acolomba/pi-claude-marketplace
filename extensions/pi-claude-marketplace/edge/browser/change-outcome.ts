@@ -4,6 +4,7 @@
  */
 
 import { shownVersion } from "./browser-text.ts";
+import { omissions } from "./install-outcome.ts";
 
 import type { ResolvedRow } from "../../shared/notification-resolve.ts";
 import type { PluginNotificationMessage, Reason } from "../../shared/notification-types.ts";
@@ -32,6 +33,10 @@ export type UpdateOutcome =
   | { readonly kind: "current" }
   /** The offer has parts that Pi leaves out, and the user did not consent to that. */
   | { readonly kind: "needs-partial" }
+  /** The command found a version that leaves out a part which the form did not show (PBL-07). */
+  | { readonly kind: "offer-changed" }
+  /** The plugin is disabled. Its record has the offered version, and nothing was installed. */
+  | { readonly kind: "recorded"; readonly version?: string | undefined }
   /** The marketplace does not offer the plugin any more. */
   | { readonly kind: "gone"; readonly version?: string | undefined };
 
@@ -101,8 +106,16 @@ export function updateOutcome(row: ResolvedRow): UpdateOutcome | undefined {
     return { kind: "current" };
   }
 
-  return row.reasons.includes("not in manifest")
-    ? { kind: "gone", version: row.version }
+  if (row.reasons.includes("already disabled")) {
+    return { kind: "recorded" };
+  }
+
+  if (row.reasons.includes("not in manifest")) {
+    return { kind: "gone", version: row.version };
+  }
+
+  return row.reasons.some((reason) => omissions.includes(reason))
+    ? { kind: "offer-changed" }
     : undefined;
 }
 
@@ -117,6 +130,14 @@ export function updateText(
       return `${name} is already up to date.`;
     case "needs-partial":
       return `${name} needs Partial. Info lists what it omits.`;
+    case "offer-changed":
+      return "The offer changed. Check it again.";
+    case "recorded": {
+      const recorded = shownVersion(outcome.version);
+      const what = recorded === undefined ? "the offered version is" : `version ${recorded}`;
+      return `${name} is disabled: ${what} recorded, nothing installed.`;
+    }
+
     case "gone": {
       const installed = shownVersion(outcome.version);
       const state = installed === undefined ? "installed" : "at " + installed;

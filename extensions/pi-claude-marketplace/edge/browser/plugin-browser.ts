@@ -117,6 +117,7 @@ import type {
   FetchedSource,
   FetchProgress,
 } from "../../orchestrators/plugin/fetch.ts";
+import type { ShownOffer } from "../../orchestrators/plugin/omitted-parts.ts";
 import type { InstalledDependents } from "../../orchestrators/plugin/removal-preview.ts";
 import type { RemovalExpectation } from "../../orchestrators/plugin/uninstall.ts";
 import type { Theme } from "../../platform/pi-api.ts";
@@ -279,11 +280,13 @@ export interface OfferCheck {
   readonly isAdded?: boolean;
 }
 /**
- * PBL-07: reads the offer of the marketplace that an installed plugin comes from, beside
- * the facts of the record. The read uses no network and refuses no record.
+ * PBL-07: a read of a plugin with it also reads the offer of the marketplace that an
+ * installed plugin comes from, beside the facts of the record. That read uses no network
+ * and refuses no record. An update has the offer that its form showed.
  */
 export interface UpdateCheck {
   readonly kind: "update";
+  readonly shownOffer?: ShownOffer;
 }
 
 export interface PluginBrowserOptions {
@@ -546,9 +549,14 @@ function isOverridden({ change }: Outcome): boolean {
   return change?.kind === "overridden";
 }
 
-/** Whether another choice in the same form can make the change. */
+/** Whether an update stopped because its form did not show all that would go (PBL-07). */
+function isUnshown({ change }: Outcome): boolean {
+  return change?.kind === "offer-changed";
+}
+
+/** Whether the same form can still make the change, with another choice or a new offer. */
 function asksForChoice(outcome: Outcome): boolean {
-  return isOverridden(outcome) || outcome.change?.kind === "needs-partial";
+  return isOverridden(outcome) || isUnshown(outcome) || outcome.change?.kind === "needs-partial";
 }
 
 /** The first line of a result. */
@@ -1392,7 +1400,7 @@ export class PluginBrowser {
           this.readOffer({ ...form, kind: "form" }, detail.plugin);
         } else if (operation === "update") {
           this.push({ kind: "document", lines: [] });
-          this.openUpdate(form);
+          void this.openUpdate(form);
         } else if (
           operation !== "uninstall" &&
           scopes.length === 1 &&
@@ -1415,7 +1423,7 @@ export class PluginBrowser {
    * PBL-07: reads what the marketplace offers now and opens the form of an update. A failed
    * read opens it too, because the command reads the marketplace again anyway.
    */
-  private openUpdate(form: Form): void {
+  private openUpdate(form: Form): Promise<void> {
     const open = (detail: Detail) => {
       const isPartial = detail.offer !== undefined && needsPartial(detail.offer.status);
       this.position = newPosition({ ...form, detail });
@@ -1423,7 +1431,7 @@ export class PluginBrowser {
     };
 
     const { detail } = form;
-    void this.inspect(detail.plugin, open, updateCheck, () => {
+    return this.inspect(detail.plugin, open, updateCheck, () => {
       open({ ...detail, offer: undefined });
     });
   }
@@ -2213,7 +2221,15 @@ export class PluginBrowser {
     this.position.offset = 0;
   }
   /** Starts an operation on a plugin whose page or offer the browser just read. */
-  private start(command: PluginChange, { plugin, info }: Detail, subject: Subject): void {
+  private start(command: PluginChange, detail: Detail, subject: Subject): void {
+    const { plugin, info, offer } = detail;
+    if (command.action === "update") {
+      // PBL-07: a form without an offer showed nothing, so the update may leave nothing out.
+      const check: UpdateCheck = { kind: "update", shownOffer: offer ? { row: offer } : {} };
+      this.begin(command, subject, (work) => this.execute(command, work, check));
+      return;
+    }
+
     if (command.action === "install" && !this.findMarket(plugin.marketplace, plugin.scope)) {
       this.say(marketChangedText, true);
       return;
@@ -2356,7 +2372,11 @@ export class PluginBrowser {
     work.isCanceling = true;
     return true;
   }
-  private async execute(command: TypedCommand, work: Work, check?: OfferCheck): Promise<Outcome> {
+  private async execute(
+    command: TypedCommand,
+    work: Work,
+    check?: OfferCheck | UpdateCheck,
+  ): Promise<Outcome> {
     work.isRunning = true;
     const isBulk = command.plugin === undefined;
     // Until the command names its sources, only a retry knows what is left.
@@ -2373,7 +2393,10 @@ export class PluginBrowser {
         }
       },
     };
-    const confirmed = check?.confirmed && confirmedOffer(check.confirmed, check.source);
+    const confirmed =
+      check?.kind === undefined && check?.confirmed
+        ? confirmedOffer(check.confirmed, check.source)
+        : undefined;
     try {
       const outcome = await this.options.perform(command, check, control);
       return { ...outcome, unfinished, confirmed };
@@ -2466,6 +2489,20 @@ export class PluginBrowser {
       return true;
     }
 
+    if (isUnshown(outcome) && isUpdateForm(this.page)) {
+      await this.askForUpdate(this.page);
+      return true;
+    }
+
+    await this.readOpenForm(form, isThere);
+    if (markets) {
+      void this.inspectOpen();
+    }
+
+    return true;
+  }
+  /** Reads what the page that stays open asks about. */
+  private async readOpenForm(form: OfferForm | undefined, isThere: boolean): Promise<void> {
     if (form) {
       if (this.page.kind !== form.kind) {
         this.push({ kind: "document", lines: [] });
@@ -2477,12 +2514,18 @@ export class PluginBrowser {
     } else {
       this.readMissing();
     }
-
-    if (markets) {
-      void this.inspectOpen();
+  }
+  /**
+   * PBL-07: the form of an update that would leave out more than it showed reads the new
+   * offer and asks again. The consent was for the old offer, so it ends. The other choices
+   * stay. The page behind gets the same read, so nothing has to draw the form again.
+   */
+  private async askForUpdate(form: Form): Promise<void> {
+    await this.openUpdate({ ...form, partial: false });
+    const { page } = this;
+    if (isUpdateForm(page)) {
+      renewInspection(this.stack, page.detail);
     }
-
-    return true;
   }
   /**
    * PBL-03: the form to stay on, when its source got something that Pi leaves out
@@ -2561,6 +2604,7 @@ export class PluginBrowser {
         !isBarred(outcome) &&
         !lacksConsent(outcome) &&
         !isOverridden(outcome) &&
+        !isUnshown(outcome) &&
         outcome.declaration !== "removed" &&
         (!outcome.end || !!outcome.unfinished?.length) &&
         isTypable(command),

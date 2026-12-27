@@ -436,6 +436,8 @@ function buildDirectThreePhaseArgs(
     // The cascade entrypoint never sets it, so cascade re-installs keep the
     // `requireInstallable` block.
     partial: opts.partial ?? false,
+    // PBL-07: only the browser showed an offer.
+    ...(opts.shownOffer !== undefined && { shownOffer: opts.shownOffer }),
     // D-P3-11: the gate asks against the implementation of the command's run.
     mcpImplementation: opts.run.softDeps.mcpImplementation,
     // LAYER-04: `--local` selects the layer a named update acts on.
