@@ -55,6 +55,31 @@ describe("findInstalledAgent", () => {
     });
   }
 
+  for (const { words, projectRows, target } of [
+    { words: "the agent of the project", projectRows: true, target: "/project/plain.md" },
+    { words: "no agent of the user", projectRows: false, target: undefined },
+  ]) {
+    test(`D-CPL4-04: a start without the user's agents finds ${words}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "installed-agent-");
+      await writeIndex(locationsFor("user", cwd), [rowOf("/user/plain.md")]);
+      await writeIndex(
+        locationsFor("project", cwd),
+        projectRows ? [rowOf("/project/plain.md")] : [],
+      );
+
+      // act
+      const found = await findInstalledAgent("demo:plain", {
+        cwd,
+        projectTrusted: true,
+        userScope: false,
+      });
+
+      // assert
+      assert.strictEqual(found?.row.targetPath, target);
+    });
+  }
+
   test("D-SI-01: a project whose folder is the agent folder has the agent of the user scope", async (t) => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "installed-agent-");

@@ -12,6 +12,7 @@ import {
   setForkLaunch,
 } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
 import { createAgentGuard } from "../extensions/pi-claude-marketplace/orchestrators/fork/hook-guard.ts";
+import { offerAgentStarts } from "../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
 import { publishChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 
 import { captureDebugLog } from "./platform/debug-log-capture.ts";
@@ -761,6 +762,44 @@ for (const { label, command, verdict } of [
     verify(child.pi);
   });
 }
+
+test("D-CPL4-04: the handlers of the calls that start agents stand around the hooks, and the last one follows the last judge", async (t) => {
+  // arrange
+  setChildMarker(t, undefined);
+  const slot = {};
+  setForkLaunch(AGENT, { rules: [] }, slot);
+  const seen: unknown[] = [];
+  const markIn = (pi: ExtensionAPI, mark: string): void => {
+    pi.on("tool_call", ({ input }) => {
+      seen.push([mark, { ...input }]);
+      Object.assign(input, { [mark]: true });
+    });
+  };
+
+  offerAgentStarts((pi) => {
+    markIn(pi, "first");
+    return () => {
+      markIn(pi, "last");
+    };
+  }, slot);
+  offerHooks(slot, (pi) => {
+    markIn(pi, "hooks");
+    return Promise.resolve();
+  });
+  const child = await loadChild(slot, { registrations: 6 });
+  child.agentStart(TAGGED, CTX);
+
+  // act
+  await child.toolCall(toolCall("read", { path: "a" }), CTX);
+
+  // assert
+  assert.deepStrictEqual(seen, [
+    ["first", { path: "a" }],
+    ["hooks", { path: "a", first: true }],
+    ["last", { path: "a", first: true, hooks: true }],
+  ]);
+  verify(child.pi);
+});
 
 test("D-FCH-03: no hook sees a call that the model's own input makes forbidden", async (t) => {
   // arrange

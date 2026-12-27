@@ -5,15 +5,23 @@
 // call before the user's `subagents.agentOverridesByProvider` and
 // `subagents.agentOverrides`, those before the agent's file, and
 // `subagents.defaultModel` last (D-CPL4-04). This module reads them in that
-// order and from the files that pi-subagents reads.
+// order and from the files that pi-subagents reads: those of the folder and
+// the `agentScope` of the call.
+//
+// D-CPL4-04: `CLAUDE_CODE_SUBAGENT_MODEL` stands before
+// `subagents.defaultModel`, for the agents that a plugin installed. Only the
+// `subagent` tool takes it, because no other start lets an extension choose
+// the model.
 //
 // An agent whose value names a model of Pi's registry is none of our concern.
 // The others run on the model that the router chooses in the child, and this
 // module asks the same rule in the session that starts them.
 //
-// D-CPL4-09: a call gets the real model of that answer in two situations. A
+// D-CPL4-09: a call gets the real model of that answer in two more situations. A
 // child that does not load the models of agents could not find one of ours by
 // its name, and `subagents.modelScope` judges a model by its name.
+
+import path from "node:path";
 
 import {
   createHookToolView,
@@ -34,11 +42,12 @@ import { errorMessage } from "../../shared/errors.ts";
 import { agentEntries, requestedAgent } from "../run-settings/start-limits.ts";
 
 import { agentFileModel, findInstalledAgent } from "./installed-agent.ts";
-import { readScopeSettings } from "./scope-settings.ts";
+import { projectRootOf, readScopeSettings } from "./scope-settings.ts";
+import { subagentDefaultOf } from "./subagent-default.ts";
 
 import type { HookToolView } from "../../bridges/hooks/mcp-tool-view.ts";
 import type { AgentModelChoice, AgentModelReason } from "../../domain/agent-model.ts";
-import type { ModelRef } from "../../domain/claude-model.ts";
+import type { ModelRef, ModelSnapshot } from "../../domain/claude-model.ts";
 import type { ModelScope, ModelScopeSettings } from "../../domain/model-scope.ts";
 import type {
   ExtensionAPI,
@@ -49,6 +58,7 @@ import type {
 import type { AgentEntry } from "../run-settings/start-limits.ts";
 import type { AgentFileModel, AgentPlace } from "./installed-agent.ts";
 import type { ReadScopeSettings } from "./scope-settings.ts";
+import type { SubagentDefault } from "./subagent-default.ts";
 
 /** What a start reads of the session that makes it. */
 export type AgentStartContext = Pick<
@@ -62,12 +72,20 @@ export interface AgentModelFallback {
   /** The value as its author wrote it. */
   readonly written: string;
   readonly reason: AgentModelReason;
+  /** Set when the value is that of `CLAUDE_CODE_SUBAGENT_MODEL`. */
+  readonly source?: "variable";
 }
 
 /** What the handler of a call does for one agent that the call starts. */
 export interface AgentModelStart {
   /** The fields of the call that name the agent, as the call holds them. */
   readonly fields: Record<string, unknown>;
+  /** The place of these fields among the entries of the call. */
+  readonly index: number;
+  /** The names by which pi-subagents can call the agent. */
+  readonly agents: readonly string[];
+  /** The `model` of these fields, else the one of the call around them. */
+  readonly asked: unknown;
   /** The text for the `model` of these fields, or `undefined` to leave them alone. */
   readonly model: string | undefined;
   readonly fallback: AgentModelFallback | undefined;
@@ -82,7 +100,7 @@ type Wanted = Exclude<AgentFileModel, { readonly kind: "none" }> & { readonly le
 
 type OurWanted = Exclude<Wanted, { readonly kind: "real" }>;
 
-const SESSION: Wanted = { kind: "session" };
+const SESSION: OurWanted = { kind: "session" };
 const REAL: Wanted = { kind: "real" };
 
 function modelName({ provider, id }: ModelRef): string {
@@ -125,7 +143,10 @@ function namedModel(text: string, ctx: AgentStartContext): Wanted {
 /** An installed agent by the name that pi-subagents gives it, and the model of its file. */
 interface InstalledAgent {
   readonly name: string;
+  readonly generatedName: string;
   readonly model: AgentFileModel;
+  /** Whether the plugin wrote no model and the generated file has none. */
+  readonly namesNone: boolean;
 }
 
 // The installed agent that a start names. An index that cannot answer counts
@@ -135,7 +156,7 @@ async function installedAgent(
   place: AgentPlace,
 ): Promise<InstalledAgent | undefined> {
   try {
-    const found = await findInstalledAgent(requested, place);
+    const found = await findInstalledAgent(requested, agentsPlace(place));
     if (found === undefined) {
       return undefined;
     }
@@ -144,9 +165,13 @@ async function installedAgent(
     const held = row.mcpImplementation === "adapter" ? row.mcpForms.adapter : row.mcpForms.builtin;
     const { frontmatter } = parseFrontmatter(held.frontmatter);
     const { name } = frontmatter;
+    const { generatedName, originalModel } = row;
+    const model = agentFileModel(frontmatter, originalModel);
     return {
-      name: typeof name === "string" ? name : row.generatedName,
-      model: agentFileModel(frontmatter, row.originalModel),
+      name: typeof name === "string" ? name : generatedName,
+      generatedName,
+      model,
+      namesNone: model.kind === "none" && originalModel === undefined,
     };
   } catch (error: unknown) {
     hookDebugLog(`the agent of a call cannot be looked up: ${errorMessage(error)}`, "models");
@@ -179,6 +204,14 @@ interface Selection {
   readonly fallback: AgentModelFallback | undefined;
 }
 
+function realModels(ctx: AgentStartContext): ModelSnapshot<PiModel> {
+  return {
+    session: realModel(ctx.model, ctx),
+    all: physicalModels(ctx.modelRegistry.getAll()),
+    available: physicalModels(ctx.modelRegistry.getAvailable()),
+  };
+}
+
 // The value that a start wants, resolved by the rule of the router. A value
 // that names no model runs on the session's model, and so does an agent that
 // asks for it. A strict list without that model stops the child, and
@@ -189,12 +222,9 @@ function select(
   scope: ModelScope | undefined,
   ctx: AgentStartContext,
 ): Selection {
-  const parent = realModel(ctx.model, ctx);
+  const snapshot = realModels(ctx);
+  const { session: parent } = snapshot;
   if (wanted.kind === "virtual") {
-    const snapshot = {
-      all: physicalModels(ctx.modelRegistry.getAll()),
-      available: physicalModels(ctx.modelRegistry.getAvailable()),
-    };
     const choice = resolveAgentModel(wanted.value, { snapshot, parent, scope });
     return {
       choice,
@@ -236,8 +266,10 @@ function scopeFor(
 export interface AgentStartSources {
   /** Whether the children of the session load the models of agents. */
   readonly childrenKnow: () => boolean;
-  /** The folder and the trust that count, by default those of the session. */
-  readonly place?: AgentPlace | undefined;
+  /** Whether Pi trusts the project, by default the answer of the session. */
+  readonly projectTrusted?: boolean | undefined;
+  /** The environment that holds `CLAUDE_CODE_SUBAGENT_MODEL`. */
+  readonly env?: NodeJS.ProcessEnv | undefined;
   readonly readSettings?: ReadScopeSettings | undefined;
   readonly tools?: Pick<HookToolView, "agentTool"> | undefined;
 }
@@ -245,19 +277,55 @@ export interface AgentStartSources {
 /** What the starts of one call share. */
 interface CallSources {
   readonly ctx: AgentStartContext;
-  readonly place: AgentPlace;
-  /** The settings, read at the first use and once. */
-  readonly settings: () => ModelScopeSettings;
-  /** Whether the call can take the real model for a start in `scope`. */
-  readonly takesModel: (scope: ModelScope | undefined) => boolean;
+  /** Where pi-subagents looks for the agent of `fields`. */
+  readonly placeOf: (fields: Fields) => AgentPlace;
+  /** The settings that count in `place`, read once for each folder. */
+  readonly settingsIn: (place: AgentPlace) => ModelScopeSettings;
+  /** Whether the call can take a model, which one of `subagent_launch` cannot. */
+  readonly takesModel: boolean;
+  readonly childrenKnow: () => boolean;
+  readonly env: NodeJS.ProcessEnv;
 }
 
-function settingsOnce(
-  { cwd, projectTrusted }: AgentPlace,
-  readSettings: ReadScopeSettings,
-): () => ModelScopeSettings {
-  let settings: ModelScopeSettings | undefined;
-  return () => (settings ??= readSettings(cwd, projectTrusted));
+type Fields = Readonly<Record<string, unknown>>;
+
+// pi-subagents reads the agents and the settings of the folder that the call
+// names, else those of its session. A step can name a folder of its own, from
+// the call's, and only the options of the call an `agentScope`.
+function placesOf(
+  input: Fields,
+  cwd: string,
+  projectTrusted: boolean,
+): (fields: Fields) => AgentPlace {
+  const folderOf = (base: string, { cwd: named }: Fields): string =>
+    typeof named === "string" ? path.resolve(base, named) : base;
+  const around = folderOf(cwd, input);
+  const { options } = input;
+  const agentScope: unknown =
+    typeof options === "object" && options !== null && "agentScope" in options
+      ? options.agentScope
+      : undefined;
+  return (fields) => ({
+    cwd: fields === input ? around : folderOf(around, fields),
+    projectTrusted: projectTrusted && agentScope !== "user",
+    userScope: agentScope === "project" ? false : undefined,
+  });
+}
+
+function settingsOnce(readSettings: ReadScopeSettings): CallSources["settingsIn"] {
+  const read = new Map<string, ModelScopeSettings>();
+  return ({ cwd, projectTrusted, userScope }) => {
+    const settings = read.get(cwd) ?? readSettings(cwd, projectTrusted);
+    read.set(cwd, settings);
+    return userScope === false ? { ...settings, user: undefined } : settings;
+  };
+}
+
+// The folder whose `.pi` holds the agents of the project of `place`. Without a
+// project, pi-subagents knows only those of the user.
+function agentsPlace(place: AgentPlace): AgentPlace {
+  const root = place.projectTrusted ? projectRootOf(place.cwd) : undefined;
+  return root === undefined ? { ...place, projectTrusted: false } : { ...place, cwd: root };
 }
 
 // The model that a start asks for. An agent that no plugin installed is ours
@@ -265,7 +333,8 @@ function settingsOnce(
 function wantedModel(
   { model }: AgentEntry,
   installed: InstalledAgent | undefined,
-  { ctx, settings }: CallSources,
+  settings: () => ModelScopeSettings,
+  ctx: AgentStartContext,
 ): Wanted {
   if (typeof model === "string") {
     return namedModel(model, ctx);
@@ -274,11 +343,24 @@ function wantedModel(
   return installed === undefined ? REAL : configuredModel(installed, settings(), ctx);
 }
 
+// D-CPL4-09: the text that gives a start the model of the session. `inherit`
+// lets pi-subagents judge that model by its own rule. It names one of ours in a
+// session on one of ours, and it takes no thinking level, so there the real
+// model stands, if the user's list allows it.
+function sessionModelText(
+  level: string,
+  choice: AgentModelChoice<PiModel>,
+  scope: ModelScope | undefined,
+  ctx: AgentStartContext,
+): string {
+  const needsName = ctx.model?.provider === AGENT_MODEL_PROVIDER || level !== "";
+  return needsName && choice.kind === "session" && scope?.allows(choice.model) !== false
+    ? `${modelName(choice.model)}${level}`
+    : "inherit";
+}
+
 // D-CPL4-09: the text for the `model` of a call. pi-subagents refuses a model
 // in a call that the user's list leaves out, so such a one is never written.
-// `inherit` lets pi-subagents judge the model of the session by its own rule.
-// It names one of ours in a session on one of ours, and it takes no thinking
-// level, so there the real model of the session stands.
 function callModel(
   wanted: OurWanted,
   { choice }: Selection,
@@ -290,16 +372,52 @@ function callModel(
     return `${modelName(choice.model)}${level}`;
   }
 
-  const needsName = ctx.model?.provider === AGENT_MODEL_PROVIDER || level !== "";
-  if (needsName && choice.kind === "session" && scope?.allows(choice.model) !== false) {
-    return `${modelName(choice.model)}${level}`;
+  const text = sessionModelText(level, choice, scope, ctx);
+  return text === "inherit" && wanted.kind !== "virtual" ? undefined : text;
+}
+
+/** What a call writes for one agent, and whether that agent falls back. */
+type StartModel = Pick<AgentModelStart, "model" | "fallback">;
+
+// D-CPL4-04: what the variable gives an agent. The model of the session is
+// written too, so that `subagents.defaultModel` does not make the warning false.
+function variableStart(
+  given: Exclude<SubagentDefault<PiModel>, { readonly kind: "none" }>,
+  agent: string,
+  scope: ModelScope | undefined,
+  ctx: AgentStartContext,
+): StartModel {
+  if (given.kind === "model") {
+    return { model: modelName(given.model), fallback: undefined };
   }
 
-  return wanted.kind === "virtual" ? "inherit" : undefined;
+  const { choice } = select(SESSION, agent, scope, ctx);
+  const { written, reason } = given;
+  return {
+    model: sessionModelText("", choice, scope, ctx),
+    fallback:
+      choice.kind === "session" ? { agent, written, reason, source: "variable" } : undefined,
+  };
+}
+
+// D-CPL4-04: whether neither the call, nor the user's settings, nor the agent
+// names a model.
+function isOpen(
+  { model }: AgentEntry,
+  { name, namesNone }: InstalledAgent,
+  settings: () => ModelScopeSettings,
+  ctx: AgentStartContext,
+): boolean {
+  return (
+    model === undefined &&
+    namesNone &&
+    agentOverrideOf(settings(), name, ctx.model?.provider) === undefined
+  );
 }
 
 async function startOf(
   entry: AgentEntry,
+  index: number,
   sources: CallSources,
 ): Promise<AgentModelStart | undefined> {
   const requested = requestedAgent(entry);
@@ -307,19 +425,35 @@ async function startOf(
     return undefined;
   }
 
-  const { ctx, place, settings, takesModel } = sources;
+  const { ctx, placeOf, settingsIn, takesModel, childrenKnow, env } = sources;
+  const { fields, model: asked } = entry;
+  const place = placeOf(fields);
+  const settings = (): ModelScopeSettings => settingsIn(place);
   const installed = await installedAgent(requested, place);
-  const wanted = wantedModel(entry, installed, sources);
+  const agent = installed?.name ?? requested;
+  const agents = [requested, agent, installed?.generatedName ?? agent];
+  if (takesModel && installed !== undefined && isOpen(entry, installed, settings, ctx)) {
+    const scope = scopeFor(settings(), ctx, agent);
+    const given = subagentDefaultOf(env, realModels(ctx), scope);
+    if (given.kind !== "none") {
+      return { fields, index, agents, asked, ...variableStart(given, agent, scope, ctx) };
+    }
+  }
+
+  const wanted = wantedModel(entry, installed, settings, ctx);
   if (wanted.kind === "real") {
     return undefined;
   }
 
-  const agent = installed?.name ?? requested;
   const scope = scopeFor(settings(), ctx, agent);
   const selection = select(wanted, agent, scope, ctx);
+  const needsModel = takesModel && (scope !== undefined || !childrenKnow());
   return {
-    fields: entry.fields,
-    model: takesModel(scope) ? callModel(wanted, selection, scope, ctx) : undefined,
+    fields,
+    index,
+    agents,
+    asked,
+    model: needsModel ? callModel(wanted, selection, scope, ctx) : undefined,
     fallback: selection.fallback,
   };
 }
@@ -348,7 +482,8 @@ export function createAgentStarts(
   pi: ExtensionAPI,
   {
     childrenKnow,
-    place: given,
+    projectTrusted,
+    env = process.env,
     readSettings = readScopeSettings,
     tools = createHookToolView(pi),
   }: AgentStartSources,
@@ -359,17 +494,16 @@ export function createAgentStarts(
         return [];
       }
 
-      const place = given ?? { cwd: ctx.cwd, projectTrusted: ctx.isProjectTrusted() };
       const sources: CallSources = {
         ctx,
-        place,
-        settings: settingsOnce(place, readSettings),
-        // pi-subagents takes no other model from a `subagent_launch` call.
-        takesModel: (scope) =>
-          toolName === SUBAGENT_TOOL_NAME && (scope !== undefined || !childrenKnow()),
+        placeOf: placesOf(input, ctx.cwd, projectTrusted ?? ctx.isProjectTrusted()),
+        settingsIn: settingsOnce(readSettings),
+        takesModel: toolName === SUBAGENT_TOOL_NAME,
+        childrenKnow,
+        env,
       };
       const starts = await Promise.all(
-        agentEntries(input).map(async (entry) => startOf(entry, sources)),
+        agentEntries(input).map(async (entry, index) => startOf(entry, index, sources)),
       );
       return starts.filter((start) => start !== undefined);
     },

@@ -418,6 +418,53 @@ test(
   },
 );
 
+/** A child of `name` on Opus 5.5 that starts an agent without a model. */
+function opusStartsPlain(name: string, members: Readonly<Record<string, unknown>>): RealStart {
+  return {
+    calls: [launch("demo:parent", name, { model: "claude-opus-5-5", ...members })],
+    children: {
+      [taskMarker(name)]: [launch("demo:plain", `${name}-plain`)],
+      [taskMarker(`${name}-plain`)]: [BASH],
+    },
+  };
+}
+
+test(
+  "D-CPL4-04: CLAUDE_CODE_SUBAGENT_MODEL gives an agent without a model its model where a tool call starts it, also in a child",
+  { timeout: 2 * FIXTURE_TIMEOUT_MS },
+  async () => {
+    // act
+    const models = await modelsOfStarts({
+      ...TABLE,
+      agents: AGENTS,
+      variables: { CLAUDE_CODE_SUBAGENT_MODEL: "haiku" },
+      starts: {
+        "from the session": oneCall("demo:plain", "main-plain"),
+        "from a child in the foreground": opusStartsPlain("front", {}),
+        "from a child in the background": opusStartsPlain("back", { async: true }),
+        "/run, typed": {
+          typed: `/run demo:plain ${taskText("run-plain")}`,
+          children: { [taskMarker("run-plain")]: [BASH] },
+        },
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(models, {
+      "from the session": { [taskMarker("main-plain")]: [HAIKU] },
+      "from a child in the foreground": {
+        [taskMarker("front")]: [OPUS_5_5],
+        [taskMarker("front-plain")]: [HAIKU],
+      },
+      "from a child in the background": {
+        [taskMarker("back")]: [OPUS_5_5],
+        [taskMarker("back-plain")]: [HAIKU],
+      },
+      "/run, typed": { [taskMarker("run-plain")]: [OPUS_4_8] },
+    });
+  },
+);
+
 test(
   "D-CPL4-09: a subagent on one of our models still counts for pi-subagents as a session of the provider claude-plugins",
   { timeout: 2 * FIXTURE_TIMEOUT_MS },

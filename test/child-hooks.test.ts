@@ -110,7 +110,11 @@ test("D-FCH-02: the entry asks for no hooks in a pi-subagents background child",
 });
 
 for (const { label, env, order } of [
-  { label: "in Pi's own process, before the hooks", env: {}, order: ["models", "hooks", "starts"] },
+  {
+    label: "in Pi's own process, around the hooks",
+    env: {},
+    order: ["models", "starts", "hooks", "last"],
+  },
   { label: "in the background", env: { PI_SUBAGENT_CHILD: "1" }, order: ["models"] },
 ]) {
   test(`D-CPL4-09: the entry registers the models of agents, and in Pi's own process their starts, on a child ${label}`, async () => {
@@ -132,6 +136,7 @@ for (const { label, env, order } of [
     offerAgentStarts((childApi) => {
       assert.strictEqual(childApi, pi);
       log.push("starts");
+      return () => log.push("last");
     }, slot);
 
     // act

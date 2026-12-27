@@ -22,6 +22,8 @@ import type { Scope } from "../../shared/types.ts";
 export interface AgentPlace {
   readonly cwd: string;
   readonly projectTrusted: boolean;
+  /** `false` for a start that asks for the agents of the project only. */
+  readonly userScope?: false | undefined;
 }
 
 /** A row of an agents index, with the paths of its scope. */
@@ -91,12 +93,12 @@ async function scopeRow(
  */
 export async function findInstalledAgent(
   agent: string,
-  { cwd, projectTrusted }: AgentPlace,
+  { cwd, projectTrusted, userScope }: AgentPlace,
 ): Promise<InstalledAgentRow | undefined> {
   const project = (await projectScopeLoads(cwd, projectTrusted))
     ? await scopeRow("project", agent, cwd)
     : undefined;
-  return project ?? (await scopeRow("user", agent, cwd));
+  return project ?? (userScope === false ? undefined : await scopeRow("user", agent, cwd));
 }
 
 /**

@@ -29,7 +29,7 @@ const FALLBACK: AgentModelFallback = {
 const RPC = { mode: "rpc" } as ExtensionContext;
 
 /** One warning diagnostic as an RPC client receives it. */
-function warningOf(header: string, line: string): Record<string, unknown> {
+function warningOf(header: string, ...lines: string[]): Record<string, unknown> {
   return {
     schemaVersion: 1,
     kind: "diagnostic",
@@ -37,7 +37,7 @@ function warningOf(header: string, line: string): Record<string, unknown> {
     severity: "warning",
     needsReload: false,
     header,
-    lines: [line],
+    lines,
   };
 }
 
@@ -78,6 +78,44 @@ describe("createAgentModelNotice", () => {
       assert.deepStrictEqual(entries, [warningOf(REVIEWER_HEADER, line)]);
     });
   }
+
+  test("D-CPL4-04: a value of the variable gets a second line that names the variable", () => {
+    // arrange
+    const entries: unknown[] = [];
+    const notice = createAgentModelNotice(entryPi(entries));
+
+    // act
+    notice.warn(RPC, { ...FALLBACK, source: "variable" });
+
+    // assert
+    assert.deepStrictEqual(entries, [
+      warningOf(
+        REVIEWER_HEADER,
+        'pi has no model named "gpt-5".',
+        "CLAUDE_CODE_SUBAGENT_MODEL names it.",
+      ),
+    ]);
+  });
+
+  test("T-04-30: the warning shows the control characters of a value of the variable by their code points and cuts a long one", () => {
+    // arrange
+    const entries: unknown[] = [];
+    const notice = createAgentModelNotice(entryPi(entries));
+
+    // act
+    notice.warn(RPC, {
+      ...FALLBACK,
+      written: `\u001b[31m\n${"a".repeat(10_000)}`,
+      source: "variable",
+    });
+
+    // assert
+    const [entry] = entries as { lines: string[] }[];
+    const [line = "", second] = entry?.lines ?? [];
+    assert.doesNotMatch(line, /\p{Cc}/u);
+    assert.ok(line.length < 300);
+    assert.strictEqual(second, "CLAUDE_CODE_SUBAGENT_MODEL names it.");
+  });
 
   test("D-CPL4-05: the same agent and value warn once, and another value warns again", () => {
     // arrange
@@ -161,20 +199,30 @@ type Handler = (event: unknown, ctx: ExtensionContext) => unknown;
 /** A Pi API that keeps its handlers. */
 interface HandlerPi {
   readonly pi: ExtensionAPI;
-  readonly fire: (event: string, payload: unknown, ctx: ExtensionContext) => Promise<unknown>;
+  /** Runs the handlers of `event` in order, as Pi does, and gives their answers. */
+  readonly fire: (event: string, payload: unknown, ctx: ExtensionContext) => Promise<unknown[]>;
   readonly events: () => readonly string[];
 }
 
 function handlerPi(): HandlerPi {
-  const handlers = new Map<string, Handler>();
+  const handlers: (readonly [string, Handler])[] = [];
   return {
     pi: {
       on: (event: string, handler: Handler) => {
-        handlers.set(event, handler);
+        handlers.push([event, handler]);
       },
     } as unknown as ExtensionAPI,
-    fire: async (event, payload, ctx) => await handlers.get(event)?.(payload, ctx),
-    events: () => [...handlers.keys()],
+    fire: async (event, payload, ctx) => {
+      const answers: unknown[] = [];
+      for (const [name, handler] of handlers) {
+        if (name === event) {
+          answers.push(await handler(payload, ctx));
+        }
+      }
+
+      return answers;
+    },
+    events: () => handlers.map(([event]) => event),
   };
 }
 
@@ -217,16 +265,21 @@ const CTX = {
   isProjectTrusted: () => true,
 } as unknown as ExtensionContext;
 
+const CALL_ID = "call-1";
+
 function callOf(input: Record<string, unknown>): object {
-  return { type: "tool_call", toolName: "subagent", input };
+  return { type: "tool_call", toolCallId: CALL_ID, toolName: "subagent", input };
 }
 
 /** A read that gives each task of the call the model `model` and `fallback`. */
 function eachTask(model: string | undefined, fallback?: AgentModelFallback): AgentStarts["read"] {
   return ({ input }) =>
     Promise.resolve(
-      (input as { tasks: Record<string, unknown>[] }).tasks.map((fields) => ({
+      (input as { tasks: Record<string, unknown>[] }).tasks.map((fields, index) => ({
         fields,
+        index: index + 1,
+        agents: [String(fields.agent)],
+        asked: fields.model,
         model,
         fallback,
       })),
@@ -235,19 +288,50 @@ function eachTask(model: string | undefined, fallback?: AgentModelFallback): Age
 
 const KNOWN = (): boolean => true;
 
+/** The events of one Pi API, in the order of their handlers. */
+const AROUND = ["session_start", "tool_call", "tool_result", "tool_call"];
+const HAIKU = "faux/claude-haiku-5-5";
+
+/**
+ * A main session whose hooks stand between its handlers. `seen` holds the input
+ * that the hooks saw of each event.
+ */
+function sessionWithHooks(read: AgentStarts["read"]): {
+  readonly main: HandlerPi;
+  readonly seen: unknown[];
+} {
+  const main = handlerPi();
+  const seen: unknown[] = [];
+  const registerLast = registerAgentStarts(
+    main.pi,
+    recordingNotice([]),
+    KNOWN,
+    {},
+    readersOf(read).create,
+  );
+  for (const event of ["tool_call", "tool_result"] as const) {
+    main.pi.on(event as "tool_call", ({ input }) => {
+      seen.push(structuredClone(input));
+    });
+  }
+
+  registerLast();
+  return { main, seen };
+}
+
 describe("registerAgentStarts", () => {
   test("D-CPL4-05: a call warns of each of its fallbacks and is not refused", async () => {
     // arrange
     const main = handlerPi();
     const calls: unknown[] = [];
     const { create } = readersOf(eachTask(undefined, FALLBACK));
-    registerAgentStarts(main.pi, recordingNotice(calls), KNOWN, {}, create);
+    registerAgentStarts(main.pi, recordingNotice(calls), KNOWN, {}, create)();
 
     // act
-    const answer = await main.fire("tool_call", callOf({ tasks: [{}, {}] }), CTX);
+    const answers = await main.fire("tool_call", callOf({ tasks: [{}, {}] }), CTX);
 
     // assert
-    assert.strictEqual(answer, undefined);
+    assert.deepStrictEqual(answers, [undefined, undefined]);
     assert.deepStrictEqual(calls, [FALLBACK, FALLBACK]);
   });
 
@@ -255,7 +339,7 @@ describe("registerAgentStarts", () => {
     // arrange
     const main = handlerPi();
     const { create } = readersOf(eachTask("faux/claude-haiku-5-5"));
-    registerAgentStarts(main.pi, recordingNotice([]), KNOWN, {}, create);
+    registerAgentStarts(main.pi, recordingNotice([]), KNOWN, {}, create)();
     const input = {
       async: false,
       model: "opus",
@@ -263,10 +347,10 @@ describe("registerAgentStarts", () => {
     };
 
     // act
-    const answer = await main.fire("tool_call", callOf(input), CTX);
+    const answers = await main.fire("tool_call", callOf(input), CTX);
 
     // assert
-    assert.strictEqual(answer, undefined);
+    assert.deepStrictEqual(answers, [undefined, undefined]);
     assert.deepStrictEqual(input, {
       async: false,
       model: "opus",
@@ -281,7 +365,7 @@ describe("registerAgentStarts", () => {
     // arrange
     const main = handlerPi();
     const { create } = readersOf(eachTask(undefined));
-    registerAgentStarts(main.pi, recordingNotice([]), KNOWN, {}, create);
+    registerAgentStarts(main.pi, recordingNotice([]), KNOWN, {}, create)();
     const input = { tasks: [{ agent: "a", model: "haiku" }, { agent: "b" }] };
 
     // act
@@ -297,13 +381,13 @@ describe("registerAgentStarts", () => {
     const main = handlerPi();
     const calls: unknown[] = [];
     const { create } = readersOf(() => Promise.reject(new SyntaxError("settings")));
-    registerAgentStarts(main.pi, recordingNotice(calls), KNOWN, {}, create);
+    registerAgentStarts(main.pi, recordingNotice(calls), KNOWN, {}, create)();
 
     // act
-    const answer = await main.fire("tool_call", callOf({}), CTX);
+    const answers = await main.fire("tool_call", callOf({}), CTX);
 
     // assert
-    assert.strictEqual(answer, undefined);
+    assert.deepStrictEqual(answers, [undefined, undefined]);
     assert.deepStrictEqual(calls, []);
     assert.deepStrictEqual(logged, [
       "[models] the models of a call's agents are not known: settings",
@@ -317,29 +401,154 @@ describe("registerAgentStarts", () => {
     const calls: unknown[] = [];
     const slot = {};
     const { create, made } = readersOf(eachTask("faux/scripted", FALLBACK));
-    registerAgentStarts(main.pi, recordingNotice(calls), () => false, slot, create);
+    registerAgentStarts(main.pi, recordingNotice(calls), () => false, slot, create)();
     const input = { tasks: [{ agent: "a" }] };
 
     // act
     await main.fire("session_start", { type: "session_start" }, CTX);
-    registerOfferedStarts(child.pi, slot);
+    registerOfferedStarts(child.pi, slot)();
     await child.fire("tool_call", callOf(input), CTX);
 
     // assert
     assert.deepStrictEqual(calls, ["forget"]);
     assert.deepStrictEqual(input, { tasks: [{ agent: "a", model: "faux/scripted" }] });
-    assert.deepStrictEqual(child.events(), ["tool_call"]);
+    assert.deepStrictEqual(child.events(), AROUND);
     assert.deepStrictEqual(
-      made.map(({ pi, sources: { childrenKnow, place } }) => [
+      made.map(({ pi, sources: { childrenKnow, projectTrusted } }) => [
         pi === main.pi,
         childrenKnow(),
-        place,
+        projectTrusted,
       ]),
       [
         [true, false, undefined],
-        [false, true, { cwd: "/project", projectTrusted: true }],
+        [false, true, true],
       ],
     );
+  });
+});
+
+describe("the handlers around the hooks", () => {
+  test("D-CPL4-04: the hooks see a call and its result as the model wrote them, and the tool gets the model", async () => {
+    // arrange
+    const { main, seen } = sessionWithHooks(eachTask(HAIKU));
+    const input = { tasks: [{ agent: "a" }, { agent: "b", model: "opus" }] };
+    const written = structuredClone(input);
+
+    // act
+    await main.fire("tool_call", callOf(input), CTX);
+    await main.fire("tool_result", { toolCallId: CALL_ID, input }, CTX);
+
+    // assert
+    assert.deepStrictEqual(seen, [written, written]);
+    assert.deepStrictEqual(input, {
+      tasks: [
+        { agent: "a", model: HAIKU },
+        { agent: "b", model: HAIKU },
+      ],
+    });
+  });
+
+  test("D-CPL4-04: the hooks see the launch of a child as the model wrote its entry, also after the result", async () => {
+    // arrange
+    const { main, seen } = sessionWithHooks((event) =>
+      event.toolName === "subagent" ? eachTask(HAIKU)(event, CTX) : Promise.resolve([]),
+    );
+    const input = { tasks: [{ agent: "a" }] };
+    await main.fire("tool_call", callOf(input), CTX);
+    await main.fire("tool_result", { toolCallId: CALL_ID, input }, CTX);
+
+    // act
+    await main.fire(
+      "tool_call",
+      {
+        toolCallId: "launch-1",
+        parentToolCallId: CALL_ID,
+        toolName: "subagent_launch",
+        input: { agent: "a", task: "Review.", model: HAIKU },
+      },
+      CTX,
+    );
+
+    // assert
+    assert.deepStrictEqual(seen.at(-1), { agent: "a", task: "Review." });
+  });
+
+  test("D-CPL4-04: a result of a call without a change keeps its own input", async () => {
+    // arrange
+    const { main } = sessionWithHooks(eachTask(undefined));
+    const input = { tasks: [{ agent: "a", model: HAIKU }] };
+    await main.fire("tool_call", callOf(input), CTX);
+    const result = { toolCallId: CALL_ID, input };
+
+    // act
+    await main.fire("tool_result", result, CTX);
+
+    // assert
+    assert.strictEqual(result.input, input);
+  });
+
+  test("D-CPL4-04: a new session forgets the changed calls", async () => {
+    // arrange
+    const { main } = sessionWithHooks(eachTask(HAIKU));
+    const input = { tasks: [{ agent: "a" }] };
+    await main.fire("tool_call", callOf(input), CTX);
+    const result = { toolCallId: CALL_ID, input };
+
+    // act
+    await main.fire("session_start", { type: "session_start" }, CTX);
+    await main.fire("tool_result", result, CTX);
+
+    // assert
+    assert.strictEqual(result.input, input);
+  });
+
+  test("T-04-32: a notice that throws leaves one debug line, and the hooks still see the result as the model wrote the call", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const main = handlerPi();
+    const { create } = readersOf(eachTask(HAIKU, FALLBACK));
+    const notice: AgentModelNotice = {
+      warn: () => {
+        throw new RangeError("stale");
+      },
+      forget: () => undefined,
+    };
+    registerAgentStarts(main.pi, notice, KNOWN, {}, create)();
+    const input = { tasks: [{ agent: "a" }] };
+    const result = { toolCallId: CALL_ID, input };
+
+    // act
+    const answers = await main.fire("tool_call", callOf(input), CTX);
+    await main.fire("tool_result", result, CTX);
+
+    // assert
+    assert.deepStrictEqual(answers, [undefined, undefined]);
+    assert.deepStrictEqual(result.input, { tasks: [{ agent: "a" }] });
+    assert.deepStrictEqual(logged, ["[models] the models of a call's agents are not known: stale"]);
+  });
+
+  test("T-04-32: a result that cannot be copied leaves one debug line and keeps its input", async (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+    const main = handlerPi();
+    registerAgentStarts(
+      main.pi,
+      recordingNotice([]),
+      KNOWN,
+      {},
+      readersOf(eachTask(HAIKU)).create,
+    )();
+    await main.fire("tool_call", callOf({ tasks: [{ agent: "a" }] }), CTX);
+    const input = { tasks: [() => undefined] };
+    const result = { toolCallId: CALL_ID, input };
+
+    // act
+    await main.fire("tool_result", result, CTX);
+
+    // assert
+    assert.strictEqual(result.input, input);
+    assert.strictEqual(logged.length, 1);
+    assert.match(logged[0] ?? "", /could not be cloned/);
   });
 });
 
@@ -348,16 +557,16 @@ describe("registerBackgroundAgentStarts", () => {
     // arrange
     const child = handlerPi();
     const { create, made } = readersOf(eachTask("faux/scripted", FALLBACK));
-    registerBackgroundAgentStarts(child.pi, create);
+    registerBackgroundAgentStarts(child.pi, create)();
     const input = { tasks: [{ agent: "a" }] };
 
     // act
-    const answer = await child.fire("tool_call", callOf(input), CTX);
+    const answers = await child.fire("tool_call", callOf(input), CTX);
 
     // assert
-    assert.strictEqual(answer, undefined);
+    assert.deepStrictEqual(answers, [undefined, undefined]);
     assert.deepStrictEqual(input, { tasks: [{ agent: "a", model: "faux/scripted" }] });
-    assert.deepStrictEqual(child.events(), ["tool_call"]);
+    assert.deepStrictEqual(child.events(), AROUND);
     assert.deepStrictEqual(
       made.map(({ sources }) => sources.childrenKnow()),
       [true],

@@ -103,6 +103,10 @@ import { writeAdapterOnboardingSeed } from "./mcp-implementation.ts";
 import { publishStubMcpServer } from "./mcp-server-files.ts";
 import { writeMarketplace } from "./path-marketplace.ts";
 import { runCommandPayloads, startSession } from "./pi-commands.ts";
+import {
+  PI_LAUNCH_ENVIRONMENT_EXTENSION,
+  writeLaunchEnvironment,
+} from "./pi-launch-environment.ts";
 import { PiProcess } from "./pi-process.ts";
 import { rpcChildEnvironment } from "./pi-rpc.ts";
 import { listProcesses } from "./process-table.ts";
@@ -269,6 +273,8 @@ export interface RealChildFixtureOptions {
   readonly onlyMainLoadsExtension?: true;
   /** Agent files of the user's own, as name and text, beside those of the plugin. */
   readonly userAgents?: readonly (readonly [string, string])[];
+  /** Variables of the main Pi's environment, which its background children inherit. */
+  readonly variables?: Readonly<Record<string, string>>;
   /** Workflow scripts of the plugin, as name and text. The main Pi then loads the workflow engine. */
   readonly workflows?: readonly (readonly [string, string])[];
 }
@@ -1120,8 +1126,15 @@ async function withMainRun<T>(
       await writeAdapterOnboardingSeed(fixture.sandbox.agentDir, adapter.version);
     }
 
+    if (options.variables !== undefined) {
+      await writeLaunchEnvironment(fixture.sandbox.home, options.variables);
+    }
+
     pi = await PiProcess.start(fixture.sandbox, fixture.git, {
-      extensions: [subagents, adapter, engine].flatMap((companion) => companion?.entry ?? []),
+      extensions: [
+        ...[subagents, adapter, engine].flatMap((companion) => companion?.entry ?? []),
+        ...(options.variables === undefined ? [] : [PI_LAUNCH_ENVIRONMENT_EXTENSION]),
+      ],
       environment: { TMPDIR: fixture.temporaryDirectory },
       session: { kind: "saved" },
     });

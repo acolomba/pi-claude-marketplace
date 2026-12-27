@@ -1,8 +1,8 @@
 /**
  * @fileoverview Steps about the companion extensions of a profile Pi:
  * starting it with the companions a scenario names (HAR-01, D-CF1-15), beside
- * extra models of the scripted provider (D-CPL4-09), in a
- * trusted or an untrusted project (D-CF1-07, HAR-06), in a subdirectory of the
+ * extra models of the scripted provider (D-CPL4-09), with a variable in its
+ * environment (D-CPL4-04), in a trusted or an untrusted project (D-CF1-07, HAR-06), in a subdirectory of the
  * project whose name the scenario chooses, with a tool allowlist (D-RG4-01),
  * and starting it as a pi-subagents background child with no companion
  * (D-BG-10). Before pi starts, a scenario can write pi-subagents' settings so
@@ -22,6 +22,11 @@ import path from "node:path";
 import { type DataTable, Given } from "@cucumber/cucumber";
 
 import { isInPeerCache, parseCompanionName, resolveCompanion } from "../lib/companions.ts";
+import {
+  PI_LAUNCH_ENVIRONMENT_EXTENSION,
+  readAppliedLaunchEnvironments,
+  writeLaunchEnvironment,
+} from "../lib/pi-launch-environment.ts";
 import { readRegistrySnapshot, REGISTRY_PROBE_COMMAND } from "../lib/pi-registry-probe/snapshot.ts";
 import { listedCommands } from "../lib/pi-rpc.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../support/world.ts";
@@ -57,8 +62,9 @@ function modelsAndCompanionsOf(table: DataTable): { models: string[]; companions
 
 // Starts the profile Pi with the companions `companionNames`, trusting the
 // project or not, in `start.workingSubdirectory` of the project when one is
-// named, with `start.toolAllowlist` when one is named, and asserts that each
-// companion loaded. The world loads them in a fixed order, whatever order the
+// named, with `start.toolAllowlist` when one is named, and with
+// `start.variables` in its environment, and asserts that each companion loaded
+// and that the variables arrived. The world loads them in a fixed order, whatever order the
 // scenario names them in (HAR-01).
 async function startWithCompanions(
   world: ScenarioWorld,
@@ -70,10 +76,27 @@ async function startWithCompanions(
     readonly reasoningModel?: true;
     readonly models?: readonly string[];
     readonly session?: "saved";
+    readonly variables?: Readonly<Record<string, string>>;
   } = {},
 ): Promise<void> {
   const names = companionNames.map(parseCompanionName);
-  await world.usePiWithProfile({ companions: names, trust, ...start });
+  const { variables, ...options } = start;
+  if (variables !== undefined) {
+    await writeLaunchEnvironment(world.tokens.home, variables);
+  }
+
+  await world.usePiWithProfile({
+    companions: names,
+    trust,
+    ...options,
+    ...(variables === undefined ? {} : { extraExtensions: [PI_LAUNCH_ENVIRONMENT_EXTENSION] }),
+  });
+  if (variables !== undefined) {
+    assert.deepStrictEqual(await readAppliedLaunchEnvironments(world.profileHarness()), [
+      variables,
+    ]);
+  }
+
   const { response } = await world.pi.request({ type: "get_commands" });
   const commands = listedCommands(response);
   const companions = await Promise.all(names.map((name) => resolveCompanion(name)));
@@ -132,6 +155,19 @@ Given(
   async function (this: ScenarioWorld, table: DataTable) {
     const { models, companions } = modelsAndCompanionsOf(table);
     await startWithCompanions(this, companions, "trusted", { models });
+  },
+);
+
+// D-CPL4-04: a variable of Pi's environment selects the model of subagents.
+Given(
+  "pi inherits the variable {string} set to {string} and runs with the scripted model, these extra models, and these companions:",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, name: string, value: string, table: DataTable) {
+    const { models, companions } = modelsAndCompanionsOf(table);
+    await startWithCompanions(this, companions, "trusted", {
+      models,
+      variables: { [name]: value },
+    });
   },
 );
 

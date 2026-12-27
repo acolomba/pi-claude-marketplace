@@ -12,9 +12,10 @@
 // handler.
 //
 // The mock consumes session_start expectations in declaration order. The session
-// environment capture is fourth in the main session, after run settings,
-// the hooks bridge and skill hook replay. In a child it is third because
-// the child skips replay.
+// environment capture is sixth in the main session, after run settings, the
+// two of the calls that start agents, the hooks bridge and skill hook replay.
+// In a child it is fourth because the child offers no handlers for those calls
+// and skips replay.
 //
 // The same holds for the background update's two listeners: its `input`
 // listener is the SEVENTH `input` expectation and its `session_shutdown`
@@ -542,18 +543,29 @@ function expectChildHooksListeners(
     .times(1);
 }
 
-// D-CPL4-05, D-CPL4-09: the handler of the calls that start agents, which the
-// factory registers after the offer, and in a main session the listener that
-// ends the memory of its warnings.
+// D-CPL4-04: the handlers of the calls that start agents that come before the
+// hooks bridge. A main session also offers handlers to its children.
 function expectAgentStartListeners(pi: ExtensionAPI): void {
-  if (process.env.PI_SUBAGENT_CHILD !== "1") {
-    when(() => {
-      pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("agent starts"));
-    })
-      .thenReturn()
-      .times(1);
-  }
+  when(() => {
+    pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("agent starts"));
+  })
+    .thenReturn()
+    .times(process.env.PI_SUBAGENT_CHILD === "1" ? 1 : 2);
+  when(() => {
+    pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("agent starts launch"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("tool_result", It.willCapture<EventListener<ToolResultEvent>>("agent starts result"));
+  })
+    .thenReturn()
+    .times(1);
+}
 
+// D-CPL4-05, D-CPL4-09: the handler of the calls that start agents, which the
+// factory registers after the offer.
+function expectLastAgentStartListener(pi: ExtensionAPI): void {
   when(() => {
     pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("agent starts call"));
   })
@@ -692,6 +704,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectAgentStartListeners(pi);
   const bridgeSessionStartListener =
     It.willCapture<BridgeSessionStartListener>("bridge session start");
   when(() => {
@@ -935,7 +948,7 @@ async function loadExtension(
   const childHooksShutdown =
     It.willCapture<EventListener<SessionShutdownEvent>>("child hooks shutdown");
   expectChildHooksListeners(pi, childHooksToolCall, childHooksShutdown);
-  expectAgentStartListeners(pi);
+  expectLastAgentStartListener(pi);
 
   await claudeMarketplaceExtension(pi, buildRuntime);
 

@@ -6,7 +6,7 @@
 // `globalThis`, so the state stands there, under a symbol of this extension.
 //
 // It holds the function that registers the models on a child's Pi API, the one
-// that registers the handler of the calls that start agents, the ids of the
+// that registers the handlers of the calls that start agents, the ids of the
 // models, and the real model of each session, so an agent
 // can follow the session that starts it. A later load replaces the function
 // and keeps the rest, because a child of the earlier load can still run.
@@ -35,8 +35,12 @@ export type AgentModelsPi = Pick<ExtensionAPI, "on" | "registerVirtualModel">;
 /** Registers the models of agents on the Pi API of a child. */
 export type RegisterAgentModels = (pi: AgentModelsPi) => void;
 
-/** Registers the handler of the calls that start agents on the Pi API of a child. */
-export type RegisterAgentStarts = (pi: ExtensionAPI) => void;
+/**
+ * Registers the handlers of the calls that start agents that come before the
+ * hooks on the Pi API of a child, and answers the function that registers the
+ * one after them.
+ */
+export type RegisterAgentStarts = (pi: ExtensionAPI) => () => void;
 
 interface AgentModelState {
   register: RegisterAgentModels | undefined;
@@ -151,16 +155,28 @@ export function offerAgentStarts(starts: RegisterAgentStarts, slot: object = glo
   sharedState(slot).starts = starts;
 }
 
-/**
- * Registers the handler on the child's `pi` through the function in `slot`. It
- * never throws, for the same reason as {@link registerOfferedModels}.
- */
-export function registerOfferedStarts(pi: ExtensionAPI, slot: object = globalThis): void {
+// Runs `register` for a child, and leaves one debug line for a failure.
+function registerForCalls(register: () => void): void {
   try {
-    standingState(slot)?.starts?.(pi);
+    register();
   } catch (error: unknown) {
     hookDebugLog(`the calls of a child keep their models: ${errorMessage(error)}`, "models");
   }
+}
+
+/**
+ * Registers the handlers before the hooks on the child's `pi` through the
+ * function in `slot`, and answers the function for the one after them. Neither
+ * throws, for the same reason as {@link registerOfferedModels}.
+ */
+export function registerOfferedStarts(pi: ExtensionAPI, slot: object = globalThis): () => void {
+  let registerLast: (() => void) | undefined;
+  registerForCalls(() => {
+    registerLast = standingState(slot)?.starts?.(pi);
+  });
+  return () => {
+    registerForCalls(() => registerLast?.());
+  };
 }
 
 /** Keeps `model`, a `provider/id`, as the model of the session with the file `file`. */
