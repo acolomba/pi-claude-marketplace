@@ -236,9 +236,8 @@ Feature: Plugin TUI update
       Status: installed
       No description provided.
       Skills · supported
-      The current installation is supported. Updating introduces unsupported content:
+      The offered version leaves out:
       ⊖ Hook: ConfigChange · unsupported
-      Skills · supported
       """
     When the user presses "Escape End Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -259,6 +258,112 @@ Feature: Plugin TUI update
       ✓ Updated app. Omitted: unsupported hooks.
       Changes applied. Reload now ^R
       """
+
+  Scenario: Info announces no unsupported content for an update that changes nothing
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the published plugin "app" of the marketplace "tools" has the file "hooks/hooks.json" with this text:
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter Space End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● app@tools [project]
+      Version: 1.0.0
+      Status: installed
+      No description provided.
+      Skills · supported
+      The offered version leaves out:
+      ⊖ Hook: ConfigChange · unsupported
+      """
+    When the user presses "Escape End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Reinstall
+      Uninstall
+      Info
+      ✓ app is already up to date.
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Info of a current plugin names only what its installation does not name
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file "hooks/hooks.json" with this text:
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the published plugin "app" of the marketplace "tools" has the file ".lsp.json" with this text:
+      """
+      {"go": {"command": "gopls", "extensionToLanguage": {".go": "go"}}}
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project --partial"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ◉ app@tools [project]
+      Version: 1.0.0
+      Status: partially installed
+      No description provided.
+      Skills · supported
+      ⊘ unsupported hooks
+      ⊘ lsp
+      The offered version leaves out:
+      ⊖ Hook: ConfigChange · unsupported
+      """
+    When the user presses "Escape Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Info of an update calls an option without a value no missing part
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | opt  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install opt@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | opt  | 2.0.0   |
+    Given the published plugin "opt" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "opt", "userConfig": { "key": { "type": "string", "title": "Key", "description": "The key.", "required": true } } }
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter End Up Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Info
+      ● opt@tools [project]
+      Version: 1.0.0
+      Status: partially upgradable
+      No description provided.
+      Skills · supported
+      Update available: 1.0.0 → 2.0.0
+      required option "key" has no default, so it is not set
+      """
+    When the user presses "Escape Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
 
   Scenario: Info names what an update of a plugin without a version leaves out
     Given the marketplace "tools" is published as a dir source

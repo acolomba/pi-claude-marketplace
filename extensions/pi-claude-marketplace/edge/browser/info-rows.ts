@@ -240,15 +240,22 @@ function dependentRows(dependents: InstalledDependents | undefined): string[] {
   return names.length ? ["Required by: " + names.join(", ")] : [];
 }
 
-/** What an update would leave out, by name, and by reason where the offer gives no name. */
+/** The parts that an update would leave out, by name, and by reason where the offer gives no name. */
 function omittedRows(plugin: PluginEntry, info: PluginInfoRow): DocumentLine[] {
   const lost = leftOut(info);
   const named = [
     ...(lost.some(({ feature }) => feature === undefined) ? ["unsupported hooks"] : []),
     ...(lost.some(({ feature }) => feature !== undefined) ? ["unsupported mcp"] : []),
+    "options not set",
   ];
+  return [...omissionRows(info), ...reasonRows({ plugin, info }, named)];
+}
+
+/** The options without a value. No part is lost with them, so they need no sentence above. */
+function optionRows(plugin: PluginEntry, info: PluginInfoRow): DocumentLine[] {
   const notes = (info.notes ?? []).filter((note) => optionNote.test(note)).map(clean);
-  return [...omissionRows(info), ...notes, ...reasonRows({ plugin, info }, named)];
+  const isNamed = !shownReasons({ plugin, info }).includes("options not set");
+  return [...notes, ...(isNamed ? [] : [{ inspection: "⊘ options not set" }])];
 }
 
 /**
@@ -269,7 +276,9 @@ const wholeStatuses: readonly PluginEntry["status"][] = [
 /**
  * PBL-07: what the marketplace offers in the place of the installed version. Both versions
  * can be the same, or a plugin can have none, and still leave out another part. `above` has
- * the rows of the installation, so that Info does not repeat what both lack.
+ * the rows of the installation. Unless a newer version is offered, Info adds only the rows
+ * that are not there yet. An update to the same version can change nothing, so the rows then
+ * say what the version lacks, and nothing about an update.
  */
 function updateRows(detail: InspectedPlugin, above: readonly DocumentLine[]): DocumentLine[] {
   const { plugin, info, offer } = detail;
@@ -277,20 +286,28 @@ function updateRows(detail: InspectedPlugin, above: readonly DocumentLine[]): Do
   const isNewer = version !== undefined && version !== shownVersion(info.version);
   const line = isNewer ? [versionLine(info.version, version)] : [];
   const { row } = shownOffer(detail);
-  const omitted = row ? omittedRows(plugin, row) : [];
-  const isAbove = omitted.every((lost) => above.some((shown) => isDeepStrictEqual(shown, lost)));
-  if (!row || (isAbove && !isNewer)) {
+  if (!row) {
     return line;
   }
 
-  return wholeStatuses.includes(plugin.status) && !lacksOnlyOptions(row)
+  const isNew = (lost: DocumentLine) =>
+    isNewer || !above.some((shown) => isDeepStrictEqual(shown, lost));
+  const options = optionRows(plugin, row).filter(isNew);
+  const omitted = omittedRows(plugin, row).filter(isNew);
+  if (!omitted.length) {
+    return [...line, ...options];
+  }
+
+  const brings = wholeStatuses.includes(plugin.status) && (isNewer || version === undefined);
+  return brings
     ? [
         ...line,
+        ...options,
         "The current installation is supported. Updating introduces unsupported content:",
         ...omitted,
         ...supportedKinds(row).map((kind) => kind + " · supported"),
       ]
-    : [...line, "The offered version leaves out:", ...omitted];
+    : [...line, ...options, "The offered version leaves out:", ...omitted];
 }
 
 /** The lines of Info, or of the offer in the install form. */

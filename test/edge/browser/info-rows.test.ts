@@ -687,7 +687,7 @@ describe("infoRows with the offer of an update", () => {
       expected: [line, introduced, ...omitted, "Skills · supported"],
     },
     {
-      title: "no unsupported content of an offer that only lacks an option",
+      title: "only the note of an option that a newer version leaves without a value",
       status: "partially-upgradable",
       offer: resolved(
         {},
@@ -697,10 +697,10 @@ describe("infoRows with the offer of an update", () => {
           notes: ['required option "key" is not set'],
         },
       ),
-      expected: [line, "The offered version leaves out:", 'required option "key" is not set'],
+      expected: [line, 'required option "key" is not set'],
     },
     {
-      title: "an option without a value by its note",
+      title: "only the note of an option for a plugin without some of its parts",
       status: "partially-installed",
       offer: resolved(
         {},
@@ -710,7 +710,26 @@ describe("infoRows with the offer of an update", () => {
           notes: ['required option "key" is not set', "some advice"],
         },
       ),
-      expected: [line, "The offered version leaves out:", 'required option "key" is not set'],
+      expected: [line, 'required option "key" is not set'],
+    },
+    {
+      title: "an option without a note by its reason",
+      status: "partially-upgradable",
+      offer: resolved({}, { version: "2.0.0", reasons: ["options not set"] }),
+      expected: [line, { inspection: "⊘ options not set" }],
+    },
+    {
+      title: "an option without a value apart from the parts that stay out",
+      status: "partially-upgradable",
+      offer: resolved(
+        {},
+        {
+          version: "2.0.0",
+          reasons: ["options not set", "lsp"],
+          notes: ['required option "key" is not set'],
+        },
+      ),
+      expected: [line, 'required option "key" is not set', introduced, { inspection: "⊘ lsp" }],
     },
     {
       title: "an omission without a name by its reason",
@@ -725,10 +744,10 @@ describe("infoRows with the offer of an update", () => {
       expected: [line],
     },
     {
-      title: "what an offer under the installed version leaves out",
-      status: "partially-upgradable",
+      title: "what the installed version leaves out now, and nothing about an update",
+      status: "installed",
       offer: { ...partial, version: "1.0.0" },
-      expected: [introduced, ...omitted, "Skills · supported"],
+      expected: ["The offered version leaves out:", ...omitted],
     },
     {
       title: "what an offer leaves out whose version is only a hash",
@@ -774,18 +793,56 @@ describe("infoRows with the offer of an update", () => {
     });
   }
 
-  test("PBL-07: Info says once what both the installation and its up-to-date offer lack", () => {
+  // The record of an installed plugin has the reasons and the servers, but no name of a hook.
+  const recorded = resolved(
+    { skills: ["one"], mcp: [{ name: "plugin:app:live", unsupportedFeature: "ws" }] },
+    {
+      status: "partially-installed",
+      version: "1.0.0",
+      reasons: ["unsupported hooks", "unsupported mcp", "lsp"],
+    },
+  );
+  for (const { title, reasons, added } of [
+    {
+      title: "adds only the names that the installation lacks",
+      reasons: ["unsupported hooks", "unsupported mcp", "lsp"],
+      added: ["The offered version leaves out:", ...omitted.slice(0, 2)],
+    },
+    {
+      title: "adds also a reason that the installation lacks",
+      reasons: ["unsupported hooks", "unsupported mcp"],
+      added: ["The offered version leaves out:", ...omitted.slice(0, 2), ...omitted.slice(3)],
+    },
+  ] as const) {
+    test("PBL-07: an up-to-date offer " + title, () => {
+      // arrange
+      const subject = plugin({ status: "partially-installed", installed: true });
+      const detail = { plugin: subject, info: { ...recorded, reasons } };
+
+      // act
+      const rows = infoRows({ ...detail, offer: { ...partial, version: "1.0.0" } }, "info");
+
+      // assert
+      assert.deepStrictEqual(rows, [...infoRows(detail, "info"), ...added]);
+      assert.ok(omitted.every((row) => rows.some((shown) => isDeepStrictEqual(shown, row))));
+    });
+  }
+
+  test("PBL-07: an up-to-date offer without anything new adds nothing", () => {
     // arrange
-    const info = { ...partial, status: "partially-installed", version: "1.0.0" } as const;
+    const servers = resolved(
+      { mcp: [{ name: "plugin:app:live", unsupportedFeature: "ws" }] },
+      { version: "1.0.0", reasons: ["unsupported mcp", "lsp"] },
+    );
+    const info = { ...servers, status: "partially-installed" } as const;
     const subject = plugin({ status: "partially-installed", installed: true });
     const detail = { plugin: subject, info };
 
     // act
-    const rows = infoRows({ ...detail, offer: { ...partial, version: "1.0.0" } }, "info");
+    const rows = infoRows({ ...detail, offer: servers }, "info");
 
     // assert
     assert.deepStrictEqual(rows, infoRows(detail, "info"));
-    assert.ok(omitted.every((row) => rows.some((shown) => isDeepStrictEqual(shown, row))));
   });
 
   test("PBL-07: an update gives a plugin without any version its offered one", () => {
