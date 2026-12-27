@@ -80,6 +80,8 @@ T-04-SC stands in each plan: no plan installs a package.
 | 04-09, 2 | PMDL-03 | The variable sets the model of a fork only when neither the skill nor its agent names one, and never for `Explore` and `Plan` | unit, scenario | C `orchestrators/fork/plugin-agent.ts`, `orchestrators/fork/run-fork.ts`, `index.ts`; F `skill/fork.feature`, `skill/run-model.feature` | T-04-29, T-04-30, T-04-31 | green |
 | 04-09, 3 | PMDL-03 | The row of the variable names the starts and the agents that it does not reach, and its five neighbors have a row | gate, script of the plan | P; `npm run check:features`; the script and the search of the plan | T-04-SC | green |
 
+Plan 04-10 removed the virtual models that rows 04-04 to 04-09 name (D-CPL-08), and their test files with them. The tests that hold the behavior now: `test/orchestrators/agent-models/*.test.ts`, `test/edge/agent-model.test.ts`, `test/shared/agent-model-slot.test.ts`, `test/child-hooks.test.ts`, `test/integration/agent-model-conformance.test.ts`, `test/integration/agent-file-conformance.test.ts`, and the scenarios of `features/agent/invocation.feature` and `features/hook/agent-tool.feature`. Where a row or the Wave 0 list below names a virtual model, it describes the state before that plan.
+
 ---
 
 ## Roadmap Criteria
@@ -109,10 +111,7 @@ No framework is missing. Each gap of the research is closed by the task that nee
 
 ## Manual-Only Verifications
 
-| Behavior | Requirement | Why Manual | Test Instructions |
-| --- | --- | --- | --- |
-| `/model`, the model cycle, and the views of pi-subagents show the models of the provider `claude-plugins` with a name that a user understands | PMDL-01 | A scenario checks the model of a call and not how a list looks | Install a plugin with an agent, open `/model`, and read the entries of `claude-plugins`. `docs/agents-compatibility.md` describes them |
-| A real Claude provider runs an agent with `model: opus` on Opus 5.6 | PMDL-01 | The tests use a scripted provider, because the check must work with no key and no network | Start Pi with an Anthropic key, run an agent with `model: opus`, and read the model in the usage that pi-subagents shows |
+None since plan 04-10. `/model` holds no entry of ours, and a scenario checks that. The conformance tests read the id of the model in the requests of real children, and Pi's own catalog maps `opus` on `anthropic` to the current Opus, so no run with a real key is needed.
 
 ---
 

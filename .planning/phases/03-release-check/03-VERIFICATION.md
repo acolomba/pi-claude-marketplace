@@ -1,21 +1,14 @@
 ---
 phase: 03-release-check
-verified: 2026-12-27T00:22:19Z
-status: human_needed
+verified: 2026-12-27T15:42:43Z
+status: passed
 score: 12/12 must-haves verified
 behavior_unverified: 0
 overrides_applied: 0
 covered_files:
   - ".agents/skills/claude-code-compat-research/SKILL.md"
-  - ".agents/skills/local-verification/SKILL.md"
-  - ".agents/skills/local-verification/rules/commands.md"
   - ".github/workflows/canary-claude-code.yml"
   - ".github/workflows/ci.yml"
-  - ".planning/codebase/CONCERNS.md"
-  - ".planning/codebase/INTEGRATIONS.md"
-  - ".planning/codebase/STACK.md"
-  - ".planning/codebase/STRUCTURE.md"
-  - ".planning/phases/02-every-row-and-the-corrected-documents/02-MAINTAINER-LIST.md"
   - ".planning/phases/03-release-check/03-01-PLAN.md"
   - ".planning/phases/03-release-check/03-01-SUMMARY.md"
   - ".planning/phases/03-release-check/03-02-PLAN.md"
@@ -23,23 +16,7 @@ covered_files:
   - ".planning/phases/03-release-check/03-03-PLAN.md"
   - ".planning/phases/03-release-check/03-03-SUMMARY.md"
   - ".pre-commit-config.yaml"
-  - "docs/agents-compatibility.md"
-  - "docs/parity/README.md"
-  - "docs/parity/agents.md"
-  - "docs/parity/commands.md"
-  - "docs/parity/hook-handlers.md"
-  - "docs/parity/manifest.md"
-  - "docs/parity/mcp-servers.md"
-  - "docs/parity/plugin-components.md"
-  - "docs/parity/settings-and-variables.md"
   - "package.json"
-  - "parity/agents.json"
-  - "parity/commands.json"
-  - "parity/hook-handlers.json"
-  - "parity/manifest.json"
-  - "parity/mcp-servers.json"
-  - "parity/plugin-components.json"
-  - "parity/settings-and-variables.json"
   - "scripts/check-claude-code-release.mjs"
   - "scripts/check-parity-ledger.mjs"
   - "scripts/claude-code-download.mjs"
@@ -48,102 +25,94 @@ covered_files:
   - "scripts/claude-code-release.json"
   - "scripts/claude-code-report.mjs"
   - "scripts/claude-code-types.mjs"
-covered_digest: "v4:sha256:d01ffad1c0d3c81a5c1114a9b79e1ef738ed0d8aa5f2464f7b5eacd7ab46e560"
+  - "scripts/parity-ledger.mjs"
+covered_digest: "v4:sha256:d05118f9b5db26e0634cec596010c72b3b97bbed2e81231ee51e21847f0ffde2"
 re_verification:
-  previous_status: gaps_found
-  previous_score: 10/12
+  previous_status: human_needed
+  previous_score: 12/12
   gaps_closed:
-    - "Each capability that the first run finds and the ledger lacked has a row with a state before Phase 4 starts (roadmap criterion 4)"
-    - "Each name with no row that the check accepts stands in scripts/claude-code-release.json with a true reason"
+    - "The human item: the maintainer accepted on 2026-12-27 that the 147 settings with one common reason have no row (Q24, D-CPL-09)"
   gaps_remaining: []
   regressions: []
-human_verification:
-  - test: "Accept or reject the common reason of the 147 settings in scripts/claude-code-release.json that 'neither name nor limit a part of a plugin'. unverified-prohibition -- human review recommended (plan 03-03)."
-    expected: "A yes, or the names that need a row or a standsIn row. Look first at spinnerTipsEnabled, spinnerTipsOverride, cleanupPeriodDays, and syntaxHighlightingDisabled."
-    why_human: "No command can prove that a reason is true. The verifier read 40 of the 147 entries and searched the documentation for the rest. A wrong reason leaves the check green about that setting, and a change of its text is never shown."
 ---
 
 # Phase 3: Release Check Verification Report
 
 **Phase Goal:** A maintainer learns from a red run that a new Claude Code release has a plugin capability that the ledger does not hold.
-**Verified:** 2026-12-27T00:22:19Z at commit `0d3fb4e`
-**Status:** human_needed
-**Re-verification:** Yes, after the gaps of `5190691`
+**Verified:** 2026-12-27T15:42:43Z at commit `279197a`
+**Status:** passed
+**Re-verification:** Yes, after the answer of the maintainer and after Phase 4
 
-Both gaps are closed and I found no new one. All 12 truths hold. The status is not `passed` because one prohibition of the plans rests on judgment: whether each accepted difference has a true reason. Nothing needs to be built.
+All 12 truths hold at this commit. The one open item was a judgment of the maintainer, and the answer is recorded. I found no gap and no regression.
+
+## What Changed Since the Last Report
+
+The last report was made at `0d3fb4e`.
+
+| Change                                              | Effect on this phase                                                                                                                                                                                             |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The answer to the open item                         | Closes it. See "The Closed Item"                                                                                                                                                                                 |
+| `parity/*.json` and the pages under `docs/parity/`  | 1,384 rows, 5 more than before: `CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP` and the four `ANTHROPIC_DEFAULT_*_MODEL` variables. No row is gone. Rows changed their state after decisions of the maintainer (truth 10) |
+| `scripts/check-parity-ledger.mjs`                   | One number: the floor of `settings-and-variables` went from 113 to 118, for the 5 rows                                                                                                                           |
+| `.github/workflows/ci.yml`                          | One time limit of the integration tests. The list of build inputs did not change                                                                                                                                 |
+| `STACK.md`                                          | One new line, about `CLAUDE_CODE_SUBAGENT_MODEL`. The lines about the release check stand                                                                                                                                         |
+| The scripts, the data, and the workflow of the check | None. `git diff 0d3fb4e HEAD` is empty for each `scripts/claude-code-*` file, `check-claude-code-release.mjs`, `parity-ledger.mjs`, `canary-claude-code.yml`, `package.json`, and the skill                        |
+
+## The Release Check at This Commit
+
+`npm run check:claude-code-release` ran against the network at 15:40 UTC and ended with exit code 0. It printed 439 rows that nothing compares, 28 families, and this first line:
+
+```text
+Claude Code 2.1.358 with the Agent SDK 0.3.358: 0 finding(s). The baseline is Claude Code 2.1.358, read on 2026-12-26.
+```
+
+The newest release is still the release of the baseline, so the run has no part about a newer changelog and no note to raise the baseline. A second run kept the sources for the trials below and printed the same.
+
+## The Closed Item
+
+The last report asked for a yes or a no to the group of `scripts/claude-code-release.json` with the reason "the setting neither names nor limits a part of a plugin". The question to the maintainer (Q24) gave the number, the reason, the file with the names, and the fact that the agents read only about 40 entries closely. The maintainer answered "sounds good" on 2026-12-27, and D-CPL-09 in `.planning/PROJECT.md` records it.
+
+The group is the one that the maintainer accepted: `scripts/claude-code-release.json` did not change, and the group holds 147 names. The answer covers the doubtful names of the last report too. I read some more of the entries in the settings reference, and none names or limits a part of a plugin.
 
 ## Goal Achievement
 
 ### Observable Truths
 
-| #   | Truth                                                                                                                                                 | Status   | Evidence                                                                                                                                                                                                                                                                                        |
-| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1   | A maintainer starts the check by hand, it also runs on a schedule, and it is green with the release that the ledger was checked against (criterion 1) | VERIFIED | `npm run check:claude-code-release` exits 0 (Claude Code 2.1.358, SDK 0.3.358). The workflow did not change. It has not run on GitHub yet                                                                                                                                                       |
-| 2   | A missing or an additional capability is red and named (criterion 2)                                                                                  | VERIFIED | Trials run again, same results                                                                                                                                                                                                                                                                  |
-| 3   | An extraction that returns nothing or loses its place is red, in other words than a missing row (criterion 3)                                         | VERIFIED | Trials run again, same results                                                                                                                                                                                                                                                                  |
-| 4   | Each capability that the first run finds and the ledger lacked has a row with a state before Phase 4 starts (criterion 4)                             | VERIFIED | `autoMemoryEnabled`, `env`, `sandbox`, and `ultracode` have open PLDG-09 rows that agree with the documentation. `enforceAvailableModels` stands in `setting.key.availableModels`, and `preferredNotifChannel` in `plugin.behavior.mods`. Phase 4 is planned and has not changed a covered file |
-| 5   | A changed type or comment of a covered name is red with both texts, and a newer release with no difference is green                                   | VERIFIED | Also for the changed names: a changed comment of five of them, and a changed type of one, are red                                                                                                                                                                                               |
-| 6   | An SDK older than the newest Claude Code is red with its own message                                                                                  | VERIFIED | Trial run again                                                                                                                                                                                                                                                                                 |
-| 7   | Requests go only to three hosts, carry only an address, and nothing of a package runs                                                                 | VERIFIED | No reader script changed                                                                                                                                                                                                                                                                        |
-| 8   | No text of a download reaches the log as a command or the summary as HTML or Markdown                                                                 | VERIFIED | No reader script changed                                                                                                                                                                                                                                                                        |
-| 9   | The workflow runs weekly, by hand, and for a change of the check, with `contents: read`, and is no part of `check`, `ci.yml`, or `publish.yml`        | VERIFIED | Unchanged. `npm run lint:workflows` exits 0                                                                                                                                                                                                                                                     |
-| 10  | The new rows have states, no state that only the maintainer sets, and the gate counts them                                                            | VERIFIED | 42 rows since `2ca4f3a`: 36 open, 3 shipped-with-limit, 3 shipped. The floor of `settings-and-variables` is 113 and equals its rows. The closed gate refuses 1,053                                                                                                                              |
-| 11  | Each accepted difference has a true reason, and a stale entry is a finding                                                                            | VERIFIED | No false reason in my sample. Without a moved name in its group the run is red, and without the stand-in row `plugin.behavior.mods` the entry is stale. The limit of this truth is the human item                                                                                               |
-| 12  | Each report counts the rows that nothing compares, the header states the limits, and the skill says what to do with each finding                      | VERIFIED | The report counts 439 of 1,379                                                                                                                                                                                                                                                                  |
+| #   | Truth                                                                                                                                                 | Status   | Evidence at `279197a`                                                                                                                                                                                                                                                                                                                                                |
+| --- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | A maintainer starts the check by hand, it also runs on a schedule, and it is green with the release that the ledger was checked against (criterion 1) | VERIFIED | Exit 0 with 2.1.358. The workflow has `schedule` and `workflow_dispatch`. It has not run on GitHub yet, because it is not on the default branch                                                                                                                                                                                                                      |
+| 2   | A missing or an additional capability is red and named (criterion 2)                                                                                  | VERIFIED | Trials: without the row `hook.event.Setup` the run is red and names it. An invented event, an invented variable, a new event in the types, and a new setting in the types are red and named                                                                                                                                                                          |
+| 3   | An extraction that returns nothing or loses its place is red, in other words than a missing row (criterion 3)                                         | VERIFIED | Trials: an empty page, a missing page, a renamed heading, an empty `HOOK_EVENTS`, a table cut in half, and a wrong checksum each say "The check could not read" with the place and the families. The five of them that I tested for it hold no "The ledger lacks a row for"                                                                                             |
+| 4   | Each capability that the first run finds and the ledger lacked has a row with a state before Phase 4 starts (criterion 4)                             | VERIFIED | All 42 rows of this phase still stand, each with one state. Without `autoMemoryEnabled`, `env`, `sandbox`, or `ultracode` the run is red and names the setting                                                                                                                                                                                                       |
+| 5   | A changed type or comment of a covered name is red with both texts, and a newer release with no difference is green                                   | VERIFIED | Trials with a made-up release 2.1.359: a changed type of `autoMemoryEnabled` is red with "was" and "is". The release with no change is green and says that the baseline can be raised                                                                                                                                                                                 |
+| 6   | An SDK older than the newest Claude Code is red with its own message                                                                                  | VERIFIED | Trial: "Run the check again later". A newest release before the baseline has a message of its own too                                                                                                                                                                                                                                                                |
+| 7   | Requests go only to three hosts, carry only an address, and nothing of a package runs                                                                 | VERIFIED | Read again: one `fetch`, with no header, behind a list of three hosts that also holds for a redirect. The saved sources of my run come from these three hosts. No code starts a process or imports a download                                                                                                                                                        |
+| 8   | No text of a download reaches the log as a command or the summary as HTML or Markdown                                                                 | VERIFIED | Trial: a changelog line with `::error::`, `##[error]`, an `<img>`, and a link stands in the summary with each sign written as a number                                                                                                                                                                                                                               |
+| 9   | The workflow runs weekly, by hand, and for a change of the check, with `contents: read`, and is no part of `check`, `ci.yml`, or `publish.yml`        | VERIFIED | The file did not change. Of all workflows, only `canary-claude-code.yml` names the check, and no other npm script starts it                                                                                                                                                                                                                                          |
+| 10  | The new rows have states, no state that only the maintainer sets, and the gate counts them                                                            | VERIFIED | At the end of the phase, no row of the 42 had such a state. Now 11 of them are `not-applicable` by D-CPL-07, after the answer of the maintainer, 25 are open, 3 shipped, and 3 shipped-with-limit. All 119 rows with `not-applicable` stood in the list that the maintainer accepted. The floor is 118 and equals the rows                                              |
+| 11  | Each accepted difference has a true reason, and a stale entry is a finding                                                                            | VERIFIED | The maintainer accepted the one reason that rested on a sample. Trials: a name taken out of the group is red, the whole group taken out gives 147 findings, an invented entry is stale, and so is an entry whose stand-in row is gone                                                                                                                                |
+| 12  | Each report counts the rows that nothing compares, the header states the limits, and the skill says what to do with each finding                      | VERIFIED | The report counts 439 of 1,384. The header and the skill did not change                                                                                                                                                                                                                                                                                              |
 
 **Score:** 12/12 truths verified (0 present, behavior-unverified)
 
-### The Two Gaps
+### Behavioral Spot-Checks
 
-| Asked for                                                                            | Found                                                                                                                                                              |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| A row or a covering row for `autoMemoryEnabled`, `enforceAvailableModels`, `sandbox` | Done. With each new row taken out of a copy, the run is red and names it                                                                                           |
-| The doubtful ones decided                                                            | `env` and `ultracode` have rows, `preferredNotifChannel` has a stand-in, `syntaxHighlightingDisabled` stays                                                        |
-| The limit of `frontmatter.agent.memory` names the setting                            | Done, also in `docs/agents-compatibility.md`                                                                                                                       |
-| Pages, floors, maintainer's list                                                     | `check:parity` exits 0. The 1,379 rows, the 119 "not applicable" and 27 "deferred" IDs, and the 1,053 agree with the ledger. One other number is wrong (see below) |
-| A second reading of the group                                                        | Recorded in `03-REVIEW-DISPOSITION.md`                                                                                                                             |
+The release check has no unit tests in the repository, by the rule that a gate's run over the real tree is its only committed proof. So the trials stand in for them. Each ran the script of this checkout with `--root` and `--sources` on a copy in a scratch folder.
 
-### Settings Sample
+| Behavior                    | Command                             | Result                                          | Status              |
+| --------------------------- | ----------------------------------- | ----------------------------------------------- | ------------------- |
+| Green on the newest release | `npm run check:claude-code-release` | exit 0, 0 findings                              | PASS                |
+| Parity gate                 | `npm run check:parity`              | exit 0                                          | PASS                |
+| Closed form                 | `npm run check:parity:closed`       | exit 1, 878 rows and limits that still wait     | PASS (expected red) |
+| 28 trials                   | scratch copies                      | 4 expected greens, 24 planted faults red        | PASS                |
 
-I read 13 more entries of my choice in the settings reference: `spinnerTipsEnabled`, `spinnerTipsOverride`, `cleanupPeriodDays`, `autoContinueAtUsageLimit`, `modelPicker`, `fastMode`, `claudeMd`, `disableArtifact`, `switchModelsOnFlag`, `companyAnnouncements`, `forceRemoteSettingsRefresh`, `idleCompaction`, `taskOutputMaxChars`. I also searched all documentation pages except the changelog, the settings reference, the release notes, and the mod pages for a line that holds one of the unread keys and a plugin part, and read the lines that could matter. With the first run I have read 40 of the 147 entries.
+One trial first failed my own expectation. I had added an event to the list of the SDK without its input type. The run was red with "holds no BrandNewHookInput", which is right for a broken types file. With the type, the run named the new event and its new field.
 
-No reason is false. Three need a word:
-
-| Setting                                     | Note                                                                                                                                                                                    |
-| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `spinnerTipsEnabled`, `spinnerTipsOverride` | They turn off the spinner tip that the `relevance` field of a marketplace entry shows. A suggestion is not a part of a plugin, and `marketplace.entry.relevance` is declined (D-CPL-05) |
-| `cleanupPeriodDays`                         | When an administrator replaces a marketplace, it limits how long the set-aside data of its plugins stays. The ledger declines rules of an administrator                                 |
-
-`syntaxHighlightingDisabled` stays doubtful. `manifest.plugin.syntaxHighlighting` adds a language to the colors that this setting turns off. No page says that the setting reaches the language of a plugin. `theme` stands in a `standsIn` group for the same kind of link, so moving it there would cost one line.
-
-`autoContinueAtUsageLimit` turns off the wait that `workflow.behavior.wait-at-a-usage-limit` holds. It is a setting of the session and names no part of a plugin.
+I ran no suite, no ESLint, no type check, and no `lint:workflows`, because a full check ran in this checkout at the same time. I planted no fault in the repository.
 
 ### Required Artifacts and Key Links
 
-The fix changed data, one floor number, and documents. The artifacts and links of the first run are unchanged: all artifacts of the three plans pass, and the one key-link pattern that wants 105 rows now meets 113.
-
-### Behavioral Spot-Checks
-
-| Behavior                           | Command                             | Result                                 | Status              |
-| ---------------------------------- | ----------------------------------- | -------------------------------------- | ------------------- |
-| Green on the newest release        | `npm run check:claude-code-release` | exit 0, 0 findings                     | PASS                |
-| Parity gate                        | `npm run check:parity`              | exit 0                                 | PASS                |
-| Closed form                        | `npm run check:parity:closed`       | 1,053 findings                         | PASS (expected red) |
-| Static checks of the changed files | ESLint, Prettier, `lint:workflows`  | exit 0                                 | PASS                |
-| The 26 trials of the first run     | scratch copies                      | same results                           | PASS                |
-| 13 new trials against the fix      | scratch copies                      | 1 control green, 12 planted faults red | PASS                |
-
-No behavioral suite was started. No fault was planted in the repository.
-
-### Limits That the Run Keeps
-
-Decided in `03-CONTEXT.md` or written in the header of the script, so none is a gap.
-
-- A new variable never turns the run red (`env.var`, `hook.env` are compared in one direction).
-- A removed tool is not seen.
-- 439 rows are compared with nothing, and 45 more only as a part of a name.
-- A name with no row and no `standsIn` gets no comparison of its text. This holds for the 147 settings.
-- A new field of a tool that the hooks page holds in prose only is not seen.
+All 20 artifacts of the three plans exist and pass. Of the 13 key links, 12 pass. The last one wants the text `["settings-and-variables", 105]`. The floor is 118 now, because rows were added after that plan. The link itself, a floor that equals the rows of the area, holds.
 
 ### Requirements Coverage
 
@@ -151,21 +120,29 @@ Decided in `03-CONTEXT.md` or written in the header of the script, so none is a 
 | ----------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------- | --------------------------------------------------------- |
 | PLDG-04     | 03-01, 03-02, 03-03 | A scheduled check turns red on a capability that the ledger does not hold or that the release lost, and fails on an empty extraction | SATISFIED | Truths 1 to 6. The schedule starts to run after the merge |
 
-No requirement of Phase 3 is without a plan.
+No requirement of Phase 3 is without a plan. `.planning/REQUIREMENTS.md` still calls PLDG-04 pending, and it can be set to complete now.
 
 ### Judgment Prohibitions
 
-These verdicts are mine and not authoritative. Six rest on a trial, the code, or a count. One rests on a sample and is flagged.
+| Plan  | Prohibition                                                                                     | Verdict                    | Evidence                                                                                                                                   |
+| ----- | ----------------------------------------------------------------------------------------------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 03-01 | No green run when a source could not be read, and no lost source worded as a missing row        | Held                       | Trials of truth 3. A lost changelog is a note by design                                                                                    |
+| 03-01 | Nothing of a downloaded package runs                                                            | Held                       | Code read again                                                                                                                            |
+| 03-01 | No request names this project or a person                                                       | Held                       | The one `fetch` call passes no header                                                                                                      |
+| 03-02 | No row is shipped unless a cited scenario fails without the capability                          | Held, by reading           | The six `--scope` rows have the state that they had. The last report read their scenarios, and the gate still finds them. I ran none       |
+| 03-02 | No state that only the maintainer sets                                                          | Held                       | The 11 changed rows follow a decision of the maintainer                                                                                    |
+| 03-03 | No green run through a lower floor, a left-out family, or an exception whose reason is not true | Resolved by the maintainer | D-CPL-09 (Q24). No floor went down and no family is gone: the scripts did not change, and the report lists 28 families                      |
+| 03-03 | No green run presented as a comparison of rows that it did not compare                          | Held                       | The report counts the 439 rows and the parts                                                                                               |
 
-| Plan  | Prohibition                                                                                     | Verdict                                                                  | Evidence                                                                                                                                                                                                                                                                               |
-| ----- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 03-01 | No green run when a source could not be read, and no lost source worded as a missing row        | Held                                                                     | Trials of criterion 3. A lost changelog is a note by design                                                                                                                                                                                                                            |
-| 03-01 | Nothing of a downloaded package runs                                                            | Held                                                                     | Code read and search                                                                                                                                                                                                                                                                   |
-| 03-01 | No request names this project or a person                                                       | Held                                                                     | The one `fetch` call passes no header                                                                                                                                                                                                                                                  |
-| 03-02 | No row is shipped unless a cited scenario fails without the capability                          | Held, by reading                                                         | The six rows that became shipped or shipped-with-limit are the `--scope` rows. Their cited scenarios assert the result of the named scope. The default of `prune` (`options.scope ?? "user"`) is asserted by "Pruning without a scope prunes the user scope alone". I ran none of them |
-| 03-02 | No state that only the maintainer sets                                                          | Held                                                                     | The new rows are open or shipped                                                                                                                                                                                                                                                       |
-| 03-03 | No green run through a lower floor, a left-out family, or an exception whose reason is not true | No violation found. `unverified-prohibition -- human review recommended` | The exceptions cannot all be proved true                                                                                                                                                                                                                                               |
-| 03-03 | No green run presented as a comparison of rows that it did not compare                          | Held                                                                     | The report counts 439 rows and the parts                                                                                                                                                                                                                                               |
+### Limits That the Run Keeps
+
+These are decided in `03-CONTEXT.md` or written in the header of the script, so none is a gap.
+
+- A new variable never turns the run red (`env.var` and `hook.env` are compared in one direction).
+- A removed tool is not seen.
+- 439 rows are compared with nothing, and 45 more only as a part of a name.
+- A name with no row and no `standsIn` gets no comparison of its text. This holds for the 147 settings: a trial that changed the type of `cleanupPeriodDays` stayed green.
+- A new field of a tool that the hooks page holds in prose only is not seen.
 
 ### Advisory (New Scope, Unevidenced)
 
@@ -173,17 +150,13 @@ None.
 
 ### Anti-Patterns Found
 
-| File                                                                              | Line           | Pattern              | Severity | Impact                                                                                                                               |
-| --------------------------------------------------------------------------------- | -------------- | -------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `.planning/phases/02-every-row-and-the-corrected-documents/02-MAINTAINER-LIST.md` | last paragraph | "41 rows came later" | Info     | The number is 42 (1,379 minus the 1,337 of the map). It was 37 for 38 before the fix, which my first report missed. No gate reads it |
+| File                                                                              | Pattern                               | Severity | Impact                                                                                                                                                     |
+| --------------------------------------------------------------------------------- | ------------------------------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.planning/phases/02-every-row-and-the-corrected-documents/02-MAINTAINER-LIST.md` | "refuses 1045 rows and limits today" | Info     | The gate refuses 878 now. The head of the list says that its sections stand as they were written before the answers, so no reader is misled. No gate reads it |
 
-### Human Verification Required
+### What This Report Covers
 
-### 1. The common reason of 147 settings
-
-**Test:** Accept or reject the group of `scripts/claude-code-release.json` with the reason "the setting neither names nor limits a part of a plugin".
-**Expected:** A yes, or the names that need a row or a `standsIn` row. Look first at `spinnerTipsEnabled`, `spinnerTipsOverride`, `cleanupPeriodDays`, and `syntaxHighlightingDisabled`.
-**Why human:** No command can prove that a reason is true. I read 40 of the 147 entries and searched the documentation for the rest.
+`covered_files` leaves out the ledger files, their pages, the documents of the project, and the maintainer's list. Later phases change the states of rows by routine. What this phase says about the ledger is that the rows were there before Phase 4. Two covered scripts keep that true: the gate refuses an area with fewer rows than its floor, and the release check names a missing row. `package.json` and `ci.yml` are covered, because truths 1 and 9 rest on them. So a new version number makes this report stale.
 
 ### To Look At on the Pull Request
 
@@ -191,7 +164,6 @@ No criterion rests only on these, so none is a human check that stops the phase.
 
 - The run of "Canary (Claude Code release)" for the pull request.
 - After the merge, one start by hand from the default branch. GitHub reads `schedule` and `workflow_dispatch` from there only.
-- trufflehog was skipped in the commits of this session, and the `pre-commit` job of `lint.yml` runs it.
 
 ### Gaps Summary
 
@@ -199,5 +171,5 @@ No gaps.
 
 ---
 
-_Verified: 2026-12-27T00:22:19Z_
+_Verified: 2026-12-27T15:42:43Z_
 _Verifier: Claude (gsd-verifier)_
