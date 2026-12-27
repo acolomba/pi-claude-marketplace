@@ -93,6 +93,8 @@ The autonomous run accepted every row, on the plan's threat model and the named 
 | AR-04-06 | T-04-31, rest | A broken `state.json` or a malformed record of an untrusted project makes `configure` refuse in that folder. No value is lost or shown | Not documented |
 | AR-04-07 | T-04-32 | Values and secrets belong to `<plugin>@<marketplace>`. A trusted project whose marketplace has the same name but another source gets them. The shape of Claude Code's store holds no source | `docs/env-vars.md:364` |
 | AR-04-08 | T-04-33 | A program that runs as the user can read the file | `docs/env-vars.md:362` |
+| AR-04-09 | T-04-31 | User decision D-PO-07 (2026-12-27): the plugin's label decides the file, also in an untrusted project. A token typed for an option that such a project calls not sensitive stands in `claude-plugins.json` | `docs/env-vars.md` |
+| AR-04-10 | none | User decision D-PO-05 (2026-12-27): no uninstall deletes a secret, so it stays on disk until the user removes it by hand (backlog SECRETSCMD-01) | `docs/env-vars.md` |
 
 *Accepted risks do not resurface in future audit runs.*
 
@@ -104,7 +106,7 @@ All nine summaries say "None" under `## Threat Flags`. The auditor met these.
 
 | Threat ID | Category | Finding | Severity | Status |
 |-------------|----------|---------|----------|--------|
-| T-04-31 | Information disclosure | An untrusted project that alone records a plugin and calls its option not sensitive made `configure` and `install --config` write a typed secret into `claude-plugins.json`. Now such a record never decides that an option is not secret: `orchestrators/plugin/option-save.ts:237-245`, `:509`; `test/orchestrators/plugin/option-save.test.ts:1253-1295`; `features/plugin/secrets.feature:456`, `:500` | low | closed by `05ccd31`, rest AR-04-06 |
+| T-04-31 | Information disclosure | An untrusted project that alone records a plugin and calls its option not sensitive made `configure` and `install --config` write a typed secret into `claude-plugins.json`. Now such a record never decides that an option is not secret: `orchestrators/plugin/option-save.ts:237-245`, `:509`; `test/orchestrators/plugin/option-save.test.ts:1253-1295`; `features/plugin/secrets.feature:456`, `:500` | low | fixed in `05ccd31`, then accepted by D-PO-07 (AR-04-09); rest AR-04-06 |
 | T-04-32 | Information disclosure | Secrets are found by the name of the plugin and the marketplace only | info | closed, AR-04-07 |
 | T-04-33 | Information disclosure | The file mode does not stop a program of the same user | info | closed, AR-04-08 |
 

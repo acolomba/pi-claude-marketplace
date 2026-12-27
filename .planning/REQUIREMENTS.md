@@ -61,7 +61,7 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 
 ### Lifecycle
 
-- [ ] **OPTLIFE-01**: `uninstall`, `prune`, and `marketplace remove` keep a plugin's saved values and secrets, also for its last installation, and a later install uses them again (changed by the user on 2026-12-27, D-PO-05).
+- [x] **OPTLIFE-01**: `uninstall`, `prune`, and `marketplace remove` keep a plugin's saved values and secrets, also for its last installation, and a later install uses them again (changed by the user on 2026-12-27, D-PO-05).
 - [x] **OPTLIFE-02**: `update`, `reinstall`, `disable`, `enable`, `apply`, and `reset` keep the saved values and secrets.
 
 ### Documents
@@ -126,7 +126,7 @@ gate passes on the final tree.
 | OPTDLG-04   | Phase 6 | Pending |
 | OPTDLG-05   | Phase 6 | Pending |
 | OPTDLG-06   | Phase 6 | Pending |
-| OPTLIFE-01  | Phase 4 | Pending  |
+| OPTLIFE-01  | Phase 4 | Complete |
 | OPTLIFE-02  | Phase 4 | Complete |
 | OPTDOC-01   | Phase 6 | Pending |
 
