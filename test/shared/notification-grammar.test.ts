@@ -1320,6 +1320,89 @@ test("renders no dependencies line for an unresolved row whose list is empty", (
   );
 });
 
+const URL_STATE = {
+  key: "url",
+  title: "Server URL",
+  required: true,
+  sensitive: false,
+  state: "set",
+} as const;
+
+test("D-PO3-06: renders the options line after dependencies and before notes, each state in words", () => {
+  // arrange
+  const message: PluginInfoMessage = {
+    kind: "plugin-info",
+    marketplaceName: "official",
+    marketplaceScope: "user",
+    marketplaceDetails: { autoupdate: false },
+    plugin: {
+      status: "installed",
+      name: "alpha",
+      componentsResolved: true,
+      components: { skills: ["a"] },
+      dependencies: ["dep@mp"],
+      options: [
+        URL_STATE,
+        { ...URL_STATE, key: "token", sensitive: true, state: "not-set" },
+        {
+          ...URL_STATE,
+          key: "depth",
+          required: false,
+          state: "not-usable",
+          reason: "depth: It takes a number between 1 and 5.",
+        },
+        {
+          ...URL_STATE,
+          key: "mode",
+          required: false,
+          state: "unreadable",
+          reason: "claude-plugins.json cannot be read",
+        },
+      ],
+      notes: ["a note"],
+    },
+  };
+
+  // act
+  const rendered = renderPluginInfo(message);
+
+  // assert
+  assert.equal(
+    rendered,
+    [
+      "● official [user] <no autoupdate>",
+      "  ● alpha (installed)",
+      "    skills: a",
+      "    dependencies: dep@mp",
+      "    options: url (required, set), token (required, sensitive, not set), depth (optional, not usable), mode (optional, claude-plugins.json cannot be read)",
+      "    note: a note",
+    ].join("\n"),
+  );
+});
+
+test("D-PO3-06: renders no options line for a row whose list is empty", () => {
+  // arrange
+  const message: PluginInfoMessage = {
+    kind: "plugin-info",
+    marketplaceName: "official",
+    marketplaceScope: "user",
+    marketplaceDetails: { autoupdate: false },
+    plugin: {
+      status: "installed",
+      name: "alpha",
+      componentsResolved: true,
+      components: { skills: ["a"] },
+      options: [],
+    },
+  };
+
+  // act
+  const rendered = renderPluginInfo(message);
+
+  // assert
+  assert.equal(rendered, "● official [user] <no autoupdate>\n  ● alpha (installed)\n    skills: a");
+});
+
 test("ADET-01: renders the stamped requires line after the components and before dependencies and notes", () => {
   // arrange
   const message: PluginInfoMessage = {
@@ -2937,13 +3020,6 @@ for (const { title, option, text } of [
   });
 }
 
-const URL_STATE = {
-  key: "url",
-  title: "Server URL",
-  required: true,
-  sensitive: false,
-  state: "set",
-} as const;
 const DEPTH_STATE = {
   key: "depth",
   title: "Depth",

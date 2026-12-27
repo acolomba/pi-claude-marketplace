@@ -66,6 +66,10 @@ import {
   type ScopedLocations,
 } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
+  savedOptionsIn,
+  type readSavedOptions,
+} from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
+import {
   loadState,
   saveState,
   STATE_SCHEMA_VERSION,
@@ -2297,7 +2301,7 @@ async function seedOptionsPlugin(
         },
       ],
     },
-    // RMV-04: an installed row reads its skills and its option note from the
+    // RMV-04: an installed row reads its skills and its options from the
     // record, which holds what the install declared.
     ...(installed && {
       installed: {
@@ -2316,7 +2320,7 @@ function stringOption(title: string, extra: Record<string, unknown>): Record<str
   return { type: "string", title, description: `The ${title.toLowerCase()}.`, ...extra };
 }
 
-test("D-PG10-06: info names each unset required option in declaration order", async () => {
+test("D-PO3-06: info shows the options of a plugin that is not installed in declaration order", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedOptionsPlugin(home, cwd, {
@@ -2336,14 +2340,14 @@ test("D-PG10-06: info names each unset required option in declaration order", as
           "● mp [user] <no autoupdate>",
           "  ○ p v1.0.0 (available)",
           "    skills: a",
-          '    note: required options "token", "region" have no default, so they are not set',
+          "    options: token (required, not set), mode (optional, not set), region (required, not set)",
         ].join("\n"),
       },
     ]);
   });
 });
 
-test("D-PG10-06: info names the one unset required option of an installed plugin", async () => {
+test("D-PO3-06: info shows each option of an installed plugin that is not set, a required one with a default included", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedOptionsPlugin(
@@ -2352,6 +2356,7 @@ test("D-PG10-06: info names the one unset required option of an installed plugin
       {
         token: stringOption("Token", { required: true, sensitive: true }),
         mode: stringOption("Mode", { default: "fast" }),
+        region: stringOption("Region", { required: true, default: "eu" }),
       },
       true,
     );
@@ -2367,7 +2372,7 @@ test("D-PG10-06: info names the one unset required option of an installed plugin
           "● mp [user] <no autoupdate>",
           "  ● p v1.0.0 (installed)",
           "    skills: a",
-          '    note: required option "token" has no default, so it is not set',
+          "    options: token (required, sensitive, not set), mode (optional, not set), region (required, not set)",
         ].join("\n"),
       },
     ]);
@@ -2375,17 +2380,10 @@ test("D-PG10-06: info names the one unset required option of an installed plugin
 });
 
 for (const { title, userConfig } of [
-  {
-    title: "options that all have a default",
-    userConfig: {
-      mode: stringOption("Mode", { default: "fast" }),
-      level: stringOption("Level", {}),
-    },
-  },
   { title: "an empty userConfig", userConfig: {} },
   { title: "no userConfig", userConfig: undefined },
 ]) {
-  test(`D-PG10-06: info adds no option note for ${title}`, async () => {
+  test(`D-PO3-06: info shows no options line for ${title}`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
       // arrange
       await seedOptionsPlugin(home, cwd, userConfig);
@@ -2408,6 +2406,264 @@ for (const { title, userConfig } of [
   });
 }
 
+/** Saves option values for the plugin p of the marketplace mp in the user's config. */
+async function saveOptionValues(cwd: string, options: Record<string, unknown>): Promise<void> {
+  const { baseConfigJsonPath } = locationsFor("user", cwd);
+  await mkdir(path.dirname(baseConfigJsonPath), { recursive: true });
+  await writeFile(
+    baseConfigJsonPath,
+    JSON.stringify({ pluginConfigs: { "p@mp": { options } } }),
+    "utf8",
+  );
+}
+
+test("D-PO3-06: info of a plugin that is not installed gives no note on a saved value that does not fit", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedOptionsPlugin(home, cwd, {
+      count: {
+        type: "number",
+        title: "Count",
+        description: "The count.",
+        min: 1,
+        max: 5,
+        default: 2,
+      },
+      url: stringOption("Url", { required: true }),
+    });
+    await saveOptionValues(cwd, { count: 987654, url: "dummy-value-7" });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    skills: a",
+          "    options: count (optional, not usable), url (required, set)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-PO3-06: info shows the options of a plugin that is partial for another reason", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [
+          {
+            name: "p",
+            source: "./p",
+            version: "1.0.0",
+            themes: "./themes",
+            userConfig: { url: stringOption("Url", { required: true }) },
+          },
+        ],
+      },
+      componentFiles: { p: ["skills/a/SKILL.md"] },
+    });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ⊖ p v1.0.0 (partially-available) {unsupported component}",
+          "    skills: a",
+          "    options: url (required, not set)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+for (const { title, plugin, rows } of [
+  {
+    title: "an available",
+    plugin: {},
+    rows: ["  ○ p v1.0.0 (available)"],
+  },
+  {
+    title: "a partially available",
+    plugin: { themes: "./themes" },
+    rows: ["  ⊖ p v1.0.0 (partially-available) {unsupported component}"],
+  },
+]) {
+  test(`D-PO3-06: info shows the options of ${title} git plugin whose clone is on disk`, async () => {
+    await withHermeticHome(async ({ home, cwd }) => {
+      // arrange
+      const cloneUrl = "https://git.example.test/acme/p";
+      await seedPathMarketplace({
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins: [{ name: "p", source: { source: "url", url: cloneUrl }, version: "1.0.0" }],
+        },
+      });
+      await seedWarmMirror({
+        scope: "user",
+        cwd,
+        cloneUrl,
+        pluginJson: {
+          name: "p",
+          version: "1.0.0",
+          userConfig: { url: stringOption("Url", { required: true }) },
+          ...plugin,
+        },
+        componentFiles: ["skills/a/SKILL.md"],
+      });
+      await saveOptionValues(cwd, { url: "dummy-value-7" });
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        {
+          message: [
+            "● mp [user] <no autoupdate>",
+            ...rows,
+            "    skills: a",
+            "    options: url (required, set)",
+          ].join("\n"),
+        },
+      ]);
+    });
+  });
+}
+
+test("D-PO3-06: info shows no options for a git plugin whose files are not on disk", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedPathMarketplace({
+      scope: "user",
+      scopeRoot: path.join(home, ".pi", "agent"),
+      cwd,
+      mpName: "mp",
+      manifest: {
+        name: "mp",
+        plugins: [
+          {
+            name: "p",
+            source: { source: "url", url: "https://git.example.test/acme/p" },
+            version: "1.0.0",
+            userConfig: { url: stringOption("Url", { required: true }) },
+          },
+        ],
+      },
+    });
+    await saveOptionValues(cwd, { url: "dummy-value-7" });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ◌ p v1.0.0 (remote)",
+          "    components: not resolved",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-PO3-06: info reads the saved values once for a plugin that only one of two scopes has", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    for (const { scope, scopeRoot, installed } of [
+      { scope: "project", scopeRoot: path.join(cwd, ".pi"), installed: {} },
+      {
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        installed: {
+          p: {
+            version: "1.0.0",
+            resources: { skills: ["a"] },
+            userConfig: { depth: stringOption("Depth", {}) },
+          },
+        },
+      },
+    ] as const) {
+      await seedPathMarketplace({
+        scope,
+        scopeRoot,
+        cwd,
+        mpName: "mp",
+        manifest: {
+          name: "mp",
+          plugins: [
+            {
+              name: "p",
+              source: "./p",
+              version: "1.0.0",
+              userConfig: { url: stringOption("Url", { required: true }) },
+            },
+          ],
+        },
+        installed,
+        componentFiles: { p: ["skills/a/SKILL.md"] },
+      });
+    }
+
+    const readRoots: string[] = [];
+    const readSaved: typeof readSavedOptions = (user) => {
+      readRoots.push(user.scopeRoot);
+      return Promise.resolve(
+        savedOptionsIn({ pluginConfigs: { "p@mp": { options: { url: "dummy-value-7" } } } }),
+      );
+    };
+
+    const getPluginInfoReadingSaved = withDefaultMcpStatus(
+      createGetPluginInfo(NODE_READER, {}, undefined, undefined, readSaved),
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfoReadingSaved({ ctx, run, marketplace: "mp", plugin: "p", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [project] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    skills: a",
+          "    options: url (required, set)",
+          "",
+          "● mp [user] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    skills: a",
+          "    options: depth (optional, not set)",
+        ].join("\n"),
+      },
+    ]);
+    assert.deepStrictEqual(readRoots, [locationsFor("user", cwd).scopeRoot]);
+  });
+});
+
 const REFUSABLE_OPTIONS = {
   count: { type: "number", title: "Count", description: "The count.", min: 1, max: 5, default: 2 },
   mode: stringOption("Mode", { options: ["fast", "slow"], default: "fast" }),
@@ -2424,37 +2680,45 @@ for (const { title, pluginConfigs, disabled, lines } of [
     lines: [
       "  ● p v1.0.0 (installed) {not in manifest, invalid options}",
       "    skills: a",
+      "    options: count (optional, not usable), mode (optional, not usable), token (required, set)",
       "    note: count: It takes a number between 1 and 5. mode must be one of: fast, slow.",
     ],
   },
   {
-    title: "keeps the reason and the note of a disabled plugin",
+    title: "keeps the reason, the options, and the note of a disabled plugin",
     pluginConfigs: { "p@mp": { options: { count: 987654, token: "dummy-token" } } },
     disabled: true,
     lines: [
       "  ◍ p v1.0.0 (disabled) {not in manifest, invalid options}",
       "    skills: a",
+      "    options: count (optional, not usable), mode (optional, not set), token (required, set)",
       "    note: count: It takes a number between 1 and 5.",
     ],
   },
   {
-    title: "gives one sentence with every option for saved values that cannot be read",
+    title:
+      "gives the reason for each option and one sentence with every option for saved values that cannot be read",
     pluginConfigs: [],
     disabled: false,
     lines: [
       "  ● p v1.0.0 (installed) {not in manifest, unreadable}",
       "    skills: a",
+      '    options: count (optional, "pluginConfigs" in claude-plugins.json is not an object), mode (optional, "pluginConfigs" in claude-plugins.json is not an object), token (required, "pluginConfigs" in claude-plugins.json is not an object)',
       '    note: The saved values of count, mode, token cannot be read, because "pluginConfigs" in claude-plugins.json is not an object.',
     ],
   },
   {
-    title: "adds nothing for saved values that fit, a required option included",
+    title: "shows saved values that fit as set, without a note",
     pluginConfigs: { "p@mp": { options: { count: 3, token: "dummy-token" } } },
     disabled: false,
-    lines: ["  ● p v1.0.0 (installed) {not in manifest}", "    skills: a"],
+    lines: [
+      "  ● p v1.0.0 (installed) {not in manifest}",
+      "    skills: a",
+      "    options: count (optional, set), mode (optional, not set), token (required, set)",
+    ],
   },
 ]) {
-  test(`D-PO1-08 / D-PO1-09: info ${title}`, async () => {
+  test(`D-PO1-08 / D-PO3-06: info ${title}`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
       // arrange
       await seedPathMarketplace({
@@ -2489,6 +2753,57 @@ for (const { title, pluginConfigs, disabled, lines } of [
     });
   });
 }
+
+test("D-PO3-06: info shows for each scope the options that its own record declares", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    for (const { scope, scopeRoot, userConfig } of [
+      {
+        scope: "project",
+        scopeRoot: path.join(cwd, ".pi"),
+        userConfig: { url: stringOption("Url", { required: true }) },
+      },
+      {
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        userConfig: { depth: stringOption("Depth", {}), url: stringOption("Url", {}) },
+      },
+    ] as const) {
+      await seedPathMarketplace({
+        scope,
+        scopeRoot,
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "p", source: "./p", version: "1.0.0" }] },
+        installed: { p: { version: "1.0.0", resources: { skills: ["a"] }, userConfig } },
+        installablePluginDirs: ["p"],
+      });
+    }
+
+    await saveOptionValues(cwd, { url: "dummy-value-7" });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [project] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    skills: a",
+          "    options: url (required, set)",
+          "",
+          "● mp [user] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    skills: a",
+          "    options: depth (optional, not set), url (optional, set)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
 
 test("D-PG4-01: info lists a skill reached as a listed folder and through its parent once, sorted without case", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
@@ -9422,7 +9737,7 @@ test("RMV-04 / AVAR-04: an installed row lists the unset variables of the server
   });
 });
 
-test("RMV-04 / D-PG10-06: an installed row names the unset required option its record declares, not the catalog's", async () => {
+test("RMV-04 / D-PO3-06: an installed row shows the options its record declares, not the catalog's", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const pluginRoot = await seedRecordedPlugin(
@@ -9448,14 +9763,14 @@ test("RMV-04 / D-PG10-06: an installed row names the unset required option its r
           "● mp [user] <no autoupdate>",
           "  ● p v1.0.0 (installed)",
           "    skills: a",
-          '    note: required option "token" has no default, so it is not set',
+          "    options: token (required, not set)",
         ].join("\n"),
       },
     ]);
   });
 });
 
-test("AVAR-04 / D-PG10-06: a record-only row lists its stored servers' unset variables and its record's unset required option", async () => {
+test("AVAR-04 / D-PO3-06: a record-only row lists its stored servers' unset variables and its record's options", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -9500,7 +9815,7 @@ test("AVAR-04 / D-PG10-06: a record-only row lists its stored servers' unset var
           "  ● analytics v1.0.0 (installed) {not in manifest}",
           "    mcp: plugin:analytics:api (status unknown; unset PI_CM_X)",
           "    requires: mcp (missing)",
-          '    note: required option "token" has no default, so it is not set',
+          "    options: token (required, not set)",
         ].join("\n"),
       },
     ]);

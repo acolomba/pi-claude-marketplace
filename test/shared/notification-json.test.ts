@@ -2661,6 +2661,14 @@ test("converts a remote plugin-info row with its dependencies and version", () =
   });
 });
 
+const REFUSED_OPTION = {
+  key: "depth",
+  title: "Depth",
+  required: false,
+  sensitive: false,
+  reason: "a reason",
+} as const;
+
 test("converts a resolved installed plugin-info row with every component and optional field", () => {
   // arrange
   const presentation = {
@@ -2677,6 +2685,12 @@ test("converts a resolved installed plugin-info row with every component and opt
         description: "Alpha tools",
         reasons: ["lsp"],
         notes: ["note one"],
+        options: [
+          { key: "url", title: "Url", required: true, sensitive: false, state: "set" },
+          { key: "token", title: "Token", required: true, sensitive: true, state: "not-set" },
+          { ...REFUSED_OPTION, state: "not-usable" },
+          { ...REFUSED_OPTION, state: "unreadable" },
+        ],
         componentsResolved: true,
         components: {
           agents: ["alpha:reviewer"],
@@ -2737,6 +2751,26 @@ test("converts a resolved installed plugin-info row with every component and opt
       description: "Alpha tools",
       notes: ["note one"],
       dependencies: ["beta@mp"],
+      options: [
+        { key: "url", title: "Url", required: true, sensitive: false, state: "set" },
+        { key: "token", title: "Token", required: true, sensitive: true, state: "not-set" },
+        {
+          key: "depth",
+          title: "Depth",
+          required: false,
+          sensitive: false,
+          state: "not-usable",
+          reason: "a reason",
+        },
+        {
+          key: "depth",
+          title: "Depth",
+          required: false,
+          sensitive: false,
+          state: "unreadable",
+          reason: "a reason",
+        },
+      ],
       componentsResolved: true,
       components: {
         agents: ["alpha:reviewer"],

@@ -473,10 +473,29 @@ const HOOK_ENTRY = Type.Union([
   ),
 ]);
 
+/** D-PO3-05: one declared option of a plugin and its state. It has no value (D-PO1-09). */
+const PLUGIN_OPTION = Type.Object(
+  {
+    key: Type.String(),
+    title: Type.String(),
+    required: Type.Boolean(),
+    sensitive: Type.Boolean(),
+    state: Type.Union([
+      Type.Literal("set"),
+      Type.Literal("not-set"),
+      Type.Literal("not-usable"),
+      Type.Literal("unreadable"),
+    ]),
+    reason: Type.Optional(Type.String()),
+  },
+  { additionalProperties: false },
+);
+
 /**
  * WIRE-04 / WIRE-06: the fields both plugin-info row arms carry. `id` is
  * `<name>@<marketplaceName>`, `reasons` is always present, and `dependencies`
- * holds the pre-rendered plugin addresses the info text prints. D-SG-22:
+ * holds the pre-rendered plugin addresses the info text prints. D-PO3-06:
+ * `options` is present only for a plugin that declares options. D-SG-22:
  * `clone` is the note of the GitHub clone an `info --fetch` ran.
  */
 const PLUGIN_INFO_ROW_FIELDS = {
@@ -489,6 +508,7 @@ const PLUGIN_INFO_ROW_FIELDS = {
   description: Type.Optional(Type.String()),
   notes: Type.Optional(STRINGS),
   dependencies: Type.Optional(STRINGS),
+  options: Type.Optional(Type.Array(PLUGIN_OPTION)),
   clone: Type.Optional(CLONE),
 };
 
@@ -715,7 +735,7 @@ const AUTOAPPLY_STATUS_PAYLOAD = Type.Object(
   { additionalProperties: false },
 );
 
-/** D-PO3-05: the declared options of a plugin and their states. It has no value (D-PO1-09). */
+/** D-PO3-05: the declared options of a plugin and their states. */
 const PLUGIN_OPTIONS_PAYLOAD = Type.Object(
   {
     ...RAW_ENVELOPE_FIELDS,
@@ -725,24 +745,7 @@ const PLUGIN_OPTIONS_PAYLOAD = Type.Object(
       Type.Object(
         {
           scopes: Type.Array(SCOPE),
-          options: Type.Array(
-            Type.Object(
-              {
-                key: Type.String(),
-                title: Type.String(),
-                required: Type.Boolean(),
-                sensitive: Type.Boolean(),
-                state: Type.Union([
-                  Type.Literal("set"),
-                  Type.Literal("not-set"),
-                  Type.Literal("not-usable"),
-                  Type.Literal("unreadable"),
-                ]),
-                reason: Type.Optional(Type.String()),
-              },
-              { additionalProperties: false },
-            ),
-          ),
+          options: Type.Array(PLUGIN_OPTION),
         },
         { additionalProperties: false },
       ),

@@ -1257,6 +1257,12 @@ export interface PluginInfoRowBase {
    */
   readonly notes?: readonly string[];
   /**
+   * D-PO3-06: the options the plugin declares, in the order of its manifest,
+   * and whether each one is set. Absent for a plugin that declares none and
+   * for one whose options cannot be read.
+   */
+  readonly options?: readonly PluginOptionState[];
+  /**
    * D-SG-22: the transport note of the GitHub clone an `info --fetch` ran for
    * this row's scope; absent when it cloned nothing over GitHub.
    */
