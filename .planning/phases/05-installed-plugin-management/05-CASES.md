@@ -228,8 +228,8 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBL-08. Saved data must never be deleted when the user chose Keep data, or without a sentence of the question that says so | N33-keep and Y33-again read the files after the removal. The sentence stands above the names in every question that removes the plugin |
 | PBL-08. A failed read of the dependents must never look like a plugin that nothing needs | N37-unreadable. In `plugin-browser.test.ts`, a read that throws gives the same question, with `Cancel` alone |
 | PBL-08. A question must never promise what Pi does not do | N36-reload shows what a load does. `removal-text.ts` has every sentence |
-| PBL-07. The browser must never promise a version that the update may not install | `versionLine` in `update-form.ts` has every sentence of the form. The result takes both versions from the row of the command |
-| PBL-07. An update must never leave out a part without a box that the user checked | `--partial` comes from the box alone, and the command refuses without it (U36-partial, on the disk) |
+| PBL-07. The form must never present the offered version as the one that the update will install | `versionLine` in `update-form.ts` has every sentence of the form. The result takes both versions from the row of the command |
+| PBL-07. An update without Partial must never leave out a part without saying so | `--partial` comes from the box alone, and the command refuses without it (U36-partial, on the disk) |
 
 ## Flagged assumptions
 
