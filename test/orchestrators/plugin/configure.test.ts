@@ -19,7 +19,7 @@ import {
 } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
-import { pluginRecord, seedState, stateFor } from "../scope-state-seeds.ts";
+import { pluginRecord, savedKey, seedState, stateFor } from "../scope-state-seeds.ts";
 
 import type {
   SyncPluginServers,
@@ -29,6 +29,9 @@ import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { Notification } from "../../edge/notification-boundary.ts";
 import type { TestContext } from "node:test";
+
+/** The key of the saved values of `demo@catalog`. */
+const DEMO_KEY = savedKey("demo@catalog", "/sources/catalog");
 
 /** A user config that declares the catalog, so its absence protects nothing. */
 const DECLARED = {
@@ -115,7 +118,7 @@ test("saves the values of a user plugin and reports the version and the reload",
   });
   assert.deepStrictEqual(written, {
     ...DECLARED,
-    pluginConfigs: { "demo@catalog": { options: { mode: "slow", count: 3 } } },
+    pluginConfigs: { [DEMO_KEY]: { marketplace: "catalog", options: { mode: "slow", count: 3 } } },
   });
 });
 
@@ -135,7 +138,7 @@ test("D-PO-07: saves an option that the plugin of an untrusted project does not 
   });
   assert.deepStrictEqual(written, {
     ...DECLARED,
-    pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } },
+    pluginConfigs: { [DEMO_KEY]: { marketplace: "catalog", options: { mode: "slow" } } },
   });
 });
 
@@ -164,7 +167,7 @@ for (const { userEnabled, projectEnabled, hint } of [
     });
     assert.deepStrictEqual(written, {
       ...DECLARED,
-      pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } },
+      pluginConfigs: { [DEMO_KEY]: { marketplace: "catalog", options: { mode: "slow" } } },
     });
     await assert.rejects(readFile(tree.project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
   });
@@ -432,7 +435,7 @@ for (const { failing, project, user } of [
     ]);
     assert.deepStrictEqual(written, {
       ...DECLARED,
-      pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } },
+      pluginConfigs: { [DEMO_KEY]: { marketplace: "catalog", options: { mode: "slow" } } },
     });
   });
 }

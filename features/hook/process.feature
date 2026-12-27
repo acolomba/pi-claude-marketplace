@@ -90,7 +90,7 @@ Feature: Hook process
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "tool": "canary-program" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "tool": "canary-program" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -136,7 +136,7 @@ Feature: Hook process
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "tool": "" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "tool": "" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope

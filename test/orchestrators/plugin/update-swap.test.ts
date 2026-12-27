@@ -49,6 +49,7 @@ import { PLAIN_BLOCK, sameGrantForms } from "../../bridges/agents/agent-grant-se
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 // The flow suite supplies the real bridge, filesystem, rollback, and
 // state-ledger fixtures while this mirrored owner pair proves they execute
@@ -754,6 +755,13 @@ test("MREC-01: a failed swap keeps the previous MCP servers beside the intent ma
 
 const MODE_OPTION = { type: "string", title: "Mode", description: "The mode." } as const;
 
+/** The user's config file with `options` saved for `hello@mp`. */
+function savedHello(cwd: string, options: Readonly<Record<string, unknown>>): string {
+  return JSON.stringify({
+    pluginConfigs: { [savedKey("hello@mp", path.join(cwd, "mp-src"))]: { options } },
+  });
+}
+
 /**
  * D-PG10-15: seeds `hello` 1.0.0 -> 2.0.0, gives the 1.0.0 record the
  * `previous` options, and writes the 2.0.0 manifest with the `declared` ones.
@@ -1211,7 +1219,7 @@ test("D-PO1-03: a swap gives the plugin's routing entries the saved values, and 
   const { cwd } = await createHermeticEnvironment(t, "update-swap-hook-options-saved-");
   await writeFile(
     locationsFor("user", cwd).baseConfigJsonPath,
-    '{"pluginConfigs":{"hello@mp":{"options":{"mode":"slow","count":"many"}}}}',
+    savedHello(cwd, { mode: "slow", count: "many" }),
   );
   const declared = {
     mode: { ...MODE_OPTION, default: "fast" },
@@ -1314,7 +1322,7 @@ test("D-PO1-03 / D-PO1-05: a swap keeps the option reference in its skill and ju
   const { cwd } = await createHermeticEnvironment(t, "update-swap-server-options-");
   await writeFile(
     locationsFor("user", cwd).baseConfigJsonPath,
-    '{"pluginConfigs":{"hello@mp":{"options":{"mode":"~/tool"}}}}',
+    savedHello(cwd, { mode: "~/tool" }),
   );
   const pluginRoot = path.join(cwd, "mp-src", "plugins", "hello");
   await mkdir(pluginRoot, { recursive: true });
@@ -1406,7 +1414,7 @@ for (const { label, option, expected } of [
     const { cwd } = await createHermeticEnvironment(t, "update-swap-agent-saved-");
     await writeFile(
       locationsFor("user", cwd).baseConfigJsonPath,
-      '{"pluginConfigs":{"hello@mp":{"options":{"mode":"slow"}}}}',
+      savedHello(cwd, { mode: "slow" }),
     );
 
     // act

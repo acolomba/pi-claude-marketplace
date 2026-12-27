@@ -1404,7 +1404,7 @@ async function runInstallLedgerBody(
     options: declaredOptions(
       await withMovableFileSecrets(
         resolveOptions(installable.declaredUserConfig, saved.of(owner)),
-        { scope: locations.scope, cwd, plugin, marketplace },
+        { scope: locations.scope, cwd, plugin, marketplace, owner },
       ),
     ),
     hooksFileWritten: false,

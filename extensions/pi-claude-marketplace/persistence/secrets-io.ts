@@ -3,7 +3,9 @@
 // D-PO4-01: the one reader and the one writer of the secrets file,
 // `claude-plugins.secrets.json` in the user scope. The file has the shape of
 // Claude Code's credentials file: a text for each option key, under
-// `pluginSecrets` and the plugin id.
+// `pluginSecrets` and the plugin id, `<plugin>@<marketplace>`. This file still
+// goes by the name of the marketplace, while `claude-plugins.json` goes by its
+// source (D-PO-06).
 //
 // OPTST-04: every text in this file can be a secret. The message of the JSON
 // parser holds a piece of the text, and the message of a failed read can end up

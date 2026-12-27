@@ -16,7 +16,7 @@ import {
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import { pluginRecord, seedState, stateFor } from "./scope-state-seeds.ts";
+import { pluginRecord, savedKey, seedState, stateFor } from "./scope-state-seeds.ts";
 import { whileStateLockHeld } from "./state-lock.ts";
 
 import type { OptionSync } from "../../extensions/pi-claude-marketplace/orchestrators/option-sync.ts";
@@ -99,7 +99,9 @@ async function createSession(
 
   await writeFile(
     user.baseConfigJsonPath,
-    JSON.stringify({ pluginConfigs: { "demo@catalog": { options: { token: "dummy-secret" } } } }),
+    JSON.stringify({
+      pluginConfigs: { [savedKey("demo@catalog", source)]: { options: { token: "dummy-secret" } } },
+    }),
   );
   const variables = createPluginOptionVariables({ loadState, readSavedOptions, env });
   return { cwd, env, user, project, sync: createOptionSync({ variables, env, relate }) };

@@ -1,10 +1,15 @@
 // persistence/saved-options.ts
 //
 // D-PO1-01: the one reader of the option values that a user saved. They stand
-// under `pluginConfigs`, the plugin id, and `options` in the user scope's
+// under `pluginConfigs`, the owner's key, and `options` in the user scope's
 // `claude-plugins.json`, in the shape of Claude Code's settings file. The
 // reader takes the user scope's locations only, so no file of a project can
 // set an option (OPTST-03).
+//
+// D-PO-06: the key names the plugin and the source of its marketplace, so a
+// plugin from another source with the same two names gets nothing. The member
+// `marketplace` of an entry is for the person who reads the file, and this
+// reader never looks at it. A reason names the plugin by its two names.
 //
 // D-PO4-02: the reader joins the secrets of `secrets-io.ts` to what
 // `claude-plugins.json` holds, so each consumer gets both with one read. Which
@@ -50,14 +55,14 @@ function savedFor(
   configs: Readonly<Record<string, unknown>>,
   owner: OptionOwner,
 ): SavedPluginOptions {
-  const entry = ownValue(configs, owner.id);
+  const entry = ownValue(configs, owner.key);
   if (entry === undefined) {
     return NOTHING_SAVED;
   }
 
   if (!isJsonObject(entry)) {
     return unreadable(
-      `the entry "${owner.id}" of "pluginConfigs" in ${STORE_FILE} is not an object`,
+      `the entry of ${owner.id} in "pluginConfigs" in ${STORE_FILE} is not an object`,
     );
   }
 
@@ -68,7 +73,7 @@ function savedFor(
 
   return isJsonObject(options)
     ? { kind: "values", values: new Map(Object.entries(options)) }
-    : unreadable(`"options" of "${owner.id}" in ${STORE_FILE} is not an object`);
+    : unreadable(`"options" of ${owner.id} in ${STORE_FILE} is not an object`);
 }
 
 /** Judges the saved option values of every plugin in a user scope's base config, without the secrets. */

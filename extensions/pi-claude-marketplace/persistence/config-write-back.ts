@@ -182,6 +182,10 @@ function setOrDrop(
  * that stands there keeps its place. A level with nothing left in it goes. A
  * level that is no object is the user's own text, so it throws and nothing is
  * written. The error names the member and no value (D-PO1-09).
+ *
+ * D-PO-06: the entry stands under the owner's key, which names the source of the
+ * marketplace. The member `marketplace` tells the person who reads the file the
+ * name of that marketplace. It goes with the last option.
  */
 export async function writePluginOptions(
   current: ScopeConfig,
@@ -195,10 +199,10 @@ export async function writePluginOptions(
   const configs = objectMember(patched, "pluginConfigs", `"pluginConfigs" in ${file}`);
   const entry = objectMember(
     configs,
-    owner.id,
-    `the entry "${owner.id}" of "pluginConfigs" in ${file}`,
+    owner.key,
+    `the entry of ${owner.id} in "pluginConfigs" in ${file}`,
   );
-  const options = objectMember(entry, "options", `"options" of "${owner.id}" in ${file}`);
+  const options = objectMember(entry, "options", `"options" of ${owner.id} in ${file}`);
   for (const key of remove) {
     Reflect.deleteProperty(options, key);
   }
@@ -207,8 +211,14 @@ export async function writePluginOptions(
     setOwn(options, key, value);
   }
 
+  if (Object.keys(options).length === 0) {
+    Reflect.deleteProperty(entry, "marketplace");
+  } else {
+    entry.marketplace = owner.marketplace;
+  }
+
   setOrDrop(entry, "options", options);
-  setOrDrop(configs, owner.id, entry);
+  setOrDrop(configs, owner.key, entry);
   setOrDrop(patched, "pluginConfigs", configs);
   await saveConfig(targetConfigPath, patched, scopeRoot);
 }

@@ -233,7 +233,7 @@ Feature: Slash command model runs
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -275,7 +275,7 @@ Feature: Slash command model runs
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "count": 9 } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "count": 9 } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope

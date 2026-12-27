@@ -1083,7 +1083,7 @@ Feature: Marketplace remove
     Given the user has run "/claude:plugin install amber@tools --scope project", which did not fail
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "zebra@tools": { "options": { "mode": "slow" } }, "amber@tools": { "options": { "mode": "slow" } } } }
+      { "pluginConfigs": { "zebra@{home}/marketplaces/tools": { "options": { "mode": "slow" } }, "amber@{home}/marketplaces/tools": { "options": { "mode": "slow" } } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -1116,7 +1116,7 @@ Feature: Marketplace remove
     Given the user has run "/claude:plugin install amber@tools --scope user", which did not fail
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """
-      { "zebra@tools": { "options": { "mode": "slow" } }, "amber@tools": { "options": { "mode": "slow" } } }
+      { "zebra@{home}/marketplaces/tools": { "options": { "mode": "slow" } }, "amber@{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -1133,7 +1133,7 @@ Feature: Marketplace remove
       | tools            | user              | removed            | amber@tools | amber | uninstalled |         | user  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "zebra@tools": { "options": { "mode": "slow" } }, "amber@tools": { "options": { "mode": "slow" } } }
+      { "zebra@{home}/marketplaces/tools": { "options": { "mode": "slow" } }, "amber@{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -1162,7 +1162,7 @@ Feature: Marketplace remove
       | option-hook | UserPromptSubmit |         | exec | []        |
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "zebra@tools": { "options": { "mode": "slow" } } } }
+      { "pluginConfigs": { "zebra@{home}/marketplaces/tools": { "options": { "mode": "slow" } } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """

@@ -20,6 +20,7 @@ import {
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { BuiltinServerOwner } from "../../../extensions/pi-claude-marketplace/platform/mcp-builtin-status.ts";
@@ -223,7 +224,7 @@ function keyedConfig(fixture: Session, value: string, scope: ScopeName = "user")
 /** Saves `value` as the user's value of the option `tool` of `demo`. */
 async function writeSavedTool(fixture: Session, value: unknown): Promise<void> {
   await writeJson(path.join(fixture.environment.agentDir, "claude-plugins.json"), {
-    pluginConfigs: { "demo@mp": { options: { tool: value } } },
+    pluginConfigs: { [savedKey("demo@mp", fixture.marketplaceRoot)]: { options: { tool: value } } },
   });
 }
 

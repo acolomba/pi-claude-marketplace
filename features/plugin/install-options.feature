@@ -96,7 +96,8 @@ Feature: Plugin install options
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "mode": "fast",
               "token": "a=b"
@@ -187,7 +188,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -210,7 +211,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -245,7 +246,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -278,7 +279,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -303,7 +304,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -359,7 +360,7 @@ Feature: Plugin install options
       | fixtures         | project           | demo@fixtures | demo | failed | already installed | project | Plugin "demo" is already installed in marketplace "fixtures". | false           |       |                  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "token": "dummy-value-7" } } }
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "token": "dummy-value-7" } } }
       """
     When the user reloads pi
     When the user prompts "say done"
@@ -371,7 +372,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -422,14 +423,14 @@ Feature: Plugin install options
       | fixtures         | project           | demo@fixtures | demo | skipped | already installed in base layer | project | 1.0.0   |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "token": "dummy-value-7" } } }
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "token": "dummy-value-7" } } }
       """
 
   Scenario: Pairs with an unknown key of an install that only adds a declaration save nothing (D-PO3-03)
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -453,7 +454,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -626,7 +627,8 @@ Feature: Plugin install options
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "mode": "slow"
             }

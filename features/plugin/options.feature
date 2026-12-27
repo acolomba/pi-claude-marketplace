@@ -310,7 +310,7 @@ Feature: Plugin options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow", "count": "abc" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow", "count": "abc" } } }
       }
       """
     Given the config bytes of the user scope are remembered
@@ -373,7 +373,7 @@ Feature: Plugin options
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "mode": slow } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": slow } } } }
       """
     Given the config bytes of the user scope are remembered
     When the user reloads pi
@@ -435,8 +435,8 @@ Feature: Plugin options
       """
       {
         "pluginConfigs": {
-          "demo@fixtures": { "options": { "count": 9 } },
-          "other@fixtures": { "options": { "count": 9 } }
+          "demo@{home}/marketplaces/fixtures": { "options": { "count": 9 } },
+          "other@{home}/marketplaces/fixtures": { "options": { "count": 9 } }
         }
       }
       """
@@ -496,7 +496,7 @@ Feature: Plugin options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "loud", "count": 9 } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "loud", "count": 9 } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -534,7 +534,7 @@ Feature: Plugin options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "token": "dummy-value-7" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -1162,7 +1162,7 @@ Feature: Plugin options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "team": "" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -1227,7 +1227,7 @@ Feature: Plugin options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "url": "dummy-value-7" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -1266,7 +1266,7 @@ Feature: Plugin options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "url": "dummy-value-7" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -1303,7 +1303,7 @@ Feature: Plugin options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "dummy-value-7" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "dummy-value-7" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -1364,7 +1364,7 @@ Feature: Plugin options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -1455,7 +1455,7 @@ Feature: Plugin options
       """
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "count": 99 } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "count": 99 } } } }
       """
     When the user runs "/claude:plugin install demo@fixtures --scope project --config team=ops"
     Then the result has these fields:
@@ -1566,7 +1566,7 @@ Feature: Plugin options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "count": 9 } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "count": 9 } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope

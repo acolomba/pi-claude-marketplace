@@ -56,6 +56,7 @@ import {
   runWithNothingLoaded,
   runWithSoftDeps,
 } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import type { ActiveMcpImplementation } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type {
@@ -3231,7 +3232,13 @@ async function stagedOptionBodies(
   const environment = await createHermeticEnvironment(t, "install-outcome-skill-options-");
   await writeFile(
     locationsFor("user", environment.cwd).baseConfigJsonPath,
-    JSON.stringify({ pluginConfigs: { "empty@marketplace": { options: saved } } }),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"))]: {
+          options: saved,
+        },
+      },
+    }),
   );
   const seeded = await seedPlugin(environment.cwd, { pluginJson });
   const skillDir = path.join(seeded.pluginRoot, "skills", "opts");
@@ -3353,7 +3360,13 @@ async function stagedOptionServers(
   );
   await writeFile(
     locationsFor("user", environment.cwd).baseConfigJsonPath,
-    JSON.stringify({ pluginConfigs: { "empty@marketplace": { options: saved } } }),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("empty@marketplace", path.join(environment.cwd, "marketplace"))]: {
+          options: saved,
+        },
+      },
+    }),
   );
   const seeded = await seedPlugin(environment.cwd, {
     pluginJson,

@@ -97,6 +97,7 @@ import {
 } from "../../platform/pi-inventory-seed.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 import { whileStateLockHeld } from "../state-lock.ts";
 
 import type { AgentHookFlags } from "../../../extensions/pi-claude-marketplace/domain/components/hooks/pi-subagents-need.ts";
@@ -2406,15 +2407,23 @@ for (const { title, userConfig } of [
   });
 }
 
-/** Saves option values for the plugin p of the marketplace mp in the user's config. */
-async function saveOptionValues(cwd: string, options: Record<string, unknown>): Promise<void> {
+/** The key of the saved values of p@mp from the marketplace that `seedPathMarketplace` writes. */
+function keyOfP(scope: "user" | "project", cwd: string): string {
+  return savedKey("p@mp", path.join(locationsFor(scope, cwd).scopeRoot, "marketplaces", "mp"));
+}
+
+/** Saves option values for the plugin p of the marketplace mp of each scope in the user's config. */
+async function saveOptionValues(
+  cwd: string,
+  options: Record<string, unknown>,
+  scopes: readonly ("user" | "project")[] = ["user"],
+): Promise<void> {
   const { baseConfigJsonPath } = locationsFor("user", cwd);
-  await mkdir(path.dirname(baseConfigJsonPath), { recursive: true });
-  await writeFile(
-    baseConfigJsonPath,
-    JSON.stringify({ pluginConfigs: { "p@mp": { options } } }),
-    "utf8",
+  const pluginConfigs = Object.fromEntries(
+    scopes.map((scope) => [keyOfP(scope, cwd), { options }]),
   );
+  await mkdir(path.dirname(baseConfigJsonPath), { recursive: true });
+  await writeFile(baseConfigJsonPath, JSON.stringify({ pluginConfigs }), "utf8");
 }
 
 test("D-PO3-06: info of a plugin that is not installed gives no note on a saved value that does not fit", async () => {
@@ -2632,7 +2641,9 @@ test("D-PO3-06: info reads the saved values once for a plugin that only one of t
     const readSaved: typeof readSavedOptions = (user) => {
       readRoots.push(user.scopeRoot);
       return Promise.resolve(
-        savedOptionsIn({ pluginConfigs: { "p@mp": { options: { url: "dummy-value-7" } } } }),
+        savedOptionsIn({
+          pluginConfigs: { [keyOfP("project", cwd)]: { options: { url: "dummy-value-7" } } },
+        }),
       );
     };
 
@@ -2670,12 +2681,10 @@ const REFUSABLE_OPTIONS = {
   token: stringOption("Token", { required: true }),
 };
 
-for (const { title, pluginConfigs, disabled, lines } of [
+for (const { title, saved, disabled, lines } of [
   {
     title: "names each refused option in the order of the manifest, and never a value",
-    pluginConfigs: {
-      "p@mp": { options: { mode: "dummy-marked-mode", count: 987654, token: "dummy-token" } },
-    },
+    saved: { options: { mode: "dummy-marked-mode", count: 987654, token: "dummy-token" } },
     disabled: false,
     lines: [
       "  ● p v1.0.0 (installed) {not in manifest, invalid options}",
@@ -2686,7 +2695,7 @@ for (const { title, pluginConfigs, disabled, lines } of [
   },
   {
     title: "keeps the reason, the options, and the note of a disabled plugin",
-    pluginConfigs: { "p@mp": { options: { count: 987654, token: "dummy-token" } } },
+    saved: { options: { count: 987654, token: "dummy-token" } },
     disabled: true,
     lines: [
       "  ◍ p v1.0.0 (disabled) {not in manifest, invalid options}",
@@ -2698,7 +2707,7 @@ for (const { title, pluginConfigs, disabled, lines } of [
   {
     title:
       "gives the reason for each option and one sentence with every option for saved values that cannot be read",
-    pluginConfigs: [],
+    saved: undefined,
     disabled: false,
     lines: [
       "  ● p v1.0.0 (installed) {not in manifest, unreadable}",
@@ -2709,7 +2718,7 @@ for (const { title, pluginConfigs, disabled, lines } of [
   },
   {
     title: "shows saved values that fit as set, without a note",
-    pluginConfigs: { "p@mp": { options: { count: 3, token: "dummy-token" } } },
+    saved: { options: { count: 3, token: "dummy-token" } },
     disabled: false,
     lines: [
       "  ● p v1.0.0 (installed) {not in manifest}",
@@ -2738,7 +2747,9 @@ for (const { title, pluginConfigs, disabled, lines } of [
       });
       await writeFile(
         locationsFor("user", cwd).baseConfigJsonPath,
-        JSON.stringify({ pluginConfigs }),
+        JSON.stringify({
+          pluginConfigs: saved === undefined ? [] : { [keyOfP("user", cwd)]: saved },
+        }),
         "utf8",
       );
       const { ctx, run, notifications } = makeCtx();
@@ -2780,7 +2791,7 @@ test("D-PO3-06: info shows for each scope the options that its own record declar
       });
     }
 
-    await saveOptionValues(cwd, { url: "dummy-value-7" });
+    await saveOptionValues(cwd, { url: "dummy-value-7" }, ["user", "project"]);
     const { ctx, run, notifications } = makeCtx();
 
     // act

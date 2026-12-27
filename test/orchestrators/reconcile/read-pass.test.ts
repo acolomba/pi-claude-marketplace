@@ -38,6 +38,7 @@ import { createNotificationBoundary } from "../../edge/notification-boundary.ts"
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
 import { retryTree } from "../plugin/scope-tree-inventory.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import type { InstallHooksRouting } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install-disable-cascade.ts";
 import type { PerEntryOutcome } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/apply-outcomes.ts";
@@ -1348,13 +1349,14 @@ describe("closeScopePass", () => {
       JSON.stringify({ name: "mp", plugins: [{ name: "demo", source: "./plugins/demo" }] }),
     );
     const userConfig = locationsFor("user", scope.cwd).baseConfigJsonPath;
+    const key = savedKey("demo@mp", scope.marketplaceRoot);
     const userBytes = JSON.stringify({
-      pluginConfigs: { "demo@mp": { options: { count: "abc" } } },
+      pluginConfigs: { [key]: { options: { count: "abc" } } },
     });
     await writeUnder(userConfig, userBytes);
     await writeUnder(
       scope.project.baseConfigJsonPath,
-      JSON.stringify({ pluginConfigs: { "demo@mp": { options: { count: 3 } } } }),
+      JSON.stringify({ pluginConfigs: { [key]: { options: { count: 3 } } } }),
     );
     const hooksRouting = mock<InstallHooksRouting>({ exactParams: true, name: "hooks routing" });
     when(() => hooksRouting.rebuildRoutingTables)

@@ -14,7 +14,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
-import { pluginRecord, seedState, stateFor } from "../scope-state-seeds.ts";
+import { pluginRecord, savedKey, seedState, stateFor } from "../scope-state-seeds.ts";
 
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -27,6 +27,9 @@ const DEPTH_OPTION = { depth: { type: "number", title: "Depth", description: "Th
 const TOKEN_OPTION = {
   token: { type: "string", title: "Token", description: "The token.", sensitive: true },
 };
+
+/** The key of the saved values of `demo@catalog`. */
+const DEMO_KEY = savedKey("demo@catalog", "/sources/catalog");
 
 const BOTH_SCOPES: readonly Scope[] = ["project", "user"];
 const SET_LINE = "Set values with /claude:plugin configure demo@catalog KEY=VALUE.";
@@ -95,7 +98,7 @@ for (const { scope, enabled } of [
     await seedDemo(tree[scope], { ...URL_OPTION, ...DEPTH_OPTION }, enabled);
     await writeText(
       tree.user.baseConfigJsonPath,
-      JSON.stringify({ pluginConfigs: { "demo@catalog": { options: { url: "marked" } } } }),
+      JSON.stringify({ pluginConfigs: { [DEMO_KEY]: { options: { url: "marked" } } } }),
     );
 
     // act

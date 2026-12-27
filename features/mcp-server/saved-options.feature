@@ -255,7 +255,7 @@ Feature: MCP server saved options
     Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "picker" whose tool name argument is "${user_config.tool}"
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "tool": "reverse" } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "tool": "reverse" } } } }
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
@@ -1293,7 +1293,7 @@ Feature: MCP server saved options
     Given pi runs with the scripted model and loads pi-mcp-adapter first
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "team": "blue" } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "blue" } } } }
       """
     Given the scripted model plays these steps:
       | reply | tool | arguments                                                           |
@@ -1336,7 +1336,7 @@ Feature: MCP server saved options
       | pi-mcp-adapter |
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "team": "blue", "count": "many" } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "blue", "count": "many" } } } }
       """
     When the user reloads pi
     Then the session reports these results:
@@ -1576,7 +1576,8 @@ Feature: MCP server saved options
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "team": "blue"
             }
@@ -1836,7 +1837,8 @@ Feature: MCP server saved options
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "mode": "slow",
               "title": "dummy-value-7"

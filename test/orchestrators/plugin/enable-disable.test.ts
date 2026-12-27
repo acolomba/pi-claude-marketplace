@@ -60,6 +60,7 @@ import { createJsonCapture } from "../../edge/json-capture.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
@@ -2181,7 +2182,9 @@ for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
       );
       await writeFile(
         locationsFor("user", cwd).baseConfigJsonPath,
-        JSON.stringify({ pluginConfigs: { "foo@mp": { options: savedOptions } } }),
+        JSON.stringify({
+          pluginConfigs: { [savedKey("foo@mp", mpRoot)]: { options: savedOptions } },
+        }),
       );
       const runtime = createHooksRuntime();
       const { ctx } = makeCtx(cwd);
@@ -2227,7 +2230,9 @@ test("D-PO2-01: an enable writes the value that is saved at that moment into its
     const locations = locationsFor("user", cwd);
     await writeFile(
       locations.baseConfigJsonPath,
-      JSON.stringify({ pluginConfigs: { "foo@mp": { options: { mode: "slow" } } } }),
+      JSON.stringify({
+        pluginConfigs: { [savedKey("foo@mp", mpRoot)]: { options: { mode: "slow" } } },
+      }),
     );
     const { ctx } = makeCtx(cwd);
 
@@ -9183,7 +9188,9 @@ for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
       );
       await writeFile(
         locationsFor("user", cwd).baseConfigJsonPath,
-        JSON.stringify({ pluginConfigs: { "b@official": { options: savedOptions } } }),
+        JSON.stringify({
+          pluginConfigs: { [savedKey("b@official", mpRoot)]: { options: savedOptions } },
+        }),
       );
       const runtime = createHooksRuntime();
       const { ctx } = makeCtx(cwd);

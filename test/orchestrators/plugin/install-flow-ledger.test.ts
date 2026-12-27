@@ -73,6 +73,7 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import {
   createGitOps,
@@ -3164,7 +3165,11 @@ for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
         );
         await writeFile(
           locationsFor("user", cwd).baseConfigJsonPath,
-          JSON.stringify({ pluginConfigs: { "hooky@mp": { options: savedOptions } } }),
+          JSON.stringify({
+            pluginConfigs: {
+              [savedKey("hooky@mp", path.join(cwd, "mp-src"))]: { options: savedOptions },
+            },
+          }),
         );
         const { ctx, run } = makeCtx();
 
@@ -3377,7 +3382,16 @@ const TYPED_VALUES = {
   faults: [],
   projectTrusted: true,
 };
-const SAVED_TOKEN = { "app@mp": { options: { token: "marked" } } };
+/** What the user's file holds after a save of `TYPED_VALUES` for `app@mp`. */
+function savedToken(cwd: string): unknown {
+  return {
+    [savedKey("app@mp", path.join(cwd, "mp-src"))]: {
+      marketplace: "mp",
+      options: { token: "marked" },
+    },
+  };
+}
+
 const APP_SAVED = {
   advisories: [
     "Configuration saved.",
@@ -3404,7 +3418,7 @@ test("D-PO3-03: an install into the user scope saves the typed values after it r
     assert.deepStrictEqual(unsetOptionsOfResults(entries), [
       { status: "installed", severity: "info", ...APP_SAVED },
     ]);
-    assert.deepStrictEqual(await pluginConfigsIn(user.baseConfigJsonPath), SAVED_TOKEN);
+    assert.deepStrictEqual(await pluginConfigsIn(user.baseConfigJsonPath), savedToken(cwd));
   });
 });
 
@@ -3451,7 +3465,7 @@ test("D-PO3-03: an install that first moves a dependency saves the typed values 
     );
     assert.deepStrictEqual(
       await pluginConfigsIn(locationsFor("user", cwd).baseConfigJsonPath),
-      SAVED_TOKEN,
+      savedToken(cwd),
     );
     assert.strictEqual(
       await pluginConfigsIn(locationsFor("project", cwd).baseConfigJsonPath),
@@ -3643,21 +3657,21 @@ for (const { label, flags, status, reason, severity } of [
       optionValues: undefined,
       report: APP_UNSET,
       atLeast: undefined,
-      saved: undefined,
+      saved: false,
     },
     {
       pairs: "with saved pairs",
       optionValues: TYPED_VALUES,
       report: APP_SAVED_WITH_RELOAD,
       atLeast: undefined,
-      saved: SAVED_TOKEN,
+      saved: true,
     },
     {
       pairs: "with refused pairs",
       optionValues: REFUSED_VALUES,
       report: APP_REFUSED,
       atLeast: "warning",
-      saved: undefined,
+      saved: false,
     },
   ]) {
     test(`D-PO3-02 / D-PO3-03: a plugin that is ${label} keeps its row and says what became of its options, ${pairs}`, async () => {
@@ -3689,7 +3703,10 @@ for (const { label, flags, status, reason, severity } of [
           },
         ]);
         assert.deepStrictEqual(reasonsOfResults(entries), [[reason]]);
-        assert.deepStrictEqual(await pluginConfigsIn(baseConfigJsonPath), saved);
+        assert.deepStrictEqual(
+          await pluginConfigsIn(baseConfigJsonPath),
+          saved ? savedToken(cwd) : undefined,
+        );
       });
     });
   }

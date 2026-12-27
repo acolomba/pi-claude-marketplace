@@ -442,14 +442,15 @@ async function prepareUpdateHandles(
   // The agents and the MCP stage get the values that the user has saved at this
   // moment (D-PO2-01, D-PO1-05).
   const saved = await readSavedOptions(locationsFor("user", cwd));
+  const owner = optionOwnerOf(plugin, marketplaceRecordOf(args, preflight));
   const options = declaredOptions(
-    await withMovableFileSecrets(
-      resolveOptions(
-        installable.declaredUserConfig,
-        saved.of(optionOwnerOf(plugin, marketplaceRecordOf(args, preflight))),
-      ),
-      { scope: locations.scope, cwd, plugin, marketplace },
-    ),
+    await withMovableFileSecrets(resolveOptions(installable.declaredUserConfig, saved.of(owner)), {
+      scope: locations.scope,
+      cwd,
+      plugin,
+      marketplace,
+      owner,
+    }),
   );
   const handles: Partial<PrepHandles> = {};
 

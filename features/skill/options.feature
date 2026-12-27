@@ -230,7 +230,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -273,7 +273,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "words": "~ one two" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "words": "~ one two" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -315,7 +315,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "dir": "$(touch option-ran)" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "dir": "$(touch option-ran)" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -358,7 +358,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "count": 9 } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "count": 9 } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -406,7 +406,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "word": "blue" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "word": "blue" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -448,7 +448,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "team": "core" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "core" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -515,7 +515,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "team": "core" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "core" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -563,7 +563,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "none" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "none" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -613,7 +613,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -661,7 +661,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "team": "blue" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "blue" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope

@@ -45,7 +45,7 @@ import {
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
-import { seedState } from "../scope-state-seeds.ts";
+import { savedKey, seedState } from "../scope-state-seeds.ts";
 
 import { makeCtx } from "./install-flow-fixture.ts";
 import { seedMarketplaceRecord } from "./marketplace-seed.ts";
@@ -732,7 +732,9 @@ describe("reportInstallOptions", () => {
       const { cwd } = await createHermeticEnvironment(t, "install-results-unset-options-");
       await seedApp(cwd);
       const { baseConfigJsonPath } = locationsFor("user", cwd);
-      const saved = JSON.stringify({ pluginConfigs: { "app@mp": { options } } });
+      const saved = JSON.stringify({
+        pluginConfigs: { [savedKey("app@mp", "/market")]: { options } },
+      });
       await writeFile(baseConfigJsonPath, saved);
       const notices = [heldBack("project")];
 
@@ -756,7 +758,9 @@ describe("reportInstallOptions", () => {
     await writeFile(locationsFor("project", cwd).stateJsonPath, "");
     await writeFile(
       locationsFor("user", cwd).baseConfigJsonPath,
-      JSON.stringify({ pluginConfigs: { "app@mp": { options: { token: "dummy" } } } }),
+      JSON.stringify({
+        pluginConfigs: { [savedKey("app@mp", "/market")]: { options: { token: "dummy" } } },
+      }),
     );
 
     // act

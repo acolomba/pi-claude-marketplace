@@ -33,7 +33,7 @@ import {
   readAppliedLaunchEnvironments,
   writeLaunchEnvironment,
 } from "../../lib/pi-launch-environment.ts";
-import { writePublishedPluginFile } from "../../lib/published-marketplace.ts";
+import { savedOptionsKey, writePublishedPluginFile } from "../../lib/published-marketplace.ts";
 import { expandTokens, projectTokens } from "../../lib/run-tokens.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
@@ -231,9 +231,9 @@ Given(
 
 // D-PO1-06: an edit with no command, so nothing but the file tells Pi of the
 // new values. Every other member of the file stays as the commands wrote it.
-async function editSavedOptions(file: string, plugin: string, options: unknown): Promise<void> {
+async function editSavedOptions(file: string, key: string, options: unknown): Promise<void> {
   const config = JSON.parse(await readFile(file, "utf8")) as Readonly<Record<string, unknown>>;
-  const pluginConfigs = { [plugin]: { options } };
+  const pluginConfigs = { [key]: { options } };
   const edited = `${JSON.stringify({ ...config, pluginConfigs }, null, 2)}\n`;
   await writeFile(file, edited);
   assert.strictEqual(await readFile(file, "utf8"), edited);
@@ -248,7 +248,8 @@ Given(
     plugin: string,
     text: string,
   ) {
-    await editSavedOptions(path.join(this.scopeRoot(scope), fileName), plugin, JSON.parse(text));
+    const key = savedOptionsKey(plugin, (name) => this.requirePublished(name));
+    await editSavedOptions(path.join(this.scopeRoot(scope), fileName), key, JSON.parse(text));
   },
 );
 
@@ -263,7 +264,8 @@ Given(
     option: string,
     plugin: string,
   ) {
-    await editSavedOptions(path.join(this.scopeRoot(scope), fileName), plugin, {
+    const key = savedOptionsKey(plugin, (name) => this.requirePublished(name));
+    await editSavedOptions(path.join(this.scopeRoot(scope), fileName), key, {
       [option]: text.repeat(times),
     });
   },

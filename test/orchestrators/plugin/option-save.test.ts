@@ -19,16 +19,23 @@ import {
   type TypedOption,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-save.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { optionOwnerOf } from "../../../extensions/pi-claude-marketplace/persistence/option-owner.ts";
 import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
-import { pluginRecord, seedState, stateFor } from "../scope-state-seeds.ts";
+import { marketplaceRecord, pluginRecord, seedState, stateFor } from "../scope-state-seeds.ts";
 
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { McpConfigNotice } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
 import type { TestContext } from "node:test";
+
+const CATALOG = marketplaceRecord("catalog", "user", "/sources/catalog", {});
+
+/** Whose saved values the plugins of the catalog get. */
+const DEMO = optionOwnerOf("demo", CATALOG);
+const OTHER = optionOwnerOf("other", CATALOG);
 
 /** A user config that declares the catalog, so its absence protects nothing. */
 const DECLARED = {
@@ -122,7 +129,7 @@ test("saves the values of a user plugin and gives its scope and version", async 
   });
   assert.deepStrictEqual(written, {
     ...DECLARED,
-    pluginConfigs: { "demo@catalog": { options: { mode: "slow", count: 3 } } },
+    pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow", count: 3 } } },
   });
 });
 
@@ -140,7 +147,7 @@ test("D-PO1-05: saves a value that fills the hook variable", async (t) => {
   assert.strictEqual(kind, "saved");
   assert.deepStrictEqual(written, {
     ...DECLARED,
-    pluginConfigs: { "demo@catalog": { options: { mode: LONGEST_WORD } } },
+    pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: LONGEST_WORD } } },
   });
 });
 
@@ -161,7 +168,7 @@ test("D-PO1-01: saves the values of a project plugin in the user's file and writ
   });
   assert.deepStrictEqual(written, {
     schemaVersion: 1,
-    pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } },
+    pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow" } } },
   });
   await assert.rejects(readFile(tree.project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
 });
@@ -194,7 +201,7 @@ for (const { userEnabled, projectEnabled } of [
     });
     assert.deepStrictEqual(written, {
       ...DECLARED,
-      pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } },
+      pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow" } } },
     });
     await assert.rejects(readFile(tree.project.baseConfigJsonPath, "utf8"), { code: "ENOENT" });
   });
@@ -268,7 +275,7 @@ for (const { label, inUser, inProject, text, saved } of [
     // assert
     assert.deepStrictEqual(written, {
       ...DECLARED,
-      pluginConfigs: { "demo@catalog": { options: { level: saved } } },
+      pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { level: saved } } },
     });
   });
 }
@@ -290,7 +297,7 @@ test("D-PO1-07: knows a key that only one of two records declares", async (t) =>
   // assert
   assert.deepStrictEqual(written, {
     ...DECLARED,
-    pluginConfigs: { "demo@catalog": { options: { mode: "slow", level: 7 } } },
+    pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow", level: 7 } } },
   });
 });
 
@@ -406,7 +413,7 @@ test("D-PO1-07: saves the last of several values for one key", async (t) => {
   // assert
   assert.deepStrictEqual(written, {
     schemaVersion: 1,
-    pluginConfigs: { "demo@catalog": { options: { count: 3 } } },
+    pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { count: 3 } } },
   });
 });
 
@@ -574,13 +581,13 @@ for (const { label, pluginConfigs, member } of [
   },
   {
     label: "an entry that is a text",
-    pluginConfigs: { "demo@catalog": MARKED },
-    member: 'the entry "demo@catalog" of "pluginConfigs" in claude-plugins.json',
+    pluginConfigs: { [DEMO.key]: MARKED },
+    member: 'the entry of demo@catalog in "pluginConfigs" in claude-plugins.json',
   },
   {
     label: "options that are null",
-    pluginConfigs: { "demo@catalog": { future: MARKED, options: null } },
-    member: '"options" of "demo@catalog" in claude-plugins.json',
+    pluginConfigs: { [DEMO.key]: { future: MARKED, options: null } },
+    member: '"options" of demo@catalog in claude-plugins.json',
   },
 ]) {
   for (const { fit, text } of [
@@ -614,8 +621,8 @@ test("D-PO1-07: replaces a saved value that does not fit and keeps the malformed
   await seedDemo(tree.project, OPTIONS);
   await writeUserConfig(tree, {
     pluginConfigs: {
-      "other@catalog": ["kept"],
-      "demo@catalog": { options: { count: 99, mode: "slow" } },
+      [OTHER.key]: ["kept"],
+      [DEMO.key]: { options: { count: 99, mode: "slow" } },
     },
   });
 
@@ -628,8 +635,8 @@ test("D-PO1-07: replaces a saved value that does not fit and keeps the malformed
   assert.deepStrictEqual(written, {
     schemaVersion: 1,
     pluginConfigs: {
-      "other@catalog": ["kept"],
-      "demo@catalog": { options: { count: 3, mode: "slow" } },
+      [OTHER.key]: ["kept"],
+      [DEMO.key]: { marketplace: "catalog", options: { count: 3, mode: "slow" } },
     },
   });
 });
@@ -723,7 +730,7 @@ test("D-PO1-09: writes no typed or saved value into the debug log", async (t) =>
   const tree = await createTree(t, "debug");
   await seedDemo(tree.project, MARKED);
   await writeUserConfig(tree, {
-    pluginConfigs: { "demo@catalog": { options: { mode: MARKED } } },
+    pluginConfigs: { [DEMO.key]: { options: { mode: MARKED } } },
   });
   const debugLines = captureDebugLog(t);
 
@@ -772,7 +779,10 @@ test("D-PO1-06: syncs the servers of the user scope and then of the project scop
 
   // assert
   const target = { cwd: tree.cwd, plugin: "demo", marketplace: "catalog" };
-  const config = { ...DECLARED, pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } } };
+  const config = {
+    ...DECLARED,
+    pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow" } } },
+  };
   assert.deepStrictEqual(synced, [
     { input: { ...target, scope: "user" }, config, lockHeld: false },
     { input: { ...target, scope: "project" }, config, lockHeld: false },
@@ -816,7 +826,7 @@ for (const failing of ["user", "project"] as const) {
     });
     assert.deepStrictEqual(written, {
       ...DECLARED,
-      pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } },
+      pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow" } } },
     });
   });
 }
@@ -971,7 +981,7 @@ test("D-PO4-02: takes the old values of the saved keys out of the secrets file a
   assert.strictEqual(answer.kind, "saved");
   assert.deepStrictEqual(config, {
     ...DECLARED,
-    pluginConfigs: { "demo@catalog": { options: { mode: "slow", count: 3 } } },
+    pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow", count: 3 } } },
   });
   assert.deepStrictEqual(secrets, {
     pluginSecrets: { "demo@catalog": { token: "dummy-value-8" } },
@@ -1312,7 +1322,7 @@ for (const { label, inUser, inProject, projectTrusted, file } of [
     await seedDemo(tree.project, inProject);
     await writeUserConfig(tree, {
       ...DECLARED,
-      pluginConfigs: { "demo@catalog": { options: { level: "dummy-value-5" } } },
+      pluginConfigs: { [DEMO.key]: { options: { level: "dummy-value-5" } } },
     });
     await writeSecrets(tree, { level: "dummy-value-6" });
 
@@ -1331,7 +1341,7 @@ for (const { label, inUser, inProject, projectTrusted, file } of [
         : {
             config: {
               ...DECLARED,
-              pluginConfigs: { "demo@catalog": { options: { level: SECRET } } },
+              pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { level: SECRET } } },
             },
             secrets: {},
           },
@@ -1366,7 +1376,9 @@ test("D-PO4-03: writes each file once for a secret and other values, the secrets
   assert.deepStrictEqual(await storedValues(tree), {
     config: {
       ...DECLARED,
-      pluginConfigs: { "demo@catalog": { options: { mode: "slow", count: 3 } } },
+      pluginConfigs: {
+        [DEMO.key]: { marketplace: "catalog", options: { mode: "slow", count: 3 } },
+      },
     },
     secrets: { pluginSecrets: { "demo@catalog": { kept: "dummy-value-8", token: SECRET } } },
   });
@@ -1387,7 +1399,7 @@ for (const { label, pairs, stored } of [
     stored: {
       config: {
         schemaVersion: 1,
-        pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } },
+        pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow" } } },
       },
       secrets: undefined,
     },
@@ -1492,7 +1504,7 @@ for (const { label, key, options, secrets, places } of [
     // arrange
     const tree = await createTree(t, "empty-text");
     await seedDemo(tree.user, OPTIONS);
-    await writeUserConfig(tree, { ...DECLARED, pluginConfigs: { "demo@catalog": { options } } });
+    await writeUserConfig(tree, { ...DECLARED, pluginConfigs: { [DEMO.key]: { options } } });
     await writeSecrets(tree, secrets);
 
     // act
@@ -1630,7 +1642,10 @@ test("OPTST-02: a save during another one is refused as lock held, and both file
     ],
   });
   assert.deepStrictEqual(await storedValues(tree), {
-    config: { ...DECLARED, pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } } },
+    config: {
+      ...DECLARED,
+      pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow" } } },
+    },
     secrets: { pluginSecrets: { "demo@catalog": { token: SECRET } } },
   });
 });
@@ -1641,7 +1656,7 @@ test("D-PO4-02: takes the old values of the new secrets out of claude-plugins.js
   await seedDemo(tree.user, OPTIONS);
   await writeUserConfig(tree, {
     ...DECLARED,
-    pluginConfigs: { "demo@catalog": { options: { token: "dummy-value-6", mode: "fast" } } },
+    pluginConfigs: { [DEMO.key]: { options: { token: "dummy-value-6", mode: "fast" } } },
   });
   const renameSpy = t.mock.method(fs, "rename");
 
@@ -1658,7 +1673,10 @@ test("D-PO4-02: takes the old values of the new secrets out of claude-plugins.js
   assert.strictEqual(kind, "saved");
   assert.strictEqual(renameSpy.mock.callCount(), 2);
   assert.deepStrictEqual(await storedValues(tree), {
-    config: { ...DECLARED, pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } } },
+    config: {
+      ...DECLARED,
+      pluginConfigs: { [DEMO.key]: { marketplace: "catalog", options: { mode: "slow" } } },
+    },
     secrets: { pluginSecrets: { "demo@catalog": { token: SECRET } } },
   });
 });
@@ -1669,7 +1687,7 @@ test("D-PO4-02: a secret alone takes its old value out of claude-plugins.json", 
   await seedDemo(tree.user, OPTIONS);
   await writeUserConfig(tree, {
     ...DECLARED,
-    pluginConfigs: { "demo@catalog": { options: { token: "dummy-value-6" } } },
+    pluginConfigs: { [DEMO.key]: { options: { token: "dummy-value-6" } } },
   });
 
   // act
@@ -1740,7 +1758,7 @@ for (const { label, options, oldSecrets, pairs, kind, sentence, secrets } of [
     const target = path.join(tree.cwd, "synced.json");
     const before = JSON.stringify({
       ...DECLARED,
-      ...(options !== undefined && { pluginConfigs: { "demo@catalog": { options } } }),
+      ...(options !== undefined && { pluginConfigs: { [DEMO.key]: { options } } }),
     });
     await writeFile(target, before);
     await symlink(target, tree.user.baseConfigJsonPath);
