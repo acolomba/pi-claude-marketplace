@@ -6,12 +6,14 @@
 // walk and the notify-grammar invariant never drive it. This dedicated lock
 // reads the `mcp-comments-dropped`, `mcp-config-left-unchanged`,
 // `mcp-override-kept`, `mcp-variables-missing`, `mcp-credentials-blanked`,
-// `mcp-tool-rules-unenforced`, the four
-// `mcp-ca-file-removed` and the nine `mcp-option-blocked` blocks from docs/output-catalog.md and asserts that the tui text strategy
-// emits each one byte for byte, in one warning-severity call, with a non-empty
-// summary line followed by a blank line (AFILE-06, AVAR-04, AVAR-05, ANAME-07,
-// D-PG9-14, D-PG10-11, D-PG10-21). In
-// json mode the same notice arrives as one schema-valid entry (JOUT-01).
+// `mcp-tool-rules-unenforced`, the four `mcp-ca-file-removed`,
+// `mcp-entry-fields-dropped`, the three `mcp-server-name-taken`, the three
+// `mcp-agent-grant-left-out` and the nine `mcp-option-blocked` blocks from
+// docs/output-catalog.md and asserts that the tui text strategy emits each one
+// byte for byte, in one warning-severity call, with a non-empty summary line
+// followed by a blank line (AFILE-06, AVAR-04, AVAR-05, ANAME-07, D-PG9-14,
+// D-PG10-11, D-PG10-21, D-PO5-03, D-PO5-04). In json mode the same notice
+// arrives as one schema-valid entry (JOUT-01).
 
 import assert from "node:assert/strict";
 import test, { type TestContext } from "node:test";
@@ -128,6 +130,89 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
       plugin: "hello",
       server: "plugin_hello_srv_",
       reason: "entry-removed",
+    },
+  },
+  {
+    state: "mcp-entry-fields-dropped",
+    notice: {
+      kind: "entry-fields-dropped",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      fields: ["caFile", "directTools"],
+    },
+  },
+  {
+    state: "mcp-server-name-taken",
+    notice: {
+      kind: "server-name-taken",
+      scope: "project",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      holder: "user-file",
+    },
+  },
+  {
+    state: "mcp-server-name-taken-installation",
+    notice: {
+      kind: "server-name-taken",
+      scope: "project",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      holder: "installation",
+    },
+  },
+  {
+    state: "mcp-server-name-taken-other",
+    notice: {
+      kind: "server-name-taken",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      holder: "other",
+    },
+  },
+  {
+    state: "mcp-agent-grant-left-out",
+    notice: {
+      kind: "agent-grant-left-out",
+      scope: "user",
+      plugin: "demo",
+      server: "plugin_demo_stub_",
+      agent: "demo:runner",
+      serverTool: "mcp__plugin_demo_stub_",
+      tools: ["echo", "ping"],
+      starts: true,
+    },
+  },
+  {
+    state: "mcp-agent-grant-left-out-denied",
+    notice: {
+      kind: "agent-grant-left-out",
+      scope: "project",
+      plugin: "demo",
+      server: "plugin_demo_stub_",
+      agent: "demo:runner",
+      serverTool: "mcp__plugin_demo_stub_",
+      tools: [],
+      starts: true,
+    },
+  },
+  {
+    state: "mcp-agent-grant-left-out-no-start",
+    notice: {
+      kind: "agent-grant-left-out",
+      scope: "user",
+      plugin: "demo",
+      server: "plugin_demo_stub_",
+      agent: "demo:runner",
+      serverTool: "mcp__plugin_demo_stub_",
+      tools: ["echo"],
+      starts: false,
     },
   },
   {

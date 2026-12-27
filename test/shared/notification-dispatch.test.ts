@@ -7535,6 +7535,49 @@ test("AFILE-04: notices of every kind send one warning per kind in section order
   // act
   notifyMcpConfigNotices(ctx, runWithNothingLoaded(), [
     {
+      kind: "option-blocked",
+      scope: "user",
+      plugin: "hello",
+      server: "srv",
+      marketplace: "mp",
+      names: ["mode"],
+      reason: "unset",
+    },
+    {
+      kind: "agent-grant-left-out",
+      scope: "user",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      agent: "hello:runner",
+      serverTool: "mcp__plugin_hello_srv_",
+      tools: ["echo"],
+      starts: true,
+    },
+    {
+      kind: "server-name-taken",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      holder: "project-file",
+    },
+    {
+      kind: "entry-fields-dropped",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      fields: ["caFile"],
+    },
+    {
+      kind: "ca-file-removed",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "plugin_hello_srv_",
+      reason: "not-https",
+    },
+    {
       kind: "tool-rules-unenforced",
       scope: "user",
       file: "mcp-adapter.json",
@@ -7596,6 +7639,26 @@ test("AFILE-04: notices of every kind send one warning per kind in section order
       ],
       [
         'MCP server tool rules not enforced.\n\nServer "plugin_hello_srv_" from hello in the user-scope mcp-adapter.json declares tool permission rules that pi-mcp-adapter does not enforce: toolPermissions. Its tools run without these rules.',
+        "warning",
+      ],
+      [
+        'MCP server caFile removed.\n\nServer "plugin_hello_srv_" from hello in the user-scope mcp-adapter.json is not an https server, so its entry no longer holds your caFile: pi-mcp-adapter accepts a caFile only on an https server.',
+        "warning",
+      ],
+      [
+        'MCP server fields dropped.\n\nServer "plugin_hello_srv_" from hello no longer has an entry in the user-scope mcp-adapter.json, because its command, arguments, or address hold a secret. It runs without an entry, and these fields that you set on the entry do not apply to it: caFile.',
+        "warning",
+      ],
+      [
+        'MCP server name taken.\n\nServer "plugin_hello_srv_" from hello in the user scope was not started, because the project-scope mcp-adapter.json has an entry with this name. Remove the entry, and then run /reload.',
+        "warning",
+      ],
+      [
+        'MCP tools of an agent left out.\n\nAgent "hello:runner" from hello in the user scope does not get these tools of the server "plugin_hello_srv_": echo. The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__plugin_hello_srv_ in the tools of a pi-subagents agent override.',
+        "warning",
+      ],
+      [
+        'MCP server left out.\n\nServer "srv" from hello is held back in the user scope, because it names plugin options that have no value: mode. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload.',
         "warning",
       ],
     ],

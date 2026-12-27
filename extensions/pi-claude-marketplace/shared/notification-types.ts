@@ -1520,7 +1520,8 @@ export interface McpOverrideRestoredNotice {
 export interface McpVariablesMissingNotice {
   readonly kind: "variables-missing";
   readonly scope: Scope;
-  readonly file: "mcp-adapter.json";
+  /** D-PO5-03: absent for a server that runs from memory, because it has no entry in the file. */
+  readonly file?: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
   readonly names: readonly string[];
@@ -1535,7 +1536,8 @@ export interface McpVariablesMissingNotice {
 export interface McpCredentialsBlankedNotice {
   readonly kind: "credentials-blanked";
   readonly scope: Scope;
-  readonly file: "mcp-adapter.json";
+  /** D-PO5-03: absent for a server that runs from memory, because it has no entry in the file. */
+  readonly file?: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
   readonly names: readonly string[];
@@ -1549,7 +1551,8 @@ export interface McpCredentialsBlankedNotice {
 export interface McpToolRulesUnenforcedNotice {
   readonly kind: "tool-rules-unenforced";
   readonly scope: Scope;
-  readonly file: "mcp-adapter.json";
+  /** D-PO5-03: absent for a server that runs from memory, because it has no entry in the file. */
+  readonly file?: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
   readonly fields: readonly string[];
@@ -1581,6 +1584,65 @@ export interface McpCaFileRemovedNotice {
 }
 
 /**
+ * D-PO5-03: a stage or a sync removed the entry of a server that runs from
+ * memory, and with it fields that the user set and that have no place there.
+ * `fields` lists them in the entry's key order. It names fields, never their
+ * values.
+ */
+export interface McpEntryFieldsDroppedNotice {
+  readonly kind: "entry-fields-dropped";
+  readonly scope: Scope;
+  readonly file: "mcp-adapter.json";
+  readonly plugin: string;
+  readonly server: string;
+  readonly fields: readonly string[];
+}
+
+/**
+ * D-PO5-03: what has the name of a server that runs from memory.
+ * `installation`: another installed plugin, or the same plugin in the other
+ * scope. `user-file` and `project-file`: an entry in the `mcp-adapter.json` of
+ * that scope. `other`: something that pi-mcp-adapter does not name, such as
+ * another configuration file or another extension.
+ */
+export type McpServerNameHolder = "installation" | "user-file" | "project-file" | "other";
+
+/**
+ * D-PO5-03: a server that runs from memory was not started, because `holder`
+ * has its name. `file` is where pi-mcp-adapter reads a server of `scope`. It
+ * does not say where the holder is.
+ */
+export interface McpServerNameTakenNotice {
+  readonly kind: "server-name-taken";
+  readonly scope: Scope;
+  readonly file: "mcp-adapter.json";
+  readonly plugin: string;
+  readonly server: string;
+  readonly holder: McpServerNameHolder;
+}
+
+/**
+ * D-PO5-04: an agent does not get tools of a server that runs from memory,
+ * because pi-subagents can give an agent only all tools of such a server. It
+ * has no `file`, because the server has no entry. `agent` is the agent's name,
+ * such as `demo:runner`, and `serverTool` is the tool name that stands for all
+ * tools of the server. `tools` lists the single tools of the agent's list. It
+ * is empty when the list grants the whole server and the agent denies a tool of
+ * it. `starts` is false when no tool of the agent's list is left, so
+ * pi-subagents refuses the agent.
+ */
+export interface McpAgentGrantLeftOutNotice {
+  readonly kind: "agent-grant-left-out";
+  readonly scope: Scope;
+  readonly plugin: string;
+  readonly server: string;
+  readonly agent: string;
+  readonly serverTool: string;
+  readonly tools: readonly string[];
+  readonly starts: boolean;
+}
+
+/**
  * D-PG10-21 / D-PO1-05: why a stage held back the entry of a plugin server in
  * `mcp-adapter.json`. `secret` (D-PO4-04): `command`, `args`, or `url` names a
  * plugin option that is a secret, and only `env` and `headers` can get a secret
@@ -1609,7 +1671,8 @@ export type McpOptionBlockedReason =
 export interface McpOptionBlockedNotice {
   readonly kind: "option-blocked";
   readonly scope: Scope;
-  readonly file: "mcp-adapter.json";
+  /** D-PO5-03: absent for a server that runs from memory, because it has no entry in the file. */
+  readonly file?: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
   readonly marketplace: string;
@@ -1620,8 +1683,8 @@ export interface McpOptionBlockedNotice {
 }
 
 /**
- * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21: one MCP
- * config fact a command routes to `notifyMcpConfigNotices`.
+ * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21 / D-PO5-03 /
+ * D-PO5-04: one MCP config fact a command routes to `notifyMcpConfigNotices`.
  */
 export type McpConfigNotice =
   | McpConfigFileNotice
@@ -1631,6 +1694,9 @@ export type McpConfigNotice =
   | McpCredentialsBlankedNotice
   | McpToolRulesUnenforcedNotice
   | McpCaFileRemovedNotice
+  | McpEntryFieldsDroppedNotice
+  | McpServerNameTakenNotice
+  | McpAgentGrantLeftOutNotice
   | McpOptionBlockedNotice;
 
 /**

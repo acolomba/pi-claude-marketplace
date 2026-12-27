@@ -957,6 +957,64 @@ test("D-PG10-21: foldUnstageNotices drops the option-blocked notice of each serv
   ]);
 });
 
+test("D-PO5-03 / D-PO5-04: foldUnstageNotices drops the notices on a server without an entry that the unstage removed", () => {
+  // arrange
+  const noticesOf = (
+    scope: "user" | "project",
+    plugin: string,
+    server: string,
+  ): readonly McpConfigNotice[] => [
+    {
+      kind: "entry-fields-dropped",
+      scope,
+      file: "mcp-adapter.json",
+      plugin,
+      server,
+      fields: ["caFile"],
+    },
+    {
+      kind: "server-name-taken",
+      scope,
+      file: "mcp-adapter.json",
+      plugin,
+      server,
+      holder: "installation",
+    },
+    {
+      kind: "agent-grant-left-out",
+      scope,
+      plugin,
+      server,
+      agent: `${plugin}:runner`,
+      serverTool: `mcp__${server}`,
+      tools: ["echo"],
+      starts: true,
+    },
+  ];
+  // `plugin_a_b_c_` is the key of the server `b_c` of `a` and of the server `c` of `a_b`.
+  const notices: McpConfigNotice[] = [
+    ...noticesOf("project", "a", "plugin_a_b_c_"),
+    ...noticesOf("project", "a", "plugin_a_other_"),
+    ...noticesOf("user", "a", "plugin_a_b_c_"),
+    ...noticesOf("project", "a_b", "plugin_a_b_c_"),
+  ];
+
+  // act
+  foldUnstageNotices(notices, {
+    scope: "project",
+    plugin: "a",
+    droppedServers: ["b_c"],
+    notices: [],
+  });
+
+  // assert
+  assert.deepStrictEqual(notices, [
+    ...noticesOf("project", "a", "plugin_a_other_"),
+    ...noticesOf("user", "a", "plugin_a_b_c_"),
+    ...noticesOf("project", "a_b", "plugin_a_b_c_"),
+  ]);
+});
+
 test("AFILE-04: cascadeUnstagePlugin carries the notice for a commented mcp-adapter.json", async (t) => {
   // arrange
   const { cwd, locations } = await createProjectScope(t, "cascade-mcp-comments");
@@ -1112,6 +1170,97 @@ test("TR-03 / ANAME-01: cascadeUnstagePlugin reports the declared names of entri
       { path: locations.mcpAdapterJsonPath, bytes: Buffer.from('{\n  "mcpServers": {}\n}\n') },
     ],
   });
+});
+
+test("D-PO5-03: cascadeUnstagePlugin drops every server of the record, with and without an entry, in record order", async (t) => {
+  // arrange
+  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-memory");
+  await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+  await writeFile(
+    locations.mcpAdapterJsonPath,
+    '{"mcpServers":{"plugin_sample_api_":{"command":"node","_piClaudeMarketplace":{"plugin":"sample","marketplace":"official"}}}}\n',
+  );
+  const record = pluginRecord({ mcpServers: ["memory", "api"] });
+
+  // act
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    ok: true,
+    dropped: {
+      skills: [],
+      commands: [],
+      agents: [],
+      hooks: ["sample"],
+      mcpServers: ["memory", "api"],
+      workflows: [],
+    },
+    writtenMcpFiles: [
+      { path: locations.mcpAdapterJsonPath, bytes: Buffer.from('{\n  "mcpServers": {}\n}\n') },
+    ],
+  });
+});
+
+test("D-PO5-03: cascadeUnstagePlugin drops the servers of the record and writes no file when there is no mcp-adapter.json", async (t) => {
+  // arrange
+  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-no-file");
+  const record = pluginRecord({ mcpServers: ["memory", "api"] });
+
+  // act
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    ok: true,
+    dropped: {
+      skills: [],
+      commands: [],
+      agents: [],
+      hooks: ["sample"],
+      mcpServers: ["memory", "api"],
+      workflows: [],
+    },
+  });
+  await assert.rejects(() => stat(locations.mcpAdapterJsonPath), { code: "ENOENT" });
+});
+
+test("OPTSEC-04: cascadeUnstagePlugin drops a server without an entry when a later slot fails", async (t) => {
+  // arrange
+  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-memory-failure");
+  await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+  await writeFile(
+    locations.mcpAdapterJsonPath,
+    '{"mcpServers":{"plugin_sample_api_":{"command":"node","_piClaudeMarketplace":{"plugin":"sample","marketplace":"official"}}}}\n',
+  );
+  await mkdir(path.join(locations.workflowsSavedDir, "sample:blocked.json"), { recursive: true });
+  const record = pluginRecord({ mcpServers: ["memory", "api"], workflows: ["sample:blocked"] });
+
+  // act
+  const { cause, ...outcome } = await cascadeUnstagePlugin(
+    "sample",
+    "official",
+    locations,
+    record,
+    cwd,
+  );
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    ok: false,
+    dropped: {
+      skills: [],
+      commands: [],
+      agents: [],
+      hooks: ["sample"],
+      mcpServers: ["memory", "api"],
+      workflows: [],
+    },
+    writtenMcpFiles: [
+      { path: locations.mcpAdapterJsonPath, bytes: Buffer.from('{\n  "mcpServers": {}\n}\n') },
+    ],
+  });
+  assert.ok(cause instanceof WorkflowsUnstageFailureError);
 });
 
 test("cascadeUnstagePlugin deletes the staged hooks subtree from the scope root", async (t) => {
@@ -1309,6 +1458,23 @@ test("cascadeUnstagePlugin reports hook partial when malformed MCP JSON fails la
     { filePath: outcome.cause.filePath, defect: outcome.cause.defect },
     { filePath: locations.mcpAdapterJsonPath, defect: "invalid-jsonc" },
   );
+});
+
+test("AFILE-02: cascadeUnstagePlugin drops no server and leaves the file alone when mcp-adapter.json is not a valid configuration", async (t) => {
+  // arrange
+  const { cwd, locations } = await createProjectScope(t, "cascade-mcp-memory-refused");
+  await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+  await writeFile(locations.mcpAdapterJsonPath, '{"mcpServers":[]}');
+  const record = pluginRecord({ mcpServers: ["memory", "api"] });
+
+  // act
+  const outcome = await cascadeUnstagePlugin("sample", "official", locations, record, cwd);
+
+  // assert
+  assert.equal(outcome.ok, false);
+  assert.ok(outcome.cause instanceof McpConfigFileError);
+  assert.deepStrictEqual(outcome.dropped.mcpServers, []);
+  assert.strictEqual(await readFile(locations.mcpAdapterJsonPath, "utf8"), '{"mcpServers":[]}');
 });
 
 test("resolveScopeOrNotifyNotAdded gives project scope precedence when both scopes contain the name", async (t) => {

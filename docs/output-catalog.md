@@ -6674,7 +6674,75 @@ MCP server caFile removed.
 Server "plugin_hello_srv_" from hello in the user-scope mcp-adapter.json was removed, and your caFile on it was not kept with your other fields: a caFile applies only to the url it was set for, and this extension keeps no url for a removed server. Set it on the entry again if the server comes back.
 ```
 
-Emitted via `notifyMcpConfigNotices` by every command that stages a plugin's MCP servers: install, update, reinstall and enable, run directly or inside the reconcile, import and marketplace update cascades. The entry the stage replaces holds a `caFile` that you wrote, or that an override stub gave it, and the plugin's new entry is a stdio server, a remote server whose url is not `https:`, or an https server whose origin differs from the origin of the entry it replaces. pi-mcp-adapter 7.0.1 refuses to connect an entry whose `caFile` sits beside `command` or a url that is not https, and it uses the bundle only for the entry's origin (its `http-ca.ts`), so the stage leaves `caFile` out of the new entry. The origin is the `URL.origin` of the url as pi-mcp-adapter reads it, with each variable reference replaced from the command's environment, so a default port, userinfo, and the case of the host do not count. When either url names a variable that is not set, or does not parse, the `caFile` stays only while the url text is unchanged. An override stub names no url, so only the transport decides for the caFile of a stub, and a url that names a variable that is not set keeps it: pi-mcp-adapter decides when it connects. The stub stays verbatim in the marker's `keptOverride`, but an uninstall or disable writes the stub back with the entry's `caFile`, so a removed `caFile` does not come back. The kept choices of D-08-02 hold no `caFile`, because they record no url. A url change that keeps the origin keeps the `caFile`. The next stage finds no `caFile` on the entry, so the notice fires once. A command that removes the server's entry again in the same run shows no line for it. One line per server; the line names the adapter key, the plugin, the scope and the file name, never the path of the bundle, and escapes control characters in the names. The line gives only the cause that applies, from the notice's `reason`: `not-https` (the first block) when the new entry is a stdio server, a socket server, or a url that reads as another scheme than `https:`; `origin-changed` (the second) when its https url is at another origin than the entry it replaces, or that entry was a stdio or socket server; `url-unresolved` (the third) when the url changed and the old or the new url names a variable that is not set or does not parse, or when the entry it replaces was a stdio or socket server and the new url names a variable that is not set or does not parse; `entry-removed` (the fourth) when the command removed the server's entry and its `caFile` with it. Uninstall, disable, and marketplace remove emit `entry-removed` for each entry they remove that holds a `caFile` you wrote, and so does a stage for an entry of a server that the plugin no longer declares, because the kept choices of D-08-02 hold no `caFile`. An override stub that the removal writes back with the `caFile` keeps it, so that entry has no line. Only the notice about a server that its options stop comes after it. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+Emitted via `notifyMcpConfigNotices` by every command that stages a plugin's MCP servers: install, update, reinstall and enable, run directly or inside the reconcile, import and marketplace update cascades. The entry the stage replaces holds a `caFile` that you wrote, or that an override stub gave it, and the plugin's new entry is a stdio server, a remote server whose url is not `https:`, or an https server whose origin differs from the origin of the entry it replaces. pi-mcp-adapter 7.0.1 refuses to connect an entry whose `caFile` sits beside `command` or a url that is not https, and it uses the bundle only for the entry's origin (its `http-ca.ts`), so the stage leaves `caFile` out of the new entry. The origin is the `URL.origin` of the url as pi-mcp-adapter reads it, with each variable reference replaced from the command's environment, so a default port, userinfo, and the case of the host do not count. When either url names a variable that is not set, or does not parse, the `caFile` stays only while the url text is unchanged. An override stub names no url, so only the transport decides for the caFile of a stub, and a url that names a variable that is not set keeps it: pi-mcp-adapter decides when it connects. The stub stays verbatim in the marker's `keptOverride`, but an uninstall or disable writes the stub back with the entry's `caFile`, so a removed `caFile` does not come back. The kept choices of D-08-02 hold no `caFile`, because they record no url. A url change that keeps the origin keeps the `caFile`. The next stage finds no `caFile` on the entry, so the notice fires once. A command that removes the server's entry again in the same run shows no line for it. One line per server; the line names the adapter key, the plugin, the scope and the file name, never the path of the bundle, and escapes control characters in the names. The line gives only the cause that applies, from the notice's `reason`: `not-https` (the first block) when the new entry is a stdio server, a socket server, or a url that reads as another scheme than `https:`; `origin-changed` (the second) when its https url is at another origin than the entry it replaces, or that entry was a stdio or socket server; `url-unresolved` (the third) when the url changed and the old or the new url names a variable that is not set or does not parse, or when the entry it replaces was a stdio or socket server and the new url names a variable that is not set or does not parse; `entry-removed` (the fourth) when the command removed the server's entry and its `caFile` with it. Uninstall, disable, and marketplace remove emit `entry-removed` for each entry they remove that holds a `caFile` you wrote, and so does a stage for an entry of a server that the plugin no longer declares, because the kept choices of D-08-02 hold no `caFile`. An override stub that the removal writes back with the `caFile` keeps it, so that entry has no line. It follows the notice on tool rules, and the notices on dropped fields, on a taken server name, on the tools that an agent does not get, and on a server that is held back come after it. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+
+### MCP server fields dropped (D-PO5-03)
+
+<!-- catalog-state: mcp-entry-fields-dropped -->
+
+```text
+MCP server fields dropped.
+
+Server "plugin_hello_srv_" from hello no longer has an entry in the user-scope mcp-adapter.json, because its command, arguments, or address hold a secret. It runs without an entry, and these fields that you set on the entry do not apply to it: caFile, directTools.
+```
+
+This notice goes through `notifyMcpConfigNotices`. It tells that a server of a plugin has no entry in `mcp-adapter.json` any more, and that fields that the user set on that entry do not apply to the server. A server runs without an entry when its `command`, `args`, or `url` names a plugin option that is a secret, because no file holds a secret for it. One line per server. The line names the adapter key, the plugin, the scope, the file name, and each field, and it escapes control characters in the names. It never shows the value of a field or the secret. The notice follows the `caFile` notice. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+
+### MCP server name taken (D-PO5-03)
+
+<!-- catalog-state: mcp-server-name-taken -->
+
+```text
+MCP server name taken.
+
+Server "plugin_hello_srv_" from hello in the project scope was not started, because the user-scope mcp-adapter.json has an entry with this name. Remove the entry, and then run /reload.
+```
+
+<!-- catalog-state: mcp-server-name-taken-installation -->
+
+```text
+MCP server name taken.
+
+Server "plugin_hello_srv_" from hello in the project scope was not started, because another installed plugin, or hello in the other scope, has a server with this name. Disable or uninstall one of the two, and then run /reload.
+```
+
+<!-- catalog-state: mcp-server-name-taken-other -->
+
+```text
+MCP server name taken.
+
+Server "plugin_hello_srv_" from hello in the user scope was not started, because pi-mcp-adapter already has a server with this name. Run /reload. If you see this message again, another MCP configuration file or another extension uses the name. Remove or rename the server there.
+```
+
+This notice goes through `notifyMcpConfigNotices`. It tells that a server that runs without an entry was not started, because something else has its name. The notice's `holder` picks the sentence: `user-file` (the first block) and `project-file` for an entry in the `mcp-adapter.json` of that scope, `installation` (the second) for a second plugin of the same name or the same plugin in the other scope, and `other` (the third) when pi-mcp-adapter has the name and does not tell from where. With `project-file`, the line names the project-scope file. For `other`, the line names `/reload` first, because pi-mcp-adapter can still hold an entry that this extension removed from the file a moment before, and the reload clears it. One line per server. The line names the adapter key, the plugin, the scope, and at most one file name, and it escapes control characters in the names. It never shows a field of the server or of the entry that has the name. The notice follows the one on dropped fields. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+
+### MCP tools of an agent left out (D-PO5-04)
+
+<!-- catalog-state: mcp-agent-grant-left-out -->
+
+```text
+MCP tools of an agent left out.
+
+Agent "demo:runner" from demo in the user scope does not get these tools of the server "plugin_demo_stub_": echo, ping. The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__plugin_demo_stub_ in the tools of a pi-subagents agent override.
+```
+
+<!-- catalog-state: mcp-agent-grant-left-out-denied -->
+
+```text
+MCP tools of an agent left out.
+
+Agent "demo:runner" from demo in the project scope does not get the server "plugin_demo_stub_", because the agent denies one or more of its tools. The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__plugin_demo_stub_ in the tools of a pi-subagents agent override.
+```
+
+<!-- catalog-state: mcp-agent-grant-left-out-no-start -->
+
+```text
+MCP tools of an agent left out.
+
+Agent "demo:runner" from demo in the user scope does not get these tools of the server "plugin_demo_stub_": echo. No tool of the agent's list is left, so pi-subagents does not start the agent. The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__plugin_demo_stub_ in the tools of a pi-subagents agent override.
+```
+
+This notice goes through `notifyMcpConfigNotices`. It tells that an agent of a plugin does not get tools of a server that runs without an entry. pi-subagents reads the tools of a server from its entry, so without an entry it can give an agent all tools of the server or none, and this extension leaves the server out of the agent's list instead of giving it more than the plugin's author allowed. The first block stands for an agent whose `tools` names single tools of the server, and the notice's `tools` holds their names. The second stands for an agent whose `tools` grants the whole server while the agent denies one or more of its tools, and then the notice's `tools` is empty. When the notice's `starts` is false, the line has one more sentence (the third block), because pi-subagents refuses an agent whose list names no tool that it has. One line per agent and server. The line names the agent, the plugin, the scope, the adapter key, the tools, and the tool name that stands for all tools of the server, and it escapes control characters in the names. It names no file and shows no value. The notice follows the one on a taken server name. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
 
 ### MCP server left out (D-PG10-21, D-PG10-11)
 

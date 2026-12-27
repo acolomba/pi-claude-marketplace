@@ -442,14 +442,14 @@ export function notifyDiagnostic(
 }
 
 /**
- * AFILE-04 / AFILE-02 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21:
- * the one surface for MCP config notices. Bridges report the facts and
+ * AFILE-04 / AFILE-02 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21 /
+ * D-PO5-03 / D-PO5-04: the one surface for MCP config notices. Bridges report the facts and
  * orchestrators call this after their own row. It emits one
  * `mcp-config-notices` kind per non-empty section, in section order
  * (comments-dropped, left-unchanged, override-kept, variables-missing,
  * credentials-blanked, tool-rules-unenforced, ca-file-removed,
- * option-blocked), at `"warning"` severity. An empty
- * list emits nothing. The origin is the caller's run: a command, or the load
+ * entry-fields-dropped, server-name-taken, agent-grant-left-out,
+ * option-blocked), at `"warning"` severity. An empty list emits nothing. The origin is the caller's run: a command, or the load
  * pass.
  */
 export function notifyMcpConfigNotices(
