@@ -578,3 +578,27 @@ Feature: Plugin TUI installed
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
       | lib@tools | 1.0.0   | true    |
+
+  Scenario: Enabling a plugin without all its parts names what stays out
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the published plugin "app" of the marketplace "tools" has the file "hooks/hooks.json" with this text:
+      """
+      {"hooks": {"ConfigChange": [{"hooks": [{"type": "command", "command": "true"}]}]}}
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project --partial"
+    Given the user has run "/claude:plugin disable app@tools --scope project"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Space" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ◉ app (partially-installed)  @tools  [project]
+      ✓ Enabled app. Omitted: unsupported hooks.
+      1-1 of 1   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |

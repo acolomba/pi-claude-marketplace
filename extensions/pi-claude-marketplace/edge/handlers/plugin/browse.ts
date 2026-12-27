@@ -445,10 +445,11 @@ function actionNotes(facts: readonly (CommandRow | string)[], target: CommandRow
   });
 }
 
-const appliedStatus = {
-  disable: "disabled",
-  enable: "installed",
-  uninstall: "uninstalled",
+/** The statuses of a row whose change took place. Enable brings a plugin back without its omissions. */
+const appliedStatus: Readonly<Record<"disable" | "enable" | "uninstall", readonly string[]>> = {
+  disable: ["disabled"],
+  enable: ["installed", "partially-installed"],
+  uninstall: ["uninstalled"],
 };
 
 /** The statuses of a plugin that a fetch just read, whatever it contains. */
@@ -637,16 +638,17 @@ function removalNotes(facts: readonly (CommandRow | string)[], target: CommandRo
   ];
 }
 
-/** Names the dependencies that an Enable brought back whole. The others keep their own note. */
+/**
+ * What an Enable left out, and the dependencies that it brought back. A dependency with
+ * another reason keeps its own note.
+ */
 function appliedNotes(facts: readonly (CommandRow | string)[], target: CommandRow): string[] {
   const isBack = (fact: CommandRow | string): fact is CommandRow =>
     typeof fact !== "string" && isDeepStrictEqual(fact.row.reasons, ["dependency enabled"]);
   const back = facts.filter(isBack).map((member) => ({ name: memberName(member) }));
   const others = facts.filter((fact) => !isBack(fact));
-  return [
-    ...(back.length ? ["Also enabled: " + listOf(back) + "."] : []),
-    ...actionNotes(others, target),
-  ];
+  const also = back.length ? ["Also enabled: " + listOf(back) + "."] : [];
+  return partialNotes(target, [...also, ...others]);
 }
 
 /** Reads the row of an Enable, a Disable or an Uninstall that says why nothing changed. */
@@ -886,7 +888,7 @@ function resultFor(
     return installResult(target, facts, fallback);
   }
 
-  if (appliedStatus[selection.action] !== row.status) {
+  if (!appliedStatus[selection.action].includes(row.status)) {
     return fallback;
   }
 

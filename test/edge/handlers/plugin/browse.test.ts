@@ -1431,6 +1431,31 @@ for (const { title, rows, text } of [
   });
 }
 
+for (const { title, reasons, notes } of [
+  {
+    title: "names what stays out of a plugin without all its parts",
+    reasons: ["unsupported hooks", "lsp"],
+    notes: "Omitted: lsp, unsupported hooks. Also enabled: a@official.",
+  },
+  {
+    title: "names an option without a value",
+    reasons: ["options not set"],
+    notes: "Some options are not set. Also enabled: a@official.",
+  },
+] as const) {
+  test("PBL-06: the result of an enable " + title, async (t) => {
+    // act
+    const row = { ...enabledAlpha, status: "partially-installed", reasons } as const;
+    const shown = await changeOfAlpha(t, "enable", [row, cameBack("a")]);
+
+    // assert
+    assert.ok(
+      shown.endsWith("✓ Enabled alpha. " + notes + " Changes applied. Reload now ^R"),
+      shown,
+    );
+  });
+}
+
 /** Updates alpha from its page with `keys` in the form. Returns the arguments and the result. */
 async function updateOfAlpha(
   t: TestContext,
