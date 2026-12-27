@@ -15,6 +15,7 @@
   - For a full id such as `claude-sonnet-4-5`, the nearest newer model of that provider runs if it has no older one. To keep one exact model, write `provider/id`.
   - If the provider of the conversation has no model of an agent's family, another provider with a key gets the agent's prompt. Set `subagents.modelScope` to prevent that.
   - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if the session's provider lacks their own version.
+  - The pages under `docs/parity/` now list the Claude Code plugin features and say which ones work here.
   - A call that starts an agent can now name `opus`, `sonnet`, `haiku`, or `fable`.
   - `CLAUDE_CODE_SUBAGENT_MODEL` now sets the model of plugin agents and forked skills that name none. It does not change your own agents.
   - A `PostModelSwitch` hook can now name `claude-opus-5-6` or `claude-sonnet-5-6` in its matcher.

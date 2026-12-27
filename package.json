@@ -131,5 +131,5 @@
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typescript/tsconfig.tsbuildinfo"
   },
   "type": "module",
-  "version": "0.24.0"
+  "version": "0.25.0"
 }
