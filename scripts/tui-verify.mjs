@@ -88,9 +88,10 @@ async function verify(theme) {
     ]);
     await capture("scope-80x24");
     await key("Enter");
-    assert.deepStrictEqual(screen().slice(-6), [
+    assert.deepStrictEqual(screen().slice(-7), [
       "Disable plugin",
       "Update now",
+      "Reinstall",
       "Uninstall",
       "❯ Info",
       "✓ Installed lint.",
@@ -111,7 +112,7 @@ async function verify(theme) {
       "❯ ● lint (installed)  @inspection-tools  [project]",
       "1\u20131 of 1   Changes applied. Reload now ^R",
     ]);
-    await checkControls(scopes, "Search installed plugins…");
+    await checkControls(scopes + "   Actions ^A", "Search installed plugins…");
     await key("Escape");
     checkPickerClosed(tui);
     const mark = tui.markOutput();
