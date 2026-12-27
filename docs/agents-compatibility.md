@@ -62,7 +62,7 @@ An agent with `memory: user` takes its notes from one project into all the other
 
 A plugin can declare options in `userConfig`, and you save a value with `/claude:plugin configure`. An agent shows it where its own text, or a skill in its `skills` list, holds `${user_config.KEY}` (D-PO2-01). An option with no saved value gives its default. For the rules of a value, see [Plugin options](env-vars.md#plugin-options).
 
-The agent reads the letters that you saved. Nothing in them expands, no command in them runs, and a value that names a skill of the plugin stays as you wrote it (D-PO2-02, `features/agent/options.feature`). A sensitive option gives `[sensitive option 'KEY' not available in skill content]`. No frontmatter field takes a value, so write the model, the tools, and the description of an agent without options (D-PO2-06).
+The agent reads the letters that you saved. Nothing in them expands, no command in them runs, and a value that names a skill of the plugin stays as you wrote it (D-PO2-02, `features/agent/options.feature`). A sensitive option gives `[sensitive option 'KEY' not available in skill content]`. So does every option whose value stands in `claude-plugins.secrets.json`, also when the plugin does not mark it (D-PO4-04, `features/agent/options.feature`). No frontmatter field takes a value, so write the model, the tools, and the description of an agent without options (D-PO2-06).
 
 ### When the file changes
 
@@ -75,7 +75,7 @@ pi-subagents reads an agent from a file, so the value stands in that file as tex
 
 ### Values in a shared project
 
-An agent of a project-scope plugin has its file in the project, under `.pi/agents/`. The file holds your value as text, even though you saved it in your own user configuration. If you commit that file, everyone who can read the repository can read your value. When a value is private, keep the generated files under `.pi/agents/` out of a shared repository, and also `.pi/pi-claude-marketplace/agents-index.json`: it holds a hash of the text, from which someone can guess a short value.
+An agent of a project-scope plugin has its file in the project, under `.pi/agents/`. The file holds your value as text, even though you saved it in your own user configuration. If you commit that file, everyone who can read the repository can read your value. No generated file holds a [secret](env-vars.md#secrets) (D-PO4-05, `features/plugin/secrets.feature`). When a value that is not a secret is private, keep the generated files under `.pi/agents/` out of a shared repository, and also `.pi/pi-claude-marketplace/agents-index.json`: it holds a hash of the text, from which someone can guess a short value.
 
 ### When an option has no usable value
 
