@@ -822,6 +822,43 @@ Feature: Skill run tool limits
       | Read(secrets/**)  | read  | lib/secrets/a.txt  | {"path":"lib/secrets/a.txt"}              |
       | Read(*.k?y)       | read  | server.key         | {"path":"server.key"}                     |
 
+  Scenario Outline: A path rule that ends in /** refuses a <call> of its folder as a whole
+    Given pi runs with the scripted model and search tools
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards a folder.
+      disallowed-tools: <rule>
+      ---
+
+      Leave the folder that the rule names.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "<file>" with the text "secret" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool   | arguments   |
+      |       | <call> | <arguments> |
+      | Kept. |        |             |
+    When the user prompts "/skill:demo-guard"
+    Then the last model call receives this failed tool result:
+      """
+      File is in a directory that is denied by your permission settings.
+      """
+
+    Examples:
+      | rule               | call | file              | arguments                               |
+      | Read(secrets/**)   | grep | secrets/a.txt     | {"pattern":"secret","path":"secrets"}   |
+      | Read(secrets/**)   | find | lib/secrets/a.txt | {"pattern":"*","path":"lib/secrets"}    |
+      | Read(./secrets/**) | find | secrets/a.txt     | {"pattern":"*.txt","path":"./secrets/"} |
+      | Read(/lib/keys/**) | grep | lib/keys/a.txt    | {"pattern":"secret","path":"lib/keys"}  |
+
   Scenario: A Read path rule refuses an edit and a write of its file with Claude Code's texts
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

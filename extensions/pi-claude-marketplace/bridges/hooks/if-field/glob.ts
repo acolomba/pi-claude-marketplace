@@ -507,10 +507,13 @@ function tokenizeName(segment: string): PathToken[] {
 }
 
 /**
- * The tokens of a pattern's segments. `**` as a whole segment stands for zero
- * or more folders, and at the end for everything below.
+ * The tokens of a pattern's names. `**` as a whole name stands for zero or
+ * more folders, and alone for every path. Claude Code takes a `/**` off the
+ * end of a rule before it matches, so `dir/**` names the folder `dir`, and
+ * with it every file below.
  */
-function tokenizePath(segments: readonly string[]): PathToken[] {
+function tokenizePath(names: readonly string[]): PathToken[] {
+  const segments = names.length > 1 && names.at(-1) === GLOBSTAR ? names.slice(0, -1) : names;
   return segments.flatMap((segment, index): PathToken[] => {
     const last = index === segments.length - 1;
     if (segment === GLOBSTAR) {

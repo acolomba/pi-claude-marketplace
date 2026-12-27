@@ -488,6 +488,30 @@ const PATTERNS: readonly {
   { raw: "**/**", selects: FILES },
 ];
 
+// Each row says whether a pattern selects the path `folder` itself.
+const FOLDERS: readonly {
+  readonly raw: string;
+  readonly folder: string;
+  readonly selects: boolean;
+}[] = [
+  { raw: "src/**", folder: "/work/src", selects: true },
+  { raw: "./src/**", folder: "/work/src", selects: true },
+  { raw: "/src/**", folder: "/work/src", selects: true },
+  { raw: "a/src/**", folder: "/work/a/src", selects: true },
+  { raw: "**/src/**", folder: "/work/a/src", selects: true },
+  { raw: "~/.ssh/**", folder: "/home/reader/.ssh", selects: true },
+  { raw: "//etc/**", folder: "/etc", selects: true },
+  { raw: "*/**", folder: "/work/.env", selects: true },
+  { raw: "src/*", folder: "/work/src", selects: false },
+  { raw: "src/**/**", folder: "/work/src", selects: false },
+  { raw: "src/**", folder: "/work/srcs", selects: false },
+  { raw: "/src/**", folder: "/work/a/src", selects: false },
+];
+
+const FOLDER_ROWS = (["if", "deny"] as const).flatMap((mode) => {
+  return FOLDERS.map((row) => ({ ...row, mode }));
+});
+
 describe("compilePathGlob", () => {
   test("compiles a normalized contained path glob into complete metadata", () => {
     // arrange
@@ -552,7 +576,7 @@ describe("compilePathGlob", () => {
         raw: "//var/**",
         anchor: { kind: "filesystem-root" },
         absoluteBase: "",
-        tokens: [{ kind: "literal", text: "var" }, { kind: "slash" }, { kind: "rest" }],
+        tokens: [{ kind: "literal", text: "var" }],
       },
       paths: {
         zeroSegments: "/var/",
@@ -622,7 +646,7 @@ describe("compilePathGlob", () => {
         raw: "/docs/**",
         anchor: { kind: "project-root" },
         absoluteBase: "/workspace/root",
-        tokens: [{ kind: "literal", text: "docs" }, { kind: "slash" }, { kind: "rest" }],
+        tokens: [{ kind: "literal", text: "docs" }],
       },
       paths: {
         zeroSegments: "/workspace/root/docs/",
@@ -642,7 +666,7 @@ describe("compilePathGlob", () => {
         raw: "src/**",
         anchor: { kind: "cwd" },
         absoluteBase: "/workspace/project",
-        tokens: [{ kind: "literal", text: "src" }, { kind: "slash" }, { kind: "rest" }],
+        tokens: [{ kind: "literal", text: "src" }],
       },
       paths: {
         zeroSegments: "/workspace/project/src/",
@@ -861,6 +885,52 @@ describe("compilePathGlob", () => {
         assert.deepStrictEqual(files, expectedFiles);
       });
     }
+  }
+
+  for (const { raw, folder, selects, mode } of FOLDER_ROWS) {
+    test(`D-CPL4-09: ${raw} selects the folder ${folder} itself (${selects}) in the mode ${mode}`, () => {
+      // arrange
+      const pathGlob = compilePathGlob(raw, WORK, mode);
+
+      // act
+      const selected = pathGlob.testAbsolute(folder);
+
+      // assert
+      assert.strictEqual(selected, selects);
+    });
+  }
+
+  for (const { mode, selects } of [
+    { mode: "if", selects: false },
+    { mode: "deny", selects: true },
+  ] as const) {
+    test(`D-CPL4-09: src/** selects a folder src below another one (${selects}) in the mode ${mode}`, () => {
+      // arrange
+      const pathGlob = compilePathGlob("src/**", WORK, mode);
+
+      // act
+      const selected = pathGlob.testAbsolute("/work/a/src");
+
+      // assert
+      assert.strictEqual(selected, selects);
+    });
+  }
+
+  for (const raw of ["/**", "~/**", "//**"]) {
+    test(`matches ${raw} against every path below its anchor`, () => {
+      // arrange
+      const pathGlob = compilePathGlob(
+        raw,
+        { homedir: "/work", cwd: "/work", projectRoot: "/work" },
+        "deny",
+      );
+
+      // act
+      const selected = pathGlob.testAbsolute("/work/a/b.txt");
+
+      // assert
+      assert.strictEqual(selected, true);
+    });
   }
 
   for (const { raw, selects } of [

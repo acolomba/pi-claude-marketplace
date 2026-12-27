@@ -636,6 +636,29 @@ Feature: Hook configuration
       | PreToolUse | first   | Write     | {tool use 3} | {"file_path":"{project dir}/src/deep/c.txt","content":"three"} | {project dir} |                 | folder    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
       | PreToolUse | first   | Write     | {tool use 3} | {"file_path":"{project dir}/src/deep/c.txt","content":"three"} | {project dir} |                 | children  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
 
+  Scenario: An if path condition that ends in /** also selects a file that has the name of its folder
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name     | event      | matcher | if             |
+      | dir-tree | PreToolUse | Write   | Write(keys/**) |
+      | children | PreToolUse | Write   | Write(keys/*)  |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                           |
+      |       | write | {"path":"keys","content":"one"}     |
+      |       | write | {"path":"lib/keys","content":"two"} |
+      | Done. |       |                                     |
+    When the user prompts "write the files"
+    Then the hooks record these runs in any order:
+      | event      | session | tool name | tool use id  | tool input                                         | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PreToolUse | first   | Write     | {tool use 1} | {"file_path":"{project dir}/keys","content":"one"} | {project dir} |                 | dir-tree  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+
   Scenario: An if path condition reads its signs and letter case as Claude Code does
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source

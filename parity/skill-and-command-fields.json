@@ -433,6 +433,7 @@
         "features/skill/run-tool-limits.feature :: A skill that limits an MCP tool has the call refused before its PreToolUse hooks",
         "features/skill/run-tool-limits.feature :: A skill that limits every tool has each call of its run refused, and the next prompt calls them again",
         "features/skill/run-tool-limits.feature :: A path rule refuses a <call> that its pattern selects in Claude Code",
+        "features/skill/run-tool-limits.feature :: A path rule that ends in /** refuses a <call> of its folder as a whole",
         "features/skill/run-tool-limits.feature :: A Read path rule refuses an edit and a write of its file with Claude Code's texts"
       ],
       "limits": [

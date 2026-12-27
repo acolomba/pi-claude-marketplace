@@ -302,6 +302,24 @@ for (const { rule, call, reads, refusal } of [
     refusal: PATH_DENIED,
   },
   {
+    rule: "Read(src/**)",
+    call: toolCall("grep", { pattern: "TODO", path: "src" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(src/**)",
+    call: toolCall("find", { pattern: "*", path: "./src/" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
+    rule: "Read(src/**)",
+    call: toolCall("ls", { path: "lib/src" }),
+    reads: 2,
+    refusal: PATH_DENIED,
+  },
+  {
     rule: "Write(./c.txt)",
     call: toolCall("write", { path: "c.txt", content: "changed" }),
     reads: 2,

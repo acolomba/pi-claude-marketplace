@@ -156,7 +156,7 @@ test("compiles and evaluates a Read path declaration", () => {
         raw: "src/**",
         anchor: { kind: "cwd" },
         absoluteBase: "/workspace/plugin",
-        tokens: [{ kind: "literal", text: "src" }, { kind: "slash" }, { kind: "rest" }],
+        tokens: [{ kind: "literal", text: "src" }],
       },
       homedir: compileContext.homedir,
     },
