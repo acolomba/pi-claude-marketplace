@@ -722,6 +722,15 @@ function stripBase(absoluteBase: string, absPath: string): string | null {
   return null;
 }
 
+/**
+ * An absolute path below the root of the filesystem, as Claude Code writes it
+ * for a `//` rule: `c:/a` is `c/a`, because the drive of a Windows path counts
+ * as a folder, and a network path starts with the name of its server.
+ */
+function belowFilesystemRoot(absPath: string): string {
+  return absPath.replace(/^([a-z]):/u, "$1").replace(/^\/+/u, "");
+}
+
 // A path of the platform of `pathApi` with `/` separators, as a glob reads it.
 function slashed(p: string, pathApi: typeof path): string {
   return p.split(pathApi.sep).join("/");
@@ -767,7 +776,9 @@ export function compilePathGlob(
         return true;
       }
 
-      const tail = stripBase(foldedBase, slashed(absPath, pathApi).toLowerCase());
+      const file = slashed(absPath, pathApi).toLowerCase();
+      const tail =
+        anchor.kind === "filesystem-root" ? belowFilesystemRoot(file) : stripBase(foldedBase, file);
       return tail !== null && namesPath(tokens, tail);
     },
   };

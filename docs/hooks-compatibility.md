@@ -788,6 +788,7 @@ A matcher that fires on a Pi tool does not change the data the hook receives. Th
 - `src/**` holds only for the folder `src` in the working directory and for what is in it. So `Write(src/**)` also selects a write of a file that is itself named `src`. For a folder `src` at any depth, write `**/src/**`. In `disallowed-tools`, `src/**` holds at any depth (see [Effort and tool limits](skills-commands-compatibility.md#effort-and-tool-limits)).
 - `*` stands for any letters inside one name, `?` for one letter, and `[...]` for one of the letters inside it, such as `[a-c]`. A `\` before a sign makes it a plain letter.
 - Letter case does not count.
+- On Windows, a pattern that starts with `//` takes the drive as its first folder, as in Claude Code: `//c/**/.env` names each `.env` file on drive C, and `//**/.env` the ones on every drive. `//C:/...` selects no file.
 - A pattern that starts with `!` or `#`, or that holds `..`, selects no file. `{a,b}` is plain text.
 
 `**/src/**` does not select a file when the only folder `src` on its path is the working directory or a folder above it. Claude Code selects it. Not built yet (`hook.behavior.if-folder-globs`).

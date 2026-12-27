@@ -1008,6 +1008,13 @@ describe("compilePathGlob", () => {
     { raw: "a.txt", file: "C:\\work\\deep\\a.txt", fires: true },
     { raw: "~/secret/**", file: "C:\\Users\\me\\open\\a.txt", fires: false },
     { raw: "./src/*.ts", file: "C:\\work\\src\\deep\\a.ts", fires: false },
+    { raw: "//c/**/.env", file: "C:\\x\\deep\\.env", fires: true },
+    { raw: "//c/x/**", file: "C:\\x", fires: true },
+    { raw: "//c/**", file: "C:\\", fires: true },
+    { raw: "//**/.env", file: "D:\\.env", fires: true },
+    { raw: "//server/share/**", file: "\\\\server\\share\\a.txt", fires: true },
+    { raw: "//c/**/.env", file: "D:\\x\\.env", fires: false },
+    { raw: "//C:/x/.env", file: "C:\\x\\.env", fires: false },
   ]) {
     test(`matches ${raw} against the Windows path ${file} (${fires}) by its segments`, () => {
       // arrange
