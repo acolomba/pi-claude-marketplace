@@ -169,7 +169,7 @@ Two readers look at the raw value and needed no change: `isMarketplaceRootSource
 - `test:modules` on the last commit: 27,994 tests, 27,992 passed. The two others are the IPv6 cases of `test/platform/http-hook-request.test.ts`, which this container cannot run.
 - `npm run check:static` exits 0. Each commit passed `npm run check:commit` in the hook.
 - `check:merge` was not run. The orchestrator runs it after the wave.
-- A run of the unit tests that logged each text which `parseEntrySource` refused found three tests that passed or failed for the wrong reason. They have object sources now, and only tests about the refusal still give a refused text.
+- A run of the unit tests that logged each text which `parseEntrySource` refused found one test that still passed and no longer proved its title, the hosted plugin source (D-PL5-05) in `test/orchestrators/plugin/info.test.ts`. It has an object source now, and only tests about the refusal still give a refused text.
 
 **Acceptance:** `parseEntrySource` is exported once. The search for a reader of an entry with the old function gives 0. All scenario titles stand. `vars are not scrubbed` gives 0 in `docs/env-vars.md`. D-CPL4-08 and the closed backlog entry each give 1. PENF-03 is still `- [ ]`.
 
