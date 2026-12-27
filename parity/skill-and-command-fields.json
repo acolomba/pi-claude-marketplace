@@ -674,7 +674,7 @@
         "features/skill/run-model.feature :: A typed skill that names a retired Opus runs on the newest Opus",
         "features/slash-command/manifest-forms.feature :: A command map entry's model runs the command on that model"
       ],
-      "note": "An id of Opus 4.0 or 4.1 keeps its own version when the provider of the session still offers it. Another provider with a key counts only when that one has no model of the family.",
+      "note": "An id of Opus 4.0 or 4.1 keeps its own version when the provider of the session still offers it. For any other full id, that provider's older versions come next, and then its newer ones, nearest first. Claude Code steps to older versions only. Another provider with a key counts only when that one has no model of the family.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/model-config#model-aliases"
     },

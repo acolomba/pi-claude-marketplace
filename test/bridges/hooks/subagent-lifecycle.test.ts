@@ -1068,6 +1068,47 @@ describe("the facts of a child (HMAT-01)", () => {
     });
   });
 
+  for (const { label, models, expected } of [
+    {
+      label: "the model of the child's last answer",
+      models: ["claude-plugins/opus", "faux/claude-opus-5-5", "faux/claude-opus-5-6"],
+      expected: { hookAgentModel: "faux/claude-opus-5-6" },
+    },
+    {
+      label: "the last model when a later update names none",
+      models: ["faux/claude-opus-5-6", undefined],
+      expected: { hookAgentModel: "faux/claude-opus-5-6" },
+    },
+    {
+      label: "no model when the updates name only one of the plugin agents",
+      models: ["claude-plugins/opus"],
+      expected: {},
+    },
+  ]) {
+    test(`D-CPL4-09: gives ${label}`, async () => {
+      // arrange
+      const { executor } = recordingExecutor();
+      const host = noticeHost();
+      const lifecycle = lifecycleOf(childRuntime(), host.pi, executor);
+      for (const model of models) {
+        await lifecycle.onUpdate(update("call-1", { totals: { model } }), host.context);
+      }
+
+      // act
+      const facts = await lifecycle.beforeToolResult(
+        result("call-1", { mode: "single" }),
+        host.context,
+      );
+
+      // assert
+      assert.deepStrictEqual(facts, {
+        hookAgentDurationMs: 1200,
+        hookAgentToolCount: 2,
+        ...expected,
+      });
+    });
+  }
+
   test("HMAT-01: the result's own progress gives the totals when no update came", async (t) => {
     // arrange
     const file = await sessionFile(await sessionDirectory(t), "child-1");

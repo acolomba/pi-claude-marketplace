@@ -14,7 +14,8 @@
 // long, gives no id.
 //
 // `-or-older` keeps the bare id of a real model free: pi-subagents refuses a
-// bare id that two providers offer.
+// bare id that two providers offer. The suffix is only a name: a newer version
+// can run too, when the session's provider has nothing else (D-CPL4-02).
 
 import { resolveClaudeModel } from "./claude-model.ts";
 import { canonicalModelName } from "./components/hooks/claude-model-names.ts";
@@ -97,6 +98,26 @@ export function agentModelValue(id: string): string | undefined {
   const value = valueOf(id);
   const model = agentModelOf(value);
   return model.kind === "model" && model.id === id ? value : undefined;
+}
+
+/** Whether `name`, a `provider/id` from a call or a result, names one of our models. */
+export function isAgentModelName(name: string): boolean {
+  return name.trim().toLowerCase().startsWith(`${AGENT_MODEL_PROVIDER}/`);
+}
+
+/**
+ * D-CPL4-09: `name` for a reader outside Pi. A name of one of our models, with
+ * its provider or without it, gives the value that the model stands for, and
+ * keeps the thinking level behind its colon. Any other name stays as it is.
+ */
+export function outsideModelName(name: string): string {
+  const ours = isAgentModelName(name);
+  if (!ours && name.includes("/")) {
+    return name;
+  }
+
+  const id = ours ? name.trim().slice(AGENT_MODEL_PROVIDER.length + 1) : name;
+  return id.replace(/^[^:]*/, (base) => agentModelValue(base) ?? base);
 }
 
 /** The models of `models` that a request can run on, without the virtual ones of this extension. */

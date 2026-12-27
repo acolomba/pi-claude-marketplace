@@ -85,6 +85,42 @@ describe("agentToolResponse (D-RG4-03)", () => {
     ]);
   });
 
+  for (const { label, launched, observed, expected } of [
+    {
+      label: "names the model of the child's answer in place of a model of the plugin agents",
+      launched: "claude-plugins/opus",
+      observed: "faux/claude-opus-5-6",
+      expected: { resolvedModel: "faux/claude-opus-5-6" },
+    },
+    {
+      label: "names the model of the child's answer in place of the one of the launch",
+      launched: "faux/claude-opus-5-6:high",
+      observed: "faux/claude-opus-5-6",
+      expected: { resolvedModel: "faux/claude-opus-5-6" },
+    },
+    {
+      label: "names no model when only a model of the plugin agents is known",
+      launched: "claude-plugins/opus:high",
+      observed: undefined,
+      expected: {},
+    },
+  ]) {
+    test(`D-CPL4-09: ${label}`, () => {
+      // act
+      const response = agentToolResponse({
+        ...agentResult(CALL, { results: [{ model: launched }] }),
+        ...(observed === undefined ? {} : { hookAgentModel: observed }),
+      });
+
+      // assert
+      assert.deepStrictEqual(response, {
+        status: "completed",
+        prompt: "Review the README.",
+        ...expected,
+      });
+    });
+  }
+
   test("HMAT-01: a zero total is named", () => {
     // act
     const response = agentToolResponse({

@@ -298,7 +298,8 @@
       "scenarios": [
         "features/agent/invocation.feature :: An agent runs on the newest model of the family that its file names, also when pi gets it after the install",
         "features/agent/invocation.feature :: An agent of the family of the conversation runs on its model, and an agent that names a version runs on that version",
-        "features/agent/invocation.feature :: An agent goes to another provider with a key only when the provider of the conversation has no model of its family"
+        "features/agent/invocation.feature :: An agent goes to another provider with a key only when the provider of the conversation has no model of its family",
+        "features/agent/invocation.feature :: An agent that names a version runs on the nearest newer one of the conversation's provider before another provider gets its prompt"
       ],
       "limits": [
         {

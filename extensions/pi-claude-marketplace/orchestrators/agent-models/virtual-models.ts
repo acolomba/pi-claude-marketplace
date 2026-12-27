@@ -158,13 +158,14 @@ function scopeFor(
 }
 
 // The model of `choice`, or a sentence for the user, which Pi shows as the
-// error of the request.
-function chosenModel(id: string, choice: AgentModelChoice<RealModel>): RealModel {
+// error of the request. A hook can read it too, so it names the value and not
+// our model.
+function chosenModel(value: string, choice: AgentModelChoice<RealModel>): RealModel {
   if (choice.kind === "unavailable") {
     throw new Error(
       choice.reason === "scope"
-        ? `The setting subagents.modelScope allows no model that can run ${AGENT_MODEL_PROVIDER}/${id}. Add one to its allow list.`
-        : `No model with a key can run ${AGENT_MODEL_PROVIDER}/${id}. Choose a model with /model, or sign in to a provider.`,
+        ? `The setting subagents.modelScope allows no model that can run ${value}. Add one to its allow list.`
+        : `No model with a key can run ${value}. Choose a model with /model, or sign in to a provider.`,
     );
   }
 
@@ -229,7 +230,7 @@ function route(
     parent,
     scope: scopeFor(ctx, registrant, parent),
   });
-  const model = chosenModel(asked.id, choice);
+  const model = chosenModel(value, choice);
   reportChoice(asked.id, choice);
   // A step of the workflow engine asks for a model that is not its session's.
   if (runsOn(ctx, asked)) {

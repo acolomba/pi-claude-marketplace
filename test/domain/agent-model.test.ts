@@ -6,6 +6,8 @@ import {
   agentModelOf,
   agentModelValue,
   allowedModel,
+  isAgentModelName,
+  outsideModelName,
   physicalModels,
   realModel,
   resolveAgentModel,
@@ -136,6 +138,49 @@ describe("agentModelValue", () => {
     // assert
     assert.deepStrictEqual(values, ["opus", "sonnet", "haiku", "fable", "best", "opusplan"]);
   });
+});
+
+describe("isAgentModelName", () => {
+  for (const { name, ours } of [
+    { name: "claude-plugins/opus", ours: true },
+    { name: " Claude-Plugins/OPUS:high ", ours: true },
+    { name: "opus", ours: false },
+    { name: "faux/claude-plugins/opus", ours: false },
+    { name: "claude-plugins-eu/opus", ours: false },
+  ]) {
+    test(`D-CPL4-09: "${name}" ${ours ? "names" : "does not name"} a model of ours`, () => {
+      // act
+      const answer = isAgentModelName(name);
+
+      // assert
+      assert.strictEqual(answer, ours);
+    });
+  }
+});
+
+describe("outsideModelName", () => {
+  for (const { name, shown } of [
+    { name: "claude-plugins/opus", shown: "opus" },
+    { name: "claude-plugins/opus:high", shown: "opus:high" },
+    { name: "claude-plugins/sonnet-1m", shown: "sonnet[1m]" },
+    { name: "claude-plugins/claude-opus-5-5-or-older", shown: "claude-opus-5-5" },
+    { name: "claude-plugins/faux/helper%3Afree:low", shown: "faux/helper:free:low" },
+    { name: " Claude-Plugins/OPUS ", shown: "OPUS" },
+    { name: "claude-opus-5-5-or-older", shown: "claude-opus-5-5" },
+    { name: "opus", shown: "opus" },
+    { name: "faux/helper%3Afree", shown: "faux/helper%3Afree" },
+    { name: "faux/claude-opus-5-5:high", shown: "faux/claude-opus-5-5:high" },
+    { name: "llama3:8b", shown: "llama3:8b" },
+    { name: "", shown: "" },
+  ]) {
+    test(`D-CPL4-09: "${name}" reads as "${shown}" outside Pi`, () => {
+      // act
+      const answer = outsideModelName(name);
+
+      // assert
+      assert.strictEqual(answer, shown);
+    });
+  }
 });
 
 test("physicalModels leaves out the provider of the agent models", () => {
