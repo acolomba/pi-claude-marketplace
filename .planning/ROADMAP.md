@@ -312,7 +312,7 @@ Plans:
 **Trial first**: No. PMDL-01 has one route to try early: a virtual model that a child in Pi's own process also sees (AF-06).
 **Notes**: Plan the alias table and the matcher table first. They are small, and users of `opus` and `sonnet` get an older model until they land. Pin the order of `CLAUDE_CODE_SUBAGENT_MODEL`, the call, and the agent's own model against the documentation before the plan (AR-14).
 **Success Criteria** (what must be TRUE):
-  1. A skill, a command, or an agent with `model: opus` or `model: sonnet` runs on version 5.6 when Pi has that model and a key for it (PMDL-01).
+  1. A skill, a command, or an agent with `model: opus` or `model: sonnet` runs on version 5.6 when the session's provider has that model, or when that provider has no model of the family and another one with a key has it (PMDL-01, D-CPL4-02).
   2. An agent whose model names a family runs on a model of that family that is available when the run starts, without a new install (PMDL-01).
   3. A `PostModelSwitch` hook that names `claude-opus-5-6` or `claude-sonnet-5-6` runs on a switch to that model, a hook for another model does not, and the install reports no matcher mismatch for these names (PMDL-02).
   4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a subagent runs on that model wherever Claude Code lets the variable decide (PMDL-03).
