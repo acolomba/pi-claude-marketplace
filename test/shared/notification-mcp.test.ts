@@ -344,7 +344,7 @@ describe("composeMcpConfigNoticesText", () => {
         names: ["a\u2028b", "token", "mode"],
         resavable: ["a\u2028b", "mode"],
       },
-      line: "a\\u2028b, token, mode. a\\u2028b, mode are secrets only because their values stand in claude-plugins.secrets.json. To change this, make sure that Pi trusts this project, save the values again with /claude:plugin configure hello@mp KEY=VALUE, and then run /reload.",
+      line: "a\\u2028b, token, mode. a\\u2028b, mode are secrets only because their values stand in claude-plugins.secrets.json. To change this, save the values again with /claude:plugin configure hello@mp KEY=VALUE, and then run /reload.",
     },
     {
       label: "a key while claude-plugins.json cannot be read",

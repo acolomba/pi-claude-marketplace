@@ -11,6 +11,7 @@
   - Hooks, MCP servers, skills, commands, and agents use the saved values after `/reload`.
   - Values that are not sensitive are in the user scope's `claude-plugins.json`, also for a plugin that you installed in a project.
   - `configure` and `install --config` save a sensitive option in `claude-plugins.secrets.json` of the user scope, which only your user can read.
+  - The plugin decides which option is sensitive. Before you type a token in a project that you do not trust, run `configure` with only the plugin and look for the word `sensitive`.
   - Only a plugin's hooks get a sensitive option. An MCP server that names one waits, also after you set it. A skill, command, or agent shows a fixed text in its place.
   - An uninstall keeps a plugin's saved options and secrets, and a later install uses them again. To remove them, delete the plugin's entries in both files by hand.
   - A value that does not fit its option stops the hooks, MCP servers, skills, and commands that name it. `list` and `info` say why.

@@ -120,7 +120,7 @@ const OPTION_BLOCKED_CAUSES = {
  * What the user does about the keys that are a secret only because their value
  * stands in the secrets file: a new save moves the value (D-PO4-02). The text
  * does not promise that the server starts, because the server can name another
- * secret too. A project's record moves a value only while Pi trusts the project.
+ * secret too.
  */
 function resaveRemedies(notice: McpOptionBlockedNotice): readonly string[] {
   const keys = (notice.resavable ?? []).map(printable);
@@ -132,12 +132,11 @@ function resaveRemedies(notice: McpOptionBlockedNotice): readonly string[] {
     keys.length === 1
       ? ["is a secret only because its value stands", "the value"]
       : ["are secrets only because their values stand", "the values"];
-  const trust = notice.scope === "project" ? "make sure that Pi trusts this project, " : "";
   const id = printable(`${notice.plugin}@${notice.marketplace}`);
   return [
     `${keys.join(", ")} ${facts} in claude-plugins.secrets.json.`,
     ...correctionFirst(notice.unread ?? []),
-    `To change this, ${trust}save ${values} again with /claude:plugin configure ${id} KEY=VALUE, and then run /reload.`,
+    `To change this, save ${values} again with /claude:plugin configure ${id} KEY=VALUE, and then run /reload.`,
   ];
 }
 

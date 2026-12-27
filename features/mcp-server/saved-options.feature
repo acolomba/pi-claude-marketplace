@@ -1736,7 +1736,62 @@ Feature: MCP server saved options
       """
 
   @adapter-only
-  Scenario: A server that waits for a value saved before Pi trusted the project gets it once the user saves it again (D-PO4-02)
+  Scenario: A value saved before Pi trusted the project reaches the project's server once Pi trusts the project (D-PO-07)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "title": { "type": "string", "title": "Title", "description": "The title.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"titled": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.title}"]}}}
+      """
+    Given the project holds a pi settings file
+    Given pi runs with the scripted model in an untrusted project
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project --config title=dummy-value-7", which did not fail
+    Given the user has chosen to trust the project
+    When the user restarts pi with pi-mcp-adapter
+    Then the mcp configuration file "mcp-adapter.json" of the project scope holds this text:
+      """
+      {
+        "mcpServers": {
+          "plugin_demo_titled_": {
+            "command": "pi-features-absent-mcp-server",
+            "args": [
+              "${PI_CLAUDE_MARKETPLACE_OPTION_57bf2e90940ce177}"
+            ],
+            "env": {
+              "CLAUDE_PLUGIN_ROOT": "{home}/marketplaces/fixtures/plugins/demo",
+              "CLAUDE_PLUGIN_DATA": "{project dir}/.pi/pi-claude-marketplace/data/fixtures/demo"
+            },
+            "directTools": "search",
+            "toolPrefix": "mcp",
+            "requestTimeoutMs": 1800000,
+            "lifecycle": "lazy-keep-alive",
+            "openUi": false,
+            "_piClaudeMarketplace": {
+              "plugin": "demo",
+              "marketplace": "fixtures",
+              "defaultFields": {
+                "requestTimeoutMs": 1800000,
+                "lifecycle": "lazy-keep-alive",
+                "openUi": false
+              }
+            }
+          }
+        }
+      }
+
+      """
+
+  @adapter-only
+  Scenario: A server that waits for a value in the secrets file that the plugin does not mark gets it once the user saves it again (D-PO4-02)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -1753,12 +1808,12 @@ Feature: MCP server saved options
       """
       {"mcpServers": {"titled": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.title}"]}, "both": {"command": "pi-features-absent-mcp-server", "args": ["${user_config.title}", "${user_config.token}"]}}}
       """
-    Given the project holds a pi settings file
-    Given pi runs with the scripted model in an untrusted project
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "title": "dummy-value-7", "token": "dummy-value-8" } } }
+      """
     Given the marketplace "fixtures" is added to the project scope
-    Given the user has run "/claude:plugin install demo@fixtures --scope project --config title=dummy-value-7 --config token=dummy-value-8", which did not fail
-    Given the user has chosen to trust the project
-    When the user restarts pi with pi-mcp-adapter
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     When the user runs "/claude:plugin configure demo@fixtures mode=slow"
     Then the command reports these results:
       | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                                                                                                                                       |

@@ -119,21 +119,23 @@ test("saves the values of a user plugin and reports the version and the reload",
   });
 });
 
-test("D-PO4-02: says after the rows that a value became a secret for a project that Pi does not trust", async (t) => {
+test("D-PO-07: saves an option that the plugin of an untrusted project does not mark in claude-plugins.json", async (t) => {
   // arrange
   const tree = await createTree(t, "untrusted");
   await seedDemo(tree.project, OPTIONS);
   await writeUserConfig(tree, DECLARED);
 
   // act
-  const notification = await configure(tree, [{ key: "mode", text: MARKED }], "demo", false);
+  const notification = await configure(tree, [{ key: "mode", text: "slow" }], "demo", false);
+  const written: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
 
   // assert
   assert.deepStrictEqual(notification, {
-    message:
-      "● catalog [project]\n  ● demo v1.0.0 (configured)\n\n" +
-      "The value of mode is saved in claude-plugins.secrets.json as a secret, because Pi does " +
-      "not trust this project.\n\n/reload to pick up changes",
+    message: "● catalog [project]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes",
+  });
+  assert.deepStrictEqual(written, {
+    ...DECLARED,
+    pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } },
   });
 });
 

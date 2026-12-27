@@ -1855,24 +1855,6 @@ describe("configSaveLines", () => {
     ]);
   });
 
-  test("D-PO4-02: gives what else the user must know about a save after its first line", () => {
-    // act
-    const lines = configSaveLines(
-      "demo@fixtures",
-      {
-        kind: "saved",
-        scopes: [savedScope("user", true)],
-        notices: [],
-        advisories: ["First sentence.", "Second sentence."],
-      },
-      true,
-      [],
-    );
-
-    // assert
-    assert.deepStrictEqual(lines, ["Configuration saved.", "First sentence.", "Second sentence."]);
-  });
-
   test("D-PO4-03: says that --config was applied in part, and gives every sentence", () => {
     // act
     const lines = configSaveLines(

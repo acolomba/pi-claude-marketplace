@@ -815,13 +815,11 @@ function writeRefusalLines(refusal: ConfigWriteRefusal): readonly string[] {
 /**
  * D-PO3-03: what the result of an install says about its `--config` pairs. A
  * save has one line, which names the reload when the result does not ask for
- * one and an enabled plugin waits for it. A line about a value that only the
- * missing trust in the project made a secret follows (D-PO4-02). When the
- * servers of a scope could not follow, two more lines give the sentence of
- * `configure` and the failure. A refusal, and a save that stopped halfway
- * (D-PO4-03), have the line that says so, and then one line for each reason. No
- * line repeats a value (D-PO1-09). `unread` holds each file of the user that
- * cannot be read (D-PO4-02).
+ * one and an enabled plugin waits for it. When the servers of a scope could not
+ * follow, two more lines give the sentence of `configure` and the failure. A
+ * refusal, and a save that stopped halfway (D-PO4-03), have the line that says
+ * so, and then one line for each reason. No line repeats a value (D-PO1-09).
+ * `unread` holds each file of the user that cannot be read (D-PO4-02).
  */
 export function configSaveLines(
   pluginId: string,
@@ -833,7 +831,6 @@ export function configSaveLines(
     const isWaiting = !needsReload && answer.scopes.some(({ enabled }) => enabled);
     return [
       `Configuration saved.${isWaiting ? " Run /reload to use the new values." : ""}`,
-      ...(answer.advisories ?? []),
       ...answer.scopes.flatMap(({ scope, failure }) =>
         failure === undefined ? [] : [unsyncedSentence(scope), failure.error.message],
       ),

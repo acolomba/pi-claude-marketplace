@@ -77,9 +77,9 @@ function answerRows(
 /**
  * Saves the option values of `pairs` for one installed plugin, and sends one row
  * for each scope that has the plugin, or one row that says why a value was not
- * saved. The sentences about a save follow the rows, and then the notices about
- * the plugin's MCP servers (D-PO1-07). A plugin with no record and a held lock
- * have their row in the user scope, whose lock and file it is.
+ * saved. The notices about the plugin's MCP servers follow the rows (D-PO1-07).
+ * A plugin with no record and a held lock have their row in the user scope,
+ * whose lock and file it is.
  */
 export async function configurePlugin(
   request: ConfigurePluginOptions,
@@ -96,16 +96,6 @@ export async function configurePlugin(
     .map(({ scope, row }) => ({ name: marketplace, scope, plugins: [row] }))
     .sort(compareByNameThenScope);
   // One call is one operation, so two rows of one plugin get no tally.
-  notifyWithContext(
-    ctx,
-    run,
-    CONFIGURE_CONTEXT,
-    blocks,
-    undefined,
-    "single",
-    answer.kind === "saved" && answer.advisories !== undefined
-      ? { advisories: answer.advisories }
-      : {},
-  );
+  notifyWithContext(ctx, run, CONFIGURE_CONTEXT, blocks, undefined, "single");
   notifyMcpConfigNotices(ctx, run, answer.kind === "saved" ? answer.notices : []);
 }

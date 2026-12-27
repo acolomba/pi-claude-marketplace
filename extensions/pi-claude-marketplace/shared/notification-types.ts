@@ -1602,10 +1602,9 @@ export type McpOptionBlockedReason =
  * `undeclared` lists the keys of `names` that the plugin does not declare, which
  * `configure` cannot save (D-PO1-07). `resavable` lists the keys of `names`
  * that are a secret only because their value stands in the secrets file: when
- * the user saves such a value again, it moves out of that file (D-PO4-02). In a
- * project, this needs a project that Pi trusts. `unread` lists the files of the
- * user that cannot be read, so `configure` cannot save yet (D-PO4-02). Each of
- * the three is absent when it would be empty.
+ * the user saves such a value again, it moves out of that file (D-PO4-02).
+ * `unread` lists the files of the user that cannot be read, so `configure`
+ * cannot save yet (D-PO4-02). Each of the three is absent when it would be empty.
  */
 export interface McpOptionBlockedNotice {
   readonly kind: "option-blocked";

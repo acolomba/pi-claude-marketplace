@@ -6,7 +6,6 @@ import {
   partialSaveSentence,
   undeclaredKeysSentence,
   unsyncedRow,
-  untrustedSaveSentences,
   type ConfigureMsg,
   type PartialSave,
 } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
@@ -91,15 +90,6 @@ export const PLUGIN_CONFIGURE_FIXTURES: FixtureMap = {
     "configure-saved-disabled": rowFixture([
       block("user", { ...configuredRow("demo", "user", "1.0.0"), needsReload: false }),
     ]),
-    "configure-saved-untrusted": {
-      pi: piWithBothLoaded(),
-      message: {
-        label: CONFIGURE_CONTEXT.Messaging.label,
-        cardinality: "single",
-        marketplaces: [block("project", configuredRow("demo", "project", "1.0.0"))],
-        advisories: untrustedSaveSentences(["mode"]),
-      },
-    },
     // D-PO1-07: the values stand, so only the scope whose file failed gets a warning.
     "configure-saved-unsynced": rowFixture(
       [

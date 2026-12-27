@@ -368,9 +368,11 @@ Only one value of an option counts (D-PO4-02, `features/hook/options.feature`):
 - The value in `claude-plugins.secrets.json` comes first, also when it does not fit the option.
 - A value of a sensitive option in `claude-plugins.json` is used too, and every part of the plugin treats it as a secret.
 - An option that the plugin does not mark as sensitive is a secret while its value stands in `claude-plugins.secrets.json`. You can write it there by hand. When you save that option later with `configure`, the new value goes into `claude-plugins.json`.
-- When only a project that Pi does not trust says that an option is not sensitive, `configure` and `install --config` save its value in `claude-plugins.secrets.json`. The result says so and gives the reason. Such a save also takes an older value of the option out of `claude-plugins.json`. The option then stays a secret, also after you trust the project, until you save its value again with `configure` and run `/reload` (`features/mcp-server/saved-options.feature`).
+- The plugin's own `sensitive` mark decides where `configure` and `install --config` save a value, also in a project that Pi does not trust. When you have two versions of the plugin and one of them marks the option, the value is a secret (D-PO-07, `features/plugin/secrets.feature`).
 
 The next save of an option writes the right file and takes the key out of the other one (`features/plugin/secrets.feature`). No load moves a value.
+
+**Look at the mark before you type a token.** The author of a project's plugin chooses the mark. A plugin can ask for a token and not mark the option as sensitive. A token that you type for it then stands in `claude-plugins.json`, which you may share, and the plugin's skills, commands, and agents can show it. In a project that you do not trust, install the plugin without `--config`, and then run `/claude:plugin configure <plugin>@<marketplace>` with no option. The list shows `sensitive` for each option that the plugin marks. If the mark is missing, do not type the token there.
 
 These parts of the plugin get a secret (D-PO4-04):
 

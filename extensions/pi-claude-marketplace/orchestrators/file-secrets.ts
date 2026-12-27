@@ -7,10 +7,8 @@
 // plugin. When that version marks the option, a save keeps the value in the
 // secrets file, so the notice of a held-back server must not name the command.
 //
-// The other scope's record is read without its lock, as a save reads it. The
-// module does not know whether Pi trusts the project. A project that Pi does
-// not trust can mark an option too, and the notice of a project server names the
-// trust as a condition.
+// The other scope's record is read without its lock, as a save reads it, and
+// whether or not Pi trusts the project (D-PO-07).
 //
 // NFR-5: offline. It names no git surface.
 

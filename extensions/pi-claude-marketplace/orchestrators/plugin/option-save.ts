@@ -22,9 +22,8 @@
 //
 // The project scope's record is read without its lock, as `list` reads it,
 // because the save changes nothing of the project. The record of a project that
-// Pi does not trust counts too, except that it never sends a value to
-// `claude-plugins.json` on its own (D-PO4-02). The answer says for which options
-// this decided, because such a value stays a secret until the next save.
+// Pi does not trust counts as any other: the plugin's own mark decides the file
+// of a value, as in Claude Code (D-PO-07).
 //
 // After the save, and with its lock released, the servers of each scope that
 // has the plugin enabled follow the values: the entries of `mcp-adapter.json`
@@ -71,11 +70,7 @@ import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
 import { syncPluginOptionServers } from "../reconcile/option-withhold.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
 
-import {
-  partialSaveSentence,
-  undeclaredKeysSentence,
-  untrustedSaveSentences,
-} from "./configure.messaging.ts";
+import { partialSaveSentence, undeclaredKeysSentence } from "./configure.messaging.ts";
 
 import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -134,18 +129,15 @@ export type OptionSaveRefusal =
 /**
  * What a save gives: the scopes that have the plugin, of the user scope before
  * the project scope, and the notices of their servers; or why nothing was
- * saved. `advisories` holds what else the user must know about the save, one
- * sentence each, and is absent when there is none. `partial` is a save whose
- * secrets are saved and whose write of `claude-plugins.json` failed (D-PO4-03).
- * `scope` is the scope whose record or file refused, and `sentences` holds one
- * text for each cause.
+ * saved. `partial` is a save whose secrets are saved and whose write of
+ * `claude-plugins.json` failed (D-PO4-03). `scope` is the scope whose record or
+ * file refused, and `sentences` holds one text for each cause.
  */
 export type OptionSaveAnswer =
   | {
       readonly kind: "saved";
       readonly scopes: readonly SavedScope[];
       readonly notices: readonly McpConfigNotice[];
-      readonly advisories?: readonly string[];
     }
   | {
       readonly kind: "refused";
@@ -167,13 +159,7 @@ type RefusedSave = Extract<OptionSaveAnswer, { kind: "refused" }>;
 type StoppedSave = RefusedSave | Extract<OptionSaveAnswer, { kind: "partial" }>;
 
 /** The scopes of a save that wrote every value, or why it stopped. */
-type SaveOutcome =
-  | {
-      readonly kind: "saved";
-      readonly scopes: readonly SavedScope[];
-      readonly advisories?: readonly string[];
-    }
-  | StoppedSave;
+type SaveOutcome = { readonly kind: "saved"; readonly scopes: readonly SavedScope[] } | StoppedSave;
 
 /** One installation of the plugin, and the scope whose state records it. */
 export interface InstalledPlugin {
@@ -184,8 +170,6 @@ export interface InstalledPlugin {
 /** An installation whose recorded options parse. */
 interface DeclaringPlugin extends InstalledPlugin {
   readonly options: UserConfigSchema;
-  /** False for the record of a project that Pi does not trust. */
-  readonly trusted: boolean;
 }
 
 function refusedIn(
@@ -241,34 +225,16 @@ function judgeText(
 }
 
 /**
- * Why a new value of an option is a secret: a record marks the option as
- * sensitive (`marked`), or only a project that Pi does not trust says that it is
- * not (`untrusted`). `plain` is a value that is no secret. Two installed
- * versions can disagree, and the mark of one is enough: users copy and share
- * `claude-plugins.json`, so a value that can be a secret stays out of it. The
- * record of a project that Pi does not trust can mark an option too, but it
- * never decides alone that an option is not sensitive (D-PO4-02).
+ * The file that a new value of an option goes into. The plugin's own mark
+ * decides, whether or not Pi trusts the project (D-PO-07). Two installed
+ * versions can disagree on whether an option is sensitive, and the mark of one
+ * is enough: users copy and share `claude-plugins.json`, so a value that can be
+ * a secret stays out of it (D-PO4-02).
  */
-function secrecyOf(
-  installed: readonly DeclaringPlugin[],
-  key: string,
-): "plain" | "marked" | "untrusted" {
-  const marks = installed.flatMap(({ options, trusted }) => {
-    const option = ownValue(options, key);
-    return option === undefined ? [] : [{ trusted, sensitive: option.sensitive === true }];
-  });
-  if (marks.some(({ sensitive }) => sensitive)) {
-    return "marked";
-  }
-
-  return marks.some(({ trusted }) => trusted) ? "plain" : "untrusted";
-}
-
-/** The file that a new value of an option goes into (D-PO4-02). */
 function fileOf(installed: readonly DeclaringPlugin[], key: string): OptionStoreFile {
-  return secrecyOf(installed, key) === "plain"
-    ? "claude-plugins.json"
-    : "claude-plugins.secrets.json";
+  return installed.some(({ options }) => ownValue(options, key)?.sensitive === true)
+    ? "claude-plugins.secrets.json"
+    : "claude-plugins.json";
 }
 
 /** Judges one pair against each record that declares its key. */
@@ -313,8 +279,6 @@ interface JudgedValues {
   readonly values: ReadonlyMap<string, OptionValue>;
   /** The texts for the secrets file (D-PO4-01). */
   readonly secrets: ReadonlyMap<string, string>;
-  /** The keys of `secrets` that are there only because Pi does not trust the project (D-PO4-02). */
-  readonly untrusted: readonly string[];
 }
 
 /** Gives each value its file. */
@@ -330,7 +294,6 @@ function valuesByFile(
     secrets: new Map(
       entries.filter(([key]) => isSecret(key)).map(([key, value]) => [key, String(value)]),
     ),
-    untrusted: [...judged.keys()].filter((key) => secrecyOf(installed, key) === "untrusted"),
   };
 }
 
@@ -454,7 +417,7 @@ async function writeSecrets(
  */
 async function writePlainValues(
   { user, pluginId, current, assertLockHeld }: SaveTarget,
-  { values, secrets, untrusted }: JudgedValues,
+  { values, secrets }: JudgedValues,
   gone: readonly string[],
   scope: Scope,
 ): Promise<StoppedSave | undefined> {
@@ -479,11 +442,7 @@ async function writePlainValues(
     }
 
     const save = { saved: [...secrets.keys()], unsaved: [...values.keys()], gone, remaining };
-    const sentences = [
-      partialSaveSentence(save),
-      ...untrustedSaveSentences(untrusted),
-      ...failure.sentences,
-    ];
+    const sentences = [partialSaveSentence(save), ...failure.sentences];
     return secrets.size === 0
       ? { ...failure, sentences }
       : { kind: "partial", scope, reason: writeFailureReason(err), sentences };
@@ -540,8 +499,7 @@ async function saveOptions(
       return refusedIn(scope, "unreadable", [cause.message]);
     }
 
-    const trusted = scope === "user" || request.projectTrusted;
-    declaring.push({ scope, record, options: declared.schema, trusted });
+    declaring.push({ scope, record, options: declared.schema });
   }
 
   const savedFiles = savedFilesOf(current, secretsFile, pluginId);
@@ -562,8 +520,7 @@ async function saveOptions(
     enabled: !isRecordedButDisabled(record),
     synced: false,
   }));
-  const advisories = untrustedSaveSentences(judged.untrusted);
-  return { kind: "saved", scopes, ...(advisories.length === 0 ? {} : { advisories }) };
+  return { kind: "saved", scopes };
 }
 
 /**
@@ -573,13 +530,13 @@ async function saveOptions(
  */
 async function syncSavedScopes(
   { cwd, plugin, marketplace, projectTrusted }: OptionSaveRequest,
-  saved: Extract<SaveOutcome, { kind: "saved" }>,
+  saved: readonly SavedScope[],
   sync: SyncPluginServers,
 ): Promise<OptionSaveAnswer> {
   const projectLoads = await projectScopeLoads(cwd, projectTrusted);
   const scopes: SavedScope[] = [];
   const notices: McpConfigNotice[] = [];
-  for (const { scope, version, enabled } of saved.scopes) {
+  for (const { scope, version, enabled } of saved) {
     const entry: SavedScope = { scope, version, enabled, synced: false };
     if (!enabled || (scope === "project" && !projectLoads)) {
       scopes.push(entry);
@@ -596,7 +553,7 @@ async function syncSavedScopes(
     }
   }
 
-  return { ...saved, scopes, notices };
+  return { kind: "saved", scopes, notices };
 }
 
 /**
@@ -637,5 +594,5 @@ export async function savePluginOptions(
     return kept.stopped ?? writeFailed("user", err);
   }
 
-  return saved.kind === "saved" ? syncSavedScopes(request, saved, sync) : saved;
+  return saved.kind === "saved" ? syncSavedScopes(request, saved.scopes, sync) : saved;
 }

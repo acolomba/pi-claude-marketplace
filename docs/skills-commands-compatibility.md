@@ -62,7 +62,7 @@ The value is plain text. The model reads the letters that you saved, and nothing
 
 These rules say what a reference gives:
 
-- A sensitive option gives `[sensitive option 'KEY' not available in skill content]` (`features/skill/options.feature:7`, D-PG10-09). So does every option whose value stands in `claude-plugins.secrets.json`, also when the plugin does not mark it (`features/skill/options.feature:843`, D-PO4-04). When you save the value of such an option again with `configure`, it moves out of that file. It stays there while Pi does not trust the only project with the plugin, or while another installed version of the plugin marks the option. See [Secrets](env-vars.md#secrets).
+- A sensitive option gives `[sensitive option 'KEY' not available in skill content]` (`features/skill/options.feature:7`, D-PG10-09). So does every option whose value stands in `claude-plugins.secrets.json`, also when the plugin does not mark it (`features/skill/options.feature:843`, D-PO4-04). When you save the value of such an option again with `configure`, it moves out of that file. It stays there while another installed version of the plugin marks the option. See [Secrets](env-vars.md#secrets).
 - An optional option with no saved value and no default stays as written (`features/skill/options.feature:7`, D-PG10-08). A `required` one stops the start. See [When an option is not set](#when-an-option-is-not-set).
 - A plugin that declares no `userConfig` keeps every reference as written, as Claude Code does (`features/skill/options.feature:51`, D-PG10-21).
 - No frontmatter field takes a value, as in Claude Code (`features/skill/options.feature:695`, D-PO2-06). So the model's list of skills shows a `description` with the reference as the author wrote it.

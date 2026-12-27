@@ -453,7 +453,7 @@ Feature: Plugin secrets
       | call | role | text     |
       | 1    | user | say done |
 
-  Scenario: In a project that Pi does not trust, configure keeps a value out of claude-plugins.json when only that project calls the option not sensitive, and says so (D-PO4-02)
+  Scenario: In a project that Pi does not trust, configure saves an option that the plugin does not mark as sensitive in claude-plugins.json (D-PO-07)
     Given the project holds a pi settings file
     Given pi runs with the scripted model in an untrusted project
     Given the marketplace "shadow" is published as a dir source
@@ -476,28 +476,27 @@ Feature: Plugin secrets
       """
       { "pluginSecrets": { "demo@shadow": { "token": "dummy-value-6" } } }
       """
-    Given the config bytes of the user scope are remembered
     When the user runs "/claude:plugin configure demo@shadow token=dummy-value-7=="
     Then the command reports these results:
-      | kind    | severity | needs reload | advisories                                                                                                      |
-      | cascade | info     | true         | The value of token is saved in claude-plugins.secrets.json as a secret, because Pi does not trust this project. |
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id          | name | status     | reasons | version | scope   |
       | shadow           | project           | demo@shadow | demo | configured |         | 1.0.0   | project |
-    Then the config bytes of the user scope are unchanged
-    Then the secrets file of the user scope has the mode 600 and this text:
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       {
-        "pluginSecrets": {
-          "demo@shadow": {
-            "token": "dummy-value-7=="
-          }
-        }
+        "demo@fixtures": { "options": { "mode": "slow" } },
+        "demo@shadow": { "options": { "token": "dummy-value-7==" } }
       }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {}
 
       """
 
-  Scenario: In a project that Pi does not trust, install keeps a value out of claude-plugins.json when only that project calls the option not sensitive, and says so (D-PO4-02)
+  Scenario: In a project that Pi does not trust, install saves an option that the plugin does not mark as sensitive in claude-plugins.json (D-PO-07)
     Given the project holds a pi settings file
     Given pi runs with the scripted model in an untrusted project
     Given the marketplace "shadow" is published as a dir source
@@ -519,24 +518,23 @@ Feature: Plugin secrets
       """
       { "pluginSecrets": { "demo@shadow": { "token": "dummy-value-6" } } }
       """
-    Given the config bytes of the user scope are remembered
     When the user runs "/claude:plugin install demo@shadow --scope project --config token=dummy-value-7=="
     Then the command reports these results:
-      | kind    | severity | needs reload | advisories                                                                                                                            |
-      | cascade | info     | true         | Configuration saved., The value of token is saved in claude-plugins.secrets.json as a secret, because Pi does not trust this project. |
+      | kind    | severity | needs reload | advisories           |
+      | cascade | info     | true         | Configuration saved. |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id          | name | status    | reasons | version | scope   |
       | shadow           | project           | demo@shadow | demo | installed |         | 1.0.0   | project |
-    Then the config bytes of the user scope are unchanged
-    Then the secrets file of the user scope has the mode 600 and this text:
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       {
-        "pluginSecrets": {
-          "demo@shadow": {
-            "token": "dummy-value-7=="
-          }
-        }
+        "demo@fixtures": { "options": { "mode": "slow" } },
+        "demo@shadow": { "options": { "token": "dummy-value-7==" } }
       }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {}
 
       """
 
