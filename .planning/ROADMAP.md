@@ -94,7 +94,7 @@ maintainer chose both routes on 2026-12-26 (D-PO-04).
 - [x] **Phase 1: Saved Values in Hooks and MCP Servers** - A user sets a non-secret option with `configure`, and the plugin's hooks and MCP servers use it (completed 2026-12-26)
 - [x] **Phase 2: Saved Values in Skills, Commands, and Agents** - The plugin's content shows a saved value as plain text, and every component follows a changed value after `/reload` (completed 2026-12-26)
 - [x] **Phase 3: Install Values and Unset Options** - `install --config` sets options, and a plugin with unset options installs and says what is missing (completed 2026-12-27)
-- [ ] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and both stores last as long as the plugin
+- [x] **Phase 4: Secrets File and Lifecycle** - Secrets sit in a file that only the user can read, and both stores last as long as the plugin (completed 2026-12-27)
 - [ ] **Phase 5: Secrets in MCP Servers** - A server that needs a secret connects with it under both MCP implementations, and the secret stays out of Pi's environment
 - [ ] **Phase 6: Dialog and Documents** - A masked form sets the options in the terminal, and the documents describe the complete result
 
@@ -220,7 +220,7 @@ Plans:
   4. The uninstall of a plugin's last installation deletes its saved values and its secrets. They stay while the plugin is installed in the other scope or while an install record cannot be read. `update`, `reinstall`, `disable`, `enable`, `apply`, and `reset` keep them (OPTLIFE-01, OPTLIFE-02).
   5. Each of these behaviors has a cucumber scenario that fails without the change. One scenario looks for the secret in Pi's environment and in every file that the extension writes.
 
-**Plans**: 9/9 plans executed
+**Plans**: 9/9 plans complete
 
 Plans:
 
@@ -447,7 +447,7 @@ Plans:
 | 1. Saved Values in Hooks and MCP Servers | 12/12 | Complete    | 2026-12-26 |
 | 2. Saved Values in Skills, Commands, and Agents | 5/5 | Complete    | 2026-12-26 |
 | 3. Install Values and Unset Options | 7/7 | Complete    | 2026-12-27 |
-| 4. Secrets File and Lifecycle | 9/9 | In Progress | - |
+| 4. Secrets File and Lifecycle | 9/9 | Complete    | 2026-12-27 |
 | 5. Secrets in MCP Servers | 0/TBD | Not started | - |
 | 6. Dialog and Documents | 0/TBD | Not started | - |
 

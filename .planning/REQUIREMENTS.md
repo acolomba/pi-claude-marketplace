@@ -14,9 +14,9 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 ### Storage
 
 - [x] **OPTST-01**: A value that a user sets for a non-sensitive option is saved in the user scope's `claude-plugins.json`, under the plugin's `<plugin>@<marketplace>` id, and it survives `/reload` and a restart of Pi.
-- [ ] **OPTST-02**: A value of a sensitive option is saved in a separate user-scope file that only the user can read (mode 0600). It is never written to `claude-plugins.json`, `state.json`, `mcp-adapter.json`, or staged content.
+- [x] **OPTST-02**: A value of a sensitive option is saved in a separate user-scope file that only the user can read (mode 0600). It is never written to `claude-plugins.json`, `state.json`, `mcp-adapter.json`, or staged content.
 - [x] **OPTST-03**: Option values in a project's files are ignored. A plugin installed in project scope uses the values of the user scope.
-- [ ] **OPTST-04**: No command output, notification, error, or debug line shows the value of a sensitive option.
+- [x] **OPTST-04**: No command output, notification, error, or debug line shows the value of a sensitive option.
 - [x] **OPTST-05**: When a store cannot be read or holds a value that the plugin's schema refuses, the parts of the plugin that name the option are refused with a reason, and the file is left as it was.
 
 ### Use of the values
@@ -41,7 +41,7 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 - [x] **OPTCMD-03**: A user can set options of an installed plugin with `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE`. A refused key or value saves nothing and reports the reason, and options left out keep their values.
 - [x] **OPTCMD-04**: Where no dialog can open, `configure` with no value lists each option as required or optional, sensitive or not, and set or not set.
 - [x] **OPTCMD-05**: `info` shows which options of a plugin are set, and tab completion offers `configure`, the installed plugins that declare options, and their option keys.
-- [ ] **OPTCMD-06**: `--config` and `configure` accept a sensitive option. Phase research first checks whether Pi writes a typed line to disk. If it does, the maintainer decides before this is built. A line that stays in memory only is accepted.
+- [x] **OPTCMD-06**: `--config` and `configure` accept a sensitive option. Phase research first checks whether Pi writes a typed line to disk. If it does, the maintainer decides before this is built. A line that stays in memory only is accepted.
 
 ### Install without every value
 
@@ -60,8 +60,8 @@ included. It closes BACKLOG USRCFG-01 and builds D-PO-01 to D-PO-03.
 
 ### Lifecycle
 
-- [ ] **OPTLIFE-01**: The uninstall of a plugin's last installation deletes its saved values and secrets. They stay while the plugin is still installed in the other scope or while an install record cannot be read.
-- [ ] **OPTLIFE-02**: `update`, `reinstall`, `disable`, `enable`, `apply`, and `reset` keep the saved values and secrets.
+- [x] **OPTLIFE-01**: The uninstall of a plugin's last installation deletes its saved values and secrets. They stay while the plugin is still installed in the other scope or while an install record cannot be read.
+- [x] **OPTLIFE-02**: `update`, `reinstall`, `disable`, `enable`, `apply`, and `reset` keep the saved values and secrets.
 
 ### Documents
 
@@ -96,9 +96,9 @@ gate passes on the final tree.
 | Requirement | Phase   | Status  |
 | ----------- | ------- | ------- |
 | OPTST-01    | Phase 1 | Complete |
-| OPTST-02    | Phase 4 | Pending |
+| OPTST-02    | Phase 4 | Complete |
 | OPTST-03    | Phase 1 | Complete |
-| OPTST-04    | Phase 4 | Pending |
+| OPTST-04    | Phase 4 | Complete |
 | OPTST-05    | Phase 1 | Complete |
 | OPTUSE-01   | Phase 1 | Complete |
 | OPTUSE-02   | Phase 2 | Complete |
@@ -114,7 +114,7 @@ gate passes on the final tree.
 | OPTCMD-03   | Phase 1 | Complete |
 | OPTCMD-04   | Phase 3 | Complete |
 | OPTCMD-05   | Phase 3 | Complete |
-| OPTCMD-06   | Phase 4 | Pending |
+| OPTCMD-06   | Phase 4 | Complete |
 | OPTREQ-01   | Phase 3 | Complete |
 | OPTREQ-02   | Phase 3 | Complete |
 | OPTREQ-03   | Phase 3 | Complete |
@@ -124,8 +124,8 @@ gate passes on the final tree.
 | OPTDLG-04   | Phase 6 | Pending |
 | OPTDLG-05   | Phase 6 | Pending |
 | OPTDLG-06   | Phase 6 | Pending |
-| OPTLIFE-01  | Phase 4 | Pending |
-| OPTLIFE-02  | Phase 4 | Pending |
+| OPTLIFE-01  | Phase 4 | Complete |
+| OPTLIFE-02  | Phase 4 | Complete |
 | OPTDOC-01   | Phase 6 | Pending |
 
 **Coverage:**
