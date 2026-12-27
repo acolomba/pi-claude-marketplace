@@ -6,6 +6,7 @@
 
   - An agent now runs on the `model` of its file. This can cost more or less than the model of the conversation. `--map-model` has no effect any more.
   - An agent that you installed earlier changes with `reinstall` or with the next update of its plugin, also an automatic one.
+  - An agent that you installed earlier with `--map-model` and that names a Claude model changes at once, with its next call.
   - If you cannot run an agent's model, the agent runs on the model of the conversation, and a warning says so.
   - An agent that `/run`, a workflow, or another extension starts keeps the model of the conversation or your `subagents.defaultModel`.
   - `opus` and `best` now select Opus 5.6, and `sonnet` and `opusplan` select Sonnet 5.6, in skills, commands, and hooks.

@@ -160,6 +160,20 @@ Given(
   },
 );
 
+// D-CPL4-07: the index row that an earlier release wrote for an agent whose
+// `model` it did not know, with the warning that only such a row holds.
+Given(
+  "an earlier release installed the agent {string} in the user scope and did not know its model {string}",
+  async function (this: ScenarioWorld, generatedName: string, model: string) {
+    const file = path.join(this.scopeRoot("user"), "pi-claude-marketplace", "agents-index.json");
+    const index = JSON.parse(await readFile(file, "utf8")) as { readonly agents: JsonObject[] };
+    const row = index.agents.find((agent) => agent.generatedName === generatedName);
+    assert.strictEqual(row?.originalModel, model);
+    row.warnings = [`unknown model "${model}" -- omitted from generated frontmatter`];
+    await writeFile(file, `${JSON.stringify(index, null, 2)}\n`);
+  },
+);
+
 // D-RG6-03: the file of an installed agent after damage, with its index row
 // kept. The doc string holds the text without the line feed that ends the file.
 Given(

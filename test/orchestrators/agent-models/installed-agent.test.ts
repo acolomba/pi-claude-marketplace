@@ -165,7 +165,30 @@ describe("agentFileModel", () => {
   ]) {
     test(`D-CPL-08: ${words} of the plugin gives the kind ${expected.kind}`, () => {
       // act
-      const model = agentFileModel(originalModel === undefined ? {} : { originalModel });
+      const model = agentFileModel(
+        rowOf("/agents/plain.md", originalModel ? { originalModel } : {}),
+      );
+
+      // assert
+      assert.deepStrictEqual(model, expected);
+    });
+  }
+
+  for (const { originalModel, expected } of [
+    { originalModel: "gpt-5", expected: { kind: "none" } },
+    { originalModel: " openai/gpt-5 ", expected: { kind: "none" } },
+    { originalModel: "fable", expected: { kind: "value", value: "fable" } },
+    { originalModel: " Opus ", expected: { kind: "value", value: " Opus " } },
+  ]) {
+    test(`D-CPL4-07: the value ${originalModel} that an earlier release did not know gives the kind ${expected.kind}`, () => {
+      // arrange
+      const warnings = [
+        "source description was missing or empty -- using fallback",
+        `unknown model "${originalModel}" -- omitted from generated frontmatter`,
+      ];
+
+      // act
+      const model = agentFileModel(rowOf("/agents/plain.md", { originalModel, warnings }));
 
       // assert
       assert.deepStrictEqual(model, expected);

@@ -98,7 +98,13 @@ If Pi trusts the project, the `modelScope` in its `.pi/settings.json` replaces y
 
 ### Agents of an earlier release
 
-An agent that you installed with an earlier release keeps its file until you run `/claude:plugin reinstall --keep-data`, or until its plugin is updated, also by autoupdate. After that, the agent runs on the model that its author chose, which can cost more. A `/reload` alone changes no agent file (D-CPL4-07).
+An agent that you installed with an earlier release keeps its file until you run `/claude:plugin reinstall --keep-data`, or until its plugin is updated, also by autoupdate. A `/reload` alone changes no agent file (D-CPL4-07). When the agent gets the model that its author chose depends on how you installed it:
+
+- Without `--map-model`: after the reinstall or the update. Until then, the extension does not know the model.
+- With `--map-model` and a Claude model, such as `opus`: at once, with the next call of the tool `subagent`. The older model in the agent file does not count any more.
+- With `--map-model` and another model, such as `gpt-5`: after the reinstall or the update. Until then, the agent runs as before, and no warning shows.
+
+The model that the author chose can cost more or less than the one before.
 
 ## Memory
 

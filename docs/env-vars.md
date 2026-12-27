@@ -414,7 +414,7 @@ In Claude Code, the variable reaches more subagents than here. These get no mode
 - An agent that a workflow, `/run` of pi-subagents, or another extension starts, because no extension can set the model of such a start.
 - An agent that no plugin installed, such as your own agents and those that come with pi-subagents. To give them a model, set `subagents.defaultModel` in Pi's settings.
 
-An agent that you installed with an earlier release has no `model` in its file unless you used `--map-model`. So the variable can decide for it although its plugin names a model. Run `/claude:plugin reinstall --keep-data`, then `/reload`.
+An agent that you installed with an earlier release has no `model` in its file unless you used `--map-model` and its plugin names a Claude model. So the variable can decide for it although its plugin names a model. Run `/claude:plugin reinstall --keep-data`, then `/reload`.
 
 Claude Code also takes the variable from `env` in its settings. Pi has no such key (`setting.key.env`), so set the variable before you start Pi. The value stays the same until you start Pi again.
 
