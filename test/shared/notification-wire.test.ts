@@ -1011,7 +1011,8 @@ for (const { title, notices, expectedValid } of [
     expectedValid: true,
   },
   {
-    title: "accepts an option-blocked notice with the keys that configure cannot save (D-PO1-07)",
+    title:
+      "accepts an option-blocked notice with the keys that the plugin does not declare (D-PO1-07)",
     notices: [
       {
         kind: "option-blocked",
@@ -1022,11 +1023,43 @@ for (const { title, notices, expectedValid } of [
         marketplace: "mp",
         names: ["token", "extra"],
         reason: "unset",
-        sensitive: ["token"],
         undeclared: ["extra"],
       },
     ],
     expectedValid: true,
+  },
+  {
+    title: "accepts an option-blocked notice with the secret reason (D-PO4-04)",
+    notices: [
+      {
+        kind: "option-blocked",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "p",
+        server: "s",
+        marketplace: "mp",
+        names: ["token"],
+        reason: "secret",
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "rejects an option-blocked notice with a member that tells sensitive keys (D-PO4-04)",
+    notices: [
+      {
+        kind: "option-blocked",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "p",
+        server: "s",
+        marketplace: "mp",
+        names: ["token"],
+        reason: "secret",
+        sensitive: ["token"],
+      },
+    ],
+    expectedValid: false,
   },
   {
     title: "accepts an option-blocked notice with the unreadable reason (D-PO1-05)",

@@ -1287,3 +1287,50 @@ Feature: Plugin options
       | plugin version                 | 1.0.0                                                                                |
       | severity                       | info                                                                                 |
     Then no result of the command contains "dummy-value-7"
+
+  Scenario: An option that an update makes sensitive loses its variable after the command (D-PO4-04)
+    Given pi runs with the scripted model
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode." }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "dummy-value-7" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.1.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.1.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "sensitive": true }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin update demo@fixtures"
+    Given the scripted model plays these steps:
+      | reply | tool | arguments                                                   |
+      |       | bash | {"command": "printf %s \"$PI_CLAUDE_MARKETPLACE_OPTIONS\""} |
+      | Done. |      |                                                             |
+    When the user prompts "show the plugin options"
+    Then the model receives these calls:
+      | call | role        | text                                                                      |
+      | 1    | user        | show the plugin options                                                   |
+      | 2    | user        | show the plugin options                                                   |
+      | 2    | assistant   | tool call bash {"command":"printf %s \"$PI_CLAUDE_MARKETPLACE_OPTIONS\""} |
+      | 2    | tool result | bash returned: (no output)                                                |

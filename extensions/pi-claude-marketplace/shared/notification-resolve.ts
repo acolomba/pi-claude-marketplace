@@ -906,7 +906,6 @@ function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice 
         marketplace: redactCredentials(notice.marketplace),
         server: redactCredentials(notice.server),
         names: redactedAll(notice.names),
-        ...(notice.sensitive === undefined ? {} : { sensitive: redactedAll(notice.sensitive) }),
         ...(notice.undeclared === undefined ? {} : { undeclared: redactedAll(notice.undeclared) }),
       };
     case "ca-file-removed":

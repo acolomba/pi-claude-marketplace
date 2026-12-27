@@ -51,6 +51,14 @@ function tokenOptions(token?: unknown): ResolvedOptions {
   );
 }
 
+/** `tokenOptions` with a sensitive `token`. */
+function secretOptions(token?: unknown): ResolvedOptions {
+  return resolveOptions(
+    { token: { ...TOKEN, sensitive: true }, note: NOTE_OPTION },
+    token === undefined ? undefined : { kind: "values", values: new Map([["token", token]]) },
+  );
+}
+
 /** The option `note` of `demo`, beside a saved `token` that it does not declare and that is too long. */
 const LONG_UNDECLARED = resolveOptions(
   { note: NOTE_OPTION },
@@ -471,6 +479,16 @@ describe("syncWithheldOptionServers", () => {
       env: { PI_CM_TOOLS: "~/tools" },
     },
     {
+      title: "is a saved secret (D-PO4-04)",
+      facts: factsWith(secretOptions("dummy-value-7")),
+      env: {},
+    },
+    {
+      title: "is a missing secret (D-PO4-04)",
+      facts: factsWith(secretOptions()),
+      env: {},
+    },
+    {
       title: "belongs to a record that does not parse",
       facts: factsWith({ ...resolveOptions({}), unreadable: true }),
       env: {},
@@ -557,6 +575,22 @@ describe("syncWithheldOptionServers", () => {
       facts: { servers: UNREADABLE_SERVERS, options: tokenOptions({ a: 1 }) },
       arg: OPTION,
       heldBefore: false,
+      heldAfter: true,
+    },
+    {
+      title: "holds back an entry that names a saved secret (D-PO4-04)",
+      key: "plugin_demo_keyed_",
+      facts: { servers: UNREADABLE_SERVERS, options: secretOptions("dummy-value-7") },
+      arg: OPTION,
+      heldBefore: false,
+      heldAfter: true,
+    },
+    {
+      title: "keeps back an entry that names a secret that is saved by now (D-PO4-04)",
+      key: "plugin_demo_keyed_",
+      facts: { servers: UNREADABLE_SERVERS, options: secretOptions("dummy-value-7") },
+      arg: OPTION,
+      heldBefore: true,
       heldAfter: true,
     },
     {

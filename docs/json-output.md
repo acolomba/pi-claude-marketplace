@@ -930,7 +930,6 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 | `fields`      | string[] | conditional | Required for `override-kept` and `tool-rules-unenforced`. Field names, in their file order.                                                                                             |
 | `names`       | string[] | conditional | Required for `variables-missing` and `credentials-blanked`: variable names. Required for `option-blocked`: option keys. Each in first-seen order.                                       |
 | `reason`      | string   | conditional | Required for `ca-file-removed`: McpCaFileRemovedReason, why the entry no longer holds the `caFile`. Required for `option-blocked`: McpOptionBlockedReason, why the server is held back. |
-| `sensitive`   | string[] | optional    | For `option-blocked`: the keys of `names` that are sensitive, which `/claude:plugin configure` cannot save. Absent when there is none.                                                  |
 | `undeclared`  | string[] | optional    | For `option-blocked`: the keys of `names` that the plugin does not declare. Absent when there is none.                                                                                  |
 
 <!-- /fields -->
@@ -1123,7 +1122,7 @@ The `McpServerStatus` tokens depend on the MCP implementation that Pi runs. pi-m
 
 `McpCaFileRemovedReason`: `not-https`, `origin-changed`, `url-unresolved`, `entry-removed`.
 
-`McpOptionBlockedReason`: `unreadable`, `refused`, `too-long`, `unset`, `home-path`.
+`McpOptionBlockedReason`: `secret`, `unreadable`, `refused`, `too-long`, `unset`, `home-path`.
 
 ## Limitations
 

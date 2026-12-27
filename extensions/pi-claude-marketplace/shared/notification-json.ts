@@ -339,7 +339,6 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
         marketplace: notice.marketplace,
         names: [...notice.names],
         reason: notice.reason,
-        ...(notice.sensitive === undefined ? {} : { sensitive: [...notice.sensitive] }),
         ...(notice.undeclared === undefined ? {} : { undeclared: [...notice.undeclared] }),
       };
   }

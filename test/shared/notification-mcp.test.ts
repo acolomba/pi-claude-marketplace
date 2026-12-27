@@ -289,16 +289,6 @@ describe("composeMcpConfigNoticesText", () => {
 
   for (const { label, notice, line } of [
     {
-      label: "a sensitive option whose value the file holds",
-      notice: { names: ["token", "count"], reason: "refused", sensitive: ["token"] },
-      line: 'because the saved values of these plugin options cannot be used: token, count. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload. Remove token from the entry of hello@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
-    },
-    {
-      label: "a sensitive option with no value",
-      notice: { names: ["token"], reason: "unset", sensitive: ["token"] },
-      line: "because it names plugin options that have no value: token. token is sensitive, and claude-plugins.json cannot hold its value.",
-    },
-    {
       label: "an option that the plugin does not declare",
       notice: { names: ["a\u2028b"], reason: "unset", undeclared: ["a\u2028b"] },
       line: "because it names plugin options that have no value: a\\u2028b. The plugin does not declare a\\u2028b, and no saved option can have this name.",
@@ -335,6 +325,28 @@ describe("composeMcpConfigNoticesText", () => {
       );
     });
   }
+
+  test("D-PO4-04: an option-blocked line with the reason secret ends after its last key, with control characters escaped", () => {
+    // act
+    const text = composeMcpConfigNoticesText("option-blocked", [
+      {
+        kind: "option-blocked",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "hello",
+        server: "srv",
+        marketplace: "mp",
+        names: ["token", "a\u2028b"],
+        reason: "secret",
+      },
+    ]);
+
+    // assert
+    assert.strictEqual(
+      text,
+      'MCP server left out.\n\nServer "srv" from hello is held back in the user-scope mcp-adapter.json, because it names secret plugin options, and this server cannot get a secret yet: token, a\\u2028b.',
+    );
+  });
 
   test("D-PG10-11: a home-path option-blocked line names the server, its plugin, the file, and each key, with control characters escaped", () => {
     // act

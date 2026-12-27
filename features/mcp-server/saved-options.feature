@@ -1013,7 +1013,7 @@ Feature: MCP server saved options
       """
 
   @mcp
-  Scenario: The notices of an install tell apart the options that configure cannot save (D-PO1-07)
+  Scenario: The notices of an install name a secret that a server cannot get and an option that the plugin does not declare (D-PO4-04, D-PO1-07)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """
       {
@@ -1036,9 +1036,9 @@ Feature: MCP server saved options
       """
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                                | notices                                                                                                                                                                                                                                                                                                                                                                                     |
-      | cascade            | info     | true         | 2                   | 0                      | 2 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                                                                                                                                                                                                                                             |
-      | mcp-config-notices | warning  | false        |                     |                        |                                                                                           | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["count","token"],"reason":"refused","sensitive":["token"]},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","marketplace":"fixtures","names":["region"],"reason":"unset","undeclared":["region"]}] |
+      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                                | notices                                                                                                                                                                                                                                                                                                                                                      |
+      | cascade            | info     | true         | 2                   | 0                      | 2 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                                                                                                                                                                                                              |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                           | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["token"],"reason":"secret"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"tagged","marketplace":"fixtures","names":["region"],"reason":"unset","undeclared":["region"]}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |

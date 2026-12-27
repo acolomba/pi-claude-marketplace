@@ -147,6 +147,21 @@ test("D-PG10-21: a server that names a plugin option with no value gives no conf
   assert.strictEqual(config, undefined);
 });
 
+test("D-PO4-04: a server that names a saved secret gives no config", () => {
+  // arrange
+  const server = { command: "node", env: { TOKEN: "${user_config.token}" } };
+  const options = resolveOptions(
+    { token: { type: "string", title: "Token", description: "The token.", sensitive: true } },
+    { kind: "values", values: new Map([["token", "dummy-value-7"]]) },
+  );
+
+  // act
+  const config = builtinServerConfig(server, { ...CONTEXT, options }, undefined);
+
+  // assert
+  assert.strictEqual(config, undefined);
+});
+
 test("D-PG10-21: a server that names no option gives a config under declared options", () => {
   // arrange
   const server = { command: "node" };

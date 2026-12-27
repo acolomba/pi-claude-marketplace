@@ -1581,25 +1581,25 @@ export interface McpCaFileRemovedNotice {
 
 /**
  * D-PG10-21 / D-PO1-05: why a stage held back the entry of a plugin server in
- * `mcp-adapter.json`.
- * `unreadable`: a field names a plugin option while the saved option values
- * cannot be read. `refused`: a field names a plugin option whose saved value
- * does not fit. `too-long`: a field names a plugin option whose text is too
- * long for an environment variable. `unset`: a field names a plugin option that
- * has no value.
+ * `mcp-adapter.json`. `secret` (D-PO4-04): a field names a sensitive plugin
+ * option, and no MCP server can get a secret yet. `unreadable`: a field names
+ * a plugin option while the saved option values cannot be read. `refused`: a
+ * field names a plugin option whose saved value does not fit. `too-long`: a
+ * field names a plugin option whose text is too long for an environment
+ * variable. `unset`: a field names a plugin option that has no value.
  * `home-path` (D-PG10-11): `command` or an `args` element starts with a plugin
  * option whose value would be expanded to a path under the user's home.
  */
-export type McpOptionBlockedReason = "unreadable" | "refused" | "too-long" | "unset" | "home-path";
+export type McpOptionBlockedReason =
+  "secret" | "unreadable" | "refused" | "too-long" | "unset" | "home-path";
 
 /**
  * D-PG10-08 / D-PG10-21 / D-PO1-05: a stage held back the entry of a plugin
  * server, because plugin options that its fields name keep it from running.
  * `server` is the declared name, not the entry's key. `names` lists the option
  * keys once each, in first-seen order. It names keys, never values.
- * `sensitive` and `undeclared` list the keys of `names` that `configure`
- * cannot save (D-PO1-07): the sensitive ones, and those that the plugin does
- * not declare. Each is absent when it would be empty.
+ * `undeclared` lists the keys of `names` that the plugin does not declare, which
+ * `configure` cannot save (D-PO1-07). It is absent when it would be empty.
  */
 export interface McpOptionBlockedNotice {
   readonly kind: "option-blocked";
@@ -1610,7 +1610,6 @@ export interface McpOptionBlockedNotice {
   readonly marketplace: string;
   readonly names: readonly string[];
   readonly reason: McpOptionBlockedReason;
-  readonly sensitive?: readonly string[];
   readonly undeclared?: readonly string[];
 }
 

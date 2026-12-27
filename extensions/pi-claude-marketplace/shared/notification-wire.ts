@@ -854,9 +854,9 @@ const MCP_CONFIG_NOTICE = Type.Union([
       ...MCP_NOTICE_SUBJECT_FIELDS,
       marketplace: Type.String(),
       names: STRINGS,
-      sensitive: Type.Optional(STRINGS),
       undeclared: Type.Optional(STRINGS),
       reason: Type.Union([
+        Type.Literal("secret"),
         Type.Literal("unreadable"),
         Type.Literal("refused"),
         Type.Literal("too-long"),

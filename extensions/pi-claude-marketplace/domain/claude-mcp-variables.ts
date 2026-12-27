@@ -481,21 +481,36 @@ export function scanClaudeServerVariables(server: unknown, env: ClaudeEnv): Serv
 }
 
 /**
- * D-PG10-21 / D-PO1-05: why a plugin MCP server does not run. `unreadable`: a
- * field names an option while the saved values, or the options that the
- * install record stores, cannot be read. `refused`: a field names an option
- * whose saved value does not fit. `too-long`: a field names an option whose
- * text is too long for a process variable. `unset`: a field names an option
- * that has no value. `home-path` (D-PG10-11): the first text of `command` or
- * of an `args` element is the value of an option, and pi-mcp-adapter expands it
- * to a path under the user's home.
+ * D-PG10-21 / D-PO1-05: why a plugin MCP server does not run. `secret`
+ * (D-PO4-04): a field names a sensitive option, and no MCP server can get a
+ * secret yet. `unreadable`: a field names an option while the saved values, or
+ * the options that the install record stores, cannot be read. `refused`: a
+ * field names an option whose saved value does not fit. `too-long`: a field
+ * names an option whose text is too long for a process variable. `unset`: a
+ * field names an option that has no value. `home-path` (D-PG10-11): the first
+ * text of `command` or of an `args` element is the value of an option, and
+ * pi-mcp-adapter expands it to a path under the user's home.
  */
-export type McpOptionBlockReason = "unreadable" | "refused" | "too-long" | "unset" | "home-path";
+export type McpOptionBlockReason =
+  "secret" | "unreadable" | "refused" | "too-long" | "unset" | "home-path";
 
 /** D-PG10-21: why a server does not run, and the option keys that cause it. */
 export interface McpOptionBlock {
   readonly reason: McpOptionBlockReason;
   readonly keys: readonly string[];
+}
+
+/**
+ * D-PO4-04: whether `key` is a sensitive option whose value no MCP server can
+ * get yet: one that the user saved, or a required one that is still missing. A
+ * declared default is no secret, because the plugin's manifest shows it, and
+ * neither is the empty text of an option that nobody set.
+ */
+export function isServerSecret(
+  options: Pick<ResolvedOptions, "sensitive" | "mcpValues">,
+  key: string,
+): boolean {
+  return options.sensitive.has(key) && !options.mcpValues.has(key);
 }
 
 /**
@@ -524,7 +539,11 @@ export interface McpOptionBlock {
 export function mcpOptionBlock(
   server: unknown,
   options:
-    Pick<ResolvedOptions, "mcpValues" | "refused" | "refusedUndeclared" | "unreadable"> | undefined,
+    | Pick<
+        ResolvedOptions,
+        "mcpValues" | "sensitive" | "refused" | "refusedUndeclared" | "unreadable"
+      >
+    | undefined,
   adapterEnv: ClaudeEnv | undefined,
 ): McpOptionBlock | undefined {
   const fields = scannedFields(server);
@@ -537,6 +556,7 @@ export function mcpOptionBlock(
   const refusedFor = (cause: RefusedOption["cause"]): string[] =>
     named.filter((key) => refusals.get(key)?.cause === cause);
   const blocks: readonly McpOptionBlock[] = [
+    { reason: "secret", keys: named.filter((key) => isServerSecret(options, key)) },
     { reason: "unreadable", keys: options.unreadable === true ? named : refusedFor("store") },
     { reason: "refused", keys: refusedFor("value") },
     { reason: "too-long", keys: refusedFor("length") },
