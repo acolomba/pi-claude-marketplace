@@ -102,3 +102,5 @@ Existing infrastructure covers all phase requirements.
 The review and the audit led to 22 more trials of the changed parts, which `03-REVIEW-DISPOSITION.md` names. One of the 20 trials of the third plan, "a renamed setting in the types", now expects a second finding too, because a new setting needs a row or an entry.
 
 `npm run check:merge` passed under gVisor, which gives the container an IPv6 loopback, on `fde26a8`, with 502 coverage records. After it only the scripts of the release check, the ledger, one skill, and documents changed, and `check:static` passed on them in the commit hooks.
+
+`npm run test:cucumber` passed outside gVisor on `5190691`: 3674 scenarios and 285 scenarios. No commit of this phase after it changed the extension or a scenario.
