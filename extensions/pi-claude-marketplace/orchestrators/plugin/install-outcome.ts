@@ -123,7 +123,7 @@ import {
   resolutionFor,
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
-import { parsePluginSource, type ParsedSource, type PathSource } from "../../domain/source.ts";
+import { parseEntrySource, type ParsedSource, type PathSource } from "../../domain/source.ts";
 import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
 import {
@@ -600,7 +600,7 @@ async function deriveInstallVersion(args: {
     );
   }
 
-  const kind = parsePluginSource(args.entry.source).kind;
+  const kind = parseEntrySource(args.entry.source).kind;
   const isGitSource = kind === "url" || kind === "git-subdir" || kind === "github";
   return resolvePluginVersion(
     args.entry,

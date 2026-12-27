@@ -2606,11 +2606,11 @@ void test("SEED-01/03: same-repository git source kinds seed once in manifest or
   const marketplaceRoot = await buildMarketplaceCheckout(t, {
     originUrl: GITHUB_REPO_URL,
     plugins: [
-      { name: "url", source: GITHUB_REPO_URL },
+      { name: "url", source: { source: "url", url: GITHUB_REPO_URL } },
       gitSubdirEntry("subdir", GITHUB_REPO_URL),
-      { name: "github", source: "owner/repo" },
+      { name: "github", source: { source: "github", repo: "owner/repo" } },
       { name: "local", source: "./plugins/foo" },
-      { name: "other", source: OTHER_REPO_URL },
+      { name: "other", source: { source: "url", url: OTHER_REPO_URL } },
     ],
   });
   await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
@@ -2654,7 +2654,7 @@ for (const originUrl of ["git@github.com:Owner/Repo.git", "ssh://git@github.com/
     const locations = await freshLocations(t);
     const marketplaceRoot = await buildMarketplaceCheckout(t, {
       originUrl,
-      plugins: [{ name: "github", source: "owner/repo" }],
+      plugins: [{ name: "github", source: { source: "github", repo: "owner/repo" } }],
     });
     await saveMarketplace(locations, marketplaceRoot, parsePluginSource(marketplaceRoot));
 
@@ -2667,12 +2667,32 @@ for (const originUrl of ["git@github.com:Owner/Repo.git", "ssh://git@github.com/
   });
 }
 
+void test("BAREPLUGINSRC-01: an entry that names the marketplace's own repository as a text seeds nothing", async (t) => {
+  // arrange
+  const locations = await freshLocations(t);
+  const marketplaceRoot = await buildMarketplaceCheckout(t, {
+    originUrl: GITHUB_REPO_URL,
+    plugins: [
+      { name: "shorthand", source: "owner/repo" },
+      { name: "url", source: GITHUB_REPO_URL },
+    ],
+  });
+  await saveMarketplace(locations, marketplaceRoot, GITHUB_REPO_SOURCE);
+
+  // act
+  await seedSameRepoPluginMirrors({ locations, marketplaceName: "marketplace" });
+  const mirrorRoot = await locations.pluginCloneDir(pluginMirrorKey(GITHUB_REPO_URL));
+
+  // assert
+  assert.equal(await pathExists(mirrorRoot), false);
+});
+
 void test("D-SG-23: a path marketplace whose ssh origin names another GitHub repository seeds nothing", async (t) => {
   // arrange
   const locations = await freshLocations(t);
   const marketplaceRoot = await buildMarketplaceCheckout(t, {
     originUrl: "git@github.com:owner/other.git",
-    plugins: [{ name: "github", source: "owner/repo" }],
+    plugins: [{ name: "github", source: { source: "github", repo: "owner/repo" } }],
   });
   await saveMarketplace(locations, marketplaceRoot, parsePluginSource(marketplaceRoot));
 

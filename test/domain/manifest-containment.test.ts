@@ -387,6 +387,20 @@ describe("sourceManifestBoundary", () => {
     } satisfies ManifestBoundary);
   });
 
+  for (const source of ["/mp/alpha", "../mp/alpha"]) {
+    test(`BAREPLUGINSRC-01: never reads the refused text source ${source} in place`, () => {
+      // act
+      const boundary = sourceManifestBoundary(source, "/mp/alpha", "/mp", undefined);
+
+      // assert
+      assert.deepStrictEqual(boundary, {
+        pluginRoot: "/mp/alpha",
+        roots: ["/mp/alpha"],
+        label: "plugin directory",
+      } satisfies ManifestBoundary);
+    });
+  }
+
   test("D-PL2-17: bounds a git source by its plugin directory", () => {
     // act
     const boundary = sourceManifestBoundary(

@@ -34,7 +34,7 @@
 
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
@@ -363,7 +363,7 @@ interface FetchOneDeps {
  */
 async function fetchOne(target: FetchTargetEntry, deps: FetchOneDeps): Promise<FetchMsg> {
   const { entry, locations } = target;
-  const source = parsePluginSource(entry.source);
+  const source = parseEntrySource(entry.source);
   const marketplaceContext = {
     marketplaceRoot: target.marketplaceRoot,
     marketplaceName: target.marketplace,

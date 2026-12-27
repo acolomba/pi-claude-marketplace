@@ -760,36 +760,41 @@ describe("evaluateUpdateConstraint", () => {
     });
   });
 
-  test("UPDT-01: an entry source with no tag listing queries no probe", async () => {
-    // arrange
-    const declarations = new Map<string, readonly AddressedDependency[]>([
-      ["alpha@mp", [dependency({ name: "target", version: "^1.0.0" })]],
-    ]);
-    const state = stateOf({ mp: { target: pluginRecord(), alpha: pluginRecord() } });
-    const seam: UpdateConstraintSeam = {
-      buildScopeDeclarationDetail: () => Promise.resolve({ ok: true, declarations }),
-      probeDependencyTags: () => {
-        throw new Error("not expected: the entry source has no tag listing either probe reads");
-      },
-      probeMarketplaceTags: () => {
-        throw new Error("not expected: the entry source has no tag listing either probe reads");
-      },
-    };
+  for (const { label, source } of [
+    { label: "an npm source", source: { source: "npm", package: "target" } },
+    { label: "a text source with no leading ./", source: "acme/target" },
+  ]) {
+    test(`UPDT-01: ${label}, which has no tag listing, queries no probe`, async () => {
+      // arrange
+      const declarations = new Map<string, readonly AddressedDependency[]>([
+        ["alpha@mp", [dependency({ name: "target", version: "^1.0.0" })]],
+      ]);
+      const state = stateOf({ mp: { target: pluginRecord(), alpha: pluginRecord() } });
+      const seam: UpdateConstraintSeam = {
+        buildScopeDeclarationDetail: () => Promise.resolve({ ok: true, declarations }),
+        probeDependencyTags: () => {
+          throw new Error("not expected: the entry source has no tag listing either probe reads");
+        },
+        probeMarketplaceTags: () => {
+          throw new Error("not expected: the entry source has no tag listing either probe reads");
+        },
+      };
 
-    // act
-    const verdict = await evaluateUpdateConstraint(
-      options({ state, entry: { name: "target", source: "not-a-valid-source" }, seam }),
-    );
+      // act
+      const verdict = await evaluateUpdateConstraint(
+        options({ state, entry: { name: "target", source }, seam }),
+      );
 
-    // assert
-    assert.deepStrictEqual(verdict, {
-      kind: "admits",
-      range: ">=1.0.0 <2.0.0-0",
-      holders: [{ key: "alpha@mp", range: "^1.0.0", disabled: false }],
-      fellBackToCurrentCopy: false,
-      disclosure: 'constrained to the combined range (^1.0.0) -- required by "alpha@mp"',
+      // assert
+      assert.deepStrictEqual(verdict, {
+        kind: "admits",
+        range: ">=1.0.0 <2.0.0-0",
+        holders: [{ key: "alpha@mp", range: "^1.0.0", disabled: false }],
+        fellBackToCurrentCopy: false,
+        disclosure: 'constrained to the combined range (^1.0.0) -- required by "alpha@mp"',
+      });
     });
-  });
+  }
 
   test("D-10-18: one bulk run lists each repository's tags once", async () => {
     // arrange
