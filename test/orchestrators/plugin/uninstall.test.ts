@@ -2946,6 +2946,7 @@ const baseRemoval = {
   retainedBy: null,
   keepData: false,
   prune: false,
+  pruned: [],
 } as const;
 
 const previewChanged =
@@ -6979,6 +6980,105 @@ test("D-05-01 / D-05-02: uninstall --prune removes the named plugin, its orphane
     }
   });
 });
+
+for (const { title, pruned, goes } of [
+  { title: "every plugin that goes", pruned: ["d1@mp", "d2@mp2", "o@mp2"], goes: true },
+  {
+    title: "one that is not unused any more",
+    pruned: ["another@mp", "d1@mp", "d2@mp2", "o@mp2"],
+    goes: true,
+  },
+  { title: "one plugin too few", pruned: ["d1@mp", "d2@mp2"], goes: false },
+  { title: "none of them", pruned: [], goes: false },
+] as const) {
+  test(`PBL-08: a removal whose question named ${title} ${goes ? "goes on" : "changes nothing"}`, async (t) => {
+    await withHermeticHome(async () => {
+      // arrange
+      const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-named-"));
+      t.after(() => rm(cwd, { recursive: true, force: true }));
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringScope(locations, PRUNE_SCOPE, cwd);
+      const readDataDirs = await seedDataDirs(locations, PRUNE_SCOPE_KEYS);
+      const before = await readFile(locations.stateJsonPath, "utf8");
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstallWithFreshOwner({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "x",
+        prune: true,
+        expectedRemoval: {
+          ...baseRemoval,
+          plugin: "x",
+          declared: false,
+          prune: true,
+          pruned,
+        },
+      });
+
+      // assert
+      const messages = notifications.map(({ message }) => message).join("\n");
+      assert.equal(messages.includes("Uninstall preview changed. Review it again."), !goes);
+      assert.equal((await readFile(locations.stateJsonPath, "utf8")) === before, !goes);
+      assert.deepStrictEqual(
+        await stagedSkills(locations, PRUNE_SCOPE_SKILLS),
+        Object.fromEntries(PRUNE_SCOPE_SKILLS.map((skill) => [skill, !goes])),
+      );
+      assert.deepStrictEqual(
+        await readDataDirs(),
+        Object.fromEntries(PRUNE_SCOPE_KEYS.map((key) => [key, !goes])),
+      );
+    });
+  });
+}
+
+for (const { title, plugins, prune, expected } of [
+  {
+    title: "without Prune, whatever is unused",
+    plugins: { x: {}, d1: { provenance: "dependency" } },
+    prune: false,
+    expected: "  ○ x v0.0.1 (uninstalled)\n",
+  },
+  {
+    title: "when a plugin that needs it came after the question",
+    plugins: { x: {}, top: { dependencies: ["x"] } },
+    prune: true,
+    expected:
+      "  ○ x v0.0.1 (uninstalled) {dependents unsatisfied}\n    cause: required by top@mp\n",
+  },
+] as const) {
+  test(`PBL-08: a removal goes on ${title}`, async (t) => {
+    await withHermeticHome(async () => {
+      // arrange
+      const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-named-"));
+      t.after(() => rm(cwd, { recursive: true, force: true }));
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringScope(locations, { mp: plugins }, cwd);
+      const { ctx, run, notifications } = makeCtx();
+
+      // act
+      await uninstallWithFreshOwner({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "x",
+        prune,
+        expectedRemoval: { ...baseRemoval, plugin: "x", declared: false, prune },
+      });
+
+      // assert
+      assert.deepStrictEqual(notifications, [
+        { message: "● mp [project]\n" + expected + "\n/reload to pick up changes" },
+      ]);
+    });
+  });
+}
 
 test("D-05-09: --keep-data covers every plugin --prune removes, and each pruned row says so after the prune reason", async () => {
   await withHermeticHome(async () => {

@@ -482,7 +482,6 @@ Feature: Plugin TUI navigation
       Delete saved plugin data.
       Will uninstall:
       app@tools
-      Any plugins that require this plugin will be disabled on the next load.
       Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from both Base and Local.
       Reload after removal to update the active session.
       Cancel    Uninstall

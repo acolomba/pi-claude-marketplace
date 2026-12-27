@@ -804,6 +804,7 @@ test("a browser uninstall preview guards only its own invocation", async (t) => 
     retainedBy: "base",
     keepData: true,
     prune: false,
+    pruned: [],
   });
   const afterRefusal = await readObservedEffects(workspace);
   await uninstall(args, ctx, runWithNothingLoaded());

@@ -1,13 +1,18 @@
 /** @fileoverview What a change of an installed plugin affects, read offline and without a lock. */
 
-import { findDependents } from "../../domain/dependency-orphans.ts";
+import { findDependents, pruneOrphans } from "../../domain/dependency-orphans.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { loadState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
 
-import { buildScopeDeclarationIndex, withoutDisabledHolders } from "./dependency-index.ts";
+import {
+  buildScopeDeclarationIndex,
+  declaredNeeders,
+  withoutDisabledHolders,
+} from "./dependency-index.ts";
+import { loadTargetLayers } from "./shared.ts";
 
 import type { Scope } from "../../shared/types.ts";
 
@@ -17,6 +22,10 @@ export type InstalledDependents =
       readonly kind: "known";
       /** By `name@marketplace` key. `enabled` counts as Disable does (`withoutDisabledHolders`). */
       readonly plugins: readonly { readonly key: string; readonly enabled: boolean }[];
+      /** What goes with the plugin when Prune is on, as the sweep of the command finds it. */
+      readonly pruned: readonly string[];
+      /** The declared plugins for which this one stays, because nothing declares it (D-MF-03). */
+      readonly needers: readonly string[];
     }
   | {
       readonly kind: "unknown";
@@ -54,11 +63,23 @@ export async function readDependents(
       return { kind: "unknown", declarer: read.declarer };
     }
 
-    const enabled = withoutDisabledHolders(read.index, read.candidates);
-    const dependents = findDependents(target, read.index);
+    const layers = await loadTargetLayers({ locations, local: false });
+    if (layers.kind === "unreadable") {
+      hookDebugLog(`dependents of ${target} not read: a configuration is invalid`, "browse");
+      return { kind: "unknown" };
+    }
+
+    const { index, candidates } = read;
+    const enabled = withoutDisabledHolders(index, candidates);
+    const needers = declaredNeeders(target, enabled, {
+      target: layers.current,
+      other: layers.other,
+    });
     return {
       kind: "known",
-      plugins: dependents.map((key) => ({ key, enabled: enabled.has(key) })),
+      plugins: findDependents(target, index).map((key) => ({ key, enabled: enabled.has(key) })),
+      pruned: pruneOrphans(candidates, index, new Set([target])),
+      needers: [...needers.target, ...needers.other].sort((a, b) => a.localeCompare(b)),
     };
   } catch (error: unknown) {
     hookDebugLog(`dependents of ${target} not read: ${errorMessage(error)}`, "browse");

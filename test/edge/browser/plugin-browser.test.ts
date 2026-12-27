@@ -744,7 +744,7 @@ for (const { title, keys, choices } of [
     assert.match(form, /\[x\] Prune unused dependencies\n❯ Uninstall/u);
     assert.deepStrictEqual(
       view.calls.map((call) => call.action),
-      ["info"],
+      ["info", "info"],
     );
   });
 }
@@ -800,7 +800,7 @@ for (const styled of [false, true]) {
       assert.deepStrictEqual(buttons(), [cancel]);
       assert.deepStrictEqual(
         view.calls.map((call) => call.action),
-        ["info"],
+        ["info", "info", "info"],
       );
     },
   );
@@ -825,7 +825,7 @@ test("defaults removal to Cancel and retains the other installation after confir
   );
   assert.deepStrictEqual(
     view.calls.map((call) => call.action),
-    ["info", "uninstall"],
+    ["info", "info", "info", "uninstall"],
   );
   assert.match(
     remaining,
@@ -867,7 +867,7 @@ for (const { title, keys, chosen, lines } of [
     }
 
     const { keepData, prune } = chosen;
-    assert.deepStrictEqual(view.calls[1], {
+    assert.deepStrictEqual(view.calls[2], {
       action: "uninstall",
       plugin: "fmt",
       marketplace: "tools",
@@ -883,10 +883,144 @@ for (const { title, keys, chosen, lines } of [
         declared: true,
         retainedBy: null,
         ...chosen,
+        pruned: [],
       },
     });
   });
 }
+
+describe("the question of a removal", () => {
+  type Read = NonNullable<BrowserResult["dependents"]>;
+  const known = (facts: Partial<Extract<Read, { kind: "known" }>>): Read => ({
+    kind: "known",
+    plugins: [],
+    pruned: [],
+    needers: [],
+    ...facts,
+  });
+  const cancelOnly = /\n❯ Cancel\n/u;
+
+  /** Answers each read with who needs the plugin at that moment. */
+  function reading(read: () => Promise<Read | undefined>, change = () => outcome()) {
+    return setup([market([installed()])], {
+      refresh: () => Promise.resolve([market([installed()])]),
+      perform: async ({ action }) =>
+        action === "info" ? { ...outcome(), dependents: await read() } : change(),
+    });
+  }
+
+  for (const prune of [true, false]) {
+    test(`PBL-08: sends the names that it showed when Prune is ${prune}`, async () => {
+      // arrange
+      const view = reading(() =>
+        Promise.resolve(
+          known({ pruned: ["lib@tools"], plugins: [{ key: "top@tools", enabled: true }] }),
+        ),
+      );
+      await view.press(right, enter, down, enter);
+
+      // act
+      const question = await view.press(down, ...(prune ? [] : [" "]), end, enter);
+      await view.press(right, enter);
+
+      // assert
+      assert.equal(question.includes("lib@tools (unused dependency)"), prune);
+      assert.match(question, /\nStill needed by:\ntop@tools\n/u);
+      const removal = view.calls.find(({ action }) => action === "uninstall");
+      assert.ok(removal?.plugin !== undefined);
+      assert.deepStrictEqual(removal.expectedRemoval?.pruned, prune ? ["lib@tools"] : []);
+    });
+  }
+
+  for (const { title, read, line } of [
+    {
+      title: "a needed dependency",
+      read: () => Promise.resolve(known({ needers: ["top@tools"] })),
+      line: "\u2298 top@tools needs this plugin. Uninstall top@tools first.",
+    },
+    {
+      title: "a plugin whose dependents nobody knows",
+      read: () => Promise.reject(new Error("no answer")),
+      line: "\u2298 Cannot find out which plugins need fmt@tools.",
+    },
+  ]) {
+    test(`PBL-08: offers only Cancel for ${title}`, async () => {
+      // arrange
+      let isKnown = false;
+      const view = reading(() => (isKnown ? read() : Promise.resolve(undefined)));
+      await view.press(right, enter, down, enter, end);
+      isKnown = true;
+
+      // act
+      const question = await view.press(enter);
+      const form = await view.press(right, enter);
+
+      // assert
+      assert.ok(question.includes("\n" + line + "\n"), question);
+      assert.match(question, cancelOnly);
+      assert.match(form, /\n❯ Uninstall\n/u);
+      assert.deepStrictEqual(
+        view.calls.filter(({ action }) => action !== "info"),
+        [],
+      );
+    });
+  }
+
+  test("PBL-08: Escape during the read goes back to the form, and the answer changes nothing", async () => {
+    // arrange
+    const held = delayedCommand<Read | undefined>();
+    let read = Promise.resolve<Read | undefined>(undefined);
+    const view = reading(() => read);
+    await view.press(right, enter, down, enter, end);
+    read = held.promise;
+
+    // act
+    const during = await view.press(enter, right, enter);
+    const form = await view.press(escape);
+    held.resolve(known({ needers: ["top@tools"] }));
+    await setImmediate();
+
+    // assert
+    assert.match(during, /\nWorking…\n/u);
+    assert.match(form, /\n❯ Uninstall\n/u);
+    assert.equal(view.screen(), form);
+  });
+
+  for (const isGone of [false, true]) {
+    test(`PBL-08: a removal that would take more ${isGone ? "leaves a plugin that is gone" : "asks again with Cancel selected"}`, async () => {
+      // arrange
+      const changed = outcome({
+        success: false,
+        text: "Uninstall preview changed.",
+        reload: false,
+        change: { kind: "changed" },
+      });
+      let pruned: string[] = [];
+      const view = setup([market([installed()])], {
+        refresh: () => Promise.resolve([market(isGone ? [] : [installed()])]),
+        perform({ action }) {
+          if (action === "info") {
+            return Promise.resolve({ ...outcome(), dependents: known({ pruned }) });
+          }
+
+          pruned = ["lib@tools"];
+          return Promise.resolve(changed);
+        },
+      });
+      await view.press(right, enter, down, enter, " ", end, enter);
+
+      // act
+      const page = await view.press(right, enter);
+      const form = await view.press(enter);
+
+      // assert
+      assert.match(page, /\n⊘ Uninstall preview changed\./u);
+      assert.equal(page.includes("lib@tools (unused dependency)"), !isGone);
+      assert.equal(/\n❯ Cancel {4}Uninstall\n/u.test(page), !isGone);
+      assert.equal(/\[x\] Keep data\n[\s\S]*❯ Uninstall\n/u.test(form), !isGone);
+    });
+  }
+});
 
 test("PBL-08: a removal that keeps the installation offers no choices", async () => {
   // arrange
@@ -2596,7 +2730,7 @@ test("confirms that removing Base retains the Local declaration and data", async
 
   // assert
   assert.match(question, /Project \/ Base · fmt[\s\S]*Will retain:/u);
-  const [, removal] = view.calls;
+  const [, , removal] = view.calls;
   assert.ok(removal?.plugin !== undefined);
   assert.deepStrictEqual(removal.expectedRemoval, {
     marketplace: "tools",
@@ -2607,6 +2741,7 @@ test("confirms that removing Base retains the Local declaration and data", async
     retainedBy: "local",
     keepData: true,
     prune: false,
+    pruned: [],
   });
 });
 
@@ -2630,7 +2765,7 @@ test("confirms only the displayed Local removal during repeated Enter", async ()
 
   // assert
   assert.match(question, /Project \/ Local · fmt[\s\S]*Will retain:/u);
-  assert.deepStrictEqual(view.calls.slice(1), [
+  assert.deepStrictEqual(view.calls.slice(2), [
     {
       action: "uninstall",
       plugin: "fmt",
@@ -2646,6 +2781,7 @@ test("confirms only the displayed Local removal during repeated Enter", async ()
         retainedBy: "base",
         keepData: true,
         prune: false,
+        pruned: [],
       },
     },
     { action: "info", plugin: "fmt", marketplace: "tools", scope: "project" },
@@ -2669,7 +2805,7 @@ test("scrolls the removal warning while Cancel remains selected", async () => {
   const last = await view.press(end);
 
   // assert
-  assert.match(first, /1\u201310 of 14/u);
+  assert.match(first, /1\u201310 of 12/u);
   assert.match(last, /Reload after removal[\s\S]*Cancel {4}Uninstall/u);
 });
 
@@ -4350,7 +4486,7 @@ test("a press during an operation never runs the control that stands there after
   assert.equal(view.screen(), after);
   assert.deepStrictEqual(
     view.calls.map(({ action }) => action),
-    ["info", "uninstall"],
+    ["info", "info", "uninstall"],
   );
 });
 
@@ -4493,7 +4629,7 @@ test("a page key on a removal question that fits keeps Cancel selected", async (
   assert.match(after, /‹ Uninstall · held/u);
   assert.deepStrictEqual(
     view.calls.map(({ action }) => action),
-    ["info"],
+    ["info", "info"],
   );
 });
 
@@ -9532,6 +9668,7 @@ describe("Retry of a change", () => {
           retainedBy: "local",
           keepData: true,
           prune: false,
+          pruned: [],
         },
       },
     ]);
@@ -10854,6 +10991,8 @@ describe("pages that are open when an operation ends", () => {
     const dependents = (...names: string[]) => ({
       kind: "known" as const,
       plugins: names.map((key) => ({ key, enabled: true })),
+      pruned: [],
+      needers: [],
     });
     const go = delayedCommand();
     let needing = dependents("a-long-plugin-name@tools", "another-long-name@tools");

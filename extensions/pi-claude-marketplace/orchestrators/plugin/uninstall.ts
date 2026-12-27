@@ -70,12 +70,7 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import {
-  declaredNeedersByLayer,
-  findDependents,
-  isHeldBy,
-  pruneOrphans,
-} from "../../domain/dependency-orphans.ts";
+import { findDependents, isHeldBy, pruneOrphans } from "../../domain/dependency-orphans.ts";
 import { isDeclaredEnabled, loadConfig } from "../../persistence/config-io.ts";
 import {
   deletePluginConfigEntries,
@@ -111,7 +106,11 @@ import {
 } from "../marketplace/shared.ts";
 
 import { collectPluginClonesLocked } from "./clone-gc.ts";
-import { buildScopeDeclarationIndex, withoutDisabledHolders } from "./dependency-index.ts";
+import {
+  buildScopeDeclarationIndex,
+  declaredNeeders,
+  withoutDisabledHolders,
+} from "./dependency-index.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
 import {
   absentTargetReasons,
@@ -134,7 +133,7 @@ import {
 } from "./uninstall.messaging.ts";
 
 import type { HooksRouting } from "../../bridges/hooks/index.ts";
-import type { DeclarationIndex, DeclaringLayers } from "../../domain/dependency-orphans.ts";
+import type { DeclarationIndex } from "../../domain/dependency-orphans.ts";
 import type { ConfigLoadResult, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -211,6 +210,16 @@ export interface RemovalExpectation {
   readonly retainedBy: "base" | "local" | null;
   readonly keepData: boolean;
   readonly prune: boolean;
+  /** The `name@marketplace` keys of the unused dependencies that the question named. */
+  readonly pruned: readonly string[];
+}
+
+/** PBL-08: nothing goes that the question did not say. */
+function previewChanged(): UninstallRefusedError {
+  return new UninstallRefusedError(
+    "concurrently updated",
+    "Uninstall preview changed. Review it again.",
+  );
 }
 
 /**
@@ -478,15 +487,6 @@ async function deleteTargetDeclaration(
   );
 }
 
-/** Which layers declare a key, from the target layer's side. */
-function declaringLayers(inTarget: boolean, inOther: boolean): DeclaringLayers {
-  if (inTarget) {
-    return inOther ? "both" : "target";
-  }
-
-  return inOther ? "other" : "none";
-}
-
 /**
  * LAYER-08 / D-MF-03: a plugin no layer declares is a dependency, and a named
  * uninstall of it is decided by the declared plugins that still need it,
@@ -516,17 +516,8 @@ function checkDependencyNeeders(
     return undefined;
   }
 
-  const layerOf = (key: string): DeclaringLayers =>
-    declaringLayers(
-      ownValue(target.plugins, key) !== undefined,
-      ownValue(other.plugins, key) !== undefined,
-    );
   const key = `${args.plugin}@${args.marketplace}`;
-  if (layerOf(key) !== "none") {
-    return undefined;
-  }
-
-  const needers = declaredNeedersByLayer(key, index, layerOf);
+  const needers = declaredNeeders(key, index, { target, other });
   if (needers.target.length > 0) {
     throw new UninstallRefusedError(
       "dependents remain",
@@ -585,12 +576,11 @@ async function decideRemoval(args: {
       retainedBy: otherLayer ?? null,
       keepData: otherLayer !== undefined || args.keepData,
       prune: args.prune,
+      // Only the read of the dependencies below tells whether more would go.
+      pruned: args.expectedRemoval.pruned,
     };
     if (!layers.other || !isDeepStrictEqual(args.expectedRemoval, removal)) {
-      throw new UninstallRefusedError(
-        "concurrently updated",
-        "Uninstall preview changed. Review it again.",
-      );
+      throw previewChanged();
     }
   }
 
@@ -608,18 +598,30 @@ async function decideRemoval(args: {
   // decision share one snapshot, and an unreadable declarer throws out of the
   // closure with nothing removed and NO save. The walk it hands back is the
   // sweep's input (same snapshot, same lock).
-  const reading = await readDeclarers({
-    state: args.state,
-    locations,
-    key: `${plugin}@${marketplace}`,
-  });
+  const key = `${plugin}@${marketplace}`;
+  const reading = await readDeclarers({ state: args.state, locations, key });
   const row = checkDependencyNeeders(layers, reading.enabledIndex, {
     local,
     marketplace,
     plugin,
     version: args.version,
   });
-  return row === undefined ? { kind: "remove", reading } : { kind: "skipped", row };
+  if (row !== undefined) {
+    return { kind: "skipped", row };
+  }
+
+  // PBL-08: the sweep makes this same call after the removal. A dependency that is no
+  // longer unused does not matter here, because then less goes than the question named.
+  const named = args.expectedRemoval?.pruned;
+  if (named && args.prune) {
+    const { candidates, index } = reading.snapshot;
+    const pruned = pruneOrphans(candidates, index, new Set([key]));
+    if (!pruned.every((member) => named.includes(member))) {
+      throw previewChanged();
+    }
+  }
+
+  return { kind: "remove", reading };
 }
 
 /**

@@ -362,18 +362,8 @@ function targetNotes(row: ResolvedRow): string[] {
       return "Running agents requires pi-subagents. Install pi-subagents to use them.";
     }
 
-    if (reason === "data kept") {
-      return "Data kept.";
-    }
-
     return reason === "installs disabled" ? "This plugin installs disabled." : reason;
   });
-
-  // The uninstall producer supplies a public dependent list in the first link.
-  const remedy = row.failure?.cause?.causeChain[0];
-  if (remedy && row.reasons.includes("dependents unsatisfied")) {
-    notes.push(redactShownText(remedy));
-  }
 
   if (row.hint === "enable") {
     notes.push("Choose Enable plugin to use its components.");
@@ -531,11 +521,6 @@ function changeFailure(
 ): BrowserResult {
   const { row } = target;
   const failure = failureOf(row);
-  if (failure.causes.length > 0 && row.reasons.includes("concurrently updated")) {
-    // A confirmation that is out of date says what to do, as for an offer that changed.
-    return { ...fallback, text: failure.causes.join(" ") };
-  }
-
   // The failure already has the causes of its own row. A dependency can add its own.
   const isFailed = (fact: ActionRow | string): fact is ActionRow =>
     typeof fact !== "string" &&
@@ -587,6 +572,37 @@ function installResult(
   }
 }
 
+/**
+ * What a removal took, who still needs the plugin, and what stays on the disk, from its
+ * own rows. A dependency that ended in another way keeps its own note.
+ */
+function removalNotes(facts: readonly (ActionRow | string)[], target: ActionRow): string[] {
+  const isPruned = (fact: ActionRow | string): fact is ActionRow =>
+    typeof fact !== "string" &&
+    fact.row.status === "uninstalled" &&
+    fact.row.reasons.includes("dependency pruned") &&
+    fact.row.reasons.every((reason) => reason === "dependency pruned" || reason === "data kept");
+  const pruned = facts
+    .filter(isPruned)
+    .map((member) => ({ name: memberName(member) }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const { row } = target;
+  const [holders] = row.failure?.cause?.causeChain ?? [];
+  const told = ["dependents unsatisfied", "data kept"];
+  const reasons = row.reasons.filter((reason) => !told.includes(reason));
+  const rest = facts.filter((fact) => fact !== target && !isPruned(fact));
+  return [
+    ...(pruned.length ? ["Pruned: " + listOf(pruned) + "."] : []),
+    // The command says `required by top@tools`, or how many when it cannot name them.
+    ...(holders
+      ? [redactShownText(holders).replace(/^required by /u, "Still needed by ") + "."]
+      : []),
+    ...(row.reasons.includes("data kept") ? ["Data kept."] : []),
+    ...targetNotes({ ...row, reasons }),
+    ...actionNotes(rest, target),
+  ];
+}
+
 /** Names the dependencies that an Enable brought back whole. The others keep their own note. */
 function appliedNotes(facts: readonly (ActionRow | string)[], target: ActionRow): string[] {
   const isBack = (fact: ActionRow | string): fact is ActionRow =>
@@ -597,6 +613,26 @@ function appliedNotes(facts: readonly (ActionRow | string)[], target: ActionRow)
     ...(back.length ? ["Also enabled: " + listOf(back) + "."] : []),
     ...actionNotes(others, target),
   ];
+}
+
+/** Reads the row of an Enable, a Disable or an Uninstall that says why nothing changed. */
+function refusedResult(
+  action: PluginSelection["action"],
+  target: ActionRow,
+  facts: readonly (ActionRow | string)[],
+  fallback: BrowserResult,
+): BrowserResult | undefined {
+  const { row } = target;
+  const isChange = action === "enable" || action === "disable" || action === "uninstall";
+  const change = isChange && changeOutcome(action, row.status, row.reasons);
+  if (change) {
+    const text = changeText(change, row.name, failureOf(row).causes);
+    return { ...fallback, change, text, notes: otherNotes(target, facts) };
+  }
+
+  return isChange && row.status === "failed" && row.reasons.length > 0
+    ? changeFailure(target, facts, fallback)
+    : undefined;
 }
 
 function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]): BrowserResult {
@@ -635,6 +671,11 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
     return fetchResult(row, facts, fallback);
   }
 
+  const refused = refusedResult(selection.action, target, facts, fallback);
+  if (refused) {
+    return refused;
+  }
+
   if (row.status === "skipped") {
     const declaration = declarationNotice(target, selection);
     const outcome =
@@ -650,21 +691,12 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
     return installResult(target, facts, fallback);
   }
 
-  const change = changeOutcome(selection.action, row.status, row.reasons);
-  if (change) {
-    const words = changeText(change, row.name, failureOf(row).causes);
-    return { ...fallback, change, text: words, notes: otherNotes(target, facts) };
-  }
-
-  if (row.status === "failed" && row.reasons.length > 0) {
-    return changeFailure(target, facts, fallback);
-  }
-
   if (appliedStatus[selection.action] !== row.status) {
     return fallback;
   }
 
-  return { ...fallback, success: true, notes: appliedNotes(facts, target) };
+  const notes = selection.action === "uninstall" ? removalNotes : appliedNotes;
+  return { ...fallback, success: true, notes: notes(facts, target) };
 }
 
 /** Why the target scope cannot take the plugin that the user saw. */

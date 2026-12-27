@@ -574,12 +574,13 @@ describe("infoRows", () => {
     ]);
   });
 
+  const known = { kind: "known", pruned: [], needers: [] } as const;
   for (const { title, dependents, lines } of [
-    { title: "nobody", dependents: { kind: "known", plugins: [] }, lines: [] },
+    { title: "nobody", dependents: { ...known, plugins: [] }, lines: [] },
     {
       title: "two plugins, one of them off",
       dependents: {
-        kind: "known",
+        ...known,
         plugins: [
           { key: "old@tools", enabled: false },
           { key: "top@tools", enabled: true },
@@ -589,7 +590,7 @@ describe("infoRows", () => {
     },
     {
       title: "a name with control characters",
-      dependents: { kind: "known", plugins: [{ key: hostile, enabled: true }] },
+      dependents: { ...known, plugins: [{ key: hostile, enabled: true }] },
       lines: ["Required by: " + harmless],
     },
     {

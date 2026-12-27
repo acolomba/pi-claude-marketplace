@@ -72,6 +72,7 @@
 
 import { parseDeclaredDependencies } from "../../domain/dependencies.ts";
 import { toClosureLookupResult } from "../../domain/dependency-closure.ts";
+import { declaredNeedersByLayer } from "../../domain/dependency-orphans.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
@@ -87,9 +88,14 @@ import {
 
 import type { DeclaredDependency } from "../../domain/dependencies.ts";
 import type { DeclarationLookupResult } from "../../domain/dependency-closure.ts";
-import type { DeclarationIndex, OrphanCandidate } from "../../domain/dependency-orphans.ts";
+import type {
+  DeclarationIndex,
+  DeclaringLayers,
+  OrphanCandidate,
+} from "../../domain/dependency-orphans.ts";
 import type { ManifestPluginEntry } from "../../domain/manifest-lookup.ts";
 import type { MarketplaceManifest } from "../../domain/manifest.ts";
+import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { Reason } from "../../shared/notification-types.ts";
@@ -562,4 +568,37 @@ export function withoutDisabledHolders(
       .map((candidate) => candidate.key),
   );
   return new Map([...index].filter(([holder]) => !disabled.has(holder)));
+}
+
+/** Which layers declare a key, from the target layer's side. */
+function declaringLayers(inTarget: boolean, inOther: boolean): DeclaringLayers {
+  if (inTarget) {
+    return inOther ? "both" : "target";
+  }
+
+  return inOther ? "other" : "none";
+}
+
+/**
+ * LAYER-08 / D-MF-03: the declared plugins for which a plugin that no layer
+ * declares stays installed, by the layer that declares them. A plugin that a
+ * layer declares has none. A named uninstall decides with it under the scope
+ * lock, and the plugin browser reads it before it asks.
+ */
+export function declaredNeeders(
+  key: string,
+  index: DeclarationIndex,
+  layers: {
+    readonly target: Pick<ScopeConfig, "plugins">;
+    readonly other: Pick<ScopeConfig, "plugins">;
+  },
+): ReturnType<typeof declaredNeedersByLayer> {
+  const layerOf = (plugin: string): DeclaringLayers =>
+    declaringLayers(
+      ownValue(layers.target.plugins, plugin) !== undefined,
+      ownValue(layers.other.plugins, plugin) !== undefined,
+    );
+  return layerOf(key) === "none"
+    ? declaredNeedersByLayer(key, index, layerOf)
+    : { target: [], other: [] };
 }

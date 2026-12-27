@@ -225,23 +225,25 @@ export function seed(app, fixture) {
   }
 }
 
+/** The full names of what a record needs. */
+const neededBy = ({ dependencies = [], market }) =>
+  dependencies.map((id) => (id.includes("@") ? id : id + "@" + market));
+
 /**
  * PBC-04, PBL-06: only Pi says what a plugin needs and which plugins of the scope need
  * it. The words come from the fixture, and the pin wraps and scrolls them.
  */
 function nameNeeds(app) {
   const pluginInfo = app.pluginInfo.bind(app);
-  const keysOf = ({ dependencies = [], market }) =>
-    dependencies.map((id) => (id.includes("@") ? id : id + "@" + market));
   app.pluginInfo = (plugin) => {
     const info = pluginInfo(plugin);
     const key = plugin.name + "@" + plugin.market;
     const isHere = app.installations.has(key + ":" + plugin.scope);
     const holders = [...app.installations.values()]
-      .filter((record) => isHere && record.scope === plugin.scope && keysOf(record).includes(key))
+      .filter((record) => isHere && record.scope === plugin.scope && neededBy(record).includes(key))
       .map(({ name, market, enabled }) => name + "@" + market + (enabled ? "" : " (disabled)"));
     const needs = [
-      ["Dependencies: ", keysOf(plugin)],
+      ["Dependencies: ", neededBy(plugin)],
       ["Required by: ", holders],
     ];
     const lines = needs.flatMap(([label, names]) =>
@@ -281,13 +283,81 @@ function nameOmissions(app, { name, market, reasons }) {
   };
 }
 
-/** PBL-08: the command says when a removal kept the data, and the pin does not. */
+/**
+ * PBL-08: the pin promises that a load disables the plugins that need the removed one,
+ * and it names neither them nor what Prune takes. Pi names both in the question and in
+ * the result, and says what apply does (APL-D1). The pin keeps its own removal.
+ */
 function wordRemoval(app) {
-  const notify = app.notify.bind(app);
-  app.notify = (text, ...args) => {
-    const keeps = /^Uninstalled \S+\.$/u.test(text) && app.target.keep;
-    notify(keeps ? text + " Data kept." : text, ...args);
+  const removalPlan = app.removalPlan.bind(app);
+  let named = { unused: [], holders: [] };
+  app.removalPlan = () => {
+    const plan = removalPlan();
+    const [record] = app.detail.operation === "uninstall" ? plan.removed : [];
+    if (!record) {
+      return plan;
+    }
+
+    named = leftBy(app, record);
+    return { ...plan, lines: questionLines(plan.lines, record.name, named) };
   };
+
+  const notify = app.notify.bind(app);
+  app.notify = (text, error, command, ...args) => {
+    const isRemoval = /^Uninstalled \S+(?: from \w+ scope)?\.$/u.test(text);
+    if (!isRemoval || !command.startsWith("/claude:plugin uninstall ")) {
+      notify(text, error, command, ...args);
+      return;
+    }
+
+    const more = named.unused.length - 3;
+    const needing = named.holders.filter(({ enabled }) => enabled).map(({ id }) => id);
+    const notes = [
+      more > -3 &&
+        "Pruned: " + named.unused.slice(0, 3).join(", ") + (more > 0 ? ` and ${more} more.` : "."),
+      needing.length > 0 && "Still needed by " + needing.join(", ") + ".",
+      app.target.keep && "Data kept.",
+    ];
+    notify([text, ...notes.filter(Boolean)].join(" "), error, command, ...args);
+  };
+}
+
+/** What Prune takes with a record, and the installed plugins that stay and need the record. */
+function leftBy(app, record) {
+  const { prune, scope } = app.target;
+  const unused = prune ? app.pruneCandidates(scope, [record]).map((p) => app.pluginId(p)) : [];
+  const id = app.pluginId(record);
+  const holders = [...app.installations.values()]
+    .filter((p) => p.scope === scope && neededBy(p).includes(id))
+    .map((p) => ({ id: app.pluginId(p), enabled: p.enabled }))
+    .filter((holder) => !unused.includes(holder.id));
+  return {
+    unused: unused.toSorted(),
+    holders: holders.toSorted((a, b) => a.id.localeCompare(b.id)),
+  };
+}
+
+function questionLines(lines, name, { unused, holders }) {
+  const states = new Set(holders.map(({ enabled }) => enabled));
+  const whom = states.size > 1 ? "for the enabled ones" : "for them";
+  const effects = [
+    states.has(true) &&
+      `The next /claude:plugin apply installs ${name} again ${whom}. If it cannot, it disables them.`,
+    states.has(false) && `Enabling a disabled one fails until ${name} is installed again.`,
+  ];
+  const names = [
+    ...unused.map((id) => "  " + id + " (unused dependency)"),
+    ...(holders.length ? ["Still needed by:"] : []),
+    ...holders.map(({ id, enabled }) => "  " + id + (enabled ? "" : " (disabled)")),
+  ];
+  return lines.flatMap((line) => {
+    if (line.startsWith("Any plugins that require ")) {
+      return [...names, ...effects.filter(Boolean)];
+    }
+
+    const isData = unused.length > 0 && line.endsWith(" saved plugin data.");
+    return [isData ? line.replace(/\.$/u, ", also of the unused dependencies.") : line];
+  });
 }
 
 function recordedComponents(components) {
@@ -312,20 +382,19 @@ export function seedResult(app, { plugins, installations, missingSource }) {
     return;
   }
 
-  const [target, second] = plugins;
+  const [target] = plugins;
   if (target?.partial || target?.fetchedSupport?.partial) {
     nameOmissions(app, { ...target, ...target.fetchedSupport });
   }
 
   const agent = target?.agents;
   const disabled = target?.defaultEnabled === false;
-  const removal = second?.dependencies?.[0] === "app";
-  if (!agent && !disabled && !removal) {
+  if (!agent && !disabled) {
     return;
   }
 
   const requires = "Running agents requires pi-subagents. Install pi-subagents to use them.";
-  const headline = removal ? "Uninstalled app." : "Installed app.";
+  const headline = "Installed app.";
   const warnings = [
     requires,
     ...installations.map((p) => "Skipped " + p.name + "@tools (already installed)"),
@@ -345,8 +414,6 @@ export function seedResult(app, { plugins, installations, missingSource }) {
       app.reloadScopes.delete("project");
       app.detail.plugin.enabled = false;
       note = "This plugin installs disabled. Choose Enable plugin to use its components.";
-    } else if (removal) {
-      note = "dependents unsatisfied required by lib@tools";
     }
 
     const notes = agent?.length === 2 ? warnings : [note];
@@ -755,6 +822,13 @@ async function setup({ tui, sandbox }, fixture) {
   }
 
   await installFixtures(fixture.installations, command, sandbox, flags);
+  for (const id of fixture.uninstalled ?? []) {
+    const [name, market] = id.split("@");
+    const target = id + " --scope project";
+    await command("install " + target, name + " v1.0.0 (installed)", market, "project");
+    await command("uninstall " + target, name + " v1.0.0 (uninstalled)", market, "project");
+  }
+
   await publishUpdates(sandbox?.home, fixture);
 }
 

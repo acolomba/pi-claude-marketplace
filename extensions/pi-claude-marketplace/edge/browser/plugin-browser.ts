@@ -71,7 +71,7 @@ import {
   chosenRemoval,
   removalDefaults,
   removalLabels,
-  removalLines,
+  removalQuestion,
   type RemovalOptions,
 } from "./removal-text.ts";
 import {
@@ -500,6 +500,11 @@ function lacksConsent({ outcome }: Outcome): boolean {
   return outcome?.kind === "needs-partial";
 }
 
+/** Whether a removal stopped because more would go than its question named (PBL-08). */
+function isOutdated({ change }: Outcome): boolean {
+  return change?.kind === "changed";
+}
+
 /** Whether Local decides against the change of Base that the form asked for. */
 function isOverridden({ change }: Outcome): boolean {
   return change?.kind === "overridden";
@@ -575,6 +580,8 @@ function removalPreview({ detail, scope, local, ...options }: Form): RemovalExpe
   const { name, marketplace, layer } = detail.plugin;
   const other = local ? "base" : "local";
   const isKept = isInBoth(detail.plugin);
+  const prune = !isKept && options.prune;
+  const { dependents } = detail;
   return {
     plugin: name,
     marketplace,
@@ -583,7 +590,8 @@ function removalPreview({ detail, scope, local, ...options }: Form): RemovalExpe
     declared: layer !== "none",
     retainedBy: isKept ? other : null,
     keepData: isKept || options.keepData,
-    prune: !isKept && options.prune,
+    prune,
+    pruned: prune && dependents?.kind === "known" ? dependents.pruned : [],
   };
 }
 
@@ -1477,7 +1485,8 @@ export class PluginBrowser {
         label: caption(operation),
         run: () => {
           if (operation === "uninstall") {
-            this.push(removalPage(form));
+            this.push({ kind: "document", lines: [] });
+            void this.ask(form);
           } else {
             this.submit(form);
           }
@@ -1954,6 +1963,24 @@ export class PluginBrowser {
       }
     });
   }
+  /**
+   * PBL-08: reads what a removal affects now, and only then asks. A failed read leaves
+   * a question that nobody can confirm.
+   */
+  private async ask(form: Form): Promise<void> {
+    const epoch = ++this.epoch;
+    this.reading = true;
+    this.dropFrame();
+    const { detail } = form;
+    const { dependents } = await this.options
+      .perform(keyFor(detail.plugin, "info"))
+      .catch(() => ({ dependents: { kind: "unknown" } as const }));
+    if (epoch === this.epoch) {
+      this.reading = false;
+      this.position = newPosition(removalPage({ ...form, detail: { ...detail, dependents } }));
+      this.redraw();
+    }
+  }
   /** Asks the question of a removal again, with a preview of what the lists say now. */
   private askAgain(
     { scope, local = false, keepData = false, prune = false }: PluginChange,
@@ -1995,7 +2022,9 @@ export class PluginBrowser {
           this.submit(page);
         };
 
-        return this.heldItems(this.confirmation("Uninstall", submit));
+        const items = this.confirmation("Uninstall", submit);
+        const { canRun } = removalQuestion(page.expectedRemoval, page.detail.dependents);
+        return this.heldItems(canRun ? items : items.slice(0, 1));
       }
 
       case "clear":
@@ -2365,6 +2394,8 @@ export class PluginBrowser {
       }
 
       await this.renewForm(form, offerOf(form).plugin);
+    } else if (isThere && this.page.kind === "remove") {
+      await this.ask(this.page);
     } else {
       this.readMissing();
     }
@@ -2392,13 +2423,17 @@ export class PluginBrowser {
   }
   /**
    * Whether the form stays for another attempt: that of a batch that installed nothing
-   * and left plugins on it, and one whose other configuration can make the change.
+   * and left plugins on it, and one whose other configuration can make the change. The
+   * question of a removal stays when it has to name more.
    */
   private keepsForm(outcome: Outcome): boolean {
-    const { kind } = this.page;
+    const { page } = this;
     return (
-      (kind === "batch" && outcome.installed?.length === 0) ||
-      (kind === "form" && isOverridden(outcome))
+      (page.kind === "batch" && outcome.installed?.length === 0) ||
+      (page.kind === "form" && isOverridden(outcome)) ||
+      (page.kind === "remove" &&
+        isOutdated(outcome) &&
+        this.find(page.detail.plugin, page.scope)?.installed === true)
     );
   }
   /** Goes back from the form that led to the operation, and from actions that Installed lost. */
@@ -3294,7 +3329,7 @@ export class PluginBrowser {
     ];
   }
   /** Text and two buttons. Without inverse styling a marker shows the selected one (D-PBT-06). */
-  private question(lines: readonly string[], space: number): Line[] {
+  private question(lines: readonly DocumentLine[], space: number): Line[] {
     const buttons = this.items.flatMap(({ label, run }, index) => {
       const text = " " + label + " ";
       const isSelected = index === this.position.cursor;
@@ -3372,7 +3407,10 @@ export class PluginBrowser {
       case "batch":
         return this.form(page, space);
       case "remove":
-        return this.question(removalLines(page.expectedRemoval), space);
+        return this.question(
+          removalQuestion(page.expectedRemoval, page.detail.dependents).lines,
+          space,
+        );
       case "clear":
         return this.question(clearQuestion(this.options.session.messages.length), space);
     }

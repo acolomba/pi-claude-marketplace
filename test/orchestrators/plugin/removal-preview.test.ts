@@ -24,6 +24,7 @@ interface Seed {
   readonly dependencies?: readonly string[];
   readonly enabled?: boolean;
   readonly dependencyDisabled?: boolean;
+  readonly provenance?: "explicit" | "dependency";
 }
 
 /** Records the plugins of one scope. The catalogs of `broken` are no JSON. */
@@ -52,9 +53,8 @@ async function seed(
     await mkdir(path.dirname(manifestPath), { recursive: true });
     await writeFile(manifestPath, broken.includes(name) ? "{" : catalog);
     const records: Marketplaces[string]["plugins"] = {};
-    for (const [plugin, { enabled = true, dependencyDisabled = false }] of Object.entries(
-      plugins,
-    )) {
+    for (const [plugin, seeded] of Object.entries(plugins)) {
+      const { enabled = true, dependencyDisabled = false, provenance = "explicit" } = seeded;
       records[plugin] = {
         version: "1.0.0",
         resolvedSource: path.join(marketplaceRoot, "plugins", plugin),
@@ -68,7 +68,7 @@ async function seed(
           hooks: [],
         },
         enabled,
-        provenance: "explicit",
+        provenance,
         installedAt: "2026-01-01T00:00:00.000Z",
         updatedAt: "2026-01-01T00:00:00.000Z",
         hookEntries: [],
@@ -113,6 +113,13 @@ function debugLines(t: TestContext): () => readonly unknown[] {
 
 const lib = { scope: "project", plugin: "lib", marketplace: "tools" } as const;
 const needsLib = { dependencies: ["lib"] };
+/** Came with a plugin that needs it. */
+const brought = { provenance: "dependency" } as const;
+
+function configOf(plugins: readonly string[]): string {
+  const declared = Object.fromEntries(plugins.map((key) => [key, {}]));
+  return JSON.stringify({ schemaVersion: 1, plugins: declared });
+}
 
 describe("readDependents", () => {
   for (const { title, marketplaces, expected } of [
@@ -163,10 +170,111 @@ describe("readDependents", () => {
       const dependents = await readDependents({ cwd, ...lib });
 
       // assert
-      assert.deepStrictEqual(dependents, { kind: "known", plugins: expected });
+      assert.deepStrictEqual(dependents, {
+        kind: "known",
+        plugins: expected,
+        pruned: [],
+        needers: [],
+      });
       assert.equal(await readFile(file, "utf8"), before);
     });
   }
+
+  for (const { title, marketplaces, expected } of [
+    {
+      title: "a chain of dependencies and one that was unused before",
+      marketplaces: {
+        tools: {
+          lib: { dependencies: ["mid"] },
+          mid: { dependencies: ["core@more"], ...brought },
+          loose: brought,
+          own: {},
+        },
+        more: { core: brought },
+      },
+      expected: ["loose@tools", "mid@tools", "core@more"],
+    },
+    {
+      title: "none that another plugin holds, also one that is off",
+      marketplaces: {
+        tools: {
+          lib: { dependencies: ["mid", "far"] },
+          mid: brought,
+          far: brought,
+          top: { dependencies: ["mid"] },
+          off: { dependencies: ["far"], enabled: false },
+        },
+      },
+      expected: [],
+    },
+    {
+      title: "a plugin that needs it, when that is unused itself",
+      marketplaces: { tools: { lib: {}, top: { ...needsLib, ...brought } } },
+      expected: ["top@tools"],
+    },
+  ]) {
+    test("PBL-08: Prune takes " + title, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "dependents-");
+      await seed(cwd, marketplaces);
+
+      // act
+      const dependents = await readDependents({ cwd, ...lib });
+
+      // assert
+      assert.ok(dependents?.kind === "known");
+      assert.deepStrictEqual(dependents.pruned, expected);
+    });
+  }
+
+  for (const { title, base, local, expected } of [
+    {
+      title: "the enabled plugins of both configurations",
+      base: ["top@tools", "off@tools"],
+      local: ["app@tools"],
+      expected: ["app@tools", "top@tools"],
+    },
+    {
+      title: "nobody, when a configuration declares the plugin",
+      base: ["top@tools"],
+      local: ["lib@tools"],
+      expected: [],
+    },
+  ]) {
+    test("PBL-08: a dependency stays for " + title, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticEnvironment(t, "dependents-");
+      const off = { ...needsLib, enabled: false };
+      await seed(cwd, { tools: { lib: brought, top: needsLib, app: needsLib, off } });
+      const locations = locationsFor("project", cwd);
+      await writeFile(locations.baseConfigJsonPath, configOf(base));
+      await writeFile(locations.localConfigJsonPath, configOf(local));
+
+      // act
+      const dependents = await readDependents({ cwd, ...lib });
+
+      // assert
+      assert.ok(dependents?.kind === "known");
+      assert.deepStrictEqual(dependents.needers, expected);
+    });
+  }
+
+  test("PBL-08: a configuration that cannot be read gives an answer and one debug line", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "dependents-");
+    await seed(cwd, { tools: { lib: {}, top: needsLib } });
+    await writeFile(locationsFor("project", cwd).localConfigJsonPath, "{");
+    const lines = debugLines(t);
+
+    // act
+    const dependents = await readDependents({ cwd, ...lib });
+
+    // assert
+    assert.deepStrictEqual(dependents, { kind: "unknown" });
+    assert.deepStrictEqual(lines(), [
+      "[browse] dependents of lib@tools not read: a configuration is invalid",
+    ]);
+  });
 
   test("PBL-06: names only plugins of the same scope", async (t) => {
     // arrange
@@ -182,8 +290,18 @@ describe("readDependents", () => {
 
     // assert
     assert.deepStrictEqual(read, [
-      { kind: "known", plugins: [{ key: "top@tools", enabled: true }] },
-      { kind: "known", plugins: [{ key: "far@tools", enabled: true }] },
+      {
+        kind: "known",
+        plugins: [{ key: "top@tools", enabled: true }],
+        pruned: [],
+        needers: [],
+      },
+      {
+        kind: "known",
+        plugins: [{ key: "far@tools", enabled: true }],
+        pruned: [],
+        needers: [],
+      },
     ] satisfies InstalledDependents[]);
   });
 

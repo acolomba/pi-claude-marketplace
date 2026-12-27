@@ -47,6 +47,7 @@ import type { NotificationRun } from "../../../../extensions/pi-claude-marketpla
 import type {
   MarketplaceNotificationMessage,
   PluginNotificationMessage,
+  Reason,
 } from "../../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 type MarketplaceRecord = ExtensionState["marketplaces"][string];
@@ -1122,7 +1123,8 @@ for (const layer of ["neither", "base", "local", "both"] as const) {
     });
     browser.press(right);
     await browser.choose();
-    const question = browser.press(down, enter, end, enter);
+    browser.press(down, enter, end);
+    const question = await browser.choose();
 
     // act
     await writeFile(paths.localConfigJsonPath, layer === "both" ? "{}" : config);
@@ -1146,6 +1148,7 @@ for (const layer of ["neither", "base", "local", "both"] as const) {
           retainedBy: layer === "both" ? "local" : null,
           keepData: layer === "both",
           prune: layer !== "both",
+          pruned: [],
         },
       },
     ]);
@@ -1198,7 +1201,9 @@ for (const [keys, reason, notice] of [
       });
       browser.press(right);
       await browser.choose();
-      browser.press(down, enter, ...keys, down, enter, right);
+      browser.press(down, enter, ...keys, down);
+      await browser.choose();
+      browser.press(right);
 
       // act
       const rows = await browser.choose();
@@ -1984,80 +1989,94 @@ test("keeps companion requirements and diagnostics in capture order", async (t) 
   assert.equal(lines.split("✓ Installed").length, 2);
 });
 
-test("names dependents once without revealing nested removal errors", async (t) => {
-  // arrange
-  const { cwd } = await createHermeticScope(t, "dependents");
-  await seedMarketplace(cwd, "official", oneInstalledPlugin());
-  const browser = await mount(cwd, {
-    pluginInfo: inspect,
-    uninstall: (_args, ctx, run) => {
-      notify(ctx, run, {
-        marketplaces: [
-          {
-            name: "official",
-            scope: "project",
-            plugins: [
-              {
-                name: "alpha",
-                status: "uninstalled",
-                reasons: ["dependents unsatisfied"],
-                cause: new Error("required by lib@official", {
-                  cause: new Error("/private/token"),
-                }),
-                severity: "info",
-                needsReload: true,
-              },
-            ],
-          },
-        ],
-      });
+const uninstalled = { status: "uninstalled", severity: "info", needsReload: true } as const;
+
+for (const { title, reasons, holders, others = [], notes } of [
+  {
+    title: "names nobody when it was alone",
+    reasons: [],
+    notes: "",
+  },
+  {
+    title: "that kept the data says so",
+    reasons: ["data kept"],
+    notes: " Data kept.",
+  },
+  {
+    title: "names who still needs the plugin, and no nested error",
+    reasons: ["dependents unsatisfied"],
+    holders: "required by lib@official, top@official",
+    notes: " Still needed by lib@official, top@official.",
+  },
+  {
+    title: "counts the dependents that it cannot name",
+    reasons: ["dependents unsatisfied"],
+    holders: "2 dependents",
+    notes: " 2 dependents.",
+  },
+  {
+    title: "names what Prune took, in the order of the names",
+    reasons: ["dependents unsatisfied", "data kept"],
+    holders: "required by top@official",
+    others: [
+      { name: "old", reasons: ["dependency pruned", "data kept"] },
+      { name: "core", reasons: ["dependency pruned"] },
+    ],
+    notes: " Pruned: core@official, old@official. Still needed by top@official. Data kept.",
+  },
+  {
+    title: "counts what Prune took after three names",
+    reasons: [],
+    others: ["a", "b", "c", "d", "e"].map((name) => ({
+      name,
+      reasons: ["dependency pruned"] as const,
+    })),
+    notes: " Pruned: a@official, b@official, c@official and 2 more.",
+  },
+  {
+    title: "keeps the note of a dependency that ended in another way",
+    reasons: [],
+    others: [{ name: "lib", reasons: ["dependency pruned", "workflow kept"] }],
+    notes: " lib@official uninstalled (dependency pruned, workflow kept)",
+  },
+] as const satisfies readonly {
+  title: string;
+  reasons: readonly Reason[];
+  holders?: string;
+  others?: readonly { name: string; reasons: readonly Reason[] }[];
+  notes: string;
+}[]) {
+  test("PBL-08: a removal " + title, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "removed");
+    await seedMarketplace(cwd, "official", oneInstalledPlugin());
+    const cause = holders && new Error(holders, { cause: new Error("/private/token") });
+    const uninstall: SubcommandHandler = (_args, ctx, run) => {
+      const plugins = [
+        { ...uninstalled, name: "alpha", reasons, ...(cause && { cause }) },
+        ...others.map((other) => ({ ...uninstalled, ...other })),
+      ];
+      notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins }] });
       return Promise.resolve();
-    },
+    };
+
+    const browser = await mount(cwd, { pluginInfo: inspect, uninstall });
+    browser.press(right);
+    await browser.choose();
+    browser.press(down, enter, end);
+    await browser.choose();
+    browser.press(right);
+
+    // act
+    const rows = await browser.choose();
+
+    // assert
+    const [notice = ""] = rows.filter((row) => row.startsWith("✓"));
+    assert.ok(notice.startsWith("✓ Uninstalled alpha." + notes), notice);
+    assert.doesNotMatch(rows.join(" "), /private|token|causeChain|Error:/u);
+    await browser.close();
   });
-  browser.press(right);
-  await browser.choose();
-  browser.press(down, enter, end, enter, right);
-
-  // act
-  const rows = await browser.choose();
-
-  // assert
-  assert.match(
-    rows.join(" "),
-    /✓ Uninstalled alpha\. dependents unsatisfied.*required by lib@official/u,
-  );
-  assert.doesNotMatch(rows.join(" "), /private|token|causeChain|Error:/u);
-  await browser.close();
-});
-
-test("PBL-08: a removal that kept the data says so", async (t) => {
-  // arrange
-  const { cwd } = await createHermeticScope(t, "kept");
-  await seedMarketplace(cwd, "official", oneInstalledPlugin());
-  const uninstall: SubcommandHandler = (_args, ctx, run) => {
-    const row = {
-      name: "alpha",
-      status: "uninstalled",
-      reasons: ["data kept"],
-      severity: "info",
-      needsReload: true,
-    } as const;
-    notify(ctx, run, { marketplaces: [{ name: "official", scope: "project", plugins: [row] }] });
-    return Promise.resolve();
-  };
-
-  const browser = await mount(cwd, { pluginInfo: inspect, uninstall });
-  browser.press(right);
-  await browser.choose();
-  browser.press(down, enter, " ", end, enter, right);
-
-  // act
-  const rows = await browser.choose();
-
-  // assert
-  assert.match(rows.join("\n"), /✓ Uninstalled alpha\. Data kept\.$/mu);
-  await browser.close();
-});
+}
 
 test("keeps skipped dependencies, changed dependencies and diagnostics beside one success", async (t) => {
   // arrange
@@ -2725,7 +2744,7 @@ test("PBO-05: Retry asks again when only a hidden part of the source changed", a
   await browser.close();
 });
 
-test("a removal whose preview is out of date says to review it again", async (t) => {
+test("PBL-08: a removal whose preview is out of date asks again and says why", async (t) => {
   // arrange
   const cwd = await seedOffer(t);
   await seedMarketplace(cwd, "official", oneInstalledPlugin());
@@ -2746,15 +2765,18 @@ test("a removal whose preview is out of date says to review it again", async (t)
   const browser = await mount(cwd, { pluginInfo: inspect, uninstall });
   browser.press(right);
   await browser.choose();
-  browser.press(down, enter, end, enter, right);
+  browser.press(down, enter, end);
+  await browser.choose();
+  browser.press(right);
 
   // act
   const rows = await browser.choose();
-  browser.press(escape, right, right);
+  browser.press(escape, escape, escape, right, right);
   const message = await browser.choose();
 
   // assert
   assert.equal(rows.at(-1), "⊘ " + sentence + " See Messages.");
+  assert.ok(rows.includes("‹ Uninstall alpha?"), rows.join("\n"));
   assert.ok(message.includes("Retry"), message.join("\n"));
   await browser.close();
 });

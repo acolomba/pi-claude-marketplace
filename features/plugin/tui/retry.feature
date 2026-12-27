@@ -368,7 +368,6 @@ Feature: Plugin TUI retry
       Delete saved plugin data.
       Will uninstall:
       app@tools
-      Any plugins that require this plugin will be disabled on the next load.
       Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
       both Base and Local.
       Reload after removal to update the active session.
@@ -401,6 +400,78 @@ Feature: Plugin TUI retry
     Then the plugin picker is closed without a duplicate notice
     Then the "claude-plugins.json" file of the project scope declares no plugins
     Then the installation record of the project scope holds no plugins
+
+  Scenario: Retry of a removal keeps the choices and names what goes now
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name  | version | dependencies |
+      | app   | 1.0.0   | lib          |
+      | lib   | 1.0.0   |              |
+      | other | 1.0.0   | lib          |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install other@tools --scope project"
+    Given the plugin "lib@tools" has written the file "notes.txt" with the text "Notes of lib" to its data directory in the project scope
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter End Up Enter Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Keep saved plugin data.
+      Will uninstall:
+      app@tools
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● installed
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Uninstall
+      Info
+      ⊘ Uninstall failed for app: lock held. See Messages.
+      """
+    When the other process releases the state lock of the project scope
+    When the user has run "/claude:plugin uninstall other@tools --scope project"
+    When the user presses "Escape Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ⊘ Uninstall failed for app: lock held.  [project]
+      /claude:plugin uninstall app@tools --scope project --keep-data --prune
+      1\u20131 of 1
+      """
+    When the user presses "Enter Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Uninstall app?
+      Project / Base · app
+      Applies to this repository. User installations are unchanged.
+      Keep saved plugin data, also of the unused dependencies.
+      Will uninstall:
+      app@tools
+      lib@tools (unused dependency)
+      Prune unused dependency installations throughout this scope. Their disabled declarations may be removed from
+      both Base and Local.
+      Reload after removal to update the active session.
+      Cancel    Uninstall
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the installation record of the project scope holds no plugins
+    Then the uninstall has kept the file "notes.txt" with the text "Notes of lib" of "lib@tools" in the project scope
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
 
   Scenario: Retry after a cancellation fetches only the rest
     Given the git repository "one" holds these plugins:

@@ -8,21 +8,25 @@ import {
 
 import type { ChangeOutcome } from "../../../extensions/pi-claude-marketplace/edge/browser/change-outcome.ts";
 import type {
-  DisableMsg,
-  EnableMsg,
-} from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/enable-disable.messaging.ts";
-import type { Reason } from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
+  PluginNotificationMessage,
+  Reason,
+} from "../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
 
 type Action = Parameters<typeof changeOutcome>[0];
-type Status = (EnableMsg | DisableMsg)["status"];
+type Status = PluginNotificationMessage["status"];
 
 describe("changeOutcome", () => {
   for (const [action, status, reasons, expected] of [
     ["disable", "failed", ["enabled in local layer"], { kind: "overridden", isEnabled: true }],
     ["enable", "failed", ["disabled in local layer"], { kind: "overridden", isEnabled: false }],
-    ["disable", "failed", ["dependents remain"], { kind: "needed" }],
+    ["disable", "failed", ["dependents remain"], { kind: "needed", action: "disable" }],
     ["enable", "failed", ["dependents remain"], undefined],
-    ["uninstall", "failed", ["dependents remain"], undefined],
+    ["uninstall", "failed", ["dependents remain"], { kind: "needed", action: "uninstall" }],
+    ["uninstall", "skipped", ["dependents remain"], { kind: "needed", action: "uninstall" }],
+    ["uninstall", "failed", ["concurrently updated"], { kind: "changed" }],
+    ["enable", "failed", ["concurrently updated"], undefined],
+    ["uninstall", "skipped", ["still installed in base layer"], undefined],
+    ["uninstall", "uninstalled", ["dependents unsatisfied"], undefined],
     ["disable", "failed", ["lock held"], undefined],
     ["disable", "failed", [], undefined],
     ["enable", "installed", [], undefined],
@@ -55,16 +59,30 @@ describe("changeText", () => {
     });
   }
 
-  for (const [causes, expected] of [
-    [[], "lib stays enabled."],
+  test("PBL-08: a removal that would take more says what to do", () => {
+    // act
+    const text = changeText({ kind: "changed" }, "app", ["The question changed.", "Read it."]);
+
+    // assert
+    assert.equal(text, "The question changed. Read it.");
+  });
+
+  for (const [action, causes, expected] of [
+    ["disable", [], "lib stays enabled."],
     [
+      "uninstall",
+      ["Uninstall a@m first, then lib@m."],
+      "lib stays installed. Uninstall a@m first, then lib@m.",
+    ],
+    [
+      "disable",
       ["Disable a@m first, then lib@m.", "More."],
       "lib stays enabled. Disable a@m first, then lib@m.",
     ],
   ] as const) {
-    test(`PBL-06: names who needs the plugin from ${causes.length} causes`, () => {
+    test(`PBL-06: a ${action} names who needs the plugin from ${causes.length} causes`, () => {
       // act
-      const text = changeText({ kind: "needed" }, "lib", causes);
+      const text = changeText({ kind: "needed", action }, "lib", causes);
 
       // assert
       assert.equal(text, expected);

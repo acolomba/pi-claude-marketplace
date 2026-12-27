@@ -418,6 +418,7 @@ function installDependencies({ plugins, installations }, record, offer, offered)
     );
     if (!isHere) {
       const added = { ...record, name: lib.name, enabled: true, autoInstalled: true };
+      delete added.isRemoved;
       installations.push(added);
       offered.set(added, offered.get(record));
     }
@@ -441,7 +442,7 @@ function fixtureFor(steps, title) {
     readMarketplace(fixture, offers, name, step);
     readEnabledLayers(fixture, step);
     const command =
-      /^the user has run "\/claude:plugin (install|disable) (\S+)@(\S+) --scope (user|project)(.*?)"(?:, which did not fail)?$/.exec(
+      /^the user has run "\/claude:plugin (install|uninstall|disable) (\S+)@(\S+) --scope (user|project)(.*?)"(?:, which did not fail)?$/.exec(
         text,
       );
     if (command) {
@@ -469,6 +470,7 @@ function fixtureFor(steps, title) {
     installDependencies(fixture, record, offer, offered);
   }
 
+  fixture.installations = fixture.installations.filter((p) => !p.isRemoved);
   readUpdates(fixture, offered);
 
   return fixture;
@@ -933,9 +935,15 @@ async function replayScenario(Browser, scenario, fixture, setup, first, size, pa
     checkLayers(next, added, false);
     const again = steps.findIndex((s) => s.text.startsWith("the browser reports ")) + 1;
     assert.ok(again > first);
-    const route = steps.slice(again);
-    assert.equal(route[0].text, 'the user presses "End Up Enter" in the plugin browser');
-    route.unshift({ text: 'the user presses "Right Enter" in the plugin browser' });
+    // Pi asks again by itself, and says above the hints why.
+    const question = steps[again];
+    const rows = question.argument.docString.content.split("\n");
+    assert.equal(rows.pop(), "\u2298 Uninstall preview changed. Review it again. See Messages.");
+    const route = [
+      { text: 'the user presses "Right Enter End Up Enter End Enter" in the plugin browser' },
+      { text: question.text, argument: { docString: { content: rows.join("\n") } } },
+      ...steps.slice(again + 1),
+    ];
     await replayEntry(Browser, next, size, route, setup);
   }
 }
@@ -1334,11 +1342,8 @@ function endsOnlyInPi(fixture, setup, text, keys, checked) {
     return true;
   }
 
-  // The simulated operation has neither a companion probe nor dependent diagnostics.
-  if (
-    text.startsWith('the browser reports "requires pi-subagents"') ||
-    text.startsWith('the browser reports "required by lib@tools"')
-  ) {
+  // The simulated operation has no companion probe.
+  if (text.startsWith('the browser reports "requires pi-subagents"')) {
     assert.equal(checked, 1);
     return true;
   }
@@ -1492,7 +1497,7 @@ function effectCheck(app, fixture, steps) {
     } else {
       assert.match(
         text,
-        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the project scope stages |the agents folder of the project scope holds the file |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the staged project skill of "lib-\d\d" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
+        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the project scope stages |the agents folder of the project scope holds the file |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the staged project skill of "lib(?:-\d\d)?" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
       );
     }
   };
@@ -1668,6 +1673,7 @@ const onlyInPi = new Set([
   "A failed refresh cannot erase the installation result",
   "A held scope fails only its own plugins",
   "A marker that the user moved stays there when the fetch ends",
+  "A dependency that another plugin needs cannot go on its own",
   "A declared plugin that comes in as a dependency can still be made explicit",
   "A missing offer in an existing project marketplace prevents fallback",
   "A new dependency of a plugin that needs Partial takes the consent from every plugin",
@@ -1681,9 +1687,12 @@ const onlyInPi = new Set([
   "A plugin that the scope does not have is named and gets no Partial",
   "A plugin that is declared but not installed can be tried again",
   "A plugin that fails does not stop the others",
+  "A plugin that needs a removed one still loads",
   "A plugin that needs Partial and came in as a dependency is named as installed",
   "A plugin that itself needs Partial brings in no plugin that turns out to need it",
   "A plugin that turns out to need Partial is not brought in by the next one",
+  "A removal that takes less than the question named goes on",
+  "A removal that would take more than the question named asks again",
   "A result after closing waits for the next browser",
   "A result names the parts that a dependency loses",
   "A result never takes the page of a user who went elsewhere",
@@ -1738,11 +1747,13 @@ const onlyInPi = new Set([
   "Retry keeps Partial for dependencies that leave out the same",
   "Retry keeps the version of a dependency whose source has a newer one",
   "Retry leaves out what another Pi installed",
+  "Retry of a removal keeps the choices and names what goes now",
   "Retry repeats a fetch that failed before it named a plugin",
   "Selected plugins shows what the scope of the form offers",
   "Space changes a plugin without leaving the list",
   "The plugin command with no subcommand is refused as browse outside the terminal UI",
   "The form of several plugins leaves out a scope that lacks one of them",
+  "The question says when nobody can tell which plugins need this one",
   "The result names omissions that came after the consent",
   "The result of a finished action disappears after ten seconds",
   "The row above the hints counts the plugins that are done",
@@ -1782,7 +1793,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
 function install(fixture, command) {
   const [, action, plugin, market, scope, flags] = command;
   const record = fixture.installations.find(
-    (p) => p.name === plugin && p.market === market && p.scope === scope,
+    (p) => p.name === plugin && p.market === market && p.scope === scope && !p.isRemoved,
   );
   if (action === "install") {
     if (!fixture.markets.some((m) => m.name === market && m.scope === scope)) {
@@ -1816,7 +1827,13 @@ function install(fixture, command) {
   }
 
   assert.ok(record);
-  record.enabled = false;
+  if (action === "uninstall") {
+    // What the plugin brought in stays, so the record goes only after its dependencies are here.
+    record.isRemoved = true;
+  } else {
+    record.enabled = false;
+  }
+
   return undefined;
 }
 

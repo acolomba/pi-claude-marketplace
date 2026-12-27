@@ -183,6 +183,33 @@ const held = (scope, local = false, plugin = app, enabled = true) => ({
   enabled,
 });
 const twins = catalog([tools(user)], [app], [held(project), held(user)]);
+const unasked = { autoInstalled: true };
+const removeFirst = "X Right Enter End Up Enter End Enter ";
+/** One marketplace whose plugins are all installed: name, dependencies and record facts. */
+const needed = (rows) =>
+  catalog(
+    [tools(project)],
+    rows.map(([name, needs]) => ({
+      ...app,
+      name,
+      dependencies: needs.map((need) => need + "@tools"),
+    })),
+    rows.map(([name, , facts]) => ({ ...held(project, false, { ...app, name }), ...facts })),
+  );
+/** An earlier removal of `gone` left the dependency `old` behind. */
+const leftOver = needed([
+  ["app", ["lib"]],
+  ["core", [], unasked],
+  ["lib", ["core"], unasked],
+  ["off", ["app"], { enabled: false }],
+  ["old", [], unasked],
+  ["top", ["app"]],
+]);
+const gone = {
+  ...leftOver,
+  plugins: [...leftOver.plugins, { ...app, name: "gone", dependencies: ["old@tools"] }],
+  uninstalled: ["gone@tools"],
+};
 function removalFixture(layers) {
   return catalog(
     [
@@ -1532,6 +1559,23 @@ cases.push(
       "Back Right Right Enter Down Enter Enter Enter Down Enter Right Enter Exit",
     ],
   ),
+  route(
+    "Y33-again",
+    {
+      ...needed([
+        ["app", ["lib"]],
+        ["lib", [], unasked],
+        ["other", ["lib"]],
+      ]),
+      failure: lockHeld("Uninstall", project),
+    },
+    [
+      "X Right Enter End Up Enter Space End Enter Right",
+      fails,
+      "Back Right Right Enter Down Enter Back Exit",
+    ],
+    "Another Pi removes other before Retry, so lib goes too.",
+  ),
   // The pin fetches at once, so nothing can stop it there.
   route("Y5-canceled", catalog([gits(project)], remotes("one", "two", "three")), [
     "X Right Right Enter",
@@ -1658,6 +1702,55 @@ cases.push(
       "X Right Enter End Up Enter " + choice + "End Enter Right Enter Exit",
       "Only Pi has data on the disk, and a dependency whose data goes or stays too.",
     ),
+  ),
+  route("N31-names", gone, removeFirst + "Right Enter Exit"),
+  route(
+    "N34-more",
+    needed([
+      ["app", ["lib"]],
+      ["lib", [], unasked],
+      ["other", ["lib"]],
+    ]),
+    removeFirst + "Right Enter Exit",
+    "Another Pi removes other after the question, so lib would go too. Pi asks again.",
+  ),
+  route(
+    "N34-fewer",
+    needed([
+      ["app", ["lib"]],
+      ["lib", [], unasked],
+    ]),
+    removeFirst + "Right Enter Exit",
+    "Another Pi installs other after the question, so lib stays.",
+  ),
+  route(
+    "N35-needed",
+    needed([
+      ["lib", [], unasked],
+      ["top", ["lib"]],
+    ]),
+    "X Right Enter End Up Enter End Back Back Exit",
+    "The pin offers to remove a dependency that the command refuses to remove.",
+  ),
+  route(
+    "N36-reload",
+    needed([
+      ["app", []],
+      ["off", ["app"], { enabled: false }],
+      ["top", ["app"]],
+    ]),
+    removeFirst + "Right Enter Exit",
+    "Only Pi loads the plugins that stay, and refuses to enable off without app.",
+  ),
+  route(
+    "N37-unreadable",
+    catalog(
+      [tools(project), { name: "spare", scope: project }],
+      [app, { ...app, name: "other", market: "spare" }],
+      [held(project), held(project, false, { name: "other", market: "spare" })],
+    ),
+    "X Right Enter End Up Enter End Back Back Exit",
+    "The pin reads no catalog, so none can break.",
   ),
   cancelRemoval("M3-left", [{ ...keys.Left, unchanged: true }]),
   cancelRemoval("M3-arrows", [
@@ -2924,9 +3017,49 @@ const branches = [
     "uninstall",
     "Uninstall deletes or keeps the saved data as chosen",
     [
-      ["N33-delete", ["End", "deleted"], 12, "lingering data"],
-      ["N33-keep", ["Space End", "kept"], 12, "lost data"],
+      [
+        "N33-delete",
+        ["End", "deleted", "✓ Uninstalled app. Pruned: lib@tools."],
+        12,
+        "lingering data",
+      ],
+      [
+        "N33-keep",
+        ["Space End", "kept", "✓ Uninstalled app. Pruned: lib@tools. Data kept."],
+        12,
+        "lost data",
+      ],
     ],
+  ],
+  [
+    "uninstall",
+    "The question names every plugin that goes and every plugin that still needs it",
+    [["N31-names", [], 12, "unnamed removal"]],
+  ],
+  [
+    "uninstall",
+    "A removal that would take more than the question named asks again",
+    [["N34-more", [], 16, "write on cancel"]],
+  ],
+  [
+    "uninstall",
+    "A removal that takes less than the question named goes on",
+    [["N34-fewer", [], 11, "pruned dependency"]],
+  ],
+  [
+    "uninstall",
+    "A dependency that another plugin needs cannot go on its own",
+    [["N35-needed", [], 8, "offered removal"]],
+  ],
+  [
+    "uninstall",
+    "A plugin that needs a removed one still loads",
+    [["N36-reload", [], 12, "wrong reason"]],
+  ],
+  [
+    "uninstall",
+    "The question says when nobody can tell which plugins need this one",
+    [["N37-unreadable", [], 13, "offered removal"]],
   ],
   [
     "uninstall",
@@ -2966,12 +3099,12 @@ const branches = [
   [
     "uninstall",
     "Uninstall stops when another session removes the retaining layer",
-    [["M4-retain", [], 43, "write on cancel"]],
+    [["M4-retain", [], 40, "write on cancel"]],
   ],
   [
     "uninstall",
     "Uninstall stops when another session adds a retaining layer",
-    [["M4-delete", [], 41, "write on cancel"]],
+    [["M4-delete", [], 38, "write on cancel"]],
   ],
   [
     "installed",
@@ -3698,6 +3831,11 @@ const branches = [
     "retry",
     "A failure that was settled offers no Retry",
     [["Y3-gone", [], 21, "stale acceptance"]],
+  ],
+  [
+    "retry",
+    "Retry of a removal keeps the choices and names what goes now",
+    [["Y33-again", [], 18, "unnamed removal"]],
   ],
   ["retry", "Retry of a removal asks again", [["Y4-remove", [], 14, "lost focus"]]],
   [

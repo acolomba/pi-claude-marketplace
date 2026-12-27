@@ -274,6 +274,7 @@ const rowFaults = {
         "lib stays enabled. Disable top@tools first",
         "Disable failed for lib. Disable old@tools first",
       ],
+      ["Still needed by top@tools.", "Pruned: top@tools."],
       ["Also enabled: lib@tools.", "lib@tools installed (dependency enabled)"],
     ];
     const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
@@ -305,6 +306,16 @@ const rowFaults = {
       "no failure",
     );
     return lines.filter((line) => line.slice(4) !== "Install");
+  },
+  "unnamed removal": (lines) => {
+    const row = lines.findLastIndex((line) => line.includes("@tools (unused dependency)"));
+    assert.ok(row >= 0, "the question names no unused dependency");
+    return lines.toSpliced(row, 1);
+  },
+  "offered removal": (lines) => {
+    const row = lines.findIndex((line) => /^ {2}[\u276f ] Cancel$/u.test(line.trimEnd()));
+    assert.ok(row >= 0, "the question has another button than Cancel");
+    return lines.with(row, lines[row].trimEnd() + "    Uninstall");
   },
   "lost retry": (lines) => {
     const row = lines.findIndex((line) => line.slice(4) === "Retry");
