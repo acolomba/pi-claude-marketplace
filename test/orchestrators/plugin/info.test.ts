@@ -2297,7 +2297,7 @@ async function seedOptionsPlugin(
         },
       ],
     },
-    // RMV-04: an installed row reads its skills and its option note from the
+    // RMV-04: an installed row reads its skills and its options from the
     // record, which holds what the install declared.
     ...(installed && {
       installed: {
@@ -2343,7 +2343,30 @@ test("D-PG10-06: info names each unset required option in declaration order", as
   });
 });
 
-test("D-PG10-06: info names the one unset required option of an installed plugin", async () => {
+test("D-PG10-06: info names the one unset required option of a plugin that is not installed", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    await seedOptionsPlugin(home, cwd, { token: stringOption("Token", { required: true }) });
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", scope: "user", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [user] <no autoupdate>",
+          "  ○ p v1.0.0 (available)",
+          "    skills: a",
+          '    note: required option "token" has no default, so it is not set',
+        ].join("\n"),
+      },
+    ]);
+  });
+});
+
+test("D-PO3-06: info shows each option of an installed plugin that is not set, a required one with a default included", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     await seedOptionsPlugin(
@@ -2352,6 +2375,7 @@ test("D-PG10-06: info names the one unset required option of an installed plugin
       {
         token: stringOption("Token", { required: true, sensitive: true }),
         mode: stringOption("Mode", { default: "fast" }),
+        region: stringOption("Region", { required: true, default: "eu" }),
       },
       true,
     );
@@ -2367,7 +2391,7 @@ test("D-PG10-06: info names the one unset required option of an installed plugin
           "● mp [user] <no autoupdate>",
           "  ● p v1.0.0 (installed)",
           "    skills: a",
-          '    note: required option "token" has no default, so it is not set',
+          "    options: token (required, sensitive, not set), mode (optional, not set), region (required, not set)",
         ].join("\n"),
       },
     ]);
@@ -2424,37 +2448,45 @@ for (const { title, pluginConfigs, disabled, lines } of [
     lines: [
       "  ● p v1.0.0 (installed) {not in manifest, invalid options}",
       "    skills: a",
+      "    options: count (optional, not usable), mode (optional, not usable), token (required, set)",
       "    note: count: It takes a number between 1 and 5. mode must be one of: fast, slow.",
     ],
   },
   {
-    title: "keeps the reason and the note of a disabled plugin",
+    title: "keeps the reason, the options, and the note of a disabled plugin",
     pluginConfigs: { "p@mp": { options: { count: 987654, token: "dummy-token" } } },
     disabled: true,
     lines: [
       "  ◍ p v1.0.0 (disabled) {not in manifest, invalid options}",
       "    skills: a",
+      "    options: count (optional, not usable), mode (optional, not set), token (required, set)",
       "    note: count: It takes a number between 1 and 5.",
     ],
   },
   {
-    title: "gives one sentence with every option for saved values that cannot be read",
+    title:
+      "gives the reason for each option and one sentence with every option for saved values that cannot be read",
     pluginConfigs: [],
     disabled: false,
     lines: [
       "  ● p v1.0.0 (installed) {not in manifest, unreadable}",
       "    skills: a",
+      '    options: count (optional, "pluginConfigs" in claude-plugins.json is not an object), mode (optional, "pluginConfigs" in claude-plugins.json is not an object), token (required, "pluginConfigs" in claude-plugins.json is not an object)',
       '    note: The saved values of count, mode, token cannot be read, because "pluginConfigs" in claude-plugins.json is not an object.',
     ],
   },
   {
-    title: "adds nothing for saved values that fit, a required option included",
+    title: "shows saved values that fit as set, without a note",
     pluginConfigs: { "p@mp": { options: { count: 3, token: "dummy-token" } } },
     disabled: false,
-    lines: ["  ● p v1.0.0 (installed) {not in manifest}", "    skills: a"],
+    lines: [
+      "  ● p v1.0.0 (installed) {not in manifest}",
+      "    skills: a",
+      "    options: count (optional, set), mode (optional, not set), token (required, set)",
+    ],
   },
 ]) {
-  test(`D-PO1-08 / D-PO1-09: info ${title}`, async () => {
+  test(`D-PO1-08 / D-PO3-06: info ${title}`, async () => {
     await withHermeticHome(async ({ home, cwd }) => {
       // arrange
       await seedPathMarketplace({
@@ -2489,6 +2521,61 @@ for (const { title, pluginConfigs, disabled, lines } of [
     });
   });
 }
+
+test("D-PO3-06: info shows for each scope the options that its own record declares", async () => {
+  await withHermeticHome(async ({ home, cwd }) => {
+    // arrange
+    for (const { scope, scopeRoot, userConfig } of [
+      {
+        scope: "project",
+        scopeRoot: path.join(cwd, ".pi"),
+        userConfig: { url: stringOption("Url", { required: true }) },
+      },
+      {
+        scope: "user",
+        scopeRoot: path.join(home, ".pi", "agent"),
+        userConfig: { depth: stringOption("Depth", {}), url: stringOption("Url", {}) },
+      },
+    ] as const) {
+      await seedPathMarketplace({
+        scope,
+        scopeRoot,
+        cwd,
+        mpName: "mp",
+        manifest: { name: "mp", plugins: [{ name: "p", source: "./p", version: "1.0.0" }] },
+        installed: { p: { version: "1.0.0", resources: { skills: ["a"] }, userConfig } },
+        installablePluginDirs: ["p"],
+      });
+    }
+
+    await writeFile(
+      locationsFor("user", cwd).baseConfigJsonPath,
+      JSON.stringify({ pluginConfigs: { "p@mp": { options: { url: "dummy-value-7" } } } }),
+      "utf8",
+    );
+    const { ctx, run, notifications } = makeCtx();
+
+    // act
+    await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "p", cwd });
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message: [
+          "● mp [project] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    skills: a",
+          "    options: url (required, set)",
+          "",
+          "● mp [user] <no autoupdate>",
+          "  ● p v1.0.0 (installed)",
+          "    skills: a",
+          "    options: depth (optional, not set), url (optional, set)",
+        ].join("\n"),
+      },
+    ]);
+  });
+});
 
 test("D-PG4-01: info lists a skill reached as a listed folder and through its parent once, sorted without case", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
@@ -9422,7 +9509,7 @@ test("RMV-04 / AVAR-04: an installed row lists the unset variables of the server
   });
 });
 
-test("RMV-04 / D-PG10-06: an installed row names the unset required option its record declares, not the catalog's", async () => {
+test("RMV-04 / D-PO3-06: an installed row shows the options its record declares, not the catalog's", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const pluginRoot = await seedRecordedPlugin(
@@ -9448,14 +9535,14 @@ test("RMV-04 / D-PG10-06: an installed row names the unset required option its r
           "● mp [user] <no autoupdate>",
           "  ● p v1.0.0 (installed)",
           "    skills: a",
-          '    note: required option "token" has no default, so it is not set',
+          "    options: token (required, not set)",
         ].join("\n"),
       },
     ]);
   });
 });
 
-test("AVAR-04 / D-PG10-06: a record-only row lists its stored servers' unset variables and its record's unset required option", async () => {
+test("AVAR-04 / D-PO3-06: a record-only row lists its stored servers' unset variables and its record's options", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange
     const userRoot = path.join(home, ".pi", "agent");
@@ -9500,7 +9587,7 @@ test("AVAR-04 / D-PG10-06: a record-only row lists its stored servers' unset var
           "  ● analytics v1.0.0 (installed) {not in manifest}",
           "    mcp: plugin:analytics:api (status unknown; unset PI_CM_X)",
           "    requires: mcp (missing)",
-          '    note: required option "token" has no default, so it is not set',
+          "    options: token (required, not set)",
         ].join("\n"),
       },
     ]);

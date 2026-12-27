@@ -739,8 +739,41 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
       },
     },
 
+    // D-PO3-06: the record's options with their states. A default alone sets no
+    // option.
+    "installed-with-options": {
+      pi: piWithBothLoaded(),
+      message: {
+        kind: "plugin-info",
+        marketplaceName: "community-mp",
+        marketplaceScope: "user",
+        marketplaceDetails: { autoupdate: false },
+        plugin: {
+          status: "installed",
+          name: "deploy-kit",
+          version: "1.0.0",
+          description: "Deployment tools for everyday releases.",
+          options: [
+            { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+            { key: "mode", title: "Mode", required: false, sensitive: false, state: "not-set" },
+            {
+              key: "token",
+              title: "API token",
+              required: true,
+              sensitive: true,
+              state: "not-set",
+            },
+          ],
+          componentsResolved: true,
+          components: { skills: ["deploy"] },
+          dependencies: ["helper@community-mp"],
+        },
+      },
+    },
+
     // D-PO1-08: a saved value does not fit its option, so the row reads
-    // `{invalid options}` and the note names the key and the rule.
+    // `{invalid options}`, the option is not usable, and the note names the key
+    // and the rule.
     "installed-with-refused-option": {
       pi: piWithBothLoaded(),
       message: {
@@ -754,6 +787,16 @@ export const PLUGIN_INFO_FIXTURES: FixtureMap = {
           version: "1.0.0",
           description: "Deployment tools for everyday releases.",
           reasons: ["invalid options"],
+          options: [
+            {
+              key: "count",
+              title: "Count",
+              required: false,
+              sensitive: false,
+              state: "not-usable",
+              reason: "count: It takes a number between 1 and 5.",
+            },
+          ],
           notes: ["count: It takes a number between 1 and 5."],
           componentsResolved: true,
           components: { skills: ["deploy"] },

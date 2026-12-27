@@ -66,6 +66,7 @@ import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/
 import { hasMcpToolHook, profileFor } from "../../domain/mcp-implementation.ts";
 import { type DroppedMcpServer } from "../../domain/mcp-server-features.ts";
 import { assertRecordedMarketplaceName, mcpServerDisplayName } from "../../domain/name.ts";
+import { optionStatesOf } from "../../domain/option-state.ts";
 import { resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
 import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import {
@@ -76,6 +77,7 @@ import {
 } from "../../domain/source.ts";
 import { rowClaimsInstallDisabled } from "../../domain/unsupported-components.ts";
 import {
+  parseUserConfig,
   resolveOptions,
   type ResolvedOptions,
   type UserConfigSchema,
@@ -112,6 +114,7 @@ import {
   type NotificationMessage,
   type PluginInfoMessage,
   type PluginInfoRow,
+  type PluginOptionState,
 } from "../../shared/notification-types.ts";
 import {
   notifyWithContext,
@@ -164,6 +167,7 @@ import {
 } from "./shared.ts";
 
 import type { ActiveMcpImplementation, McpToolHookFlags } from "../../domain/mcp-implementation.ts";
+import type { SavedPluginOptions } from "../../domain/option-values.ts";
 import type {
   GitPluginRootResult,
   MaterializablePlugin,
@@ -1253,9 +1257,8 @@ function mcpToolHookNotes(
 
 /**
  * D-PG10-06: one line naming each required option with no default, in
- * declaration order, so a `--partial` install leaves them unset. It names keys
- * only, never a default or a value; a key passed the schema's identifier
- * pattern at resolution.
+ * declaration order. It names keys only, never a default or a value; a key
+ * passed the schema's identifier pattern at resolution.
  */
 function unsetOptionNotes(unsetRequired: readonly string[]): readonly string[] {
   if (unsetRequired.length === 0) {
@@ -1285,6 +1288,20 @@ function refusedOptionNotes(
 }
 
 /**
+ * D-PO3-06: the options that a record declares, with their states. A record
+ * whose options do not parse gives none, because its row says `{unreadable}`
+ * (D-PG10-25).
+ */
+function recordOptionStates(
+  record: PluginInstallRecord,
+  saved: SavedPluginOptions,
+): readonly PluginOptionState[] {
+  // D-PG10-14: `null` records a plugin that declares no options.
+  const declared = parseUserConfig(record.userConfig ?? {});
+  return declared.kind === "ok" ? optionStatesOf(declared.schema, saved) : [];
+}
+
+/**
  * MREC-04: the declared servers a view does not leave out, with their declared
  * configs, in declared order.
  */
@@ -1305,6 +1322,11 @@ function writtenMcpServers(
  */
 function advisoryFields(notes: readonly string[]): { notes?: readonly string[] } {
   return notes.length > 0 ? { notes } : {};
+}
+
+/** D-PO3-06: the options field, carried only by a plugin that declares options. */
+function optionFields(options: readonly PluginOptionState[]): Pick<PluginInfoRow, "options"> {
+  return options.length > 0 ? { options } : {};
 }
 
 /**
@@ -1763,6 +1785,8 @@ interface InstalledRecordView {
   readonly verdict: Awaited<ReturnType<typeof readRecordMcpVerdict>>;
   /** The run's MCP implementation, whose view `verdict` is. */
   readonly mcpImplementation: ActiveMcpImplementation;
+  /** D-PO1-03: what the user saved for the plugin's options. */
+  readonly saved: SavedPluginOptions;
   /** D-PO1-08: the record's options with the values that the user saved. */
   readonly options: ResolvedOptions;
   /** RMV-04: the components the record holds, which every installed row lists. */
@@ -1793,9 +1817,10 @@ async function readInstalledRecord(args: {
     recordedServersSourceFor(locations, mpRecord, pluginName),
     mcpImplementation,
   );
-  const saved = await readSavedOptions(locationsFor("user", args.cwd));
-  const options = recordedOptionsOf(record, saved.of(`${pluginName}@${mpRecord.name}`));
-  const view = { record, verdict, mcpImplementation, options };
+  const store = await readSavedOptions(locationsFor("user", args.cwd));
+  const saved = store.of(`${pluginName}@${mpRecord.name}`);
+  const options = recordedOptionsOf(record, saved);
+  const view = { record, verdict, mcpImplementation, saved, options };
   const inventory = composeRecordComponents(args, view);
   const folderNotes = await workflowFolderNotes(args, record);
   return { ...view, inventory: { ...inventory, notes: [...inventory.notes, ...folderNotes] } };
@@ -2211,6 +2236,7 @@ function recordInstalledRow(
       ...(description !== undefined && { description }),
       ...(reasons.length > 0 && { reasons }),
       ...advisoryFields([...facts.notes, ...inventory.notes]),
+      ...optionFields(inventory.options),
       componentsResolved: true,
       components: inventory.components,
       ...(facts.dependencies !== undefined && { dependencies: facts.dependencies }),
@@ -2248,10 +2274,12 @@ interface RecordInventory {
    */
   readonly forkCount: number;
   readonly agentHookFlags: AgentHookFlags;
+  /** D-PO3-06: the options the record declares, with their states. */
+  readonly options: readonly PluginOptionState[];
   /**
-   * The D-RG14-04 line about MCP tool hooks that do not run, the D-PG10-06 line
-   * that names the record's unset required options, the D-PO1-08 line about its
-   * refused options, then the WISO-05 line about a shared workflow folder.
+   * The D-RG14-04 line about MCP tool hooks that do not run, the D-PO1-08 line
+   * about the record's refused options, then the WISO-05 line about a shared
+   * workflow folder.
    */
   readonly notes: readonly string[];
 }
@@ -2279,10 +2307,8 @@ interface RecordInventory {
  * the record of what was materialized, and hiding a duplicate would hide a
  * real state defect.
  *
- * D-PG10-06: the option note names the required options the record declares
- * with no default and no saved value (D-PO1-03), from the record's stored
- * `userConfig`. D-RG14-04: a disabled
- * record gets no note about its MCP tool hooks, because none of its hooks run.
+ * D-RG14-04: a disabled record gets no note about its MCP tool hooks, because
+ * none of its hooks run.
  *
  * INFO-11 / RMV-04: hook entries come from `hookEntries` alone, in the order
  * the record holds them, and no hooks file is opened.
@@ -2312,11 +2338,11 @@ function composeRecordComponents(
     mcpDependency: recordMcpDependency(installed.verdict.recorded, record),
     forkCount: record.forkCount ?? 0,
     agentHookFlags: agentHookFlagsOf(record),
+    options: recordOptionStates(record, installed.saved),
     notes: [
       ...(isRecordedButDisabled(record)
         ? []
         : mcpToolHookNotes(record, installed.mcpImplementation)),
-      ...unsetOptionNotes(installed.options.unsetRequired),
       ...refusedOptionNotes(record, installed.options),
     ],
   };

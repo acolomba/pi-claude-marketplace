@@ -554,6 +554,21 @@ void ({
 } satisfies PluginOptionsSurface);
 // @ts-expect-error D-PO1-09: an option has no member for its value
 void ({ ...optionIdentity, state: "set", value: "marked" } satisfies PluginOptionState);
+void ({
+  status: "installed",
+  name: "demo",
+  componentsResolved: true,
+  components: {},
+  options: [{ ...optionIdentity, state: "set" }],
+} satisfies PluginInfoRow);
+void ({
+  status: "installed",
+  name: "demo",
+  componentsResolved: true,
+  components: {},
+  // @ts-expect-error D-PO1-09: an option of an info row has no member for its value
+  options: [{ ...optionIdentity, state: "set", value: "marked" }],
+} satisfies PluginInfoRow);
 void ({ kind: "diagnostic", header: "Warnings", lines: ["first"] } satisfies DiagnosticSurface);
 void ({ kind: "diagnostic", header: "Warnings", lines: [] } satisfies DiagnosticSurface);
 void ({

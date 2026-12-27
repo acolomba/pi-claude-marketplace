@@ -887,7 +887,7 @@ function appendRequiresLine(
 
 /**
  * Appends the optional `    dependencies: <list>` line. Both `renderPluginInfo`
- * arms end with this line, so it is LAST: after every per-kind line and the
+ * arms end with this line: it follows every per-kind line and the
  * optional `requires:` line on the resolved arm, and after the
  * `components: not resolved` marker on the unresolved arm (INFO-02 / D-01-32).
  */
@@ -897,6 +897,20 @@ function appendDependenciesLine(
 ): void {
   if (dependencies !== undefined && dependencies.length > 0) {
     lines.push(`    dependencies: ${dependencies.join(", ")}`);
+  }
+}
+
+/**
+ * D-PO3-06: appends the optional `    options: <list>` line: each option key
+ * with its state in brackets, in the words of the list of `configure`.
+ */
+function appendOptionsLine(
+  lines: string[],
+  options: readonly PluginOptionState[] | undefined,
+): void {
+  if (options !== undefined && options.length > 0) {
+    const entries = options.map((option) => `${option.key} (${optionWords(option)})`);
+    lines.push(`    options: ${entries.join(", ")}`);
   }
 }
 
@@ -979,7 +993,8 @@ export function renderPruneCommittedWarning(
  * (componentsResolved: true), or the single marker line
  * `    components: not resolved` followed by the same optional
  * `dependencies:` line (componentsResolved: false, D-01-32). The resolved
- * line order is components, `requires:`, `dependencies:`, then `note:`.
+ * line order is components, `requires:`, `dependencies:`, `options:`, then
+ * `note:`.
  *
  * Reasons brace via `composeReasons`, which formats `plugin.reasons` as
  * given -- info messages NEVER emit soft-dep markers. ADET-01: the companions
@@ -987,8 +1002,8 @@ export function renderPruneCommittedWarning(
  * stamped.
  *
  * WR-09: `notes` renders LAST -- after the component block and after any
- * `dependencies:` line -- as one `    note: <text>` line per entry. A row that
- * carries none is byte-unchanged.
+ * `dependencies:` and `options:` line -- as one `    note: <text>` line per
+ * entry. A row that carries none is byte-unchanged.
  *
  * D-SG-22: the clone note of an `info --fetch` renders under the row, after
  * the description and before the components, as a cascade row's does.
@@ -1038,8 +1053,11 @@ export function renderPluginInfo(message: PluginInfoMessage): string {
       break;
   }
 
+  appendOptionsLine(lines, plugin.options);
+
   // WR-09: per-file advisories LAST, after every component line and after the
-  // `dependencies:` line, one per entry in the order the composer supplied.
+  // `dependencies:` and `options:` lines, one per entry in the order the
+  // composer supplied.
   // The label is a fixed token: the byte form is pinned by the output catalog.
   for (const note of plugin.notes ?? []) {
     lines.push(`    note: ${note}`);

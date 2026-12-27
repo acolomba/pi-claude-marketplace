@@ -1460,6 +1460,31 @@ function optionListPayload(fields: Record<string, unknown>): Record<string, unkn
   };
 }
 
+/** A valid info row with one option, which has `fields` besides the required ones. */
+function infoOptionPayload(fields: Record<string, unknown>): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin info", invocationId: "test-run" },
+    kind: "plugin-info",
+    severity: "info",
+    needsReload: false,
+    marketplaceName: "tools",
+    marketplaceScope: "user",
+    marketplaceDetails: { autoupdate: false },
+    plugin: {
+      status: "installed",
+      name: "demo",
+      id: "demo@tools",
+      reasons: [],
+      options: [
+        { key: "url", title: "", required: true, sensitive: false, state: "set", ...fields },
+      ],
+      componentsResolved: true,
+      components: {},
+    },
+  };
+}
+
 for (const { title, fields, expected } of [
   { title: "accepts an option without a reason", fields: {}, expected: true },
   {
@@ -1470,6 +1495,12 @@ for (const { title, fields, expected } of [
   { title: "rejects an unknown state", fields: { state: "not set" }, expected: false },
   { title: "rejects a member for the value", fields: { value: "marked" }, expected: false },
   { title: "rejects a member for the default", fields: { default: "marked" }, expected: false },
+  { title: "accepts an option that is not set", fields: { state: "not-set" }, expected: true },
+  {
+    title: "accepts an option whose value does not fit",
+    fields: { state: "not-usable", reason: "url must be one of: a, b" },
+    expected: true,
+  },
 ]) {
   test(`D-PO3-05: ${title}`, () => {
     // arrange
@@ -1477,6 +1508,17 @@ for (const { title, fields, expected } of [
 
     // act
     const valid = validator.Check(optionListPayload(fields));
+
+    // assert
+    assert.strictEqual(valid, expected);
+  });
+
+  test(`D-PO3-06: an info row ${title}`, () => {
+    // arrange
+    const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+    // act
+    const valid = validator.Check(infoOptionPayload(fields));
 
     // assert
     assert.strictEqual(valid, expected);
