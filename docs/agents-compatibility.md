@@ -79,7 +79,9 @@ Right after an install, `/run` knows an agent whose file has a full id or a `pro
 
 ### Limits that you set in pi-subagents
 
-pi-subagents can limit the models of subagents with `subagents.modelScope`. While that setting is enforced, a call of the tool `subagent` gets the real model, chosen from the models that your list allows. If the list allows none that fits, the agent runs on the model of the conversation when the list allows that one. A change of the setting counts from the next start.
+pi-subagents can limit the models of subagents with `subagents.modelScope`. While that setting is enforced, a call of the tool `subagent` gets the real model, chosen from the models that your list allows. If the list allows none that fits, the agent runs on the model of the conversation when the list allows that one. A change of the setting counts from the next start. If a settings file cannot be read any more while an agent runs, its last content still counts.
+
+If Pi trusts the project, the `modelScope` in its `.pi/settings.json` replaces your whole list, as in pi-subagents. So a project with `enforce: false` switches off a strict list of yours. Look at that file before you trust a project.
 
 Some starts still show the name of ours, because the model does not start them with that tool: `/run`, the agents of a pi-subagents workflow, and a request of another extension. So these three points hold (`frontmatter.agent.model`):
 
