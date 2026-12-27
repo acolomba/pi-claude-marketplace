@@ -21,6 +21,7 @@ import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
+import { createMainAgentModels } from "./orchestrators/agent-models/virtual-models.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
 import {
   isForkChild,
@@ -94,6 +95,7 @@ import { openNotificationRun, requireNotificationMode } from "./shared/notificat
 import { createOwnModelSwitches } from "./shared/own-model-switch.ts";
 import { applyMcpAdapterEnv, applySessionEnv } from "./shared/session-env.ts";
 
+import type { MainAgentModels } from "./orchestrators/agent-models/virtual-models.ts";
 import type { ForkBinding } from "./orchestrators/fork/fork-launch.ts";
 import type { ForkRunner } from "./orchestrators/fork/run-fork.ts";
 import type { ScopeRootsRelation } from "./orchestrators/scope-roots.ts";
@@ -222,6 +224,29 @@ function registerChildHooksOffering(pi: ExtensionAPI, childHooks: ChildHooksOffe
     }
   });
   pi.on("session_shutdown", childHooks.withdraw);
+}
+
+/**
+ * D-CPL4-09: gives Pi the models that the files of plugin agents name, once
+ * the session has a model, and keeps the session's model for its agents. The
+ * factory itself registers none, so Pi never starts on one of them. A failure
+ * leaves one debug line (NFR-2).
+ */
+function registerAgentModels(pi: ExtensionAPI, models: MainAgentModels): void {
+  function follow(ctx: ExtensionContext, model: ExtensionContext["model"]): void {
+    try {
+      models.follow(ctx, model);
+    } catch (error: unknown) {
+      hookDebugLog(`the models of agents are not registered: ${errorMessage(error)}`, "models");
+    }
+  }
+
+  pi.on("session_start", (_event, ctx) => {
+    follow(ctx, ctx.model);
+  });
+  pi.on("model_select", (event, ctx) => {
+    follow(ctx, event.model);
+  });
 }
 
 /**
@@ -664,6 +689,10 @@ export default async function claudeMarketplaceExtension(
       hookDebugLog(`MCP session steps skipped: ${errorMessage(err)}`, "mcp");
     }
   });
+  // D-CPL4-09: after the MCP session steps, the models of agents.
+  if (!child) {
+    registerAgentModels(pi, createMainAgentModels(pi));
+  }
 
   // AUP-01 / D-PL8-01 / D-PL8-13: the first message arms one background
   // autoupdate pass. It is a separate run, not a load, so `resources_discover`

@@ -21,8 +21,9 @@
  * provider that this module serves on the loopback address, with a dummy
  * key. Its environment is the harness allowlist, which holds no provider
  * credential and no base address, and Pi runs offline. The provider declares
- * the default model `scripted` and a second model `claude-haiku-5-5`, and
- * answers any other model with an HTTP 400 error. The provider answers
+ * the default model `scripted` and a second model `claude-haiku-5-5`, or the
+ * models that the run names instead of the second one, and answers any other
+ * model with an HTTP 400 error. The provider answers
  * a request with the next tool call of the script whose marker the request's
  * last user text holds, and with the text `Done.` past it, or with an HTTP
  * 400 error `stub model error` for the task of an agent whose final model
@@ -135,7 +136,6 @@ const EXIT_TIMEOUT_MS = 10_000;
 const PROVIDER = "pg3-loopback";
 const MODEL = "scripted";
 const EXTRA_MODEL = "claude-haiku-5-5";
-const MODELS: readonly string[] = [MODEL, EXTRA_MODEL];
 const DUMMY_KEY = "pg3-dummy-key";
 
 const MARKETPLACE = "fixtures";
@@ -211,6 +211,13 @@ export interface RealChildAgent {
    * the child; with none, a plain prompt launches it.
    */
   readonly launchingSkillLimits?: string;
+  /**
+   * The `model` that the harness writes into the agent's generated file after
+   * the install, in place of the one that the install wrote.
+   */
+  readonly installedModel?: string;
+  /** The `model` of the `subagent` call that launches the child. */
+  readonly callModel?: string;
 }
 
 /** What every run installs and how it configures pi-subagents. */
@@ -240,6 +247,10 @@ export interface RealChildFixtureOptions {
   readonly register?: (release: () => Promise<void>) => void;
   /** The plugin skills that fork, which the plugin holds beside its agents. */
   readonly forkSkills?: readonly RealForkSkill[];
+  /** The models that the provider offers beside its default one, in place of `claude-haiku-5-5`. */
+  readonly models?: readonly string[];
+  /** The model that the main session is switched to after the install. */
+  readonly mainModel?: string;
 }
 
 /** A plugin skill that forks: its name, its whole skill file, and the tool calls of its child. */
@@ -530,6 +541,7 @@ function answerError(response: ServerResponse): void {
 // is in `failing` and that would get its final text gets an HTTP 400 error.
 async function startProvider(
   script: ReadonlyMap<string, readonly ScriptedToolCall[]>,
+  models: readonly string[],
   failing: ReadonlySet<string>,
   hookReplies: readonly string[] = [],
 ): Promise<ScriptedProvider> {
@@ -542,7 +554,7 @@ async function startProvider(
       const body = JSON.parse(Buffer.concat(parts).toString("utf8")) as ProviderRequestBody;
       const received = receivedRequest(body);
       requests.push(received);
-      if (body.model === undefined || !MODELS.includes(body.model)) {
+      if (body.model === undefined || !models.includes(body.model)) {
         response.writeHead(400, { "content-type": "application/json" });
         response.end(JSON.stringify({ error: { message: `no model ${String(body.model)}` } }));
         return;
@@ -723,11 +735,17 @@ async function createFixture(
   };
 }
 
+// The models that the provider of a run declares, its default one first.
+function declaredModels(options: RealChildFixtureOptions): readonly string[] {
+  return [MODEL, ...(options.models ?? [EXTRA_MODEL])];
+}
+
 // The user's Pi configuration: the provider with its models, and the
 // extensions every Pi of the user loads, a child session included.
 async function writePiConfiguration(
   agentDir: string,
   baseUrl: string,
+  declared: readonly string[],
   ambient: readonly string[],
 ): Promise<void> {
   const models = {
@@ -736,7 +754,7 @@ async function writePiConfiguration(
         baseUrl,
         api: "openai-completions",
         apiKey: DUMMY_KEY,
-        models: MODELS.map((id) => ({ id })),
+        models: declared.map((id) => ({ id })),
       },
     },
   };
@@ -859,6 +877,8 @@ interface MainRun {
   readonly pi: PiProcess;
   readonly mainSession: MainSession;
   readonly subagents: Companion;
+  /** The models that the provider declares. */
+  readonly models: readonly string[];
 }
 
 /** The main Pi's session after the install's new session, and the session it ended. */
@@ -871,6 +891,8 @@ interface MainSession {
 interface ChildLaunch {
   readonly agent: string;
   readonly calls: readonly ScriptedToolCall[];
+  /** The `model` that the call names. */
+  readonly model?: string;
 }
 
 interface PromptedLaunch extends ChildLaunch {
@@ -880,12 +902,13 @@ interface PromptedLaunch extends ChildLaunch {
 
 // Each agent's launch, by the name pi-subagents launches it as.
 function childLaunches(agents: readonly RealChildAgent[]): PromptedLaunch[] {
-  return agents.map(({ name, calls, launchingSkillLimits }) => {
+  return agents.map(({ name, calls, launchingSkillLimits, callModel }) => {
     const agent = `${PLUGIN}:${name}`;
     const marker = launchMarker(agent);
     return {
       agent,
       calls,
+      ...(callModel === undefined ? {} : { model: callModel }),
       prompt:
         launchingSkillLimits === undefined
           ? marker
@@ -921,9 +944,14 @@ function launchScripts(
   shape: "single" | RealWorkflowShape,
 ): readonly (readonly [string, readonly ScriptedToolCall[]])[] {
   if (shape === "single") {
-    return launches.map(({ agent }) => [
+    return launches.map(({ agent, model }) => [
       launchMarker(agent),
-      [{ tool: "subagent", arguments: { agent, task: taskText(agent) } }],
+      [
+        {
+          tool: "subagent",
+          arguments: { agent, task: taskText(agent), ...(model === undefined ? {} : { model }) },
+        },
+      ],
     ]);
   }
 
@@ -976,8 +1004,10 @@ async function withMainRun<T>(
   options.register?.(release);
   try {
     const fixture = await createFixture(root, options, agents);
+    const models = declaredModels(options);
     provider = await startProvider(
       script,
+      models,
       new Set(
         agents
           .filter(({ finalCallFails }) => finalCallFails === true)
@@ -985,7 +1015,7 @@ async function withMainRun<T>(
       ),
       options.hookReplies,
     );
-    await writePiConfiguration(fixture.sandbox.agentDir, provider.baseUrl, [
+    await writePiConfiguration(fixture.sandbox.agentDir, provider.baseUrl, models, [
       EXTENSION_ENTRY,
       ...(adapter === undefined ? [] : [adapter.entry]),
     ]);
@@ -998,13 +1028,14 @@ async function withMainRun<T>(
       environment: { TMPDIR: fixture.temporaryDirectory },
       session: { kind: "saved" },
     });
-    const mainSession = await installPlugin(pi, fixture);
+    const mainSession = await installPlugin(pi, fixture, agents, options.mainModel ?? MODEL);
     const result = await body({
       fixture,
       provider,
       pi,
       mainSession,
       subagents,
+      models,
     });
     assert.strictEqual(
       provider.requests.filter(({ condition }) => condition !== undefined).length,
@@ -1027,10 +1058,39 @@ async function sessionOfPi(pi: PiProcess): Promise<{ readonly id: string; readon
   return { id: data.sessionId, file: data.sessionFile };
 }
 
-// Installs the plugin through `/claude:plugin` and starts a new session,
-// returning that session's id and file, which must lie in the fixture, and
-// the id of the session that the new session ended.
-async function installPlugin(pi: PiProcess, fixture: Fixture): Promise<MainSession> {
+// Writes the `installedModel` of each agent into the frontmatter of the file
+// that the install generated for it.
+async function writeInstalledModels(
+  agentDir: string,
+  agents: readonly RealChildAgent[],
+): Promise<void> {
+  const directory = path.join(agentDir, "agents");
+  for (const { name, installedModel } of agents) {
+    if (installedModel === undefined) {
+      continue;
+    }
+
+    const file = (await readdir(directory)).find((entry) => entry.endsWith(`-${name}.md`));
+    assert.ok(file !== undefined, `the install generated a file for the agent ${name}`);
+    const text = await readFile(path.join(directory, file), "utf8");
+    const [, frontmatter = "", body = ""] = /^---\n([\s\S]*?\n)---\n([\s\S]*)$/u.exec(text) ?? [];
+    const lines = frontmatter.split("\n").filter((line) => !line.startsWith("model:"));
+    await writeFile(
+      path.join(directory, file),
+      `---\nmodel: ${installedModel}\n${lines.join("\n")}---\n${body}`,
+    );
+  }
+}
+
+// Installs the plugin through `/claude:plugin` and starts a new session on
+// `mainModel`, returning that session's id and file, which must lie in the
+// fixture, and the id of the session that the new session ended.
+async function installPlugin(
+  pi: PiProcess,
+  fixture: Fixture,
+  agents: readonly RealChildAgent[],
+  mainModel: string,
+): Promise<MainSession> {
   await expectSuccess(pi, { type: "set_model", provider: PROVIDER, modelId: MODEL });
   const startup = await sessionOfPi(pi);
   for (const command of [
@@ -1041,8 +1101,9 @@ async function installPlugin(pi: PiProcess, fixture: Fixture): Promise<MainSessi
     assert.ok(!severities.includes("error"), `${command} failed: ${severities.join(", ")}`);
   }
 
+  await writeInstalledModels(fixture.sandbox.agentDir, agents);
   await startSession(pi);
-  await expectSuccess(pi, { type: "set_model", provider: PROVIDER, modelId: MODEL });
+  await expectSuccess(pi, { type: "set_model", provider: PROVIDER, modelId: mainModel });
   const main = await sessionOfPi(pi);
   assert.ok(
     main.file.startsWith(`${fixture.root}${path.sep}`),
@@ -1138,11 +1199,13 @@ async function detachedChild(agent: string, asyncDir: string): Promise<DetachedC
 // Fails unless each request of the child of `agent` offered every tool of
 // `calls`, and the child sent the provider the results of all of them. Pi
 // answers a call to a tool that the session does not offer with an error
-// result and no tool event, so no hook would show such a call.
+// result and no tool event, so no hook would show such a call. A failure
+// names `answer`, what pi-subagents gave the call that launched the child.
 function assertCallsAnswered(
   run: MainRun,
   agent: string,
   calls: readonly ScriptedToolCall[],
+  answer = "",
 ): void {
   const requests = run.provider.requests.filter(({ marker }) => marker === taskMarker(agent));
   assert.deepStrictEqual(
@@ -1154,7 +1217,7 @@ function assertCallsAnswered(
   );
   assert.ok(
     requests.some(({ toolResults }) => toolResults === calls.length),
-    `the child of ${agent} sent the results of its ${calls.length} tool calls`,
+    `the child of ${agent} sent the results of its ${calls.length} tool calls; its launch gave: ${answer}`,
   );
 }
 
@@ -1189,7 +1252,8 @@ async function launchChild(
           ...(typeof sessionFile === "string" ? { sessionFile } : {}),
         };
   await settleMainPi(run, child.mode === "background" ? NOTICE_QUIET_MS : QUIET_MS);
-  assertCallsAnswered(run, agent, calls);
+  const content = (launched?.result as { readonly content?: unknown } | undefined)?.content;
+  assertCallsAnswered(run, agent, calls, messageText(content));
   const requests = run.provider.requests.filter(({ marker }) => marker === taskMarker(agent));
   const [first] = requests;
   const last = requests.at(-1);
@@ -1218,7 +1282,7 @@ async function projectFiles(cwd: string): Promise<string[]> {
 // that the provider declares.
 async function observeMain(run: MainRun): Promise<MainObservation> {
   assert.deepStrictEqual(
-    run.provider.requests.filter(({ model }) => model === undefined || !MODELS.includes(model)),
+    run.provider.requests.filter(({ model }) => model === undefined || !run.models.includes(model)),
     [],
     "every provider request named a declared model",
   );

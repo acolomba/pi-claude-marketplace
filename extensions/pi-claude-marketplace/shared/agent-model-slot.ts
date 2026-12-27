@@ -1,0 +1,152 @@
+// shared/agent-model-slot.ts
+//
+// D-CPL4-09: what the sessions of one process share about the models of
+// agents. Pi loads an extension's modules again for each child, so a module's
+// own state is never the main session's. The one place both share is
+// `globalThis`, so the state stands there, under a symbol of this extension.
+//
+// It holds the function that registers the models on a child's Pi API, the ids
+// that the function registers, and the real model of each session, so an agent
+// can follow the session that starts it. A later load replaces the function
+// and keeps the rest, because a child of the earlier load can still run.
+//
+// T-04-15: any extension in Pi's process can reach the slot, as it can reach
+// `process.env`. The value is checked each time it is read, and a value of
+// another shape counts as none. A model in it is only a name to look up in
+// Pi's registry.
+//
+// Each function takes the slot as a defaulted last parameter, so a test passes
+// an object of its own. Production passes nothing.
+
+import { hookDebugLog } from "./debug-log.ts";
+import { errorMessage } from "./errors.ts";
+
+import type { ExtensionAPI } from "../platform/pi-api.ts";
+
+const AGENT_MODELS_KEY = Symbol.for("pi-claude-marketplace.agent-models.v1");
+
+/** The number of sessions whose model is kept. The oldest leaves first. */
+const MAX_SESSIONS = 256;
+
+/** What the models of agents use of a session's Pi API. */
+export type AgentModelsPi = Pick<ExtensionAPI, "on" | "registerVirtualModel">;
+
+/** Registers the models of agents on the Pi API of a child. */
+export type RegisterAgentModels = (pi: AgentModelsPi) => void;
+
+interface AgentModelState {
+  register: RegisterAgentModels | undefined;
+  readonly ids: Set<string>;
+  /** The model of each session, as `provider/id`, by the session's file. */
+  readonly sessions: Map<string, string>;
+  /** The model of the main session, as `provider/id`. */
+  main: string | undefined;
+}
+
+function isState(value: unknown): value is AgentModelState {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+
+  const { register, ids, sessions, main } = value as Partial<
+    Record<keyof AgentModelState, unknown>
+  >;
+  return (
+    (register === undefined || typeof register === "function") &&
+    ids instanceof Set &&
+    sessions instanceof Map &&
+    (main === undefined || typeof main === "string")
+  );
+}
+
+function standingState(slot: object): AgentModelState | undefined {
+  try {
+    const held: unknown = Reflect.get(slot, AGENT_MODELS_KEY);
+    return isState(held) ? held : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// The state in `slot`, or a new one that takes the place of a value that
+// cannot be read. A slot that refuses the write leaves a state that no one shares.
+function sharedState(slot: object): AgentModelState {
+  const standing = standingState(slot);
+  if (standing !== undefined) {
+    return standing;
+  }
+
+  const state: AgentModelState = {
+    register: undefined,
+    ids: new Set(),
+    sessions: new Map(),
+    main: undefined,
+  };
+  try {
+    Reflect.set(slot, AGENT_MODELS_KEY, state);
+  } catch {
+    // The children then find no models, as in a session without this extension.
+  }
+
+  return state;
+}
+
+/** Puts `register` into `slot` for the children, and adds `ids` to those that stand there. */
+export function offerAgentModels(
+  register: RegisterAgentModels,
+  ids: Iterable<string>,
+  slot: object = globalThis,
+): void {
+  const state = sharedState(slot);
+  state.register = register;
+  for (const id of ids) {
+    state.ids.add(id);
+  }
+}
+
+/** The ids that stand in `slot`. */
+export function offeredModelIds(slot: object = globalThis): readonly string[] {
+  return [...(standingState(slot)?.ids ?? [])];
+}
+
+/**
+ * Registers the models on the child's `pi` through the function in `slot`. It
+ * never throws, because a throw would end the start of the child. An empty
+ * slot registers nothing, and a failure leaves one debug line.
+ */
+export function registerOfferedModels(pi: AgentModelsPi, slot: object = globalThis): void {
+  try {
+    standingState(slot)?.register?.(pi);
+  } catch (error: unknown) {
+    hookDebugLog(`a child starts without the models of agents: ${errorMessage(error)}`, "models");
+  }
+}
+
+/** Keeps `model`, a `provider/id`, as the model of the session with the file `file`. */
+export function rememberSessionModel(file: string, model: string, slot: object = globalThis): void {
+  const { sessions } = sharedState(slot);
+  sessions.delete(file);
+  sessions.set(file, model);
+  const [oldest] = sessions.keys();
+  if (sessions.size > MAX_SESSIONS && oldest !== undefined) {
+    sessions.delete(oldest);
+  }
+}
+
+/** Keeps `model`, a `provider/id` or none, as the model of the main session. */
+export function rememberMainModel(model: string | undefined, slot: object = globalThis): void {
+  sharedState(slot).main = model;
+}
+
+/**
+ * The `provider/id` of the session that started a child whose header names
+ * `parentFile`: the model of that session's file, else of the main session.
+ */
+export function startingModel(
+  parentFile: string | undefined,
+  slot: object = globalThis,
+): string | undefined {
+  const state = standingState(slot);
+  const recorded = parentFile === undefined ? undefined : state?.sessions.get(parentFile);
+  return recorded ?? state?.main;
+}

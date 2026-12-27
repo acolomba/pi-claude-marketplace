@@ -12,17 +12,22 @@
 // factory can be read. Every child compiles this file and its imports again,
 // so it imports nothing of the hooks bridge.
 //
+// D-CPL4-09: the entry also registers the models that the files of plugin
+// agents name. It does so first and in every process, because pi-subagents
+// looks up the child's model as soon as the extensions are loaded.
+//
 // A background child loads the entry too. It loads the whole extension as
-// well, which runs its hooks, so the entry does nothing there.
+// well, which runs its hooks, so the entry adds no hooks there.
 
 import { isSubagentChild } from "./platform/subagent-child.ts";
+import { registerOfferedModels } from "./shared/agent-model-slot.ts";
 import { attachChildHooks } from "./shared/child-hooks-slot.ts";
 
 import type { ExtensionAPI } from "./platform/pi-api.ts";
 
 /**
- * Registers the plugin hooks of a child on `pi` through the main session's
- * factory. `slot` holds the factory, and `env` is the child's environment.
+ * Registers the models of agents and the plugin hooks of a child on `pi`
+ * through the main session's functions. `slot` holds the functions, and `env` is the child's environment.
  * Pi's loader passes only `pi`, so production reads `globalThis` and
  * `process.env`.
  */
@@ -31,6 +36,7 @@ export default async function childHooks(
   slot: object = globalThis,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
+  registerOfferedModels(pi, slot);
   if (!isSubagentChild(env)) {
     await attachChildHooks(pi, "child", slot);
   }
