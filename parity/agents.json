@@ -747,7 +747,7 @@
           "requirement": "PLDG-07"
         },
         {
-          "text": "When a capability ceiling of pi-subagents denies extensions to subagents, `/run` and a workflow of pi-subagents cannot start an agent with a model. In a second open session of one Pi, a workflow cannot start one with `async: false`.",
+          "text": "When a capability ceiling of pi-subagents denies extensions to subagents, `/run`, a workflow of pi-subagents, and another agent cannot start an agent with a model. In a second open session of one Pi, a workflow cannot start one with `async: false`.",
           "requirement": "PLDG-07"
         },
         {
