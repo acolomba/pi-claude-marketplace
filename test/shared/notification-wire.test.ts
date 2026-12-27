@@ -1157,6 +1157,325 @@ for (const { title, notices, expectedValid } of [
     expectedValid: false,
   },
   {
+    title: "accepts an entry-fields-dropped notice (D-PO5-03)",
+    notices: [
+      {
+        kind: "entry-fields-dropped",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        fields: ["caFile"],
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "rejects an entry-fields-dropped notice with the value of a field (D-PO5-03)",
+    notices: [
+      {
+        kind: "entry-fields-dropped",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        fields: ["caFile"],
+        value: "x",
+      },
+    ],
+    expectedValid: false,
+  },
+  {
+    title: "accepts a server-name-taken notice with the holder installation (D-PO5-03)",
+    notices: [
+      {
+        kind: "server-name-taken",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        holder: "installation",
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "accepts a server-name-taken notice with the holder user-file (D-PO5-03)",
+    notices: [
+      {
+        kind: "server-name-taken",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        holder: "user-file",
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "accepts a server-name-taken notice with the holder project-file (D-PO5-03)",
+    notices: [
+      {
+        kind: "server-name-taken",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        holder: "project-file",
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "accepts a server-name-taken notice with the holder other (D-PO5-03)",
+    notices: [
+      {
+        kind: "server-name-taken",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        holder: "other",
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "rejects a server-name-taken notice with a holder outside its closed set (D-PO5-03)",
+    notices: [
+      {
+        kind: "server-name-taken",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        holder: "mcp.json",
+      },
+    ],
+    expectedValid: false,
+  },
+  {
+    title: "rejects a server-name-taken notice with no holder (D-PO5-03)",
+    notices: [
+      {
+        kind: "server-name-taken",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+      },
+    ],
+    expectedValid: false,
+  },
+  {
+    title: "rejects a server-name-taken notice with a further member (D-PO5-03)",
+    notices: [
+      {
+        kind: "server-name-taken",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        holder: "other",
+        url: "https://h",
+      },
+    ],
+    expectedValid: false,
+  },
+  {
+    title: "accepts an agent-grant-left-out notice (D-PO5-04)",
+    notices: [
+      {
+        kind: "agent-grant-left-out",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        agent: "p:a",
+        serverTool: "mcp__s",
+        tools: ["echo"],
+        starts: true,
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "rejects an agent-grant-left-out notice with a file (D-PO5-04)",
+    notices: [
+      {
+        kind: "agent-grant-left-out",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        agent: "p:a",
+        serverTool: "mcp__s",
+        tools: ["echo"],
+        starts: true,
+        file: "mcp-adapter.json",
+      },
+    ],
+    expectedValid: false,
+  },
+  {
+    title:
+      "rejects an agent-grant-left-out notice that does not say if the agent starts (D-PO5-04)",
+    notices: [
+      {
+        kind: "agent-grant-left-out",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        agent: "p:a",
+        serverTool: "mcp__s",
+        tools: ["echo"],
+      },
+    ],
+    expectedValid: false,
+  },
+  {
+    title: "rejects an agent-grant-left-out notice with a further member (D-PO5-04)",
+    notices: [
+      {
+        kind: "agent-grant-left-out",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        agent: "p:a",
+        serverTool: "mcp__s",
+        tools: ["echo"],
+        starts: true,
+        reason: "secret",
+      },
+    ],
+    expectedValid: false,
+  },
+  {
+    title: "accepts a variables-missing notice with a file",
+    notices: [
+      {
+        kind: "variables-missing",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        names: ["A"],
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title:
+      "accepts a variables-missing notice with no file, for a server that has no entry (D-PO5-03)",
+    notices: [
+      {
+        kind: "variables-missing",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        names: ["A"],
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "accepts a credentials-blanked notice with a file",
+    notices: [
+      {
+        kind: "credentials-blanked",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        names: ["A"],
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title:
+      "accepts a credentials-blanked notice with no file, for a server that has no entry (D-PO5-03)",
+    notices: [
+      {
+        kind: "credentials-blanked",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        names: ["A"],
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "accepts a tool-rules-unenforced notice with a file",
+    notices: [
+      {
+        kind: "tool-rules-unenforced",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        file: "mcp-adapter.json",
+        fields: ["toolPermissions"],
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title:
+      "accepts a tool-rules-unenforced notice with no file, for a server that has no entry (D-PO5-03)",
+    notices: [
+      {
+        kind: "tool-rules-unenforced",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        fields: ["toolPermissions"],
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title:
+      "accepts an option-blocked notice with no file, for a server that has no entry (D-PO5-03)",
+    notices: [
+      {
+        kind: "option-blocked",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        marketplace: "mp",
+        names: ["token"],
+        reason: "unset",
+      },
+    ],
+    expectedValid: true,
+  },
+  {
+    title: "rejects an override-kept notice with no file",
+    notices: [
+      {
+        kind: "override-kept",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        fields: ["env"],
+      },
+    ],
+    expectedValid: false,
+  },
+  {
+    title: "rejects a ca-file-removed notice with no file",
+    notices: [
+      {
+        kind: "ca-file-removed",
+        scope: "user",
+        plugin: "p",
+        server: "s",
+        reason: "not-https",
+      },
+    ],
+    expectedValid: false,
+  },
+  {
     title: "rejects an override-kept notice that names mcp.json",
     notices: [
       {

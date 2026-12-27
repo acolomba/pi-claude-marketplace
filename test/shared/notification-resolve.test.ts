@@ -2557,6 +2557,41 @@ describe("resolveRawSurface", () => {
       },
     },
     {
+      requirement: "D-PO5-03",
+      notice: {
+        kind: "entry-fields-dropped",
+        scope: "project",
+        file: "mcp-adapter.json",
+        plugin: "hello",
+        server: "plugin_hello_srv_",
+        fields: ["caFile"],
+      },
+    },
+    {
+      requirement: "D-PO5-03",
+      notice: {
+        kind: "server-name-taken",
+        scope: "project",
+        file: "mcp-adapter.json",
+        plugin: "hello",
+        server: "plugin_hello_srv_",
+        holder: "user-file",
+      },
+    },
+    {
+      requirement: "D-PO5-04",
+      notice: {
+        kind: "agent-grant-left-out",
+        scope: "project",
+        plugin: "demo",
+        server: "plugin_demo_stub_",
+        agent: "demo:runner",
+        serverTool: "mcp__plugin_demo_stub_",
+        tools: ["echo"],
+        starts: true,
+      },
+    },
+    {
       requirement: "D-PG10-21",
       notice: {
         kind: "option-blocked",
@@ -2684,6 +2719,83 @@ describe("resolveRawSurface", () => {
       ],
     });
   });
+
+  for (const { notice, redacted } of [
+    {
+      notice: {
+        kind: "entry-fields-dropped",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "https://u:tok@h/p",
+        server: "https://u:tok@h/s",
+        fields: ["https://u:tok@h/f"],
+      },
+      redacted: {
+        kind: "entry-fields-dropped",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "https://***@h/p",
+        server: "https://***@h/s",
+        fields: ["https://***@h/f"],
+      },
+    },
+    {
+      notice: {
+        kind: "server-name-taken",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "https://u:tok@h/p",
+        server: "https://u:tok@h/s",
+        holder: "installation",
+      },
+      redacted: {
+        kind: "server-name-taken",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "https://***@h/p",
+        server: "https://***@h/s",
+        holder: "installation",
+      },
+    },
+    {
+      notice: {
+        kind: "agent-grant-left-out",
+        scope: "user",
+        plugin: "https://u:tok@h/p",
+        server: "https://u:tok@h/s",
+        agent: "https://u:tok@h/a",
+        serverTool: "https://u:tok@h/st",
+        tools: ["https://u:tok@h/t"],
+        starts: true,
+      },
+      redacted: {
+        kind: "agent-grant-left-out",
+        scope: "user",
+        plugin: "https://***@h/p",
+        server: "https://***@h/s",
+        agent: "https://***@h/a",
+        serverTool: "https://***@h/st",
+        tools: ["https://***@h/t"],
+        starts: true,
+      },
+    },
+  ] as const) {
+    test(`PMOD-04 redacts a credential in each name a notice of the kind ${notice.kind} carries`, () => {
+      // act
+      const resolved = resolveRawSurface({
+        kind: "mcp-config-notices",
+        section: notice.kind,
+        notices: [notice],
+      });
+
+      // assert
+      assert.deepStrictEqual(resolved, {
+        kind: "mcp-config-notices",
+        section: notice.kind,
+        notices: [redacted],
+      });
+    });
+  }
 });
 
 describe("mcpConfigNoticeSurfaces", () => {
@@ -3064,6 +3176,54 @@ describe("mcpConfigNoticeSurfaces", () => {
     // assert
     assert.deepStrictEqual(surfaces, [
       { kind: "mcp-config-notices", section: "ca-file-removed", notices: [caFile] },
+      { kind: "mcp-config-notices", section: "option-blocked", notices: [blocked] },
+    ]);
+  });
+
+  test("D-PO5-03 / D-PO5-04: the notices on a server without an entry group between ca-file-removed and option-blocked", () => {
+    // arrange
+    const subject = {
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "acme",
+      server: "plugin_acme_srv_",
+    } as const;
+    const blocked = {
+      kind: "option-blocked",
+      ...subject,
+      marketplace: "mp",
+      names: ["token"],
+      reason: "unset",
+    } as const;
+    const agentGrant = {
+      kind: "agent-grant-left-out",
+      scope: "user",
+      plugin: "acme",
+      server: "plugin_acme_srv_",
+      agent: "acme:runner",
+      serverTool: "mcp__plugin_acme_srv_",
+      tools: ["echo"],
+      starts: true,
+    } as const;
+    const nameTaken = { kind: "server-name-taken", ...subject, holder: "other" } as const;
+    const fieldsDropped = { kind: "entry-fields-dropped", ...subject, fields: ["caFile"] } as const;
+    const caFile = { kind: "ca-file-removed", ...subject, reason: "not-https" } as const;
+
+    // act
+    const surfaces = mcpConfigNoticeSurfaces([
+      blocked,
+      agentGrant,
+      nameTaken,
+      fieldsDropped,
+      caFile,
+    ]);
+
+    // assert
+    assert.deepStrictEqual(surfaces, [
+      { kind: "mcp-config-notices", section: "ca-file-removed", notices: [caFile] },
+      { kind: "mcp-config-notices", section: "entry-fields-dropped", notices: [fieldsDropped] },
+      { kind: "mcp-config-notices", section: "server-name-taken", notices: [nameTaken] },
+      { kind: "mcp-config-notices", section: "agent-grant-left-out", notices: [agentGrant] },
       { kind: "mcp-config-notices", section: "option-blocked", notices: [blocked] },
     ]);
   });

@@ -809,10 +809,16 @@ const MCP_NOTICE_SUBJECT_FIELDS = {
   server: Type.String(),
 };
 
+/** D-PO5-03: a notice on a server that has no entry in the file has no `file`. */
+const MCP_SERVER_NOTICE_SUBJECT_FIELDS = {
+  ...MCP_NOTICE_SUBJECT_FIELDS,
+  file: Type.Optional(MCP_NOTICE_SUBJECT_FIELDS.file),
+};
+
 /**
- * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG10-21: one MCP config
- * notice. It names fields, variables, and option keys, never their values
- * (AVAR-05).
+ * AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21 / D-PO5-03 /
+ * D-PO5-04: one MCP config notice. It names fields, variables, tools, and
+ * option keys, never their values (AVAR-05).
  */
 const MCP_CONFIG_NOTICE = Type.Union([
   Type.Object(
@@ -824,15 +830,27 @@ const MCP_CONFIG_NOTICE = Type.Union([
     { additionalProperties: false },
   ),
   Type.Object(
-    { kind: Type.Literal("variables-missing"), ...MCP_NOTICE_SUBJECT_FIELDS, names: STRINGS },
+    {
+      kind: Type.Literal("variables-missing"),
+      ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
+      names: STRINGS,
+    },
     { additionalProperties: false },
   ),
   Type.Object(
-    { kind: Type.Literal("credentials-blanked"), ...MCP_NOTICE_SUBJECT_FIELDS, names: STRINGS },
+    {
+      kind: Type.Literal("credentials-blanked"),
+      ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
+      names: STRINGS,
+    },
     { additionalProperties: false },
   ),
   Type.Object(
-    { kind: Type.Literal("tool-rules-unenforced"), ...MCP_NOTICE_SUBJECT_FIELDS, fields: STRINGS },
+    {
+      kind: Type.Literal("tool-rules-unenforced"),
+      ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
+      fields: STRINGS,
+    },
     { additionalProperties: false },
   ),
   Type.Object(
@@ -849,9 +867,39 @@ const MCP_CONFIG_NOTICE = Type.Union([
     { additionalProperties: false },
   ),
   Type.Object(
+    { kind: Type.Literal("entry-fields-dropped"), ...MCP_NOTICE_SUBJECT_FIELDS, fields: STRINGS },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal("server-name-taken"),
+      ...MCP_NOTICE_SUBJECT_FIELDS,
+      holder: Type.Union([
+        Type.Literal("installation"),
+        Type.Literal("user-file"),
+        Type.Literal("project-file"),
+        Type.Literal("other"),
+      ]),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal("agent-grant-left-out"),
+      scope: SCOPE,
+      plugin: Type.String(),
+      server: Type.String(),
+      agent: Type.String(),
+      serverTool: Type.String(),
+      tools: STRINGS,
+      starts: Type.Boolean(),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
     {
       kind: Type.Literal("option-blocked"),
-      ...MCP_NOTICE_SUBJECT_FIELDS,
+      ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
       marketplace: Type.String(),
       names: STRINGS,
       undeclared: Type.Optional(STRINGS),

@@ -439,4 +439,161 @@ describe("composeMcpConfigNoticesText", () => {
       'MCP server tool rules not enforced.\n\nServer "s\\u2028r\\u202ev" from he\\u2028ll\\u202eo in the project-scope mcp-adapter.json declares tool permission rules that pi-mcp-adapter does not enforce: toolPermissions. Its tools run without these rules.',
     ]);
   });
+
+  test("D-PO5-03: an entry-fields-dropped line names the server, its plugin, the file, and each field, with control characters escaped", () => {
+    // act
+    const text = composeMcpConfigNoticesText("entry-fields-dropped", [
+      {
+        kind: "entry-fields-dropped",
+        scope: "project",
+        file: "mcp-adapter.json",
+        plugin: "he\u202ello",
+        server: "s\u001br",
+        fields: ["caFile", "a\u2028b"],
+      },
+    ]);
+
+    // assert
+    assert.strictEqual(
+      text,
+      'MCP server fields dropped.\n\nServer "s\\u001br" from he\\u202ello no longer has an entry in the project-scope mcp-adapter.json, because its command, arguments, or address hold a secret. It runs without an entry, and these fields that you set on the entry do not apply to it: caFile, a\\u2028b.',
+    );
+  });
+
+  for (const { holder, cause } of [
+    {
+      holder: "installation",
+      cause:
+        "another installed plugin, or he\\u202ello in the other scope, has a server with this name. Disable or uninstall one of the two, and then run /reload.",
+    },
+    {
+      holder: "user-file",
+      cause:
+        "the user-scope mcp-adapter.json has an entry with this name. Remove the entry, and then run /reload.",
+    },
+    {
+      holder: "project-file",
+      cause:
+        "the project-scope mcp-adapter.json has an entry with this name. Remove the entry, and then run /reload.",
+    },
+    {
+      holder: "other",
+      cause:
+        "pi-mcp-adapter already has a server with this name. Run /reload. If you see this message again, another MCP configuration file or another extension uses the name. Remove or rename the server there.",
+    },
+  ] as const) {
+    test(`D-PO5-03: a server-name-taken line with the holder ${holder} says what has the name and what to do, with control characters escaped`, () => {
+      // act
+      const text = composeMcpConfigNoticesText("server-name-taken", [
+        {
+          kind: "server-name-taken",
+          scope: "project",
+          file: "mcp-adapter.json",
+          plugin: "he\u202ello",
+          server: "s\u001br",
+          holder,
+        },
+      ]);
+
+      // assert
+      assert.strictEqual(
+        text,
+        `MCP server name taken.\n\nServer "s\\u001br" from he\\u202ello in the project scope was not started, because ${cause}`,
+      );
+    });
+  }
+
+  for (const { label, tools, starts, fact } of [
+    {
+      label: "one tool",
+      tools: ["e\u2028cho"],
+      starts: true,
+      fact: 'does not get these tools of the server "s\\u001br": e\\u2028cho.',
+    },
+    {
+      label: "two tools",
+      tools: ["echo", "ping"],
+      starts: true,
+      fact: 'does not get these tools of the server "s\\u001br": echo, ping.',
+    },
+    {
+      label: "a denied tool",
+      tools: [],
+      starts: true,
+      fact: 'does not get the server "s\\u001br", because the agent denies one or more of its tools.',
+    },
+    {
+      label: "one tool, for an agent that has no other tool",
+      tools: ["echo"],
+      starts: false,
+      fact: 'does not get these tools of the server "s\\u001br": echo. No tool of the agent\'s list is left, so pi-subagents does not start the agent.',
+    },
+    {
+      label: "two tools, for an agent that has no other tool",
+      tools: ["echo", "ping"],
+      starts: false,
+      fact: 'does not get these tools of the server "s\\u001br": echo, ping. No tool of the agent\'s list is left, so pi-subagents does not start the agent.',
+    },
+    {
+      label: "a denied tool, for an agent that has no other tool",
+      tools: [],
+      starts: false,
+      fact: 'does not get the server "s\\u001br", because the agent denies one or more of its tools. No tool of the agent\'s list is left, so pi-subagents does not start the agent.',
+    },
+  ]) {
+    test(`D-PO5-04: an agent-grant-left-out line gives the fact on ${label} and the way to all tools, with control characters escaped`, () => {
+      // act
+      const text = composeMcpConfigNoticesText("agent-grant-left-out", [
+        {
+          kind: "agent-grant-left-out",
+          scope: "project",
+          plugin: "de\u202emo",
+          server: "s\u001br",
+          agent: "demo:run\u0007ner",
+          serverTool: "mcp__s\u001br",
+          tools,
+          starts,
+        },
+      ]);
+
+      // assert
+      assert.strictEqual(
+        text,
+        `MCP tools of an agent left out.\n\nAgent "demo:run\\u0007ner" from de\\u202emo in the project scope ${fact} The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__s\\u001br in the tools of a pi-subagents agent override.`,
+      );
+    });
+  }
+
+  for (const scope of ["user", "project"] as const) {
+    test(`D-PO5-03: the lines on a server's own text name the ${scope} scope and no file when the server has no entry`, () => {
+      // arrange
+      const subject = { scope, plugin: "hello", server: "srv" } as const;
+
+      // act
+      const lines = [
+        mcpConfigNoticeLine({ kind: "variables-missing", ...subject, names: ["DD_SITE"] }),
+        mcpConfigNoticeLine({ kind: "credentials-blanked", ...subject, names: ["NPM_TOKEN"] }),
+        mcpConfigNoticeLine({
+          kind: "tool-rules-unenforced",
+          ...subject,
+          fields: ["toolPermissions"],
+        }),
+        mcpConfigNoticeLine({
+          kind: "option-blocked",
+          ...subject,
+          marketplace: "mp",
+          names: ["count"],
+          reason: "refused",
+        }),
+      ];
+
+      // assert
+      assert.deepStrictEqual(lines, [
+        `Server "srv" from hello in the ${scope} scope uses environment variables that were not set at install: DD_SITE.`,
+        `Server "srv" from hello in the ${scope} scope references credential variables that Claude Code never sends to a remote server: NPM_TOKEN. The server gets empty values for them.`,
+        `Server "srv" from hello in the ${scope} scope declares tool permission rules that pi-mcp-adapter does not enforce: toolPermissions. Its tools run without these rules.`,
+        `Server "srv" from hello is held back in the ${scope} scope, because the saved values of these plugin options cannot be used: count. Run /claude:plugin configure hello@mp KEY=VALUE to save a new value, and then run /reload.`,
+      ]);
+    });
+  }
 });

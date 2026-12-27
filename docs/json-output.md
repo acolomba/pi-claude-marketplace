@@ -606,7 +606,7 @@ The load found that this project's `.pi/workflows` folder is your user workflow 
 
 #### mcp-config-notices
 
-One section of facts about the MCP config files that a command or the load pass rewrote or left unchanged, or whose servers are held back. Severity is always `warning`, and `needsReload` is always `false`. One operation emits one entry for each section that has a notice, in this order: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `option-blocked`.
+One section of facts about the MCP config files that a command or the load pass rewrote or left unchanged, or about MCP servers of a plugin that are held back, are not started, or do not get everything that you or the plugin set for them. Severity is always `warning`, and `needsReload` is always `false`. One operation emits one entry for each section that has a notice, in this order: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `entry-fields-dropped`, `server-name-taken`, `agent-grant-left-out`, `option-blocked`.
 
 <!-- fields: kind:mcp-config-notices -->
 
@@ -915,22 +915,27 @@ The plain branch has `event` and an optional `matcher`. The lenient branch adds 
 
 ### MCP config notice
 
-`kind` selects the branch. Branch-specific fields are absent from the other branches. Notices name fields, variables, and option keys, never their values.
+`kind` selects the branch. Branch-specific fields are absent from the other branches. Notices name fields, variables, tools, and option keys, never their values.
 
 <!-- fields: mcp-config-notice -->
 
-| Field path    | Type     | Presence    | Meaning                                                                                                                                                                                 |
-| ------------- | -------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `kind`        | string   | required    | McpConfigNoticeKind.                                                                                                                                                                    |
-| `scope`       | Scope    | required    | Scope of the config file.                                                                                                                                                               |
-| `file`        | string   | required    | `mcp-adapter.json`, or `mcp.json` for a `comments-dropped` notice from `reset`.                                                                                                         |
-| `plugin`      | string   | conditional | Required for every kind except `comments-dropped` and `left-unchanged`. Plugin that provides `server`.                                                                                  |
-| `server`      | string   | conditional | Required where `plugin` is. Server key in `file`, or for `option-blocked` the server's declared name, whose entry in `file` is held back.                                               |
-| `marketplace` | string   | conditional | Required for `option-blocked`: marketplace of `plugin`.                                                                                                                                 |
-| `fields`      | string[] | conditional | Required for `override-kept` and `tool-rules-unenforced`. Field names, in their file order.                                                                                             |
-| `names`       | string[] | conditional | Required for `variables-missing` and `credentials-blanked`: variable names. Required for `option-blocked`: option keys. Each in first-seen order.                                       |
-| `reason`      | string   | conditional | Required for `ca-file-removed`: McpCaFileRemovedReason, why the entry no longer holds the `caFile`. Required for `option-blocked`: McpOptionBlockedReason, why the server is held back. |
-| `undeclared`  | string[] | optional    | For `option-blocked`: the keys of `names` that the plugin does not declare. Absent when there is none.                                                                                  |
+| Field path    | Type     | Presence    | Meaning                                                                                                                                                                                                                                                                                                |
+| ------------- | -------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `kind`        | string   | required    | McpConfigNoticeKind.                                                                                                                                                                                                                                                                                   |
+| `scope`       | Scope    | required    | Scope of the config file, or of the plugin when the notice has no `file`.                                                                                                                                                                                                                              |
+| `file`        | string   | conditional | `mcp-adapter.json`, or `mcp.json` for a `comments-dropped` notice from `reset`. Always absent in `agent-grant-left-out`. Absent in `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, and `option-blocked` for a server that has no entry in the file. Required for the other kinds. |
+| `plugin`      | string   | conditional | Required for every kind except `comments-dropped` and `left-unchanged`. Plugin that provides `server`.                                                                                                                                                                                                 |
+| `server`      | string   | conditional | Required where `plugin` is. Name of the server in pi-mcp-adapter, which is the key of its entry when it has one. For `option-blocked`, the declared name of the server that is held back.                                                                                                              |
+| `marketplace` | string   | conditional | Required for `option-blocked`: marketplace of `plugin`.                                                                                                                                                                                                                                                |
+| `fields`      | string[] | conditional | Required for `override-kept`, `tool-rules-unenforced`, and `entry-fields-dropped`. Field names, in their file order.                                                                                                                                                                                   |
+| `names`       | string[] | conditional | Required for `variables-missing` and `credentials-blanked`: variable names. Required for `option-blocked`: option keys. Each in first-seen order.                                                                                                                                                      |
+| `reason`      | string   | conditional | Required for `ca-file-removed`: McpCaFileRemovedReason, why the entry no longer holds the `caFile`. Required for `option-blocked`: McpOptionBlockedReason, why the server is held back.                                                                                                                |
+| `undeclared`  | string[] | optional    | For `option-blocked`: the keys of `names` that the plugin does not declare. Absent when there is none.                                                                                                                                                                                                 |
+| `holder`      | string   | conditional | Required for `server-name-taken`: McpServerNameHolder, what uses the name.                                                                                                                                                                                                                             |
+| `agent`       | string   | conditional | Required for `agent-grant-left-out`: name of the agent, such as `demo:runner`.                                                                                                                                                                                                                         |
+| `serverTool`  | string   | conditional | Required for `agent-grant-left-out`: the tool name that stands for all tools of `server` in the tools of an agent.                                                                                                                                                                                     |
+| `tools`       | string[] | conditional | Required for `agent-grant-left-out`: the single tools of `server` that the agent's list names. Empty when the list grants the whole server and the agent denies a tool of it.                                                                                                                          |
+| `starts`      | boolean  | conditional | Required for `agent-grant-left-out`: `false` when no tool of the agent's list is left, so pi-subagents refuses the agent.                                                                                                                                                                              |
 
 <!-- /fields -->
 
@@ -1118,9 +1123,11 @@ The `McpServerStatus` tokens depend on the MCP implementation that Pi runs. pi-m
 
 `Companion`: `pi-dynamic-workflows`, `pi-mcp-adapter`, `pi-subagents`, `mcp`, `builtin mcp`.
 
-`McpConfigNoticeKind`: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `option-blocked`.
+`McpConfigNoticeKind`: `comments-dropped`, `left-unchanged`, `override-kept`, `variables-missing`, `credentials-blanked`, `tool-rules-unenforced`, `ca-file-removed`, `entry-fields-dropped`, `server-name-taken`, `agent-grant-left-out`, `option-blocked`.
 
 `McpCaFileRemovedReason`: `not-https`, `origin-changed`, `url-unresolved`, `entry-removed`.
+
+`McpServerNameHolder`: `installation`, `user-file`, `project-file`, `other`.
 
 `McpOptionBlockedReason`: `secret`, `unreadable`, `refused`, `too-long`, `unset`, `home-path`.
 

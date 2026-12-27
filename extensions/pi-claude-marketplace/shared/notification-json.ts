@@ -325,13 +325,28 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
     case "left-unchanged":
       return { kind: notice.kind, scope: notice.scope, file: notice.file };
     case "override-kept":
+    case "entry-fields-dropped":
+      return { kind: notice.kind, ...wireEntrySubject(notice), fields: [...notice.fields] };
     case "tool-rules-unenforced":
       return { kind: notice.kind, ...wireNoticeSubject(notice), fields: [...notice.fields] };
     case "variables-missing":
     case "credentials-blanked":
       return { kind: notice.kind, ...wireNoticeSubject(notice), names: [...notice.names] };
     case "ca-file-removed":
-      return { kind: notice.kind, ...wireNoticeSubject(notice), reason: notice.reason };
+      return { kind: notice.kind, ...wireEntrySubject(notice), reason: notice.reason };
+    case "server-name-taken":
+      return { kind: notice.kind, ...wireEntrySubject(notice), holder: notice.holder };
+    case "agent-grant-left-out":
+      return {
+        kind: notice.kind,
+        scope: notice.scope,
+        plugin: notice.plugin,
+        server: notice.server,
+        agent: notice.agent,
+        serverTool: notice.serverTool,
+        tools: [...notice.tools],
+        starts: notice.starts,
+      };
     case "option-blocked":
       return {
         kind: notice.kind,
@@ -344,8 +359,22 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
   }
 }
 
-function wireNoticeSubject(notice: Extract<RenderedMcpConfigNotice, { readonly plugin: string }>) {
+type McpServerNotice = Extract<RenderedMcpConfigNotice, { readonly plugin: string }>;
+
+function wireEntrySubject(notice: Extract<McpServerNotice, { readonly file: string }>) {
   return { scope: notice.scope, file: notice.file, plugin: notice.plugin, server: notice.server };
+}
+
+/** D-PO5-03: `file` is left out for a server that has no entry in it. */
+function wireNoticeSubject(
+  notice: Exclude<McpServerNotice, { readonly kind: "agent-grant-left-out" }>,
+) {
+  return {
+    scope: notice.scope,
+    ...(notice.file === undefined ? {} : { file: notice.file }),
+    plugin: notice.plugin,
+    server: notice.server,
+  };
 }
 
 /** D-04: the cascade payload, with its advisory lines and retained workflows. */

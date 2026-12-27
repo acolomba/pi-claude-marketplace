@@ -801,8 +801,8 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
   }
 }
 
-// AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21: the
-// section order of the config notices.
+// AFILE-04 / AFILE-06 / AVAR-04 / ANAME-07 / D-PG9-14 / D-PG10-21 / D-PO5-03 /
+// D-PO5-04: the section order of the config notices.
 const MCP_CONFIG_NOTICE_SECTIONS: readonly McpConfigNoticeSection[] = [
   "comments-dropped",
   "left-unchanged",
@@ -811,6 +811,9 @@ const MCP_CONFIG_NOTICE_SECTIONS: readonly McpConfigNoticeSection[] = [
   "credentials-blanked",
   "tool-rules-unenforced",
   "ca-file-removed",
+  "entry-fields-dropped",
+  "server-name-taken",
+  "agent-grant-left-out",
   "option-blocked",
 ];
 
@@ -876,7 +879,8 @@ function redactedAll(names: readonly string[]): readonly string[] {
 
 /**
  * PMOD-04: a notice with each name it carries redacted. Scope, file, and kind
- * are closed sets; plugin, server, field, and variable names come from files.
+ * are closed sets; plugin, server, agent, tool, field, and variable names come
+ * from files.
  */
 function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice {
   switch (notice.kind) {
@@ -885,6 +889,7 @@ function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice 
       return notice;
     case "override-kept":
     case "tool-rules-unenforced":
+    case "entry-fields-dropped":
       return {
         ...notice,
         plugin: redactCredentials(notice.plugin),
@@ -909,10 +914,20 @@ function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice 
         ...(notice.undeclared === undefined ? {} : { undeclared: redactedAll(notice.undeclared) }),
       };
     case "ca-file-removed":
+    case "server-name-taken":
       return {
         ...notice,
         plugin: redactCredentials(notice.plugin),
         server: redactCredentials(notice.server),
+      };
+    case "agent-grant-left-out":
+      return {
+        ...notice,
+        plugin: redactCredentials(notice.plugin),
+        server: redactCredentials(notice.server),
+        agent: redactCredentials(notice.agent),
+        serverTool: redactCredentials(notice.serverTool),
+        tools: redactedAll(notice.tools),
       };
   }
 }

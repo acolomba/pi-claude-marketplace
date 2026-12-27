@@ -3457,6 +3457,7 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
     plugin: "hello",
     server: "srv",
   } as const;
+  const withoutEntry = { scope: "project", plugin: "hello", server: "srv" } as const;
   const notices = [
     { kind: "comments-dropped", scope: "user", file: "mcp.json" },
     { kind: "left-unchanged", scope: "user", file: "mcp-adapter.json" },
@@ -3465,6 +3466,26 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
     { kind: "credentials-blanked", ...subject, names: ["B"] },
     { kind: "tool-rules-unenforced", ...subject, fields: ["toolPermissions"] },
     { kind: "ca-file-removed", ...subject, reason: "origin-changed" },
+    { kind: "entry-fields-dropped", ...subject, fields: ["caFile"] },
+    { kind: "server-name-taken", ...subject, holder: "project-file" },
+    {
+      kind: "agent-grant-left-out",
+      ...withoutEntry,
+      agent: "hello:runner",
+      serverTool: "mcp__srv",
+      tools: ["echo"],
+      starts: false,
+    },
+    { kind: "variables-missing", ...withoutEntry, names: ["A"] },
+    { kind: "credentials-blanked", ...withoutEntry, names: ["B"] },
+    { kind: "tool-rules-unenforced", ...withoutEntry, fields: ["toolPermissions"] },
+    {
+      kind: "option-blocked",
+      ...withoutEntry,
+      marketplace: "mp",
+      names: ["token"],
+      reason: "unset",
+    },
     { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "unset" },
     { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "secret" },
     {
@@ -3498,6 +3519,26 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
       { kind: "credentials-blanked", ...subject, names: ["B"] },
       { kind: "tool-rules-unenforced", ...subject, fields: ["toolPermissions"] },
       { kind: "ca-file-removed", ...subject, reason: "origin-changed" },
+      { kind: "entry-fields-dropped", ...subject, fields: ["caFile"] },
+      { kind: "server-name-taken", ...subject, holder: "project-file" },
+      {
+        kind: "agent-grant-left-out",
+        ...withoutEntry,
+        agent: "hello:runner",
+        serverTool: "mcp__srv",
+        tools: ["echo"],
+        starts: false,
+      },
+      { kind: "variables-missing", ...withoutEntry, names: ["A"] },
+      { kind: "credentials-blanked", ...withoutEntry, names: ["B"] },
+      { kind: "tool-rules-unenforced", ...withoutEntry, fields: ["toolPermissions"] },
+      {
+        kind: "option-blocked",
+        ...withoutEntry,
+        marketplace: "mp",
+        names: ["token"],
+        reason: "unset",
+      },
       { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "unset" },
       { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "secret" },
       {

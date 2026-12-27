@@ -3296,7 +3296,7 @@
               },
               {
                 "type": "object",
-                "required": ["kind", "scope", "file", "plugin", "server", "names"],
+                "required": ["kind", "scope", "plugin", "server", "names"],
                 "properties": {
                   "kind": { "type": "string", "const": "variables-missing" },
                   "scope": { "enum": ["user", "project"] },
@@ -3309,7 +3309,7 @@
               },
               {
                 "type": "object",
-                "required": ["kind", "scope", "file", "plugin", "server", "names"],
+                "required": ["kind", "scope", "plugin", "server", "names"],
                 "properties": {
                   "kind": { "type": "string", "const": "credentials-blanked" },
                   "scope": { "enum": ["user", "project"] },
@@ -3322,7 +3322,7 @@
               },
               {
                 "type": "object",
-                "required": ["kind", "scope", "file", "plugin", "server", "fields"],
+                "required": ["kind", "scope", "plugin", "server", "fields"],
                 "properties": {
                   "kind": { "type": "string", "const": "tool-rules-unenforced" },
                   "scope": { "enum": ["user", "project"] },
@@ -3355,16 +3355,64 @@
               },
               {
                 "type": "object",
+                "required": ["kind", "scope", "file", "plugin", "server", "fields"],
+                "properties": {
+                  "kind": { "type": "string", "const": "entry-fields-dropped" },
+                  "scope": { "enum": ["user", "project"] },
+                  "file": { "type": "string", "const": "mcp-adapter.json" },
+                  "plugin": { "type": "string" },
+                  "server": { "type": "string" },
+                  "fields": { "type": "array", "items": { "type": "string" } }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": ["kind", "scope", "file", "plugin", "server", "holder"],
+                "properties": {
+                  "kind": { "type": "string", "const": "server-name-taken" },
+                  "scope": { "enum": ["user", "project"] },
+                  "file": { "type": "string", "const": "mcp-adapter.json" },
+                  "plugin": { "type": "string" },
+                  "server": { "type": "string" },
+                  "holder": {
+                    "anyOf": [
+                      { "type": "string", "const": "installation" },
+                      { "type": "string", "const": "user-file" },
+                      { "type": "string", "const": "project-file" },
+                      { "type": "string", "const": "other" }
+                    ]
+                  }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
                 "required": [
                   "kind",
                   "scope",
-                  "file",
                   "plugin",
                   "server",
-                  "marketplace",
-                  "names",
-                  "reason"
+                  "agent",
+                  "serverTool",
+                  "tools",
+                  "starts"
                 ],
+                "properties": {
+                  "kind": { "type": "string", "const": "agent-grant-left-out" },
+                  "scope": { "enum": ["user", "project"] },
+                  "plugin": { "type": "string" },
+                  "server": { "type": "string" },
+                  "agent": { "type": "string" },
+                  "serverTool": { "type": "string" },
+                  "tools": { "type": "array", "items": { "type": "string" } },
+                  "starts": { "type": "boolean" }
+                },
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "required": ["kind", "scope", "plugin", "server", "marketplace", "names", "reason"],
                 "properties": {
                   "kind": { "type": "string", "const": "option-blocked" },
                   "scope": { "enum": ["user", "project"] },
