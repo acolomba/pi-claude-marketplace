@@ -1683,3 +1683,71 @@ Feature: Skill run tool limits
       | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nRun nothing of the plugin.\n</skill> |
       | assistant   | tool call read {"path":"{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md"}                                                                                                                                                    |
       | tool result | read failed: Skill execution blocked by permission rules                                                                                                                                                                                                   |
+
+  @adapter-only
+  Scenario: A limit on a tool of a server that runs without an entry holds for each way to call it, while another server's tool runs (D-PO5-04, D-RG5-03)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name      | version |
+      | limitdemo | 1.0.0   |
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "limitdemo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true, "sensitive": true }
+        }
+      }
+      """
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards the stub.
+      disallowed-tools: mcp__plugin_limitdemo_stub__echo
+      ---
+
+      Leave the stub alone.
+      """
+    Given the published plugin "limitdemo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {
+        "mcpServers": {
+          "stub": { "stub": { "plugin": "${user_config.token}/limitdemo", "env": { "STUB_TAG": "stub" } } },
+          "spare": { "stub": { "plugin": "${user_config.token}/limitdemo", "env": { "STUB_TAG": "spare" } } }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install limitdemo@fixtures --scope user --config token=core-7", which did not fail
+    Given the user has turned on pi's tool search
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "stub" of the plugin "core-7/limitdemo"
+    Given the mcp implementation has listed the tools of the stub mcp server "spare" of the plugin "core-7/limitdemo"
+    Given the scripted model plays these steps:
+      | reply | tool                              | arguments                                                                |
+      |       | mcp__plugin_limitdemo_stub_       | {"tool":"echo","args":{"text":"ping"}}                                   |
+      |       | mcp                               | {"tool":"echo","server":"plugin_limitdemo_stub_","args":{"text":"ping"}} |
+      |       | tool_search                       | {"query":"mcp__plugin_limitdemo_stub___echo","limit":1}                  |
+      |       | mcp__plugin_limitdemo_stub___echo | {"text":"ping"}                                                          |
+      |       | mcp__plugin_limitdemo_spare_      | {"tool":"echo","args":{"text":"ping"}}                                   |
+      | Done. |                                   |                                                                          |
+    When the user prompts "/skill:limitdemo-guard"
+    Then the model call 6 receives these messages:
+      | role        | text                                                                                                                                                                                                                                                     |
+      | user        | <skill name="limitdemo-guard" location="{agent dir}/pi-claude-marketplace/resources/skills/limitdemo-guard/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/limitdemo-guard.\n\nLeave the stub alone.\n</skill> |
+      | assistant   | tool call mcp__plugin_limitdemo_stub_ {"tool":"echo","args":{"text":"ping"}}                                                                                                                                                                             |
+      | tool result | mcp__plugin_limitdemo_stub_ failed: Error: No such tool available: echo                                                                                                                                                                                  |
+      | assistant   | tool call mcp {"tool":"echo","server":"plugin_limitdemo_stub_","args":{"text":"ping"}}                                                                                                                                                                   |
+      | tool result | mcp failed: Error: No such tool available: echo                                                                                                                                                                                                          |
+      | assistant   | tool call tool_search {"query":"mcp__plugin_limitdemo_stub___echo","limit":1}                                                                                                                                                                            |
+      | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_limitdemo_stub___echo: Echoes the text it is given.                                                                                                          |
+      | assistant   | tool call mcp__plugin_limitdemo_stub___echo {"text":"ping"}                                                                                                                                                                                              |
+      | tool result | mcp__plugin_limitdemo_stub___echo failed: Error: No such tool available: mcp__plugin_limitdemo_stub___echo                                                                                                                                               |
+      | assistant   | tool call mcp__plugin_limitdemo_spare_ {"tool":"echo","args":{"text":"ping"}}                                                                                                                                                                            |
+      | tool result | mcp__plugin_limitdemo_spare_ returned: spare:echo:ping                                                                                                                                                                                                   |
+    Then the hooks' stub mcp server "stub" of the plugin "core-7/limitdemo" has received no tool call
+    Then the hooks' stub mcp server "spare" of the plugin "core-7/limitdemo" has received these tool calls:
+      | tool | arguments       |
+      | echo | {"text":"ping"} |

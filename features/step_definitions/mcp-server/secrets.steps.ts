@@ -4,11 +4,12 @@
  * after the user's Node moved (D-PO5-02), what other processes hold while a
  * server uses a secret (OPTSEC-02), an entry of the user that has the name of a
  * server without an entry, pi-mcp-adapter's own command that turns a server off
- * and on, and every start of a stub server (D-PO5-03).
+ * and on, every start of a stub server (D-PO5-03), and Pi's own tool search,
+ * which gives the model such a server's tools (D-PO5-04).
  */
 
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,6 +20,7 @@ import { mcpImplementationLaunch } from "../../lib/mcp-implementation.ts";
 import { MCP_STUB_SERVER, readStubRequests } from "../../lib/mcp-stub-server.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { readModelScript, writeModelScript } from "../../lib/scripted-model/script.ts";
+import { readTextIfPresent } from "../../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -103,6 +105,20 @@ When(
     await writeFile(file, `${JSON.stringify({ ...doc, mcpServers }, null, 2)}\n`);
   },
 );
+
+// D-PO5-04: pi-mcp-adapter leaves Pi's own tool search off, and a tool of a
+// server without an entry reaches the model under its name in Pi only through
+// that search. Every other member of the user's Pi settings stays. Pi reads
+// them when it starts.
+Given("the user has turned on pi's tool search", async function (this: ScenarioWorld) {
+  const file = path.join(this.tokens.agentDir, "settings.json");
+  const before = await readTextIfPresent(file);
+  this.onRelease(() => (before === undefined ? rm(file) : writeFile(file, before)));
+  const { defaultTools, ...others } = JSON.parse(before ?? "{}") as Record<string, unknown>;
+  assert.strictEqual(defaultTools, undefined, `${file} names default tools`);
+  const after = JSON.stringify({ ...others, defaultTools: ["+tool_search"] });
+  await writeFile(file, `${after}\n`);
+});
 
 // Pi loads every extension twice in a project that needs a trust decision, so
 // this start gets two starts' budget.
