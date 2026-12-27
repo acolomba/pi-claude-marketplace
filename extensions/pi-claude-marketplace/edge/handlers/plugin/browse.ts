@@ -27,7 +27,7 @@ import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
 import { listOf } from "../../browser/batch.ts";
-import { changeOutcome, changeText } from "../../browser/change-outcome.ts";
+import { changeOutcome, changeText, updateOutcome } from "../../browser/change-outcome.ts";
 import { installOutcome, unavailableText } from "../../browser/install-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
@@ -78,6 +78,7 @@ export interface BrowseActionHandlers {
   readonly pluginInfo: (...params: [...Parameters<SubcommandHandler>, boolean?]) => Promise<void>;
   readonly enable: SubcommandHandler;
   readonly disable: SubcommandHandler;
+  readonly update: SubcommandHandler;
   readonly fetch: FetchHandler;
   readonly reload: SubcommandHandler;
 }
@@ -635,6 +636,30 @@ function refusedResult(
     : undefined;
 }
 
+/** Reads the row of an Update. Another row of the command never decides. */
+function updateResult(
+  target: ActionRow,
+  facts: readonly (ActionRow | string)[],
+  fallback: BrowserResult,
+): BrowserResult {
+  const { row } = target;
+  const change = updateOutcome(row);
+  if (change?.kind === "updated") {
+    return { ...fallback, change, success: true, notes: actionNotes(facts, target) };
+  }
+
+  if (change) {
+    const text = `${row.name} is already up to date.`;
+    return { ...fallback, change, text, unchanged: true, notes: otherNotes(target, facts) };
+  }
+
+  if (row.status === "failed" && row.reasons.length > 0) {
+    return changeFailure(target, facts, fallback);
+  }
+
+  return row.status === "skipped" ? { ...fallback, text: "No change. " + fallback.text } : fallback;
+}
+
 function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]): BrowserResult {
   const text = textOf(items);
   const outcome = items.find((item) => item.isOutcome)?.presentation;
@@ -669,6 +694,10 @@ function resultFor(selection: PluginSelection, items: readonly TuiPresentation[]
   const { row } = target;
   if (selection.action === "fetch") {
     return fetchResult(row, facts, fallback);
+  }
+
+  if (selection.action === "update") {
+    return updateResult(target, facts, fallback);
   }
 
   const refused = refusedResult(selection.action, target, facts, fallback);

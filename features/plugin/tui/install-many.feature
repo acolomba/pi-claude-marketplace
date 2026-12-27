@@ -401,6 +401,7 @@ Feature: Plugin TUI install many
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       Install in Project scope
       ❯ Info
@@ -439,6 +440,7 @@ Feature: Plugin TUI install many
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       Install in Project scope
       ❯ Info
@@ -473,6 +475,7 @@ Feature: Plugin TUI install many
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       Install in Project scope
       ❯ Info

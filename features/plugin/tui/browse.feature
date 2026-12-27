@@ -184,6 +184,7 @@ Feature: Plugin TUI browse
       Version:      1.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Info
       """
@@ -245,6 +246,7 @@ Feature: Plugin TUI browse
       Version:      1.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Install in Project scope
       Info
@@ -259,6 +261,7 @@ Feature: Plugin TUI browse
       Version:      2.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Install in User scope
       Info

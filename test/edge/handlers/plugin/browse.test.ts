@@ -111,6 +111,7 @@ function createMockActionHandlers(): {
   readonly pluginInfoHandler: SubcommandHandler;
   readonly enableHandler: SubcommandHandler;
   readonly disableHandler: SubcommandHandler;
+  readonly updateHandler: SubcommandHandler;
 } {
   const installHandler = mock<SubcommandHandler>({
     exactParams: true,
@@ -132,6 +133,10 @@ function createMockActionHandlers(): {
     exactParams: true,
     name: "disable handler",
   });
+  const updateHandler = mock<SubcommandHandler>({
+    exactParams: true,
+    name: "update handler",
+  });
   const fetchHandler = mock<FetchHandler>({
     exactParams: true,
     name: "fetch handler",
@@ -148,6 +153,7 @@ function createMockActionHandlers(): {
       pluginInfo: pluginInfoHandler,
       enable: enableHandler,
       disable: disableHandler,
+      update: updateHandler,
       fetch: fetchHandler,
       reload: reloadHandler,
     },
@@ -156,6 +162,7 @@ function createMockActionHandlers(): {
     pluginInfoHandler,
     enableHandler,
     disableHandler,
+    updateHandler,
   };
 }
 
@@ -1123,7 +1130,7 @@ for (const layer of ["neither", "base", "local", "both"] as const) {
     });
     browser.press(right);
     await browser.choose();
-    browser.press(down, enter, end);
+    browser.press(down, down, enter, end);
     const question = await browser.choose();
 
     // act
@@ -1201,7 +1208,7 @@ for (const [keys, reason, notice] of [
       });
       browser.press(right);
       await browser.choose();
-      browser.press(down, enter, ...keys, down);
+      browser.press(down, down, enter, ...keys, down);
       await browser.choose();
       browser.press(right);
 
@@ -1405,6 +1412,121 @@ for (const { title, rows, text } of [
 
     // assert
     assert.ok(shown.endsWith(text + " Changes applied. Reload now ^R"), shown);
+  });
+}
+
+/** Updates alpha from its page with `keys` in the form. Returns the arguments and the result. */
+async function updateOfAlpha(
+  t: TestContext,
+  rows: PluginNotificationMessage[],
+  keys: readonly string[] = [],
+) {
+  const { cwd } = await createHermeticScope(t, "update");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const calls: string[] = [];
+  const browser = await mount(cwd, {
+    pluginInfo: inspect,
+    update: (args, ctx, run) => {
+      calls.push(args);
+      notify(ctx, run, {
+        marketplaces: [{ name: "official", scope: "project", plugins: rows }],
+      });
+      return Promise.resolve();
+    },
+  });
+  browser.press(right);
+  await browser.choose();
+  browser.press(down);
+  await browser.choose();
+  browser.press(...keys);
+  const shown = await browser.choose();
+  await browser.close();
+  return { calls, shown };
+}
+
+const updatedRow = {
+  name: "alpha",
+  status: "updated",
+  from: "1.0.0",
+  to: "2.0.0",
+  dependencies: [],
+  severity: "info",
+  needsReload: true,
+} as const satisfies PluginNotificationMessage;
+
+test("PBL-07: an update runs with the options of its form, in the order of the typed command", async (t) => {
+  // act
+  const { calls } = await updateOfAlpha(t, [updatedRow], [home, " ", down, " ", end]);
+
+  // assert
+  assert.deepStrictEqual(calls, ["alpha@official --scope project --partial --map-model"]);
+});
+
+for (const { title, rows, expected } of [
+  {
+    title: "the versions of its own row, and names a dependency that moved",
+    rows: [{ ...updatedRow, name: "beta@official", to: "3.0.0" }, updatedRow],
+    expected: [
+      "✓ Updated alpha: 1.0.0 → 2.0.0. beta@official updated",
+      "Changes applied. Reload now ^R",
+    ],
+  },
+  {
+    title: "that the plugin is up to date, without a reload",
+    rows: [
+      {
+        name: "alpha",
+        status: "skipped",
+        reasons: ["up-to-date"],
+        severity: "info",
+        needsReload: false,
+      },
+    ],
+    expected: ["✓ alpha is already up to date."],
+  },
+  {
+    title: "why it failed, and offers no Retry",
+    rows: [
+      {
+        name: "alpha",
+        status: "failed",
+        reasons: ["lock held"],
+        severity: "error",
+        needsReload: false,
+      },
+    ],
+    expected: ["⊘ Update failed for alpha: lock held."],
+  },
+] satisfies { title: string; rows: PluginNotificationMessage[]; expected: string[] }[]) {
+  test("PBL-07: an update says " + title, async (t) => {
+    // act
+    const { shown } = await updateOfAlpha(t, rows);
+
+    // assert
+    assert.deepStrictEqual(shown.slice(-1 - expected.length), ["Info", ...expected]);
+    assert.ok(shown.includes("❯ Update now"), shown.join("\n"));
+  });
+}
+
+for (const [title, row, text] of [
+  [
+    "a disabled plugin",
+    { status: "skipped", reasons: ["already disabled"], severity: "info" },
+    /⊘ No change\. .*alpha.*already disabled/u,
+  ],
+  [
+    "a failure without a reason",
+    { status: "failed", reasons: [], cause: new Error("broken"), severity: "error" },
+    /⊘ A plugin operation has failed\..*alpha \(failed\)/u,
+  ],
+] as const) {
+  test("PBL-07: the result of an update keeps the text of the command for " + title, async (t) => {
+    // act
+    const { shown } = await updateOfAlpha(t, [{ name: "alpha", needsReload: false, ...row }]);
+
+    // assert
+    assert.match(shown.join(" "), text);
+    assert.doesNotMatch(shown.join(" "), /Updated|Reload now/u);
   });
 }
 
@@ -2063,7 +2185,7 @@ for (const { title, reasons, holders, others = [], notes } of [
     const browser = await mount(cwd, { pluginInfo: inspect, uninstall });
     browser.press(right);
     await browser.choose();
-    browser.press(down, enter, end);
+    browser.press(down, down, enter, end);
     await browser.choose();
     browser.press(right);
 
@@ -2765,7 +2887,7 @@ test("PBL-08: a removal whose preview is out of date asks again and says why", a
   const browser = await mount(cwd, { pluginInfo: inspect, uninstall });
   browser.press(right);
   await browser.choose();
-  browser.press(down, enter, end);
+  browser.press(down, down, enter, end);
   await browser.choose();
   browser.press(right);
 
@@ -2801,7 +2923,7 @@ for (const { action, args, first, open, again, isInstalled } of [
   {
     action: "uninstall",
     args: "alpha@official --scope project --keep-data --prune",
-    first: [right, enter, down, enter, " ", end, enter, right],
+    first: [right, enter, down, down, enter, " ", end, enter, right],
     open: [escape, right, right],
     again: [right],
     isInstalled: true,

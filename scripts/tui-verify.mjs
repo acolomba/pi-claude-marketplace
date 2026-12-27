@@ -88,8 +88,9 @@ async function verify(theme) {
     ]);
     await capture("scope-80x24");
     await key("Enter");
-    assert.deepStrictEqual(screen().slice(-5), [
+    assert.deepStrictEqual(screen().slice(-6), [
       "Disable plugin",
+      "Update now",
       "Uninstall",
       "❯ Info",
       "✓ Installed lint.",

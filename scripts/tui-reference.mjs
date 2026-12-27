@@ -200,6 +200,7 @@ export function seed(app, fixture) {
 
   nameNeeds(app);
   wordRemoval(app);
+  wordUpdate(app);
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
     if (!layers) {
@@ -319,6 +320,23 @@ function wordRemoval(app) {
       app.target.keep && "Data kept.",
     ];
     notify([text, ...notes.filter(Boolean)].join(" "), error, command, ...args);
+  };
+}
+
+/** Only Pi names the versions of an update. Its command reports them (PBL-07). */
+function wordUpdate(app) {
+  const notify = app.notify.bind(app);
+  app.notify = (text, error, command, intent, ...args) => {
+    const isUpdate = /^Updated \S+(?: in \w+ scope)?\.$/u.test(text);
+    if (!isUpdate || !command.startsWith("/claude:plugin update ")) {
+      notify(text, error, command, intent, ...args);
+      return;
+    }
+
+    // The pin made a new record. Its intent still has the one from before the update.
+    const { version, candidateVersion } = intent.detail.subject;
+    const step = ": " + version + " \u2192 " + candidateVersion + ".";
+    notify(text.replace(/\.$/u, step), error, command, intent, ...args);
   };
 }
 

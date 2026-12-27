@@ -220,6 +220,11 @@ export function retrySelection(
     return remainingInstalls(selection, unfinished, markets);
   }
 
+  // Nobody can tell yet what a new attempt of an update would find.
+  if (selection.action === "update") {
+    return undefined;
+  }
+
   if (selection.plugin !== undefined) {
     const isOpen = unreadMarket(message, markets) ?? isPending(markets, selection);
     return isOpen ? selection : undefined;

@@ -76,6 +76,7 @@ Feature: Plugin TUI install
       Version:      2.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       ❯ Info
       ✓ Installed lint.
@@ -192,6 +193,7 @@ Feature: Plugin TUI install
       Version:      2.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       ❯ Info
       ✓ Installed lint.
@@ -329,6 +331,7 @@ Feature: Plugin TUI install
       Version:      1.0.0
       Installed components: Skills, MCP servers
       Disable plugin
+      Update now
       Uninstall
       Install in Project scope
       ❯ Info
@@ -412,6 +415,7 @@ Feature: Plugin TUI install
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       Fetch
       ❯ Info

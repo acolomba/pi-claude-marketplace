@@ -4,9 +4,15 @@ import { describe, test } from "node:test";
 import {
   changeOutcome,
   changeText,
+  updateOutcome,
+  versionStep,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/change-outcome.ts";
 
-import type { ChangeOutcome } from "../../../extensions/pi-claude-marketplace/edge/browser/change-outcome.ts";
+import type {
+  ChangeOutcome,
+  UpdateOutcome,
+} from "../../../extensions/pi-claude-marketplace/edge/browser/change-outcome.ts";
+import type { ResolvedRow } from "../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 import type {
   PluginNotificationMessage,
   Reason,
@@ -83,6 +89,58 @@ describe("changeText", () => {
     test(`PBL-06: a ${action} names who needs the plugin from ${causes.length} causes`, () => {
       // act
       const text = changeText({ kind: "needed", action }, "lib", causes);
+
+      // assert
+      assert.equal(text, expected);
+    });
+  }
+});
+
+describe("updateOutcome", () => {
+  const row = { name: "app", severity: "info", needsReload: false } as const;
+  for (const { title, ended, expected } of [
+    {
+      title: "both versions of an updated plugin",
+      ended: { ...row, status: "updated", from: "1.0.0", to: "2.0.0", reasons: [] },
+      expected: { kind: "updated", from: "1.0.0", to: "2.0.0" },
+    },
+    {
+      title: "a plugin that is up to date",
+      ended: { ...row, status: "skipped", reasons: ["up-to-date"] },
+      expected: { kind: "current" },
+    },
+    {
+      title: "nothing in a disabled plugin",
+      ended: { ...row, status: "skipped", reasons: ["already disabled"] },
+      expected: undefined,
+    },
+    {
+      title: "nothing in a failure",
+      ended: { ...row, status: "failed", severity: "error", reasons: ["up-to-date"] },
+      expected: undefined,
+    },
+  ] satisfies { title: string; ended: ResolvedRow; expected: UpdateOutcome | undefined }[]) {
+    test("PBL-07: reads " + title, () => {
+      // act
+      const outcome = updateOutcome(ended);
+
+      // assert
+      assert.deepStrictEqual(outcome, expected);
+    });
+  }
+});
+
+describe("versionStep", () => {
+  for (const { title, step, expected } of [
+    { title: "two versions", step: { from: "1.0.0", to: "2.0.0" }, expected: ": 1.0.0 → 2.0.0" },
+    { title: "two equal versions", step: { from: "1.0.0", to: "1.0.0" }, expected: "" },
+    { title: "a hash before", step: { from: "hash-2ea95f85703d", to: "2.0.0" }, expected: "" },
+    { title: "an empty version after", step: { from: "1.0.0", to: "" }, expected: "" },
+    { title: "no version", step: {}, expected: "" },
+  ]) {
+    test("PBL-07: says of " + title + JSON.stringify(expected), () => {
+      // act
+      const text = versionStep(step);
 
       // assert
       assert.equal(text, expected);

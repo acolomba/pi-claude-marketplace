@@ -141,6 +141,7 @@ Feature: Plugin TUI selection
       Version:      1.0.0
       Installed components: Skills
       ❯ Enable plugin
+      Update now
       Uninstall
       Info
       ✓ Disabled old.
@@ -402,6 +403,7 @@ Feature: Plugin TUI selection
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       Install in User scope
       ❯ Info

@@ -38,6 +38,7 @@ import {
   nearestAction,
 } from "./browser-list.ts";
 import { caption, clean, cleanLine, cut, plain, proseRows, safeProse } from "./browser-text.ts";
+import { versionStep } from "./change-outcome.ts";
 import { emptyHints, installHint, pluginHints } from "./footer-hints.ts";
 import { componentSummary, infoRows, marks, pageNote, pluginId, statusWords } from "./info-rows.ts";
 import {
@@ -139,7 +140,8 @@ import type { Tab } from "./tab-strip.ts";
 import type { ListWindow, ScrollState, Sheet, SheetPlace } from "./viewport.ts";
 import type { TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 
-export type PickerAction = "install" | "uninstall" | "info" | "enable" | "disable" | "fetch";
+export type PickerAction =
+  "install" | "uninstall" | "info" | "enable" | "disable" | "update" | "fetch";
 export interface PluginSelection {
   readonly action: PickerAction;
   readonly plugin: string;
@@ -250,7 +252,7 @@ export interface BrowserResult {
   readonly canceled?: boolean;
   /** How an install ended, as far as its row says it. */
   readonly outcome?: InstallOutcome | undefined;
-  /** Why a change of an installed plugin was refused, when `text` says all of it. */
+  /** How a change of an installed plugin ended, when that has words of its own. */
   readonly change?: ChangeOutcome;
   /** Why the target scope refused the plugin, before any command ran. */
   readonly problem?: "unreadable" | "installed" | "changed";
@@ -442,6 +444,12 @@ interface Control {
   readonly key: string;
   readonly run: () => void;
 }
+const updateLabel = "Update now";
+/** The actions on the page of a plugin that keep the marker after they succeeded. */
+const resultLabels = new Map<PickerAction, string>([
+  ["fetch", "Fetch"],
+  ["update", updateLabel],
+]);
 const scopeChoices = ["all", "project", "user"] as const;
 const pageSteps: Record<string, 1 | -1> = { pageDown: 1, pageUp: -1 };
 const tabSteps: Record<string, 1 | -1> = { right: 1, tab: 1, left: -1, "shift+tab": -1 };
@@ -470,7 +478,7 @@ function initialLocal(plugin: PluginEntry, operation: Operation): boolean {
     return plugin.toggleLocal;
   }
 
-  return operation === "uninstall" && plugin.layer === "local";
+  return (operation === "uninstall" || operation === "update") && plugin.layer === "local";
 }
 
 /** Ends when a stopped batch waits no longer for a read. */
@@ -512,7 +520,7 @@ function isOverridden({ change }: Outcome): boolean {
 
 /** The first line of a result. */
 function summaryOf({ action, partial }: Command, target: string, outcome: Outcome): string {
-  const { success, failure, canceled, text } = outcome;
+  const { success, failure, canceled, text, change } = outcome;
   if (lacksConsent(outcome)) {
     return partialRequest(target, partial === true);
   }
@@ -522,7 +530,8 @@ function summaryOf({ action, partial }: Command, target: string, outcome: Outcom
   }
 
   if (success) {
-    return words[action].done + " " + target + ".";
+    const step = change?.kind === "updated" ? versionStep(change) : "";
+    return words[action].done + " " + target + step + ".";
   }
 
   if (canceled) {
@@ -1289,6 +1298,7 @@ export class PluginBrowser {
       const action = p.status === "disabled" ? "enable" : "disable";
       items.push(
         this.operation(detail, action, caption(action) + " plugin", [p.scope]),
+        this.operation(detail, "update", updateLabel, [p.scope]),
         this.operation(detail, "uninstall", "Uninstall", [p.scope]),
       );
     }
@@ -1304,13 +1314,16 @@ export class PluginBrowser {
       items.push(this.operation(detail, "fetch", "Fetch", sources));
     }
 
-    items.push({
+    items.push(this.infoItem(detail));
+    return items;
+  }
+  private infoItem(detail: Detail): Item {
+    return {
       label: "Info",
       run: () => {
         this.push({ kind: "info", of: detail });
       },
-    });
-    return items;
+    };
   }
   private operation(detail: Detail, operation: Operation, label: string, scopes: Scope[]): Item {
     return {
@@ -1336,6 +1349,8 @@ export class PluginBrowser {
         if (operation === "install") {
           this.push({ kind: "document", lines: [] });
           this.readOffer({ ...form, kind: "form" }, detail.plugin);
+        } else if (operation === "update") {
+          this.push(form, this.actions(form).length - 1);
         } else if (
           operation !== "uninstall" &&
           scopes.length === 1 &&
@@ -1481,6 +1496,7 @@ export class PluginBrowser {
     return [
       ...this.choiceItems(form, changeScope),
       ...this.optionItems(form),
+      ...(operation === "update" ? [this.infoItem(form.detail)] : []),
       {
         label: caption(operation),
         run: () => {
@@ -1725,9 +1741,12 @@ export class PluginBrowser {
       return [];
     }
   }
-  /** The options of an installation (PBL-01), or of a removal where the plugin really goes (PBL-08). */
+  /**
+   * The options of an installation (PBL-01) or an update (PBL-07), or of a removal where the
+   * plugin really goes (PBL-08).
+   */
   private optionItems(form: Form | BatchForm): Item[] {
-    if (form.kind === "batch" || form.operation === "install") {
+    if (form.kind === "batch" || form.operation === "install" || form.operation === "update") {
       return boxItems(["partial", "mapModel"], optionLabels, form);
     }
 
@@ -1868,7 +1887,7 @@ export class PluginBrowser {
     assert.ok(plugin);
     if (action === "uninstall") {
       this.askAgain(selection, plugin);
-    } else if (action === "fetch") {
+    } else if (action === "fetch" || action === "update") {
       this.begin(selection, this.subject(selection, plugin), (work) =>
         this.execute(selection, work),
       );
@@ -2102,6 +2121,7 @@ export class PluginBrowser {
       }),
       scope,
       local,
+      ...(operation === "update" && chosenOptions(form)),
     };
     this.start(command, detail, subject);
   }
@@ -2628,7 +2648,7 @@ export class PluginBrowser {
           : cursor;
       this.position = newPosition(detail, focus);
       // Install can stand above Fetch now, and Fetch can be gone.
-      const label = marked ?? (command.action === "fetch" ? "Fetch" : undefined);
+      const label = marked ?? resultLabels.get(command.action);
       if (label !== undefined) {
         this.markAction(this.position, label);
       }

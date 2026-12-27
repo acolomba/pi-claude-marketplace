@@ -409,7 +409,7 @@ test("keeps a missing source in Installed and in its scoped marketplace", async 
   assert.match(actions, /Installed:\s+fmt/u);
   assert.match(detail, /Version:\s+unknown/u);
   assert.match(detail, /Installed components: Skills, MCP servers/u);
-  assert.match(detail, /❯ Disable plugin\nUninstall\nInfo/u);
+  assert.match(detail, /❯ Disable plugin\nUpdate now\nUninstall\nInfo/u);
 });
 
 test("sorts Browse by plugin name across scopes and marketplaces", () => {
@@ -726,7 +726,7 @@ for (const { title, keys, choices } of [
         inverse: (text) => "<inverse>" + text + "</inverse>",
       },
     });
-    const question = await view.press(right, enter, down, enter, end, enter);
+    const question = await view.press(right, enter, down, down, enter, end, enter);
 
     // act
     const frames = [question, ...keys.map((input) => view.key(input))];
@@ -769,7 +769,7 @@ for (const styled of [false, true]) {
         : "    Cancel  ❯ Uninstall ";
       const buttons = () =>
         view.browser.render(view.terminal.columns).filter((line) => line.includes("Cancel"));
-      await view.press(right, enter, down, enter, end, enter);
+      await view.press(right, enter, down, down, enter, end, enter);
 
       // act
       const frames = [buttons()];
@@ -813,7 +813,7 @@ test("defaults removal to Cancel and retains the other installation after confir
     refresh: () => Promise.resolve([market(), user]),
   });
   // act
-  const question = await view.press(right, enter, down, enter, end, enter);
+  const question = await view.press(right, enter, down, down, enter, end, enter);
   const cancelled = await view.press(down, enter);
   const remaining = await view.press(enter, right, right, enter);
   // assert
@@ -858,7 +858,7 @@ for (const { title, keys, chosen, lines } of [
     const view = setup([market([installed()])]);
 
     // act
-    const question = await view.press(right, enter, down, enter, ...keys, end, enter);
+    const question = await view.press(right, enter, down, down, enter, ...keys, end, enter);
     await view.press(right, enter);
 
     // assert
@@ -917,7 +917,7 @@ describe("the question of a removal", () => {
           known({ pruned: ["lib@tools"], plugins: [{ key: "top@tools", enabled: true }] }),
         ),
       );
-      await view.press(right, enter, down, enter);
+      await view.press(right, enter, down, down, enter);
 
       // act
       const question = await view.press(down, ...(prune ? [] : [" "]), end, enter);
@@ -948,7 +948,7 @@ describe("the question of a removal", () => {
       // arrange
       let isKnown = false;
       const view = reading(() => (isKnown ? read() : Promise.resolve(undefined)));
-      await view.press(right, enter, down, enter, end);
+      await view.press(right, enter, down, down, enter, end);
       isKnown = true;
 
       // act
@@ -971,7 +971,7 @@ describe("the question of a removal", () => {
     const held = delayedCommand<Read | undefined>();
     let read = Promise.resolve<Read | undefined>(undefined);
     const view = reading(() => read);
-    await view.press(right, enter, down, enter, end);
+    await view.press(right, enter, down, down, enter, end);
     read = held.promise;
 
     // act
@@ -1007,7 +1007,7 @@ describe("the question of a removal", () => {
           return Promise.resolve(changed);
         },
       });
-      await view.press(right, enter, down, enter, " ", end, enter);
+      await view.press(right, enter, down, down, enter, " ", end, enter);
 
       // act
       const page = await view.press(right, enter);
@@ -1027,7 +1027,7 @@ test("PBL-08: a removal that keeps the installation offers no choices", async ()
   const view = setup([market([installed({ layer: "both" })])]);
 
   // act
-  const form = await view.press(right, enter, down, enter);
+  const form = await view.press(right, enter, down, down, enter);
 
   // assert
   assert.match(form, /❯ Configuration: [^\n]*Local\nUninstall\n/u);
@@ -1190,7 +1190,7 @@ for (const { title, before, after, selected } of [
     view.terminal.rows = 32;
 
     // act
-    const list = await view.press(enter, down, enter, end, enter, right, enter);
+    const list = await view.press(enter, down, down, enter, end, enter, right, enter);
     const tools = view.key(escape);
     const root = view.key(escape);
     view.key(escape);
@@ -1234,6 +1234,7 @@ test("rebinds a retained installation and follows its marketplace through two re
     enter,
     enter,
     enter,
+    down,
     down,
     enter,
     end,
@@ -1541,7 +1542,7 @@ for (const { title, list, before, after, focus, toInfo, status, runtime } of [
     list: [right],
     before: { entry: enabled, state: "needs authentication" },
     after: { entry: disabled, state: undefined },
-    focus: "❯ Enable plugin\nUninstall\nInfo\n✓ Disabled fmt.",
+    focus: "❯ Enable plugin\nUpdate now\nUninstall\nInfo\n✓ Disabled fmt.",
     toInfo: [end, enter],
     status: "Status: disabled",
     runtime: [],
@@ -1551,7 +1552,7 @@ for (const { title, list, before, after, focus, toInfo, status, runtime } of [
     list: [right],
     before: { entry: disabled, state: undefined },
     after: { entry: enabled, state: "not loaded" },
-    focus: "❯ Disable plugin\nUninstall\nInfo\n✓ Enabled fmt.",
+    focus: "❯ Disable plugin\nUpdate now\nUninstall\nInfo\n✓ Enabled fmt.",
     toInfo: [end, enter],
     status: "Status: installed",
     runtime: ["Runtime: MCP server: api · not loaded"],
@@ -1561,7 +1562,7 @@ for (const { title, list, before, after, focus, toInfo, status, runtime } of [
     list: [enter],
     before: { entry: offered, state: undefined },
     after: { entry: enabled, state: "not loaded" },
-    focus: "Disable plugin\nUninstall\n❯ Info\n✓ Installed fmt.",
+    focus: "Disable plugin\nUpdate now\nUninstall\n❯ Info\n✓ Installed fmt.",
     toInfo: [enter],
     status: "Status: installed",
     runtime: ["Runtime: MCP server: api · not loaded"],
@@ -1981,7 +1982,19 @@ for (const { title, own, namesake } of [
     });
 
     // act
-    const list = await view.press(right, down, down, enter, down, enter, end, enter, right, enter);
+    const list = await view.press(
+      right,
+      down,
+      down,
+      enter,
+      down,
+      down,
+      enter,
+      end,
+      enter,
+      right,
+      enter,
+    );
 
     // assert
     assert.equal(view.calls.at(-1)?.marketplace, own.name);
@@ -2266,7 +2279,7 @@ test("PBC-04: a crowded page of a partial installation keeps its last action in 
   // assert
   assert.match(
     screen,
-    /see Info\.\n(?:.+\n){1,2}.*Disable plugin\nUninstall\nInstall in Project scope\nInfo\n⊘ Refused/u,
+    /see Info\.\n(?:.+\n){1,2}.*Disable plugin\nUpdate now\nUninstall\nInstall in Project scope\nInfo\n⊘ Refused/u,
   );
   assert.equal(view.browser.render(60).length, 20);
 });
@@ -2473,7 +2486,7 @@ test("keeps the installed version on its own page after a second install", async
       ),
   });
   // act
-  const form = await view.press(right, enter, down, down, enter);
+  const form = await view.press(right, enter, down, down, down, enter);
   const after = await view.press(enter);
   // assert
   assert.match(form, /Status: available · Version: 2/u);
@@ -2507,7 +2520,7 @@ test("names User after installing from a Project record", async () => {
       Promise.resolve([first, market([installed({ scope: "user" })], { scope: "user" })]),
   });
   // act
-  const after = await view.press(right, enter, down, down, enter, enter);
+  const after = await view.press(right, enter, down, down, down, enter, enter);
   // assert
   assert.match(after, /Scope: +project/u);
   assert.match(after, /❯ Info\n✓ Installed fmt in User scope\./u);
@@ -2695,7 +2708,7 @@ test("a retained removal keeps focus and an earlier reload reminder", async () =
         ]),
       ]),
   });
-  await view.press(right, " ", enter, down, enter, down, enter, right);
+  await view.press(right, " ", enter, down, down, enter, down, enter, right);
 
   // act
   const detail = await view.press(enter);
@@ -2712,7 +2725,7 @@ test("selects the Local declaration when both configurations declare an installa
   const view = setup([market([installed({ layer: "both", scope: "user" })], { scope: "user" })]);
 
   // act
-  const form = await view.press(right, enter, down, enter, right);
+  const form = await view.press(right, enter, down, down, enter, right);
   const question = await view.press(down, enter);
 
   // assert
@@ -2725,7 +2738,7 @@ test("confirms that removing Base retains the Local declaration and data", async
   const view = setup([market([installed({ layer: "both" })])]);
 
   // act
-  const question = await view.press(right, enter, down, enter, down, enter);
+  const question = await view.press(right, enter, down, down, enter, down, enter);
   await view.press(right, enter);
 
   // assert
@@ -2752,7 +2765,7 @@ test("confirms only the displayed Local removal during repeated Enter", async ()
     perform: ({ action }) => (action === "info" ? Promise.resolve(outcome()) : pending.promise),
     refresh: () => Promise.resolve([market([installed()])]),
   });
-  const question = await view.press(right, enter, down, enter, right, down, enter);
+  const question = await view.press(right, enter, down, down, enter, right, down, enter);
 
   // act
   view.key(right);
@@ -2801,7 +2814,7 @@ test("scrolls the removal warning while Cancel remains selected", async () => {
   view.terminal.rows = 20;
 
   // act
-  const first = await view.press(right, enter, down, enter, end, enter);
+  const first = await view.press(right, enter, down, down, enter, end, enter);
   const last = await view.press(end);
 
   // assert
@@ -3203,7 +3216,7 @@ for (const { title, action, before, after, inputs, keys, focused } of [
     before: mixed([], ["lib-a", "lib-b", "lib-c", "zoo"]),
     after: mixed(["lib-b"], ["lib-a", "lib-c", "zoo"]),
     inputs: [right],
-    keys: [enter, down, enter, end, enter, right, enter],
+    keys: [enter, down, down, enter, end, enter, right, enter],
     focused: "● lib-c (installed)  @tools  [project]",
   },
   {
@@ -3254,7 +3267,7 @@ test("TUI-S113: the search of a tab goes with its last record", async () => {
   await view.press(right, ...Array.from("app"), enter);
 
   // act
-  const removed = await view.press(enter, down, enter, end, enter, right, enter);
+  const removed = await view.press(enter, down, down, enter, end, enter, right, enter);
   await view.press(left, enter, enter, enter);
   const again = await view.press(escape, right);
 
@@ -3274,7 +3287,7 @@ test("the search of a catalog goes with its last plugin", async () => {
   await view.press(right, right, enter, down, enter, ...Array.from("app"), enter);
 
   // act
-  const removed = await view.press(enter, down, enter, end, enter, right, enter);
+  const removed = await view.press(enter, down, down, enter, end, enter, right, enter);
 
   // assert
   assert.equal(fieldRow(removed), undefined);
@@ -5078,13 +5091,14 @@ describe("a text that does not fit", () => {
 });
 
 describe("a click while a notice of two rows shows", () => {
-  const smallest = { columns: 60, rows: 20 };
+  // The page fits exactly without the notice.
+  const small = { columns: 60, rows: 21 };
   async function openNotice() {
     const view = setup([market([installed()])], {
       perform: ({ action }) =>
         Promise.resolve(outcome(action === "uninstall" ? {} : { notes: [warning] })),
     });
-    Object.assign(view.terminal, smallest);
+    Object.assign(view.terminal, small);
     await view.press(right, enter, enter);
     return view;
   }
@@ -5111,7 +5125,7 @@ describe("a click while a notice of two rows shows", () => {
       perform: (result) =>
         result.action === "info" ? answer(result) : Promise.resolve(outcome({ notes: [warning] })),
     });
-    Object.assign(view.terminal, smallest);
+    Object.assign(view.terminal, small);
     const list = await view.press(right, end, " ");
 
     // act
@@ -5572,7 +5586,7 @@ describe("Open plugin", () => {
 describe("a change of a plugin that a message led to over its marketplace", () => {
   const about = { action: "fetch", marketplace: "tools", scope: "project" } as const;
   const toPlugin = [right, right, right, enter, enter, enter, enter];
-  const toUninstall = [down, enter, end, enter, right, enter];
+  const toUninstall = [down, down, enter, end, enter, right, enter];
 
   /** The pages that Escape leads through, by their title or their marked row. */
   async function wayBack(view: View): Promise<string[]> {
@@ -6930,7 +6944,7 @@ describe("a second operation while one runs", () => {
     install: { start: toInstall, row: "Installing app…" },
     disable: { start: [...toHeld, enter, down, enter], row: "Disabling held…" },
     uninstall: {
-      start: [...toHeld, down, enter, down, enter, right, enter],
+      start: [...toHeld, down, down, enter, down, enter, right, enter],
       row: "Uninstalling held…",
     },
   };
@@ -6960,8 +6974,12 @@ describe("a second operation while one runs", () => {
       act: press(enter),
     },
     { name: "Disable plugin", keys: [...toLists, ...toHeld], act: press(enter) },
-    { name: "Uninstall", keys: [...toLists, ...toHeld, down], act: press(enter) },
-    { name: "Uninstall by click", keys: [...toLists, ...toHeld, down], act: pressOn("Uninstall") },
+    { name: "Uninstall", keys: [...toLists, ...toHeld, down, down], act: press(enter) },
+    {
+      name: "Uninstall by click",
+      keys: [...toLists, ...toHeld, down, down],
+      act: pressOn("Uninstall"),
+    },
     { name: "Enable plugin", keys: [...toLists, right, down, enter], act: press(enter) },
     { name: "Space on Installed", keys: [...toLists, right], act: press(" ") },
     { name: "Reload now by key", act: press(reloadKey) },
@@ -7051,7 +7069,7 @@ describe("Fetch", () => {
   const inUser = (entry: PluginEntry) => market([{ ...entry, scope: "user" }], { scope: "user" });
   /** The controls of a plugin page, with the marker. */
   const menuOf = (screen: string) =>
-    screen.match(/^(?:❯ )?(?:Install|Disable plugin|Uninstall|Fetch|Info)(?=$| in )/gmu);
+    screen.match(/^(?:❯ )?(?:Install|Disable plugin|Update now|Uninstall|Fetch|Info)(?=$| in )/gmu);
 
   /** A browser whose lists are `after` when the fetch has ended with `changes`. */
   const fetching = (
@@ -7084,7 +7102,7 @@ describe("Fetch", () => {
       title: "an installed plugin that can change",
       entry: installed({ fetchable: true }),
       keys: [right, enter],
-      expected: ["❯ Disable plugin", "Uninstall", "Fetch", "Info"],
+      expected: ["❯ Disable plugin", "Update now", "Uninstall", "Fetch", "Info"],
     },
     {
       title: "a plugin with nothing to fetch",
@@ -7115,7 +7133,13 @@ describe("Fetch", () => {
     const page = await view.press(right, enter);
 
     // assert
-    assert.deepStrictEqual(menuOf(page), ["❯ Disable plugin", "Uninstall", "Install", "Info"]);
+    assert.deepStrictEqual(menuOf(page), [
+      "❯ Disable plugin",
+      "Update now",
+      "Uninstall",
+      "Install",
+      "Info",
+    ]);
   });
 
   test("PBC-05: one press fetches, and the page and the list show what is there now", async () => {
@@ -9119,7 +9143,7 @@ describe("the marker of a user who stays where the operation started", () => {
       success: true,
       before: fetchable,
       after: installed({ ...held, status: "disabled" }),
-      moves: [down],
+      moves: [down, down],
       marked: "❯ Uninstall",
     },
     {
@@ -9475,14 +9499,14 @@ describe("Retry of a change", () => {
     {
       title: "a removal, after its question",
       markets: mixed([], ["fmt"]),
-      first: [right, enter, down, enter, end, enter, right, enter],
+      first: [right, enter, down, down, enter, end, enter, right, enter],
       open: [escape, right, right, enter],
       again: [right, enter],
     },
     {
       title: "a removal that keeps the data and what it no longer needs",
       markets: mixed([], ["fmt"]),
-      first: [right, enter, down, enter, " ", down, " ", end, enter, right, enter],
+      first: [right, enter, down, down, enter, " ", down, " ", end, enter, right, enter],
       open: [escape, right, right, enter],
       again: [right, enter],
     },
@@ -9749,7 +9773,7 @@ describe("Retry of a change", () => {
     });
 
     // act
-    const page = await view.press(right, enter, down, enter, end, enter, right, enter);
+    const page = await view.press(right, enter, down, down, enter, end, enter, right, enter);
 
     // assert
     assert.ok(page.includes("⊘ " + text + "\n"), page);
@@ -10900,7 +10924,7 @@ describe("Retry keeps to what the user agreed to", () => {
       });
 
       // act
-      const form = await view.press(right, enter, down, down, enter);
+      const form = await view.press(right, enter, down, down, down, enter);
       await view.press(end, enter);
 
       // assert
@@ -12977,5 +13001,105 @@ describe("checked plugins", () => {
       assert.match(refused, /‹ Install · 1 plugin\n[\s\S]*⊘ fmt needs Partial\./u);
       assert.deepStrictEqual(actionsOf(view), ["info"]);
     });
+  });
+});
+
+describe("Update now", () => {
+  const newer = { kind: "updated", from: "1.0.0", to: "2.0.0" } as const;
+  function updater(entry: PluginEntry, result: BrowserResult) {
+    return setup([market([entry])], {
+      perform: (selection) =>
+        selection.action === "info" ? answer(selection) : Promise.resolve(result),
+    });
+  }
+
+  test("PBL-07: its form has the options of the command, with the marker on Update", async () => {
+    // arrange
+    const view = updater(installed({ layer: "both" }), outcome());
+
+    // act
+    const form = await view.press(right, enter, down, enter);
+
+    // assert
+    assert.match(
+      form,
+      /‹ Update · fmt\nScope: Project .*\nConfiguration: \(x\) Base {2}\( \) Local\n\[ \] Partial .*\n\[ \] Map model .*\nInfo\n❯ Update\n/u,
+    );
+  });
+
+  test("PBL-07: Info on the form shows the plugin, and Escape goes back to Info", async () => {
+    // arrange
+    const view = updater(installed(), outcome());
+
+    // act
+    const info = await view.press(right, enter, down, enter, up, enter);
+    const form = await view.press(escape);
+
+    // assert
+    assert.match(info, /‹ Info\n● fmt@tools/u);
+    assert.match(form, /‹ Update · fmt\n/u);
+    assert.equal(focusedRow(form), "❯ Info");
+  });
+
+  test("PBL-07: it changes the file that declares the plugin, with the chosen options", async () => {
+    // arrange
+    const view = updater(installed({ layer: "local" }), outcome({ change: newer }));
+
+    // act
+    const page = await view.press(right, enter, down, enter, home, " ", down, " ", end, enter);
+
+    // assert
+    const updates = view.calls.filter(({ action }) => action === "update");
+    assert.deepStrictEqual(updates, [
+      {
+        action: "update",
+        plugin: "fmt",
+        marketplace: "tools",
+        scope: "project",
+        local: true,
+        partial: true,
+        mapModel: true,
+      },
+    ]);
+    assert.equal(focusedRow(page), "❯ Update now");
+    assert.match(page, /‹ fmt\n[\s\S]*\n✓ Updated fmt: 1\.0\.0 → 2\.0\.0\.\nChanges applied\./u);
+  });
+
+  test("PBL-07: the result names the scope of a twin before the versions", async () => {
+    // arrange
+    const twins = [
+      market([installed()]),
+      market([installed({ scope: "user" })], { scope: "user" }),
+    ];
+    const view = setup(twins, {
+      perform: (selection) =>
+        selection.action === "info"
+          ? answer(selection)
+          : Promise.resolve(outcome({ change: newer })),
+    });
+
+    // act
+    const page = await view.press(right, enter, down, enter, enter);
+
+    // assert
+    assert.match(page, /\n✓ Updated fmt in Project scope: 1\.0\.0 → 2\.0\.0\.\n/u);
+  });
+
+  test("PBL-07: a plugin that is up to date asks for no reload", async () => {
+    // arrange
+    const text = "fmt is already up to date.";
+    const current = { kind: "current" } as const;
+    const view = updater(
+      installed(),
+      outcome({ success: false, unchanged: true, reload: false, change: current, text }),
+    );
+
+    // act
+    const page = await view.press(right, enter, down, enter, enter);
+
+    // assert
+    assert.ok(page.includes("\n✓ " + text + "\n"), page);
+    assert.equal(focusedRow(page), "❯ Update now");
+    assert.doesNotMatch(page, /Reload now/u);
   });
 });

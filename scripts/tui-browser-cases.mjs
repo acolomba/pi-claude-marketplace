@@ -230,6 +230,7 @@ function layeredApp(local) {
   return fixture;
 }
 
+const newer = { updateAvailable: true, candidateVersion: "2.0.0" };
 const toggleForm = "X I Enter Enter Back Enter End Enter Back Exit";
 const removal = "X I Enter End Up Enter ";
 const confirmed = "End Enter Right Enter Back Exit";
@@ -853,7 +854,7 @@ cases.push(
     "Only Pi holds the read and acknowledges Down.",
   ),
   route("D6", catalog([tools(project)], [appInPart]), "X Enter End Enter " + cancel),
-  // Beside `Update now` and `Reinstall` the pin has no room for the page of a partial
+  // Beside `Reinstall` the pin has no room for the page of a partial
   // plugin on a small screen, so it packs the facts. H1 and H5 end before that page.
   route(
     "H1-partial",
@@ -892,13 +893,17 @@ cases.push(
       [
         {
           ...held(project),
-          updateAvailable: true,
-          candidateVersion: "2.0.0",
+          ...newer,
           candidateComponents: ["Skills", "Commands"].map((kind) => ({ kind, state: "supported" })),
         },
       ],
     ),
     "X Right Enter End Up Enter " + cancel,
+  ),
+  route(
+    "U34-plain",
+    catalog([tools(project)], [app], [{ ...held(project), ...newer }]),
+    "X Right Enter Down Enter Enter Enter Enter Back Exit",
   ),
   route(
     "H7-offer",
@@ -1078,7 +1083,7 @@ cases.push(
     "X Enter Down Enter Up Enter Up Space End Back Back Exit",
     "The sources of the pin never move, so the comparison ends before the install.",
   ),
-  // Beside `Update now` and `Reinstall` the page of the installed plugin packs its rows on
+  // Beside `Reinstall` the page of the installed plugin packs its rows on
   // a small screen, so J1 and J2 end before it, as H1 does. Z5-journey shows that page.
   route(
     "J1-remote",
@@ -3680,6 +3685,11 @@ const branches = [
     "install-scope",
     "A second scope shows what the marketplace offers now",
     [["H6-second", [], 10, "stale offer"]],
+  ],
+  [
+    "update",
+    "Update installs the newer version and says so",
+    [["U34-plain", [], 8, "lost versions"]],
   ],
   ["install-scope", "Another scope shows its own offer", [["H7-offer", [], 10, "stale offer"]]],
   ["plugin-info", "Info shows which components Pi leaves out", [["D6", [], 12, "false support"]]],

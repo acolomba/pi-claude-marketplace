@@ -387,6 +387,7 @@ Feature: Plugin TUI plugin info
       Version:      1.0.0
       Installed components: Skills, MCP servers
       ❯ Enable plugin
+      Update now
       Uninstall
       Info
       ✓ Disabled app.
@@ -548,6 +549,7 @@ Feature: Plugin TUI plugin info
       Version:      1.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Info
       ⊘ Disable failed for lib: unreadable. See Messages.

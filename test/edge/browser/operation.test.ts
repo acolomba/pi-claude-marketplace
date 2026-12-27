@@ -64,6 +64,11 @@ for (const { action, target = "app", width = 57, row, still } of [
     still: "Still uninstalling app. Wait for it to finish.",
   },
   {
+    action: "update",
+    row: "Updating app…",
+    still: "Still updating app. Wait for it to finish.",
+  },
+  {
     action: "fetch",
     row: "Fetching app…",
     still: "Still fetching app. Wait for it to finish.",

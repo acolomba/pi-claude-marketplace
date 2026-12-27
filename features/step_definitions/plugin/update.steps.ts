@@ -7,11 +7,24 @@ import assert from "node:assert/strict";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
+import { savedFiles } from "../../lib/browser-install.ts";
 import { writePublishedPluginFile } from "../../lib/published-marketplace.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
+
+/** The step "both scopes' declarations and staged files are unchanged" of picker.steps.ts reads them. */
+interface NotedWorld extends ScenarioWorld {
+  saved?: Awaited<ReturnType<typeof savedFiles>>;
+}
+
+When(
+  "the user notes both scopes' declarations and staged files",
+  async function (this: NotedWorld) {
+    this.saved = await savedFiles((await this.oneShotPiLaunch()).sandbox);
+  },
+);
 
 Given(
   "the published plugin {string} of the marketplace {string} adds the skill {string} over a file in the {word} scope",

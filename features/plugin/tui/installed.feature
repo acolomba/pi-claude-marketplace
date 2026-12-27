@@ -43,6 +43,7 @@ Feature: Plugin TUI installed
       Version:      2.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Info
       """
@@ -56,6 +57,7 @@ Feature: Plugin TUI installed
       Version:      1.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Info
       """
@@ -90,6 +92,7 @@ Feature: Plugin TUI installed
       Version:      1.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Info
       """
@@ -114,6 +117,7 @@ Feature: Plugin TUI installed
       Version:      1.0.0
       Installed components: Skills
       ❯ Enable plugin
+      Update now
       Uninstall
       Info
       """
@@ -156,6 +160,7 @@ Feature: Plugin TUI installed
       Version:      1.0.0
       Installed components: Skills
       ❯ Enable plugin
+      Update now
       Uninstall
       Install in Project scope
       Info
@@ -170,6 +175,7 @@ Feature: Plugin TUI installed
       Version:      2.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Info
       """
@@ -203,6 +209,7 @@ Feature: Plugin TUI installed
       Version:      1.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Info
       """
@@ -216,6 +223,7 @@ Feature: Plugin TUI installed
       Version:      1.0.0
       Installed components: Skills
       ❯ Enable plugin
+      Update now
       Uninstall
       Info
       ✓ Disabled app in Project scope.
@@ -237,6 +245,7 @@ Feature: Plugin TUI installed
       Version:      1.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Info
       ✓ Enabled app in Project scope.
@@ -410,6 +419,7 @@ Feature: Plugin TUI installed
       Version:      1.0.0
       Installed components: Skills
       ❯ <next> plugin
+      Update now
       Uninstall
       Info
       ✓ <action>d app in <layer>.
@@ -474,6 +484,7 @@ Feature: Plugin TUI installed
       Version:      1.0.0
       Installed components: Skills
       ❯ Enable plugin
+      Update now
       Uninstall
       Info
       ✓ Disabled app in Local.

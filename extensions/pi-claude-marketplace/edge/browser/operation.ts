@@ -12,6 +12,7 @@ export const words = {
   install: { now: "Installing", done: "Installed" },
   enable: { now: "Enabling", done: "Enabled" },
   disable: { now: "Disabling", done: "Disabled" },
+  update: { now: "Updating", done: "Updated" },
   uninstall: { now: "Uninstalling", done: "Uninstalled" },
   fetch: { now: "Fetching", done: "Fetched" },
 } as const;

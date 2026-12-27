@@ -1497,7 +1497,7 @@ function effectCheck(app, fixture, steps) {
     } else {
       assert.match(
         text,
-        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the project scope stages |the agents folder of the project scope holds the file |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the staged project skill of "lib(?:-\d\d)?" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged)/,
+        /^(the user starts tracing the confirmation|the terminal has exposed no source credentials|the installation record of |the project scope stages |the agents folder of the project scope holds the file |the config and installation record bytes of |the git host receives (?:no request|these requests:)|the git host serves the plugin |the staged skills directory|the staged project skill of "lib(?:-\d\d)?" is unchanged|the "claude-plugins|the browser and typed installations match before and after reload|the user runs "\/claude:plugin list --installed"|the result lists these plugins:|pi's terminal shows this result of the command:|the browser saves the stub server|the running pi has |both scopes' declarations and staged files are unchanged|the user notes both scopes')/,
       );
     }
   };

@@ -85,6 +85,7 @@ Feature: Plugin TUI install partial
       Installed without its unsupported content; see Info.
       Installed components: Skills · unsupported: MCP server: live
       Disable plugin
+      Update now
       Uninstall
       ❯ Info
       ✓ Installed app. Omitted: unsupported hooks, unsupported mcp.
@@ -189,6 +190,7 @@ Feature: Plugin TUI install partial
       Version:      1.0.0
       Installed components: Skills, Agents
       Disable plugin
+      Update now
       Uninstall
       ❯ Info
       ✓ Installed app. Running agents requires pi-subagents. Install pi-subagents to use them.
@@ -353,6 +355,7 @@ Feature: Plugin TUI install partial
       Installed without its unsupported content; see Info.
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       ❯ Info
       ✓ Installed app. Some options are not set.
@@ -480,6 +483,7 @@ Feature: Plugin TUI install partial
       Installed without its unsupported content; see Info.
       Installed components: Skills · unsupported: MCP server: live
       Disable plugin
+      Update now
       Uninstall
       Fetch
       ❯ Info
@@ -553,6 +557,7 @@ Feature: Plugin TUI install partial
       Installed without its unsupported content; see Info.
       Installed components: Skills · unsupported: MCP server: live
       Disable plugin
+      Update now
       Uninstall
       Fetch
       ❯ Info
@@ -617,6 +622,7 @@ Feature: Plugin TUI install partial
       Installed without its unsupported content; see Info.
       Installed components: Skills · unsupported: MCP server: live
       Disable plugin
+      Update now
       Uninstall
       Fetch
       ❯ Info

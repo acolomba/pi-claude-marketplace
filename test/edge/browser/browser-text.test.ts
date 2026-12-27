@@ -10,6 +10,7 @@ import {
   plain,
   proseRows,
   safeProse,
+  shownVersion,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-text.ts";
 
 describe("clean", () => {
@@ -43,6 +44,25 @@ test("plain keeps the length and the outer spaces of a text", () => {
 
   // assert
   assert.equal(drawn, " a  b  ");
+});
+
+describe("shownVersion", () => {
+  for (const [version, expected] of [
+    ["1.0.0", "1.0.0"],
+    [" 1.0\n.0 ", "1.0 .0"],
+    ["2ea95f857031", "2ea95f857031"],
+    ["hash-2ea95f85703d", undefined],
+    ["", undefined],
+    [undefined, undefined],
+  ] as const) {
+    test(`PBL-07: reads ${JSON.stringify(version)} as ${expected ?? "no version"}`, () => {
+      // act
+      const shown = shownVersion(version);
+
+      // assert
+      assert.equal(shown, expected);
+    });
+  }
 });
 
 describe("cut", () => {

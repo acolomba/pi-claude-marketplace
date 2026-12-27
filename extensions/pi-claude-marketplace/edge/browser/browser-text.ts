@@ -14,6 +14,12 @@ export function clean(value: string): string {
   return plain(value).trim();
 }
 
+/** A version to show. A hash stands for a plugin that declares none, and says nothing to a user. */
+export function shownVersion(version = ""): string | undefined {
+  const text = clean(version);
+  return text && !text.startsWith("hash-") ? text : undefined;
+}
+
 /** Starts a word of the browser's own text with a capital letter. */
 export function caption(value: string): string {
   return value.charAt(0).toUpperCase() + value.slice(1);

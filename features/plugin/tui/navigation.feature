@@ -104,6 +104,7 @@ Feature: Plugin TUI navigation
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       ❯ Info
       ✓ Installed app.
@@ -299,6 +300,7 @@ Feature: Plugin TUI navigation
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       ❯ Info
       ✓ Installed app.
@@ -460,6 +462,7 @@ Feature: Plugin TUI navigation
       Version:      1.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Info
       """
@@ -632,6 +635,7 @@ Feature: Plugin TUI navigation
       Version:      1.0.0
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Info
       ⊘ Already installed in project scope: app.

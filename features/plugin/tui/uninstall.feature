@@ -535,6 +535,7 @@ Feature: Plugin TUI uninstall
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       ❯ Uninstall
       Info
       ⊘ app stays installed: uninstall it from Local too.
@@ -615,6 +616,7 @@ Feature: Plugin TUI uninstall
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       ❯ Uninstall
       Info
       ⊘ app stays installed: uninstall it from Base too.

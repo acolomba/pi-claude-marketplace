@@ -317,6 +317,12 @@ const rowFaults = {
     assert.ok(row >= 0, "the question has another button than Cancel");
     return lines.with(row, lines[row].trimEnd() + "    Uninstall");
   },
+  "lost versions": (lines) => {
+    const step = /: \S+ \u2192 \S+(?=\.)/u;
+    const row = lines.findIndex((line) => step.test(line));
+    assert.ok(row >= 0, "no result names two versions");
+    return lines.with(row, lines[row].replace(step, ""));
+  },
   "lost retry": (lines) => {
     const row = lines.findIndex((line) => line.slice(4) === "Retry");
     assert.ok(row >= 0, "no message offers Retry");

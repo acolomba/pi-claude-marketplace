@@ -1244,6 +1244,7 @@ const lengths = {
   "H4-long": 11,
   "H5-scope": 14,
   "H6-second": 9,
+  "U34-plain": 10,
   "H7-offer": 13,
   "H8-options": 6,
   D7: 13,
@@ -2675,9 +2676,9 @@ if (mode === "--negative") {
       assert.equal(await next(["  Status:       " + status, "  ❯ Install"]), undefined);
     }
 
-    assert.equal(await next(["  ❯ Update now", "    Uninstall"]), "Down");
+    assert.equal(await next(["  ❯ Update marketplace", "    Info"]), "Down");
     assert.equal(
-      await next(["  ❯ Update now", "    Uninstall"], without("plugin updates")),
+      await next(["  ❯ Update marketplace", "    Info"], without("marketplace actions")),
       undefined,
     );
     assert.equal(await next(["  ❯ Uninstall"]), undefined);

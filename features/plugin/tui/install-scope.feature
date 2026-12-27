@@ -116,6 +116,7 @@ Feature: Plugin TUI install scope
       Project app.
       Installed components: Skills, Commands
       Disable plugin
+      Update now
       Uninstall
       Install in User scope
       ❯ Info
@@ -209,6 +210,7 @@ Feature: Plugin TUI install scope
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       ❯ Info
       ✓ Installed app in <destination> scope.
@@ -293,6 +295,7 @@ Feature: Plugin TUI install scope
       Installed without its unsupported content; see Info.
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       Install in User scope
       ❯ Info
@@ -337,6 +340,7 @@ Feature: Plugin TUI install scope
       Project app.
       Installed components: Skills
       ❯ Disable plugin
+      Update now
       Uninstall
       Install in User scope
       Info

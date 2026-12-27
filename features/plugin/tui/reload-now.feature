@@ -24,6 +24,7 @@ Feature: Plugin TUI reload now
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       ❯ Info
       ✓ Installed app.
@@ -163,6 +164,7 @@ Feature: Plugin TUI reload now
       Version:      1.0.0
       Installed components: Skills
       Disable plugin
+      Update now
       Uninstall
       Fetch
       ❯ Info
