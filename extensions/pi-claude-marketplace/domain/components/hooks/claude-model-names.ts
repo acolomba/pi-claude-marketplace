@@ -1,9 +1,9 @@
 // domain/components/hooks/claude-model-names.ts
 //
 // Claude Code's canonical name of a model, which a PostModelSwitch matcher is
-// tested against instead of the model id (D-RG3-01). The table holds the
-// names of Claude Code 2.1.346. A Claude model newer than the table has no
-// name, so a switch to it runs every PostModelSwitch hook.
+// tested against instead of the model id (D-RG3-01). The table holds Claude
+// Code's names (D-CPL4-06). A Claude model newer than the table has no name,
+// so a switch to it runs every PostModelSwitch hook.
 //
 // The fold lowercases the id, reads `.` as `-` only between two digits, and
 // looks for a known name inside the id. A name with another digit right after
@@ -40,18 +40,20 @@ function legacy(name: string): ClaudeModelName {
   return { name, spelling: name, kind: "legacy" };
 }
 
-// The 28 names, in the order that decides between two names in one id.
+// The names, in the order that decides between two names in one id.
 const CLAUDE_MODEL_NAMES: readonly ClaudeModelName[] = [
   versioned("claude-fable-5-2"),
   versioned("claude-fable-5-1"),
   versioned("claude-mythos-5-2"),
   versioned("claude-mythos-5-1"),
+  versioned("claude-opus-5-6"),
   versioned("claude-opus-5-5"),
   versioned("claude-opus-4-8"),
   versioned("claude-opus-4-7"),
   versioned("claude-opus-4-6"),
   versioned("claude-opus-4-5"),
   versioned("claude-opus-4-1"),
+  versioned("claude-sonnet-5-6"),
   versioned("claude-sonnet-5-5"),
   versioned("claude-sonnet-4-6"),
   versioned("claude-sonnet-4-5"),
