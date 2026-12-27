@@ -3,10 +3,12 @@ import { describe, test } from "node:test";
 
 import {
   expandClaudeValue,
-  fillOptionValue,
   mcpOptionBlock,
+  isPlainSegment,
+  isServerSecret,
   scanClaudeServerVariables,
   serverOptionKeys,
+  serverSecretsOf,
 } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
 import { resolveOptions } from "../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
@@ -647,7 +649,9 @@ const REFERENCES: McpOptionPass = {
     ["a", "PI_CLAUDE_MARKETPLACE_OPTION_aaaaaaaaaaaaaaaa"],
     ["b", "PI_CLAUDE_MARKETPLACE_OPTION_bbbbbbbbbbbbbbbb"],
     ["ANTHROPIC_API_KEY", "PI_CLAUDE_MARKETPLACE_OPTION_cccccccccccccccc"],
+    ["token", "PI_CLAUDE_MARKETPLACE_OPTION_dddddddddddddddd"],
   ]),
+  secrets: new Set(["token"]),
 };
 
 const VALUES: McpOptionPass = {
@@ -772,6 +776,20 @@ const OPTION_PASS_ROWS: readonly OptionPassRow[] = [
     env: {},
     options: VALUES,
     segments: [{ kind: "text", text: "${user_config.other}" }],
+  },
+  {
+    title:
+      "D-PO5-02: the reference form names the place of a secret, also when the key has a variable",
+    raw: "a-${user_config.token}-${user_config.mode}",
+    fieldClass: "plain",
+    env: {},
+    options: REFERENCES,
+    segments: [
+      { kind: "text", text: "a-" },
+      { kind: "secret", key: "token" },
+      { kind: "text", text: "-" },
+      { kind: "ref", name: OWNED_MODE },
+    ],
   },
   {
     title: "D-PG10-11: a key the reference form lacks keeps its reference text",
@@ -943,156 +961,6 @@ const SCAN_ROWS: readonly ScanRow[] = [
   },
 ];
 
-interface FillRow {
-  readonly title: string;
-  readonly text: string;
-  readonly env: ClaudeEnv;
-  readonly fieldClasses: readonly FieldClass[];
-  readonly filled: string;
-}
-
-const FILL_ENV: ClaudeEnv = {
-  HOST: "example.org",
-  EMPTY: "",
-  OUTER: "${HOST}",
-  MONEY: "$&$1",
-  AWS_SECRET_ACCESS_KEY: "dummy-remote-credential",
-  MCP_CLIENT_SECRET: "dummy-plain-credential",
-  CLAUDE_PLUGIN_ROOT: "/of/another/plugin",
-  PI_CLAUDE_MARKETPLACE_OPTION_8fd4b1ce5a5f54e0: "of-another-plugin",
-  pi_claude_marketplace_option_8fd4b1ce5a5f54e0: "of-another-plugin",
-};
-
-const FILL_ROWS: readonly FillRow[] = [
-  {
-    title: "D-PO1-05: a set variable is filled and the text around it stays",
-    text: "https://${HOST}/api",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "https://example.org/api",
-  },
-  {
-    title: "D-PO1-05: each variable of a value is filled",
-    text: "${HOST}${EMPTY}-${HOST:-fallback}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "example.org-example.org",
-  },
-  {
-    title: "D-PO1-05: an unset variable with a default gives the default",
-    text: "${NOPE:-fallback}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "fallback",
-  },
-  {
-    title: "D-PO1-05: a default keeps a second separator",
-    text: "${NOPE:-a:-b}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "a:-b",
-  },
-  {
-    title: "D-PO1-05: an unset variable with no default stays as written",
-    text: "${NOPE}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "${NOPE}",
-  },
-  {
-    title: "D-PO1-05: a filled text is not read again",
-    text: "${OUTER}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "${HOST}",
-  },
-  {
-    title: "D-PO1-05: a filled text with replacement patterns goes in as written",
-    text: "${MONEY}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "$&$1",
-  },
-  {
-    title: "D-PO1-05: a variable of Claude Code stays as written, set or not",
-    text: "${CLAUDE_PLUGIN_ROOT}${CLAUDE_PROJECT_DIR:-x}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "${CLAUDE_PLUGIN_ROOT}${CLAUDE_PROJECT_DIR:-x}",
-  },
-  {
-    title: "D-PO1-05: an option reference stays as written",
-    text: "${user_config.team}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "${user_config.team}",
-  },
-  {
-    title: "D-PO1-05: the process variable of another option stays as written",
-    text: "${PI_CLAUDE_MARKETPLACE_OPTION_8fd4b1ce5a5f54e0}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "${PI_CLAUDE_MARKETPLACE_OPTION_8fd4b1ce5a5f54e0}",
-  },
-  {
-    title: "D-PO1-05: a lower-case spelling of such a variable stays as written too",
-    text: "${pi_claude_marketplace_option_8fd4b1ce5a5f54e0}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "${pi_claude_marketplace_option_8fd4b1ce5a5f54e0}",
-  },
-  {
-    title: "D-PO1-05 / AVAR-05: a set credential that one of the field classes withholds is empty",
-    text: "[${AWS_SECRET_ACCESS_KEY:-fallback}]",
-    env: FILL_ENV,
-    fieldClasses: ["plain", "remote"],
-    filled: "[]",
-  },
-  {
-    title: "D-PO1-05 / AVAR-05: a set credential that a plain field withholds is empty",
-    text: "[${MCP_CLIENT_SECRET}]",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "[]",
-  },
-  {
-    title: "D-PO1-05 / AVAR-05: an unset credential gives its default",
-    text: "${AWS_SECRET_ACCESS_KEY:-fallback}",
-    env: {},
-    fieldClasses: ["plain", "remote"],
-    filled: "fallback",
-  },
-  {
-    title: "D-PO1-05: markers of other tools stay as written",
-    text: "!run $env:HOST {env:HOST} $HOST $1",
-    env: FILL_ENV,
-    fieldClasses: ["plain", "remote"],
-    filled: "!run $env:HOST {env:HOST} $HOST $1",
-  },
-  {
-    title: "D-PO1-05: a name that every object inherits reads as unset",
-    text: "${constructor}",
-    env: FILL_ENV,
-    fieldClasses: ["plain"],
-    filled: "${constructor}",
-  },
-];
-
-describe("fillOptionValue", () => {
-  for (const { title, text, env, fieldClasses, filled } of FILL_ROWS) {
-    test(title, () => {
-      // arrange
-      const expectedText = filled;
-
-      // act
-      const filledText = fillOptionValue(text, env, fieldClasses);
-
-      // assert
-      assert.strictEqual(filledText, expectedText);
-    });
-  }
-});
-
 describe("scanClaudeServerVariables", () => {
   for (const { title, server, env, scan } of SCAN_ROWS) {
     test(title, () => {
@@ -1179,7 +1047,59 @@ const SECRETS = resolveOptions(SECRET_SCHEMA, {
   ]),
 });
 
+const UNREAD_SECRETS = resolveOptions(SECRET_SCHEMA, {
+  kind: "none",
+  secrets: { kind: "unreadable", reason: "it is no JSON" },
+});
+
 const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
+  {
+    title: "D-PO5-01: a saved secret in an env value blocks nothing",
+    server: { command: "node", env: { KEY: "k ${user_config.key}" } },
+    options: SECRETS,
+    block: undefined,
+  },
+  {
+    title: "D-PO5-01: a blank secret in an env value counts as no value",
+    server: { command: "node", env: { KEY: "${user_config.key}" } },
+    options: resolveOptions(SECRET_SCHEMA, { kind: "values", values: new Map([["key", " "]]) }),
+    block: { reason: "unset", keys: ["key"] },
+  },
+  {
+    title:
+      "D-PO5-01: a sensitive option in an env value waits while the secrets file cannot be read",
+    server: { command: "node", env: { KEY: "${user_config.key}", TOOL: "${user_config.tool}" } },
+    options: UNREAD_SECRETS,
+    block: { reason: "unreadable", keys: ["key"] },
+  },
+  {
+    title:
+      "D-PO4-04: a secret in an args element blocks the server, also when an env value names it too",
+    server: {
+      command: "node",
+      args: ["${user_config.key}"],
+      env: { KEY: "${user_config.key}", TOKEN: "${user_config.token}" },
+    },
+    options: SECRETS,
+    block: { reason: "secret", keys: ["key"] },
+  },
+  {
+    title: "D-PO4-04: a secret in the address and in a header blocks the server",
+    server: {
+      type: "http",
+      url: "https://x.example/${user_config.token}",
+      headers: { A: "${user_config.key}" },
+    },
+    options: SECRETS,
+    block: { reason: "secret", keys: ["token", "key"] },
+  },
+  {
+    title:
+      "D-PO5-01: an optional secret with no value and one with a declared default block nothing",
+    server: { command: "node", env: { KEY: "${user_config.key}", PIN: "${user_config.pin}" } },
+    options: resolveOptions(SECRET_SCHEMA),
+    block: undefined,
+  },
   {
     title: "D-PO4-04: a sensitive option with a saved value blocks the server as a secret",
     server: { command: "node", args: ["${user_config.key}"] },
@@ -1187,10 +1107,11 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
     block: { reason: "secret", keys: ["key"] },
   },
   {
-    title: "D-PO4-04: a required sensitive option with no value blocks the server as a secret",
+    title:
+      "D-PO5-01: a required sensitive option with no value in an env value blocks the server as unset",
     server: { command: "node", env: { TOKEN: "${user_config.token}" } },
     options: SECRETS,
-    block: { reason: "secret", keys: ["token"] },
+    block: UNSET_TOKEN,
   },
   {
     title:
@@ -1508,6 +1429,72 @@ const BEFORE_OPTION_ENV = {
   PI_CM_EMPTY: "",
   CLAUDE_CODE_OAUTH_TOKEN: "dummy-token",
 };
+
+describe("isServerSecret", () => {
+  for (const { key, secret } of [
+    { key: "key", secret: true },
+    { key: "token", secret: true },
+    { key: "pin", secret: false },
+    { key: "tool", secret: false },
+    { key: "missing", secret: false },
+  ]) {
+    test(`D-PO4-04: answers ${String(secret)} for ${key}`, () => {
+      // act
+      const answer = isServerSecret(SECRETS, key);
+
+      // assert
+      assert.strictEqual(answer, secret);
+    });
+  }
+});
+
+describe("serverSecretsOf", () => {
+  test("D-PO5-01: gives each saved secret, and no default, no other option, and no blank text", () => {
+    // arrange
+    const options = resolveOptions(SECRET_SCHEMA, {
+      kind: "values",
+      values: new Map([
+        ["count", "3"],
+        ["token", " \t"],
+      ]),
+      secrets: {
+        kind: "values",
+        values: new Map([
+          ["key", "dummy-value-7"],
+          ["undeclared", "dummy-value-8"],
+        ]),
+      },
+    });
+
+    // act
+    const secrets = serverSecretsOf(options);
+
+    // assert
+    assert.deepStrictEqual(
+      secrets,
+      new Map([
+        ["key", "dummy-value-7"],
+        ["undeclared", "dummy-value-8"],
+      ]),
+    );
+  });
+});
+
+describe("isPlainSegment", () => {
+  for (const { segment, plain } of [
+    { segment: { kind: "text", text: "a" }, plain: true },
+    { segment: { kind: "ref", name: "A" }, plain: true },
+    { segment: { kind: "secret", key: "token" }, plain: false },
+  ] as const) {
+    test(`D-PO5-02: answers ${String(plain)} for a segment of the kind ${segment.kind}`, () => {
+      // act
+      const answer = isPlainSegment(segment);
+
+      // assert
+      assert.strictEqual(answer, plain);
+    });
+  }
+});
 
 describe("mcpOptionBlock: what stands before an option with a home path", () => {
   for (const { title, before } of [

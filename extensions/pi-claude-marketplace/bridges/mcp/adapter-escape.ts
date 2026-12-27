@@ -25,12 +25,10 @@ import {
   ownedOptionVariableName,
   withoutLongMcpValues,
 } from "../../domain/user-config.ts";
-import { ADAPTER_EMPTY_ENV } from "../../shared/session-env.ts";
+import { ADAPTER_SPLIT_TOKEN } from "../../shared/session-env.ts";
 
 import type { ClaudeEnv, FieldClass, Segment } from "../../domain/claude-mcp-variables.ts";
 import type { OwnedOptionAddress, ResolvedOptions } from "../../domain/user-config.ts";
-
-const SPLIT_TOKEN = `{env:${ADAPTER_EMPTY_ENV}}`;
 
 // The adapter's three triggers in literal text; the first also covers a `:-`
 // default (VER-04). One pass, so an inserted split token is never escaped again.
@@ -55,11 +53,11 @@ type Reference = Extract<Segment, { kind: "ref" }>;
 function escapeTrigger(trigger: string): string {
   switch (trigger) {
     case "$env:":
-      return `$env${SPLIT_TOKEN}:`;
+      return `$env${ADAPTER_SPLIT_TOKEN}:`;
     case "{env:":
-      return `{env:${SPLIT_TOKEN}`;
+      return `{env:${ADAPTER_SPLIT_TOKEN}`;
     default:
-      return `$${SPLIT_TOKEN}`;
+      return `$${ADAPTER_SPLIT_TOKEN}`;
   }
 }
 
@@ -141,7 +139,7 @@ export function serializeSegments(segments: readonly Segment[], secret: boolean)
   let previous: Segment | undefined;
   for (const [index, segment] of runs.entries()) {
     const beforeReference = index < runs.length - 1;
-    written += needsTokenBefore(segment, previous, beforeReference) ? SPLIT_TOKEN : "";
+    written += needsTokenBefore(segment, previous, beforeReference) ? ADAPTER_SPLIT_TOKEN : "";
     written +=
       segment.kind === "text"
         ? segment.text.replace(TRIGGER, (trigger) => escapeTrigger(trigger))
@@ -168,7 +166,9 @@ export interface OwnedOptionVariable {
 const EVERY_FIELD_CLASS: readonly FieldClass[] = ["plain", "remote"];
 
 function ownedValue(value: string): string {
-  return serializeLiteral(value, false) + (PARTIAL_TRIGGER_TAIL.test(value) ? SPLIT_TOKEN : "");
+  return (
+    serializeLiteral(value, false) + (PARTIAL_TRIGGER_TAIL.test(value) ? ADAPTER_SPLIT_TOKEN : "")
+  );
 }
 
 /**
@@ -178,7 +178,10 @@ function ownedValue(value: string): string {
  * held-back entries, and the process variables all read this result, so they
  * decide on the text that the adapter will use.
  */
-export function withAdapterOptionValues(options: ResolvedOptions, env: ClaudeEnv): ResolvedOptions {
+export function withAdapterOptionValues<Options extends ResolvedOptions>(
+  options: Options,
+  env: ClaudeEnv,
+): Options {
   const filled = [...options.mcpValues].map(
     ([key, value]) => [key, fillOptionValue(value, env, EVERY_FIELD_CLASS)] as const,
   );

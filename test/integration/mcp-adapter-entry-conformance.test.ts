@@ -84,7 +84,7 @@ function stampedSseEntry(headers: Readonly<Record<string, string>>): unknown {
       env: {},
       options: undefined,
     },
-    encoder: adapterFieldEncoder(new Map()),
+    encoder: adapterFieldEncoder(new Map(), () => assert.fail("no value here names a secret")),
     previous: {},
     keptOverrides: {},
   }).stamped.srv;

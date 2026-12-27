@@ -25,7 +25,14 @@
 import { optionStoreMember, type OptionStoreFile } from "../shared/option-remedies.ts";
 import { ownValue, setOwn } from "../shared/own-key.ts";
 
-import type { OptionOwner, SavedPluginOptions, SavedSecrets } from "./option-values.ts";
+import {
+  savedOptionText,
+  savedSecretText,
+  UNDECLARED_OPTION,
+  type OptionOwner,
+  type SavedPluginOptions,
+  type SavedSecrets,
+} from "./option-values.ts";
 
 type JsonObject = Readonly<Record<string, unknown>>;
 
@@ -44,6 +51,19 @@ export interface SavedOptions {
 /** Tells whether a parsed value is an object with members, and not a list or null. */
 export function isJsonObject(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * The object in the JSON text of a file, or nothing for another text. The error
+ * of the parser holds a piece of the text, so it goes nowhere (D-PO4-05).
+ */
+export function jsonObjectIn(text: string): Readonly<Record<string, unknown>> | undefined {
+  try {
+    const content: unknown = JSON.parse(text);
+    return isJsonObject(content) ? content : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** The three levels that lead to the values of one plugin. A level that the file lacks is absent. */
@@ -113,6 +133,51 @@ export function secretsOf(file: SecretsFile, owner: OptionOwner): SavedSecrets |
     case "read":
       return valuesIn(file.content, "claude-plugins.secrets.json", owner);
   }
+}
+
+/** The texts of the two files, `undefined` for one that cannot be read. */
+export interface StoreTexts {
+  readonly secrets: string | undefined;
+  readonly config: string | undefined;
+}
+
+/** What `text` holds under `key` for the plugin of `ownerKey`, in a member of its own. */
+function savedValueIn(
+  text: string | undefined,
+  file: OptionStoreFile,
+  ownerKey: string,
+  key: string,
+): { readonly value: unknown } | undefined {
+  const content = jsonObjectIn(text ?? "");
+  const owner = { id: ownerKey, key: ownerKey, marketplace: "" };
+  const saved = content === undefined ? undefined : valuesIn(content, file, owner);
+  return saved?.kind === "values" && saved.values.has(key)
+    ? { value: saved.values.get(key) }
+    : undefined;
+}
+
+/**
+ * D-PO5-02: the text of a secret, or nothing. `ownerKey` is `OptionOwner.key`,
+ * the one part of an owner that the program of a server's entry knows, and the
+ * secret is looked up nowhere else (D-PO-06). The value of the secrets file
+ * comes first, also when it is no usable text (D-PO4-02). A secrets file that
+ * cannot be read leaves the value of `claude-plugins.json`, as in
+ * `resolveOptions`.
+ */
+export function savedSecretIn(
+  stores: StoreTexts,
+  ownerKey: string,
+  key: string,
+): string | undefined {
+  const secret = savedValueIn(stores.secrets, "claude-plugins.secrets.json", ownerKey, key);
+  const saved = secret ?? savedValueIn(stores.config, "claude-plugins.json", ownerKey, key);
+  if (saved === undefined) {
+    return undefined;
+  }
+
+  const textOf = secret === undefined ? savedOptionText : savedSecretText;
+  const judged = textOf(key, UNDECLARED_OPTION, saved.value);
+  return judged.ok ? judged.text : undefined;
 }
 
 /** What one save changes in the entry of one plugin. No key stands in both members. */

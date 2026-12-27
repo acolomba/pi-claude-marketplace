@@ -11,9 +11,19 @@ export const OPTION_STORE_FILES = ["claude-plugins.json", "claude-plugins.secret
 /** One of the two files of the user that hold option values. */
 export type OptionStoreFile = (typeof OPTION_STORE_FILES)[number];
 
-/** What the user does when `file` cannot be read: `configure` refuses such a file too. */
+/** The names of `files` as a part of a sentence. */
+export function optionFileNames(files: readonly OptionStoreFile[]): string {
+  return files.join(" and ");
+}
+
+/** What the user does when `files` cannot be read: `configure` refuses such a file too. */
+export function correctSavedFiles(files: readonly OptionStoreFile[]): string {
+  return `Correct the user's ${optionFileNames(files)}, and then run /reload.`;
+}
+
+/** `correctSavedFiles` for one file. */
 export function correctSavedOptions(file: OptionStoreFile): string {
-  return `Correct the user's ${file}, and then run /reload.`;
+  return correctSavedFiles([file]);
 }
 
 /**
@@ -23,7 +33,7 @@ export function correctSavedOptions(file: OptionStoreFile): string {
 export function afterCorrection(unread: readonly OptionStoreFile[], then: string): string {
   return unread.length === 0
     ? then
-    : `correct the user's ${unread.join(" and ")} first, and then ${then}`;
+    : `correct the user's ${optionFileNames(unread)} first, and then ${then}`;
 }
 
 /** The sentence before a step to `configure`, none while each file can be read (D-PO4-02). */
@@ -34,7 +44,7 @@ export function correctionFirst(unread: readonly OptionStoreFile[]): readonly st
 
   const whose = unread.length === 1 ? "its" : "their";
   return [
-    `Correct the user's ${unread.join(" and ")} first, because ${whose} values cannot be read.`,
+    `Correct the user's ${optionFileNames(unread)} first, because ${whose} values cannot be read.`,
   ];
 }
 

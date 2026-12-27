@@ -24,15 +24,25 @@
 // member `authLeftOut` tells this extension's change from the user's: `auth`
 // comes back only beside that member, and any other `auth` than the table's
 // stays. The sync asks only about an entry whose headers name an option, since
-// no other entry can change with a value, and it writes no other field:
-// pi-mcp-adapter asks the user again to approve a project server when its
-// entry changes, and only a restage decides about a `caFile` (D-PG9-14).
+// no other entry can change with a value. pi-mcp-adapter asks the user again
+// to approve a project server when its entry changes, so the sync writes as few
+// fields as it can, and only a restage decides about a `caFile` (D-PG9-14).
+//
+// D-PO5-02: a secret stands in a value of `env`, as a command that prints it.
+// An option with no value stands there as its process variable. So such a value
+// changes its form when a secret arrives or goes, and also when Node or this
+// package moved, whose paths the command names. The sync then takes the value
+// that a stage writes, and no other one: a text that the user wrote into `env`
+// stays. A new value of a secret changes no entry, because the command holds
+// none.
 //
 // The sync judges the servers of the owner's install record with the rule of
-// the stage. When the record's servers cannot be read (UF-1, NFR-10), or the
-// record does not name the entry's server, the text of the entry decides: an
-// entry that names an option is held back while an option of the plugin has no
-// usable value, or while the entry names an option that has none.
+// the stage. When the record's servers cannot be read (UF-1, NFR-10), when the
+// plugin's data folder is not inside the scope's (NFR-10), or when the
+// record does not name the entry's server, the text of the entry decides, and
+// no value of `env` changes: an entry that names an option is held back while
+// an option of the plugin has no usable value, or while the entry names an
+// option that has none.
 //
 // An entry that its owner disables itself keeps its form, so an entry with no
 // `withheld` member always shows the user's own choice. An entry whose owner
@@ -43,7 +53,8 @@
 // (AFILE-02). The sync adds no entry, and it writes nothing when no entry
 // changes, so it is idempotent (NFR-3).
 
-import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
+import { mcpOptionBlock, serverSecretsOf } from "../../domain/claude-mcp-variables.ts";
+import { translateMcpServer } from "../../domain/mcp-server-features.ts";
 import { generatedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions, OWNED_VARIABLE_PREFIX } from "../../domain/user-config.ts";
 import { atomicWriteJson } from "../../shared/atomic-json.ts";
@@ -55,6 +66,7 @@ import {
   withAdapterOptionValues,
   withCurrentOptionVariables,
 } from "./adapter-escape.ts";
+import { adapterSubstitution } from "./adapter-substitution.ts";
 import {
   CLAUDE_MARKETPLACE_MARKER_KEY,
   isAuthLeftOut,
@@ -66,10 +78,12 @@ import {
   type McpMarkerOwner,
 } from "./marker.ts";
 import { safeSet } from "./safe-set.ts";
+import { secretFieldOf } from "./secret-command.ts";
+import { substituteAndInject } from "./substitute.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { RecordedMcpServers } from "../../domain/mcp-implementation.ts";
-import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { OwnedOptions } from "../../domain/user-config.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 
@@ -77,12 +91,16 @@ import type { Scope } from "../../shared/types.ts";
 export interface OwnerServerFacts {
   readonly servers: RecordedMcpServers;
   /** The options as resolved; the sync fills the variable names inside their values. */
-  readonly options: ResolvedOptions;
+  readonly options: OwnedOptions;
+  readonly pluginRoot: string;
+  /** `undefined` when the plugin's data folder is not inside the scope's (NFR-10). */
+  readonly pluginData: string | undefined;
 }
 
 /** One scope's `mcp-adapter.json`, and the facts that decide the state of its entries. */
 export interface OptionWithholdInput {
   readonly scope: Scope;
+  readonly cwd: string;
   readonly filePath: string;
   /** The environment that fills the variable names inside an option value. */
   readonly env: ClaudeEnv;
@@ -229,45 +247,117 @@ function withOAuthSetting(
   return answer === "stands" && !Object.hasOwn(entry, "auth") ? withTableAuth(decided) : decided;
 }
 
+/**
+ * For each option that the commands in the `env` of an entry name, whether it
+ * has a value (D-PO5-02). A command that names the saved values of another
+ * source counts as one without a value (D-PO-06).
+ */
+function commandOptions(
+  env: unknown,
+  options: OwnedOptions,
+  variables: ReadonlySet<string>,
+): readonly boolean[] {
+  const secrets = serverSecretsOf(options);
+  const values = isPlainObject(env) ? Object.values(env) : [];
+  return values
+    .flatMap((value) => secretFieldOf(value) ?? [])
+    .flatMap(({ plugin, parts }) =>
+      parts.flatMap((part) => {
+        if (part.kind === "option") {
+          return [variables.has(part.name)];
+        }
+
+        return part.kind === "secret" ? [plugin === options.savedKey && secrets.has(part.key)] : [];
+      }),
+    );
+}
+
 /** Whether the text of an entry shows that it cannot run with `options`. */
 function namesUnusableOption(
   entry: Readonly<Record<string, unknown>>,
-  options: ResolvedOptions,
+  options: OwnedOptions,
   owner: McpMarkerOwner,
   scope: Scope,
 ): boolean {
-  const named = namedOptionVariables(entry);
-  const usable = new Set(
-    [...ownedOptionVariables({ scope, ...owner }, options.mcpValues).values()].map(
-      ({ name }) => name,
-    ),
-  );
+  const owned = ownedOptionVariables({ scope, ...owner }, options.mcpValues);
+  const variables = new Set([...owned.values()].map(({ name }) => name));
+  const named = [
+    ...namedOptionVariables(entry).map((name) => variables.has(name)),
+    ...commandOptions(entry.env, options, variables),
+  ];
   const lacksValue =
     options.unreadable === true ||
     options.refused !== undefined ||
     options.unsetRequired.length > 0;
-  return named.length > 0 && (lacksValue || named.some((name) => !usable.has(name)));
+  return named.length > 0 && (lacksValue || named.includes(false));
 }
 
 /**
- * Whether the entry `key` of the plugin `owner` is held back, by the facts of
- * its record, whose option values are filled already.
+ * The config that the record of the plugin `owner` declares for the entry `key`,
+ * or nothing when the facts do not say what a stage writes for it.
  */
-function isHeldBack(
+function declaredConfigOf(
   key: string,
-  entry: Readonly<Record<string, unknown>>,
+  owner: McpMarkerOwner,
+  { servers, pluginData }: OwnerServerFacts,
+): unknown {
+  return servers.kind === "recorded" && pluginData !== undefined
+    ? servers.servers.find(({ name }) => generatedMcpServerKey(owner.plugin, name) === key)?.config
+    : undefined;
+}
+
+/**
+ * The `env` that a stage writes for `config`, or nothing when no config is
+ * declared. The option values of `facts` are filled already.
+ */
+function stagedEnv(
+  config: unknown,
   owner: McpMarkerOwner,
   facts: OwnerServerFacts,
-  { scope, env }: Pick<OptionWithholdInput, "scope" | "env">,
-): boolean {
-  const { options } = facts;
-  const declared =
-    facts.servers.kind === "recorded"
-      ? facts.servers.servers.find(({ name }) => generatedMcpServerKey(owner.plugin, name) === key)
-      : undefined;
-  return declared === undefined
-    ? namesUnusableOption(entry, options, owner, scope)
-    : mcpOptionBlock(declared.config, declaredOptions(options), env) !== undefined;
+  { scope, cwd, env }: OptionWithholdInput,
+): unknown {
+  const { pluginRoot, pluginData, options } = facts;
+  if (!isPlainObject(config) || pluginData === undefined) {
+    return undefined;
+  }
+
+  const { substitution, encoder } = adapterSubstitution({
+    scope,
+    ...owner,
+    pluginRoot,
+    pluginData,
+    cwd,
+    env,
+    options: options.declared ? options : undefined,
+    servers: [config],
+  });
+  return substituteAndInject(translateMcpServer(config, undefined), substitution, encoder).entry
+    .env;
+}
+
+/**
+ * D-PO5-02: `entry` with each command of ours, and with each option variable in
+ * place of which a stage writes such a command, as `staged` has it. Every other
+ * value stays, so an entry without a secret keeps its bytes.
+ */
+function withCurrentCommands(
+  entry: Readonly<Record<string, unknown>>,
+  staged: unknown,
+): Readonly<Record<string, unknown>> {
+  if (!isPlainObject(entry.env) || !isPlainObject(staged)) {
+    return entry;
+  }
+
+  const env: Record<string, unknown> = {};
+  for (const [name, present] of Object.entries(entry.env)) {
+    const wanted = Object.hasOwn(staged, name) ? staged[name] : present;
+    const outdated =
+      secretFieldOf(present) !== undefined ||
+      (secretFieldOf(wanted) !== undefined && namedOptionVariables({ present }).length > 0);
+    safeSet(env, name, outdated ? wanted : present);
+  }
+
+  return { ...entry, env };
 }
 
 /** The entry the sync leaves in place of `entry`; `entry` itself when nothing changes. */
@@ -286,9 +376,16 @@ function nextEntry(key: string, entry: unknown, input: OptionWithholdInput): unk
   const { scope, env } = input;
   const options = withAdapterOptionValues(recorded.options, env);
   const adapterEnv = withCurrentOptionVariables(env, { scope, ...owner }, options.mcpValues);
+  const config = declaredConfigOf(key, owner, recorded);
+  const current = withCurrentCommands(
+    entry,
+    stagedEnv(config, owner, { ...recorded, options }, input),
+  );
   return withHeldBackState(
-    withOAuthSetting(entry, marker, adapterEnv),
-    isHeldBack(key, entry, owner, { ...recorded, options }, input),
+    withOAuthSetting(current, marker, adapterEnv),
+    config === undefined
+      ? namesUnusableOption(current, options, owner, scope)
+      : mcpOptionBlock(config, declaredOptions(options), env) !== undefined,
   );
 }
 
@@ -305,9 +402,10 @@ function nextServers(
 }
 
 /**
- * D-PO1-05 / D-PO1-06: holds back and releases the entries of
- * `input.filePath` and decides their OAuth setting as the module header
- * describes, and writes the file only when an entry changed.
+ * D-PO1-05 / D-PO1-06 / D-PO5-02: holds back and releases the entries of
+ * `input.filePath`, writes their commands again, and decides their OAuth
+ * setting as the module header describes, and writes the file only when an
+ * entry changed.
  * Returns a `comments-dropped` notice when the rewritten bytes held comments
  * (AFILE-04), or leaves a commented file unwritten under `keepCommentedFile`.
  * A missing file, or one that cannot be read or does not parse, gives none.

@@ -8,6 +8,7 @@ import {
   hookOptionVariableName,
   hookVariableRefusals,
   OWNED_VARIABLE_PREFIX,
+  ownedOptions,
   ownedOptionVariableName,
   parseUserConfig,
   refusalsOf,
@@ -1753,6 +1754,29 @@ describe("OWNED_VARIABLE_PREFIX", () => {
 
     // assert
     assert.strictEqual(prefix, expectedPrefix);
+  });
+});
+
+describe("ownedOptions", () => {
+  const owner = { id: "demo@mp", key: "demo@/marketplaces/mp", marketplace: "mp" };
+
+  test("D-PO5-02 / D-PO-06: adds the key of the saved entry to the options", () => {
+    // arrange
+    const options = resolveOptions({});
+
+    // act
+    const owned = ownedOptions(options, owner);
+
+    // assert
+    assert.deepStrictEqual(owned, { ...options, savedKey: "demo@/marketplaces/mp" });
+  });
+
+  test("D-PG10-21: gives nothing for a plugin that declares no options", () => {
+    // act
+    const owned = ownedOptions(undefined, owner);
+
+    // assert
+    assert.strictEqual(owned, undefined);
   });
 });
 

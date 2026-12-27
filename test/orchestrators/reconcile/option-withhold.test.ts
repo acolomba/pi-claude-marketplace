@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import test, { describe, type TestContext } from "node:test";
 
+import { secretFieldCommand } from "../../../extensions/pi-claude-marketplace/bridges/mcp/secret-command.ts";
 import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   syncOptionServers,
@@ -365,6 +366,92 @@ describe("syncOptionServers", () => {
     ]);
     assert.strictEqual(await readFile(adapterPath, "utf8"), text);
     assert.deepStrictEqual(await readdir(extensionRoot), ["state.json"]);
+  });
+});
+
+// D-PO5-02: the server `tagged`, which gets the secret `token` in its `env`.
+describe("syncOptionServers: the command of a secret", () => {
+  const SECRET: PluginInstallRecord["userConfig"] = {
+    token: { type: "string", title: "T", description: "T.", required: true, sensitive: true },
+  };
+
+  /** The entry of `tagged` with this value of its variable. */
+  function taggedEntry(tag: string, held = false): Record<string, unknown> {
+    const { command, args: _args, ...rest } = entry({ held });
+    return { command, env: { TAG: tag }, ...rest };
+  }
+
+  /** Seeds `tagged` held back with the option variable, and the secret in the user's file. */
+  async function seedTagged(t: TestContext): Promise<{
+    readonly cwd: string;
+    readonly adapterPath: string;
+    readonly heldBack: string;
+  }> {
+    const { cwd, adapterPath, extensionRoot } = await projectScope(t);
+    const env = { TAG: "${CLAUDE_PLUGIN_ROOT} ${CLAUDE_PLUGIN_DATA} ${user_config.token}" };
+    const record: PluginInstallRecord = {
+      ...pluginRecord(cwd, SECRET),
+      mcpServerConfigs: [{ name: "tagged", config: { command: "srv", env } }],
+    };
+    await saveState(extensionRoot, stateWith(cwd, { demo: record }));
+    await writeFile(
+      locationsFor("user", cwd).secretsJsonPath,
+      JSON.stringify({
+        pluginSecrets: {
+          [savedKey("demo@mp", path.join(cwd, "mp"))]: { options: { token: "dummy-value-7" } },
+        },
+      }),
+    );
+    const heldBack = configText({
+      plugin_demo_tagged_: taggedEntry(OPTION, true),
+    });
+    await writeFile(adapterPath, heldBack);
+    return { cwd, adapterPath, heldBack };
+  }
+
+  test("D-PO5-02: writes the command with the plugin's own folders into the entry, and releases it", async (t) => {
+    // arrange
+    const { cwd, adapterPath } = await seedTagged(t);
+    const user = locationsFor("user", cwd);
+    const dataDir = await locationsFor("project", cwd).pluginDataDir("mp", "demo");
+
+    // act
+    await syncOptionServers({ scope: "project", cwd, notices: [] }, { env: {} });
+
+    // assert
+    const command = secretFieldCommand({
+      plugin: savedKey("demo@mp", path.join(cwd, "mp")),
+      secretsFile: user.secretsJsonPath,
+      configFile: user.baseConfigJsonPath,
+      fieldClass: "plain",
+      parts: [
+        { kind: "text", text: `${path.join(cwd, "mp", "demo")} ${dataDir} ` },
+        { kind: "secret", key: "token" },
+      ],
+    });
+    assert.strictEqual(
+      await readFile(adapterPath, "utf8"),
+      configText({ plugin_demo_tagged_: taggedEntry(command) }),
+    );
+  });
+
+  test("NFR-10 / D-PO5-02: changes no text of a plugin whose data folder leads out of the scope", async (t) => {
+    // arrange
+    const { cwd, adapterPath, heldBack } = await seedTagged(t);
+    const dataDir = await locationsFor("project", cwd).pluginDataDir("mp", "demo");
+    const outside = path.join(cwd, "outside");
+    await mkdir(outside);
+    await mkdir(path.dirname(path.dirname(dataDir)), { recursive: true });
+    await symlink(outside, path.dirname(dataDir));
+    const debugLines = captureDebugLog(t);
+
+    // act
+    await syncOptionServers({ scope: "project", cwd, notices: [] }, { env: {} });
+
+    // assert
+    assert.strictEqual(await readFile(adapterPath, "utf8"), heldBack);
+    assert.strictEqual(debugLines.length, 1);
+    assert.match(debugLines[0] ?? "", /^\[mcp\] MCP secret commands of demo@mp not synced: /);
   });
 });
 

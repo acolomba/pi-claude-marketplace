@@ -40,6 +40,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
 import {
   expandClaudeValue,
+  isPlainSegment,
   mcpOptionBlock,
 } from "../../extensions/pi-claude-marketplace/domain/claude-mcp-variables.ts";
 import {
@@ -273,6 +274,20 @@ const PROPERTY_INSTALL_ENV: Environment = { R: "r", K: "S" };
 
 const PROPERTY_BUILTINS: ClaudeBuiltins = { pluginRoot: "", pluginData: "", projectDir: "" };
 
+/** The segments of `raw`, which names no option and so no secret. */
+function plainSegments(raw: string): readonly Segment[] {
+  return expandClaudeValue(
+    raw,
+    "plain",
+    PROPERTY_INSTALL_ENV,
+    PROPERTY_BUILTINS,
+    undefined,
+  ).segments.filter(isPlainSegment);
+}
+
+/** The writer of a value that names a secret, which no property here has. */
+const noSecretField = (): string => assert.fail("no value here names a secret");
+
 const REPORTED_MISMATCHES = 5;
 
 /** One value where the adapter's output differs from Claude's. */
@@ -345,13 +360,7 @@ function mismatchFor(
   raw: string,
   variant: string | undefined,
 ): Mismatch | undefined {
-  const { segments } = expandClaudeValue(
-    raw,
-    "plain",
-    PROPERTY_INSTALL_ENV,
-    PROPERTY_BUILTINS,
-    undefined,
-  );
+  const segments = plainSegments(raw);
   const written = serializeSegments(segments, false);
   const runtime = runtimeFor(segments, variant);
   const want = rendered(segments, runtime);
@@ -526,13 +535,7 @@ function defaultMismatchFor(
   raw: string,
   referenceValue: string,
 ): Mismatch | undefined {
-  const { segments } = expandClaudeValue(
-    raw,
-    "plain",
-    PROPERTY_INSTALL_ENV,
-    PROPERTY_BUILTINS,
-    undefined,
-  );
+  const segments = plainSegments(raw);
   const written = serializeSegments(segments, false);
   const runtime = { R: referenceValue, K: "S" };
   const want = rendered(segments, runtime);
@@ -633,7 +636,7 @@ function writtenRemoteValues(form: string, installEnv: Environment): [string, st
   const { entry } = substituteAndInject(
     { url: `https://mcp.example.test/?k=${form}`, headers: { Value: form } },
     ctx,
-    adapterFieldEncoder(new Map()),
+    adapterFieldEncoder(new Map(), noSecretField),
   );
   const { url, headers } = entry;
   const header: unknown =
@@ -719,7 +722,7 @@ function userScopeHeader(raw: string): string {
   const { entry } = substituteAndInject(
     { url: "https://mcp.example.test/", headers: { Value: raw } },
     ctx,
-    adapterFieldEncoder(new Map()),
+    adapterFieldEncoder(new Map(), noSecretField),
   );
   const header: unknown =
     typeof entry.headers === "object" && entry.headers !== null && "Value" in entry.headers
@@ -1024,7 +1027,7 @@ function optionFieldRun(
   const { entry } = substituteAndInject(
     optionEntry(row.field, row.raw),
     context,
-    adapterFieldEncoder(names),
+    adapterFieldEncoder(names, noSecretField),
   );
   const written = writtenOptionField(row.field, entry);
   const runtime = Object.fromEntries(
@@ -1086,7 +1089,10 @@ function joinedOutput(
   const { entry } = substituteAndInject(
     optionEntry(field, raw),
     { ...EXPANSION_BUILTINS, env: environment, options },
-    adapterFieldEncoder(new Map([...variables].map(([key, { name }]) => [key, name]))),
+    adapterFieldEncoder(
+      new Map([...variables].map(([key, { name }]) => [key, name])),
+      noSecretField,
+    ),
   );
   return adapterOutput(adapter, field, writtenOptionField(field, entry), {
     ...environment,
@@ -1320,6 +1326,7 @@ function stagedSearchFields(
   const context = { ...SEARCH_BUILTINS, env: { ...environment, ...exported }, options };
   const encoder = adapterFieldEncoder(
     new Map([...variables].map(([key, { name }]) => [key, name])),
+    noSecretField,
   );
   const fields = OPTION_FIELDS.map((field) =>
     writtenOptionField(field, substituteAndInject(optionEntry(field, raw), context, encoder).entry),
@@ -1424,6 +1431,7 @@ test("D-PG10-11: a home-path option is held back exactly when pi-mcp-adapter wou
   const variables = ownedOptionVariables(SEARCH_PLUGIN, options.mcpValues);
   const encoder = adapterFieldEncoder(
     new Map([...variables].map(([key, { name }]) => [key, name])),
+    noSecretField,
   );
   const emptyTexts = VANISHING_TEXTS.filter((text) => text !== "${CLAUDE_PROJECT_DIR}");
   const texts = [

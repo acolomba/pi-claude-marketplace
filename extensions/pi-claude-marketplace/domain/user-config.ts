@@ -36,8 +36,9 @@ import {
   longTextRefusal,
   savedOptionText,
   savedSecretText,
+  UNDECLARED_OPTION,
   unreadFilesOf,
-  type OptionRule,
+  type OptionOwner,
   type RefusedOption,
   type SavedOptionText,
   type SavedPluginOptions,
@@ -109,7 +110,7 @@ export interface ResolvedOptions {
    * empty string for an option that is not required and has neither
    * (D-PG10-21). A saved key that the plugin does not declare is here only
    * when the plugin declares a `userConfig` (D-PO1-02). A secret is never here,
-   * because no server can get one yet (D-PO4-04).
+   * because an entry and a process variable would show it (D-PO4-04).
    */
   readonly mcpValues: ReadonlyMap<string, string>;
   /**
@@ -338,9 +339,6 @@ const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
 type SavedValues = ReadonlyMap<string, unknown>;
 
 const NO_VALUES: SavedValues = new Map();
-
-/** The rule of a saved key that the plugin does not declare: any text, or a list of texts. */
-const UNDECLARED_OPTION: OptionRule = { type: "string", multiple: true };
 
 /** The parts of a result that `resolveOptions` builds. */
 interface OptionDraft {
@@ -645,16 +643,35 @@ export function unsetOptionError(
   );
 }
 
+/** The options of a plugin with the key of its saved entry, which a server's command names. */
+export interface OwnedOptions extends ResolvedOptions {
+  /** `OptionOwner.key` of the plugin (D-PO-06). */
+  readonly savedKey: string;
+}
+
+/** D-PO5-02: `options` with the key that their saved values came from. */
+export function ownedOptions(options: ResolvedOptions, owner: OptionOwner): OwnedOptions;
+export function ownedOptions(
+  options: ResolvedOptions | undefined,
+  owner: OptionOwner,
+): OwnedOptions | undefined;
+export function ownedOptions(
+  options: ResolvedOptions | undefined,
+  owner: OptionOwner,
+): OwnedOptions | undefined {
+  return options === undefined ? undefined : { ...options, savedKey: owner.key };
+}
+
 /**
  * D-PO1-05: `options` without each MCP value that is too long for the process
  * variable of its option. Such an option is refused with a reason, so
  * `mcpOptionBlock` stops the servers that name it. `written` gives the text
  * that goes into the environment for a value.
  */
-export function withoutLongMcpValues(
-  options: ResolvedOptions,
+export function withoutLongMcpValues<Options extends ResolvedOptions>(
+  options: Options,
   written: (value: string) => string,
-): ResolvedOptions {
+): Options {
   const long = [...options.mcpValues].flatMap(([key, value]) =>
     fitsEnvironment(OWNED_VARIABLE_PREFIX.length + OWNED_HASH_LENGTH, written(value)) ? [] : [key],
   );

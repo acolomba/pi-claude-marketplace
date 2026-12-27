@@ -119,8 +119,11 @@ const PROJECT_CONTEXT: McpSubstitutionContext = {
   options: undefined,
 };
 
+/** The writer of a value that names a secret, which no entry here does. */
+const noSecretField = (): string => assert.fail("no value here names a secret");
+
 // The adapter's encoder for a plugin that declares no options.
-const ADAPTER_ENCODER = adapterFieldEncoder(new Map());
+const ADAPTER_ENCODER = adapterFieldEncoder(new Map(), noSecretField);
 
 // D-PG10-20: the full option shape, for the options a remote entry names.
 const REMOTE_OPTIONS = resolveOptions({
@@ -142,6 +145,7 @@ const REMOTE_OPTIONS_ENCODER = adapterFieldEncoder(
     ["url", OWNED_URL],
     ["team", OWNED_TEAM],
   ]),
+  noSecretField,
 );
 
 /**

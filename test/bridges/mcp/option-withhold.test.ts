@@ -13,22 +13,33 @@ import {
   withHeldBackState,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/option-withhold.ts";
 import {
+  secretFieldCommand,
+  type ShellHost,
+} from "../../../extensions/pi-claude-marketplace/bridges/mcp/secret-command.ts";
+import {
   commitPreparedMcp,
   prepareStageMcpServers,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/stage.ts";
 import { adapterFieldEncoder } from "../../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
-import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import {
+  ownedOptions,
+  resolveOptions,
+} from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 
 import type { OwnerServerFacts } from "../../../extensions/pi-claude-marketplace/bridges/mcp/option-withhold.ts";
-import type { ResolvedOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
+import type { SecretField } from "../../../extensions/pi-claude-marketplace/domain/secret-field.ts";
+import type { OwnedOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
 // The process variables of the options `token` and `note` of `demo@mp` in the
 // user scope.
 const OPTION = "${PI_CLAUDE_MARKETPLACE_OPTION_ba42b922c8bbcda5}";
 const NOTE = "${PI_CLAUDE_MARKETPLACE_OPTION_d8247000dddc38d2}";
 const MARKER = { plugin: "demo", marketplace: "mp" };
+
+/** The two folders of `demo` that a stage gets beside its options. */
+const FOLDERS = { pluginRoot: "/plugin", pluginData: "/data" } as const;
 
 const TOKEN = {
   type: "string",
@@ -43,30 +54,39 @@ const NOTE_OPTION = {
   default: "n",
 } as const;
 
+/** What `resolveOptions` gives for `demo`, with the key of its saved entry. */
+function demoOptions(...saved: Parameters<typeof resolveOptions>): OwnedOptions {
+  return ownedOptions(resolveOptions(...saved), {
+    id: "demo@mp",
+    key: "demo@/marketplaces/mp",
+    marketplace: "mp",
+  });
+}
+
 /** The options `token` and `note` of `demo`, with what the user saved for `token`. */
-function tokenOptions(token?: unknown): ResolvedOptions {
-  return resolveOptions(
+function tokenOptions(token?: unknown): OwnedOptions {
+  return demoOptions(
     { token: TOKEN, note: NOTE_OPTION },
     token === undefined ? undefined : { kind: "values", values: new Map([["token", token]]) },
   );
 }
 
 /** `tokenOptions` with a sensitive `token`. */
-function secretOptions(token?: unknown): ResolvedOptions {
-  return resolveOptions(
+function secretOptions(token?: unknown): OwnedOptions {
+  return demoOptions(
     { token: { ...TOKEN, sensitive: true }, note: NOTE_OPTION },
     token === undefined ? undefined : { kind: "values", values: new Map([["token", token]]) },
   );
 }
 
 /** The option `note` of `demo`, beside a saved `token` that it does not declare and that is too long. */
-const LONG_UNDECLARED = resolveOptions(
+const LONG_UNDECLARED = demoOptions(
   { note: NOTE_OPTION },
   { kind: "values", values: new Map([["token", "漢".repeat(50_000)]]) },
 );
 
 /** The facts of `demo`, whose servers `keyed`, `noted`, and `plain` name an option or none. */
-function factsWith(options: ResolvedOptions): OwnerServerFacts {
+function factsWith(options: OwnedOptions): OwnerServerFacts {
   return {
     servers: {
       kind: "recorded",
@@ -78,6 +98,7 @@ function factsWith(options: ResolvedOptions): OwnerServerFacts {
       bundle: false,
     },
     options,
+    ...FOLDERS,
   };
 }
 
@@ -86,7 +107,7 @@ function userScope(
   filePath: string,
   facts: OwnerServerFacts | undefined,
 ): Parameters<typeof syncWithheldOptionServers>[0] {
-  return { scope: "user", filePath, env: {}, factsOf: () => facts };
+  return { scope: "user", cwd: "/work", filePath, env: {}, factsOf: () => facts };
 }
 
 async function adapterFile(t: TestContext, text?: string): Promise<string> {
@@ -121,7 +142,7 @@ function teamOption(value: string) {
 }
 
 /** The facts of `demo` with one remote server, whose header names the option `team`. */
-function webFacts(options: ResolvedOptions): OwnerServerFacts {
+function webFacts(options: OwnedOptions): OwnerServerFacts {
   const config = {
     type: "http",
     url: "https://acme.example/mcp",
@@ -130,6 +151,7 @@ function webFacts(options: ResolvedOptions): OwnerServerFacts {
   return {
     servers: { kind: "recorded", servers: [{ name: "web", config }], bundle: false },
     options,
+    ...FOLDERS,
   };
 }
 
@@ -166,7 +188,7 @@ function stagedInPlaceOf(previous: unknown): Record<string, unknown> {
       env: {},
       options: undefined,
     },
-    encoder: adapterFieldEncoder(new Map()),
+    encoder: adapterFieldEncoder(new Map(), () => assert.fail("no value here names a secret")),
     previous: { keyed: previous },
     keptOverrides: {},
   });
@@ -490,7 +512,7 @@ describe("syncWithheldOptionServers", () => {
     },
     {
       title: "belongs to a record that does not parse",
-      facts: factsWith({ ...resolveOptions({}), unreadable: true }),
+      facts: factsWith({ ...demoOptions({}), unreadable: true }),
       env: {},
     },
   ]) {
@@ -543,7 +565,7 @@ describe("syncWithheldOptionServers", () => {
     {
       title: "a plugin that declares no options",
       servers: { plugin_demo_keyed_: entry("${user_config.token}") },
-      facts: factsWith(resolveOptions(undefined)),
+      facts: factsWith(demoOptions(undefined)),
     },
   ]) {
     test(`D-PO1-05: writes nothing for ${title}`, async (t) => {
@@ -598,7 +620,7 @@ describe("syncWithheldOptionServers", () => {
       key: "plugin_demo_keyed_",
       facts: {
         servers: UNREADABLE_SERVERS,
-        options: { ...resolveOptions({}), unreadable: true as const },
+        options: { ...demoOptions({}), unreadable: true as const },
       },
       arg: OPTION,
       heldBefore: false,
@@ -607,7 +629,7 @@ describe("syncWithheldOptionServers", () => {
     {
       title: "holds back an entry that names an option that the plugin does not declare",
       key: "plugin_demo_keyed_",
-      facts: { servers: UNREADABLE_SERVERS, options: resolveOptions({ note: NOTE_OPTION }) },
+      facts: { servers: UNREADABLE_SERVERS, options: demoOptions({ note: NOTE_OPTION }) },
       arg: OPTION,
       heldBefore: false,
       heldAfter: true,
@@ -658,7 +680,7 @@ describe("syncWithheldOptionServers", () => {
       const filePath = await adapterFile(t, configText({ [key]: entry(arg, heldBefore) }));
 
       // act
-      await syncWithheldOptionServers(userScope(filePath, facts));
+      await syncWithheldOptionServers(userScope(filePath, { ...facts, ...FOLDERS }));
 
       // assert
       assert.strictEqual(
@@ -672,7 +694,7 @@ describe("syncWithheldOptionServers", () => {
     // arrange
     const { cwd } = await createHermeticEnvironment(t, "mcp-option-withhold-stage-");
     const locations = locationsFor("user", cwd);
-    const stagedBytes = async (options: ResolvedOptions): Promise<string> => {
+    const stagedBytes = async (options: OwnedOptions): Promise<string> => {
       await rm(locations.mcpAdapterJsonPath, { force: true });
       await commitPreparedMcp(
         await prepareStageMcpServers({
@@ -690,7 +712,7 @@ describe("syncWithheldOptionServers", () => {
       return readFile(locations.mcpAdapterJsonPath, "utf8");
     };
 
-    const syncedBytes = async (options: ResolvedOptions): Promise<string> => {
+    const syncedBytes = async (options: OwnedOptions): Promise<string> => {
       await syncWithheldOptionServers(userScope(locations.mcpAdapterJsonPath, factsWith(options)));
       return readFile(locations.mcpAdapterJsonPath, "utf8");
     };
@@ -826,7 +848,7 @@ describe("syncWithheldOptionServers", () => {
     test(`D-PO1-06: ${title}, and a second run writes nothing`, async (t) => {
       // arrange
       const filePath = await adapterFile(t, configText({ plugin_demo_web_: before }));
-      const scope = userScope(filePath, webFacts(resolveOptions({ team: teamOption(team) })));
+      const scope = userScope(filePath, webFacts(demoOptions({ team: teamOption(team) })));
 
       // act
       await syncWithheldOptionServers(scope);
@@ -855,7 +877,7 @@ describe("syncWithheldOptionServers", () => {
 
       // act
       await syncWithheldOptionServers({
-        ...userScope(filePath, webFacts(resolveOptions({ team: TOKEN }))),
+        ...userScope(filePath, webFacts(demoOptions({ team: TOKEN }))),
         env: { [TEAM_VARIABLE]: "old" },
       });
 
@@ -878,6 +900,7 @@ describe("syncWithheldOptionServers", () => {
     const facts = (token?: string): OwnerServerFacts => ({
       servers: { kind: "recorded", servers: [{ name: "web", config }], bundle: false },
       options: tokenOptions(token),
+      ...FOLDERS,
     });
     const text = configText({
       plugin_demo_web_: {
@@ -919,7 +942,7 @@ describe("syncWithheldOptionServers", () => {
       url: "https://acme.example/mcp",
       headers: { "X-Token": "${user_config.token}" },
     };
-    const stagedBytes = async (options: ResolvedOptions): Promise<string> => {
+    const stagedBytes = async (options: OwnedOptions): Promise<string> => {
       await rm(locations.mcpAdapterJsonPath, { force: true });
       await commitPreparedMcp(
         await prepareStageMcpServers({
@@ -937,7 +960,7 @@ describe("syncWithheldOptionServers", () => {
       return readFile(locations.mcpAdapterJsonPath, "utf8");
     };
 
-    const syncedBytes = async (options: ResolvedOptions): Promise<string> => {
+    const syncedBytes = async (options: OwnedOptions): Promise<string> => {
       const facts = {
         servers: {
           kind: "recorded" as const,
@@ -945,6 +968,7 @@ describe("syncWithheldOptionServers", () => {
           bundle: false,
         },
         options,
+        ...FOLDERS,
       };
       await syncWithheldOptionServers(userScope(locations.mcpAdapterJsonPath, facts));
       return readFile(locations.mcpAdapterJsonPath, "utf8");
@@ -1037,5 +1061,288 @@ describe("syncWithheldOptionServers", () => {
 
     // assert
     assert.deepStrictEqual(notices, []);
+  });
+});
+
+// D-PO5-02: the server `tagged` of `demo`, whose `env` names the secret `token`.
+const TAGGED = { command: "srv", env: { TAG: "t-${user_config.token}" } };
+
+/** The command that gives `tagged` its secret, with the parts and the members that differ. */
+function tagCommand(change: Partial<SecretField> = {}, host?: ShellHost): string {
+  const user = locationsFor("user", "/work");
+  const field: SecretField = {
+    plugin: "demo@/marketplaces/mp",
+    secretsFile: user.secretsJsonPath,
+    configFile: user.baseConfigJsonPath,
+    fieldClass: "plain",
+    parts: [
+      { kind: "text", text: "t-" },
+      { kind: "secret", key: "token" },
+    ],
+    ...change,
+  };
+  return secretFieldCommand(field, host);
+}
+
+/** The entry of `tagged` with these values of `env`. */
+function taggedEntry(env: unknown, held = false): Record<string, unknown> {
+  return {
+    command: "srv",
+    env,
+    ...(held && { disabled: true }),
+    _piClaudeMarketplace: held ? HELD : MARKER,
+  };
+}
+
+/** The facts of `demo`, whose one server is `tagged`. */
+function taggedFacts(options: OwnedOptions): OwnerServerFacts {
+  return {
+    servers: { kind: "recorded", servers: [{ name: "tagged", config: TAGGED }], bundle: false },
+    options,
+    ...FOLDERS,
+  };
+}
+
+describe("syncWithheldOptionServers: the command of a secret", () => {
+  const saved = secretOptions("dummy-value-7");
+  const REFERENCE = `t-${OPTION}`;
+  for (const { title, options = saved, before, after } of [
+    {
+      title:
+        "takes the place of the option variable once the secret has a value, and the server runs",
+      before: taggedEntry({ TAG: REFERENCE }, true),
+      after: taggedEntry({ TAG: tagCommand() }),
+    },
+    {
+      title: "becomes the option variable when the secret is gone, and a required one holds back",
+      options: secretOptions(),
+      before: taggedEntry({ TAG: tagCommand() }),
+      after: taggedEntry({ TAG: REFERENCE }, true),
+    },
+    {
+      title: "gets the path of the Node that runs Pi",
+      before: taggedEntry({
+        TAG: tagCommand({}, { execPath: "/opt/old node/bin/node", bun: false, windows: false }),
+      }),
+      after: taggedEntry({ TAG: tagCommand() }),
+    },
+    {
+      title: "gets the path of this program",
+      before: taggedEntry({ TAG: tagCommand().replace("print-option.ts", "old/print-option.cjs") }),
+      after: taggedEntry({ TAG: tagCommand() }),
+    },
+    {
+      title: "names the key that the server names",
+      before: taggedEntry({ TAG: tagCommand({ parts: [{ kind: "secret", key: "note" }] }) }),
+      after: taggedEntry({ TAG: tagCommand() }),
+    },
+    {
+      title: "names the source that the plugin comes from (D-PO-06)",
+      before: taggedEntry({ TAG: tagCommand({ plugin: "demo@/another/source" }) }),
+      after: taggedEntry({ TAG: tagCommand() }),
+    },
+  ]) {
+    test(`D-PO5-02: ${title}`, async (t) => {
+      // arrange
+      const filePath = await adapterFile(t, configText({ plugin_demo_tagged_: before }));
+
+      // act
+      await syncWithheldOptionServers(userScope(filePath, taggedFacts(options)));
+
+      // assert
+      assert.strictEqual(
+        await readFile(filePath, "utf8"),
+        configText({ plugin_demo_tagged_: after }),
+      );
+    });
+  }
+
+  for (const { title, env, options = saved } of [
+    { title: "a text of the user", env: { TAG: "mine" } },
+    { title: "a command of the user", env: { TAG: "!op read op://vault/item" } },
+    { title: "a value that is no text", env: { TAG: 5 } },
+    { title: "an env that is no object", env: "TAG=x" },
+    {
+      title: "a command under a name that the plugin does not declare",
+      env: { TAG: tagCommand(), MINE: tagCommand() },
+    },
+    {
+      title: "an option variable under a name that the plugin does not declare",
+      env: { TAG: tagCommand(), MINE: NOTE },
+    },
+    {
+      title: "the command after the secret got another value",
+      env: { TAG: tagCommand() },
+      options: secretOptions("dummy-value-8"),
+    },
+  ]) {
+    test(`D-PO5-02 / D-PO1-05: leaves ${title}, and writes nothing`, async (t) => {
+      // arrange
+      const text = configText({ plugin_demo_tagged_: taggedEntry(env) });
+      const filePath = await adapterFile(t, text);
+      const before = await fileIdentity(filePath);
+
+      // act
+      await syncWithheldOptionServers(userScope(filePath, taggedFacts(options)));
+
+      // assert
+      assert.strictEqual(await readFile(filePath, "utf8"), text);
+      assert.deepStrictEqual(await fileIdentity(filePath), before);
+    });
+  }
+
+  const noteVariable = NOTE.slice(2, -1);
+  for (const { title, facts, tag, heldBefore, heldAfter } of [
+    {
+      title: "releases a command whose secret has a value",
+      facts: { ...taggedFacts(saved), servers: UNREADABLE_SERVERS },
+      tag: tagCommand(),
+      heldBefore: true,
+      heldAfter: false,
+    },
+    {
+      title: "holds back a command whose secret has no value",
+      facts: {
+        ...taggedFacts(
+          demoOptions({ token: { ...TOKEN, required: false, sensitive: true }, note: NOTE_OPTION }),
+        ),
+        servers: UNREADABLE_SERVERS,
+      },
+      tag: tagCommand(),
+      heldBefore: false,
+      heldAfter: true,
+    },
+    {
+      title: "holds back a command of the same plugin from another source (D-PO-06)",
+      facts: { ...taggedFacts(saved), servers: UNREADABLE_SERVERS },
+      tag: tagCommand({ plugin: "demo@/another/source" }),
+      heldBefore: false,
+      heldAfter: true,
+    },
+    {
+      title: "releases a command whose other option has a variable",
+      facts: { ...taggedFacts(saved), servers: UNREADABLE_SERVERS },
+      tag: tagCommand({
+        parts: [
+          { kind: "variable", name: "HOST" },
+          { kind: "option", name: noteVariable },
+        ],
+      }),
+      heldBefore: true,
+      heldAfter: false,
+    },
+    {
+      title: "holds back a command whose other option has no variable",
+      facts: { ...taggedFacts(saved), servers: UNREADABLE_SERVERS },
+      tag: tagCommand({ parts: [{ kind: "option", name: TEAM_VARIABLE }] }),
+      heldBefore: false,
+      heldAfter: true,
+    },
+    {
+      title: "holds back an option variable of a secret while the data folder is refused (NFR-10)",
+      facts: { ...taggedFacts(saved), pluginData: undefined },
+      tag: REFERENCE,
+      heldBefore: false,
+      heldAfter: true,
+    },
+    {
+      title: "leaves an old command while the data folder is refused (NFR-10)",
+      facts: { ...taggedFacts(saved), pluginData: undefined },
+      tag: tagCommand({}, { execPath: "/old/node", bun: false, windows: false }),
+      heldBefore: false,
+      heldAfter: false,
+    },
+  ] satisfies readonly {
+    readonly title: string;
+    readonly facts: OwnerServerFacts;
+    readonly tag: string;
+    readonly heldBefore: boolean;
+    readonly heldAfter: boolean;
+  }[]) {
+    test(`UF-1 / D-PO5-02: with no declared server to judge, ${title}, and changes no text`, async (t) => {
+      // arrange
+      const filePath = await adapterFile(
+        t,
+        configText({ plugin_demo_tagged_: taggedEntry({ TAG: tag }, heldBefore) }),
+      );
+
+      // act
+      await syncWithheldOptionServers(userScope(filePath, facts));
+
+      // assert
+      assert.strictEqual(
+        await readFile(filePath, "utf8"),
+        configText({ plugin_demo_tagged_: taggedEntry({ TAG: tag }, heldAfter) }),
+      );
+    });
+  }
+
+  test("D-PO5-02: gives the bytes that a stage with the secret or without it writes, and writes nothing after a stage", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "mcp-option-withhold-secret-");
+    const locations = locationsFor("project", cwd);
+    const folders = { pluginRoot: path.join(cwd, "demo"), pluginData: path.join(cwd, "data") };
+    const env = { PI_CM_HOST: "north" };
+    const config = {
+      command: "srv",
+      args: ["${CLAUDE_PLUGIN_ROOT}/${user_config.note}"],
+      env: {
+        TAG: "${PI_CM_HOST}${PI_CM_PORT:-80}${CLAUDE_PROJECT_DIR}${user_config.note}${user_config.token}",
+        NOTE: "${user_config.note}",
+      },
+    };
+    const stagedBytes = async (options: OwnedOptions): Promise<string> => {
+      await rm(locations.mcpAdapterJsonPath, { force: true });
+      await commitPreparedMcp(
+        await prepareStageMcpServers({
+          locations,
+          cwd,
+          marketplaceName: "mp",
+          pluginName: "demo",
+          ...folders,
+          env,
+          options,
+          servers: { tagged: config },
+        }),
+      );
+      return readFile(locations.mcpAdapterJsonPath, "utf8");
+    };
+
+    const syncedBytes = async (options: OwnedOptions): Promise<string> => {
+      const facts: OwnerServerFacts = {
+        servers: { kind: "recorded", servers: [{ name: "tagged", config }], bundle: false },
+        options,
+        ...folders,
+      };
+      await syncWithheldOptionServers({
+        scope: "project",
+        cwd,
+        filePath: locations.mcpAdapterJsonPath,
+        env,
+        factsOf: () => facts,
+      });
+      return readFile(locations.mcpAdapterJsonPath, "utf8");
+    };
+
+    const running = await stagedBytes(saved);
+    const heldBack = await stagedBytes(secretOptions());
+    const staged = await fileIdentity(locations.mcpAdapterJsonPath);
+
+    // act
+    const unchanged = await syncedBytes(secretOptions());
+    const afterFirstSync = await fileIdentity(locations.mcpAdapterJsonPath);
+    const arrived = await syncedBytes(saved);
+    const afterArrival = await fileIdentity(locations.mcpAdapterJsonPath);
+    await syncedBytes(saved);
+    const afterSecondSync = await fileIdentity(locations.mcpAdapterJsonPath);
+    const lost = await syncedBytes(secretOptions());
+
+    // assert
+    assert.deepStrictEqual(
+      { unchanged, arrived, lost },
+      { unchanged: heldBack, arrived: running, lost: heldBack },
+    );
+    assert.deepStrictEqual([afterFirstSync, afterSecondSync], [staged, afterArrival]);
+    assert.strictEqual(running.includes("dummy-value-7"), false);
   });
 });

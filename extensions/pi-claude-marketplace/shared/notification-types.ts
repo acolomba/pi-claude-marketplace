@@ -1582,9 +1582,10 @@ export interface McpCaFileRemovedNotice {
 
 /**
  * D-PG10-21 / D-PO1-05: why a stage held back the entry of a plugin server in
- * `mcp-adapter.json`. `secret` (D-PO4-04): a field names a plugin option that
- * is a secret, and no MCP server can get a secret yet. `unreadable`: a field
- * names a plugin option while the saved option values cannot be read.
+ * `mcp-adapter.json`. `secret` (D-PO4-04): a field other than `env` names a
+ * plugin option that is a secret, and only `env` can get a secret (D-PO5-01).
+ * `unreadable`: a field names a plugin option while a file with saved option
+ * values cannot be read.
  * `refused`: a field names a plugin option whose saved value does not fit.
  * `too-long`: a field names a plugin option whose text is too long for an
  * environment variable. `unset`: a field names a plugin option that has no value.
@@ -1604,7 +1605,8 @@ export type McpOptionBlockedReason =
  * that are a secret only because their value stands in the secrets file: when
  * the user saves such a value again, it moves out of that file (D-PO4-02).
  * `unread` lists the files of the user that cannot be read, so `configure`
- * cannot save yet (D-PO4-02). Each of the three is absent when it would be empty.
+ * cannot save yet, and the text of the reason `unreadable` names them
+ * (D-PO4-02). Each of the three is absent when it would be empty.
  */
 export interface McpOptionBlockedNotice {
   readonly kind: "option-blocked";

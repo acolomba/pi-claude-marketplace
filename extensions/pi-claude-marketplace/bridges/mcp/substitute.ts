@@ -16,7 +16,11 @@
 // copied unchanged. Bridge-local by design: shared/vars.ts owns content
 // substitution, a different variable set.
 
-import { expandClaudeValue } from "../../domain/claude-mcp-variables.ts";
+import {
+  expandClaudeValue,
+  isPlainSegment,
+  serverSecretsOf,
+} from "../../domain/claude-mcp-variables.ts";
 
 import { serializeLiteral, serializeSegments } from "./adapter-escape.ts";
 import { isPlainObject } from "./marker.ts";
@@ -27,19 +31,33 @@ import type {
   ClaudeEnv,
   FieldClass,
   McpOptionPass,
+  SecretSegment,
   Segment,
 } from "../../domain/claude-mcp-variables.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 
 /**
+ * D-PO5-02: writes a whole field value that names a secret, with the segments
+ * around it, for a field of the deny-list `fieldClass`.
+ */
+export type SecretFieldWriter = (
+  segments: readonly (Segment | SecretSegment)[],
+  fieldClass: FieldClass,
+) => string;
+
+/**
  * D-PG10-11: how an encoding fills `${user_config.KEY}`. `reference` writes a
  * reference to the option's process variable, which `names` gives by key for
- * one plugin, so no option value is written. `text` writes the option's MCP
- * value (D-PG10-12), its variable names filled by the rule of the field
- * (D-PO1-05).
+ * one plugin, so no option value is written, and `secretField` writes a value
+ * of `env` that names a secret (D-PO5-02). `text` writes the option's MCP value
+ * (D-PG10-12), its variable names filled by the rule of the field (D-PO1-05).
  */
 export type McpOptionForm =
-  | { readonly kind: "reference"; readonly names: ReadonlyMap<string, string> }
+  | {
+      readonly kind: "reference";
+      readonly names: ReadonlyMap<string, string>;
+      readonly secretField: SecretFieldWriter;
+    }
   | { readonly kind: "text" };
 
 /**
@@ -61,13 +79,17 @@ export interface McpFieldEncoder {
  * pi-mcp-adapter's encoder for one plugin (AVAR-03, D-PG10-11). The adapter
  * expands a kept `${NAME}` reference itself at connect time, so the encoder
  * writes each reference as text and never reads the environment. An option
- * becomes a reference to the process variable `names` gives for its key.
+ * becomes a reference to the process variable `names` gives for its key, and
+ * `secretField` writes a value that names a secret (D-PO5-02).
  */
-export function adapterFieldEncoder(names: ReadonlyMap<string, string>): McpFieldEncoder {
+export function adapterFieldEncoder(
+  names: ReadonlyMap<string, string>,
+  secretField: SecretFieldWriter,
+): McpFieldEncoder {
   return {
     expanded: (segments, secret) => serializeSegments(segments, secret),
     literal: (text, secret) => serializeLiteral(text, secret),
-    optionForm: { kind: "reference", names },
+    optionForm: { kind: "reference", names, secretField },
   };
 }
 
@@ -127,39 +149,58 @@ export interface SubstitutedEntry {
 // whether injected or declared.
 const LITERAL_ENV_KEYS: ReadonlySet<string> = new Set(["CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA"]);
 
+/** How the values of one expanded field are read and written. */
+interface FieldRule {
+  readonly fieldClass: FieldClass;
+  /** The `secret` flag of `McpFieldEncoder`. */
+  readonly secret: boolean;
+  /** Whether the field can hold a plugin's secret (D-PO5-01). */
+  readonly takesSecrets: boolean;
+}
+
+const COMMAND_RULE: FieldRule = { fieldClass: "plain", secret: false, takesSecrets: false };
+const ENV_RULE: FieldRule = { fieldClass: "plain", secret: true, takesSecrets: true };
+const URL_RULE: FieldRule = { fieldClass: "remote", secret: false, takesSecrets: false };
+const HEADERS_RULE: FieldRule = { fieldClass: "remote", secret: true, takesSecrets: false };
+
 // D-PG10-21: a plugin that declares no `userConfig` gets no option pass.
+// D-PO5-01: this one pass has the secrets beside the MCP values. No other place
+// joins the two maps, because the process variables come from `mcpValues`.
 function optionPass(
   form: McpOptionForm,
   options: ResolvedOptions | undefined,
+  { takesSecrets }: FieldRule,
 ): McpOptionPass | undefined {
   if (options === undefined) {
     return undefined;
   }
 
+  const secrets = takesSecrets ? serverSecretsOf(options) : new Map<string, string>();
   return form.kind === "reference"
-    ? { form: "reference", names: form.names }
-    : { form: "text", mcpValues: options.mcpValues };
+    ? { form: "reference", names: form.names, secrets: new Set(secrets.keys()) }
+    : { form: "text", mcpValues: new Map([...options.mcpValues, ...secrets]) };
 }
 
-function expandedValue(
-  raw: string,
-  fieldClass: FieldClass,
-  secret: boolean,
-  { ctx, encoder, names }: WalkState,
-): string {
+function expandedValue(raw: string, rule: FieldRule, { ctx, encoder, names }: WalkState): string {
+  const { fieldClass, secret } = rule;
+  const form = encoder.optionForm;
   const expanded = expandClaudeValue(
     raw,
     fieldClass,
     ctx.env,
     ctx,
-    optionPass(encoder.optionForm, ctx.options),
+    optionPass(form, ctx.options, rule),
   );
   names.missing.push(...expanded.missing);
   if (fieldClass === "remote") {
     names.blanked.push(...expanded.withheld.filter(({ set }) => set).map(({ name }) => name));
   }
 
-  return encoder.expanded(expanded.segments, secret, ctx.env);
+  // The writer of a secret gives a command, whose leading `!` no escape may see.
+  const { segments } = expanded;
+  return form.kind === "reference" && segments.some(({ kind }) => kind === "secret")
+    ? form.secretField(segments, fieldClass)
+    : encoder.expanded(segments.filter(isPlainSegment), secret, ctx.env);
 }
 
 /** Copies each key with `safeSet`, so a `__proto__` key stays an own key (WR-01). */
@@ -178,19 +219,19 @@ function mappedStrings(
 function writtenEnvValue(key: string, raw: string, walk: WalkState): string {
   return LITERAL_ENV_KEYS.has(key)
     ? walk.encoder.literal(raw, true)
-    : expandedValue(raw, "plain", true, walk);
+    : expandedValue(raw, ENV_RULE, walk);
 }
 
 function writtenField(field: string, value: unknown, walk: WalkState): unknown {
   switch (field) {
     case "command":
-      return typeof value === "string" ? expandedValue(value, "plain", false, walk) : value;
+      return typeof value === "string" ? expandedValue(value, COMMAND_RULE, walk) : value;
     case "url":
-      return typeof value === "string" ? expandedValue(value, "remote", false, walk) : value;
+      return typeof value === "string" ? expandedValue(value, URL_RULE, walk) : value;
     case "args":
       return Array.isArray(value)
         ? value.map((arg: unknown) =>
-            typeof arg === "string" ? expandedValue(arg, "plain", false, walk) : arg,
+            typeof arg === "string" ? expandedValue(arg, COMMAND_RULE, walk) : arg,
           )
         : value;
     case "env":
@@ -199,7 +240,7 @@ function writtenField(field: string, value: unknown, walk: WalkState): unknown {
         : value;
     case "headers":
       return isPlainObject(value)
-        ? mappedStrings(value, (_key, raw) => expandedValue(raw, "remote", true, walk))
+        ? mappedStrings(value, (_key, raw) => expandedValue(raw, HEADERS_RULE, walk))
         : value;
     case "oauth":
       return isPlainObject(value)

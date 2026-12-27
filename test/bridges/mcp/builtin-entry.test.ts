@@ -147,16 +147,45 @@ test("D-PG10-21: a server that names a plugin option with no value gives no conf
   assert.strictEqual(config, undefined);
 });
 
-test("D-PO4-04: a server that names a saved secret gives no config", () => {
-  // arrange
-  const server = { command: "node", env: { TOKEN: "${user_config.token}" } };
-  const options = resolveOptions(
+// D-PO5-01: a saved secret with a character that Pi's built-in MCP would read.
+const SECRET_CONTEXT: McpSubstitutionContext = {
+  ...CONTEXT,
+  options: resolveOptions(
     { token: { type: "string", title: "Token", description: "The token.", sensitive: true } },
-    { kind: "values", values: new Map([["token", "dummy-value-7"]]) },
-  );
+    { kind: "values", values: new Map([["token", "$dummy-value-7"]]) },
+  ),
+};
+
+test("D-PO5-01: a server gets a saved secret in its env, escaped for Pi's built-in MCP", () => {
+  // arrange
+  const server = { command: "node", env: { TOKEN: "t ${user_config.token}" } };
 
   // act
-  const config = builtinServerConfig(server, { ...CONTEXT, options }, undefined);
+  const config = builtinServerConfig(server, SECRET_CONTEXT, undefined);
+
+  // assert
+  assert.deepStrictEqual(config, {
+    command: "node",
+    env: {
+      CLAUDE_PLUGIN_ROOT: "/plugins/a$$b",
+      CLAUDE_PLUGIN_DATA: "/data/mp/a",
+      TOKEN: "t $$dummy-value-7",
+    },
+    timeout: 1800,
+    exposure: "deferred",
+  });
+});
+
+test("D-PO4-04: a server that names a saved secret in its arguments gives no config", () => {
+  // arrange
+  const server = {
+    command: "node",
+    args: ["${user_config.token}"],
+    env: { TOKEN: "${user_config.token}" },
+  };
+
+  // act
+  const config = builtinServerConfig(server, SECRET_CONTEXT, undefined);
 
   // assert
   assert.strictEqual(config, undefined);

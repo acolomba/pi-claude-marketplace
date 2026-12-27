@@ -6,7 +6,7 @@
 // `UnstageMcpInput` records cannot drift apart across modules.
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
-import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { OwnedOptions } from "../../domain/user-config.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { McpWrittenFile } from "../../shared/errors-bridges.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
@@ -49,7 +49,7 @@ export interface StageMcpInput {
    * no `userConfig`. The entry of a server whose fields name an option with
    * no usable value is held back (D-PG10-21, D-PO1-05).
    */
-  readonly options: ResolvedOptions | undefined;
+  readonly options: OwnedOptions | undefined;
 }
 
 /**

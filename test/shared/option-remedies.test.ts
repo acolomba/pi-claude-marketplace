@@ -4,6 +4,7 @@ import { test } from "node:test";
 import {
   afterCorrection,
   correctionFirst,
+  correctSavedFiles,
   correctSavedOptions,
   OPTION_STORE_FILES,
   optionRemedies,
@@ -42,6 +43,17 @@ for (const { file, sentence } of [
     assert.strictEqual(remedy, sentence);
   });
 }
+
+test("names both files in one sentence when neither can be read (D-PO1-08, D-PO4-02)", () => {
+  // act
+  const remedy = correctSavedFiles(["claude-plugins.json", "claude-plugins.secrets.json"]);
+
+  // assert
+  assert.strictEqual(
+    remedy,
+    "Correct the user's claude-plugins.json and claude-plugins.secrets.json, and then run /reload.",
+  );
+});
 
 for (const { label, options, sentences } of [
   { label: "no key", options: { keys: [] }, sentences: [] },

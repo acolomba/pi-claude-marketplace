@@ -1,4 +1,10 @@
-import { correctionFirst, correctSavedOptions, optionRemedies } from "./option-remedies.ts";
+import {
+  correctionFirst,
+  correctSavedFiles,
+  optionFileNames,
+  optionRemedies,
+  type OptionStoreFile,
+} from "./option-remedies.ts";
 
 import type {
   McpCaFileRemovedNotice,
@@ -105,16 +111,29 @@ function mcpCaFileRemovedLine(notice: McpCaFileRemovedNotice): string {
 }
 
 // D-PO1-05 / D-PG10-11: why the line says that the server is held back, for
-// each reason.
+// each reason but `unreadable`, whose text names the files (D-PO4-02).
 const OPTION_BLOCKED_CAUSES = {
   secret: "it names secret plugin options, and this server cannot get a secret yet",
-  unreadable: "the saved option values in claude-plugins.json cannot be read",
   refused: "the saved values of these plugin options cannot be used",
   "too-long":
     "the values of these plugin options are too long for an environment variable (over 128 KB)",
   unset: "it names plugin options that have no value",
   "home-path": "plugin options at the start of its command or arguments hold a home path",
-} as const satisfies Record<McpOptionBlockedNotice["reason"], string>;
+} as const satisfies Record<Exclude<McpOptionBlockedNotice["reason"], "unreadable">, string>;
+
+/**
+ * The files of the user that a server with the reason `unreadable` waits for. A
+ * notice names none when the stored options of the install record do not parse.
+ */
+function awaitedFiles({ unread = [] }: McpOptionBlockedNotice): readonly OptionStoreFile[] {
+  return unread.length === 0 ? ["claude-plugins.json"] : unread;
+}
+
+function optionBlockedCause(notice: McpOptionBlockedNotice): string {
+  return notice.reason === "unreadable"
+    ? `the saved option values in ${optionFileNames(awaitedFiles(notice))} cannot be read`
+    : OPTION_BLOCKED_CAUSES[notice.reason];
+}
 
 /**
  * What the user does about the keys that are a secret only because their value
@@ -142,8 +161,8 @@ function resaveRemedies(notice: McpOptionBlockedNotice): readonly string[] {
 
 /**
  * What the user does about the keys of a notice. A server that names an option
- * that its plugin marks as sensitive has no next step, because no server can get
- * a secret yet (D-PO4-04).
+ * that its plugin marks as sensitive in a field other than `env` has no next step,
+ * because no server gets a secret there yet (D-PO4-04, D-PO5-01).
  */
 function optionBlockedRemedies(
   notice: McpOptionBlockedNotice,
@@ -153,9 +172,7 @@ function optionBlockedRemedies(
     case "secret":
       return resaveRemedies(notice);
     case "unreadable":
-      // A server that names a sensitive option has the reason `secret`, so no
-      // other server waits for the secrets file (D-PO4-04).
-      return [correctSavedOptions("claude-plugins.json")];
+      return [correctSavedFiles(awaitedFiles(notice))];
     case "refused":
     case "too-long":
     case "unset":
@@ -175,7 +192,7 @@ function optionBlockedRemedies(
 
 function mcpOptionBlockedLine(notice: McpOptionBlockedNotice): string {
   const keys = notice.names.map(printable);
-  const fact = `Server "${printable(notice.server)}" from ${printable(notice.plugin)} is held back in the ${notice.scope}-scope ${notice.file}, because ${OPTION_BLOCKED_CAUSES[notice.reason]}: ${keys.join(", ")}.`;
+  const fact = `Server "${printable(notice.server)}" from ${printable(notice.plugin)} is held back in the ${notice.scope}-scope ${notice.file}, because ${optionBlockedCause(notice)}: ${keys.join(", ")}.`;
   return [fact, ...optionBlockedRemedies(notice, keys)].join(" ");
 }
 

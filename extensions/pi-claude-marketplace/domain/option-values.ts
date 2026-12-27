@@ -21,6 +21,9 @@ export interface OptionRule {
   readonly max?: number;
 }
 
+/** The rule of a saved key that no option declares: any text, or a list of texts. */
+export const UNDECLARED_OPTION: OptionRule = { type: "string", multiple: true };
+
 /** Whose saved values a lookup or a save asks for (D-PO-06). */
 export interface OptionOwner {
   /** `<plugin>@<marketplace>`, for every text that a user reads. */

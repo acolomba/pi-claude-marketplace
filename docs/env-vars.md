@@ -48,7 +48,7 @@ Legend: **S** = install-time substitution · **E** = runtime env injection · **
 - **¶** -- Pi sets `AI_AGENT` on its own process at start, before any extension code runs. It has no spawn-order caveat. See "Pi-only `AI_AGENT`".
 - **♦** -- Claude Code puts a plugin's `bin` on the `PATH` of the Bash and PowerShell tools only, read in its binary and not run. Hooks and MCP servers do not get it there. Pi appends it to the process `PATH`, so hooks and MCP servers inherit it, which is more than Claude Code does. This is a recorded divergence, and its behavior change is deferred (D-PG11-10). See "Hooks" and "MCP spawn env".
 - **°** -- Claude Code also sets `CLAUDE_CODE_CHILD_SESSION`, `CLAUDE_PID`, and `CLAUDE_EFFORT` in Bash tool commands. Here only hook commands get them. This is a named Pi gap (D-RG1-03). See "Hook variables that Bash tool commands do not get". The extension never sets `CLAUDE_CODE_SESSION_ATTENDED`, and a value that Pi inherited passes through (D-RG1-01). See "Inherited `CLAUDE_CODE_*` / `ANTHROPIC_*` vars are not scrubbed".
-- **◊** -- From the plugin's `userConfig` options. Every part of a plugin gets the value that you saved, or else the default. Only a hook gets a [secret](#secrets). A skill and a command get the value at each start. An agent's file gets it when the extension writes the file, and again at a session start after a change. A hook gets it as `CLAUDE_PLUGIN_OPTION_<KEY>`, and an exec-form hook also gets the reference filled in `command` and `args`. A shell-form hook that holds the reference does not run. For MCP fields, see [Plugin options](mcp-compatibility.md#plugin-options). Bash and every other child of Pi inherit the two pi-only option names. See "Plugin options" and "Pi-only plugin option variables".
+- **◊** -- From the plugin's `userConfig` options. Every part of a plugin gets the value that you saved, or else the default. Only a hook and the `env` of an MCP server get a [secret](#secrets). A skill and a command get the value at each start. An agent's file gets it when the extension writes the file, and again at a session start after a change. A hook gets it as `CLAUDE_PLUGIN_OPTION_<KEY>`, and an exec-form hook also gets the reference filled in `command` and `args`. A shell-form hook that holds the reference does not run. For MCP fields, see [Plugin options](mcp-compatibility.md#plugin-options). Bash and every other child of Pi inherit the two pi-only option names. See "Plugin options" and "Pi-only plugin option variables".
 - **※** -- A skill's command hooks get `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PROJECT_DIR` but no `CLAUDE_PLUGIN_DATA`. If `command` or `args` names `${CLAUDE_PLUGIN_DATA}`, the hook does not run (D-RG10-03).
 
 ## Per-surface delivery
@@ -414,7 +414,7 @@ These parts of the plugin get a secret (D-PO4-04):
 
 - The plugin's own command hooks get it in plain text, as `CLAUDE_PLUGIN_OPTION_<KEY>` and in the reference of an exec-form hook. When a hook has the reference in `args`, the secret stands in the machine's list of processes while the hook runs. So a hook that reads the variable is safer.
 - Skills, commands, and agents get `[sensitive option 'KEY' not available in skill content]` in its place (`features/skill/options.feature`, `features/agent/options.feature`).
-- An MCP server that names a secret is held back, because this release cannot give it one. When the plugin does not mark the option as sensitive, a new save can release the server. See [Servers that wait for an option](mcp-compatibility.md#servers-that-wait-for-an-option).
+- An MCP server gets a secret that it names in a value of `env`, in plain text, under both MCP implementations (D-PO5-01, `features/mcp-server/secrets.feature`). A process that the server starts can read it too. A server that names a secret in `command`, `args`, `url`, or `headers` is held back. When the plugin does not mark the option as sensitive, a new save can release such a server. See [Servers that wait for an option](mcp-compatibility.md#servers-that-wait-for-an-option).
 
 No result, message, or debug line of this extension shows a secret, and no other file holds it. One scenario runs every command that names a plugin. Then it searches the files, Pi's environment, the debug log, and the session for the secret (D-PO4-05, `features/plugin/secrets.feature`). What a hook prints is the plugin's own text. If a hook prints its secret, the extension shows the text as it is, also in the debug log, and the text can reach the model and the session file.
 
@@ -535,7 +535,7 @@ Both commands remove blanks at the ends of a value. They refuse an empty value, 
 A part gets the value as text: `3.5`, `true`, or the items of a list joined with commas.
 
 - Hooks get the saved value or the default as `CLAUDE_PLUGIN_OPTION_<KEY>`, on both lanes (D-PG10-10, D-PO1-04). An exec-form hook gets `${user_config.KEY}` filled in `command` and in each `args` element. A shell-form hook that names `${user_config.` does not run. The hooks in a skill's frontmatter get no option. See [Placeholders in `command` and `args`](hooks-compatibility.md#placeholders-in-command-and-args).
-- MCP servers get the saved value or the default in the five fields that take variables (D-PO1-05). A server that names a secret is held back (D-PO4-04). See [Plugin options](mcp-compatibility.md#plugin-options).
+- MCP servers get the saved value or the default in the five fields that take variables (D-PO1-05). In `env`, a server gets a secret too (D-PO5-01). A server that names a secret in `command`, `args`, `url`, or `headers` is held back (D-PO4-04). See [Plugin options](mcp-compatibility.md#plugin-options).
 - Skills, commands, and agents get the saved value or the default where their text holds `${user_config.KEY}` (D-PO2-01, D-PO2-05). The value is plain text: nothing in it expands, and no command in it runs (D-PO2-02). For a skill and a command, see [Typed arguments and variables](skills-commands-compatibility.md#typed-arguments-and-variables), also for the one place where a shell reads the value. For an agent, see [Option values](agents-compatibility.md#option-values).
   - A sensitive option gives `[sensitive option 'KEY' not available in skill content]`, also when it has a default (D-PG10-09). So does every option whose value stands in `claude-plugins.secrets.json` (D-PO4-04).
   - An optional option with no value stays as written (D-PG10-08). A required option with no value stops a skill or a command. See [When an option is not set](#when-an-option-is-not-set).
@@ -571,7 +571,7 @@ A hook, a skill, or a command that does not start gives this message, and the mo
 Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload.
 ```
 
-After you save the value and run `/reload`, all parts of the plugin work with it, except an MCP server that names a secret. `features/plugin/options.feature` follows one plugin from the install to that point. For the details of each part, see:
+After you save the value and run `/reload`, all parts of the plugin work with it, except an MCP server that names a secret in a field other than `env`. `features/plugin/options.feature` follows one plugin from the install to that point. For the details of each part, see:
 
 - [Placeholders in `command` and `args`](hooks-compatibility.md#placeholders-in-command-and-args) for hooks. A guard that does not start blocks nothing, so set its options first.
 - [Servers that wait for an option](mcp-compatibility.md#servers-that-wait-for-an-option) for MCP servers.
@@ -580,7 +580,7 @@ After you save the value and run `/reload`, all parts of the plugin work with it
 
 An empty text that you wrote into the file by hand counts as `not set`, but it refuses nothing. Each part gets the empty text (`features/plugin/options.feature`, `features/hook/options.feature`).
 
-For a sensitive option, the table holds for hooks. An MCP server that names a `required` one is held back, and it stays held back after you save the secret (D-PO4-04). A skill, a command, or an agent gets the fixed text for sensitive options and waits for nothing (`features/hook/options.feature`, `features/skill/options.feature`).
+For a sensitive option, the table holds for hooks. An MCP server that names a `required` one is held back. If the server names it in `env`, the server runs after you save the secret and run `/reload` (D-PO5-01, `features/mcp-server/secrets.feature`). If the server names it in `command`, `args`, `url`, or `headers`, it stays held back after the save (D-PO4-04). A skill, a command, or an agent gets the fixed text for sensitive options and waits for nothing (`features/hook/options.feature`, `features/skill/options.feature`).
 
 #### When a value cannot be used
 
@@ -644,7 +644,7 @@ Keep the entries of the other plugins. Then run `/reload`.
 - Claude Code turns an entry of the secrets file that is not a text into one. This extension refuses the entry and says so. Reason: a project decision (D-PO4-02).
 - Claude Code repeats a typed secret in some of its refusals. This extension repeats none. Reason: a project decision (D-PO4-05).
 - Claude Code names each option that the plugin does not declare. This extension says only that there is one, because the name can be a part of a secret. Reason: a project decision (D-PO1-09).
-- Claude Code gives a secret to an MCP server in plain text. Here a server that names a secret is held back. Reason: a project decision for this release (D-PO4-04).
+- Claude Code gives a secret to an MCP server in plain text, in each field that takes variables. Here only a value of `env` gets it. A server that names a secret in `command`, `args`, `url`, or `headers` is held back. Reason: a project decision for this release (D-PO4-04, D-PO5-01).
 - Claude Code deletes the saved options and the secrets of a plugin with its last installation. This extension keeps them. Reason: a project decision, because Pi has no list of the projects that have the plugin (D-PO-05).
 - A skill or a command that names a `required` option with no value does not start. Claude Code sends the reference to the model as text. Reason: a project decision (D-PO-03, D-PO3-04).
 - A hook that names only the variable of a `required` option with no value does not start. Claude Code runs the hook without the variable. Reason: a project decision (D-PO3-04).
