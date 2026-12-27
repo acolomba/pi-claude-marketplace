@@ -439,7 +439,7 @@ These are the places:
    chmod 600 ~/.pi/agent/claude-plugins.secrets.json
    ```
 
-2. Find the key of the entry. The safe way is to use `configure` to save one option of the plugin that is not a secret, and to copy the key from the user's `claude-plugins.json`. If the plugin has only secrets, build the key from the table in [Whose values a plugin gets](#whose-values-a-plugin-gets-d-po-06).
+2. Find the key of the entry. The safe way is to use `configure` to save one option of the plugin that is not a secret, and to copy the key from the user's `claude-plugins.json`. If the plugin has only secrets, save a placeholder for one of them with `configure`. The entry then stands in `claude-plugins.secrets.json`, and you replace the placeholder in the next step. For the forms of the key, see [Whose values a plugin gets](#whose-values-a-plugin-gets-d-po-06).
 
 3. Open the file in an editor, and add the entry in the form that [Secrets](#secrets) shows. You can leave out the member `marketplace`. Keep the entries of the other plugins, because the file holds the secrets of all of them. An empty file counts as a file that cannot be read, so write the whole form into a new file.
 
