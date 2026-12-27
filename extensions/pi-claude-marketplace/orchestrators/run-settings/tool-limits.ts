@@ -24,8 +24,9 @@
 // tools that no rule names, such as the tools of another extension.
 //
 // D-RG5-03: a `Read(<path>)`, `Edit(<path>)`, or `Write(<path>)` limit is
-// read as the hooks' `if` reads that rule, path anchors included. The early
-// judge refuses a call whose own input it matches, before any PreToolUse
+// read by the compiler of the hooks' `if`, in the mode of a limit, so a `Read`
+// limit refuses an edit and a write of its file too, each with a text of its
+// own (D-CPL4-09). The early judge refuses a call whose own input it matches, before any PreToolUse
 // hook. Pi stops at the first block, and between the two handlers only the
 // hooks run, so a call that the late judge finds matched was matched by a
 // hook's rewrite, and its text says so.
@@ -75,7 +76,7 @@ import type {
 } from "../../platform/pi-api.ts";
 import type { PluginNamesCache } from "../skill-alias-state.ts";
 import type { ChildLimits } from "./child-limits.ts";
-import type { CommandLimit, PiTools, ToolLimit, WholeToolLimit } from "./limit-rules.ts";
+import type { CommandLimit, PathLimit, PiTools, ToolLimit, WholeToolLimit } from "./limit-rules.ts";
 
 /** The judge of one extension load. */
 export interface ToolLimitJudge {
@@ -107,6 +108,12 @@ export interface ToolLimitJudge {
 }
 
 const PATH_DENIED = "File is in a directory that is denied by your permission settings.";
+
+// D-CPL4-09: how Claude Code's text for a `Read` rule names what the tool does.
+const CHANGES: ReadonlyMap<string, string> = new Map([
+  ["edit", "edited"],
+  ["write", "written"],
+]);
 
 const SCRIPT_DENIED =
   "A permission rule denies a command inside this shell -c script, so Claude Code could not check it for dangerous removals. Approving runs the whole script, including that command.";
@@ -180,14 +187,24 @@ function commandRefusal(
     : undefined;
 }
 
-function pathMatched(
+// Claude Code's text for the first path limit that the call matches.
+function pathDenial(
   limits: readonly ToolLimit[],
   event: ToolCallEvent,
   ctx: ExtensionContext,
-): boolean {
-  return limits.some(
-    (limit) => limit.kind === "path" && ifFires(limit.predicate, event, ctx, "PreToolUse"),
+): string | undefined {
+  const matched = limits.find(
+    (limit): limit is PathLimit =>
+      limit.kind === "path" && ifFires(limit.predicate, event, ctx, "PreToolUse"),
   );
+  if (matched === undefined) {
+    return undefined;
+  }
+
+  const change = matched.claudeName === "Read" ? CHANGES.get(event.toolName) : undefined;
+  return change === undefined
+    ? PATH_DENIED
+    : `File is covered by a Read deny rule in your permission settings and cannot be ${change}.`;
 }
 
 function pathRefusal(
@@ -195,7 +212,8 @@ function pathRefusal(
   event: ToolCallEvent,
   ctx: ExtensionContext,
 ): ToolCallEventResult | undefined {
-  return pathMatched(limits, event, ctx) ? { block: true, reason: PATH_DENIED } : undefined;
+  const reason = pathDenial(limits, event, ctx);
+  return reason === undefined ? undefined : { block: true, reason };
 }
 
 function rewritePathRefusal(
@@ -203,12 +221,13 @@ function rewritePathRefusal(
   event: ToolCallEvent,
   ctx: ExtensionContext,
 ): ToolCallEventResult | undefined {
-  return pathMatched(limits, event, ctx)
-    ? {
+  const denial = pathDenial(limits, event, ctx);
+  return denial === undefined
+    ? undefined
+    : {
         block: true,
-        reason: `PreToolUse hook for ${mapPiToClaudeToolName(event.toolName)} returned updatedInput that the tool refused: ${PATH_DENIED}\nThe tool input from the model was valid; the hook's rewrite of it was not.`,
-      }
-    : undefined;
+        reason: `PreToolUse hook for ${mapPiToClaudeToolName(event.toolName)} returned updatedInput that the tool refused: ${denial}\nThe tool input from the model was valid; the hook's rewrite of it was not.`,
+      };
 }
 
 /**

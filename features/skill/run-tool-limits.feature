@@ -784,6 +784,81 @@ Feature: Skill run tool limits
       | assistant   | tool call read {"path":"b.txt"}                                                                                                                                                                                                                                  |
       | tool result | read returned: open                                                                                                                                                                                                                                              |
 
+  Scenario Outline: A path rule refuses a <call> that its pattern selects in Claude Code
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards a file.
+      disallowed-tools: <rule>
+      ---
+
+      Leave the files that the rule names.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "<file>" with the text "secret" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool   | arguments   |
+      |       | <call> | <arguments> |
+      | Kept. |        |             |
+    When the user prompts "/skill:demo-guard"
+    Then the last model call receives this failed tool result:
+      """
+      File is in a directory that is denied by your permission settings.
+      """
+
+    Examples:
+      | rule              | call  | file               | arguments                                 |
+      | Edit(**/*.key)    | write | server.key         | {"path":"server.key","content":"changed"} |
+      | Edit(src)         | write | src/a.txt          | {"path":"src/a.txt","content":"changed"}  |
+      | Read(./secrets/*) | read  | secrets/deep/a.txt | {"path":"secrets/deep/a.txt"}             |
+      | Read(secrets/**)  | read  | lib/secrets/a.txt  | {"path":"lib/secrets/a.txt"}              |
+      | Read(*.k?y)       | read  | server.key         | {"path":"server.key"}                     |
+
+  Scenario: A Read path rule refuses an edit and a write of its file with Claude Code's texts
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "guard" with this skill file:
+      """
+      ---
+      name: guard
+      description: Guards a file.
+      disallowed-tools: Read(./a.txt)
+      ---
+
+      Leave a.txt alone.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the project holds the file "a.txt" with the text "secret" for a tool hook
+    Given the scripted model plays these steps:
+      | reply | tool  | arguments                                                           |
+      |       | edit  | {"path":"a.txt","edits":[{"oldText":"secret","newText":"changed"}]} |
+      |       | write | {"path":"a.txt","content":"changed"}                                |
+      |       | write | {"path":"b.txt","content":"changed"}                                |
+      | Kept. |       |                                                                     |
+    When the user prompts "/skill:demo-guard"
+    Then the model call 4 receives these messages:
+      | role        | text                                                                                                                                                                                                                                               |
+      | user        | <skill name="demo-guard" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-guard.\n\nLeave a.txt alone.\n</skill> |
+      | assistant   | tool call edit {"path":"a.txt","edits":[{"oldText":"secret","newText":"changed"}]}                                                                                                                                                                 |
+      | tool result | edit failed: File is covered by a Read deny rule in your permission settings and cannot be edited.                                                                                                                                                 |
+      | assistant   | tool call write {"path":"a.txt","content":"changed"}                                                                                                                                                                                               |
+      | tool result | write failed: File is covered by a Read deny rule in your permission settings and cannot be written.                                                                                                                                               |
+      | assistant   | tool call write {"path":"b.txt","content":"changed"}                                                                                                                                                                                               |
+      | tool result | write returned: Successfully wrote to b.txt                                                                                                                                                                                                        |
+
   Scenario: A PreToolUse rewrite of a read into the file of a path rule is refused with the text of the rewrite
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
