@@ -318,6 +318,44 @@ Feature: Skill fork
       | call | model                 |
       | 1    | faux/claude-haiku-5-5 |
 
+  Scenario: A typed skill that forks to an agent whose model pi does not know warns and runs its child on the conversation's model
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description        | model | body              |
+      | reviewer.md | reviewer | Reviews the notes. | gpt-5 | Review the notes. |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Reviews the notes.
+      context: fork
+      agent: demo:reviewer
+      background: false
+      ---
+
+      Check the notes.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi-subagents runs subagents on the model "faux/claude-haiku-5-5" by default
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply               |
+      | The notes are fine. |
+    When the user prompts "/skill:demo-fork"
+    Then the turn reports this warning diagnostic:
+      | header | The agent demo:reviewer runs on this session's model. |
+      | line   | pi has no model named "gpt-5".                        |
+    Then the model calls run on these models:
+      | call | model       |
+      | 1    | faux/faux-1 |
+
   Scenario: A typed skill that forks to an agent that does not exist runs in a general-purpose child
     Given pi runs with the scripted model and these companions:
       | companion    |

@@ -1,10 +1,86 @@
 # Agent compatibility
 
-This page compares how Claude Code and this extension run an agent of a plugin. It covers `memory`, which lets an agent keep notes from one run to the next, two entries of `disallowedTools` that work on more than one tool, and seven settings that have no effect in Pi: `memory: local`, `maxTurns`, `isolation: worktree`, `omitClaudeMd`, `autoCompactWindow`, `experimental.cacheTtl` and `color`. The requirements document lists every other field of an agent file, under [AG-7 detail](prd/pi-claude-marketplace-prd.md#ag-7-detail----frontmatter-field-mappings).
+This page compares how Claude Code and this extension run an agent of a plugin. It covers `model`, which says [on which model an agent runs](#model), `memory`, which lets an agent keep notes from one run to the next, two entries of `disallowedTools` that work on more than one tool, and seven settings that have no effect in Pi: `memory: local`, `maxTurns`, `isolation: worktree`, `omitClaudeMd`, `autoCompactWindow`, `experimental.cacheTtl` and `color`. The requirements document lists every other field of an agent file, under [AG-7 detail](prd/pi-claude-marketplace-prd.md#ag-7-detail----frontmatter-field-mappings).
 
 Legend: `✓` supported, `✗` not supported, `⚠` partial (see notes).
 
 The Claude Code column reflects its published [subagents](https://code.claude.com/docs/en/sub-agents) reference and runs of Claude Code 2.1.348 and 2.1.357. The Pi column reflects runs with pi-subagents 0.89.2 and the behavior that the scenarios in [`features/agent/`](../features/agent/invocation.feature) prove. Plugin agents need pi-subagents 0.91.0 or later. A note names its decision ID, such as `D-RG15-01`. A note that describes a difference from Claude Code also names its reason: a project decision, or a row of the [parity ledger](parity/README.md) that is not built or not decided yet. The ledger holds each capability of Claude Code under an id, such as `frontmatter.agent.memory`.
+
+## Model
+
+An agent runs on the `model` of its file, as in Claude Code, and no flag is needed (D-CPL4-01). A larger model than that of the conversation costs more, and a smaller one costs less. The ledger rows are `frontmatter.agent.model` and `agent.behavior.model-by-family`.
+
+| `model` in the agent file                              | Claude Code | Pi  | The model that runs                                                                                                                                      |
+| ------------------------------------------------------ | ----------- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sonnet`, `opus`, `haiku`, `fable`, `best`, `opusplan` | `✓`         | `✓` | The newest model of the family that a provider with a key offers, chosen when the agent starts (D-CPL4-02, D-CPL4-03). One `[1m]` at the end is ignored. |
+| A full id, such as `claude-opus-4-8`                   | `✓`         | `✓` | That version, or the next older one of its family that you can run. It never selects a newer one, except for Opus 4.0 and 4.1.                           |
+| `provider/id`, such as `openai/gpt-5`                  | `✗`         | `✓` | Exactly that model of Pi. The id can hold a colon.                                                                                                       |
+| `inherit`, or no `model`                               | `✓`         | `✓` | The model of the conversation. For an agent with no `model`, `subagents.defaultModel` in Pi's settings comes first, if you set it.                       |
+| A model that you cannot run                            | `✗`         | `⚠` | The model of the conversation, with a warning. Claude Code ends the agent. Not decided yet (`frontmatter.agent.model`).                                  |
+
+The page about skills lists [which model each name selects](skills-commands-compatibility.md#the-names). An agent has one more rule: when its file or its call names the family of the conversation's model, the agent runs on that same model. For example, an agent on `opus` runs on Opus 5.5 while the conversation runs on Opus 5.5. A conversation on a model of another vendor belongs to no Claude family, so there the agent gets the newest one.
+
+### Which setting wins
+
+The first of these that names a model decides (D-CPL4-04):
+
+1. The `model` of the call that starts the agent
+2. `subagents.agentOverridesByProvider`, then `subagents.agentOverrides`, for this agent in Pi's settings
+3. The `model` in the agent file, `inherit` included
+4. `subagents.defaultModel` in Pi's settings
+5. The model of the conversation
+
+A skill or command with `context: fork` puts its own `model` before that of its agent. The settings of step 2 cannot name the agent of a fork.
+
+### When the model cannot run
+
+If no provider with a key offers the model, or if Pi does not know its name, the agent runs on the model of the conversation. Pi shows one warning for each agent and value in a session (D-CPL4-05):
+
+```text
+The agent demo:reviewer runs on this session's model.
+No provider with a key offers the model "sonnet".
+```
+
+The second line can also be `pi has no model named "gpt-5".` or `The setting subagents.modelScope allows no model for "sonnet".` An agent that starts without a tool call shows no warning, for example with `/run` of pi-subagents (`frontmatter.agent.model`). A step to an older version of the family shows none either.
+
+### What Pi shows
+
+An agent file names a model of this extension, such as `claude-plugins/opus`, which stands for the real model (D-CPL4-09). While pi-subagents or the workflow engine is loaded, and you have a key for another model, these names stand in `/model`, in the model cycle, in the list of agents, and in the usage that pi-subagents shows. If you list your models in Pi's setting `enabledModels`, the cycle uses only that list.
+
+Do not choose a `claude-plugins` model for a conversation. When you resume such a session, it goes on with the real model that answered last. If you save one as your default model, Pi starts on another model, because these models do not exist yet at that moment.
+
+The option `fast: true` of pi-subagents does not work with these models, and the start fails. Name a real OpenAI model in the same call.
+
+Right after an install, `/run` knows an agent whose file has a full id or a `provider/id` only after `/reload`. The six words work at once.
+
+### Limits that you set in pi-subagents
+
+pi-subagents can limit the models of subagents with `subagents.modelScope`. While that setting is enforced, a call of the tool `subagent` gets the real model, chosen from the models that your list allows. If the list allows none that fits, the agent runs on the model of the conversation when the list allows that one. A change of the setting counts from the next start.
+
+Some starts still show the name of ours, because the model does not start them with that tool: `/run`, the agents of a pi-subagents workflow, and a request of another extension. So these three points hold (`frontmatter.agent.model`):
+
+- If the setting is strict, add `claude-plugins/*` to its `allow` list. The agent still gets only a real model that the rest of the list allows.
+- The list for all agents counts for these starts.
+- An agent's own list, `subagents.modelScope.agents.<name>`, does not count for them. It counts for a call only.
+
+A capability ceiling of pi-subagents can deny extensions to subagents. The children then do not know our models, so a call names the real model and the agent starts. `/run`, a workflow of pi-subagents, and another agent cannot start an agent with a model there. The same holds when you have two sessions open in one Pi: in the second one, a workflow with `async: false` cannot start an agent with a model.
+
+### An agent that starts another agent
+
+An agent that runs on its own model counts for pi-subagents as a session of the provider `claude-plugins` (`agent.behavior.agents-start-agents`). So it cannot start an agent of your own whose file names a model id that two providers offer, and `subagents.agentOverridesByProvider` does not count there. Write `provider/id` into that agent file, or set its model in `subagents.agentOverrides`.
+
+### Before you remove this extension
+
+An agent file with a model works only where this extension is loaded. If you remove it, switch it off, or go back to an earlier release, the files stay, and such an agent ends with `Unknown subagent model …` (D-CPL4-07). You have these ways out:
+
+- Before you remove the extension, uninstall or disable your plugins. That takes their agent files away.
+- After you go back to an earlier release, run `/claude:plugin reinstall --keep-data`, then `/reload`. That release writes its own files.
+- To keep one agent, give it a real model in `subagents.agentOverrides`.
+- If the extension is already gone, delete the files `pi-claude-marketplace-*.md` in `~/.pi/agent/agents/` and in the `.pi/agents/` folder of your project.
+
+### Agents of an earlier release
+
+An agent that you installed with an earlier release keeps its file until you run `/claude:plugin reinstall --keep-data`, or until its plugin is updated, also by autoupdate. After that, the agent runs on the model that its author chose, which can cost more. A `/reload` alone changes no agent file (D-CPL4-07).
 
 ## Memory
 

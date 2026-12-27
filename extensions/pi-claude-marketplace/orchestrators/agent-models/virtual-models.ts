@@ -39,6 +39,7 @@ import {
   sessionModel,
   startingModel,
 } from "../../shared/agent-model-slot.ts";
+import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import { clearChildModels, readChildModels, writeChildModels } from "./child-models.ts";
 import { readScopeSettings } from "./scope-settings.ts";
@@ -146,6 +147,22 @@ function chosenModel(id: string, choice: AgentModelChoice<RealModel>): RealModel
   return choice.model;
 }
 
+// D-CPL4-09: one debug line for a value that does not give the model that it
+// names. It names the id and the reason only.
+function reportChoice(id: string, choice: AgentModelChoice<RealModel>): void {
+  if (choice.kind === "session") {
+    hookDebugLog(
+      `${AGENT_MODEL_PROVIDER}/${id} runs on the session's model ${modelName(choice.model)}: ${choice.reason}`,
+      "models",
+    );
+  } else if (choice.kind === "model" && choice.wanted !== undefined) {
+    hookDebugLog(
+      `${AGENT_MODEL_PROVIDER}/${id} runs on ${modelName(choice.model)}: no provider with a key offers ${choice.wanted}`,
+      "models",
+    );
+  }
+}
+
 /** Leaves `parent` as the model that the next background child of this process inherits. */
 function publish(parent: string | undefined, { slot, env }: Process): void {
   writeChildModels(env, { parent, ids: offeredModelIds(slot) });
@@ -194,6 +211,7 @@ function route(
     scope: scopeFor(ctx, registrant, parent),
   });
   const model = chosenModel(asked.id, choice);
+  reportChoice(asked.id, choice);
   // A step of the workflow engine asks for a model that is not its session's.
   if (ctx.model !== undefined && modelName(ctx.model) === modelName(asked)) {
     rememberModel(ctx, model, registrant);

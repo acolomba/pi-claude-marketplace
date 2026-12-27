@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 
 import {
+  agentOverrideOf,
   modelScopeOf,
   projectRootPolicyOf,
+  subagentDefaultModelOf,
 } from "../../extensions/pi-claude-marketplace/domain/model-scope.ts";
 
 import type { ModelRef } from "../../extensions/pi-claude-marketplace/domain/claude-model.ts";
@@ -254,4 +256,113 @@ test("T-04-35: a pattern with 200 stars answers at once for a long id", { timeou
 
   // assert
   assert.strictEqual(scope?.allows(long), false);
+});
+
+function overrides(model: unknown): unknown {
+  return { "demo:reader": { model } };
+}
+
+for (const { words, user, project, expected } of [
+  { words: "no settings give none", user: undefined, project: undefined, expected: undefined },
+  {
+    words: "the user's override counts",
+    user: { agentOverrides: overrides("opus") },
+    project: undefined,
+    expected: "opus",
+  },
+  {
+    words: "the project's override wins",
+    user: { agentOverrides: overrides("opus") },
+    project: { agentOverrides: overrides(false) },
+    expected: false,
+  },
+  {
+    words: "the override for the provider wins within one file",
+    user: {
+      agentOverrides: overrides("opus"),
+      agentOverridesByProvider: { faux: overrides("haiku") },
+    },
+    project: undefined,
+    expected: "haiku",
+  },
+  {
+    words: "the project's override wins over the user's one for the provider",
+    user: { agentOverridesByProvider: { faux: overrides("haiku") } },
+    project: { agentOverrides: overrides("opus") },
+    expected: "opus",
+  },
+  {
+    words: "an override for another provider does not count",
+    user: { agentOverridesByProvider: { other: overrides("haiku") } },
+    project: undefined,
+    expected: undefined,
+  },
+  {
+    words: "an override that is a number does not count",
+    user: { agentOverrides: overrides(5) },
+    project: undefined,
+    expected: undefined,
+  },
+]) {
+  test(`D-CPL4-04: ${words}`, () => {
+    // act
+    const model = agentOverrideOf(
+      { user: { subagents: user }, project: { subagents: project } },
+      "demo:reader",
+      "faux",
+    );
+
+    // assert
+    assert.strictEqual(model, expected);
+  });
+}
+
+test("D-CPL4-04: without a provider only the override for the agent counts", () => {
+  // act
+  const model = agentOverrideOf(
+    {
+      user: {
+        subagents: {
+          agentOverrides: overrides("opus"),
+          agentOverridesByProvider: { faux: overrides("haiku") },
+        },
+      },
+    },
+    "demo:reader",
+    undefined,
+  );
+
+  // assert
+  assert.strictEqual(model, "opus");
+});
+
+for (const { words, user, project, expected } of [
+  { words: "the user's default counts", user: "opus", project: undefined, expected: "opus" },
+  { words: "the project's default wins", user: "opus", project: "haiku", expected: "haiku" },
+  { words: "a default that is a number does not count", user: 5, project: 5, expected: undefined },
+]) {
+  test(`D-CPL4-04: ${words}`, () => {
+    // act
+    const model = subagentDefaultModelOf({
+      user: { subagents: { defaultModel: user } },
+      project: { subagents: { defaultModel: project } },
+    });
+
+    // assert
+    assert.strictEqual(model, expected);
+  });
+}
+
+test("D-CPL4-09: the name of an agent in the setting counts without the spaces around it", () => {
+  // arrange
+  const settings = settingsWith({
+    enforce: true,
+    agents: { " demo:reader ": { allow: ["faux/*"] } },
+  });
+
+  // act
+  const verdict = verdictOf(settings, { ...PARENT, agent: "demo:reader" });
+
+  // assert
+  assert.deepStrictEqual(verdict?.allowed, ["scripted"]);
 });

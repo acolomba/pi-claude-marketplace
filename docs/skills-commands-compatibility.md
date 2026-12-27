@@ -236,7 +236,7 @@ The bridge knows a read by the path of the staged file. It reads the call's path
 
 ## Model
 
-A skill or command can set `model` in its frontmatter. When you type the skill or command, its run uses that model, as in Claude Code. You do not need `--map-model`, which applies only to plugin agents (D-RG7-01). The evidence for this section is in [`docs/research/claude-skill-model.md`](research/claude-skill-model.md).
+A skill or command can set `model` in its frontmatter. When you type the skill or command, its run uses that model, as in Claude Code (D-RG7-01). The evidence for this section is in [`docs/research/claude-skill-model.md`](research/claude-skill-model.md).
 
 ### The run
 
@@ -294,7 +294,7 @@ A fork's child runs on the skill's model. The skill's model wins over the model 
 
 - A waiting fork is proven by the model of the child's calls.
 - A fork in the background is proven by the definition that the bridge registers, and by a scenario that runs a real pi-subagents background child. That child's requests name the skill's model.
-- With no skill model, with `inherit`, or with a value that you cannot run, the definition names no model of the skill. The child then runs on the model of the plugin agent that `agent` names, if that agent sets one. Else it runs on pi-subagents' `subagents.defaultModel`, if you set one. Else it runs on the session's model. The warning of a value that you cannot run still says that the start runs on this session's model, so it is not exact for such a child.
+- With no skill model, with `inherit`, or with a value that you cannot run, the definition names no model of the skill. The child then runs on the model that the plugin agent in `agent` names, by [the rules for agents](agents-compatibility.md#model). If the agent sets `inherit`, or a model that you cannot run, the child runs on the session's model, and the second case shows a warning about the agent. If the agent sets no model, the child runs on pi-subagents' `subagents.defaultModel`, if you set one, and else on the session's model. The warning about the skill's value still says that the start runs on this session's model, so it is not exact for a child that runs on its agent's model.
 - pi-subagents can warn about or refuse a model that is outside a model scope that you set in its settings. A refusal fails the fork with pi-subagents' reason, as any launch that pi-subagents refuses does (D-RG6-05).
 - An `agentOverrides` entry of pi-subagents cannot name a fork's agent, because the agent's name holds an id of the fork. See [The agent](#the-agent).
 - A typed fork that runs in the session, for example without pi-subagents, runs on the skill's model, with the same return as a typed start without `context` (D-RG7-06). If the value cannot run, such a fork shows two notices: the model warning, then the notice of the fork that runs in the session.

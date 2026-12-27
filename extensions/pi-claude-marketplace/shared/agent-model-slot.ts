@@ -5,8 +5,9 @@
 // own state is never the main session's. The one place both share is
 // `globalThis`, so the state stands there, under a symbol of this extension.
 //
-// It holds the function that registers the models on a child's Pi API, the ids
-// that the function registers, and the real model of each session, so an agent
+// It holds the function that registers the models on a child's Pi API, the one
+// that registers the handler of the calls that start agents, the ids of the
+// models, and the real model of each session, so an agent
 // can follow the session that starts it. A later load replaces the function
 // and keeps the rest, because a child of the earlier load can still run.
 //
@@ -34,8 +35,12 @@ export type AgentModelsPi = Pick<ExtensionAPI, "on" | "registerVirtualModel">;
 /** Registers the models of agents on the Pi API of a child. */
 export type RegisterAgentModels = (pi: AgentModelsPi) => void;
 
+/** Registers the handler of the calls that start agents on the Pi API of a child. */
+export type RegisterAgentStarts = (pi: ExtensionAPI) => void;
+
 interface AgentModelState {
   register: RegisterAgentModels | undefined;
+  starts: RegisterAgentStarts | undefined;
   readonly ids: Set<string>;
   /** The model of each session, as `provider/id`, by the session's file. */
   readonly sessions: Map<string, string>;
@@ -43,6 +48,10 @@ interface AgentModelState {
   inherited: string | undefined;
   /** The model of the main session, as `provider/id`. */
   main: string | undefined;
+}
+
+function isOptionalFunction(value: unknown): boolean {
+  return value === undefined || typeof value === "function";
 }
 
 function isOptionalText(value: unknown): boolean {
@@ -54,11 +63,12 @@ function isState(value: unknown): value is AgentModelState {
     return false;
   }
 
-  const { register, ids, sessions, inherited, main } = value as Partial<
+  const { register, starts, ids, sessions, inherited, main } = value as Partial<
     Record<keyof AgentModelState, unknown>
   >;
   return (
-    (register === undefined || typeof register === "function") &&
+    isOptionalFunction(register) &&
+    isOptionalFunction(starts) &&
     ids instanceof Set &&
     sessions instanceof Map &&
     isOptionalText(inherited) &&
@@ -85,6 +95,7 @@ function sharedState(slot: object): AgentModelState {
 
   const state: AgentModelState = {
     register: undefined,
+    starts: undefined,
     ids: new Set(),
     sessions: new Map(),
     inherited: undefined,
@@ -132,6 +143,23 @@ export function registerOfferedModels(pi: AgentModelsPi, slot: object = globalTh
     standingState(slot)?.register?.(pi);
   } catch (error: unknown) {
     hookDebugLog(`a child starts without the models of agents: ${errorMessage(error)}`, "models");
+  }
+}
+
+/** Puts `starts` into `slot` for the children. */
+export function offerAgentStarts(starts: RegisterAgentStarts, slot: object = globalThis): void {
+  sharedState(slot).starts = starts;
+}
+
+/**
+ * Registers the handler on the child's `pi` through the function in `slot`. It
+ * never throws, for the same reason as {@link registerOfferedModels}.
+ */
+export function registerOfferedStarts(pi: ExtensionAPI, slot: object = globalThis): void {
+  try {
+    standingState(slot)?.starts?.(pi);
+  } catch (error: unknown) {
+    hookDebugLog(`the calls of a child keep their models: ${errorMessage(error)}`, "models");
   }
 }
 

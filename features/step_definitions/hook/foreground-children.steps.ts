@@ -48,6 +48,19 @@ Given(
   },
 );
 
+// D-CPL4-09: a subagent of such a session does not load the models of agents.
+Given(
+  "pi runs with the scripted model, the extra model {string}, and pi-subagents, and another extension denies extensions to its subagents",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, model: string) {
+    await this.usePiWithProfile({
+      companions: ["pi-subagents"],
+      extraExtensions: [EXTENSION_CEILING_EXTENSION],
+      models: [model],
+    });
+  },
+);
+
 // The loaded session keeps the hooks it read, so only a subagent that starts
 // later meets the damage.
 Given(

@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import {
+  agentEntries,
   judgeAgentCall,
   judgeSkillCall,
   judgeWorkflowCall,
@@ -1182,3 +1183,27 @@ for (const command of [" demo:review ", " /demo:review "]) {
     assert.deepStrictEqual(judged, SKILL_BLOCKED);
   });
 }
+
+test("D-CPL4-05: each entry of a call has its own model, else the one of the step or the call around it", () => {
+  // arrange
+  const input = {
+    model: "opus",
+    tasks: [{ agent: "a" }, { agent: "b", model: "haiku" }],
+    options: { chain: [{ model: "sonnet", parallel: [{ agent: "c" }] }] },
+  };
+
+  // act
+  const entries = agentEntries(input);
+
+  // assert
+  assert.deepStrictEqual(
+    entries.map(({ fields, model }) => [fields.agent, model]),
+    [
+      [undefined, "opus"],
+      ["a", "opus"],
+      ["b", "haiku"],
+      [undefined, "sonnet"],
+      ["c", "sonnet"],
+    ],
+  );
+});

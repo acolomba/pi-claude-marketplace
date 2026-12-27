@@ -10,6 +10,7 @@ import {
   registerOfferedModels,
   startingModel,
 } from "../../../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { piModel } from "../../platform/pi-model-seed.ts";
 
 import type { ModelRef } from "../../../extensions/pi-claude-marketplace/domain/claude-model.ts";
@@ -402,6 +403,39 @@ describe("the route of the main session", () => {
       [VARIABLE]: '{"parent":"faux/claude-opus-5-5","ids":["faux/helper"]}',
     });
   });
+
+  for (const { words, value, available, all, line } of [
+    {
+      words: "that pi does not know",
+      value: "openai/gpt-5",
+      available: [SCRIPTED],
+      all: [SCRIPTED],
+      line: "claude-plugins/openai/gpt-5 runs on the session's model faux/scripted: unknown",
+    },
+    {
+      words: "without a key for the newest version",
+      value: "opus",
+      available: [SCRIPTED, OPUS_4_8],
+      all: [SCRIPTED, OPUS_4_8, OPUS_5_5],
+      line: "claude-plugins/opus runs on faux/claude-opus-4-8: no provider with a key offers claude-opus-5-6",
+    },
+  ]) {
+    test(`D-CPL4-09: a value ${words} leaves one debug line`, async (t) => {
+      // arrange
+      const logged = captureDebugLog(t);
+      const pi = recordingPi();
+      const model = modelOf("claude-plugins", value);
+      const ctx = contextOf({ model: SCRIPTED, file: MAIN_FILE, available, all });
+      createMainAgentModels(pi, {}, {}, noScope).follow(ctx, SCRIPTED, [value]);
+
+      // act
+      await routeOf(pi, ctx, requestOf(model));
+
+      // assert
+      assert.strictEqual(logged.length, 1);
+      assert.ok(logged[0]?.endsWith(line), logged[0]);
+    });
+  }
 
   test("T-04-18: a request that no model can run fails with a sentence that names the model", async () => {
     // arrange

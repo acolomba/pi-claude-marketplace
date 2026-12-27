@@ -43,6 +43,10 @@
         {
           "text": "pi-subagents stops at two levels by default. The user can allow a third one with `maxSubagentDepth` in the settings of pi-subagents.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "An agent that runs on its own model cannot start an agent whose file names a model id that two providers offer, such as an agent that the user wrote. The setting `subagents.agentOverridesByProvider` of pi-subagents does not count there either.",
+          "requirement": "PLDG-07"
         }
       ],
       "note": "No scenario shows the third level. The source of pi-subagents allows it when `maxSubagentDepth` is 3.",
@@ -728,12 +732,31 @@
       "scenarios": [
         "features/agent/frontmatter.feature :: An agent's model is listed as the model of this extension that stands for it",
         "features/agent/invocation.feature :: An agent runs on the newest model of the family that its file names, also when pi gets it after the install",
-        "features/agent/invocation.feature :: An agent of the family of the conversation runs on its model, and an agent that names a version runs on that version"
+        "features/agent/invocation.feature :: An agent of the family of the conversation runs on its model, and an agent that names a version runs on that version",
+        "features/agent/invocation.feature :: An agent whose model cannot run runs on the conversation's model, with one warning for its value",
+        "features/agent/invocation.feature :: An agent with a model starts in a session that denies extensions to its subagents",
+        "features/agent/invocation.feature :: An agent with a model runs on it while the user's settings allow subagents only some models"
       ],
       "limits": [
         {
-          "text": "With no provider that offers the model, the agent runs on the model of the conversation. In Claude Code it fails.",
+          "text": "With no provider that offers the model, the agent runs on the model of the conversation, and one warning says so. In Claude Code the agent fails.",
           "requirement": "PLDG-09"
+        },
+        {
+          "text": "That warning does not show when the agent starts without a tool call of the model, as with `/run` of pi-subagents or in a request of another extension.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "When a capability ceiling of pi-subagents denies extensions to subagents, `/run`, a workflow of pi-subagents, and another agent cannot start an agent with a model. In a second open session of one Pi, a workflow cannot start one with `async: false`.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "While `subagents.modelScope` of pi-subagents is strict, `/run`, a workflow of pi-subagents, and a request of another extension start an agent with a model only when `claude-plugins/*` is in its list.",
+          "requirement": "PLDG-07"
+        },
+        {
+          "text": "An agent that starts without a tool call of the model can run on a model that its own list in `subagents.modelScope.agents` leaves out.",
+          "requirement": "PLDG-07"
         }
       ],
       "note": "Pi's lists show a model of this extension, such as `claude-plugins/opus`, which stands for the model that runs. The value `inherit` has its own row.",

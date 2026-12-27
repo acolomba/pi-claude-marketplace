@@ -6,6 +6,9 @@
 // selects. This module reads the setting by the rules of pi-subagents'
 // `src/runs/shared/model-scope.js`, so that the router can hold a choice to it.
 //
+// It also reads the two settings that give an agent a model of its own, for
+// the same reason (D-CPL4-04).
+//
 // The `modelScope` of the project replaces the whole one of the user, as in
 // pi-subagents: a project that sets only a part of it takes over no other part.
 
@@ -132,6 +135,45 @@ export function projectRootPolicyOf(settings: unknown): "nearest" | "git-root" |
   return policy === "nearest" || policy === "git-root" ? policy : undefined;
 }
 
+/** The two settings files in the order in which pi-subagents lets one win over the other. */
+function winningFirst({ user, project }: ModelScopeSettings): readonly unknown[] {
+  return [project, user];
+}
+
+/**
+ * D-CPL4-04: the model that the user's settings give the agent named `agent`
+ * for a session of `provider`: a text, `false` for a setting that takes the
+ * model of the file away, or `undefined` for no setting. The settings of the
+ * project win, and those for the provider win within one file.
+ */
+export function agentOverrideOf(
+  settings: ModelScopeSettings,
+  agent: string,
+  provider: string | undefined,
+): string | false | undefined {
+  for (const file of winningFirst(settings)) {
+    const byProvider =
+      provider === undefined
+        ? undefined
+        : objectMember(subagentsMember(file, "agentOverridesByProvider"), provider);
+    for (const overrides of [byProvider, subagentsMember(file, "agentOverrides")]) {
+      const model = objectMember(objectMember(overrides, agent), "model");
+      if (typeof model === "string" || model === false) {
+        return model;
+      }
+    }
+  }
+
+  return undefined;
+}
+
+/** The model that the user's settings give each agent whose file has no `model` line. */
+export function subagentDefaultModelOf(settings: ModelScopeSettings): string | undefined {
+  return winningFirst(settings)
+    .map((file) => subagentsMember(file, "defaultModel"))
+    .find((model): model is string => typeof model === "string");
+}
+
 // The `modelScope` that counts. pi-subagents counts one of the project only
 // when it has a key that it knows.
 function modelScopeValue({ user, project }: ModelScopeSettings): unknown {
@@ -141,6 +183,15 @@ function modelScopeValue({ user, project }: ModelScopeSettings): unknown {
   )
     ? own
     : subagentsMember(user, "modelScope");
+}
+
+// The list of one agent. pi-subagents trims the names in the setting.
+function agentMember(agents: unknown, agent: string): unknown {
+  const key =
+    typeof agents === "object" && agents !== null
+      ? Object.keys(agents).find((name) => name.trim() === agent)
+      : undefined;
+  return key === undefined ? undefined : objectMember(agents, key);
 }
 
 /**
@@ -158,7 +209,7 @@ export function modelScopeOf(
   const own =
     sources.agent === undefined
       ? undefined
-      : ruleOf(objectMember(objectMember(value, "agents"), sources.agent));
+      : ruleOf(agentMember(objectMember(value, "agents"), sources.agent));
   const rules = [
     shared,
     ...(own === undefined

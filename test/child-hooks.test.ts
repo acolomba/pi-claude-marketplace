@@ -8,6 +8,7 @@ import childHooks from "../extensions/pi-claude-marketplace/child-hooks.ts";
 import {
   agentModelsOffered,
   offerAgentModels,
+  offerAgentStarts,
 } from "../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
 import { publishChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 
@@ -109,10 +110,10 @@ test("D-FCH-02: the entry asks for no hooks in a pi-subagents background child",
 });
 
 for (const { label, env, order } of [
-  { label: "in Pi's own process, before the hooks", env: {}, order: ["models", "hooks"] },
+  { label: "in Pi's own process, before the hooks", env: {}, order: ["models", "hooks", "starts"] },
   { label: "in the background", env: { PI_SUBAGENT_CHILD: "1" }, order: ["models"] },
 ]) {
-  test(`D-CPL4-09: the entry registers the models of agents on a child ${label}`, async () => {
+  test(`D-CPL4-09: the entry registers the models of agents, and in Pi's own process their starts, on a child ${label}`, async () => {
     // arrange
     const pi = childPi();
     const log: string[] = [];
@@ -128,6 +129,10 @@ for (const { label, env, order } of [
       [],
       slot,
     );
+    offerAgentStarts((childApi) => {
+      assert.strictEqual(childApi, pi);
+      log.push("starts");
+    }, slot);
 
     // act
     await childHooks(pi, slot, env);

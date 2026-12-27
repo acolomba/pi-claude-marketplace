@@ -16,6 +16,10 @@
 // agents name. It does so first and in every process, because pi-subagents
 // looks up the child's model as soon as the extensions are loaded.
 //
+// Last it registers the handler that gives a call of the child the real model
+// of an agent. It follows the hooks, so they judge the call as the model wrote
+// it.
+//
 // A background child loads the entry too. It loads the whole extension as
 // well, which runs its hooks, so the entry adds no hooks there. It does not
 // load the extension when the user gave it to Pi with `--extension` only, and
@@ -23,7 +27,11 @@
 // the models that the process inherits.
 
 import { isSubagentChild } from "./platform/subagent-child.ts";
-import { agentModelsOffered, registerOfferedModels } from "./shared/agent-model-slot.ts";
+import {
+  agentModelsOffered,
+  registerOfferedModels,
+  registerOfferedStarts,
+} from "./shared/agent-model-slot.ts";
 import { attachChildHooks } from "./shared/child-hooks-slot.ts";
 import { hookDebugLog } from "./shared/debug-log.ts";
 import { errorMessage } from "./shared/errors.ts";
@@ -67,5 +75,6 @@ export default async function childHooks(
 
   if (!background) {
     await attachChildHooks(pi, "child", slot);
+    registerOfferedStarts(pi, slot);
   }
 }

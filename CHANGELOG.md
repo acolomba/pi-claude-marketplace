@@ -2,8 +2,14 @@
 
 ## [Unreleased]
 
-- Claude model names, path rules, and plugin sources now work as in Claude Code.
+- Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`.
 
+  - An agent now runs on the `model` of its file. This can cost more or less than the model of the conversation. `--map-model` has no effect any more.
+  - An agent that you installed earlier changes with `reinstall` or with the next update of its plugin, also an automatic one.
+  - If you cannot run an agent's model, the agent runs on the model of the conversation, and a warning says so.
+  - Pi's model list now shows models of `claude-plugins`, which stand for the models of agents. Do not choose one for a conversation.
+  - If `subagents.modelScope` is strict, add `claude-plugins/*` to its list for `/run`, for workflows, and for other extensions.
+  - Before you remove this extension, uninstall or disable your plugins, because their agents now need it. After a downgrade, reinstall them.
   - `opus` and `best` now select Opus 5.6, and `sonnet` and `opusplan` select Sonnet 5.6, in skills, commands, and hooks.
   - If no provider with a key offers that version, the next older version of the same family runs. Before, the session's model ran.
   - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if no provider with a key offers their own version.
