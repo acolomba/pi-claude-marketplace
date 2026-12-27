@@ -5,8 +5,9 @@
  * the whole text of the file with the mode that the user gave it, and the text
  * can be no JSON. The move step takes a value out of the user's
  * claude-plugins.json. The link step leaves a link in the place of that file,
- * which no write of the extension follows. The check step compares the whole
- * text and the mode, so a load that changes either one fails (D-PO4-01).
+ * which no write of the extension follows, and the step after it puts the file
+ * back. The check step compares the whole text and the mode, so a load that
+ * changes either one fails (D-PO4-01).
  */
 
 import assert from "node:assert/strict";
@@ -51,6 +52,15 @@ Given(
     await rename(link, path.join(path.dirname(link), name));
     await symlink(name, link);
     assert.strictEqual((await lstat(link)).isSymbolicLink(), true, `${link} is not a link`);
+  },
+);
+
+When(
+  "the user puts the file {string} back in the place of the link at the claude-plugins.json of the {word} scope",
+  async function (this: ScenarioWorld, name: string, scope: string) {
+    const link = path.join(this.scopeRoot(scope), "claude-plugins.json");
+    await rename(path.join(path.dirname(link), name), link);
+    assert.strictEqual((await lstat(link)).isFile(), true, `${link} is not a file`);
   },
 );
 

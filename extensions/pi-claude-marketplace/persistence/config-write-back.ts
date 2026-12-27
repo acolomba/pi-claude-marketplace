@@ -156,19 +156,39 @@ function objectMember(
   return { ...member };
 }
 
+/** What one save changes in the options of one plugin. No key stands in both members. */
+export interface OptionsChange {
+  readonly set: ReadonlyMap<string, OptionValue>;
+  readonly remove: readonly string[];
+}
+
+/** Puts `child` in its place in `parent`, or takes it out when nothing stands in it. */
+function setOrDrop(
+  parent: Record<string, unknown>,
+  key: string,
+  child: Readonly<Record<string, unknown>>,
+): void {
+  if (Object.keys(child).length === 0) {
+    Reflect.deleteProperty(parent, key);
+  } else {
+    setOwn<unknown>(parent, key, child);
+  }
+}
+
 /**
- * D-PO1-01: sets the given option values of one plugin under `pluginConfigs`.
- * Every other member of the file, of the plugin's entry, and of its options
- * stays, and a key that stands there keeps its place. A level that is no
- * object is the user's own text, so it throws and nothing is written. The
- * error names the member and no value (D-PO1-09).
+ * D-PO1-01 / D-PO4-02: sets the option values of `set` for one plugin under
+ * `pluginConfigs` and takes the keys of `remove` out, in one write. Every other
+ * member of the file, of the plugin's entry, and of its options stays, and a key
+ * that stands there keeps its place. A level with nothing left in it goes. A
+ * level that is no object is the user's own text, so it throws and nothing is
+ * written. The error names the member and no value (D-PO1-09).
  */
 export async function writePluginOptions(
   current: ScopeConfig,
   targetConfigPath: string,
   scopeRoot: string,
   pluginId: string,
-  values: ReadonlyMap<string, OptionValue>,
+  { set, remove }: OptionsChange,
 ): Promise<void> {
   const file = basename(targetConfigPath);
   const patched: Record<string, unknown> = { ...current, schemaVersion: 1 };
@@ -179,13 +199,17 @@ export async function writePluginOptions(
     `the entry "${pluginId}" of "pluginConfigs" in ${file}`,
   );
   const options = objectMember(entry, "options", `"options" of "${pluginId}" in ${file}`);
-  for (const [key, value] of values) {
+  for (const key of remove) {
+    Reflect.deleteProperty(options, key);
+  }
+
+  for (const [key, value] of set) {
     setOwn(options, key, value);
   }
 
-  setOwn<unknown>(entry, "options", options);
-  setOwn<unknown>(configs, pluginId, entry);
-  setOwn<unknown>(patched, "pluginConfigs", configs);
+  setOrDrop(entry, "options", options);
+  setOrDrop(configs, pluginId, entry);
+  setOrDrop(patched, "pluginConfigs", configs);
   await saveConfig(targetConfigPath, patched, scopeRoot);
 }
 

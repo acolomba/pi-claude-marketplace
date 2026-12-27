@@ -1,8 +1,8 @@
 // orchestrators/plugin/configure.messaging.ts
 //
 // D-PO1-07: the rows and the sentences of `/claude:plugin configure`. A save is
-// one `configured` row for each scope that has the plugin, and a refusal is one
-// `failed` row. No text here takes a value that the user typed or saved
+// one `configured` row for each scope that has the plugin. A refusal, and a save
+// that stopped halfway (D-PO4-03), is one `failed` row. No text here takes a value that the user typed or saved
 // (D-PO1-09): the functions get keys only.
 
 import type {
@@ -72,7 +72,7 @@ export function unsyncedRow(
   };
 }
 
-/** The row of a call that saved nothing. */
+/** The row of a call that did not save every value. */
 export function configureFailedRow(
   plugin: string,
   scope: Scope,
@@ -104,18 +104,43 @@ export function undeclaredKeysSentence(
   return known.length === 0 ? refusal : `${refusal} Known options: ${known.join(", ")}.`;
 }
 
+/** The keys of a save that changed the secrets file and could not write claude-plugins.json. */
+export interface PartialSave {
+  /** The secrets that are saved. */
+  readonly saved: readonly string[];
+  /** The other keys, whose new values stand nowhere. */
+  readonly unsaved: readonly string[];
+  /** The other keys whose old values are out of the secrets file. */
+  readonly gone: readonly string[];
+  /** The secrets whose old values still stand in claude-plugins.json. */
+  readonly remaining: readonly string[];
+}
+
+/** Names the keys and gives the verb its number: "value of mode is", "values of mode, count are". */
+function valuesOf(keys: readonly string[]): string {
+  return keys.length === 1 ? `value of ${keys.join("")} is` : `values of ${keys.join(", ")} are`;
+}
+
 /**
- * The sentence for a save that took the old values of the keys `gone` out of
- * the secrets file and then could not write the new values of `keys` (D-PO4-03).
+ * Says what a save left behind that stopped between its two files, and what to
+ * do (D-PO4-03). Each part stands only for the keys that it concerns.
  */
-export function goneSecretsSentence(keys: readonly string[], gone: readonly string[]): string {
-  const values = keys.length === 1 ? "The value of" : "The values of";
-  const isNotSaved = keys.length === 1 ? "is not saved" : "are not saved";
-  const oldValues = gone.length === 1 ? "the old value of" : "the old values of";
-  const isGone = gone.length === 1 ? "is gone" : "are gone";
-  return (
-    `${values} ${keys.join(", ")} ${isNotSaved}, and ${oldValues} ${gone.join(", ")} ${isGone} ` +
-    "from claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is " +
-    "writable, and then run the command again."
-  );
+export function partialSaveSentence({ saved, unsaved, gone, remaining }: PartialSave): string {
+  const lost =
+    gone.length === 0
+      ? ""
+      : `, and the old ${valuesOf(gone)} gone from claude-plugins.secrets.json`;
+  return [
+    ...(saved.length === 0
+      ? []
+      : [
+          `The ${valuesOf(saved)} saved in claude-plugins.secrets.json, ` +
+            "but claude-plugins.json could not be written.",
+        ]),
+    ...(unsaved.length === 0 ? [] : [`The ${valuesOf(unsaved)} not saved${lost}.`]),
+    ...(remaining.length === 0
+      ? []
+      : [`The old ${valuesOf(remaining)} still in claude-plugins.json.`]),
+    "Make sure that the user's claude-plugins.json is writable, and then run the command again.",
+  ].join(" ");
 }

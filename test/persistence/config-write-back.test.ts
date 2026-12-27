@@ -232,17 +232,14 @@ describe("writePluginOptions", () => {
 `;
 
     // act
-    await writePluginOptions(
-      current,
-      filePath,
-      scopeRoot,
-      "demo@tools",
-      new Map<string, string | number | boolean>([
+    await writePluginOptions(current, filePath, scopeRoot, "demo@tools", {
+      set: new Map<string, string | number | boolean>([
         ["count", 3],
         ["mode", "slow"],
         ["loud", false],
       ]),
-    );
+      remove: [],
+    });
     const configBytes = await readFile(filePath, "utf8");
 
     // assert
@@ -256,7 +253,10 @@ describe("writePluginOptions", () => {
     const filePath = path.join(scopeRoot, "claude-plugins.json");
 
     // act
-    await writePluginOptions({}, filePath, scopeRoot, "demo@tools", new Map([["mode", "slow"]]));
+    await writePluginOptions({}, filePath, scopeRoot, "demo@tools", {
+      set: new Map([["mode", "slow"]]),
+      remove: [],
+    });
     const written: unknown = JSON.parse(await readFile(filePath, "utf8"));
 
     // assert
@@ -287,21 +287,74 @@ describe("writePluginOptions", () => {
 `;
 
     // act
-    await writePluginOptions(
-      current,
-      filePath,
-      scopeRoot,
-      "__proto__",
-      new Map([
+    await writePluginOptions(current, filePath, scopeRoot, "__proto__", {
+      set: new Map([
         ["__proto__", "slow"],
         ["constructor", "fast"],
       ]),
-    );
+      remove: [],
+    });
     const configBytes = await readFile(filePath, "utf8");
 
     // assert
     assert.strictEqual(configBytes, expectedBytes);
   });
+
+  for (const { label, config, set, remove, expected } of [
+    {
+      label: "sets and removes keys in one write, and the others keep their places",
+      config: '{"pluginConfigs":{"demo@tools":{"options":{"token":"old","mode":"fast","size":2}}}}',
+      set: new Map([["mode", "slow"]]),
+      remove: ["token"],
+      expected:
+        '{"pluginConfigs":{"demo@tools":{"options":{"mode":"slow","size":2}}},"schemaVersion":1}',
+    },
+    {
+      label: "takes the empty options and the empty entry away, and keeps a malformed entry",
+      config:
+        '{"pluginConfigs":{"lib@tools":"text","demo@tools":{"options":{"token":"old"}}},"future":1}',
+      set: new Map<string, string>(),
+      remove: ["token"],
+      expected: '{"pluginConfigs":{"lib@tools":"text"},"future":1,"schemaVersion":1}',
+    },
+    {
+      label: "keeps an entry with another member, without its empty options",
+      config: '{"pluginConfigs":{"demo@tools":{"options":{"token":"old"},"future":[1]}}}',
+      set: new Map<string, string>(),
+      remove: ["token"],
+      expected: '{"pluginConfigs":{"demo@tools":{"future":[1]}},"schemaVersion":1}',
+    },
+    {
+      label: "takes pluginConfigs away with its last entry",
+      config: '{"pluginConfigs":{"demo@tools":{"options":{"token":"old"}}},"plugins":{}}',
+      set: new Map<string, string>(),
+      remove: ["token"],
+      expected: '{"plugins":{},"schemaVersion":1}',
+    },
+    {
+      label: "changes nothing for a key that is not there",
+      config: '{"pluginConfigs":{"demo@tools":{"options":{"mode":"fast"}}},"schemaVersion":1}',
+      set: new Map<string, string>(),
+      remove: ["token", "constructor"],
+      expected: '{"pluginConfigs":{"demo@tools":{"options":{"mode":"fast"}}},"schemaVersion":1}',
+    },
+  ]) {
+    test(`D-PO4-02: ${label}`, async (t) => {
+      // arrange
+      const scopeRoot = await mkdtemp(path.join(os.tmpdir(), "config-write-back-options-remove-"));
+      t.after(() => rm(scopeRoot, { recursive: true, force: true }));
+      const filePath = path.join(scopeRoot, "claude-plugins.json");
+      const current = JSON.parse(config) as ScopeConfig;
+
+      // act
+      await writePluginOptions(current, filePath, scopeRoot, "demo@tools", { set, remove });
+      const written = JSON.stringify(JSON.parse(await readFile(filePath, "utf8")));
+
+      // assert
+      assert.strictEqual(written, expected);
+      assert.deepStrictEqual(current, JSON.parse(config));
+    });
+  }
 
   for (const { level, config, message } of [
     {
@@ -333,13 +386,10 @@ describe("writePluginOptions", () => {
       const current = JSON.parse(config) as ScopeConfig;
 
       // act
-      const attempt = writePluginOptions(
-        current,
-        filePath,
-        scopeRoot,
-        "demo@tools",
-        new Map([["mode", "slow"]]),
-      );
+      const attempt = writePluginOptions(current, filePath, scopeRoot, "demo@tools", {
+        set: new Map([["mode", "slow"]]),
+        remove: ["token"],
+      });
 
       // assert
       await assert.rejects(attempt, new TypeError(message));

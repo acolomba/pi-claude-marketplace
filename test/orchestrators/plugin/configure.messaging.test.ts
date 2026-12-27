@@ -5,7 +5,7 @@ import {
   CONFIGURE_CONTEXT,
   configuredRow,
   configureFailedRow,
-  goneSecretsSentence,
+  partialSaveSentence,
   undeclaredKeysSentence,
   unsyncedRow,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
@@ -151,42 +151,90 @@ describe("undeclaredKeysSentence", () => {
   }
 });
 
-describe("goneSecretsSentence", () => {
-  for (const { label, keys, gone, sentence } of [
+describe("partialSaveSentence", () => {
+  const RETRY =
+    "Make sure that the user's claude-plugins.json is writable, and then run the command again.";
+  const NOTHING = { saved: [], unsaved: [], gone: [], remaining: [] };
+
+  for (const { label, save, sentences } of [
     {
-      label: "one key whose old value is gone",
-      keys: ["mode"],
-      gone: ["mode"],
-      sentence:
+      label: "one saved secret",
+      save: { ...NOTHING, saved: ["token"] },
+      sentences: [
+        "The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json " +
+          "could not be written.",
+      ],
+    },
+    {
+      label: "two saved secrets",
+      save: { ...NOTHING, saved: ["token", "key"] },
+      sentences: [
+        "The values of token, key are saved in claude-plugins.secrets.json, but " +
+          "claude-plugins.json could not be written.",
+      ],
+    },
+    {
+      label: "one value that is not saved",
+      save: { ...NOTHING, unsaved: ["mode"] },
+      sentences: ["The value of mode is not saved."],
+    },
+    {
+      label: "two values that are not saved",
+      save: { ...NOTHING, unsaved: ["mode", "count"] },
+      sentences: ["The values of mode, count are not saved."],
+    },
+    {
+      label: "one value that is not saved and whose old value is gone",
+      save: { ...NOTHING, unsaved: ["mode"], gone: ["mode"] },
+      sentences: [
         "The value of mode is not saved, and the old value of mode is gone from " +
-        "claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is writable, " +
-        "and then run the command again.",
+          "claude-plugins.secrets.json.",
+      ],
     },
     {
-      label: "two keys, of which one had an old value",
-      keys: ["mode", "count"],
-      gone: ["mode"],
-      sentence:
+      label: "two values that are not saved, of which one had an old value",
+      save: { ...NOTHING, unsaved: ["mode", "count"], gone: ["mode"] },
+      sentences: [
         "The values of mode, count are not saved, and the old value of mode is gone from " +
-        "claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is writable, " +
-        "and then run the command again.",
+          "claude-plugins.secrets.json.",
+      ],
     },
     {
-      label: "two keys whose old values are gone",
-      keys: ["mode", "count"],
-      gone: ["mode", "count"],
-      sentence:
-        "The values of mode, count are not saved, and the old values of mode, count are gone from " +
-        "claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is writable, " +
-        "and then run the command again.",
+      label: "two values that are not saved and whose old values are gone",
+      save: { ...NOTHING, unsaved: ["mode", "count"], gone: ["mode", "count"] },
+      sentences: [
+        "The values of mode, count are not saved, and the old values of mode, count are gone " +
+          "from claude-plugins.secrets.json.",
+      ],
+    },
+    {
+      label: "one old value that is still there",
+      save: { ...NOTHING, remaining: ["token"] },
+      sentences: ["The old value of token is still in claude-plugins.json."],
+    },
+    {
+      label: "two old values that are still there",
+      save: { ...NOTHING, remaining: ["token", "key"] },
+      sentences: ["The old values of token, key are still in claude-plugins.json."],
+    },
+    {
+      label: "all of it in order",
+      save: { saved: ["token", "key"], unsaved: ["mode"], gone: ["mode"], remaining: ["token"] },
+      sentences: [
+        "The values of token, key are saved in claude-plugins.secrets.json, but " +
+          "claude-plugins.json could not be written.",
+        "The value of mode is not saved, and the old value of mode is gone from " +
+          "claude-plugins.secrets.json.",
+        "The old value of token is still in claude-plugins.json.",
+      ],
     },
   ]) {
     test(`names ${label} (D-PO4-03)`, () => {
       // act
-      const text = goneSecretsSentence(keys, gone);
+      const text = partialSaveSentence(save);
 
       // assert
-      assert.strictEqual(text, sentence);
+      assert.strictEqual(text, [...sentences, RETRY].join(" "));
     });
   }
 });

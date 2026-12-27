@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
@@ -829,6 +829,43 @@ describe("reportInstallOptions", () => {
         unsetOptions: { count: 2, required: 1 },
       },
       reason: "invalid options",
+      notices,
+    });
+  });
+
+  test("D-PO4-03: gives the lines of a save that stopped halfway and keeps the notices of the install", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-partial-options-");
+    const secretSchema = { ...schema, token: { ...schema.token, sensitive: true } };
+    const user = locationsFor("user", cwd);
+    await seedState(user.extensionRoot, stateWith(pluginRecord({ userConfig: secretSchema })));
+    const target = path.join(cwd, "synced.json");
+    await writeFile(target, JSON.stringify({ schemaVersion: 1 }));
+    await symlink(target, user.baseConfigJsonPath);
+    const pairs = ["token", "mode"].map((key) => ({ key, text: "marked" }));
+    const notices = [heldBack("user")];
+
+    // act
+    const report = await reportInstallOptions(
+      requestFor(cwd, { optionValues: { pairs, faults: [], projectTrusted: true } }),
+      { schema: secretSchema, needsReload: true, notices },
+    );
+
+    // assert
+    assert.deepStrictEqual(report, {
+      details: {
+        advisories: [
+          "--config was applied in part. To save the rest, run /claude:plugin configure app@mp KEY=VALUE.",
+          "The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json " +
+            "could not be written. The value of mode is not saved. Make sure that the user's " +
+            "claude-plugins.json is writable, and then run the command again.",
+          "saveConfig contains symlink claude-plugins.json -> synced.json " +
+            "(parent: agent, target: claude-plugins.json).",
+          "1 userConfig option not yet set -- run /claude:plugin configure app@mp KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 0 },
+      },
+      reason: "unreadable",
       notices,
     });
   });

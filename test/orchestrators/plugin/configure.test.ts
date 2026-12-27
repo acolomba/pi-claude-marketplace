@@ -4,7 +4,7 @@
 // states the notification and the bytes of the user's config file.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -198,6 +198,34 @@ test("D-PO1-07: gives every undeclared key in one line and each refused value it
     severity: "error",
   });
   assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+});
+
+test("D-PO4-03: a save that stopped halfway is one failed row with what is saved and the error", async (t) => {
+  // arrange
+  const tree = await createTree(t, "partial");
+  await seedDemo(tree.user, OPTIONS);
+  const target = path.join(tree.cwd, "synced.json");
+  await writeFile(target, JSON.stringify(DECLARED));
+  await symlink(target, tree.user.baseConfigJsonPath);
+
+  // act
+  const notification = await configure(tree, [
+    { key: "token", text: MARKED },
+    { key: "mode", text: "slow" },
+  ]);
+
+  // assert
+  assert.deepStrictEqual(notification, {
+    message:
+      "A plugin operation has failed.\n\n● catalog [user]\n" +
+      "  ⊘ demo (failed) {unreadable}\n" +
+      "    cause: The value of token is saved in claude-plugins.secrets.json, but " +
+      "claude-plugins.json could not be written. The value of mode is not saved. Make sure that " +
+      "the user's claude-plugins.json is writable, and then run the command again.\n" +
+      "    cause: saveConfig contains symlink claude-plugins.json -> synced.json " +
+      "(parent: agent, target: claude-plugins.json).",
+    severity: "error",
+  });
 });
 
 test("D-PO1-07: gives JSON output one cause entry for each reason and no other member", async (t) => {

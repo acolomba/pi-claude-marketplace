@@ -15,8 +15,10 @@
 //
 // The secrets file is written first. The same write takes out the old values of
 // the other keys, because a value there would win over the one in
-// `claude-plugins.json` (D-PO4-02). A file that a save does not change is not
-// written.
+// `claude-plugins.json`, and the write of that file takes out the old values of
+// the secrets (D-PO4-02). A file that a save does not change is not written.
+// When only the second write fails, the answer says which values are saved, and
+// the same command run again completes the save (D-PO4-03).
 //
 // The project scope's record is read without its lock, as `list` reads it,
 // because the save changes nothing of the project.
@@ -65,7 +67,7 @@ import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
 import { syncPluginOptionServers } from "../reconcile/option-withhold.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
 
-import { goneSecretsSentence, undeclaredKeysSentence } from "./configure.messaging.ts";
+import { partialSaveSentence, undeclaredKeysSentence } from "./configure.messaging.ts";
 
 import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -116,15 +118,16 @@ export interface SavedScope {
   readonly failure?: OptionSyncFailure;
 }
 
-/** The closed-set reason of a save that judged the pairs, or tried to, and wrote nothing. */
+/** The closed-set reason of a save that judged the pairs, or tried to, and saved no value. */
 export type OptionSaveRefusal =
   "not installed" | "invalid options" | ReturnType<typeof writeFailureReason>;
 
 /**
  * What a save gives: the scopes that have the plugin, of the user scope before
  * the project scope, and the notices of their servers; or why nothing was
- * saved. `scope` is the scope whose record or file refused, and `sentences`
- * holds one text for each cause.
+ * saved. `partial` is a save whose secrets are saved and whose write of
+ * `claude-plugins.json` failed (D-PO4-03). `scope` is the scope whose record or
+ * file refused, and `sentences` holds one text for each cause.
  */
 export type OptionSaveAnswer =
   | {
@@ -138,12 +141,21 @@ export type OptionSaveAnswer =
       readonly reason: OptionSaveRefusal;
       readonly sentences: readonly string[];
     }
+  | {
+      readonly kind: "partial";
+      readonly scope: Scope;
+      readonly reason: ReturnType<typeof writeFailureReason>;
+      readonly sentences: readonly string[];
+    }
   | { readonly kind: "not-written"; readonly refusal: ConfigWriteRefusal };
 
 type RefusedSave = Extract<OptionSaveAnswer, { kind: "refused" }>;
 
-/** The scopes of a write that ran, or the refusal that kept it from running. */
-type SaveOutcome = { readonly kind: "saved"; readonly scopes: readonly SavedScope[] } | RefusedSave;
+/** A save that did not save every value. */
+type StoppedSave = RefusedSave | Extract<OptionSaveAnswer, { kind: "partial" }>;
+
+/** The scopes of a save that wrote every value, or why it stopped. */
+type SaveOutcome = { readonly kind: "saved"; readonly scopes: readonly SavedScope[] } | StoppedSave;
 
 /** One installation of the plugin, and the scope whose state records it. */
 export interface InstalledPlugin {
@@ -164,10 +176,9 @@ function refusedIn(
   return { kind: "refused", scope, reason, sentences };
 }
 
-/** The refusal of a write that threw. The sentences of `before` stand before its error. */
-function writeFailed(scope: Scope, err: unknown, before: readonly string[] = []): RefusedSave {
-  const sentences = [...before, redactAbsolutePaths(errorMessage(err))];
-  return refusedIn(scope, writeFailureReason(err), sentences);
+/** The refusal of a write that threw. */
+function writeFailed(scope: Scope, err: unknown): RefusedSave {
+  return refusedIn(scope, writeFailureReason(err), [redactAbsolutePaths(errorMessage(err))]);
 }
 
 /** The plugin's records in `scopes`, in the order of `scopes`. It takes no lock. */
@@ -361,29 +372,58 @@ async function writeSecrets(
 }
 
 /**
- * Writes the judged values, the secrets first (D-PO4-03). It gives the refusal
- * of a write that failed, which says so when an old value is gone already.
+ * Puts the other values into the user's `claude-plugins.json` and takes the old
+ * values of the new secrets out of it. When the write fails after the secrets
+ * file changed, the answer says what that left behind.
  */
+async function writePlainValues(
+  { user, pluginId, current, assertLockHeld }: SaveTarget,
+  { values, secrets }: JudgedValues,
+  gone: readonly string[],
+  scope: Scope,
+): Promise<StoppedSave | undefined> {
+  const old = savedOptionsIn(current).of(pluginId);
+  const remaining =
+    old.kind === "values" ? [...secrets.keys()].filter((key) => old.values.has(key)) : [];
+  if (values.size === 0 && remaining.length === 0) {
+    return undefined;
+  }
+
+  try {
+    assertLockHeld();
+    await writePluginOptions(current, user.baseConfigJsonPath, user.scopeRoot, pluginId, {
+      set: values,
+      remove: remaining,
+    });
+    return undefined;
+  } catch (err) {
+    const failure = writeFailed(scope, err);
+    if (secrets.size === 0 && gone.length === 0) {
+      return failure;
+    }
+
+    const save = { saved: [...secrets.keys()], unsaved: [...values.keys()], gone, remaining };
+    const sentences = [partialSaveSentence(save), ...failure.sentences];
+    return secrets.size === 0
+      ? { ...failure, sentences }
+      : { kind: "partial", scope, reason: writeFailureReason(err), sentences };
+  }
+}
+
+/** Writes the judged values, the secrets first (D-PO4-03). It gives why it stopped, if it did. */
 async function writeValues(
   target: SaveTarget,
   judged: JudgedValues,
   scope: Scope,
-): Promise<RefusedSave | undefined> {
-  const { user, pluginId, current, assertLockHeld } = target;
-  const { values } = judged;
-  let gone: readonly string[] = [];
+): Promise<StoppedSave | undefined> {
+  let gone: readonly string[];
   try {
     gone = await writeSecrets(target, judged);
-    if (values.size > 0) {
-      assertLockHeld();
-      await writePluginOptions(current, user.baseConfigJsonPath, user.scopeRoot, pluginId, values);
-    }
-
-    return undefined;
   } catch (err) {
-    const before = gone.length === 0 ? [] : [goneSecretsSentence([...values.keys()], gone)];
-    return writeFailed(scope, err, before);
+    return writeFailed(scope, err);
   }
+
+  return writePlainValues(target, judged, gone, scope);
 }
 
 /**
@@ -429,9 +469,9 @@ async function saveOptions(
   }
 
   const target: SaveTarget = { user, pluginId, current, secretsFile, assertLockHeld };
-  const refusal = await writeValues(target, judged, first.scope);
-  if (refusal !== undefined) {
-    return refusal;
+  const stopped = await writeValues(target, judged, first.scope);
+  if (stopped !== undefined) {
+    return stopped;
   }
 
   const scopes = installed.map(({ scope, record }): SavedScope => ({
@@ -490,10 +530,20 @@ export async function savePluginOptions(
   const { cwd } = request;
   const user = locationsFor("user", cwd);
   let saved: SaveOutcome;
+  // A lost lock makes the guard throw its own error in place of an answer. The
+  // answer of a save that stopped says more, so it is kept here.
+  const kept: { stopped?: StoppedSave } = {};
   try {
     const outcome = await writeConfigUnderLock(
       { cwd, loc: user, filePath: user.baseConfigJsonPath },
-      (current, assertLockHeld) => saveOptions(request, user, current, assertLockHeld),
+      async (current, assertLockHeld) => {
+        const answer = await saveOptions(request, user, current, assertLockHeld);
+        if (answer.kind !== "saved") {
+          kept.stopped = answer;
+        }
+
+        return answer;
+      },
     );
     if (outcome.kind !== "written") {
       return { kind: "not-written", refusal: outcome };
@@ -501,7 +551,7 @@ export async function savePluginOptions(
 
     saved = outcome.written;
   } catch (err) {
-    return writeFailed("user", err);
+    return kept.stopped ?? writeFailed("user", err);
   }
 
   return saved.kind === "saved" ? syncSavedScopes(request, saved.scopes, sync) : saved;

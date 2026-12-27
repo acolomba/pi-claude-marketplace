@@ -1476,3 +1476,195 @@ test("OPTST-02: a save during another one is refused as lock held, and both file
     secrets: { pluginSecrets: { "demo@catalog": { token: SECRET } } },
   });
 });
+
+test("D-PO4-02: takes the old values of the new secrets out of claude-plugins.json in the write of the other values", async (t) => {
+  // arrange
+  const tree = await createTree(t, "old-plain-values");
+  await seedDemo(tree.user, OPTIONS);
+  await writeUserConfig(tree, {
+    ...DECLARED,
+    pluginConfigs: { "demo@catalog": { options: { token: "dummy-value-6", mode: "fast" } } },
+  });
+  const renameSpy = t.mock.method(fs, "rename");
+
+  // act
+  const { kind } = await savePluginOptions(
+    requestFor(tree, [
+      { key: "token", text: SECRET },
+      { key: "mode", text: "slow" },
+    ]),
+    () => Promise.resolve([]),
+  );
+
+  // assert
+  assert.strictEqual(kind, "saved");
+  assert.strictEqual(renameSpy.mock.callCount(), 2);
+  assert.deepStrictEqual(await storedValues(tree), {
+    config: { ...DECLARED, pluginConfigs: { "demo@catalog": { options: { mode: "slow" } } } },
+    secrets: { pluginSecrets: { "demo@catalog": { token: SECRET } } },
+  });
+});
+
+test("D-PO4-02: a secret alone takes its old value out of claude-plugins.json", async (t) => {
+  // arrange
+  const tree = await createTree(t, "old-plain-value-alone");
+  await seedDemo(tree.user, OPTIONS);
+  await writeUserConfig(tree, {
+    ...DECLARED,
+    pluginConfigs: { "demo@catalog": { options: { token: "dummy-value-6" } } },
+  });
+
+  // act
+  const { kind } = await save(tree, [{ key: "token", text: SECRET }]);
+
+  // assert
+  assert.strictEqual(kind, "saved");
+  assert.deepStrictEqual(await storedValues(tree), {
+    config: DECLARED,
+    secrets: { pluginSecrets: { "demo@catalog": { token: SECRET } } },
+  });
+});
+
+const RETRY =
+  "Make sure that the user's claude-plugins.json is writable, and then run the command again.";
+const TOKEN_SAVED =
+  "The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json " +
+  "could not be written.";
+const LINK_ERROR =
+  "saveConfig contains symlink claude-plugins.json -> synced.json " +
+  "(parent: agent, target: claude-plugins.json).";
+
+for (const { label, options, oldSecrets, pairs, kind, sentence, secrets } of [
+  {
+    label: "a secret and another value",
+    options: undefined,
+    oldSecrets: {},
+    pairs: [
+      { key: "token", text: SECRET },
+      { key: "mode", text: MARKED },
+    ],
+    kind: "partial",
+    sentence: `${TOKEN_SAVED} The value of mode is not saved. ${RETRY}`,
+    secrets: { token: SECRET },
+  },
+  {
+    label: "a secret alone with an old value in claude-plugins.json",
+    options: { token: "dummy-value-6" },
+    oldSecrets: {},
+    pairs: [{ key: "token", text: SECRET }],
+    kind: "partial",
+    sentence: `${TOKEN_SAVED} The old value of token is still in claude-plugins.json. ${RETRY}`,
+    secrets: { token: SECRET },
+  },
+  {
+    label: "another value alone with an old value in the secrets file",
+    options: undefined,
+    oldSecrets: { mode: "dummy-value-6", token: "dummy-value-8" },
+    pairs: [{ key: "mode", text: MARKED }],
+    kind: "refused",
+    sentence:
+      "The value of mode is not saved, and the old value of mode is gone from " +
+      `claude-plugins.secrets.json. ${RETRY}`,
+    secrets: { token: "dummy-value-8" },
+  },
+  {
+    label: "all of them at once",
+    options: { token: "dummy-value-6" },
+    oldSecrets: { mode: "dummy-value-6", token: "dummy-value-8" },
+    pairs: [
+      { key: "mode", text: MARKED },
+      { key: "count", text: "3" },
+      { key: "token", text: SECRET },
+    ],
+    kind: "partial",
+    sentence:
+      `${TOKEN_SAVED} The values of mode, count are not saved, and the old value of mode is gone ` +
+      "from claude-plugins.secrets.json. The old value of token is still in " +
+      `claude-plugins.json. ${RETRY}`,
+    secrets: { token: SECRET },
+  },
+]) {
+  test(`D-PO4-03: a failed write of claude-plugins.json says what it left behind for ${label}`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "second-write-fails");
+    await seedDemo(tree.user, OPTIONS);
+    const target = path.join(tree.cwd, "synced.json");
+    const before = JSON.stringify({
+      ...DECLARED,
+      ...(options !== undefined && { pluginConfigs: { "demo@catalog": { options } } }),
+    });
+    await writeFile(target, before);
+    await symlink(target, tree.user.baseConfigJsonPath);
+    await writeSecrets(tree, oldSecrets);
+    const sync = t.mock.fn(() => Promise.resolve([]));
+
+    // act
+    const answer = await savePluginOptions(requestFor(tree, pairs), sync);
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      kind,
+      scope: "user",
+      reason: "unreadable",
+      sentences: [sentence, LINK_ERROR],
+    });
+    assert.strictEqual(sync.mock.callCount(), 0);
+    assert.strictEqual(await readFile(target, "utf8"), before);
+    assert.deepStrictEqual(await storedJson(tree.user.secretsJsonPath), {
+      pluginSecrets: { "demo@catalog": secrets },
+    });
+  });
+}
+
+for (const { label, pairs, kind, sentence, secrets } of [
+  {
+    label: "after a new secret",
+    pairs: [
+      { key: "token", text: SECRET },
+      { key: "count", text: "3" },
+    ],
+    kind: "partial",
+    sentence: `${TOKEN_SAVED} The value of count is not saved. ${RETRY}`,
+    secrets: { mode: "dummy-value-6", token: SECRET },
+  },
+  {
+    label: "after an old value was taken out",
+    pairs: [{ key: "mode", text: "slow" }],
+    kind: "refused",
+    sentence:
+      "The value of mode is not saved, and the old value of mode is gone from " +
+      `claude-plugins.secrets.json. ${RETRY}`,
+    secrets: { token: "dummy-value-8" },
+  },
+]) {
+  test(`D-06 / D-PO4-03: a lock that is lost ${label} stops the write of claude-plugins.json`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "lock-lost-between");
+    await seedDemo(tree.user, OPTIONS);
+    const before = await writeUserConfig(tree, DECLARED);
+    await writeSecrets(tree, { mode: "dummy-value-6", token: "dummy-value-8" });
+    const loseLock = loseLockOnDemand(t);
+    const rename = fs.rename;
+    t.mock.method(fs, "rename", (...args: Parameters<typeof rename>) => {
+      rename(...args);
+      loseLock();
+    });
+    const sync = t.mock.fn(() => Promise.resolve([]));
+
+    // act
+    const answer = await savePluginOptions(requestFor(tree, pairs), sync);
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      kind,
+      scope: "user",
+      reason: "unreadable",
+      sentences: [sentence, LOCK_LOST],
+    });
+    assert.strictEqual(sync.mock.callCount(), 0);
+    assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+    assert.deepStrictEqual(await storedJson(tree.user.secretsJsonPath), {
+      pluginSecrets: { "demo@catalog": secrets },
+    });
+  });
+}
