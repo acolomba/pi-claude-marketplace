@@ -78,13 +78,15 @@ export async function mcpServerEntries(
 
 // pi-mcp-adapter names a tool `mcp__<key>_<tool>`. A recovered full name is
 // compared in place of a cut one, and a cut inside the prefix names no server.
+// A tool of a server in memory has its key beside it, and only the entry with
+// exactly that key serves it, whatever Pi's name of the tool is (D-PO5-04).
 function adapterServes(entry: McpServerEntry, tool: McpToolIdentity): boolean {
   return serverPrefixNames(`${MCP_TOOL_PREFIX}${entry.adapterKey}_`, tool);
 }
 
 /**
  * The server of `tool`: by its registered name under Pi's built-in MCP, else
- * by pi-mcp-adapter's key prefix. Nothing when no entry names it, or when two
+ * by its key in pi-mcp-adapter. Nothing when no entry names it, or when two
  * entries that name it are different servers.
  */
 export function findMcpServer(

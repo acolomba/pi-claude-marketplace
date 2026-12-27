@@ -527,6 +527,7 @@ export default async function claudeMarketplaceExtension(
     resolveTypedExpansion: createTypedExpansionResolver(pi, pluginNames),
     isBackgroundRun: subagentBus.isBackgroundRun,
     ownModelSwitches,
+    memoryServers,
     ...(child
       ? {}
       : {

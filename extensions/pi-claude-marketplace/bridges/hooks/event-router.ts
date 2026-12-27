@@ -1101,6 +1101,14 @@ export interface RegisterHooksBridgeOptions {
    */
   readonly ownModelSwitches?: OwnModelSwitches;
   /**
+   * D-PO5-04: the live set of the keys that this session registered with
+   * pi-mcp-adapter in memory. The extension factory passes the one set that it
+   * gives the judge of the tool limits, so a hook and a limit place each tool
+   * on the same server. A child in Pi's own process has no MCP server and
+   * passes none.
+   */
+  readonly memoryServers?: ReadonlySet<string>;
+  /**
    * D-RG9-01: the idle clock's delay, timer, and background runs. The
    * extension factory passes them, so a run that ends in the terminal runs the
    * idle Notification hooks after the delay. A registration without them
@@ -2188,7 +2196,7 @@ async function registerHooksBridgeWith(
   // D-P5-07: both tool handlers of this generation share one view, so they
   // read the proxy rule's implementation at most once together. Creating the
   // view reads nothing (MSEL-01).
-  const tools = createHookToolView(pi);
+  const tools = createHookToolView(pi, { memoryServers: opts.memoryServers });
   // HEVT-05, HEVT-06: the observer of this generation's foreground children.
   // A child's updates may start it, and its result ends it before the
   // result's PostToolUse hooks run, so the order is Claude Code's.

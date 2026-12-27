@@ -32,6 +32,7 @@ import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain
 import { createJsonCapture } from "../../edge/json-capture.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { adapterCommand, toolInfo } from "../../platform/pi-inventory-seed.ts";
 import { piModel } from "../../platform/pi-model-seed.ts";
 
 import { createPromptRegistry } from "./prompt-registry.ts";
@@ -10222,6 +10223,212 @@ describe("built-in MCP tool names in tool results and if fields (MHK-01)", () =>
       assert.deepStrictEqual(
         received.map(({ pluginId }) => pluginId),
         ran,
+      );
+    });
+  }
+});
+
+const MEMORY_PI_NAME = "mcp__plugin_my_demo_srv___get_it";
+const MEMORY_CLAUDE_NAME = "mcp__plugin_my-demo_srv__get_it";
+const MEMORY_IF_CONTEXT = { homedir: "/home/tester", cwd: "/workspace", projectRoot: "/workspace" };
+
+/**
+ * The view of a session that registered `key` with pi-mcp-adapter in memory,
+ * where Pi lists the tool `toolName` in the namespace `namespace`.
+ */
+function createMemoryToolView(key: string, toolName: string, namespace: string): HookToolView {
+  return createHookToolView(
+    {
+      getAllTools: () => [{ ...toolInfo(toolName), namespace: { name: namespace } }],
+      getCommands: () => [adapterCommand()],
+    },
+    { memoryServers: new Set([key]) },
+  );
+}
+
+/** One hook for each way to name the tool `get-it`, and two for other names. */
+function memoryToolEntries(claudeEvent: BucketAEvent): RoutingEntry[] {
+  return [
+    ...builtinToolEntries(claudeEvent, [
+      { pluginId: "literal", rawMatcher: "mcp__plugin_my-demo_srv__get-it" },
+      { pluginId: "prefix", rawMatcher: "mcp__plugin_my-demo_srv__.*" },
+      { pluginId: "folded", rawMatcher: "mcp__plugin_my_demo_srv__get_it" },
+      { pluginId: "other-tool", rawMatcher: "mcp__plugin_my-demo_srv__put-it" },
+    ]),
+    ...[
+      { pluginId: "if-literal", rule: "mcp__plugin_my-demo_srv__get-it" },
+      { pluginId: "if-prefix", rule: "mcp__plugin_my-demo_srv__*" },
+      { pluginId: "if-folded", rule: "mcp__plugin_my_demo_srv__*" },
+    ].map(({ pluginId, rule }, index) =>
+      createRoutingEntry({
+        pluginId,
+        claudeEvent,
+        rawMatcher: "*",
+        declarationIndex: 4 + index,
+        ifPredicate: compileIfPredicate(rule, claudeEvent, MEMORY_IF_CONTEXT),
+      }),
+    ),
+  ];
+}
+
+describe("tools of an MCP server registered in memory (D-PO5-04)", () => {
+  test("a PreToolUse hook that names the tool, its server, or either in its if field runs and sees Claude's name", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    runtime.setRoutingBucket("PreToolUse", memoryToolEntries("PreToolUse"));
+    const received: ReceivedEvent[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createMemoryToolView("plugin_my-demo_srv_", MEMORY_PI_NAME, "mcp__plugin_my_demo_srv_"),
+    );
+
+    // act
+    await handler(
+      createToolCallEvent(MEMORY_PI_NAME, { text: "ping" }),
+      createExtensionContext("/workspace/memory"),
+    );
+
+    // assert
+    const hookEvent = createToolCallEvent(MEMORY_CLAUDE_NAME, { text: "ping" });
+    assert.deepStrictEqual(received, [
+      { pluginId: "literal", event: hookEvent },
+      { pluginId: "prefix", event: hookEvent },
+      { pluginId: "if-literal", event: hookEvent },
+      { pluginId: "if-prefix", event: hookEvent },
+    ]);
+  });
+
+  for (const { claudeEvent, isError } of [
+    { claudeEvent: "PostToolUse", isError: false },
+    { claudeEvent: "PostToolUseFailure", isError: true },
+  ] as const) {
+    test(`a ${claudeEvent} hook that names the tool, its server, or either in its if field runs and sees Claude's name`, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      runtime.advanceGeneration();
+      runtime.setRoutingBucket(claudeEvent, memoryToolEntries(claudeEvent));
+      const received: ReceivedEvent[] = [];
+      const handler = toolResultCompositeHandler(
+        runtime,
+        runtime.currentGeneration(),
+        undefined,
+        createEventKeepingExecutor({}, received),
+        createMemoryToolView("plugin_my-demo_srv_", MEMORY_PI_NAME, "mcp__plugin_my_demo_srv_"),
+      );
+
+      // act
+      await handler(
+        builtinToolResultEvent(isError, MEMORY_PI_NAME),
+        createExtensionContext("/workspace/memory"),
+      );
+
+      // assert
+      const hookEvent = builtinToolResultEvent(isError, MEMORY_CLAUDE_NAME);
+      assert.deepStrictEqual(received, [
+        { pluginId: "literal", event: hookEvent },
+        { pluginId: "prefix", event: hookEvent },
+        { pluginId: "if-literal", event: hookEvent },
+        { pluginId: "if-prefix", event: hookEvent },
+      ]);
+    });
+  }
+
+  test("a hook that names a tool whose name is cut runs and sees the cut end that Pi gives", async () => {
+    // arrange
+    const runtime = createHooksRuntime();
+    runtime.advanceGeneration();
+    const tool = "long_tool_name_".repeat(5);
+    const cutName = "mcp__plugin_demo_srv___long_tool_name_long_tool_name_lo_8e33430d";
+    runtime.setRoutingBucket(
+      "PreToolUse",
+      builtinToolEntries("PreToolUse", [
+        { pluginId: "literal", rawMatcher: `mcp__plugin_demo_srv__${tool}` },
+      ]),
+    );
+    const received: ReceivedEvent[] = [];
+    const handler = compositeHandlerFor(
+      runtime,
+      "PreToolUse",
+      runtime.currentGeneration(),
+      undefined,
+      createEventKeepingExecutor({}, received),
+      createMemoryToolView("plugin_demo_srv_", cutName, "mcp__plugin_demo_srv_"),
+    );
+
+    // act
+    await handler(
+      createToolCallEvent(cutName, { text: "ping" }),
+      createExtensionContext("/workspace/memory"),
+    );
+
+    // assert
+    assert.deepStrictEqual(received, [
+      {
+        pluginId: "literal",
+        event: createToolCallEvent(
+          "mcp__plugin_demo_srv__long_tool_name_long_tool_name_lo_8e33430d",
+          { text: "ping" },
+        ),
+      },
+    ]);
+  });
+
+  for (const { title, key, proxy, input, ran } of [
+    {
+      title: "a tool call through the server's own proxy starts no hook",
+      key: "plugin_my-demo_srv_",
+      proxy: "mcp__plugin_my_demo_srv_",
+      input: { tool: "get-it", args: {} },
+      ran: [],
+    },
+    {
+      title: "a tool call through the own proxy of a server whose key holds __ starts no hook",
+      key: "plugin_demo_a__b_",
+      proxy: "mcp__plugin_demo_a__b_",
+      input: { tool: "echo", args: {} },
+      ran: [],
+    },
+    {
+      title: "a search through the server's own proxy starts the hooks under the proxy's name",
+      key: "plugin_my-demo_srv_",
+      proxy: "mcp__plugin_my_demo_srv_",
+      input: { search: "get" },
+      ran: ["mcp__plugin_my_demo_srv_"],
+    },
+  ]) {
+    test(title, async () => {
+      // arrange
+      const runtime = createHooksRuntime();
+      runtime.advanceGeneration();
+      runtime.setRoutingBucket(
+        "PreToolUse",
+        builtinToolEntries("PreToolUse", [{ pluginId: "any", rawMatcher: "*" }]),
+      );
+      const received: ReceivedEvent[] = [];
+      const handler = compositeHandlerFor(
+        runtime,
+        "PreToolUse",
+        runtime.currentGeneration(),
+        undefined,
+        createEventKeepingExecutor({}, received),
+        createMemoryToolView(key, proxy, proxy),
+      );
+
+      // act
+      await handler(
+        createToolCallEvent(proxy, input),
+        createExtensionContext("/workspace/memory-proxy"),
+      );
+
+      // assert
+      assert.deepStrictEqual(
+        received,
+        ran.map((name) => ({ pluginId: "any", event: createToolCallEvent(name, input) })),
       );
     });
   }

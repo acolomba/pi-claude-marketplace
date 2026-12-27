@@ -195,7 +195,7 @@ export interface HookToolViewSources {
    * D-PO5-04: the live set of the keys that this session registered in memory.
    * A child in Pi's own process has no MCP server and passes none.
    */
-  readonly memoryServers?: ReadonlySet<string>;
+  readonly memoryServers?: ReadonlySet<string> | undefined;
 }
 
 /**
