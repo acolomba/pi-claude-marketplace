@@ -830,7 +830,7 @@ Feature: Hook options
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 644 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
 
       """
     Given the scripted model plays these steps:
@@ -849,7 +849,7 @@ Feature: Hook options
     Then the hooks show the user no messages
     Then the secrets file of the user scope has the mode 644 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
 
       """
 
@@ -919,7 +919,7 @@ Feature: Hook options
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has written the secrets file of the project scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
 
       """
     Given the scripted model plays these steps:
@@ -937,7 +937,7 @@ Feature: Hook options
     Then the hooks show the user no messages
     Then the secrets file of the project scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } } }
 
       """
 
@@ -971,7 +971,7 @@ Feature: Hook options
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "mode": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "dummy-value-7" } } } }
 
       """
     Given the scripted model plays these steps:
@@ -1018,7 +1018,7 @@ Feature: Hook options
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "AB": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "AB": "dummy-value-7" } } } }
 
       """
     Given the user has reloaded pi
@@ -1064,7 +1064,7 @@ Feature: Hook options
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": dummy-value-7 } } } }
       """
     Given the scripted model plays these steps:
       | reply |

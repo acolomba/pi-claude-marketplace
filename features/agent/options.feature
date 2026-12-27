@@ -617,7 +617,7 @@ Feature: Agent options
     When the user moves the option "note" of the plugin "demo@fixtures" by hand from claude-plugins.json to a secrets file with the mode 600
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "note": "core" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "core" } } } }
       """
     When the user reloads pi
     Then the session reports no results

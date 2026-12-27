@@ -30,9 +30,8 @@
 // for the schemaVersion-1 config family. Future schema versions land in a
 // successor file, not by bumping this literal.
 
-import { basename } from "node:path";
-
-import { ownValue, setOwn } from "../shared/own-key.ts";
+import { changedStore, type EntryChange } from "../domain/option-stores.ts";
+import { ownValue } from "../shared/own-key.ts";
 
 import {
   saveConfig,
@@ -138,89 +137,26 @@ export async function writePluginConfigEntry(
   await saveConfig(targetConfigPath, patched, scopeRoot);
 }
 
-/** A copy of the object under `key`, empty when the key is absent. Any other value is refused. */
-function objectMember(
-  parent: Readonly<Record<string, unknown>>,
-  key: string,
-  subject: string,
-): Record<string, unknown> {
-  const member = ownValue(parent, key);
-  if (member === undefined) {
-    return {};
-  }
-
-  if (typeof member !== "object" || member === null || Array.isArray(member)) {
-    throw new TypeError(`${subject} is not an object`);
-  }
-
-  return { ...member };
-}
-
-/** What one save changes in the options of one plugin. No key stands in both members. */
-export interface OptionsChange {
-  readonly set: ReadonlyMap<string, OptionValue>;
-  readonly remove: readonly string[];
-}
-
-/** Puts `child` in its place in `parent`, or takes it out when nothing stands in it. */
-function setOrDrop(
-  parent: Record<string, unknown>,
-  key: string,
-  child: Readonly<Record<string, unknown>>,
-): void {
-  if (Object.keys(child).length === 0) {
-    Reflect.deleteProperty(parent, key);
-  } else {
-    setOwn<unknown>(parent, key, child);
-  }
-}
-
 /**
- * D-PO1-01 / D-PO4-02: sets the option values of `set` for one plugin under
- * `pluginConfigs` and takes the keys of `remove` out, in one write. Every other
- * member of the file, of the plugin's entry, and of its options stays, and a key
- * that stands there keeps its place. A level with nothing left in it goes. A
- * level that is no object is the user's own text, so it throws and nothing is
- * written. The error names the member and no value (D-PO1-09).
- *
- * D-PO-06: the entry stands under the owner's key, which names the source of the
- * marketplace. The member `marketplace` tells the person who reads the file the
- * name of that marketplace. It goes with the last option.
+ * D-PO1-01 / D-PO4-02: sets the option values of `set` for one plugin and takes
+ * the keys of `remove` out, in one write. Everything else in the config stays.
+ * The entry goes by the plugin and the source of its marketplace (D-PO-06), and
+ * `domain/option-stores.ts` changes it. A level that is no object throws, and
+ * nothing is written.
  */
 export async function writePluginOptions(
   current: ScopeConfig,
   targetConfigPath: string,
   scopeRoot: string,
   owner: OptionOwner,
-  { set, remove }: OptionsChange,
+  change: EntryChange<OptionValue>,
 ): Promise<void> {
-  const file = basename(targetConfigPath);
-  const patched: Record<string, unknown> = { ...current, schemaVersion: 1 };
-  const configs = objectMember(patched, "pluginConfigs", `"pluginConfigs" in ${file}`);
-  const entry = objectMember(
-    configs,
-    owner.key,
-    `the entry of ${owner.id} in "pluginConfigs" in ${file}`,
+  const patched = { ...current, schemaVersion: 1 };
+  await saveConfig(
+    targetConfigPath,
+    changedStore(patched, "claude-plugins.json", owner, change),
+    scopeRoot,
   );
-  const options = objectMember(entry, "options", `"options" of ${owner.id} in ${file}`);
-  for (const key of remove) {
-    Reflect.deleteProperty(options, key);
-  }
-
-  for (const [key, value] of set) {
-    setOwn(options, key, value);
-  }
-
-  if (Object.keys(options).length === 0) {
-    Reflect.deleteProperty(entry, "marketplace");
-  } else {
-    entry.marketplace = owner.marketplace;
-  }
-
-  setOrDrop(entry, "options", options);
-  setOrDrop(configs, owner.key, entry);
-  setOrDrop(patched, "pluginConfigs", configs);
-  await saveConfig(targetConfigPath, patched, scopeRoot);
 }
 
 /**

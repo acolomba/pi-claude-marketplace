@@ -454,7 +454,11 @@ describe("syncPluginOptionServers", () => {
       );
       await writeFile(
         user.secretsJsonPath,
-        JSON.stringify({ pluginSecrets: { "demo@mp": { token: "dummy-value-7" } } }),
+        JSON.stringify({
+          pluginSecrets: {
+            [savedKey("demo@mp", path.join(cwd, "mp"))]: { options: { token: "dummy-value-7" } },
+          },
+        }),
         { mode: 0o600 },
       );
       await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry() }));

@@ -691,8 +691,11 @@ Feature: Plugin install options
       """
       {
         "pluginSecrets": {
-          "demo@fixtures": {
-            "token": "dummy-value-7"
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "dummy-value-7"
+            }
           }
         }
       }
@@ -737,8 +740,11 @@ Feature: Plugin install options
       """
       {
         "pluginSecrets": {
-          "demo@fixtures": {
-            "token": "dummy-value-7"
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
+            "options": {
+              "token": "dummy-value-7"
+            }
           }
         }
       }

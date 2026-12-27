@@ -268,7 +268,8 @@ for (const { label, entry, expected } of [
   });
 }
 
-const DEMO_SECRETS = '{"pluginSecrets":{"demo@fixtures":{"token":"dummy-value-7"}}}';
+const DEMO_SECRETS =
+  '{"pluginSecrets":{"demo@/marketplaces/fixtures":{"options":{"token":"dummy-value-7"}}}}';
 const DEMO_VALUES = '{"pluginConfigs":{"demo@/marketplaces/fixtures":{"options":{"mode":"slow"}}}}';
 const SLOW_MODE = { kind: "values", values: new Map([["mode", "slow"]]) } as const;
 const TOKEN_SECRET = { kind: "values", values: new Map([["token", "dummy-value-7"]]) } as const;
@@ -305,6 +306,14 @@ for (const { label, config, secrets, demo, other } of [
     secrets: "marked",
     demo: { ...SLOW_MODE, secrets: SECRETS_UNREADABLE },
     other: { ...NOTHING_SAVED, secrets: SECRETS_UNREADABLE },
+  },
+  {
+    label: "no secrets of an entry under the marketplace name",
+    config: DEMO_VALUES,
+    secrets:
+      '{"pluginSecrets":{"demo@fixtures":{"token":"dummy-value-7","options":{"token":"dummy-value-7"}}}}',
+    demo: SLOW_MODE,
+    other: NOTHING_SAVED,
   },
 ] satisfies readonly {
   readonly label: string;

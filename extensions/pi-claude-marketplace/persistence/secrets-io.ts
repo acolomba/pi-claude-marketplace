@@ -1,11 +1,10 @@
 // persistence/secrets-io.ts
 //
 // D-PO4-01: the one reader and the one writer of the secrets file,
-// `claude-plugins.secrets.json` in the user scope. The file has the shape of
-// Claude Code's credentials file: a text for each option key, under
-// `pluginSecrets` and the plugin id, `<plugin>@<marketplace>`. This file still
-// goes by the name of the marketplace, while `claude-plugins.json` goes by its
-// source (D-PO-06).
+// `claude-plugins.secrets.json` in the user scope. What an entry looks like and
+// how a save changes it is the rule of `domain/option-stores.ts`: an entry goes
+// by the plugin and the source of its marketplace, as in `claude-plugins.json`
+// (D-PO-06), and its secrets stand in the member `options`.
 //
 // OPTST-04: every text in this file can be a secret. The message of the JSON
 // parser holds a piece of the text, and the message of a failed read can end up
@@ -17,14 +16,16 @@
 // of the user scope, and a file that cannot be read has no content to give. The
 // path must hold no link, because the atomic write would follow one and put the
 // secrets where the link points (NFR-10).
-//
-// What the content holds for one plugin is the rule of `domain/option-stores.ts`.
 
 import { readFile } from "node:fs/promises";
 
-import { isJsonObject, type SecretsFile } from "../domain/option-stores.ts";
+import {
+  changedStore,
+  isJsonObject,
+  type EntryChange,
+  type SecretsFile,
+} from "../domain/option-stores.ts";
 import { atomicWriteSecretJson } from "../shared/atomic-json.ts";
-import { ownValue } from "../shared/own-key.ts";
 import { assertPathInside } from "../shared/path-safety.ts";
 
 import { missingPolicyFile } from "./config-merge.ts";
@@ -33,12 +34,6 @@ import type { OptionOwner } from "../domain/option-values.ts";
 import type { ScopedLocations } from "./locations.ts";
 
 const SECRETS_FILE = "claude-plugins.secrets.json";
-
-const NOT_AN_OBJECT = `"pluginSecrets" in ${SECRETS_FILE} is not an object`;
-
-function entryNotAnObject(pluginId: string): string {
-  return `the entry "${pluginId}" of "pluginSecrets" in ${SECRETS_FILE} is not an object`;
-}
 
 const UNREADABLE_FILE: SecretsFile = {
   kind: "unreadable",
@@ -57,79 +52,19 @@ export async function loadSecretsFile(user: ScopedLocations): Promise<SecretsFil
   }
 }
 
-/** The `pluginSecrets` of a content, empty when it has none. The error names the member only. */
-function pluginSecretsIn(
-  content: Readonly<Record<string, unknown>>,
-): Readonly<Record<string, unknown>> {
-  const secrets = ownValue(content, "pluginSecrets");
-  if (secrets === undefined) {
-    return {};
-  }
-
-  if (!isJsonObject(secrets)) {
-    throw new TypeError(NOT_AN_OBJECT);
-  }
-
-  return secrets;
-}
-
-/** Writes the content with `secrets` in the place of its `pluginSecrets`, which goes when empty. */
-async function writePluginSecretsMember(
-  user: ScopedLocations,
-  content: Readonly<Record<string, unknown>>,
-  secrets: Readonly<Record<string, unknown>>,
-): Promise<void> {
-  const members = new Map(Object.entries(content));
-  if (Object.keys(secrets).length === 0) {
-    members.delete("pluginSecrets");
-  } else {
-    members.set("pluginSecrets", secrets);
-  }
-
-  await assertPathInside(user.scopeRoot, user.secretsJsonPath, SECRETS_FILE);
-  await atomicWriteSecretJson(user.secretsJsonPath, Object.fromEntries(members));
-}
-
-/** What one save changes in the secrets of one plugin. No key stands in both members. */
-export interface SecretsChange {
-  readonly set: ReadonlyMap<string, string>;
-  readonly remove: readonly string[];
-}
-
 /**
  * D-PO4-02 / D-PO4-03: takes the keys of `remove` out of the entry of one plugin
- * and saves the texts of `set` there, in one write. A key that stands there keeps
- * its place, and a new one comes last. An entry with no key left goes, and every
- * other plugin and every other member of `content` stays. The content of an
- * absent file is `{}`.
+ * and saves the texts of `set` there, in one write. Everything else in `content`
+ * stays. The content of an absent file is `{}`. A level that is no object
+ * throws, and nothing is written.
  */
 export async function writePluginSecrets(
   user: ScopedLocations,
   content: Readonly<Record<string, unknown>>,
   owner: OptionOwner,
-  { set, remove }: SecretsChange,
+  change: EntryChange<string>,
 ): Promise<void> {
-  const secrets = pluginSecretsIn(content);
-  const entry = ownValue(secrets, owner.id);
-  if (entry !== undefined && !isJsonObject(entry)) {
-    throw new TypeError(entryNotAnObject(owner.id));
-  }
-
-  const texts = new Map(Object.entries(entry ?? {}));
-  for (const key of remove) {
-    texts.delete(key);
-  }
-
-  for (const [key, text] of set) {
-    texts.set(key, text);
-  }
-
-  const plugins = new Map(Object.entries(secrets));
-  if (texts.size === 0) {
-    plugins.delete(owner.id);
-  } else {
-    plugins.set(owner.id, Object.fromEntries(texts));
-  }
-
-  await writePluginSecretsMember(user, content, Object.fromEntries(plugins));
+  const changed = changedStore(content, SECRETS_FILE, owner, change);
+  await assertPathInside(user.scopeRoot, user.secretsJsonPath, SECRETS_FILE);
+  await atomicWriteSecretJson(user.secretsJsonPath, changed);
 }

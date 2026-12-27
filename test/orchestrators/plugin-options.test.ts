@@ -106,11 +106,18 @@ async function seedSavedOptions(
   );
 }
 
-/** Writes the user's secrets file with the secrets of each named plugin. */
+/**
+ * Writes the user's secrets file with the secrets of each named plugin of the
+ * marketplace in the folder `sourceRoot`.
+ */
 async function seedSecrets(
   scope: OptionScope,
-  pluginSecrets: Readonly<Record<string, unknown>>,
+  plugins: Readonly<Record<string, unknown>>,
+  sourceRoot: string,
 ): Promise<void> {
+  const pluginSecrets = Object.fromEntries(
+    Object.entries(plugins).map(([id, options]) => [savedKey(id, sourceRoot), { options }]),
+  );
   await writeFile(
     path.join(scope.agentDir, "claude-plugins.secrets.json"),
     JSON.stringify({ pluginSecrets }),
@@ -1003,7 +1010,11 @@ for (const { label, apply } of [
     const beta = ownedName("user", "catalog", "beta", "team");
     const before = { ...scope.env };
     await seedSavedOptions(scope, {}, path.join(scope.cwd, "catalog"));
-    await seedSecrets(scope, { "alpha@catalog": { team: "dummy-value-7" } });
+    await seedSecrets(
+      scope,
+      { "alpha@catalog": { team: "dummy-value-7" } },
+      path.join(scope.cwd, "catalog"),
+    );
 
     // act
     await apply(variables, scope.cwd);
@@ -1052,7 +1063,11 @@ for (const { file, seed } of [
   {
     file: "the secrets file",
     seed: (scope: OptionScope) =>
-      seedSecrets(scope, { "alpha@catalog": { team: "dummy-value-7" } }),
+      seedSecrets(
+        scope,
+        { "alpha@catalog": { team: "dummy-value-7" } },
+        path.join(scope.cwd, "catalog"),
+      ),
   },
 ]) {
   test(`D-PO4-04: a load sets no variable for a sensitive option with a value in ${file}`, async (t) => {

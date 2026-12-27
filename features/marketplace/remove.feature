@@ -1087,7 +1087,7 @@ Feature: Marketplace remove
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "zebra@tools": { "token": "dummy-value-7" }, "amber@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "zebra@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "amber@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
     Given the config bytes of the user scope are remembered
     When the user runs "/claude:plugin marketplace remove tools --scope project"
@@ -1102,7 +1102,7 @@ Feature: Marketplace remove
     Then the config bytes of the user scope are unchanged
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "zebra@tools": { "token": "dummy-value-7" }, "amber@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "zebra@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "amber@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
 
   Scenario: Removing a marketplace from the user scope keeps the saved options and the secrets of its plugins (D-PO-05)
@@ -1120,7 +1120,7 @@ Feature: Marketplace remove
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "zebra@tools": { "token": "dummy-value-7" }, "amber@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "zebra@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "amber@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
     When the user runs "/claude:plugin marketplace remove tools --scope user"
     Then the result has these fields:
@@ -1137,7 +1137,7 @@ Feature: Marketplace remove
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "zebra@tools": { "token": "dummy-value-7" }, "amber@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "zebra@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } }, "amber@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
 
   Scenario: A plugin of a removed marketplace that the user installs again gets its saved options and its secrets (D-PO-05)
@@ -1166,7 +1166,7 @@ Feature: Marketplace remove
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "zebra@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "zebra@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install zebra@tools --scope project", which did not fail

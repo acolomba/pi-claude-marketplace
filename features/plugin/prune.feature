@@ -681,7 +681,7 @@ Feature: Plugin prune
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "lib@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
     Given the config bytes of the user scope are remembered
     When the user runs "/claude:plugin prune --scope project"
@@ -695,7 +695,7 @@ Feature: Plugin prune
     Then the config bytes of the user scope are unchanged
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "lib@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
 
   Scenario: Pruning the user scope keeps the saved options and the secrets of the dependency that it removes (D-PO-05)
@@ -713,7 +713,7 @@ Feature: Plugin prune
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "lib@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
     When the user runs "/claude:plugin prune --scope user"
     Then the result has these fields:
@@ -729,7 +729,7 @@ Feature: Plugin prune
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
-      { "pluginSecrets": { "lib@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
 
   Scenario: A pruned dependency that the user installs again gets its saved options and its secrets (D-PO-05)
@@ -759,7 +759,7 @@ Feature: Plugin prune
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "lib@tools": { "token": "dummy-value-7" } } }
+      { "pluginSecrets": { "lib@{home}/marketplaces/tools": { "options": { "token": "dummy-value-7" } } } }
       """
     Given the marketplace "tools" is added to the project scope
     Given the user has run "/claude:plugin install app@tools --scope project", which did not fail

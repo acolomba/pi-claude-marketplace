@@ -8,7 +8,9 @@
  * claude-plugins.json. The link step leaves a link in the place of that file,
  * which no write of the extension follows, and the step after it puts the file
  * back. The check step compares the whole text and the mode, so a load that
- * changes either one fails (D-PO4-01).
+ * changes either one fails (D-PO4-01). The setup step and the check step expand
+ * the folder tokens, because a secret stands under the folder of its marketplace
+ * (D-PO-06).
  *
  * The search step lists every file of the sandbox that holds a text, so a file
  * that nobody thought of shows up in the list (D-PO4-05). The saved session step
@@ -33,7 +35,7 @@ import path from "node:path";
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { savedOptionsKey } from "../../lib/published-marketplace.ts";
-import { projectTokens } from "../../lib/run-tokens.ts";
+import { expandFolders, projectTokens } from "../../lib/run-tokens.ts";
 import { latestSessionFile, sessionsFolder } from "../../lib/saved-sessions.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -95,7 +97,7 @@ interface SessionEntry {
 Given(
   "the user has written the secrets file of the {word} scope by hand with the mode {word} and this text:",
   async function (this: ScenarioWorld, scope: string, mode: string, text: string) {
-    await writeSecretsFile(secretsPath(this, scope), text, mode);
+    await writeSecretsFile(secretsPath(this, scope), expandFolders(text, this.tokens), mode);
   },
 );
 
@@ -138,7 +140,8 @@ When(
     assert.ok(typeof value === "string", `expected a saved text for the option ${key}`);
     Reflect.deleteProperty(options, key);
     await writeFile(configFile, `${JSON.stringify(config, null, 2)}\n`);
-    const entry = `${JSON.stringify(plugin)}: { ${JSON.stringify(key)}: ${JSON.stringify(value)} }`;
+    const saved = `{ ${JSON.stringify(key)}: ${JSON.stringify(value)} }`;
+    const entry = `${JSON.stringify(savedKey)}: { "options": ${saved} }`;
     await writeSecretsFile(secretsPath(this, "user"), `{ "pluginSecrets": { ${entry} } }`, mode);
   },
 );
@@ -146,7 +149,10 @@ When(
 Then(
   "the secrets file of the {word} scope has the mode {word} and this text:",
   async function (this: ScenarioWorld, scope: string, mode: string, text: string) {
-    assert.deepStrictEqual(await secretsFileOf(secretsPath(this, scope)), { text, mode });
+    assert.deepStrictEqual(await secretsFileOf(secretsPath(this, scope)), {
+      text: expandFolders(text, this.tokens),
+      mode,
+    });
   },
 );
 

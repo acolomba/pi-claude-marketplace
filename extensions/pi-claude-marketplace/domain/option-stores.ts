@@ -1,28 +1,33 @@
 // domain/option-stores.ts
 //
-// D-PO1-01 / D-PO4-01: what the two files of the user hold for one plugin:
-// `claude-plugins.json` under `pluginConfigs`, and `claude-plugins.secrets.json`
-// under `pluginSecrets`. This module reads parsed content only. It imports no
-// module that reads or writes a file, so a program can load it without the rest
-// of the extension.
+// D-PO1-01 / D-PO4-01: what the two files of the user hold for one plugin, and
+// what a save changes there. `claude-plugins.json` keeps the values under
+// `pluginConfigs`, and `claude-plugins.secrets.json` keeps the secrets under
+// `pluginSecrets`. An entry has one form in both files (D-PO5-07): the owner's
+// key, the member `marketplace`, and the member `options` with the values.
+//
+// D-PO-06: the key names the plugin and the source of its marketplace, so a
+// plugin from another source with the same two names gets nothing. Nothing here
+// looks an entry up by the name of a marketplace, not even when the source gives
+// none: a second lookup would hand a secret to another source. The member
+// `marketplace` is for the person who reads the file, and no lookup reads it.
+//
+// This module takes parsed content only. It imports no module that reads or
+// writes a file, so a program can load it without the rest of the extension.
 //
 // Whether a value fits its option is the rule of `domain/option-values.ts`. The
 // reader refuses a unit as small as it can be: the member of all plugins, or the
 // entry of one plugin (D-PO4-02).
 //
-// A reason names the file and the member and never a value (D-PO1-09). Every
-// text in the secrets file can be a secret (D-PO4-05).
+// A reason names the plugin, the file, and the member, and never a value
+// (D-PO1-09). Every text in the secrets file can be a secret (D-PO4-05).
 
-import { ownValue } from "../shared/own-key.ts";
+import { optionStoreMember, type OptionStoreFile } from "../shared/option-remedies.ts";
+import { ownValue, setOwn } from "../shared/own-key.ts";
 
 import type { OptionOwner, SavedPluginOptions, SavedSecrets } from "./option-values.ts";
 
-/** The user scope's base config, which holds the saved values that are no secrets. */
-const STORE_FILE = "claude-plugins.json";
-
-const SECRETS_FILE = "claude-plugins.secrets.json";
-
-const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
+type JsonObject = Readonly<Record<string, unknown>>;
 
 /** What one read of the secrets file found. */
 export type SecretsFile =
@@ -41,75 +46,131 @@ export function isJsonObject(value: unknown): value is Readonly<Record<string, u
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function unreadable(reason: string): SavedPluginOptions {
-  return { kind: "unreadable", reason };
+/** The three levels that lead to the values of one plugin. A level that the file lacks is absent. */
+interface StoredLevels {
+  readonly kind: "levels";
+  readonly plugins?: JsonObject | undefined;
+  readonly entry?: JsonObject | undefined;
+  readonly options?: JsonObject | undefined;
 }
 
-function savedFor(
-  configs: Readonly<Record<string, unknown>>,
-  owner: OptionOwner,
-): SavedPluginOptions {
-  const entry = ownValue(configs, owner.key);
-  if (entry === undefined) {
-    return NOTHING_SAVED;
+/** Finds the levels of the plugin of `owner`, or says which one is no object. */
+function levelsOf(
+  content: JsonObject,
+  file: OptionStoreFile,
+  { id, key }: OptionOwner,
+): StoredLevels | { readonly kind: "unreadable"; readonly reason: string } {
+  const member = optionStoreMember(file);
+  const plugins = ownValue(content, member);
+  if (plugins !== undefined && !isJsonObject(plugins)) {
+    return { kind: "unreadable", reason: `"${member}" in ${file} is not an object` };
   }
 
-  if (!isJsonObject(entry)) {
-    return unreadable(
-      `the entry of ${owner.id} in "pluginConfigs" in ${STORE_FILE} is not an object`,
-    );
+  const entry = ownValue(plugins, key);
+  if (entry !== undefined && !isJsonObject(entry)) {
+    return {
+      kind: "unreadable",
+      reason: `the entry of ${id} in "${member}" in ${file} is not an object`,
+    };
   }
 
   const options = ownValue(entry, "options");
-  if (options === undefined) {
-    return NOTHING_SAVED;
+  if (options !== undefined && !isJsonObject(options)) {
+    return { kind: "unreadable", reason: `"options" of ${id} in ${file} is not an object` };
   }
 
-  return isJsonObject(options)
-    ? { kind: "values", values: new Map(Object.entries(options)) }
-    : unreadable(`"options" of ${owner.id} in ${STORE_FILE} is not an object`);
+  return { kind: "levels", plugins, entry, options };
+}
+
+/** The values that `content` holds for the plugin of `owner`, or nothing when it has none. */
+function valuesIn(
+  content: JsonObject,
+  file: OptionStoreFile,
+  owner: OptionOwner,
+): SavedSecrets | undefined {
+  const levels = levelsOf(content, file, owner);
+  if (levels.kind === "unreadable") {
+    return levels;
+  }
+
+  return levels.options === undefined
+    ? undefined
+    : { kind: "values", values: new Map(Object.entries(levels.options)) };
 }
 
 /** Judges the saved option values of every plugin in a user scope's base config, without the secrets. */
 export function savedOptionsIn(config: Readonly<Record<string, unknown>>): SavedOptions {
-  const configs = ownValue(config, "pluginConfigs");
-  if (configs === undefined) {
-    return { of: () => NOTHING_SAVED };
-  }
-
-  return isJsonObject(configs)
-    ? { of: (owner) => savedFor(configs, owner) }
-    : { of: () => unreadable(`"pluginConfigs" in ${STORE_FILE} is not an object`) };
+  return { of: (owner) => valuesIn(config, "claude-plugins.json", owner) ?? { kind: "none" } };
 }
 
 /** The secrets of the plugin of `owner`, or nothing when the file holds none for it. */
 export function secretsOf(file: SecretsFile, owner: OptionOwner): SavedSecrets | undefined {
-  if (file.kind === "absent") {
-    return undefined;
+  switch (file.kind) {
+    case "absent":
+      return undefined;
+    case "unreadable":
+      return file;
+    case "read":
+      return valuesIn(file.content, "claude-plugins.secrets.json", owner);
+  }
+}
+
+/** What one save changes in the entry of one plugin. No key stands in both members. */
+export interface EntryChange<Value> {
+  readonly set: ReadonlyMap<string, Value>;
+  readonly remove: readonly string[];
+}
+
+/** Puts `child` in its place in `parent`, or takes it out when nothing stands in it. */
+function setOrDrop(parent: Record<string, unknown>, key: string, child: JsonObject): void {
+  if (Object.keys(child).length === 0) {
+    Reflect.deleteProperty(parent, key);
+  } else {
+    setOwn<unknown>(parent, key, child);
+  }
+}
+
+/**
+ * D-PO4-02 / D-PO5-07: the content of `file` with the entry of `owner` changed.
+ * It takes the keys of `remove` out and saves the values of `set`. Every other
+ * member of the file, of the entry, and of its options stays. A key that stands
+ * there keeps its place, and a new one comes last. A level with nothing left in
+ * it goes, and the member `marketplace` goes with the last option.
+ *
+ * It throws when a level is no object, because that is the user's own text. The
+ * error is the reason that the reader gives.
+ */
+export function changedStore(
+  content: Readonly<Record<string, unknown>>,
+  file: OptionStoreFile,
+  owner: OptionOwner,
+  { set, remove }: EntryChange<unknown>,
+): Record<string, unknown> {
+  const levels = levelsOf(content, file, owner);
+  if (levels.kind === "unreadable") {
+    throw new TypeError(levels.reason);
   }
 
-  if (file.kind === "unreadable") {
-    return file;
+  const options: Record<string, unknown> = { ...levels.options };
+  for (const key of remove) {
+    Reflect.deleteProperty(options, key);
   }
 
-  const secrets = ownValue(file.content, "pluginSecrets");
-  if (secrets === undefined) {
-    return undefined;
+  for (const [key, value] of set) {
+    setOwn(options, key, value);
   }
 
-  if (!isJsonObject(secrets)) {
-    return { kind: "unreadable", reason: `"pluginSecrets" in ${SECRETS_FILE} is not an object` };
+  const entry: Record<string, unknown> = { ...levels.entry };
+  if (Object.keys(options).length === 0) {
+    Reflect.deleteProperty(entry, "marketplace");
+  } else {
+    entry.marketplace = owner.marketplace;
   }
 
-  const entry = ownValue(secrets, owner.id);
-  if (entry === undefined) {
-    return undefined;
-  }
-
-  return isJsonObject(entry)
-    ? { kind: "values", values: new Map(Object.entries(entry)) }
-    : {
-        kind: "unreadable",
-        reason: `the entry "${owner.id}" of "pluginSecrets" in ${SECRETS_FILE} is not an object`,
-      };
+  const plugins: Record<string, unknown> = { ...levels.plugins };
+  const changed: Record<string, unknown> = { ...content };
+  setOrDrop(entry, "options", options);
+  setOrDrop(plugins, owner.key, entry);
+  setOrDrop(changed, optionStoreMember(file), plugins);
+  return changed;
 }

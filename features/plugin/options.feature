@@ -1389,10 +1389,10 @@ Feature: Plugin options
       """
 
     Examples:
-      | fault                                | text                                                                 | reason                                                                                       |
-      | the file is no JSON                  | { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } } | claude-plugins.secrets.json cannot be read                                                   |
-      | pluginSecrets is no object           | { "pluginSecrets": ["dummy-value-7"] }                               | "pluginSecrets" in claude-plugins.secrets.json is not an object                              |
-      | the entry of the plugin is no object | { "pluginSecrets": { "demo@fixtures": "dummy-value-7" } }            | the entry "demo@fixtures" of "pluginSecrets" in claude-plugins.secrets.json is not an object |
+      | fault                                | text                                                                                                    | reason                                                                                        |
+      | the file is no JSON                  | { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": dummy-value-7 } } } } | claude-plugins.secrets.json cannot be read                                                    |
+      | pluginSecrets is no object           | { "pluginSecrets": ["dummy-value-7"] }                                                                  | "pluginSecrets" in claude-plugins.secrets.json is not an object                               |
+      | the entry of the plugin is no object | { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": "dummy-value-7" } }                           | the entry of demo@fixtures in "pluginSecrets" in claude-plugins.secrets.json is not an object |
 
   Scenario: A reload names both files while neither can be read (D-PO4-02)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
@@ -1417,7 +1417,7 @@ Feature: Plugin options
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": dummy-value-7 } } } }
       """
     When the user reloads pi
     Then the session reports these results:
@@ -1451,7 +1451,7 @@ Feature: Plugin options
     Given the marketplace "fixtures" is added to the project scope
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "team": dummy-value-7 } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "team": dummy-value-7 } } } }
       """
     Given a config in scope user and layer base, with this text:
       """
@@ -1500,7 +1500,7 @@ Feature: Plugin options
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "team": dummy-value-7 } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "team": dummy-value-7 } } } }
       """
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
     Then pi's terminal shows this result of the command:
@@ -1529,7 +1529,7 @@ Feature: Plugin options
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-7", "pin": "dummy-value-8" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7", "pin": "dummy-value-8" } } } }
       """
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
@@ -1573,7 +1573,7 @@ Feature: Plugin options
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "token": dummy-value-7 } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "token": dummy-value-7 } } } }
       """
     When the user runs "/claude:plugin info demo@fixtures"
     Then the result has these fields:
@@ -1610,7 +1610,7 @@ Feature: Plugin options
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
-      { "pluginSecrets": { "demo@fixtures": { "count": "dummy-value-7" } } }
+      { "pluginSecrets": { "demo@{home}/marketplaces/fixtures": { "options": { "count": "dummy-value-7" } } } }
       """
     When the user reloads pi
     Then the session reports these results:
@@ -1631,8 +1631,11 @@ Feature: Plugin options
       """
       {
         "pluginSecrets": {
-          "demo@fixtures": {
-            "count": "3"
+          "demo@{home}/marketplaces/fixtures": {
+            "options": {
+              "count": "3"
+            },
+            "marketplace": "fixtures"
           }
         }
       }
