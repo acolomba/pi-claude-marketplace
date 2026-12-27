@@ -32,6 +32,9 @@ const WORDS = ["opus", "sonnet", "haiku", "fable", "best", "opusplan"];
 
 const LEVELS = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 
+/** The variable while the main session runs on `SCRIPTED` and no child starts an agent. */
+const MAIN_TEXT = '{"parent":"faux/scripted","ids":[]}';
+
 const MAIN_FILE = "/sessions/main.jsonl";
 const CHILD_FILE = "/sessions/main/child.jsonl";
 
@@ -53,8 +56,12 @@ interface RecordingPi extends AgentModelsPi, PiInventory {
   readonly events: string[];
   /** Runs the handlers of a child's first or later turn. */
   readonly startTurn: (ctx: ModelsContext) => void;
-  /** Runs the handlers around a call of the tool `toolName`, and `during` between them. */
-  readonly callTool: (toolName: string, ctx: ModelsContext, during: () => void) => void;
+  /** Runs the handlers of the start of the call `id` of the tool `toolName`. */
+  readonly startCall: (toolName: string, ctx: ModelsContext, id?: string) => void;
+  /** Runs the handlers of the end of the call `id`, which Pi also sends for a refused call. */
+  readonly endCall: (toolName: string, ctx: ModelsContext, id?: string) => void;
+  /** Runs the handlers of the end of the session. */
+  readonly shutDown: (ctx: ModelsContext) => void;
 }
 
 interface RecordingPiSeed {
@@ -79,10 +86,14 @@ function recordingPi({ tools = ["subagent"] }: RecordingPiSeed = {}): RecordingP
     startTurn: (ctx) => {
       fire({ type: "before_agent_start" }, ctx);
     },
-    callTool: (toolName, ctx, during) => {
-      fire(Object.assign({ type: "tool_call" }, { toolName }), ctx);
-      during();
-      fire(Object.assign({ type: "tool_result" }, { toolName }), ctx);
+    startCall: (toolName, ctx, id = "call-1") => {
+      fire(Object.assign({ type: "tool_call" }, { toolName, toolCallId: id }), ctx);
+    },
+    endCall: (toolName, ctx, id = "call-1") => {
+      fire(Object.assign({ type: "tool_execution_end" }, { toolName, toolCallId: id }), ctx);
+    },
+    shutDown: (ctx) => {
+      fire({ type: "session_shutdown" }, ctx);
     },
     registerVirtualModel: (model) => {
       models.push(model);
@@ -726,15 +737,13 @@ describe("a child that starts agents", () => {
       const env: NodeJS.ProcessEnv = {};
       mainSession(slot, SCRIPTED, env);
       childSession(slot).startTurn(contextOf({ model: OPUS_4_8, file: CHILD_FILE }));
-      const texts: (string | undefined)[] = [];
       const ctx = contextOf({ file: CHILD_FILE, ...(model === undefined ? {} : { model }) });
 
       // act
-      childSession(slot).callTool("subagent", ctx, () => texts.push(env[VARIABLE]));
+      childSession(slot).startCall("subagent", ctx);
 
       // assert
-      assert.deepStrictEqual(texts, [text]);
-      assert.deepStrictEqual(env, { [VARIABLE]: '{"parent":"faux/scripted","ids":[]}' });
+      assert.deepStrictEqual(env, { [VARIABLE]: text });
     });
   }
 
@@ -743,15 +752,95 @@ describe("a child that starts agents", () => {
     const slot = {};
     const env: NodeJS.ProcessEnv = {};
     mainSession(slot, SCRIPTED, env);
+
+    // act
+    childSession(slot).startCall("bash", contextOf({ model: OPUS_4_8 }));
+
+    // assert
+    assert.deepStrictEqual(env, { [VARIABLE]: MAIN_TEXT });
+  });
+
+  test("D-CPL4-09: the end of its call, which a refused call has too, gives the variable the main session's model back", () => {
+    // arrange
+    const slot = {};
+    const env: NodeJS.ProcessEnv = {};
+    mainSession(slot, SCRIPTED, env);
+    const child = childSession(slot);
+    const ctx = contextOf({ model: OPUS_4_8 });
+    child.startCall("subagent", ctx);
+
+    // act
+    child.endCall("subagent", ctx);
+
+    // assert
+    assert.deepStrictEqual(env, { [VARIABLE]: MAIN_TEXT });
+  });
+
+  test("D-CPL4-09: with two calls open in one child, only the end of the last one gives the main session's model back", () => {
+    // arrange
+    const slot = {};
+    const env: NodeJS.ProcessEnv = {};
+    mainSession(slot, SCRIPTED, env);
+    const child = childSession(slot);
+    const ctx = contextOf({ model: OPUS_4_8 });
+    child.startCall("subagent", ctx, "first");
+    child.startCall("subagent", ctx, "second");
     const texts: (string | undefined)[] = [];
 
     // act
-    childSession(slot).callTool("bash", contextOf({ model: OPUS_4_8 }), () =>
-      texts.push(env[VARIABLE]),
-    );
+    for (const id of ["first", "second"]) {
+      child.endCall("subagent", ctx, id);
+      texts.push(env[VARIABLE]);
+    }
 
     // assert
-    assert.deepStrictEqual(texts, ['{"parent":"faux/scripted","ids":[]}']);
+    assert.deepStrictEqual(texts, ['{"parent":"faux/claude-opus-4-8","ids":[]}', MAIN_TEXT]);
+  });
+
+  test("D-CPL4-09: the end of another tool's call leaves the variable to the open call", () => {
+    // arrange
+    const slot = {};
+    const env: NodeJS.ProcessEnv = {};
+    mainSession(slot, SCRIPTED, env);
+    const child = childSession(slot);
+    const ctx = contextOf({ model: OPUS_4_8 });
+    child.startCall("subagent", ctx, "open");
+
+    // act
+    child.endCall("bash", ctx, "other");
+
+    // assert
+    assert.deepStrictEqual(env, { [VARIABLE]: '{"parent":"faux/claude-opus-4-8","ids":[]}' });
+  });
+
+  test("D-CPL4-09: a child that ends during its call gives the variable the main session's model back", () => {
+    // arrange
+    const slot = {};
+    const env: NodeJS.ProcessEnv = {};
+    mainSession(slot, SCRIPTED, env);
+    const child = childSession(slot);
+    const ctx = contextOf({ model: OPUS_4_8 });
+    child.startCall("subagent", ctx);
+
+    // act
+    child.shutDown(ctx);
+
+    // assert
+    assert.deepStrictEqual(env, { [VARIABLE]: MAIN_TEXT });
+  });
+
+  test("D-CPL4-09: a child that ends without an open call leaves the variable to the call of another child", () => {
+    // arrange
+    const slot = {};
+    const env: NodeJS.ProcessEnv = {};
+    mainSession(slot, SCRIPTED, env);
+    childSession(slot).startCall("subagent", contextOf({ model: OPUS_4_8 }));
+
+    // act
+    childSession(slot).shutDown(contextOf({ model: OPUS_5_5 }));
+
+    // assert
+    assert.deepStrictEqual(env, { [VARIABLE]: '{"parent":"faux/claude-opus-4-8","ids":[]}' });
   });
 });
 
@@ -787,7 +876,12 @@ describe("a child's registration", () => {
     virtual.startTurn(contextOf({ file: "/sessions/virtual.jsonl" }));
 
     // assert
-    assert.deepStrictEqual(real.events, ["before_agent_start", "tool_call", "tool_result"]);
+    assert.deepStrictEqual(real.events, [
+      "before_agent_start",
+      "tool_call",
+      "tool_execution_end",
+      "session_shutdown",
+    ]);
     assert.deepStrictEqual(
       [CHILD_FILE, "/sessions/virtual.jsonl"].map((file) => startingModel(file, slot)),
       ["faux/claude-opus-4-8", "faux/scripted"],

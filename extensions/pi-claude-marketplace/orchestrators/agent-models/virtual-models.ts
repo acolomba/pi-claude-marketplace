@@ -14,7 +14,8 @@
 // A background child runs in a process of its own, so the session that starts
 // one leaves its real model and the ids in a variable first. A child in Pi's
 // own process shares the environment of the main Pi, so it puts the main
-// session's model back once its call ended.
+// session's model back once it has no such call open. Pi sends the end of a
+// call also when a hook, a limit, or the user stopped it before it ran.
 //
 // Inside one run the model stays: only a message of the user makes the router
 // choose again.
@@ -245,8 +246,9 @@ function ownModel(ctx: ModelsContext, slot: object): string | undefined {
 
 // Registers the models of the slot on a child's `pi`, and keeps the child's own
 // real model once its session runs. The router keeps the one of a child on a
-// virtual model. Around a call that starts agents, a background child of this
-// child inherits this child's model.
+// virtual model. While this child has a call open that starts agents, a
+// background child inherits this child's model. A child that ends sends no end
+// of its open calls.
 function registerChildModels(pi: AgentModelsPi, process: Process): void {
   const registrant: Registrant = { kind: "child", pi, process };
   for (const id of offeredModelIds(process.slot)) {
@@ -260,13 +262,21 @@ function registerChildModels(pi: AgentModelsPi, process: Process): void {
       rememberModel(ctx, ctx.model, registrant);
     }
   });
-  pi.on("tool_call", ({ toolName }, ctx) => {
+  const openCalls = new Set<string>();
+  pi.on("tool_call", ({ toolName, toolCallId }, ctx) => {
     if (startsAgents(toolName)) {
+      openCalls.add(toolCallId);
       publish(ownModel(ctx, process.slot), process);
     }
   });
-  pi.on("tool_result", ({ toolName }) => {
-    if (startsAgents(toolName)) {
+  pi.on("tool_execution_end", ({ toolCallId }) => {
+    if (openCalls.delete(toolCallId) && openCalls.size === 0) {
+      publish(startingModel(undefined, process.slot), process);
+    }
+  });
+  pi.on("session_shutdown", () => {
+    if (openCalls.size > 0) {
+      openCalls.clear();
       publish(startingModel(undefined, process.slot), process);
     }
   });

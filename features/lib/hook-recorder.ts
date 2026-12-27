@@ -116,18 +116,20 @@ function recordRun(): void {
   };
   appendHarnessLine(HOOK_RUNS_LOG, run);
   const whenOldString = process.env.HOOK_WHEN_OLD_STRING;
+  const whenAgent = process.env.HOOK_WHEN_AGENT;
   const whenLastMessage = process.env.HOOK_WHEN_LAST_MESSAGE;
-  if (whenOldString === undefined && whenLastMessage === undefined) {
+  if (whenOldString === undefined && whenAgent === undefined && whenLastMessage === undefined) {
     return;
   }
 
   const input = stdin.tool_input;
-  const oldString =
+  const fields =
     input !== null && typeof input === "object" && !Array.isArray(input)
-      ? (input as Record<string, unknown>).old_string
-      : undefined;
+      ? (input as Record<string, unknown>)
+      : {};
   const matched =
-    (whenOldString === undefined || oldString === whenOldString) &&
+    (whenOldString === undefined || fields.old_string === whenOldString) &&
+    (whenAgent === undefined || fields.subagent_type === whenAgent) &&
     (whenLastMessage === undefined || stdin.last_assistant_message === whenLastMessage);
   process.stdout.write(
     matched ? (process.env.HOOK_MATCHED_OUTPUT ?? "") : (process.env.HOOK_DEFAULT_OUTPUT ?? ""),

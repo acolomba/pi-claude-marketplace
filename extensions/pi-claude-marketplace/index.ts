@@ -764,8 +764,8 @@ export default async function claudeMarketplaceExtension(
       hookDebugLog(`MCP session steps skipped: ${errorMessage(err)}`, "mcp");
     }
   });
-  // D-CPL4-09: after the hooks bridge, so a call that a hook refuses leaves no
-  // model behind for a background child.
+  // D-CPL4-09: after the hooks bridge, so a call that a hook refuses never
+  // changes the model that a background child inherits.
   if (child) {
     registerInheritedAgentModels(pi);
   }
