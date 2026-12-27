@@ -13,6 +13,11 @@
 // `features/mcp-server/configuration.feature`; the adapter's own reading of
 // the stored choices and of the unset header is only here.
 //
+// D-PO5-02: the adapter's own resolver runs the command that this extension
+// writes for a field with a secret, in the shell of this system, and gets the
+// value byte for byte. For a secret that is gone it throws, and its text names
+// neither the secret nor what the command holds.
+//
 // pi-mcp-adapter is an optional peer. The test imports its compiled
 // `dist/config.js`, `dist/utils.js` and `dist/mcp-auth-fetch.js` in
 // place from the suite version that `scripts/install-test-peers.mjs`
@@ -30,6 +35,7 @@ import {
   readHooksJson,
 } from "../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import { stampServers } from "../../extensions/pi-claude-marketplace/bridges/mcp/adapter-entry.ts";
+import { secretFieldCommand } from "../../extensions/pi-claude-marketplace/bridges/mcp/secret-command.ts";
 import { adapterFieldEncoder } from "../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
 import {
   createInstallOperation,
@@ -42,6 +48,7 @@ import { withHermeticEnvironment } from "../platform/hermetic-environment.ts";
 import { makeCtx, seedMcpPlugin } from "./mcp-plugin-seed.ts";
 import { findPiMcpAdapterPackage, loadPiMcpAdapterModule } from "./pi-mcp-adapter-peer.ts";
 
+import type { SecretField } from "../../extensions/pi-claude-marketplace/domain/secret-field.ts";
 import type {
   PiMcpAdapterAuthFetch,
   PiMcpAdapterConfig,
@@ -89,6 +96,91 @@ function stampedSseEntry(headers: Readonly<Record<string, string>>): unknown {
     keptOverrides: {},
   }).stamped.srv;
 }
+
+// The titles say what is special about a value and never show it (D-PO1-09).
+const SECRET_VALUES: readonly { readonly title: string; readonly value: string }[] = [
+  { title: "quotes of both kinds", value: `it's "quoted"` },
+  { title: "the name of a shell variable", value: "a$HOME" },
+  { title: "a command substitution", value: "a$(id)" },
+  { title: "backquotes", value: "a`id`" },
+  { title: "the name of a cmd.exe variable", value: "a%PATH%" },
+  { title: "an exclamation mark in front", value: "!x" },
+  { title: "two spaces inside", value: "a  b" },
+  { title: "a backslash at its end", value: "a\\" },
+  { title: "characters outside ASCII", value: "é漢" },
+  { title: "60,000 characters", value: "a".repeat(60_000) },
+];
+
+/** The command for a header that holds `Bearer ` and the secret `token` of the file. */
+function bearerCommand(secretsFile: string, parts: SecretField["parts"]): string {
+  return secretFieldCommand({
+    plugin: "demo@/marketplaces/mp",
+    secretsFile,
+    configFile: path.join(path.dirname(secretsFile), "claude-plugins.json"),
+    fieldClass: "remote",
+    parts,
+  });
+}
+
+async function writeSecret(secretsFile: string, options: Readonly<Record<string, string>>) {
+  const pluginSecrets = { "demo@/marketplaces/mp": { marketplace: "mp", options } };
+  await mkdir(path.dirname(secretsFile), { recursive: true });
+  await writeFile(secretsFile, JSON.stringify({ pluginSecrets }), { mode: 0o600 });
+}
+
+for (const { title, value } of SECRET_VALUES) {
+  test(`D-PO5-02: pi-mcp-adapter gets a secret with ${title} as it was saved`, async () => {
+    const adapter = await loadAdapterModules();
+    await withHermeticEnvironment("mcp-adapter-secret-conformance-", async ({ cwd }) => {
+      // arrange
+      const secretsFile = locationsFor("user", cwd).secretsJsonPath;
+      await writeSecret(secretsFile, { token: value });
+      const secret = { kind: "secret", key: "token" } as const;
+      const alone = bearerCommand(secretsFile, [secret]);
+      const behind = bearerCommand(secretsFile, [{ kind: "text", text: "Bearer " }, secret]);
+
+      // act
+      const aloneText = adapter.utils.resolveCommandSecret(alone, "header");
+      const behindText = adapter.utils.resolveCommandSecret(behind, "header");
+
+      // assert
+      assert.deepStrictEqual([aloneText === value, behindText === `Bearer ${value}`], [true, true]);
+    });
+  });
+}
+
+test("D-PO5-02: pi-mcp-adapter refuses a header whose secret is gone, with a text that names no secret and no argument", async () => {
+  const adapter = await loadAdapterModules();
+  await withHermeticEnvironment("mcp-adapter-secret-conformance-", async ({ cwd }) => {
+    // arrange
+    const secretsFile = locationsFor("user", cwd).secretsJsonPath;
+    await writeSecret(secretsFile, { other: "dummy-value-7" });
+    const command = bearerCommand(secretsFile, [
+      { kind: "text", text: "Bearer " },
+      { kind: "secret", key: "token" },
+    ]);
+
+    // act & assert
+    assert.throws(() => adapter.utils.resolveCommandSecret(command, 'header "Authorization"'), {
+      name: "Error",
+      message: 'Failed to resolve header "Authorization": command exited with code 1',
+    });
+  });
+});
+
+test("AVAR-03: pi-mcp-adapter reads a plugin's header text with an exclamation mark in front as that text", async () => {
+  const adapter = await loadAdapterModules();
+  // arrange
+  const entry = stampedSseEntry({ "X-Mark": "!x" });
+  assert.ok(isRecord(entry));
+  assert.deepStrictEqual(entry.headers, { "X-Mark": "!!x" });
+
+  // act
+  const resolved = adapter.utils.resolveCommandSecret("!!x", "header");
+
+  // assert
+  assert.strictEqual(resolved, "!x");
+});
 
 test("D-08-02: pi-mcp-adapter loads a user file holding a stored server choice as the user's own servers only", async () => {
   const adapter = await loadAdapterModules();

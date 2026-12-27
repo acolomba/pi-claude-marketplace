@@ -10,7 +10,13 @@
  * declares the `resources` capability and offers one static text resource,
  * `stub://<name>` with the text `stub <name>`, through `resources/list` and
  * `resources/read` (D-PG9-10). Any other request gets an empty result,
- * and a notification gets no reply. It appends every message
+ * and a notification gets no reply. When its environment sets
+ * `STUB_ENVIRONMENT_FILE` to a file name, it writes its whole environment into
+ * that file of the harness directory at its start, one `NAME=value` on a line,
+ * so a scenario sees what else the server got (OPTSEC-02). When its
+ * environment sets `STUB_REFUSAL`, it writes that text to its error output and
+ * exits with code 1 before it answers a message, as a server does that cannot
+ * start (D-PO5-06). It appends every message
  * it receives to `<harness dir>/mcp-stub-requests.jsonl`, with the plugin and
  * server names it was started for and the name of the tool it lists, writes
  * its pid to `<harness dir>/mcp-stub-<pid>.pid`, and exits when its stdin
@@ -21,7 +27,7 @@
  * its log from.
  */
 
-import { appendFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, rmSync, writeFileSync, writeSync } from "node:fs";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -219,6 +225,28 @@ function resultFor(method: unknown, params: unknown, tool: string): unknown {
   }
 }
 
+// Writes the whole environment of the stub, when a scenario asks for it.
+function recordEnvironment(harness: string): void {
+  const name = process.env.STUB_ENVIRONMENT_FILE;
+  if (name === undefined || name === "") {
+    return;
+  }
+
+  const lines = Object.entries(process.env).map(([variable, value]) => `${variable}=${value}\n`);
+  writeFileSync(path.join(harness, name), lines.join(""));
+}
+
+// Ends the stub with its refusal, when a scenario gives it one.
+function refuse(): void {
+  const text = process.env.STUB_REFUSAL;
+  if (text === undefined || text === "") {
+    return;
+  }
+
+  writeSync(process.stderr.fd, `${text}\n`);
+  process.exit(1);
+}
+
 // The stub: logs each message, answers each one that has an id, and leaves
 // when its stdin closes.
 function serve(plugin: string, server: string, tool: string): void {
@@ -228,6 +256,8 @@ function serve(plugin: string, server: string, tool: string): void {
   }
 
   const harness = harnessDirectory(home);
+  recordEnvironment(harness);
+  refuse();
   const log = path.join(harness, REQUESTS_FILE);
   const pidFile = path.join(harness, `mcp-stub-${process.pid}.pid`);
   writeFileSync(pidFile, `${process.pid}\n`, { flag: "wx" });

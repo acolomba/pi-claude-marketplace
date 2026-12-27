@@ -1,7 +1,8 @@
 /**
  * @fileoverview Steps about the secrets of a plugin's MCP servers: the command
- * in an mcp-adapter.json entry that prints a secret, and the state of an entry
- * after the user's Node moved (D-PO5-02).
+ * in an mcp-adapter.json entry that prints a secret, the state of an entry
+ * after the user's Node moved (D-PO5-02), and what other processes hold while
+ * a server uses a secret (OPTSEC-02).
  */
 
 import assert from "node:assert/strict";
@@ -9,10 +10,12 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import { hookMcpCallScript } from "../../lib/hook-mcp-calls.ts";
 import { MCP_STUB_SERVER } from "../../lib/mcp-stub-server.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
+import { readModelScript, writeModelScript } from "../../lib/scripted-model/script.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -105,5 +108,47 @@ Then(
     const entry = { url, headers: decodedCommands(headers), ...fields };
     const shown = JSON.stringify(entry, null, 2);
     assert.strictEqual(projectTokens("text", shown, this.tokens), text);
+  },
+);
+
+// OPTSEC-02: the calls of one turn. The two implementations name a server's
+// tool differently, so the step builds each call from the server's name.
+Given(
+  "the scripted model calls the tool {string} of these mcp servers through the mcp implementation, then calls bash with {string}, and replies {string}:",
+  async function (
+    this: ScenarioWorld,
+    tool: string,
+    command: string,
+    reply: string,
+    table: DataTable,
+  ) {
+    const calls = table
+      .hashes()
+      .flatMap(({ plugin = "", server = "", arguments: args = "" }) =>
+        hookMcpCallScript(this.mcpProfile, plugin, server, tool, args, reply).slice(0, -1),
+      );
+    const steps = [...calls, { tool: "bash", arguments: { command } }, { reply }];
+    const harness = this.profileHarness();
+    await writeModelScript(harness, steps);
+    assert.deepStrictEqual(await readModelScript(harness), steps);
+  },
+);
+
+// OPTSEC-02: a file that a process never wrote, or that lacks its environment,
+// would prove nothing. A failure shows the line of HOME and no other variable.
+Then(
+  "these files of the harness folder each hold the environment of a process in the scenario's home:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const { home } = this.tokens;
+    const found = await Promise.all(
+      table.hashes().map(async ({ file = "" }) => {
+        const text = await readFile(path.join(this.profileHarness(), file), "utf8");
+        return [file, ...text.split("\n").filter((line) => line.startsWith("HOME="))];
+      }),
+    );
+    assert.deepStrictEqual(
+      found,
+      table.hashes().map(({ file = "" }) => [file, `HOME=${home}`]),
+    );
   },
 );
