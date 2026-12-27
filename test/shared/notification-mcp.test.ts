@@ -438,24 +438,28 @@ describe("composeMcpConfigNoticesText", () => {
     );
   });
 
-  for (const { holder, cause } of [
+  for (const { holder, place, cause } of [
     {
       holder: "installation",
+      place: {},
       cause:
         "another installed plugin, or he\\u202ello in the other scope, has a server with this name. Disable or uninstall one of the two, and then run /reload.",
     },
     {
       holder: "user-file",
+      place: { file: "mcp-adapter.json" },
       cause:
         "the user-scope mcp-adapter.json has an entry with this name. Remove the entry, and then run /reload.",
     },
     {
       holder: "project-file",
+      place: { file: "mcp-adapter.json" },
       cause:
         "the project-scope mcp-adapter.json has an entry with this name. Remove the entry, and then run /reload.",
     },
     {
       holder: "other",
+      place: {},
       cause:
         "pi-mcp-adapter already has a server with this name. Run /reload. If you see this message again, another MCP configuration file or another extension uses the name. Remove or rename the server there.",
     },
@@ -466,7 +470,7 @@ describe("composeMcpConfigNoticesText", () => {
         {
           kind: "server-name-taken",
           scope: "project",
-          file: "mcp-adapter.json",
+          ...place,
           plugin: "he\u202ello",
           server: "s\u001br",
           holder,

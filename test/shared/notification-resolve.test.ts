@@ -2743,7 +2743,6 @@ describe("resolveRawSurface", () => {
       notice: {
         kind: "server-name-taken",
         scope: "user",
-        file: "mcp-adapter.json",
         plugin: "https://u:tok@h/p",
         server: "https://u:tok@h/s",
         holder: "installation",
@@ -2751,7 +2750,6 @@ describe("resolveRawSurface", () => {
       redacted: {
         kind: "server-name-taken",
         scope: "user",
-        file: "mcp-adapter.json",
         plugin: "https://***@h/p",
         server: "https://***@h/s",
         holder: "installation",
@@ -3205,7 +3203,13 @@ describe("mcpConfigNoticeSurfaces", () => {
       tools: ["echo"],
       starts: true,
     } as const;
-    const nameTaken = { kind: "server-name-taken", ...subject, holder: "other" } as const;
+    const nameTaken = {
+      kind: "server-name-taken",
+      scope: "user",
+      plugin: "acme",
+      server: "plugin_acme_srv_",
+      holder: "other",
+    } as const;
     const fieldsDropped = { kind: "entry-fields-dropped", ...subject, fields: ["caFile"] } as const;
     const caFile = { kind: "ca-file-removed", ...subject, reason: "not-https" } as const;
 

@@ -1609,13 +1609,13 @@ export type McpServerNameHolder = "installation" | "user-file" | "project-file" 
 
 /**
  * D-PO5-03: a server that runs from memory was not started, because `holder`
- * has its name. `file` is where pi-mcp-adapter reads a server of `scope`. It
- * does not say where the holder is.
+ * has its name.
  */
 export interface McpServerNameTakenNotice {
   readonly kind: "server-name-taken";
   readonly scope: Scope;
-  readonly file: "mcp-adapter.json";
+  /** The file with the entry that has the name, for the holders `user-file` and `project-file` only. */
+  readonly file?: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
   readonly holder: McpServerNameHolder;
