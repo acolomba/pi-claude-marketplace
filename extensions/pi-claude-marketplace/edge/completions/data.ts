@@ -683,16 +683,18 @@ export async function getPluginRefCompletions(
 
 /**
  * D-PO3-07: the options of the installed plugin `ref` that `configure` can save,
- * as `KEY=`. No space follows, because the user types the value there.
+ * as `KEY=`, without the keys in `typedKeys`, which are compared letter for
+ * letter. No space follows, because the user types the value there. The value
+ * of an item is the word alone, and the caller puts the typed text before it.
  */
 export async function getOptionKeyCompletions(
   ref: string,
   currentPrefix: string,
-  argumentTextPrefix: string,
+  typedKeys: ReadonlySet<string>,
   resolver: LocationsResolver,
 ): Promise<AutocompleteItem[]> {
   const keys = (await configurableOptions(resolver)).get(ref) ?? [];
   return [...keys]
-    .filter(([key, savable]) => savable && key.startsWith(currentPrefix))
-    .map(([key]) => buildItem(argumentTextPrefix, `${key}=`, false));
+    .filter(([key, savable]) => savable && !typedKeys.has(key) && key.startsWith(currentPrefix))
+    .map(([key]) => buildItem("", `${key}=`, false));
 }

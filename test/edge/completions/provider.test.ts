@@ -1173,17 +1173,27 @@ test("TC-6 / SCACHE-01: plugin references reach the resolver with the cache of t
 // D-PO3-07: `configure` completes a plugin with options, then its option keys.
 // ---------------------------------------------------------------------------
 
-for (const { prefix, expected } of [
+for (const { situation, prefix, expected } of [
   {
+    situation: "the plugins with options right after the command name",
     prefix: "configure",
     expected: [
       { label: "held@hub", value: "configure held@hub " },
       { label: "sealed@hub", value: "configure sealed@hub " },
     ],
   },
-  { prefix: "configure he", expected: [{ label: "held@hub", value: "configure held@hub " }] },
-  { prefix: "configure outdated", expected: [] },
   {
+    situation: "the plugin that starts with the typed word",
+    prefix: "configure he",
+    expected: [{ label: "held@hub", value: "configure held@hub " }],
+  },
+  {
+    situation: "nothing for an installed plugin without options",
+    prefix: "configure outdated",
+    expected: [],
+  },
+  {
+    situation: "the option keys of both scopes after the plugin",
     prefix: "configure held@hub ",
     expected: [
       { label: "url=", value: "configure held@hub url=" },
@@ -1193,17 +1203,92 @@ for (const { prefix, expected } of [
     ],
   },
   {
+    situation: "the option key that starts with the typed word",
     prefix: "configure held@hub d",
     expected: [{ label: "depth=", value: "configure held@hub depth=" }],
   },
-  { prefix: "configure held@hub D", expected: [] },
-  { prefix: "configure held@hub mode=dummy-value-7", expected: [] },
-  { prefix: "configure sealed@hub ", expected: [] },
-  { prefix: "configure outdated@hub ", expected: [] },
-  { prefix: "configure held ", expected: [] },
-  { prefix: "configure --scope ", expected: [] },
-] satisfies readonly { prefix: string; expected: readonly Suggestion[] }[]) {
-  test(`D-PO3-07 offers ${String(expected.length)} completion(s) for ${JSON.stringify(prefix)}`, async (t) => {
+  {
+    situation: "nothing for a key in another letter case",
+    prefix: "configure held@hub D",
+    expected: [],
+  },
+  {
+    situation: "nothing for a word that holds an equals sign",
+    prefix: "configure held@hub mode=dummy-value-7",
+    expected: [],
+  },
+  {
+    situation: "a key behind a quoted value whose two spaces stay",
+    prefix: 'configure held@hub mode="a  b" mo',
+    expected: [{ label: "model=", value: 'configure held@hub mode="a  b" model=' }],
+  },
+  {
+    situation: "the one key that no pair on the line sets, a quoted pair and empty values included",
+    prefix: 'configure  held@hub  "url=a  b"  mode= depth= ',
+    expected: [{ label: "model=", value: 'configure  held@hub  "url=a  b"  mode= depth= model=' }],
+  },
+  {
+    situation: "a key that stands on the line in another letter case",
+    prefix: "configure held@hub MODE=dummy-value-7 mod",
+    expected: [
+      { label: "mode=", value: "configure held@hub MODE=dummy-value-7 mode=" },
+      { label: "model=", value: "configure held@hub MODE=dummy-value-7 model=" },
+    ],
+  },
+  {
+    situation: "a key that stands on the line only inside a value",
+    prefix: "configure held@hub url=a=mode mode",
+    expected: [
+      { label: "mode=", value: "configure held@hub url=a=mode mode=" },
+      { label: "model=", value: "configure held@hub url=a=mode model=" },
+    ],
+  },
+  {
+    situation: "nothing inside an open quote of a pair",
+    prefix: 'configure held@hub mode="a  mo',
+    expected: [],
+  },
+  {
+    situation: "nothing after the text of a flag inside an open quote",
+    prefix: 'configure held@hub url="a --scope ',
+    expected: [],
+  },
+  {
+    situation: "nothing for a word that starts with an open quote",
+    prefix: "configure held@hub 'mo",
+    expected: [],
+  },
+  {
+    situation: "the plugins behind leading spaces that stay",
+    prefix: "  configure",
+    expected: [
+      { label: "held@hub", value: "  configure held@hub " },
+      { label: "sealed@hub", value: "  configure sealed@hub " },
+    ],
+  },
+  {
+    situation: "a plugin behind two spaces that stay",
+    prefix: "configure  se",
+    expected: [{ label: "sealed@hub", value: "configure  sealed@hub " }],
+  },
+  {
+    situation: "nothing for a plugin whose options are all sensitive",
+    prefix: "configure sealed@hub ",
+    expected: [],
+  },
+  {
+    situation: "nothing after a plugin without options",
+    prefix: "configure outdated@hub ",
+    expected: [],
+  },
+  {
+    situation: "nothing after a reference without a marketplace",
+    prefix: "configure held ",
+    expected: [],
+  },
+  { situation: "nothing after a flag", prefix: "configure --scope ", expected: [] },
+] satisfies readonly { situation: string; prefix: string; expected: readonly Suggestion[] }[]) {
+  test(`D-PO3-07 offers ${situation}`, async (t) => {
     // arrange
     const { completionCache, resolver } = seedResolver(t);
 
@@ -1401,7 +1486,9 @@ for (const { typed, labels, runs } of [
   { typed: "enable", labels: ["held@hub"], runs: false },
   { typed: "disable", labels: ["held@hub"], runs: false },
   { typed: "configure", labels: ["held@hub"], runs: false },
-  { typed: "configure demo@fixtures", labels: ["demo@fixtures"], runs: false },
+  { typed: "configure demo@fixtures", labels: ["demo@fixtures"], runs: true },
+  { typed: "configure demo@fixtures ", labels: ["mode="], runs: false },
+  { typed: "configure demo@fixtures mode", labels: ["mode=", "model="], runs: false },
   { typed: "configure demo@fixtures mode=slow", labels: ["mode=slow"], runs: true },
   { typed: "search --installed", labels: ["--installed"], runs: false },
   { typed: "search review --installed", labels: ["--installed"], runs: true },

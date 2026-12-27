@@ -1248,45 +1248,61 @@ describe("getPluginRefCompletions", () => {
 });
 
 describe("getOptionKeyCompletions", () => {
-  for (const { situation, ref, currentPrefix, expected } of [
+  for (const { situation, ref, currentPrefix, typedKeys, expected } of [
     {
       situation: "the keys of both scopes, the project's first and each key once",
       ref: "both@official",
       currentPrefix: "",
+      typedKeys: [],
       expected: [
-        { label: "url=", value: "configure both@official url=" },
-        { label: "mode=", value: "configure both@official mode=" },
-        { label: "depth=", value: "configure both@official depth=" },
+        { label: "url=", value: "url=" },
+        { label: "mode=", value: "mode=" },
+        { label: "depth=", value: "depth=" },
       ],
     },
     {
       situation: "the keys that start with the typed word",
       ref: "both@official",
       currentPrefix: "mo",
-      expected: [{ label: "mode=", value: "configure both@official mode=" }],
+      typedKeys: [],
+      expected: [{ label: "mode=", value: "mode=" }],
     },
     {
       situation: "no key in another letter case",
       ref: "both@official",
       currentPrefix: "MO",
+      typedKeys: [],
       expected: [],
+    },
+    {
+      situation: "no key that stands on the line, compared letter for letter",
+      ref: "both@official",
+      currentPrefix: "",
+      typedKeys: ["mode", "URL"],
+      expected: [
+        { label: "url=", value: "url=" },
+        { label: "depth=", value: "depth=" },
+      ],
     },
     {
       situation: "no key for a plugin whose options are all sensitive",
       ref: "sealed@official",
       currentPrefix: "",
+      typedKeys: [],
       expected: [],
     },
     {
       situation: "no key that is sensitive in the record of one of the two scopes",
       ref: "mixed@official",
       currentPrefix: "",
-      expected: [{ label: "area=", value: "configure mixed@official area=" }],
+      typedKeys: [],
+      expected: [{ label: "area=", value: "area=" }],
     },
     {
       situation: "no key for a plugin without options, or that is not installed",
       ref: "plain@official",
       currentPrefix: "",
+      typedKeys: [],
       expected: [],
     },
   ]) {
@@ -1307,7 +1323,7 @@ describe("getOptionKeyCompletions", () => {
       });
 
       // act
-      const items = await getOptionKeyCompletions(ref, currentPrefix, `configure ${ref}`, resolver);
+      const items = await getOptionKeyCompletions(ref, currentPrefix, new Set(typedKeys), resolver);
 
       // assert
       assert.deepStrictEqual(items, expected);
@@ -1330,7 +1346,7 @@ describe("getOptionKeyCompletions", () => {
       });
 
       // act
-      const items = await getOptionKeyCompletions("both@official", "", "", resolver);
+      const items = await getOptionKeyCompletions("both@official", "", new Set(), resolver);
 
       // assert
       assert.deepStrictEqual(items, expected);

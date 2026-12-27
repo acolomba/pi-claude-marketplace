@@ -12,8 +12,10 @@
 //      only in its terminal, which takes later commands, so `reload` is
 //      always offered (RELOADCMD-D1).
 //   1a. D-PO3-07 -- tokens[0] === "configure" -> the installed plugins that
-//      declare options, then the option keys of the typed plugin as `KEY=`.
-//      `configure` takes no flag, so it stands before the flag branches.
+//      declare options, then the option keys of the typed plugin as `KEY=`,
+//      without the keys that stand on the line. `configure` takes no flag, and
+//      a quoted value can hold the text of one, so this branch stands before
+//      the flag branches.
 //   2. TC-4 -- prevToken === "--scope" -> user / project.
 //   2a. SCMD-02 -- prevToken === "--limit" for a verb that parses it -> [].
 //   2b. TC-3 -- current.startsWith("-") -> --scope plus the verb's catalog
@@ -40,6 +42,7 @@
 // this dispatcher. Tests inject a hermetic mock resolver.
 
 import { SCOPES } from "../../shared/types.ts";
+import { tokenizeArgs } from "../args.ts";
 import {
   completionFlagEntries,
   isCatalogVerb,
@@ -343,30 +346,55 @@ function flagValueCompletions(
   return undefined;
 }
 
+/** A line of `configure`, cut at the start of the word under the cursor. */
+interface ConfigureLine {
+  /** The finished words after `configure`, without their quotes. */
+  readonly words: readonly string[];
+  /** The typed text before the word under the cursor. */
+  readonly before: string;
+  /** The word under the cursor as typed, with its quotes. */
+  readonly current: string;
+}
+
+/**
+ * Reads the words as the command does, so a quoted value with spaces is one
+ * word. `splitCompletionInput` cuts such a value and loses its spaces.
+ */
+function readConfigureLine(prefix: string): ConfigureLine {
+  // Tab right after the command name asks for its first argument.
+  const typed = prefix.trimStart() === "configure" ? `${prefix} ` : prefix;
+  const tokens = tokenizeArgs(typed);
+  const start = tokens.find(({ end }) => end === typed.length)?.start ?? typed.length;
+  const [, ...words] = tokens.filter(({ end }) => end <= start).map(({ value }) => value);
+  return { words, before: typed.slice(0, start), current: typed.slice(start) };
+}
+
 /**
  * D-PO3-07: after `configure`, the installed plugins of both scopes that declare
- * options, a disabled one too, and after the plugin its option keys.
+ * options, a disabled one too, and after the plugin its option keys. An option
+ * key holds no `=` and no quote, so a pair and a word in an open quote match
+ * none. Each item keeps the text before the cursor's word as typed, because a
+ * completion replaces the whole argument text, and that text can hold values.
  */
 async function configureCompletions(
-  args: readonly string[],
-  current: string,
-  argumentTextPrefix: string,
+  prefix: string,
   resolver: LocationsResolver,
   completionCache: CompletionCache,
 ): Promise<AutocompleteItem[]> {
-  const [ref] = args;
-  if (ref === undefined) {
-    return getPluginRefCompletions(
-      "configure",
-      current,
-      argumentTextPrefix,
-      resolver,
-      completionCache,
-      { allowMarketplaceOnly: false },
-    );
-  }
+  const { words, before, current } = readConfigureLine(prefix);
+  const [ref, ...pairs] = words;
+  const items =
+    ref === undefined
+      ? await getPluginRefCompletions("configure", current, "", resolver, completionCache, {
+          allowMarketplaceOnly: false,
+        })
+      : await getOptionKeyCompletions(ref, current, keysOf(pairs), resolver);
+  return items.map(({ label, value }) => ({ label, value: before + value }));
+}
 
-  return getOptionKeyCompletions(ref, current, argumentTextPrefix, resolver);
+/** The text before the first `=` of each word. */
+function keysOf(words: readonly string[]): ReadonlySet<string> {
+  return new Set(words.map((word) => word.replace(/=.*/s, "")));
 }
 
 /** The completions for `prefix`. */
@@ -384,9 +412,8 @@ export async function getArgumentCompletions(
   }
 
   // Branch 1a (D-PO3-07): the plugin of `configure`, then its option keys.
-  const [head, ...args] = tokens;
-  if (head === "configure") {
-    return configureCompletions(args, current, argumentTextPrefix, resolver, completionCache);
+  if (tokens[0] === "configure") {
+    return configureCompletions(prefix, resolver, completionCache);
   }
 
   // Resolve the complete command before stripping its accepted boolean flags.
@@ -460,8 +487,8 @@ export async function getArgumentCompletions(
 
 /**
  * How many arguments a verb needs before it does more than report an error.
- * `configure` needs a plugin and one `KEY=VALUE` (D-PO1-07). A verb that is not
- * here needs none.
+ * `configure` needs only a plugin, whose options it then lists (D-PO3-05). A verb
+ * that is not here needs none.
  */
 const REQUIRED_ARG_COUNTS: ReadonlyMap<CatalogVerb, number> = new Map([
   ["install", 1],
@@ -470,7 +497,7 @@ const REQUIRED_ARG_COUNTS: ReadonlyMap<CatalogVerb, number> = new Map([
   ["search", 1],
   ["enable", 1],
   ["disable", 1],
-  ["configure", 2],
+  ["configure", 1],
   ["marketplace add", 1],
   ["marketplace remove", 1],
   ["marketplace info", 1],
