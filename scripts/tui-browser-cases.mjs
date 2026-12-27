@@ -469,6 +469,50 @@ const bulk = catalog(
     { ...held(user, false, tool), ...newer },
   ],
 );
+/** The results of a bulk update and of a prune need more than two rows at 60 columns. */
+const longParts = ["dependency-visualizer", "incident-responder", "telemetry-dashboard"];
+const longDependencies = ["release-notes-writer", "schema-migration-helper", "translation-checker"];
+const longPlugins = ["accessibility-linter", "changelog-composer", ...longParts];
+const longNames = {
+  ...catalog(
+    [tools(user)],
+    [
+      ...[...longPlugins, ...longDependencies].map((name) => ({ ...app, name })),
+      { ...app, name: "gone", dependencies: longDependencies.map((name) => name + "@tools") },
+    ],
+    [
+      ...longPlugins.map((name) => ({
+        ...held(user, false, { ...app, name }),
+        ...(longParts.includes(name) ? newerInPart : newer),
+      })),
+      ...longDependencies.map((name) => ({
+        ...held(user, false, { ...app, name }),
+        ...newer,
+        ...unasked,
+      })),
+    ],
+  ),
+  uninstalled: ["gone@tools"],
+};
+/** Updates over both scopes, of which four lose a hook. */
+const extras = { ...tools(user), name: "extras" };
+const overScopes = (() => {
+  const own = (name, market) => ({ ...app, name, market });
+  const plugins = [
+    own("fmt", "extras"),
+    own("lint", "more"),
+    own("web", "more"),
+    ...["app", "kit", "lib"].map((name) => own(name, "tools")),
+  ];
+  return catalog(
+    [extras, more, tools(project)],
+    plugins,
+    plugins.map((plugin) => ({
+      ...held(plugin.market === "tools" ? project : user, false, plugin),
+      ...(["fmt", "lib"].includes(plugin.name) ? newer : newerInPart),
+    })),
+  );
+})();
 /** Removals left dependencies behind, which no plugin of these scopes needs any more. */
 const unused = {
   ...catalog(
@@ -1976,6 +2020,36 @@ cases.push(
     twoOutdated,
     "X Right Ctrl+A Enter Enter Interrupt",
     "The pin ends an operation at once, so nothing outlives its browser.",
+  ),
+  route(
+    "X30-rows",
+    longNames,
+    "X Right Ctrl+A Enter Enter End Enter End Enter Back Right Right Enter Back Down Enter Back Exit",
+  ),
+  route("X31-message", overScopes, [
+    "X Right Right Enter",
+    ...click("Update plugins"),
+    "Enter End Enter Back Left Ctrl+A Enter End Up Space Home Enter",
+    "Back Right Right Enter Back Down Enter Back Exit",
+  ]),
+  route(
+    "X33-half",
+    {
+      ...catalog([tools(project)], [app], [outdated(app)]),
+      failure: {
+        operation: "Update",
+        reason: "rollback partial",
+        causes: [
+          'Plugin "app" failed during physical replace. Run /claude:plugin reinstall app@tools --keep-data to repair it.',
+          "ENOTDIR: not a directory, rename 'app-extra' -> 'app-extra'",
+          "[skills] (rollback failed)",
+          "ENOTDIR: not a directory, rename 'app-extra' -> 'app-extra'",
+        ],
+        skill: "extra",
+      },
+    },
+    ["X Right Enter Down Enter", fails, "Back Right Right Enter End Up Enter Down Enter Back Exit"],
+    "The pin has no file of the user in the way of a new skill.",
   ),
   route("Y35-prune", { ...unused, failure: lockHeld("Prune", user) }, [
     "X Right Ctrl+A End Enter End",
@@ -4180,6 +4254,11 @@ const branches = [
   ],
   [
     "update",
+    "An update that stopped halfway says how to repair it",
+    [["X33-half", [], 12, "lost retry"]],
+  ],
+  [
+    "update",
     "An update while another Pi works changes nothing",
     [["U40-locked", [], 12, "newer version"]],
   ],
@@ -4443,6 +4522,16 @@ const branches = [
     [["G3-scope", [], 21, "wrong scope"]],
   ],
   ["messages", "A message opens the plugin it is about", [["G4-page", [], 16, "lost row"]]],
+  [
+    "messages",
+    "A result that needs more than two rows names Messages first",
+    [["X30-rows", [], 18, "late pointer"]],
+  ],
+  [
+    "messages",
+    "The message of several plugins lists each one",
+    [["X31-message", [], 32, "lost plugin line"]],
+  ],
   [
     "messages",
     "Open plugin is gone when the catalog lost the plugin",

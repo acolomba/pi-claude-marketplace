@@ -357,6 +357,19 @@ const rowFaults = {
     assert.ok(row >= 0, "no message offers Retry");
     return lines.toSpliced(row, 1);
   },
+  "late pointer": (lines) => {
+    const pointer = "\u2713 See Messages. ";
+    const row = lines.findIndex((line) => line.startsWith("  " + pointer));
+    assert.ok(row >= 0, "no result names Messages first");
+    // The end of the result is its second row.
+    const next = lines[row + 1].trimEnd() + " See Messages.";
+    return lines.with(row, lines[row].replace(pointer, "\u2713 ")).with(row + 1, next);
+  },
+  "lost plugin line": (lines) => {
+    const row = lines.findIndex((line) => /^ +\S+@\S+ \[(?:user|project)\]: /u.test(line));
+    assert.ok(row >= 0, "no message has a line for a plugin");
+    return lines.toSpliced(row, 1);
+  },
   "lost option": (lines) => {
     const option = / --(?:local|partial|map-model|keep-data|dry-run)(?= |$)/u;
     const row = lines.findIndex((line) => line.includes("/claude:plugin ") && option.test(line));

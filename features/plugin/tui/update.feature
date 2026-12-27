@@ -885,3 +885,68 @@ Feature: Plugin TUI update
       ⊘ Update failed for app: lock held. See Messages.
       """
     Then both scopes' declarations and staged files are unchanged
+
+  Scenario: An update that stopped halfway says how to repair it
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given the published plugin "app" of the marketplace "tools" adds the skill "extra" over a file in the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● upgradable
+      Marketplace:  tools
+      Scope:        project
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Reinstall
+      Uninstall
+      Info
+      ⊘ Update failed for app: rollback partial. See Messages.
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Update failed for app: rollback partial.
+      Plugin "app" failed during physical replace. Run /claude:plugin reinstall app@tools --keep-data to repair it.
+      ENOTDIR: not a directory, rename 'app-extra' -> 'app-extra'
+      [skills] (rollback failed)
+      ENOTDIR: not a directory, rename 'app-extra' -> 'app-extra'
+      Scope: [project]
+      /claude:plugin update app@tools --scope project
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    When the user removes the file at the place of the skill "extra" of "app" in the project scope
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Updated app: 1.0.0 → 2.0.0.  [project]
+      /claude:plugin update app@tools --scope project
+      ⊘ Update failed for app: rollback partial.  [project]
+      /claude:plugin update app@tools --scope project
+      ✓ Updated app: 1.0.0 → 2.0.0.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+    Then the project scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | app-extra |
+      | skill | app-skill |

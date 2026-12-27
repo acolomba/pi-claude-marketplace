@@ -20,12 +20,13 @@ The letters are those of the inventory: E for Enable and Disable, U for Update, 
 | [installed.feature](../../../features/plugin/tui/installed.feature) | E32-base, E34-needed, E35-back, and the changed M5-form-true, M5-form-false, M5-form-absent |
 | [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | E33-needed, E36-unreadable |
 | [uninstall.feature](../../../features/plugin/tui/uninstall.feature) | N30 to N37, and the changed M3, M4 and R11-dependent |
-| [retry.feature](../../../features/plugin/tui/retry.feature) | Y33-again, and the changed Y4-remove |
-| [update.feature](../../../features/plugin/tui/update.feature) | U31 to U40 |
+| [retry.feature](../../../features/plugin/tui/retry.feature) | Y30, Y31, Y34, Y35, Y33-again, and the changed Y4-remove |
+| [update.feature](../../../features/plugin/tui/update.feature) | U31 to U40, X33-half |
 | [reinstall.feature](../../../features/plugin/tui/reinstall.feature) | R31 to R34 |
 | [bulk.feature](../../../features/plugin/tui/bulk.feature) | B1 to B9 |
 | [prune.feature](../../../features/plugin/tui/prune.feature) | P30 to P34 |
 | [operations.feature](../../../features/plugin/tui/operations.feature) | X32-closed |
+| [messages.feature](../../../features/plugin/tui/messages.feature) | X30-rows, X31-message |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | The changed H6-second, which now also runs on the pin |
 
 ## Rules of the comparison
@@ -187,7 +188,7 @@ When the range of another plugin chooses an older version than the form showed, 
 | U38-disabled (only Pi) | A disabled `lib` lacks one hook. Then 3.0.0 lacks two. The first `Update` records nothing, and the second one records 3.0.0 | `newer version` |
 | U39-disabled | The record has 2.0.0, the plugin stays disabled, and no skill is staged. No reload is due | `false reload` |
 | U40-held (only Pi) | `top` needs `app@^1.0.0`, and the marketplace offers 2.0.0. The result names `top@tools`. No declaration, record or staged file changes | `wrong reason` |
-| U40-locked (only Pi) | Another process holds the lock of the scope. No declaration, record or staged file changes | `newer version` |
+| U40-locked | Another process holds the lock of the scope. No declaration, record or staged file changes | `newer version` |
 | X32-closed (only Pi) | The git host holds its answer. The row says `Updating app…` without `Cancel ^X`, a second `Enter` says what still runs, `Ctrl+X` does nothing, and Info opens. After `Ctrl+C` the record still has 1.0.0. The host answers, and the next browser has `Updated app: 1.0.0 → 2.0.0.` in Messages and the reload | `lost versions` |
 
 ## Reinstall
@@ -302,6 +303,39 @@ The browser shows the text of the command as an error when it cannot say where e
 | P34-unreadable (only Pi) | The manifest of `app` is broken, so nobody knows what it needs. The dry run and the prune are errors, and no file changes. The message names `app` | `wrong reason` |
 | P34-changed (only Pi) | The dry run names `old`. Another Pi installs `old` by name and removes `tool`. The prune takes `fresh`, says so, and `old` stays | `wrong reason` |
 
+## Retry and Messages
+
+A failed operation keeps `Retry` in its message, and its result ends with `See Messages.` Both come from `retrySelection` in `edge/browser/retry.ts`, so they always agree.
+
+| First attempt | Offered while | What Retry runs |
+| --- | --- | --- |
+| Update of one plugin | The scope still has it, and the chosen configuration declares it, or nothing does and it is a dependency | The same command, with scope, configuration, Partial and Map model |
+| Reinstall of one plugin | The same, and the plugin is enabled | The same command, with `Keep data` as it was |
+| Update or reinstall of several | One of the failed or not started plugins still passes the test above | One command for each of them, in their order. When the first attempt failed before it named a plugin, the same command again |
+| Prune | Always | The same scope and `Dry run`. The command selects anew |
+
+There is no Retry for a result without an error, and none for the ends `needs-partial`, `offer-changed`, `held`, `recorded`, `gone`, `disabled` and `overridden`. The same choice would end the same way.
+
+The pin repeats a whole command. It has one failure for a whole command and starts it again with the old choices, so it would also update what is done already. Pi knows what is left and runs only that. So the two sides are compared only where Retry repeats one command: Y30-update, Y30-reinstall, Y35-prune and X33-half.
+
+Consent follows the command. The repeated update of one plugin compares the offer with what the form of the first attempt showed (Y34-changed). Partial of a bulk form was a consent to whatever stays out, so it goes with each command of the rest.
+
+A Retry of several plugins has no Cancel. Closing the browser stops none of its commands (Y31-closed). When Pi itself reloads or changes its session, the running command ends, no later one starts, and the message is lost. Installed then shows the version of each plugin.
+
+A result that needs more than two rows starts with `See Messages.` The message always has all of it, one line for each plugin, the scopes, and the command. `Open plugin` leads to the plugin in the scope of the operation, and `Open marketplace` to the marketplace. A message over both scopes has neither, and one of a prune has neither.
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| Y30-update | The lock is held. After the release, Retry updates `app` with `--local --map-model`, and the new result stands above the old one | `lost option` |
+| Y30-reinstall | The same with `Keep data`. The saved file keeps its text | `lost data` |
+| Y31-rest (only Pi) | Two Retries: `three` succeeds in the first one, `one` and `two` in the second. `app`, which was done, gets no command | `lost option` |
+| Y31-closed (only Pi) | The browser closes while the host holds its answer. Both records say 2.0.0 before another browser opens | `lost progress` |
+| Y34-changed (only Pi) | A second hook came to the offer. Retry opens the form with Partial off, and nothing changes until the user agrees | `newer version` |
+| Y35-prune | After the release, Retry prunes User. `own` of Project stays | `lost retry` |
+| X30-rows | At 60 columns, an update and a prune name Messages first, and their messages have every name | `late pointer` |
+| X31-message | Five lines for five plugins, with four lost hooks, though the result counts one of them. No `Open plugin` | `lost plugin line` |
+| X33-half (only Pi) | `rollback partial`. The message has the command that repairs it. After the file is gone, Retry updates | `lost retry` |
+
 ## Inventory rows
 
 The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype behavior". The third column names the one plan that owns the row. The numbers of the plans in the research are older.
@@ -354,16 +388,16 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 | P32 | Prune: names, reload due. Nothing to prune | 05-07 | P32-prune, P32-none |
 | P33 | Explicit plugins and dependencies of disabled ones stay | 05-07 | P33-kept |
 | P34 | Lock held, unreadable catalog, change after a dry run | 05-07 | P34-locked, P34-unreadable, P34-changed |
-| X30 | Two rows and `See Messages.` for each new kind | 05-08 | |
-| X31 | Messages: command, scopes, causes, full lists | 05-08 | |
+| X30 | Two rows and `See Messages.` for each new kind | 05-08 | X30-rows in all 16 folders. `plugin-browser.test.ts` has the rows of the other kinds |
+| X31 | Messages: command, scopes, causes, full lists | 05-08 | X31-message. `plugin-browser.test.ts` "Every end of a change has a message" goes over every kind, and a new kind without a row does not compile |
 | X32 | Work rows `Updating`, `Reinstalling`, `Pruning`, no Cancel, also after closing | 05-04 | X32-closed. `plugin-browser.test.ts` "has no Cancel, and it ends after the browser closes" has Enable, Disable, Uninstall, Update, Reinstall, `Reinstall plugins` and Prune |
-| X33 | Half-failed update: the hint | 05-08 | |
-| Y30 | Retry of Update and Reinstall of one | 05-08 | |
-| Y31 | Retry of a bulk run: failed and not started only | 05-08 | |
-| Y32 | No Retry for needs Partial, held, `stays installed` | 05-08 | |
+| X33 | Half-failed update: the hint | 05-08 | X33-half |
+| Y30 | Retry of Update and Reinstall of one | 05-08 | Y30-update, Y30-reinstall |
+| Y31 | Retry of a bulk run: failed and not started only | 05-08 | Y31-rest, Y31-closed. `handlers/plugin/browse.test.ts` has the words of each command |
+| Y32 | No Retry for needs Partial, held, `stays installed` | 05-08 | No case of its own. `retry.test.ts` has every kind |
 | Y33 | Retry of a removal asks again with new facts | 05-02 | Y33-again, Y4-remove |
-| Y34 | Retry with Partial after the offer changed opens the form | 05-08 | |
-| Y35 | Retry of a prune | 05-08 | |
+| Y34 | Retry with Partial after the offer changed opens the form | 05-08 | Y34-changed |
+| Y35 | Retry of a prune | 05-08 | Y35-prune |
 
 ## Reviewed differences
 
@@ -433,9 +467,7 @@ No tool checks these sentences as a whole. Each row says where to look.
 | N36-reload | The pin loads nothing |
 | U32-unknown, U34-same, U38-moved, U38-grown, U38-fewer, U38-unknown, U38-disabled | The pin has no repository and no commit |
 | U40-held | The pin updates a plugin that another one holds back |
-| U40-locked | The message of the pin already has Retry for an update, so its row ends with `See Messages.` |
-| R32-delete, R32-keep | The pin has no data folders and no staged files |
-| R32-failed | The pin has no lock. Its message of a failed reinstall also has Retry |
+| R32-delete, R32-keep, R32-failed | The pin has no data folders and no staged files |
 | R34-offline | The pin has no host that counts requests |
 | X32-closed | The pin ends each update at once |
 | B2-count | The pin ends each update at once |
@@ -444,6 +476,10 @@ No tool checks these sentences as a whole. Each row says where to look.
 | P33-kept | The pin has a rule of its own for unused dependencies, and no files |
 | P34-locked, P34-changed | The pin has no lock and no second session |
 | P34-unreadable | The pin reads no manifest, so none can break |
+| Y31-rest | The pin has one failure for a whole command, and its Retry repeats that command |
+| Y31-closed | The pin ends an operation at once, so nothing outlives its browser |
+| Y34-changed | The pin takes no second look at an offer |
+| X33-half | The pin has no files, so none can be in the way of a skill |
 
 ## Where the two sides are not compared
 
@@ -461,16 +497,19 @@ No tool checks these sentences as a whole. Each row says where to look.
 | U32-unknown | The form and Info of a git plugin whose offer is known |
 | U34-same | The same update, without a new commit |
 | U38-moved, U38-grown, U38-fewer, U38-unknown, U38-disabled | The form of an update whose offer does not move |
-| U40-held, U40-locked | The form, up to `Update` |
+| U40-held | The form, up to `Update` |
 | R32-delete, R32-keep | The whole reinstall and its message, without a file in the data folder |
-| R32-failed | The form, up to `Reinstall` |
+| R32-failed | The failure and its message, without a file in the data folder |
 | R34-offline | The same reinstall of a git plugin |
 | X32-closed | The whole update, and then `Ctrl+C` |
 | B2-count | The whole update of two plugins |
 | B5-causes | An update of the Project scope, with `Needs Partial` and `Disabled, not installed` |
 | B6-stopped | An update of the User scope |
 | P33-kept | The whole prune of the same records |
-| P34-locked | The dry run and the prune, without a lock |
+| P34-locked | The prune that fails, without the dry run |
+| Y31-rest | An update of both scopes and its message, without a failure |
+| Y31-closed | The whole update of two plugins, and then `Ctrl+C` |
+| Y34-changed | The failure and its message, up to `Retry` |
 | P34-unreadable | The form with both states of `Dry run` |
 | P34-changed | The dry run and its message |
 
@@ -495,12 +534,13 @@ Q1-box stays short. With `Fetch plugins`, an installed plugin and a long source,
 ## Weak proofs
 
 - The case where another Pi writes Local between the look and `Space` on the list has a unit test alone, in `plugin-browser.test.ts`: "Space on the list says so, and the next Space writes Local".
-- No scenario shows the browser with a reinstall that a dependent holds back, a plugin that the marketplace no longer offers, or a rollback that leaves work. `handlers/plugin/browse.test.ts` and `change-outcome.test.ts` have the rows of the command.
+- No scenario shows the browser with a reinstall that a dependent holds back, or a plugin that the marketplace no longer offers. `handlers/plugin/browse.test.ts` and `change-outcome.test.ts` have the rows of the command.
 - R32-failed and R34-offline passed the first time that `Reinstall` could run. Their proof is the fault run.
 - The new scenarios of N31 and N34 to N37 were written after the code of the question. Their proof that they can fail is the fault run, not a run against the old code.
 - P33-kept and the three cases of P34 have no red run. They were written after the code of the prune.
 - An error that ends a reinstall of several plugins before its rows has a unit test alone.
 - B1-actions has its red run in the first change. B3-market, B4-local and B7-none were written after the code of the forms, and passed the first time that they ran in Pi. Their proof is the fault run.
+- X30-rows, X31-message and X33-half have no red run of the product. Their first runs failed at rows that the scenario had wrong. Their proof is the fault run.
 
 ## Evidence
 
@@ -604,6 +644,20 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | All cases at the default size and at 60x20 | Six parts, 702 names asked, 704 of 704 folders matched. `shard-full7-0.log` to `shard-full7-5.log` |
 | All cases at 61x21 | Seven parts, 351 names asked, 352 of 352 folders matched. `shard-sm61-0.log` to `shard-sm61-6.log` |
 | Ledger | 383 rows. `--audit-cases`: adapter 363, builtin 20 |
+
+### Retry and Messages
+
+| Check | Result |
+| --- | --- |
+| Red in Pi before the change | Y30-update, Y30-reinstall and Y34-changed failed because the result and the message offered no Retry. `0508/t1-red.log`. Y31-rest, Y31-closed and Y35-prune failed for the same reason. `0508/t2-red.log` |
+| Negative run | Y31-closed with a loop that ends with its browser failed at the installation record. `0508/t2-neg-closed.log` |
+| No red run | X30-rows, X31-message and X33-half. Their first runs failed only at rows that the scenario had wrong. `0508/t3-red.log`, `0508/t3-red2.log` |
+| Faults and clean run | `0508/rec2` has 6 cases and `0508/rec3` the 3 of the messages. Every fault failed at its step, and every clean run passed |
+| Pin | `node scripts/tui-scenarios.mjs`: 235 passed. `0508/pin-all.log` |
+| X30-rows in all 16 folders, and the others as the plan names them | 27 of 27 folders matched. `shard-t3final-0.log` to `shard-t3final-3.log` |
+| All cases at the default size and at 60x20 | Six parts, 720 names asked, 722 of 722 folders matched. `shard-full8-0.log` to `shard-full8-5.log` |
+| Self-test of the comparison | 38 passed |
+| Ledger | 392 rows. `--audit-cases`: adapter 372, builtin 20 |
 
 ### The hold of a refresh
 

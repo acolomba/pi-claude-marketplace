@@ -1727,6 +1727,7 @@ const onlyInPi = new Set([
   "An update ends by itself after the browser closes",
   "An update that another plugin holds back says which one",
   "An update that leaves out less than its form showed goes on",
+  "An update that stopped halfway says how to repair it",
   "An update whose offer nobody could read asks before it leaves something out",
   "Another scope shows its own offer",
   "Browse hides an invalid project hosted source",

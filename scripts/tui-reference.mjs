@@ -438,8 +438,10 @@ function wordBulkUpdate(app) {
       const left = words && ` Content left out (${words}).`;
       return lead + `${p.version} \u2192 ${p.candidateVersion}.${left}`;
     });
-    const left = lost.length > 0 ? ` Content left out: ${lost.join(", ")}.` : "";
+    const rest = lost.length > 3 ? ` and ${lost.length - 3} more` : "";
+    const left = lost.length > 0 ? ` Content left out: ${lost.slice(0, 3).join(", ")}${rest}.` : "";
     notify(text + left, error, command, ...args);
+    pointToMessages(app);
     explain(app, lines);
   };
 }
@@ -546,6 +548,7 @@ function wordBulkReinstall(app) {
     });
     const isKept = app.target.keep && text.startsWith("Reinstalled ");
     notify(text + (isKept ? " Data kept." : ""), error, command, ...args);
+    pointToMessages(app);
     explain(app, lines);
   };
 }
@@ -569,6 +572,7 @@ function wordPrune(app) {
     const [, verb, ids] = /^(Would prune|Pruned) \d+ [^:]+: (.+)$/u.exec(text) ?? [];
     if (ids && command.startsWith("/claude:plugin prune ")) {
       const end = verb === "Pruned" ? "removed." : "would go.";
+      pointToMessages(app);
       explain(
         app,
         ids.split(", ").map((id) => `${id} [${app.target.scope}]: ${end}`),
@@ -1172,11 +1176,25 @@ export function withPair(source, fixture, options, run) {
  * Makes the operation of `failure` fail in Pi for real: another process holds the lock of
  * the scope, or the repositories are gone. The returned function takes that back.
  */
-export async function obstruct({ home, cwd }, { lock, repositories = [] }) {
+export async function obstruct({ home, cwd }, { lock, skill, repositories = [] }) {
   if (lock) {
     const scopeRoot = lock === "user" ? path.join(home, ".pi", "agent") : path.join(cwd, ".pi");
     const extensionRoot = path.join(scopeRoot, "pi-claude-marketplace");
     return holdStateLock(extensionRoot, path.join(extensionRoot, ".state-lock"));
+  }
+
+  if (skill) {
+    // The new version of app brings a skill whose place holds a file of the user.
+    const source = path.join(home, "marketplaces/tools/plugins/app/skills", skill);
+    await mkdir(source);
+    const text = `---\nname: ${skill}\ndescription: The ${skill} skill.\n---\n\nThe ${skill} skill.\n`;
+    await writeFile(path.join(source, "SKILL.md"), text);
+    const target = path.join(cwd, ".pi/pi-claude-marketplace/resources/skills", "app-" + skill);
+    await writeFile(target, "User-owned skill notes.\n", { flag: "wx" });
+    return async () => {
+      assert.equal(await readFile(target, "utf8"), "User-owned skill notes.\n");
+      await rm(target);
+    };
   }
 
   assert.ok(repositories.length, "nothing makes the operation fail");

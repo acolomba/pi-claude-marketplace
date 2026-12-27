@@ -539,3 +539,215 @@ Feature: Plugin TUI messages
       Dismiss message
       Changes applied. Reload now ^R
       """
+
+  Scenario: A result that needs more than two rows names Messages first
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name                    | version | dependencies                                                       |
+      | accessibility-linter    | 1.0.0   |                                                                    |
+      | changelog-composer      | 1.0.0   |                                                                    |
+      | dependency-visualizer   | 1.0.0   |                                                                    |
+      | gone                    | 1.0.0   | release-notes-writer, schema-migration-helper, translation-checker |
+      | incident-responder      | 1.0.0   |                                                                    |
+      | release-notes-writer    | 1.0.0   |                                                                    |
+      | schema-migration-helper | 1.0.0   |                                                                    |
+      | telemetry-dashboard     | 1.0.0   |                                                                    |
+      | translation-checker     | 1.0.0   |                                                                    |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install accessibility-linter@tools --scope user"
+    Given the user has run "/claude:plugin install changelog-composer@tools --scope user"
+    Given the user has run "/claude:plugin install dependency-visualizer@tools --scope user"
+    Given the user has run "/claude:plugin install incident-responder@tools --scope user"
+    Given the user has run "/claude:plugin install telemetry-dashboard@tools --scope user"
+    Given the user has run "/claude:plugin install gone@tools --scope user"
+    Given the user has run "/claude:plugin uninstall gone@tools --scope user"
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name                    | version | dependencies                                                       |
+      | accessibility-linter    | 2.0.0   |                                                                    |
+      | changelog-composer      | 2.0.0   |                                                                    |
+      | dependency-visualizer   | 2.0.0   |                                                                    |
+      | gone                    | 2.0.0   | release-notes-writer, schema-migration-helper, translation-checker |
+      | incident-responder      | 2.0.0   |                                                                    |
+      | release-notes-writer    | 2.0.0   |                                                                    |
+      | schema-migration-helper | 2.0.0   |                                                                    |
+      | telemetry-dashboard     | 2.0.0   |                                                                    |
+      | translation-checker     | 2.0.0   |                                                                    |
+    Given the published plugin "dependency-visualizer" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the published plugin "incident-responder" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the published plugin "telemetry-dashboard" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Right Ctrl+A Enter Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      Reinstall plugins
+      Prune unused dependencies
+      ✓ See Messages. Updated 5 plugins. Needs Partial:
+      dependency-visualizer, incident-responder, telemetry-d…
+      Changes applied. Reload now ^R
+      """
+    When the user presses "End Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      Reinstall plugins
+      ❯ Prune unused dependencies
+      ✓ See Messages. Pruned 3 unused dependencies:
+      release-notes-writer@tools, schema-migration-helper@to…
+      Changes applied. Reload now ^R
+      """
+    When the user resizes pi's terminal to 100 columns and 32 rows
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Pruned 3 unused dependencies: release-notes-writer@tools, schema-migration-helper@tools,
+      translation-checker@tools
+      release-notes-writer@tools [user]: removed.
+      schema-migration-helper@tools [user]: removed.
+      translation-checker@tools [user]: removed.
+      Scope: [user]
+      /claude:plugin prune --scope user
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Updated 5 plugins. Needs Partial: dependency-visualizer, incident-responder,
+      telemetry-dashboard.
+      accessibility-linter@tools [user]: 1.0.0 → 2.0.0.
+      changelog-composer@tools [user]: 1.0.0 → 2.0.0.
+      dependency-visualizer@tools [user]: needs Partial (unsupported hooks).
+      incident-responder@tools [user]: needs Partial (unsupported hooks).
+      telemetry-dashboard@tools [user]: needs Partial (unsupported hooks).
+      release-notes-writer@tools [user]: 1.0.0 → 2.0.0.
+      schema-migration-helper@tools [user]: 1.0.0 → 2.0.0.
+      translation-checker@tools [user]: 1.0.0 → 2.0.0.
+      Scope: [project] [user]
+      /claude:plugin update
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+
+  Scenario: The message of several plugins lists each one
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | fmt  | 1.0.0   |
+    Given the marketplace "extras" is added to the user scope
+    Given the marketplace "more" is published as a dir source
+    Given the marketplace "more" offers these plugins:
+      | name | version |
+      | lint | 1.0.0   |
+      | web  | 1.0.0   |
+    Given the marketplace "more" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | kit  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install fmt@extras --scope user"
+    Given the user has run "/claude:plugin install lint@more --scope user"
+    Given the user has run "/claude:plugin install web@more --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install kit@tools --scope project"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | fmt  | 2.0.0   |
+    Given the marketplace "more" offers these plugins:
+      | name | version |
+      | lint | 2.0.0   |
+      | web  | 2.0.0   |
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+      | kit  | 2.0.0   |
+      | lib  | 2.0.0   |
+    Given the published plugin "lint" of the marketplace "more" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the published plugin "web" of the marketplace "more" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the published plugin "app" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given the published plugin "kit" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter" in the plugin browser
+    When the user presses "Down Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ extras [user]
+      Source:      {home}/marketplaces/extras
+      Available:   1 plugin
+      Installed:   fmt
+      Autoupdate:  off
+      Browse plugins (1)
+      ❯ Update plugins
+      Reinstall plugins
+      ✓ Updated 1 plugin of extras.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Left Ctrl+A Enter End Up Space Home Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      ❯ Update plugins
+      Reinstall plugins
+      Prune unused dependencies
+      ✓ Updated 5 plugins. Content left out: lint, web, app and 1 more.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Updated 5 plugins. Content left out: lint, web, app and 1 more.  [project] [user]
+      /claude:plugin update --partial
+      ✓ Updated 1 plugin of extras.  [user]
+      /claude:plugin update @extras --scope user
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Updated 5 plugins. Content left out: lint, web, app and 1 more.
+      lint@more [user]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).
+      web@more [user]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).
+      app@tools [project]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).
+      kit@tools [project]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).
+      lib@tools [project]: 1.0.0 → 2.0.0.
+      Scope: [project] [user]
+      /claude:plugin update --partial
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Updated 1 plugin of extras.
+      fmt@extras [user]: 1.0.0 → 2.0.0.
+      Scope: [user]
+      /claude:plugin update @extras --scope user
+      ❯ Open marketplace
+      Dismiss message
+      Changes applied. Reload now ^R
+      """

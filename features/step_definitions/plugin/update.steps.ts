@@ -4,7 +4,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
@@ -121,3 +121,14 @@ Then("the failed update names these repairs:", function (this: ScenarioWorld, ta
   );
   this.markRowsCompared();
 });
+
+When(
+  "the user removes the file at the place of the skill {string} of {string} in the {word} scope",
+  async function (this: ScenarioWorld, skill: string, plugin: string, scope: string) {
+    const skills = path.join(this.scopeRoot(scope), "pi-claude-marketplace", "resources", "skills");
+    const target = path.join(skills, `${plugin}-${skill}`);
+    // The failed update left the user's own file as it was.
+    assert.strictEqual(await readFile(target, "utf8"), "User-owned skill notes.\n");
+    await rm(target);
+  },
+);

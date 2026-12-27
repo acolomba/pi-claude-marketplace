@@ -10942,6 +10942,145 @@ describe("Retry of an update or a reinstall", () => {
   }
 });
 
+describe("Every end of a change has a message", () => {
+  type Kind = NonNullable<BrowserResult["change"]>;
+  const why = { success: false, reload: false, text: "It says why.", details: ["A cause."] };
+  const move = { from: "1.0.0", to: "2.0.0" };
+  const toUpdateOne = [right, enter, down, enter, end, enter];
+  const said = "It says why.";
+
+  // The type asks for a row when a new kind of end comes.
+  const ends = {
+    overridden: { change: { kind: "overridden", isEnabled: true }, line: said },
+    needed: { change: { kind: "needed", action: "disable" }, line: said },
+    changed: { change: { kind: "changed" }, line: said },
+    updated: {
+      change: { kind: "updated", ...move },
+      isDone: true,
+      line: "Updated fmt: 1.0.0 \u2192 2.0.0.",
+    },
+    current: { change: { kind: "current" }, line: said },
+    "needs-partial": { change: { kind: "needs-partial" }, line: said },
+    "offer-changed": { change: { kind: "offer-changed" }, line: said },
+    recorded: { change: { kind: "recorded", version: "2.0.0" }, line: said },
+    held: { change: { kind: "held", version: "1.0.0" }, line: said },
+    gone: { change: { kind: "gone" }, line: said },
+    reinstalled: {
+      change: { kind: "reinstalled", ...move },
+      isDone: true,
+      line: "Reinstalled fmt: 1.0.0 \u2192 2.0.0.",
+    },
+    disabled: { change: { kind: "disabled" }, line: said },
+  } satisfies {
+    [K in Kind["kind"]]: { change: Kind & { kind: K }; line: string; isDone?: boolean };
+  };
+
+  for (const [kind, { change, line, ...rest }] of Object.entries(ends)) {
+    test("PBO-04: one that ends as " + kind + " says why and keeps its command", async () => {
+      // arrange
+      const isReinstall = kind === "reinstalled" || kind === "disabled";
+      const markets = [
+        market([plugin({ name: "fmt" })]),
+        market([installed({ name: "fmt", scope: "user" })], { scope: "user" }),
+      ];
+      const view = setup(markets, {
+        perform: ({ action }) =>
+          Promise.resolve(
+            action === "info" ? outcome() : outcome({ ...why, change, success: "isDone" in rest }),
+          ),
+      });
+
+      // act
+      await view.press(...(isReinstall ? [...toReinstall, end, enter] : toUpdateOne));
+
+      // assert
+      const [message, ...others] = view.session.messages;
+      assert.deepStrictEqual(others, []);
+      assert.ok(message);
+      assert.ok(message.lines[0]?.startsWith(line), message.lines[0]);
+      assert.deepStrictEqual(message.lines.slice(1), ["A cause."]);
+      assert.deepStrictEqual(message.scopes, ["user"]);
+      const action = isReinstall ? "reinstall" : "update";
+      assert.deepStrictEqual(message.commands, [`/claude:plugin ${action} fmt@tools --scope user`]);
+    });
+  }
+
+  test("PBL-07: Open plugin leads to the plugin in the scope of its update", async () => {
+    // arrange
+    const markets = [
+      market([installed({ name: "fmt" })]),
+      market([installed({ name: "fmt", scope: "user" })], { scope: "user" }),
+    ];
+    const change = { kind: "updated", ...move } as const;
+    const view = setup(markets, {
+      perform: () => Promise.resolve(outcome({ change, reload: false })),
+    });
+    await view.press(right, down, enter, down, enter, end, enter);
+
+    // act
+    const message = await view.press(escape, right, right, enter);
+    const page = await view.press(enter);
+
+    // assert
+    assert.deepStrictEqual(messageMenuOf(message), ["❯ Open plugin", "Dismiss message"]);
+    assert.match(page, /‹ fmt\n[\s\S]*\nScope: +user\n/u);
+  });
+
+  const secret =
+    "\x1b[31mCannot clone https://alice:demo@example.test/m.git into /home/alice/m\x07";
+  const lead = "app@tools [user]: ";
+  const members = {
+    done: "Updated 1 plugin.",
+    current: "Already up to date.",
+    "needs-partial": "Nothing updated. Needs Partial: app.",
+    recorded: "Nothing updated. Disabled, not installed: app.",
+    disabled: undefined,
+    gone: "Nothing updated. No longer offered: app.",
+    held: "Nothing updated. Held: app.",
+    failed: "Update failed: lock held.",
+    "not-started": undefined,
+    dependency: undefined,
+  } satisfies Record<BulkMember["kind"], string | undefined>;
+  const reasons = ["lock held"];
+
+  for (const [kind, line] of Object.entries(members) as [BulkMember["kind"], string?][]) {
+    test(
+      "PBO-04: a bulk change with a plugin that is " + kind + " has all its lines, clean",
+      async () => {
+        // arrange
+        const own = {
+          name: "app",
+          kind,
+          reasons,
+          isPartial: false,
+          lines: [lead + "why.", secret],
+        };
+        const bulk = { members: [own], notes: [secret] };
+        const markets = [market([installed({ name: "app", scope: "user" })], { scope: "user" })];
+        const view = setup(markets, {
+          perform: () => Promise.resolve(outcome({ success: false, reload: false, bulk })),
+        });
+
+        // act
+        await view.press(...toUpdate, enter);
+
+        // assert
+        const [message] = view.session.messages;
+        const cleaned = "[31mCannot clone https://***@example.test/m.git into m";
+        assert.ok(message);
+        assert.deepStrictEqual(message.lines.slice(1), [lead + "why.", cleaned, cleaned]);
+        if (line !== undefined) {
+          assert.equal(message.lines[0], line);
+        }
+
+        assert.doesNotMatch(message.lines.join(""), /\p{Cc}|alice|demo|\/home/u);
+        assert.deepStrictEqual(message.commands, ["/claude:plugin update"]);
+        assert.deepStrictEqual(message.scopes, ["project", "user"]);
+      },
+    );
+  }
+});
+
 describe("Retry of a change of several plugins", () => {
   const targetOf = (name: string, scope: Scope = "project"): UpdateTarget => ({
     scope,
