@@ -6,7 +6,7 @@
 <domain>
 ## Phase Boundary
 
-What an author writes in `plugin.json` and `marketplace.json` has the effect that it has in Claude Code 2.1.358, and the user can read it (PMNF-01 to PMNF-07, PHRN-06). The phase closes 28 open rows of the ledger and three limits.
+What an author writes in `plugin.json` and `marketplace.json` has the effect that it has in Claude Code 2.1.358, and the user can read it (PMNF-01 to PMNF-07, PHRN-06). The phase closes 27 open rows of the ledger and three limits.
 
 Out of this phase:
 
@@ -44,7 +44,7 @@ The evidence is Claude Code 2.1.358, read and run on 2026-12-27: its documentati
 - **Claude Code** (`manifest-reference#name`, observed): an entry `acme-tools` whose `plugin.json` says `tools` gives `/tools:deploy`, the agent `tools:helper`, and the MCP server `plugin:tools:srv`. The install key, the settings key, and the folders keep `acme-tools`. With no `plugin.json`, the name of the entry counts.
 - **Here the same.** The manifest name is the prefix of skills, commands, agents, MCP servers and their tools, and saved workflows. It also counts for the references that the install rewrites in a body and for every name that a hook, a tool limit, or the model sees. The name of the entry stays in what the user types after `/claude:plugin`, in the config, in the key of the record, in the folders for data, hooks, and clones, in release tags, and in the names of dependencies.
 - The install record keeps the manifest name in an optional field. No field means the name of the entry. So `schemaVersion` stays (GEN-01), and an installed plugin keeps its names until a command writes its files again.
-- A reader that has only the record or the agents index must be able to tell the whole declared name, such as `tools:review:helper`. No reader splits a declared name at `:`, because a manifest name can hold one.
+- A reader that has only the record or the agents index must be able to tell the whole declared name, such as `tools:review:helper`. No reader splits a declared name at `:`, because a manifest name can hold one. Four readers split today, and two of them are guards for tool limits (`limit-rules.ts`), which a name with a `:` must not slip past.
 - The guard against two plugins with one component name stays as it is (RN-3, PI-6, MC-4). Claude Code loads both plugins, and the first one wins. That difference is older than this phase.
 - The memory folder of an agent follows the name of the agent (D-RG15-01), as in Claude Code. So an agent whose name changes starts with an empty memory, and the old folder stays where it is.
 - **Reversibility:** one-way. Users learn the new names, and a later release cannot take them back without a second rename.
@@ -53,12 +53,16 @@ The evidence is Claude Code 2.1.358, read and run on 2026-12-27: its documentati
 
 - **Claude Code** refuses a `plugin.json` with no `name`, an empty one, or one with a space, a control character, or a bidirectional formatting character. It takes every other name as written (observed: `a:b`, `a@b`, `a/b`, `..`, `é-x`, and 90 letters), although its documentation forbids most of them.
 - **Here the same**, and also a name that is `.` or `..` or that holds `/` or `\`. File names are built from the name (NFR-10), and Claude Code's documentation forbids it too. Such a plugin is `(unavailable) {invalid manifest}`, and the cause says which rule the name breaks. `:`, `@`, and capitals pass as written.
+- The direction characters are the ones that Claude Code refuses (observed): U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. The cause names the rule and the code point, and never prints the name.
+- A name that Claude Code takes and that cannot be built here, such as one that is too long for a file name, fails at the install and is undone. A workflow of a plugin whose name holds a format character is left out with today's note.
 - About 90 unit tests have a `plugin.json` with no name and get one.
 
 ### Moving an installed plugin (D-CPL5-03, PMNF-02)
 
 - `/claude:plugin update` is the documented command. A manifest name that differs from the recorded one is a reason to update, also when the version and the commit stay the same. The row says that the names changed, with the old and the new prefix.
 - `pending` and a load list the move, and `apply` makes it. `reinstall`, `enable`, the background update, and `reset` make it too, because they write the files again. A load moves nothing (APL-D1).
+- A choice of the user moves with the MCP server: a server that the user disabled stays disabled under its new key, and so does every other value that the user wrote into the entry of `mcp-adapter.json`. Entries in a file that the user owns, such as Pi's `mcp.json` or a project file of pi-mcp-adapter, are not written, and the CHANGELOG names them.
+- A plugin of `anthropic-plugin-directory` that an earlier release installed moves too, although its commit is the listed one.
 - There is no alias for the old names. The CHANGELOG says what changes: `/acme-tools:deploy` becomes `/tools:deploy`, agents and MCP tools change in the same way, and a setting of the user that names an old agent or tool needs the new name.
 - When the new names belong to another installed plugin, the move fails with the reason of today, and the plugin keeps its files and its names.
 
@@ -66,6 +70,8 @@ The evidence is Claude Code 2.1.358, read and run on 2026-12-27: its documentati
 
 - **Claude Code**: "One plugin per name runs hooks.json hooks". The copy that it loads first holds the name. The hooks of the others do not run for any event until the first one is off. Hooks in the frontmatter of a skill do run. Plugins of the user scope come first, then the plugins of the project, each in the order of `enabledPlugins`, which is the order of the installs (observed). Of one plugin that is installed in both scopes, one copy loads (observed).
 - **Here**: the user scope first, then the earlier `installedAt`, then the install key. The rule holds for two plugins and for one plugin in both scopes. Pi takes a skill of the user scope first too, so the hooks and the skills come from one copy.
+- A copy with no hooks does not hold the name, and two names that differ in one capital are two names (observed). When the holder is turned off or removed, the hooks of the next copy run at once.
+- The row of an install, an update, or an enable says when the hooks of that plugin do not run, and when it takes the name from another plugin whose hooks then stop. Otherwise a guard hook would stop with no word.
 - `info` of a plugin whose hooks do not run says so, names the plugin that holds the name, and gives the way out: disable or uninstall the copy that you do not need.
 
 ### What the user reads about a plugin (D-CPL5-05, PMNF-01)
@@ -75,15 +81,19 @@ The evidence is Claude Code 2.1.358, read and run on 2026-12-27: its documentati
 - `info` shows all of them, and it says which prefix the components have when it differs from the plugin's name.
 - `list` and `search` take the description by the same rule, and they show the display name with it when the author set one. The main row keeps the plugin's name, because the user types it. `search` keeps its four fields (D-PS-11) and reads the display name and the description by the same rule.
 - `browse` shows the display name in its rows, else the name. Its action screen shows the display name as its title, the install key when the title hides it, the version, the author, the description, and the two links as text. Pi has no call for an extension that opens a web page.
+- **Every text of an author is cleaned** before it is shown, in the terminal and in the JSON output, the version and the descriptions of today included: escape sequences go, and a line break, a control character, or a direction character becomes a space. Today they reach the terminal as written. A link is shown only when it is `http` or `https` with no user name or password.
+- `info` reads `plugin.json` only through the check that refuses a link out of the plugin (NFR-10). For a plugin that the catalog dropped, it reads the installed copy.
+- The first `search` after a change of a catalog reads the files of each entry that lacks one of the two texts, so it takes as long as one `list`. Later searches use the status cache. The timing script `test/live-uat/search-timing.mjs` is broken today and is repaired with it. The text line of the LLM tool does not change.
 - A field of a wrong type in `plugin.json` counts as absent. In an entry it makes the entry bad (D-CPL5-08).
 - The description that the model reads for an MCP server keeps its own order, `plugin.json` first (ANAME-06).
 
 ### `engines` (D-CPL5-06, PMNF-03, amends NFR-5)
 
-- **Claude Code** compares the range under `engines["claude-code"]` with its own version, `plugin.json` before the entry. A range that it cannot read counts as absent. A plugin that does not fit is not installed and not updated. A plugin of a marketplace in a local folder installs with a note. A required dependency that does not fit refuses the plugin that needs it.
+- **Claude Code** compares the range under `engines["claude-code"]` with its own version, `plugin.json` before the entry. A range that it cannot read counts as absent. A plugin that does not fit is not installed and not updated. A plugin of a marketplace in a local folder installs with a note. A dependency falls back to an earlier release like the plugin itself (observed), and a required one refuses the plugin only when none of the releases that were tried fits.
 - **The version** here is the release of Claude Code that the ledger was read against, 2.1.358 today. It is a constant of the extension, and `check:parity` compares it with `claudeCode` in `scripts/claude-code-release.json`. So a reading of a new release raises both.
-- **A refusal** names the range and the version, and the way out: update this extension. There is no flag that installs anyway, because Claude Code has none.
+- **A refusal** names the range and the version, and the way out: update this extension. When the range lies below the version, the text says instead that a newer version of the plugin may fit, as in Claude Code. There is no flag that installs anyway, because Claude Code has none.
 - **An earlier release that fits** is taken, as in Claude Code (`publish#offer-an-earlier-compatible-release`): from the tags `<entry name>--v<version>`, the five highest at most, with no pre-release and none at or above the version that does not fit. A source with a `ref` or a `sha` gets no search, and neither does a relative path in a marketplace that was added with a ref. The range of the entry also holds for an earlier release that names none. The row says that this is the newest release that works, and which range the newer one has. `update` searches in the same way and never moves a plugin down.
+- **Dependencies** are searched in the same way, required and optional ones, inside the range that is asked for. The dependencies of an earlier release are the ones that this release lists. An unreadable list of tags gives the refusal with the range, and no git error.
 - **The network:** the search reads the tags of one repository, and only after the newest release did not fit. It is a new use of the network under NFR-5 with this ID. It runs in the commands that install or update, and in no other.
 - A move that does not fit is not a pending change. So `pending` and a load do not list it, and the background update passes it over with no notice.
 - `info` shows the range when it does not fit. `list` marks nothing, as in Claude Code, because it cannot know whether an older release fits.
@@ -92,8 +102,10 @@ The evidence is Claude Code 2.1.358, read and run on 2026-12-27: its documentati
 ### Optional dependencies (D-CPL5-07, PMNF-03, amends DFEN-05)
 
 - **Claude Code** reads `optionalDependencies` from `plugin.json` and not from the entry (observed). It installs each one with the plugin, and an update installs the ones that are new. One that cannot be installed is left out with a note, and the plugin installs. The user can disable or uninstall an optional dependency alone. Its range counts when it is installed, and it holds back no later update. A name in both lists is required. `prune` removes one that no plugin lists any more. A bad item of the list is left out alone.
-- **Here the same.** Each optional dependency is installed after its plugin, on its own, through the code that installs one missing dependency. A failure takes back that dependency and nothing else, and its row says why. One that is installed already stays as it is, also when it is off. It is recorded as a dependency.
+- **Here the same.** Each optional dependency is installed after its plugin, on its own, through the code that installs one missing dependency. A failure takes back that dependency and nothing else, and its row says why. One that is installed already stays as it is, also when it is off. It is recorded as a dependency. The optional dependencies of a dependency come too, and one with `defaultEnabled: false` lands off (observed). `/claude:plugin enable` installs a missing one, as in Claude Code (observed), but an enable that `apply` makes does not.
 - **One that the user removed stays away.** Claude Code keeps a list of every plugin that the user uninstalled, and an install by name takes the plugin off the list (observed: `declinedPlugins`). Here `uninstall` of a plugin that an installed plugin lists as optional writes `"<plugin>@<marketplace>": { "enabled": false }` into the config file that the command writes (the base file, or the local file with `--local`). That key already means that `apply` does not fetch the dependency (D-09-02), and it survives a reset. The row of the declaring plugin's install or update says that the dependency was left out, and that an install by name brings it back.
+- The write also declares the marketplace in the same file when it is missing there, because a key with no marketplace is a broken reference. The listing of a plugin that is turned off counts too.
+- Limits: `reset` installs such a plugin again, turned off, because its rebuild installs what the config declares (D-NBC-04). An `import` keeps the `false`, as today.
 - So a standalone `install` of a plugin whose config says `enabled: false` writes `true`, as Claude Code does (observed). Today it installs the plugin, leaves `false`, and the next `apply` turns the plugin off again. This amends DFEN-05 for the command that the user types, and for no other path.
 - A difference that stays: a plugin that the user uninstalled before any installed plugin listed it as optional is not remembered. The row names it as a limit.
 - A load installs nothing, and a missing optional dependency is no pending change.
@@ -102,9 +114,14 @@ The evidence is Claude Code 2.1.358, read and run on 2026-12-27: its documentati
 
 - **Refused as a whole**, as in Claude Code: a missing `owner`, an `owner` that is no object, one whose `name` is empty or no text, or whose `email` or `url` is no text; a missing `plugins` or one that is no list; `description`, `version`, or `$schema` that is no text; `metadata` that is no object, or whose `description`, `version`, or `pluginRoot` is no text; `forceRemoveDeletedPlugins` that is no boolean; and `allowCrossMarketplaceDependenciesOn` that is no list of texts. A repeated plugin name still refuses the catalog (D-PS-16). An unknown key is ignored, and so is `renames` when it is no object.
 - A catalog with no `owner` works here today and will not any more. Its installed plugins keep running. The CHANGELOG says so.
-- **A bad entry stays in the list** and is `(unavailable) {invalid manifest}`, with the field and the fault in its cause. The rest of the catalog works. These fields refuse an entry when their type is wrong (observed): `source`, `strict`, `description`, `version`, `author` (an object with a `name`), `displayName`, `category`, `tags`, `keywords`, `homepage` (an address), `repository`, `license`, `dependencies`, `defaultEnabled`, `settings`, `userConfig`, and the component fields. `engines`, `optionalDependencies`, `metadata`, `experimental`, and unknown keys are ignored when they are wrong.
-- **An entry with no usable name is left out**: no `name`, an empty one, one that is no text or holds a space, and an item that is no object. `marketplace info` says how many entries were left out.
-- In `plugin.json`, a wrong display field and a wrong `optionalDependencies` are ignored. A wrong `name`, `version`, `dependencies`, `settings`, or component field makes the plugin unavailable.
+- **A bad entry stays in the list** and is `(unavailable) {invalid manifest}`, with the field and the fault in its cause. The rest of the catalog works. These fields refuse an entry when their type is wrong (observed): `source`, `strict`, `description`, `version`, `author` (an object with a `name`), `displayName`, `category`, `tags`, `keywords`, `homepage` (an address), `repository`, `license`, `dependencies`, `defaultEnabled`, `settings`, `userConfig`, and the component fields. `engines`, `optionalDependencies`, `metadata`, `experimental`, and unknown keys are ignored when they are wrong, but a wrong `experimental.<kind>` refuses. `$schema`, `types`, `headers`, and `headersHelper` refuse too. The full table with the shapes stands in the research, part B, section 1a.
+- **The text of a path counts too** (observed): each path starts with `./`, a path of `agents` ends in `.md`, and a file path of `hooks`, `mcpServers`, `lspServers`, or `monitors` ends in `.json`. `"skills": ["../b"]` refuses the entry, and `./../b` passes this check and is dropped with today's warning. The same holds in `plugin.json`. This amends D-PG4-01, which was read from 2.1.323. No entry of the official catalog breaks a rule.
+- In an entry, `hooks` with an unknown event name or with the wrapper `{"hooks": …}` refuses the entry. In `plugin.json` both pass (observed).
+- `list` and `search` show the reason. `info`, `install`, and `update` also show the cause: the field and the rule, never the value.
+- A `plugin.json` with a syntax error is `{unparseable}` in every command.
+- **An entry with no usable name is left out**: no `name`, an empty one, one that is no text or holds a space, a control character, or a direction character, and an item that is no object. `marketplace info` says how many entries were left out.
+- In `plugin.json`, a wrong display field and a wrong `optionalDependencies` are ignored. A wrong `name`, `version`, `dependencies`, `settings`, `defaultEnabled`, `userConfig`, `types`, or component field makes the plugin unavailable.
+- `domain/submodule-selection.ts` reads the raw catalog a second time and uses the same function for `pluginRoot`, or a submodule with a plugin is not fetched.
 - **`metadata.pluginRoot`**: a source of one bare word is looked up under this folder, so `"formatter"` means `./plugins/formatter`. `plugins`, `./plugins`, and `./plugins/` mean the same. A value that is empty, absolute, or holds `..` counts as absent, and then a bare word is refused as today (observed). A source that starts with `./` is not changed, and one that holds a `/` without `./` stays refused.
 - **`marketplace info`** shows the description, the version, and the owner of the catalog. `metadata.description` and `metadata.version` count when the top-level fields are absent. Claude Code shows none of these in any list (observed), and its documentation says that users see the description.
 - All of this lives in the one reader of `marketplace.json`, `domain/manifest.ts`, so that no command has its own rule.
@@ -113,19 +130,22 @@ The evidence is Claude Code 2.1.358, read and run on 2026-12-27: its documentati
 
 - **Claude Code** (`host-marketplace#migrate-users-with-a-renames-map`): `list` says `Renamed to "<new>" in the "<marketplace>" marketplace` or `Removed from the "<marketplace>" marketplace`. The next session start replaces the key in the settings files, installs the new plugin, and drops the old one. It follows a chain of renames. `marketplace update` changes no plugin. With `forceRemoveDeletedPlugins: true`, the session start uninstalls each plugin that the catalog neither lists nor renames.
 - **Here `apply` does it**, and with it an automatic apply and the rebuild of `reset`, because a load changes nothing (APL-D1). `apply` replaces the key in each config file of the scope that holds it, with its value, before it plans the rest. Then it uninstalls the old plugin and installs the new one. The rows say that it is a rename. A name that maps to `null` is uninstalled, and its key goes.
-- `pending` and a load list the same changes. `list` and `info` say what the catalog says about the plugin. An `update` or an `install` under the old name fails as today and names the new name.
+- `pending` and a load list the same changes. `list` and `info` say what the catalog says about the plugin. An `install` under the old name fails as today, an `update` is skipped as today, and both name the new name.
 - When the config holds the new key already, the old key goes, and the new plugin stays as it is (observed). A plugin that is off is installed under the new name and stays off.
 - Nothing moves when the catalog cannot be read, or when the chain does not end at `null` or at a listed plugin. The plugin then keeps running with today's warning (DLS-D1).
 - A plugin that no config file names, such as a dependency, is not moved, because the names in `dependencies` do not follow a rename (observed). And an installed plugin stays when an enabled plugin of the scope still needs it under its old name. The row names that plugin.
 - A dropped plugin with no `forceRemoveDeletedPlugins` keeps running (DLS-D1).
+- The forced removal takes only plugins that a config file names. A dropped dependency stays while a plugin needs it, and `prune` takes it afterwards. An entry that is in the catalog and cannot be read, or that was left out, never counts as dropped. A catalog with such a left-out entry removes nothing by force.
+- `apply` tries the new plugin out before it writes the config, and keeps the old one when that fails. Then it replaces the keys, uninstalls, and installs. The rebuild of `reset` writes the config here, which amends D-NBC-04 and RST-07.
 - The data folder of the old plugin stays in both cases. Claude Code moves none (observed), and the user did not ask for a deletion.
 - **Reversibility:** costly. `apply` rewrites the user's config files, a project's shared file among them.
 
 ### Settings and unread fields (D-CPL5-10, PMNF-05)
 
 - **Claude Code** reads `agent` and `subagentStatusLine` from a plugin's `settings.json` or from `settings` in `plugin.json`, and it ignores every other key.
-- **Here** only these two keys make a plugin partial. A file with other keys has no effect and needs no `--partial`. One reader serves the check of today and Phase 16. The research settles which of the two places wins, and what a file does that is no JSON object.
-- `info` names each top-level field of `plugin.json` that has no effect here and that no other line of `info` explains. Fields that Claude Code knows only for the plugin directory, such as `icon` and `supportUrl`, are not named, because `claude plugin validate` does not name them either (observed).
+- **Here** only these two keys make a plugin partial. A file with other keys has no effect and needs no `--partial`. One reader serves the check of today and Phase 16. `settings.json` is read first and wins as a whole when it holds one of the two keys with a usable value, else `settings` of `plugin.json` counts. A file that is empty, no JSON, or no object counts as no file. `settings` of an entry is never read (all observed).
+- `manifest.plugin.settings` stays open and waits for PAGT-07, because the kind exists until an agent of the settings runs. A plugin that was installed with `--partial` only for such a file loses the mark at its next update or reinstall.
+- `info` names each top-level field of `plugin.json` that has no effect here and that no other line of `info` explains. Fields that Claude Code knows only for the plugin directory, such as `icon` and `supportUrl`, are not named, because `claude plugin validate` does not name them either (observed). The line names ten fields at most and then the number of the others.
 
 ### `binaries` (D-CPL5-11, PMNF-06, under D-CPL-07)
 
@@ -137,6 +157,7 @@ The evidence is Claude Code 2.1.358, read and run on 2026-12-27: its documentati
 
 - **Claude Code** (`loading#how-claude-code-computes-the-version`): the version in `plugin.json` comes first, then the version of the entry, then the commit. A plugin that names a version stays until that version changes, up or down, however many commits come (observed).
 - **Here the same**: when the offered copy names a version, only the versions are compared. The commit counts when the copy names none. The rule for a release that a tag picked stays.
+- A pinned commit whose files are not on disk cannot be judged offline, so `pending` lists it. When the version turns out to be the same, the record keeps the judged commit in an optional field, and no later load lists it again. A turned-off plugin keeps its commit under the same rule. A clone that was made only for the comparison is removed.
 - One function answers for `update`, `pending`, a load, `apply`, and the background update. `reinstall` still takes the offered commit.
 - The scenario "Updating a git-source plugin to a new commit with the same declared version updates it" states the old rule and turns around. The CHANGELOG says that a git plugin now waits for a new version.
 
