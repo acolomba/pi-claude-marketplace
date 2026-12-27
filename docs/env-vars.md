@@ -306,15 +306,21 @@ The install writes no environment value into `mcp-adapter.json`. Claude Code wit
 
 ### Plugin options
 
-A plugin declares its options in `userConfig`. The value of an option is the one that you saved, or else its `default` (D-PG10-06, D-PO1-03).
+A plugin declares its options in `userConfig`. The value of an option is the one that you saved, or else its `default` (D-PO1-03).
 
-You save values with `/claude:plugin configure`. This example sets two options of the plugin `demo` from the marketplace `fixtures`:
+There are two ways to save a value. These examples set two options of the plugin `demo` from the marketplace `fixtures`. You can save the values while you install the plugin, with one `--config` for each option (D-PO3-03):
+
+```text
+/claude:plugin install demo@fixtures --config mode=slow --config count=3
+```
+
+For a plugin that is installed, use `configure`:
 
 ```text
 /claude:plugin configure demo@fixtures mode=slow count=3
 ```
 
-The command writes the values under `pluginConfigs` in the `claude-plugins.json` of the user scope, usually `~/.pi/agent/claude-plugins.json`. You can also write them there by hand (D-PO1-01):
+Both commands write the values under `pluginConfigs` in the `claude-plugins.json` of the user scope, usually `~/.pi/agent/claude-plugins.json`. You can also write them there by hand (D-PO1-01):
 
 ```json
 {
@@ -333,13 +339,72 @@ There is one set of values for each plugin. It serves the plugin in both scopes,
 
 A changed value arrives at the next `/reload`, for the hooks, MCP servers, skills, commands, and agents of a plugin alike (D-PO1-06, D-PO2-01, D-PO2-05, `features/plugin/options.feature`). Until then, `configure` changes nothing in a skill, a command, or an agent (`features/skill/options.feature`). When you install, update, reinstall, or enable a plugin during a session, its skills, commands, and agents get the values of that moment (`features/skill/options.feature`, `features/agent/options.feature`). For MCP servers, see also [When a changed value arrives](mcp-compatibility.md#when-a-changed-value-arrives).
 
-Do not write a secret into `claude-plugins.json`. The file is plain text, and you may share it or keep it in a repository. The extension also writes the value into the file of each agent that names the option. For a project-scope plugin, that file is in the project. See [Values in a shared project](agents-compatibility.md#values-in-a-shared-project). An option that its plugin marks as `sensitive` cannot be saved yet: `configure` refuses it, and a value that you write by hand is refused too (D-PO1-02).
+Do not write a secret into `claude-plugins.json`. The file is plain text, and you may share it or keep it in a repository. The extension also writes the value into the file of each agent that names the option. For a project-scope plugin, that file is in the project. See [Values in a shared project](agents-compatibility.md#values-in-a-shared-project). An option that its plugin marks as `sensitive` cannot be saved yet: both commands refuse it, and a value that you write by hand is refused too (D-PO1-02).
+
+#### Save values while you install
+
+`install --config` installs the plugin first, and then it saves the values (D-PO3-03, `features/plugin/install-options.feature`). A refused value does not stop the install. If one pair is refused, the command saves none of them, and the result says which option was refused and why. In this example, `mode` is not one of the texts that the plugin declares:
+
+```text
+Warning: A plugin operation needs attention.
+
+● fixtures [user]
+  ● demo v1.0.0 (installed) {invalid options}
+
+--config was not applied, so no option value was saved. To save the values, run /claude:plugin configure demo@fixtures
+KEY=VALUE.
+mode must be one of: fast, slow
+2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.
+
+/reload to pick up changes
+```
+
+- The row says `{lock held}` when another process holds the lock of the user scope, and `{unreadable}` when the user's `claude-plugins.json` cannot be read. The plugin is installed, and no value is saved.
+- For a plugin that is installed already, the row says so as before. The command saves the values too, and the number of options that are not set follows, with `--config` and without it (D-PO3-02).
+- When the install fails for another reason, the command saves no value.
+- Only `install` takes `--config`. Every other command refuses it and shows nothing that stands after it (`features/plugin/usage-errors.feature`, `features/marketplace/usage-errors.feature`).
+
+Pi keeps the last lines that you typed in its input history while it runs. So someone who can use the open session can read a typed value there with the Up key. Pi writes that history to no file. This was measured in Pi, and no scenario proves it. The value itself is in `claude-plugins.json`.
+
+#### See which options are set
+
+Run `configure` with the plugin and no pair (D-PO3-05, `features/plugin/configure.feature`):
+
+```text
+/claude:plugin configure demo@fixtures
+```
+
+The command lists the options that the installed plugin declares:
+
+```text
+Options for demo@fixtures:
+  url -- Server URL (required, set)
+  depth -- Depth (optional, not usable)
+    depth: It takes a number between 1 and 5.
+  token -- API token (required, sensitive, not set)
+
+Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+```
+
+- `set` means that you saved a value that fits.
+- `not set` means that you saved no value, or an empty text. An option with a default is `not set` until you save a value, and the plugin uses the default.
+- `not usable` means that the plugin cannot get the saved value. The next line gives the reason. See [When a value cannot be used](#when-a-value-cannot-be-used).
+
+The list never shows a saved value or a default. It changes nothing, and it works for a disabled plugin too. When the saved values cannot be read, each option shows that reason in place of its state.
+
+`info` shows the same states on one line, also for a plugin that is not installed (D-PO3-06, `features/plugin/options.feature`):
+
+```text
+options: url (required, set), depth (optional, not set), token (required, sensitive, not set)
+```
+
+In the terminal, press Tab after `configure` to get the installed plugins that have options, and after the plugin to get its option names. Tab does not offer a sensitive option (D-PO3-07, `features/plugin/command-completion.feature`).
 
 #### The values that an option takes
 
-| Option type               | What `configure` takes                                                                                    | What it saves          |
+| Option type               | What both commands take                                                                                   | What it saves          |
 | ------------------------- | --------------------------------------------------------------------------------------------------------- | ---------------------- |
-| `string`                  | Any text.                                                                                                 | A JSON string          |
+| `string`                  | Any text that is not empty.                                                                               | A JSON string          |
 | `string` with `options`   | One of the declared texts, in the same letter case.                                                       | A JSON string          |
 | `number`                  | A number inside `min` and `max`. Both limits count as inside. `0x10` and `1e3` are numbers too.           | A JSON number          |
 | `boolean`                 | `true`, `1`, `yes`, `on`, or `false`, `0`, `no`, `off`, in any letter case.                               | `true` or `false`      |
@@ -348,10 +413,10 @@ Do not write a secret into `claude-plugins.json`. The file is plain text, and yo
 
 One value serves the plugin in both scopes. When the two scopes hold versions that declare the option with different types, the command saves the text as you typed it if a JSON number or boolean would change it. For `v=3.10`, a number in one scope and a text in the other, it saves `"3.10"` (`features/plugin/configure.feature`).
 
-The command removes blanks at the ends of a value. It refuses an empty value, a value with a line end, a value with more than 65,536 characters, and a value that is too long for the environment variable of its option (`features/plugin/configure.feature`). For the last limit, see [When a value cannot be used](#when-a-value-cannot-be-used).
+Both commands remove blanks at the ends of a value. They refuse an empty value, a value with a line end, a value with more than 65,536 characters, and a value that is too long for the environment variable of its option (`features/plugin/configure.feature`). For the last limit, see [When a value cannot be used](#when-a-value-cannot-be-used).
 
 - To type a value with a blank, put quotes around it: `title='two words'`.
-- To type a value that holds a quote, put the other kind of quotes around it: `name="O'Brien"`. The command refuses quotes that do not enclose a whole value or a whole pair. A value that holds both kinds needs an edit of the file (`features/plugin/configure.feature`).
+- To type a value that holds a quote, put the other kind of quotes around it: `name="O'Brien"`. The commands refuse quotes that do not enclose a whole value or a whole pair. A value that holds both kinds needs an edit of the file (`features/plugin/configure.feature`).
 - To remove a saved value, delete its key from the file by hand.
 - If you name one key two times, the last pair counts.
 - If one pair is refused, the command saves none of them.
@@ -364,13 +429,49 @@ A part gets the value as text: `3.5`, `true`, or the items of a list joined with
 - MCP servers get the saved value or the default in the five fields that take variables (D-PO1-05). See [Plugin options](mcp-compatibility.md#plugin-options).
 - Skills, commands, and agents get the saved value or the default where their text holds `${user_config.KEY}` (D-PO2-01, D-PO2-05). The value is plain text: nothing in it expands, and no command in it runs (D-PO2-02). For a skill and a command, see [Typed arguments and variables](skills-commands-compatibility.md#typed-arguments-and-variables), also for the one place where a shell reads the value. For an agent, see [Option values](agents-compatibility.md#option-values).
   - A sensitive option gives `[sensitive option 'KEY' not available in skill content]`, also when it has a default (D-PG10-09).
-  - An option with no saved value and no default stays as written (D-PG10-08).
+  - An optional option with no value stays as written (D-PG10-08). A required option with no value stops a skill or a command. See [When an option is not set](#when-an-option-is-not-set).
   - No frontmatter field takes a value (D-PO2-06).
 - Workflow scripts get no value.
 
 A plugin that declares no `userConfig` keeps every `${user_config.KEY}` in content and in MCP fields as written, as in Claude Code. A hook that names one gets a value only if you saved one for that key by hand. Otherwise it fails, as in Claude Code (D-PG10-21).
 
 Release 0.24.0 wrote the default into the files of skills, commands, and agents as text, so a saved value does not reach the files that it installed. Run `/claude:plugin reinstall <plugin>@<marketplace> --keep-data` once for each such plugin, and then `/reload` (D-PO2-08, `features/skill/options.feature`). An `update` that installs a new version does the same.
+
+#### When an option is not set
+
+A plugin installs without `--partial` when its options are not set (D-PO3-01). The result of the install says how many options are not set, and how many of those are required (D-PO3-02, `features/plugin/options.feature`):
+
+```text
+2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.
+```
+
+The number counts each option that [`configure` lists](#see-which-options-are-set) as not `set`, so it also counts an option that has a default. It counts the plugin that you named and not its dependencies. Only `install` shows this line. A load gives no warning for an option that is not set.
+
+An option has no value when you saved none and the plugin declares no default. Some parts of the plugin then wait for a value, and the others work. The table says what each part does when it names such an option (D-PO3-04):
+
+| Part of the plugin   | The option is `required`                     | The option is optional                                                                                     |
+| -------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| A hook               | The hook does not start.                     | With `${user_config.KEY}`, the hook does not start. With the variable name alone, it runs without a value. |
+| An MCP server        | The server is held back.                     | The server gets an empty text.                                                                             |
+| A skill or a command | It does not start.                           | It starts, and the reference stays as written.                                                             |
+| An agent             | It runs, and the reference stays as written. | It runs, and the reference stays as written.                                                               |
+
+A hook, a skill, or a command that does not start gives this message, and the model gets it when the model started the skill or command:
+
+```text
+Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload.
+```
+
+After you save the value and run `/reload`, all parts of the plugin work with it. `features/plugin/options.feature` follows one plugin from the install to that point. For the details of each part, see:
+
+- [Placeholders in `command` and `args`](hooks-compatibility.md#placeholders-in-command-and-args) for hooks. A guard that does not start blocks nothing, so set its options first.
+- [Servers that wait for an option](mcp-compatibility.md#servers-that-wait-for-an-option) for MCP servers.
+- [When an option is not set](skills-commands-compatibility.md#when-an-option-is-not-set) for skills and commands.
+- [When an option has no usable value](agents-compatibility.md#when-an-option-has-no-usable-value) for agents.
+
+An empty text that you wrote into the file by hand counts as `not set`, but it refuses nothing. Each part gets the empty text (`features/plugin/options.feature`, `features/hook/options.feature`).
+
+You cannot save a sensitive option yet. A hook or an MCP server that needs a required one does not run, and a skill, a command, or an agent gets the fixed text for sensitive options (`features/hook/options.feature`, `features/skill/options.feature`).
 
 #### When a value cannot be used
 
@@ -396,7 +497,7 @@ You can see the reason in three places (D-PO1-08, `features/plugin/options.featu
 - `list` shows `{invalid options}` or `{unreadable}` on the plugin's row, also when the plugin is disabled.
 - `info` shows the same reason and names each refused option.
 
-`configure` refuses a value of the last case too, because a text under its limit of 65,536 characters can be longer than 131,072 bytes. A value that you write into the file by hand can still be too long, and so can a declared default. A saved value can also grow when the variable names in it are filled for MCP servers. `configure` accepts such a value, and the servers that name the option do not start (`features/mcp-server/saved-options.feature`). A value that is too long only after the fill holds back the MCP servers alone, so only the message about the server says it. The extension does not limit the size of all variables together.
+Both commands refuse a value of the last case too, because a text under its limit of 65,536 characters can be longer than 131,072 bytes. A value that you write into the file by hand can still be too long, and so can a declared default. A saved value can also grow when the variable names in it are filled for MCP servers. The commands accept such a value, and the servers that name the option do not start (`features/mcp-server/saved-options.feature`). A value that is too long only after the fill holds back the MCP servers alone, so only the message about the server says it. The extension does not limit the size of all variables together.
 
 `{invalid options}` means that a saved value does not fit or is too long. Save another one with `configure`, and then run `/reload`. For a sensitive option, delete its key from the file. `configure` cannot save a key that the plugin does not declare, so change or delete the value of such a key in the file. Its value is refused only when it is too long. `{unreadable}` means that the file, or the plugin's entry in it, cannot be read. Correct the file by hand, because `configure` refuses such a file and leaves it as it is. A damaged install record shows `{unreadable}` too, with its own cause and remedy. See [Options the install record cannot read](mcp-compatibility.md#options-the-install-record-cannot-read).
 
@@ -410,11 +511,15 @@ No message of this extension repeats a value that you typed or saved (D-PO1-09).
 - Claude Code puts a backslash before the `!` of a command that a value holds, so the model reads `` \! `cmd` ``. This extension keeps the letters that you saved. In both programs, the command does not run. Reason: a project decision (D-PO2-02).
 - When a command that the author wrote gets a value and fails, this extension does not show the output, because the output can repeat the value. What Claude Code shows there was not measured. Reason: a project decision (D-PO2-03).
 - In both programs, a saved key that the plugin does not declare reaches its hooks. If the plugin declares any option, it also reaches the MCP servers, skills, commands, and agents. Here the key counts only when its name has the form of a declared key: ASCII letters, digits, and `_`, with no digit at the start. Claude Code also takes a key such as `a-b`. Reason: a project decision (D-PO1-02).
-- Claude Code has no command that takes `KEY=VALUE` pairs for an installed plugin. Its `claude plugin configure` takes a JSON object on standard input, and its slash command opens a dialog. Pi has no shell command for plugins, so the pairs stand in the slash command. Reason: a project decision (D-PO1-07).
+- Claude Code's `claude plugin configure` takes a JSON object on standard input, and its slash command opens a dialog. Pi has no shell command for plugins, so here `configure` takes `KEY=VALUE` pairs, as `--config` does. Reason: a project decision (D-PO1-07).
 - Claude Code limits a value to 65,536 characters. `configure` has this limit too, and it also refuses a value that the environment variable of its option cannot hold. Reason: a limit of the operating system (D-PO1-02).
 - Claude Code saves a sensitive option in a separate file. This extension refuses it for now. Reason: a project decision (D-PO1-02).
-- An option that is `required` and has no default makes the plugin partially available. `--partial` installs it with that option not set, and `info` names the option. You can then save a value with `configure`. The plugin still needs `--partial` when you saved the value before the install. A plugin with such an option and no supported component is `(unavailable)` with `{options not set}`, and `--partial` does not install it (D-NSC-01). Claude Code installs such a plugin and reports `N userConfig options not yet set`. This is a project safety rule (D-PG10-06).
-- A plugin that you installed with `--partial` in an earlier release, because of its `userConfig`, gets its options when `/claude:plugin reset` installs it again after the upgrade (RST-03). Reset never uses `--partial`. So a plugin that still needs it shows as failed in the result of the reset, and reset does not install it. A plugin with a `required` option that has no default still needs it (D-PG10-06). After the reset, run `/claude:plugin install --partial <plugin>@<marketplace> --scope <scope>` once, with the scope that the failed row names (D-PG10-15, D-PG10-24).
+- A skill or a command that names a `required` option with no value does not start. Claude Code sends the reference to the model as text. Reason: a project decision (D-PO-03, D-PO3-04).
+- A hook that names only the variable of a `required` option with no value does not start. Claude Code runs the hook without the variable. Reason: a project decision (D-PO3-04).
+- The message about an option that is not set names `/claude:plugin configure`. Claude Code names `/plugin manage`. Reason: Pi has no such command (D-PO3-04).
+- The list of `configure` shows `not usable` for a saved value that does not fit. Claude Code shows `set`. Reason: this extension refuses such a value, so its state is not `set` (D-PO3-05).
+- After a refused pair, `install` still says how many options are not set. Claude Code leaves that line out. Reason: a project decision (D-PO3-02).
+- An earlier release installed a plugin with a `required` option and no value only with `--partial`. If that was the only reason, the plugin now shows as fully installed. You need no step for this (D-PO3-01, `features/plugin/options.feature`). A plugin that release 0.24.0 installed still needs the one reinstall that [What each part of a plugin gets](#what-each-part-of-a-plugin-gets) describes. The reinstall also adds the MCP servers that the release left out (D-PO1-05, D-PO2-08).
 - Bash and every other child of Pi inherit the pi-only option variables (D-PG10-11). See "Pi-only plugin option variables".
 
 ## Variables that control the background update

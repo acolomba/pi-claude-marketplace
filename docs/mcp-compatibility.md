@@ -639,7 +639,7 @@ pi-mcp-adapter approves a project server by a hash of its entry. The entry holds
 
 This extension holds a server back when it names an option without a usable value (D-PO1-05). The entry stays in `mcp-adapter.json` with `"disabled": true`, so pi-mcp-adapter does not start the server. The plugin's other servers run. The reasons are:
 
-- The server names an option with no value. This is a `required` option with no default and no saved value, which only a `--partial` install reaches, or a key that the plugin does not declare and that you did not save. Claude Code also does not run such a server, and it runs the other servers of the plugin (D-PG10-21).
+- The server names an option with no value. This is a `required` option with no default and no saved value, or a key that the plugin does not declare and that you did not save. The plugin installs all the same, without `--partial` (D-PO3-01, `features/plugin/options.feature`). Claude Code also does not run such a server, and it runs the other servers of the plugin (D-PG10-21).
 - The saved value does not fit the option, or the option is sensitive and has a saved value.
 - The value of the option is too long for an environment variable. See [When a value cannot be used](env-vars.md#when-a-value-cannot-be-used).
 - The saved values cannot be read. This holds back every server that names an option.
@@ -648,7 +648,7 @@ This extension holds a server back when it names an option without a usable valu
 
 To start a server that is held back, save a value for its option with `/claude:plugin configure`, or correct the file by hand, and then run `/reload` (`features/mcp-server/saved-options.feature`). `configure` cannot save a sensitive option, or a key that the plugin does not declare. The warning then says what to do instead. For a key that the plugin does not declare, write or correct the value in the file by hand. You need no `reinstall`. You need a second `/reload` only when `mcp-adapter.json` holds comments, or when another Pi process held the lock of the scope at that moment.
 
-The commands `install`, `update`, `reinstall`, `enable`, `import`, `configure`, and `reset` show the warning `MCP server left out.` for each such server. The warning names the server, the options, the reason, and the next step. It never shows a value. For the exact text, see [MCP server left out](output-catalog.md#mcp-server-left-out-d-pg10-21-d-pg10-11). A load shows no such warning. It shows a row for the plugin when a value is refused or cannot be read.
+The commands `install`, `update`, `reinstall`, `enable`, `import`, `configure`, and `reset` show the warning `MCP server left out.` for each such server. The warning names the server, the options, the reason, and the next step. It never shows a value. For the exact text, see [MCP server left out](output-catalog.md#mcp-server-left-out-d-pg10-21-d-pg10-11). A load shows no such warning. It shows a row for the plugin when a value is refused or cannot be read, and none for an option that is not set. To see which options a plugin still needs, run [`configure` with only the plugin](env-vars.md#see-which-options-are-set).
 
 Your own choices for the entry stay (`features/mcp-server/options.feature`):
 
