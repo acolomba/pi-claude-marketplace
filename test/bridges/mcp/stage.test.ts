@@ -3627,6 +3627,58 @@ describe("prepareStageMcpServers", () => {
     );
   });
 
+  test("D-PO5-03: names the fields that a server loses as it moves into memory after the caFile notices and before the held-back servers", async (t) => {
+    // arrange
+    const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-dropped-");
+    const marker = { plugin: "acme", marketplace: "catalog" };
+    const caFile = "/etc/pki/user/ca-bundle.pem";
+    await mkdir(path.dirname(locations.mcpAdapterJsonPath), { recursive: true });
+    await writeFile(
+      locations.mcpAdapterJsonPath,
+      JSON.stringify({
+        mcpServers: {
+          plugin_acme_web_: {
+            url: "https://x.example/mcp",
+            caFile,
+            _piClaudeMarketplace: { ...marker, keptOverride: { directTools: true } },
+          },
+          plugin_acme_plain_: {
+            url: "https://y.example/mcp",
+            caFile,
+            _piClaudeMarketplace: marker,
+          },
+        },
+      }),
+    );
+    const web = { type: "http", url: "https://x.example/${user_config.token}" };
+    const plain = { command: "node" };
+    const blocked = { command: "node", args: ["${user_config.missing}"] };
+
+    // act
+    const prepared = await prepareSecretAcme({ locations, cwd }, { web, plain, blocked });
+
+    // assert
+    const fact = { scope: "project", file: "mcp-adapter.json", plugin: "acme" };
+    assert.deepStrictEqual(prepared.result.notices, [
+      { kind: "ca-file-removed", ...fact, server: "plugin_acme_plain_", reason: "not-https" },
+      {
+        kind: "entry-fields-dropped",
+        ...fact,
+        server: "plugin_acme_web_",
+        fields: ["caFile", "directTools"],
+      },
+      {
+        kind: "option-blocked",
+        ...fact,
+        marketplace: "catalog",
+        server: "blocked",
+        names: ["missing"],
+        undeclared: ["missing"],
+        reason: "unset",
+      },
+    ]);
+  });
+
   test("D-PO5-03: the notices of a server in memory name no file and stand in the declared order", async (t) => {
     // arrange
     const { cwd, locations } = await createProjectScope(t, "mcp-stage-memory-notices-");

@@ -142,6 +142,81 @@ describe("atExtensionStart", () => {
   });
 });
 
+/** Marks `token` as a secret of `demo` and gives each entry a field that a move drops. */
+async function seedLosingEntries({ cwd, user, project }: Session): Promise<void> {
+  const source = path.join(cwd, "catalog");
+  const record = demoRecord(path.join(source, "demo"));
+  const userConfig = {
+    token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+  };
+  for (const { scope, extensionRoot, mcpAdapterJsonPath } of [user, project]) {
+    await seedState(extensionRoot, stateFor(scope, source, { demo: { ...record, userConfig } }));
+    await writeFile(mcpAdapterJsonPath, losingEntryText(scope, false));
+  }
+}
+
+/** The text of a file whose one entry keeps an override field that applies to no server in memory. */
+function losingEntryText(scope: Scope, held: boolean): string {
+  const text = entryText(scope, held);
+  return text.replace(
+    `"marketplace": "catalog"`,
+    `"marketplace": "catalog",\n        "keptOverride": {\n          "directTools": true\n        }`,
+  );
+}
+
+describe("atExtensionStart: a server that moves into memory", () => {
+  test("D-PO5-03: holds back an entry whose move drops a field, and leaves the move to the load", async (t) => {
+    // arrange
+    const session = await createSession(t);
+    await seedLosingEntries(session);
+
+    // act
+    await session.sync.atExtensionStart(session.cwd);
+
+    // assert
+    assert.deepStrictEqual(await adapterFiles(session), [
+      losingEntryText("user", true),
+      losingEntryText("project", false),
+    ]);
+  });
+});
+
+describe("atSessionPoint: a server that moves into memory", () => {
+  test("D-PO5-03: holds back an entry whose move drops a field in each scope", async (t) => {
+    // arrange
+    const session = await createSession(t);
+    await seedLosingEntries(session);
+
+    // act
+    await session.sync.atSessionPoint(session.cwd, true);
+
+    // assert
+    assert.deepStrictEqual(await adapterFiles(session), [
+      losingEntryText("user", true),
+      losingEntryText("project", true),
+    ]);
+  });
+
+  test("D-PO5-03 / NFR-2: a held lock keeps the entry as it is with one line", async (t) => {
+    // arrange
+    const session = await createSession(t);
+    await seedLosingEntries(session);
+    const debugLines = captureDebugLog(t);
+
+    // act
+    await whileStateLockHeld(session.user, () => session.sync.atSessionPoint(session.cwd, false));
+
+    // assert
+    assert.deepStrictEqual(debugLines, [
+      "[mcp] plugin options: held-back servers of the user scope not synced: Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes.",
+    ]);
+    assert.deepStrictEqual(await adapterFiles(session), [
+      losingEntryText("user", false),
+      losingEntryText("project", false),
+    ]);
+  });
+});
+
 describe("atSessionPoint", () => {
   test("D-PO1-06: sets the variables of both scopes and releases both servers in a trusted project", async (t) => {
     // arrange

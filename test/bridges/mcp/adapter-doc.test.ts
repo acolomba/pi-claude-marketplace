@@ -1558,7 +1558,7 @@ describe("withoutMemoryServers", () => {
     });
 
     // act
-    const { config: next } = withoutMemoryServers(config, "acme", "catalog", SRV);
+    const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
 
     // assert
     const doc = {
@@ -1566,7 +1566,7 @@ describe("withoutMemoryServers", () => {
       mcpServers: kept,
       "mcp-servers": { legacy: { command: "legacy" } },
     };
-    assert.deepStrictEqual(next, configOf(doc));
+    assert.deepStrictEqual([next, dropped], [configOf(doc), new Map()]);
   });
 
   test("D-PO5-03: keeps every field of the user but its caFile in the store, also those of a kept override, and writes no override back", () => {
@@ -1580,20 +1580,30 @@ describe("withoutMemoryServers", () => {
           caFile: "/etc/pki/user/ca-bundle.pem",
           _piClaudeMarketplace: {
             ...ACME_MARKER,
-            keptOverride: { approveTools: ["live"], directTools: true },
+            pluginSetFields: ["requestTimeoutMs"],
+            keptOverride: {
+              requestTimeoutMs: 5,
+              env: { A: "b" },
+              approveTools: ["live"],
+              directTools: true,
+            },
           },
         },
       },
     });
 
     // act
-    const { config: next } = withoutMemoryServers(config, "acme", "catalog", SRV);
+    const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
 
     // assert
     assert.deepStrictEqual(next.doc, {
       mcpServers: {},
       _piClaudeMarketplace: storeOf({ approveTools: ["live"], openUi: true }),
     });
+    assert.deepStrictEqual(
+      dropped,
+      new Map([["srv", ["caFile", "requestTimeoutMs", "env", "directTools"]]]),
+    );
   });
 
   for (const { title, withheld, stored } of [
@@ -1657,18 +1667,26 @@ describe("withoutMemoryServers", () => {
     });
   }
 
-  test("D-PO5-03: a store that is no plain object stays as it is", () => {
+  test("D-PO5-03: a store that is no plain object stays as it is, and every field of the user drops", () => {
     // arrange
     const config = configOf({
-      mcpServers: { srv: { command: "srv", openUi: true, _piClaudeMarketplace: ACME_MARKER } },
+      mcpServers: {
+        srv: {
+          command: "srv",
+          openUi: true,
+          caFile: "/etc/pki/user/ca-bundle.pem",
+          _piClaudeMarketplace: { ...ACME_MARKER, keptOverride: { directTools: true } },
+        },
+      },
       _piClaudeMarketplace: "text",
     });
 
     // act
-    const { config: next } = withoutMemoryServers(config, "acme", "catalog", SRV);
+    const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
 
     // assert
     assert.deepStrictEqual(next.doc, { mcpServers: {}, _piClaudeMarketplace: "text" });
+    assert.deepStrictEqual(dropped, new Map([["srv", ["caFile", "directTools", "openUi"]]]));
   });
 
   for (const { title, entry } of [
@@ -1684,10 +1702,11 @@ describe("withoutMemoryServers", () => {
       const config = configOf({ mcpServers: { srv: entry } });
 
       // act
-      const { config: next } = withoutMemoryServers(config, "acme", "catalog", SRV);
+      const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
 
       // assert
       assert.strictEqual(next, config);
+      assert.deepStrictEqual(dropped, new Map());
     });
   }
 });

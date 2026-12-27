@@ -4,7 +4,8 @@
 // up to date with the options of their plugins. It holds back each server
 // whose options keep it from running, and releases a server that they no
 // longer keep back (`bridges/mcp/option-withhold.ts`). It also writes the
-// commands that give a server a secret again (D-PO5-02). It judges the servers
+// commands that give a server a secret again (D-PO5-02), and takes out the entry
+// of a server that now runs from pi-mcp-adapter's memory (D-PO5-03). It judges the servers
 // that the install record declares, with the values that the user saved. A
 // record whose stored `userConfig` does not parse gives no option a value, so
 // each of its servers that names an option is held back (D-PG10-25).
@@ -20,9 +21,10 @@
 //
 // This is the step of a load. `orchestrators/option-sync.ts` runs it earlier
 // too, at the start of the extension and at the start and the end of a session,
-// where no notice can be shown, so it leaves a commented file to the load
-// (AFILE-04). `/claude:plugin configure` runs it after it saved a value
-// (D-PO1-07).
+// where no notice can be shown, so it runs silently there and leaves to the load
+// what needs one (AFILE-04, D-PO5-03). `/claude:plugin configure` runs it after
+// it saved a value (D-PO1-07). It also reports a server that waits when the scope
+// has no `mcp-adapter.json`, because a server of memory has no entry.
 //
 // GEN-02: a scope of another generation keeps its files. The step asks the
 // generation probe before it takes the scope's lock, as the agent grants step
@@ -30,10 +32,15 @@
 //
 // NFR-5: no network. This module stays outside `NETWORK_SEAMS`.
 
-import { ADAPTER_SERVER_KEYS, readMcpConfigDoc } from "../../bridges/mcp/adapter-doc.ts";
+import {
+  ADAPTER_SERVER_KEYS,
+  partitionServers,
+  readMcpConfigDoc,
+} from "../../bridges/mcp/adapter-doc.ts";
 import { withAdapterOptionValues } from "../../bridges/mcp/adapter-escape.ts";
 import { optionBlockedNotice, syncWithheldOptionServers } from "../../bridges/mcp/index.ts";
 import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
+import { generatedMcpServerKey } from "../../domain/name.ts";
 import { declaredOptions, ownedOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { optionOwnerOf } from "../../persistence/option-owner.ts";
@@ -48,6 +55,7 @@ import { withLockedStateTransaction } from "../../transaction/with-state-guard.t
 import { recordedMcpServers, recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
+import type { McpConfigDoc } from "../../bridges/mcp/adapter-doc.ts";
 import type { OwnerServerFacts } from "../../bridges/mcp/index.ts";
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
 import type { OptionOwner } from "../../domain/option-values.ts";
@@ -115,17 +123,13 @@ interface SyncedScope {
   readonly facts: ServerFacts;
 }
 
-/** Syncs the entries of one scope, or gives nothing for a scope that has none to sync. */
+/** Syncs the entries of one scope, or gives nothing for a scope with no usable record. */
 async function syncScope(
   { scope, cwd }: Pick<McpLoadStepInput, "scope" | "cwd">,
-  { env, keepCommentedFile }: { readonly env: ClaudeEnv; readonly keepCommentedFile: boolean },
+  { env, silent }: { readonly env: ClaudeEnv; readonly silent: boolean },
 ): Promise<SyncedScope | undefined> {
   const locations = locationsFor(scope, cwd);
-  const [hasState, hasAdapterFile] = await Promise.all([
-    pathExists(locations.stateJsonPath),
-    pathExists(locations.mcpAdapterJsonPath),
-  ]);
-  if (!hasState || !hasAdapterFile) {
+  if (!(await pathExists(locations.stateJsonPath))) {
     return undefined;
   }
 
@@ -145,7 +149,7 @@ async function syncScope(
       cwd,
       filePath: locations.mcpAdapterJsonPath,
       env,
-      keepCommentedFile,
+      silent,
       factsOf: ({ marketplace, plugin }) => ownValue(ownValue(facts, marketplace), plugin),
     });
     return { notices, facts };
@@ -155,17 +159,22 @@ async function syncScope(
 /**
  * D-PO1-05: holds back and releases the entries of one scope by the options
  * of their plugins. `env` fills the variable names inside an option value.
- * `keepCommentedFile` leaves a file that holds comments to a caller that can
- * report them (AFILE-04).
+ * `silent` is for a caller that can show no notice: the run leaves to the load
+ * what needs one (`OptionWithholdInput`). A scope with no `mcp-adapter.json` has
+ * no entry to sync and takes no lock.
  */
 export async function syncOptionServers(
   { scope, cwd, notices }: McpLoadStepInput,
   {
     env = process.env,
-    keepCommentedFile = false,
-  }: { readonly env?: ClaudeEnv; readonly keepCommentedFile?: boolean } = {},
+    silent = false,
+  }: { readonly env?: ClaudeEnv; readonly silent?: boolean } = {},
 ): Promise<void> {
-  const synced = await syncScope({ scope, cwd }, { env, keepCommentedFile });
+  if (!(await pathExists(locationsFor(scope, cwd).mcpAdapterJsonPath))) {
+    return;
+  }
+
+  const synced = await syncScope({ scope, cwd }, { env, silent });
   notices.push(...(synced?.notices ?? []));
 }
 
@@ -178,16 +187,16 @@ export interface PluginServersInput {
 }
 
 /**
- * Whether pi-mcp-adapter cannot read the text of the file, so no entry in it
- * runs. A file that cannot be opened throws.
+ * The file as pi-mcp-adapter reads it, or nothing when it cannot read the text,
+ * so no entry in it runs. A missing file has no entry. A file that cannot be
+ * opened throws.
  */
-async function isUnusableAdapterFile(filePath: string): Promise<boolean> {
+async function readableAdapterFile(filePath: string): Promise<McpConfigDoc | undefined> {
   try {
-    await readMcpConfigDoc(filePath, ADAPTER_SERVER_KEYS);
-    return false;
+    return await readMcpConfigDoc(filePath, ADAPTER_SERVER_KEYS);
   } catch (err) {
     if (err instanceof McpConfigFileError) {
-      return true;
+      return undefined;
     }
 
     throw err;
@@ -197,21 +206,24 @@ async function isUnusableAdapterFile(filePath: string): Promise<boolean> {
 /**
  * D-PO1-07: syncs the entries of one scope after the options of a plugin
  * changed. It gives the notices of the sync, and then one `option-blocked`
- * notice for each server of the plugin that its options still hold back, as
- * an install gives them (D-PG10-21). A file that pi-mcp-adapter cannot read
+ * notice for each server of the plugin that its options still keep from running,
+ * as an install gives them (D-PG10-21). The notice names the file only for a
+ * server with an entry in it, and a scope without the file has the notices too
+ * (D-PO5-03). A file that pi-mcp-adapter cannot read
  * gives the `left-unchanged` notice alone (AFILE-02).
  */
 export async function syncPluginOptionServers(
   { scope, cwd, plugin, marketplace }: PluginServersInput,
   env: ClaudeEnv = process.env,
 ): Promise<readonly McpConfigNotice[]> {
-  const synced = await syncScope({ scope, cwd }, { env, keepCommentedFile: false });
+  const synced = await syncScope({ scope, cwd }, { env, silent: false });
   if (synced === undefined) {
     return [];
   }
 
   const file = "mcp-adapter.json";
-  if (await isUnusableAdapterFile(locationsFor(scope, cwd).mcpAdapterJsonPath)) {
+  const config = await readableAdapterFile(locationsFor(scope, cwd).mcpAdapterJsonPath);
+  if (config === undefined) {
     return [{ kind: "left-unchanged", scope, file }];
   }
 
@@ -225,11 +237,16 @@ export async function syncPluginOptionServers(
     return synced.notices;
   }
 
-  const blocked = facts.servers.servers.flatMap(({ name: server, config }): McpConfigNotice[] => {
-    const block = mcpOptionBlock(config, options, env);
+  const { ours } = partitionServers(config, plugin, marketplace);
+  const blocked = facts.servers.servers.flatMap((declared): McpConfigNotice[] => {
+    const server = declared.name;
+    const block = mcpOptionBlock(declared.config, options, env);
+    const held = Object.hasOwn(ours, generatedMcpServerKey(plugin, server))
+      ? ({ file } as const)
+      : {};
     return block === undefined
       ? []
-      : [optionBlockedNotice({ scope, plugin, marketplace, server }, block, options)];
+      : [optionBlockedNotice({ scope, ...held, plugin, marketplace, server }, block, options)];
   });
   return [...synced.notices, ...blocked];
 }

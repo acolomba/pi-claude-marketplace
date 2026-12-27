@@ -1076,7 +1076,7 @@ describe("syncWithheldOptionServers", () => {
     });
   });
 
-  test("AFILE-04: leaves a commented file unwritten for a caller that keeps commented files", async (t) => {
+  test("AFILE-04: a silent run leaves a commented file unwritten", async (t) => {
     // arrange
     const text = `// mine\n${configText({ plugin_demo_keyed_: entry(OPTION) })}`;
     const filePath = await adapterFile(t, text);
@@ -1084,12 +1084,68 @@ describe("syncWithheldOptionServers", () => {
     // act
     const notices = await syncWithheldOptionServers({
       ...userScope(filePath, factsWith(tokenOptions())),
-      keepCommentedFile: true,
+      silent: true,
     });
 
     // assert
     assert.deepStrictEqual(notices, []);
     assert.strictEqual(await readFile(filePath, "utf8"), text);
+  });
+
+  test("D-PO5-03: a silent run holds back an entry whose move would drop a field, and the next run takes it out and names the field once", async (t) => {
+    // arrange
+    const marker = { ...MARKER, keptOverride: { tasks: true, directTools: true } };
+    const losing = { ...entry(OPTION), tasks: true, _piClaudeMarketplace: marker };
+    const filePath = await adapterFile(
+      t,
+      configText({ plugin_demo_keyed_: losing, plugin_demo_plain_: entry(OPTION) }),
+    );
+    const facts = factsWith(secretOptions("dummy-value-7"));
+    const [keyed] = facts.servers.kind === "recorded" ? facts.servers.servers : [];
+    assert.ok(keyed !== undefined);
+    const servers = [keyed, { ...keyed, name: "plain" }];
+    const scope = userScope(filePath, {
+      ...facts,
+      servers: { kind: "recorded", servers, bundle: false },
+    });
+
+    // act
+    const silent = await syncWithheldOptionServers({ ...scope, silent: true });
+    const held: unknown = JSON.parse(await readFile(filePath, "utf8"));
+    await syncWithheldOptionServers({ ...scope, silent: true });
+    const heldAgain: unknown = JSON.parse(await readFile(filePath, "utf8"));
+    const shown = await syncWithheldOptionServers(scope);
+    const again = await syncWithheldOptionServers(scope);
+
+    // assert
+    assert.deepStrictEqual(silent, []);
+    assert.deepStrictEqual(held, {
+      mcpServers: {
+        plugin_demo_keyed_: {
+          ...losing,
+          disabled: true,
+          _piClaudeMarketplace: { ...marker, withheld: {} },
+        },
+      },
+    });
+    assert.deepStrictEqual(heldAgain, held);
+    assert.deepStrictEqual(shown, [
+      {
+        kind: "entry-fields-dropped",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "demo",
+        server: "plugin_demo_keyed_",
+        fields: ["directTools"],
+      },
+    ]);
+    assert.deepStrictEqual(again, []);
+    assert.deepStrictEqual(JSON.parse(await readFile(filePath, "utf8")), {
+      mcpServers: {},
+      _piClaudeMarketplace: {
+        serverChoices: { plugin_demo_keyed_: { ...MARKER, fields: { tasks: true } } },
+      },
+    });
   });
 
   test("D-PO1-05: gives no notice and writes nothing for a missing file", async (t) => {

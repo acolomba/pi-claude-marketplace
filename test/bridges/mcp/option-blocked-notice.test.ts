@@ -9,6 +9,7 @@ import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain
 
 const SUBJECT: OptionBlockedSubject = {
   scope: "project",
+  file: "mcp-adapter.json",
   plugin: "demo",
   marketplace: "mp",
   server: "srv",
@@ -36,6 +37,25 @@ describe("optionBlockedNotice", () => {
       marketplace: "mp",
       server: "srv",
       names: ["count"],
+      reason: "unset",
+    });
+  });
+
+  test("names no file for a server that has no entry (D-PO5-03)", () => {
+    // arrange
+    const options = resolveOptions({
+      token: { type: "string", title: "Token", description: "The token.", required: true },
+    });
+    const server = { scope: "user", plugin: "demo", marketplace: "mp", server: "srv" } as const;
+
+    // act
+    const notice = optionBlockedNotice(server, { reason: "unset", keys: ["token"] }, options);
+
+    // assert
+    assert.deepStrictEqual(notice, {
+      kind: "option-blocked",
+      ...server,
+      names: ["token"],
       reason: "unset",
     });
   });

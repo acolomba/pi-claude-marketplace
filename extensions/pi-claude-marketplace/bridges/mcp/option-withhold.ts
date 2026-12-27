@@ -60,7 +60,9 @@
 // makes one, also not for a server whose value is no secret any more, and that
 // is on purpose: only a stage checks the name against the other sources of
 // pi-mcp-adapter and stamps an entry. Such a server keeps running from memory
-// until then.
+// until then. A move can drop fields of the user, which a notice names. A silent
+// run shows no notice, so it holds such an entry back and leaves the move to the
+// load.
 //
 // The sync writes nothing when no entry changes, so it is idempotent (NFR-3).
 
@@ -87,6 +89,7 @@ import {
   withCurrentOptionVariables,
 } from "./adapter-escape.ts";
 import { adapterSubstitution } from "./adapter-substitution.ts";
+import { entryFieldsDroppedNotices } from "./entry-fields-notice.ts";
 import {
   CLAUDE_MARKETPLACE_MARKER_KEY,
   isAuthLeftOut,
@@ -127,10 +130,13 @@ export interface OptionWithholdInput {
   /** The facts of an entry's owner, or `undefined` for an owner with no record. */
   readonly factsOf: (owner: McpMarkerOwner) => OwnerServerFacts | undefined;
   /**
-   * Leaves a file that holds comments as it is, for a caller that has no
-   * notice to report the dropped comments with (AFILE-04).
+   * For a caller that has no way to show a notice. A silent run leaves to the
+   * load what the user must hear about: a file that holds comments (AFILE-04),
+   * which keeps its bytes, and an entry whose move into memory would drop a
+   * field of the user (D-PO5-03), which is held back, so that pi-mcp-adapter does
+   * not start its server with an empty text.
    */
-  readonly keepCommentedFile?: boolean;
+  readonly silent?: boolean;
 }
 
 // An option reference is always written as
@@ -435,11 +441,13 @@ function nextEntry(key: string, entry: unknown, input: OptionWithholdInput): unk
     entry,
     stagedEntry(config, owner, { ...recorded, options }, input),
   );
+  // A server that runs from memory has an entry here only after a silent run.
+  const declared = declaredOptions(options);
   return withHeldBackState(
     withOAuthSetting(current, marker, adapterEnv),
     config === undefined
       ? namesUnusableOption(current, options, owner, scope)
-      : mcpOptionBlock(config, declaredOptions(options), env) !== undefined,
+      : mcpOptionBlock(config, declared, env) !== undefined || runsFromMemory(config, declared),
   );
 }
 
@@ -465,8 +473,11 @@ function leavesForMemory(
   return mcpOptionBlock(config, options, env) === undefined && runsFromMemory(config, options);
 }
 
-/** The document without the entries of the servers that run from memory. */
-function withoutEntriesInMemory(config: McpConfigDoc, input: OptionWithholdInput): McpConfigDoc {
+/** The entries whose servers run from memory, by their owner. */
+function memoryEntriesOf(
+  config: McpConfigDoc,
+  input: OptionWithholdInput,
+): readonly MemoryEntries[] {
   const byOwner = new Map<string, MemoryEntries>();
   for (const [key, entry] of [...config.serverMaps.values()].flatMap(Object.entries)) {
     const marker = markerObjectOf(entry);
@@ -482,11 +493,35 @@ function withoutEntriesInMemory(config: McpConfigDoc, input: OptionWithholdInput
     }
   }
 
-  return [...byOwner.values()].reduce(
-    (current, { owner, keys }) =>
-      withoutMemoryServers(current, owner.plugin, owner.marketplace, keys).config,
-    config,
-  );
+  return [...byOwner.values()];
+}
+
+/** A document without the entries of servers in memory, and what the user hears about it. */
+interface WithoutMemoryEntries {
+  readonly config: McpConfigDoc;
+  readonly notices: readonly McpConfigNotice[];
+}
+
+/** Takes out the entries of the servers that run from memory, each that `input.silent` allows. */
+function withoutEntriesInMemory(
+  read: McpConfigDoc,
+  input: OptionWithholdInput,
+): WithoutMemoryEntries {
+  let config = read;
+  const notices: McpConfigNotice[] = [];
+  for (const { owner, keys } of memoryEntriesOf(read, input)) {
+    const { plugin, marketplace } = owner;
+    const move = withoutMemoryServers(config, plugin, marketplace, keys);
+    if (input.silent === true) {
+      const quiet = new Set([...keys].filter((key) => !move.dropped.has(key)));
+      config = withoutMemoryServers(config, plugin, marketplace, quiet).config;
+    } else {
+      config = move.config;
+      notices.push(...entryFieldsDroppedNotices({ scope: input.scope, plugin }, move.dropped));
+    }
+  }
+
+  return { config, notices };
 }
 
 function nextServers(
@@ -504,12 +539,12 @@ function nextServers(
 /**
  * D-PO1-05 / D-PO1-06 / D-PO5-02 / D-PO5-03: takes the entries of servers that
  * run from memory out of `input.filePath`, holds back and releases the others,
- * writes their commands again, and decides their OAuth
- * setting as the module header describes, and writes the file only when an
- * entry changed.
+ * writes their commands again, and decides their OAuth setting as the module
+ * header describes, and writes the file only when an entry changed.
  * Returns a `comments-dropped` notice when the rewritten bytes held comments
- * (AFILE-04), or leaves a commented file unwritten under `keepCommentedFile`.
- * A missing file, or one that cannot be read or does not parse, gives none.
+ * (AFILE-04), then an `entry-fields-dropped` notice for each entry that left with
+ * fields of the user (D-PO5-03). A silent run returns none, and so does a
+ * missing file, or one that cannot be read or does not parse.
  */
 export async function syncWithheldOptionServers(
   input: OptionWithholdInput,
@@ -523,11 +558,11 @@ export async function syncWithheldOptionServers(
     return [];
   }
 
-  if (config.hadComments && input.keepCommentedFile === true) {
+  if (config.hadComments && input.silent === true) {
     return [];
   }
 
-  const current = withoutEntriesInMemory(config, input);
+  const { config: current, notices } = withoutEntriesInMemory(config, input);
   const doc: Record<string, unknown> = { ...current.doc };
   for (const [key, servers] of current.serverMaps) {
     doc[key] = nextServers(servers, input);
@@ -538,7 +573,10 @@ export async function syncWithheldOptionServers(
   }
 
   await atomicWriteJson(input.filePath, doc);
-  return config.hadComments
-    ? [{ kind: "comments-dropped", scope: input.scope, file: "mcp-adapter.json" }]
-    : [];
+  return [
+    ...(config.hadComments
+      ? [{ kind: "comments-dropped", scope: input.scope, file: "mcp-adapter.json" } as const]
+      : []),
+    ...notices,
+  ];
 }

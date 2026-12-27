@@ -28,13 +28,14 @@ import stripJsonComments from "strip-json-comments";
 import { McpConfigFileError } from "../../shared/errors-bridges.ts";
 import { ownValue } from "../../shared/own-key.ts";
 
-import { restoredOverride, userCarriedFields } from "./adapter-entry.ts";
+import { inactiveOverrideFields, restoredOverride, userCarriedFields } from "./adapter-entry.ts";
 import {
   CLAUDE_MARKETPLACE_MARKER_KEY,
   malformedMarkerMember,
   isOwnedBy,
   isPlainObject,
   keptOverrideOf,
+  pluginSetFieldsOf,
 } from "./marker.ts";
 import { safeSet } from "./safe-set.ts";
 
@@ -626,6 +627,13 @@ function withMember(
 export interface MemoryServerMove {
   /** The document without the plugin's entries under the keys. */
   readonly config: McpConfigDoc;
+  /**
+   * The names of the user's fields that nothing keeps, by server key: the
+   * `caFile`, then the fields of the kept override that did not apply, then the
+   * carried fields that the store of choices could not take. An entry that loses
+   * nothing has no key here.
+   */
+  readonly dropped: ReadonlyMap<string, readonly string[]>;
 }
 
 /** The server map without the entries of the plugin under `keys`. */
@@ -652,7 +660,8 @@ function withoutOwnedServers(
  * fields go into the choice store instead, all of them, and the registration
  * reads them from it. A choice that the store holds already stays when the entry
  * has none. The user's `caFile` and the fields of an override that never applied
- * have no place in a registration (D-PG9-14). Any other entry stays, and a
+ * have no place in a registration (D-PG9-14), and a store that is no plain
+ * object takes no field, so `dropped` names these. Any other entry stays, and a
  * document without an entry to take out comes back as it is.
  */
 export function withoutMemoryServers(
@@ -664,15 +673,25 @@ export function withoutMemoryServers(
   const leaving = Object.entries(ownedServers(config, pluginName, marketplaceName)).filter(
     ([name]) => keys.has(name),
   );
+  const dropped = new Map<string, readonly string[]>();
   if (leaving.length === 0) {
-    return { config };
+    return { config, dropped };
   }
 
+  const store = readChoiceStore(config.doc);
   const captured: Record<string, StoredChoice> = {};
   for (const [name, entry] of leaving) {
-    const fields = Object.fromEntries(
-      Object.entries(userCarriedFields(entry)).filter(([field]) => field !== "caFile"),
-    );
+    const carried = Object.entries(userCarriedFields(entry));
+    const fields = Object.fromEntries(carried.filter(([field]) => field !== "caFile"));
+    const lost = [
+      ...carried.filter(([field]) => field === "caFile").map(([field]) => field),
+      ...inactiveOverrideFields(keptOverrideOf(entry) ?? {}, pluginSetFieldsOf(entry)),
+      ...(store === undefined ? Object.keys(fields) : []),
+    ];
+    if (lost.length > 0) {
+      dropped.set(name, lost);
+    }
+
     if (Object.keys(fields).length > 0) {
       safeSet(captured, name, { plugin: pluginName, marketplace: marketplaceName, fields });
     }
@@ -686,11 +705,11 @@ export function withoutMemoryServers(
   );
   const doc = withChoices(
     { ...config.doc, ...Object.fromEntries(serverMaps) },
-    readChoiceStore(config.doc),
+    store,
     captured,
     [],
   );
-  return { config: { ...config, doc, serverMaps } };
+  return { config: { ...config, doc, serverMaps }, dropped };
 }
 
 /** The store's next `serverChoices` map: captures replace or append, consumed names leave. */

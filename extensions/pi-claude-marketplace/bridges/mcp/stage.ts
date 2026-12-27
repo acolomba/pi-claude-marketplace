@@ -69,6 +69,7 @@ import { inactiveOverrideFields, stampServers } from "./adapter-entry.ts";
 import { withAdapterOptionValues } from "./adapter-escape.ts";
 import { adapterSubstitution } from "./adapter-substitution.ts";
 import { walkMcpSources, type McpSourceWalk } from "./collision-slots.ts";
+import { entryFieldsDroppedNotices } from "./entry-fields-notice.ts";
 import { isOwnedBy, isPlainObject, pluginSetFieldsOf } from "./marker.ts";
 import { optionBlockedNotice } from "./option-blocked-notice.ts";
 import { withHeldBackState } from "./option-withhold.ts";
@@ -262,10 +263,11 @@ function optionBlockedServers(input: StageMcpInput): readonly McpOptionBlockedNo
     const block = mcpOptionBlock(config, options, env);
     const subject = {
       scope: locations.scope,
+      file: "mcp-adapter.json",
       plugin: pluginName,
       marketplace: marketplaceName,
       server,
-    };
+    } as const;
     return block === undefined ? [] : [optionBlockedNotice(subject, block, options)];
   });
 }
@@ -537,7 +539,7 @@ function stagedEntries(
   const { scope } = locations;
   const declared = Object.keys(keyed);
   const inMemory = new Set(Object.keys(places.inMemory));
-  const { config } = withoutMemoryServers(read, pluginName, marketplaceName, inMemory);
+  const { config, dropped } = withoutMemoryServers(read, pluginName, marketplaceName, inMemory);
   const { ours, overlays, keptOverrides } = partitionServers(config, pluginName, marketplaceName);
 
   // AFILE-06: each new entry carries the user's fields from the entry it
@@ -600,6 +602,7 @@ function stagedEntries(
     // notices follow, then ANAME-07: each server's unenforced tool-rule notice.
     // D-PG9-14: each server whose entry left out the user's caFile follows, then
     // each entry the stage removed with a caFile the stored choices do not keep.
+    // D-PO5-03: each server that moved into memory and lost fields of the user.
     // D-PG10-21: each server held back for its options comes last.
     notices: Object.freeze<McpConfigNotice[]>([
       ...overrideKeptNotices(stamped, overlays, scope, pluginName),
@@ -614,6 +617,7 @@ function stagedEntries(
         scope,
         pluginName,
       ),
+      ...entryFieldsDroppedNotices({ scope, plugin: pluginName }, dropped),
       ...blocked,
     ]),
   };
@@ -635,7 +639,9 @@ function stagedEntries(
  * server that declares tool permission rules (ANAME-07), then one
  * `ca-file-removed` notice per server whose entry leaves out the user's
  * `caFile`, or that the stage removes with a `caFile` nothing keeps
- * (D-PG9-14), then one `option-blocked` notice per server that a plugin
+ * (D-PG9-14), then one `entry-fields-dropped` notice per server whose entry
+ * leaves for pi-mcp-adapter's memory and loses fields of the user (D-PO5-03),
+ * then one `option-blocked` notice per server that a plugin
  * option keeps from running; such a server is checked, written, and recorded
  * as any other, and its entry is held back (D-PG10-21, D-PO1-05). A server
  * that runs from memory is checked and recorded too, and it gets no entry

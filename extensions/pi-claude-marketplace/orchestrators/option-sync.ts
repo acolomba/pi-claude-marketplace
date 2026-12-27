@@ -19,8 +19,10 @@
  * Each point sets the variables first and then brings the entries up to date,
  * the user scope before the project scope, each under its own lock. The load
  * runs the same two parts again with a notice for the user, so it repairs what
- * a point left: a scope whose lock another process held, and a commented file,
- * whose dropped comments need a notice (AFILE-04).
+ * a point left: a scope whose lock another process held, a commented file, whose
+ * dropped comments need a notice (AFILE-04), and an entry that the point held
+ * back, because its move into pi-mcp-adapter's memory drops fields that the user
+ * must hear about (D-PO5-03).
  *
  * D-PG10-23: the project scope counts only while Pi trusts the project and the
  * two scope roots are distinct. Else its variables are removed and its
@@ -89,7 +91,7 @@ export function createOptionSync({
 
   async function syncScope(scope: Scope, cwd: string): Promise<void> {
     try {
-      await syncOptionServers({ scope, cwd, notices: [] }, { env, keepCommentedFile: true });
+      await syncOptionServers({ scope, cwd, notices: [] }, { env, silent: true });
     } catch (err) {
       hookDebugLog(
         `plugin options: held-back servers of the ${scope} scope not synced: ${errorMessage(err)}`,

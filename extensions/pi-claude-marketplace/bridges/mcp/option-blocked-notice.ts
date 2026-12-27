@@ -12,15 +12,18 @@ import type { McpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import type { ResolvedOptions } from "../../domain/user-config.ts";
 import type { McpOptionBlockedNotice } from "../../shared/notification-types.ts";
 
-/** The server of a notice, by the name that the plugin declares. */
+/**
+ * The server of a notice, by the name that the plugin declares, and the file
+ * that holds back its entry. A server with no entry has no `file` (D-PO5-03).
+ */
 export type OptionBlockedSubject = Pick<
   McpOptionBlockedNotice,
-  "scope" | "plugin" | "marketplace" | "server"
+  "scope" | "file" | "plugin" | "marketplace" | "server"
 >;
 
-/** The notice of the server that `block` holds back. */
+/** The notice of the server that `block` keeps from running. */
 export function optionBlockedNotice(
-  { scope, plugin, marketplace, server }: OptionBlockedSubject,
+  { scope, file, plugin, marketplace, server }: OptionBlockedSubject,
   block: McpOptionBlock,
   options: ResolvedOptions,
 ): McpOptionBlockedNotice {
@@ -28,7 +31,7 @@ export function optionBlockedNotice(
   return {
     kind: "option-blocked",
     scope,
-    file: "mcp-adapter.json",
+    ...(file === undefined ? {} : { file }),
     plugin,
     marketplace,
     server,
