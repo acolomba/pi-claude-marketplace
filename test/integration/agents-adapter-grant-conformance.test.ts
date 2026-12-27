@@ -49,7 +49,6 @@ function grantSelector(): string[] {
       body: "Body.\n",
     },
     sourceHash: "abc",
-    mapModel: false,
     options: undefined,
     mcpServerNames: ["warehouse"],
     mcpImplementation: "adapter",

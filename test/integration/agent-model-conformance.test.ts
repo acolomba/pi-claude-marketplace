@@ -34,11 +34,13 @@ const { forkMarker, taskMarker, taskText } = realStarts;
 const PLUGIN = "demo";
 
 /** An agent whose child runs in the foreground and makes one tool call. */
-function foregroundAgent(name: string, installedModel: string): RealChildAgent {
+function foregroundAgent(name: string, model: string): RealChildAgent {
   return {
     name,
-    installedModel,
-    frontmatter: [["tools", "Bash"]],
+    frontmatter: [
+      ["model", model],
+      ["tools", "Bash"],
+    ],
     body: "Run the tools the task names.",
     calls: [{ tool: "bash", arguments: { command: "echo from-child" } }],
   };
@@ -69,10 +71,7 @@ test(
       piPath: process.env.PATH ?? "",
       asyncByDefault: false,
       models: ["claude-opus-4-8", "claude-opus-5-5"],
-      agents: [
-        foregroundAgent("newest", "claude-plugins/opus"),
-        foregroundAgent("missing", "claude-plugins/fable"),
-      ],
+      agents: [foregroundAgent("newest", "opus"), foregroundAgent("missing", "fable")],
     });
 
     // assert
@@ -94,7 +93,7 @@ test(
       asyncByDefault: false,
       models: ["claude-opus-4-8", "claude-opus-5-5"],
       mainModel: "claude-opus-4-8",
-      agents: [foregroundAgent("follower", "claude-plugins/opus")],
+      agents: [foregroundAgent("follower", "opus")],
     });
 
     // assert
@@ -110,15 +109,10 @@ const SECOND_HAIKU = `${realStarts.secondProvider}/claude-haiku-5-5`;
 
 const BASH: ScriptedToolCall = { tool: "bash", arguments: { command: "echo from-child" } };
 
-/** An agent whose plugin file holds the model `model` and whose generated file names \`installedModel\`. */
-function modelAgent(
-  name: string,
-  model: string | undefined,
-  installedModel?: string,
-): RealChildAgent {
+/** An agent whose plugin file holds the model `model`. */
+function modelAgent(name: string, model: string | undefined): RealChildAgent {
   return {
     name,
-    ...(installedModel === undefined ? {} : { installedModel }),
     frontmatter: [...(model === undefined ? [] : [["model", model] as const]), ["tools", "Bash"]],
     body: "Run the tools the task names.",
     calls: [],
@@ -127,18 +121,14 @@ function modelAgent(
 
 /** The agents of the table. A model beside the six words reaches Pi through the index of the install. */
 const AGENTS: readonly RealChildAgent[] = [
-  modelAgent("opus", "opus", "claude-plugins/opus"),
-  modelAgent("pinned", "claude-opus-5-5", "claude-plugins/claude-opus-5-5-or-older"),
-  modelAgent("older", "claude-sonnet-5-5", "claude-plugins/claude-sonnet-5-5-or-older"),
-  modelAgent(
-    "exact",
-    `${realStarts.provider}/helper:free`,
-    `claude-plugins/${realStarts.provider}/helper%3Afree`,
-  ),
-  modelAgent("haiku", "haiku", "claude-plugins/haiku"),
+  modelAgent("opus", "opus"),
+  modelAgent("pinned", "claude-opus-5-5"),
+  modelAgent("older", "claude-sonnet-5-5"),
+  modelAgent("exact", `${realStarts.provider}/helper:free`),
+  modelAgent("haiku", "haiku"),
   modelAgent("plain", undefined),
   {
-    ...modelAgent("parent", "claude-haiku-5-5", "claude-plugins/claude-haiku-5-5-or-older"),
+    ...modelAgent("parent", undefined),
     frontmatter: [
       ["model", "claude-haiku-5-5"],
       ["tools", "Bash, Agent"],
@@ -156,7 +146,6 @@ function userAgent(name: string, model: string): readonly [string, string] {
 const TABLE: Omit<RealStartsOptions, "starts" | "agents"> = {
   mcpProfile: "builtin",
   piPath: process.env.PATH ?? "",
-  mapModel: true,
   models: [
     "claude-opus-4-8",
     "claude-opus-5-5",

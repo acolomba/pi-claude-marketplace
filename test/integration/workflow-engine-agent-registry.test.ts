@@ -61,7 +61,6 @@ async function engineDefinition(
       body: "Scan.\n",
     },
     sourceHash: "abc",
-    mapModel: false,
   });
   await writeFile(
     path.join(userDir, `pi-claude-marketplace-demo-${sourceName}.md`),

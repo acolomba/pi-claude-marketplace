@@ -355,16 +355,12 @@ export interface GeneratedProvenanceFields {
  * Task, D-PG7-09), thinking,
  * skills, skillPath (only when skills is
  * non-empty), systemPromptMode, inheritProjectContext, inheritSkills,
- * advertise, async (only when set; the converter sets only `true`, D-PG3-01,
+ * async (only when set; the converter sets only `true`, D-PG3-01,
  * D-CF6-10), memory (only when set, with its scope and path, D-RG15-01), then
  * the `provenance` mapping (generatedBy, sourcePlugin, sourceAgent,
  * sourcePath, originalModel [only when defined], droppedFields,
  * droppedTools, warnings -- each list field inline `[]` when empty or a
  * `    - item` block when non-empty).
- *
- * D-CF4-14: `advertise: true` is fixed. It asks pi-subagents to list the agent
- * to the parent model, as Claude Code lists plugin agents to its model.
- * pi-subagents 0.91.0 does not read the field.
  */
 export function emitGeneratedAgentFile(input: {
   frontmatter: GeneratedFrontmatterFields;
@@ -448,7 +444,6 @@ export function emitGeneratedAgentFrontmatter(input: {
     "systemPromptMode: replace",
     "inheritProjectContext: true",
     `inheritSkills: ${frontmatter.inheritSkills ? "true" : "false"}`,
-    "advertise: true",
   );
   if (frontmatter.async !== undefined) {
     lines.push(`async: ${frontmatter.async ? "true" : "false"}`);
@@ -463,7 +458,7 @@ export function emitGeneratedAgentFrontmatter(input: {
   }
 
   // T-d8i-01: provenance folded under a single `provenance` mapping,
-  // appended after advertise, async, and memory, inside the frontmatter -- so pi-subagents'
+  // appended after async and memory, inside the frontmatter -- so pi-subagents'
   // parser stores-and-ignores it and the child subagent's system prompt (the
   // body, verbatim) never sees it. The nested keys and list items carry
   // leading whitespace, so pi-subagents' `^([\w-]+):` key regex skips them

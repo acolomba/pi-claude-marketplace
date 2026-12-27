@@ -284,6 +284,40 @@ Feature: Skill fork
       | tool  |
       | read  |
 
+  Scenario: A typed skill that forks to a plugin agent with a model runs its child on that model
+    Given pi runs with the scripted model, the extra model "claude-haiku-5-5", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description        | model | body              |
+      | reviewer.md | reviewer | Reviews the notes. | haiku | Review the notes. |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "fork" with this skill file:
+      """
+      ---
+      name: fork
+      description: Reviews the notes.
+      context: fork
+      agent: demo:reviewer
+      background: false
+      ---
+
+      Check the notes.
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply               |
+      | The notes are fine. |
+    When the user prompts "/skill:demo-fork"
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/claude-haiku-5-5 |
+
   Scenario: A typed skill that forks to an agent that does not exist runs in a general-purpose child
     Given pi runs with the scripted model and these companions:
       | companion    |

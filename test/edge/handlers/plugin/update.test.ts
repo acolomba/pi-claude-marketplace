@@ -30,10 +30,8 @@
 // Coverage cannot see a data field, so each flag is classified by WHAT it
 // changes and every value-carrying member is pinned against a hand-authored
 // expectation rather than left to a branch count:
-//   * `--map-model` -> `mapModel: true`, observed as the `model:` line the
-//     re-staged agent frontmatter carries. AG-7 is opt-in, so the unsupplied
-//     case omits the field entirely rather than writing a default -- which is
-//     what "absent, not present-and-false" means here;
+//   * `--map-model` -> accepted, and the `model:` line of the re-staged agent
+//     is the same with and without it (D-CPL4-01);
 //   * `--partial` -> `partial: true`, observed as whether a plugin whose new
 //     source declares an unsupported component kind updates at all (D-65-05);
 //   * the scope-target flag -> `local: true`, observed as whether a plugin only
@@ -159,9 +157,9 @@ function createUpdateHandler(): ReturnType<typeof makeUpdateHandler> {
 }
 
 /**
- * One agent per agent-bearing plugin, declaring a source model the AG-7 table
- * maps. The mapping is opt-in, so this file is what makes `--map-model`
- * observable.
+ * One agent per agent-bearing plugin, declaring a source model, so its
+ * generated file has a `model:` line whether or not `--map-model` is given
+ * (D-CPL4-01).
  */
 const AGENT_SOURCE =
   "---\nname: scout\ndescription: A scout agent.\nmodel: sonnet\ntools: Read\n---\n\nScout body.\n";
@@ -205,7 +203,7 @@ async function createHermeticWorkspace(t: TestContext, label: string): Promise<H
 
 interface SeededPlugin {
   readonly name: string;
-  /** Emit `agents/scout.md`, which is what makes the model mapping visible. */
+  /** Emit `agents/scout.md`, whose generated file shows the model of the agent. */
   readonly agent?: boolean;
   /** Declare an unsupported component kind, which needs the widened gate. */
   readonly unsupportedKind?: boolean;
@@ -352,7 +350,7 @@ async function seedBothScopes(workspace: HermeticWorkspace): Promise<void> {
  * The downstream-boolean fixture: one plugin whose NEW source declares an
  * unsupported component kind, so the candidate gate refuses it unless the
  * gate-widening flag is supplied, and which carries a model-bearing agent so
- * the model-mapping flag is visible on the arm that does materialise.
+ * the arm that does materialise shows its generated file.
  */
 async function seedDegraded(workspace: HermeticWorkspace): Promise<void> {
   await seedMarketplace({
@@ -377,7 +375,7 @@ interface InstallRecordProjection {
   readonly agents: readonly string[];
 }
 
-/** One generated agent file, carrying its mapped model only when one was emitted. */
+/** One generated agent file, with its `model:` value when it has one. */
 interface GeneratedAgentProjection {
   readonly file: string;
   readonly model?: string;
@@ -471,7 +469,7 @@ async function readFootprint(workspace: HermeticWorkspace): Promise<Footprint> {
 
 const ONE_AGENT_FILE = "pi-claude-marketplace-one-scout.md";
 const DEGRADED_AGENT_FILE = "pi-claude-marketplace-degraded-scout.md";
-const MAPPED_MODEL = "claude-sonnet-5-6";
+const AGENT_MODEL = "claude-plugins/sonnet";
 
 const ONE_STALE: InstallRecordProjection = {
   marketplace: "alpha",
@@ -555,7 +553,7 @@ const PROJECT_ALL_UPDATED: ScopeFootprint = {
   records: [ONE_FROM_PROJECT_SOURCE, TWO_FROM_PROJECT_SOURCE, THREE_FROM_PROJECT_SOURCE],
   base: undefined,
   local: undefined,
-  agents: [{ file: ONE_AGENT_FILE }],
+  agents: [{ file: ONE_AGENT_FILE, model: AGENT_MODEL }],
 };
 
 /** Every user-scope plugin refreshed from the user sources. */
@@ -563,7 +561,7 @@ const USER_ALL_UPDATED: ScopeFootprint = {
   records: [ONE_FROM_USER_SOURCE, TWO_FROM_USER_SOURCE],
   base: undefined,
   local: undefined,
-  agents: [{ file: ONE_AGENT_FILE }],
+  agents: [{ file: ONE_AGENT_FILE, model: AGENT_MODEL }],
 };
 
 /** Only the `alpha` marketplace's project-scope plugins were considered. */
@@ -571,7 +569,7 @@ const PROJECT_ALPHA_UPDATED: ScopeFootprint = {
   records: [ONE_FROM_PROJECT_SOURCE, TWO_FROM_PROJECT_SOURCE, THREE_STALE],
   base: undefined,
   local: undefined,
-  agents: [{ file: ONE_AGENT_FILE }],
+  agents: [{ file: ONE_AGENT_FILE, model: AGENT_MODEL }],
 };
 
 /** Only the single named plugin was considered. */
@@ -579,7 +577,7 @@ const PROJECT_ONE_UPDATED: ScopeFootprint = {
   records: [ONE_FROM_PROJECT_SOURCE, TWO_STALE, THREE_STALE],
   base: undefined,
   local: undefined,
-  agents: [{ file: ONE_AGENT_FILE }],
+  agents: [{ file: ONE_AGENT_FILE, model: AGENT_MODEL }],
 };
 
 test("forwards the exact direct update request through the required update operation", async (t) => {
@@ -734,10 +732,8 @@ for (const { args, expectedFootprint, label, summary } of [
 // ---------------------------------------------------------------------------
 // All four combinations of the two downstream booleans, against a plugin whose
 // new source declares an unsupported component kind. The gate-widening flag
-// decides whether anything materialises; the model-mapping flag decides whether
-// the re-staged agent carries the field at all. The unsupplied model flag omits
-// the field rather than writing a default, which is the "absent, not
-// present-and-false" observation.
+// decides whether anything materialises; `--map-model` changes nothing about
+// the re-staged agent, which names its model either way (D-CPL4-01).
 // ---------------------------------------------------------------------------
 
 const DEGRADED_STALE: InstallRecordProjection = {
@@ -793,14 +789,14 @@ for (const { args, expectedFootprint, label, summary } of [
   {
     args: `degraded@alpha ${PARTIAL_FLAG}`,
     label: "matrix-partial",
-    summary: "the gate-widening flag alone re-stages the agent with no model field",
-    expectedFootprint: degradedUpdated([{ file: DEGRADED_AGENT_FILE }]),
+    summary: "the gate-widening flag alone re-stages the agent with its model",
+    expectedFootprint: degradedUpdated([{ file: DEGRADED_AGENT_FILE, model: AGENT_MODEL }]),
   },
   {
     args: `degraded@alpha ${PARTIAL_FLAG} ${MAP_MODEL_FLAG}`,
     label: "matrix-both",
-    summary: "both downstream flags re-stage the agent with the mapped model",
-    expectedFootprint: degradedUpdated([{ file: DEGRADED_AGENT_FILE, model: MAPPED_MODEL }]),
+    summary: "both downstream flags re-stage the agent with the same model",
+    expectedFootprint: degradedUpdated([{ file: DEGRADED_AGENT_FILE, model: AGENT_MODEL }]),
   },
 ] satisfies readonly {
   args: string;
@@ -849,19 +845,19 @@ for (const { args, expectedAgents, label, position } of [
     args: `${SCOPE_TARGET_FLAG} one@alpha`,
     label: "target-before",
     position: "ahead of the reference",
-    expectedAgents: [{ file: ONE_AGENT_FILE }],
+    expectedAgents: [{ file: ONE_AGENT_FILE, model: AGENT_MODEL }],
   },
   {
     args: `one@alpha ${SCOPE_TARGET_FLAG}`,
     label: "target-after",
     position: "after the reference",
-    expectedAgents: [{ file: ONE_AGENT_FILE }],
+    expectedAgents: [{ file: ONE_AGENT_FILE, model: AGENT_MODEL }],
   },
   {
     args: `one@alpha ${MAP_MODEL_FLAG} ${SCOPE_TARGET_FLAG} ${PARTIAL_FLAG}`,
     label: "target-between",
     position: "between the two downstream flags",
-    expectedAgents: [{ file: ONE_AGENT_FILE, model: MAPPED_MODEL }],
+    expectedAgents: [{ file: ONE_AGENT_FILE, model: AGENT_MODEL }],
   },
 ] satisfies readonly {
   args: string;
@@ -942,7 +938,7 @@ test("honors a scope flag and the scope-target flag supplied together, narrowing
       records: [ONE_FROM_USER_SOURCE, TWO_STALE],
       base: undefined,
       local: ONE_DECLARED,
-      agents: [{ file: ONE_AGENT_FILE }],
+      agents: [{ file: ONE_AGENT_FILE, model: AGENT_MODEL }],
     },
     networkCalls: 0,
   } satisfies Footprint);

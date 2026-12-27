@@ -30,7 +30,7 @@
  */
 
 import assert from "node:assert/strict";
-import { access, readFile, realpath, rm } from "node:fs/promises";
+import { access, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
@@ -46,6 +46,7 @@ import {
 import { listedCommands, promptDisposition } from "../lib/pi-rpc.ts";
 import { expandTokens, projectTokens } from "../lib/run-tokens.ts";
 import { promptUntilToolMarker } from "../lib/running-tool-marker.ts";
+import { extraModelsPath } from "../lib/scripted-model/extension.ts";
 import { finishPromptTurn, readTurnStart, runPromptTurn } from "../lib/scripted-model/rpc-turn.ts";
 import {
   callMessageRows,
@@ -275,6 +276,19 @@ Given(
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, first: string, second: string) {
     await this.usePiWithProfile({ companions: [], models: [first, second] });
+  },
+);
+
+// D-CPL4-03: the provider reads its list when Pi loads its extensions, so a
+// reload brings the new models, as a provider that adds one does for its users.
+Given(
+  "the provider of the scripted model now offers these extra models:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const [header, ...rows] = table.raw();
+    assert.deepStrictEqual(header, ["model"]);
+    const file = extraModelsPath(this.profileHarness());
+    await access(file);
+    await writeFile(file, JSON.stringify(rows.map(([model]) => model)));
   },
 );
 

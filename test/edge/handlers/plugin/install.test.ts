@@ -26,9 +26,8 @@
 // Coverage cannot see a data field, so every flag is classified by what it
 // changes and each VALUE-carrying member is pinned against a hand-authored
 // expectation rather than left to a branch count:
-//   * `--map-model` -> `mapModel: true`, observed as the `model:` line the
-//     generated agent frontmatter carries (AG-7 is opt-in: absent means the
-//     field is omitted entirely);
+//   * `--map-model` -> accepted, and the `model:` line of the generated agent
+//     is the same with and without it (D-CPL4-01);
 //   * `--partial` -> `partial: true`, observed as whether a partially-available
 //     plugin materialises at all (D-65-03);
 //   * the scope-target flag -> `local: true`, observed as which of the scope's
@@ -141,8 +140,8 @@ const MODEL_FIELD_PREFIX = "model: ";
 const SKILL_SOURCE = "---\nname: tool\ndescription: A tool skill.\n---\n\nBody.\n";
 
 /**
- * One agent per plugin, declaring a source model the AG-7 table maps. The
- * mapping is opt-in, so this file is what makes `--map-model` observable.
+ * One agent per plugin, declaring a source model, so its generated file has a
+ * `model:` line whether or not `--map-model` is given (D-CPL4-01).
  */
 const AGENT_SOURCE =
   "---\nname: scout\ndescription: A scout agent.\nmodel: sonnet\ntools: Read\n---\n\nScout body.\n";
@@ -258,7 +257,7 @@ interface InstallRecordProjection {
   readonly agents: readonly string[];
 }
 
-/** One generated agent file, carrying its mapped model only when one was emitted. */
+/** One generated agent file, with its `model:` value when it has one. */
 interface GeneratedAgentProjection {
   readonly file: string;
   readonly model?: string;
@@ -345,7 +344,7 @@ const NOTHING_MATERIALIZED: Footprint = { project: EMPTY_SCOPE, user: EMPTY_SCOP
 
 const ALPHA_AGENT_FILE = "pi-claude-marketplace-alpha-scout.md";
 const DEGRADED_AGENT_FILE = "pi-claude-marketplace-degraded-scout.md";
-const MAPPED_MODEL = "claude-sonnet-5-6";
+const AGENT_MODEL = "claude-plugins/sonnet";
 
 const ALPHA_USER_RECORD: InstallRecordProjection = {
   plugin: "alpha",
@@ -414,7 +413,7 @@ for (const { args, expectedFootprint, label, summary } of [
         records: [DEGRADED_USER_RECORD],
         base: DEGRADED_USER_DECLARATION,
         local: undefined,
-        agents: [{ file: DEGRADED_AGENT_FILE }],
+        agents: [{ file: DEGRADED_AGENT_FILE, model: AGENT_MODEL }],
       },
     },
   },
@@ -428,7 +427,7 @@ for (const { args, expectedFootprint, label, summary } of [
         records: [DEGRADED_USER_RECORD],
         base: DEGRADED_USER_DECLARATION,
         local: undefined,
-        agents: [{ file: DEGRADED_AGENT_FILE, model: MAPPED_MODEL }],
+        agents: [{ file: DEGRADED_AGENT_FILE, model: AGENT_MODEL }],
       },
     },
   },
@@ -475,7 +474,7 @@ for (const { args, expectedFootprint, label, summary } of [
         records: [ALPHA_USER_RECORD],
         base: ALPHA_USER_DECLARATION,
         local: undefined,
-        agents: [{ file: ALPHA_AGENT_FILE }],
+        agents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
       },
     },
   },
@@ -489,7 +488,7 @@ for (const { args, expectedFootprint, label, summary } of [
         records: [ALPHA_USER_RECORD],
         base: ALPHA_USER_DECLARATION,
         local: undefined,
-        agents: [{ file: ALPHA_AGENT_FILE }],
+        agents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
       },
     },
   },
@@ -502,7 +501,7 @@ for (const { args, expectedFootprint, label, summary } of [
         records: [ALPHA_PROJECT_RECORD],
         base: ALPHA_PROJECT_DECLARATION,
         local: undefined,
-        agents: [{ file: ALPHA_AGENT_FILE }],
+        agents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
       },
       user: EMPTY_SCOPE,
     },
@@ -541,19 +540,19 @@ for (const { args, expectedAgents, label, position } of [
     args: `${SCOPE_TARGET_FLAG} alpha@mp`,
     label: "target-before",
     position: "before the reference",
-    expectedAgents: [{ file: ALPHA_AGENT_FILE }],
+    expectedAgents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
   },
   {
     args: `alpha@mp ${SCOPE_TARGET_FLAG}`,
     label: "target-after",
     position: "after the reference",
-    expectedAgents: [{ file: ALPHA_AGENT_FILE }],
+    expectedAgents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
   },
   {
     args: `alpha@mp ${MAP_MODEL_FLAG} ${SCOPE_TARGET_FLAG} ${PARTIAL_FLAG}`,
     label: "target-between",
     position: "between the two downstream flags",
-    expectedAgents: [{ file: ALPHA_AGENT_FILE, model: MAPPED_MODEL }],
+    expectedAgents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
   },
 ] satisfies readonly {
   args: string;
@@ -611,7 +610,7 @@ test("honors a scope flag and the scope-target flag supplied together, narrowing
       records: [ALPHA_PROJECT_RECORD],
       base: undefined,
       local: ALPHA_PROJECT_DECLARATION,
-      agents: [{ file: ALPHA_AGENT_FILE }],
+      agents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
     },
     user: EMPTY_SCOPE,
   } satisfies Footprint);

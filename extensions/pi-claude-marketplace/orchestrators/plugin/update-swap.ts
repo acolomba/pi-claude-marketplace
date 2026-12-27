@@ -526,10 +526,6 @@ async function prepareUpdateAgents(
     knownSkills: inputs.skills.result.recorded.map((record) => record.generatedName),
     skillSources: inputs.skills.result.recorded,
     referenceNames: inputs.referenceNames,
-    // AG-7 opt-in: forward the direct-path `--map-model` setting. The
-    // cascade entrypoint never sets `args.mapModel`, so cascade re-
-    // installs always resolve to false (omit `model:`).
-    mapModel: args.mapModel ?? false,
     mcpGrantForms: {
       // MGRT-01 / D-MB-03: the grant form of the implementation the arguments
       // name, which every producer sets from its own run, so a direct update,

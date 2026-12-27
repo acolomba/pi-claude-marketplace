@@ -106,7 +106,6 @@ function grantSelectors(mcpImplementation: McpImplementationId): string[] {
       body: "Body.\n",
     },
     sourceHash: "abc",
-    mapModel: false,
     options: undefined,
     mcpServerNames: ["db", "my-db", "warehouse"],
     mcpImplementation,
@@ -146,7 +145,6 @@ function excludingAgentLines(mcpImplementation: McpImplementationId): {
       body: "Body.\n",
     },
     sourceHash: "abc",
-    mapModel: false,
     mcpServerNames: ["stub"],
     mcpImplementation,
   });

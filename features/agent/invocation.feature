@@ -653,6 +653,104 @@ Feature: Agent invocation
       | 2    | faux/claude-haiku-5-5 |
       | 3    | faux/faux-1           |
 
+  Scenario: An agent runs on the newest model of the family that its file names, also when pi gets it after the install
+    Given pi runs with the scripted model, these extra models, and these companions:
+      | kind      | name              |
+      | model     | claude-opus-5-5   |
+      | model     | claude-sonnet-5-5 |
+      | companion | pi-subagents      |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model  | body                                |
+      | planner.md  | planner  | Plans the work.                | opus   | Plan the work that the task names.  |
+      | reviewer.md | reviewer | Reviews the files it is given. | sonnet | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the provider of the scripted model now offers these extra models:
+      | model             |
+      | claude-opus-5-5   |
+      | claude-sonnet-5-5 |
+      | claude-opus-5-6   |
+      | claude-sonnet-5-6 |
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:planner","task":"Plan the README.","async":false}    |
+      | One section is enough.      |          |                                                                     |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      | Both agents answered.       |          |                                                                     |
+    When the user prompts "Ask both agents about the README."
+    Then the model calls run on these models:
+      | call | model                  |
+      | 1    | faux/faux-1            |
+      | 2    | faux/claude-opus-5-6   |
+      | 3    | faux/faux-1            |
+      | 4    | faux/claude-sonnet-5-6 |
+      | 5    | faux/faux-1            |
+
+  Scenario: An agent of the family of the conversation runs on its model, and an agent that names a version runs on that version
+    Given pi runs with the scripted model, these extra models, and these companions:
+      | kind      | name            |
+      | model     | claude-opus-4-8 |
+      | model     | claude-opus-5-5 |
+      | companion | pi-subagents    |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model           | body                                |
+      | planner.md  | planner  | Plans the work.                | opus            | Plan the work that the task names.  |
+      | reviewer.md | reviewer | Reviews the files it is given. | claude-opus-5-5 | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                           |
+      |                             | subagent | {"agent":"demo:planner","task":"Plan the README.","async":false}    |
+      | One section is enough.      |          |                                                                     |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems. |          |                                                                     |
+      | Both agents answered.       |          |                                                                     |
+    When the user switches the model to "claude-opus-4-8" and prompts "Ask both agents about the README."
+    Then the model calls run on these models:
+      | call | model                |
+      | 1    | faux/claude-opus-4-8 |
+      | 2    | faux/claude-opus-4-8 |
+      | 3    | faux/claude-opus-4-8 |
+      | 4    | faux/claude-opus-5-5 |
+      | 5    | faux/claude-opus-4-8 |
+
+  Scenario: An agent whose model id holds a colon runs on that model
+    Given pi runs with the scripted model, the extra model "helper:free", and these companions:
+      | companion    |
+      | pi-subagents |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model            | body                                |
+      | reviewer.md | reviewer | Reviews the files it is given. | faux/helper:free | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                           | tool     | arguments                                                           |
+      |                                 | subagent | {"agent":"demo:reviewer","task":"Review the README.","async":false} |
+      | The README has no problems.     |          |                                                                     |
+      | The reviewer found no problems. |          |                                                                     |
+    When the user prompts "Ask the reviewer to check the README."
+    Then the model calls run on these models:
+      | call | model            |
+      | 1    | faux/faux-1      |
+      | 2    | faux/helper:free |
+      | 3    | faux/faux-1      |
+
   Scenario: A call that names an effort runs the agent at that thinking level
     Given pi runs with a scripted model that reasons and these companions:
       | companion    |

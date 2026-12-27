@@ -48,7 +48,6 @@ function mcpAgentInput(
       body,
     },
     sourceHash: "abc",
-    mapModel: false,
     options: undefined,
     mcpServerNames,
     mcpImplementation,
@@ -95,7 +94,6 @@ ${expected.toolsField}
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${expected.inheritSkills}
-advertise: true
 ${asyncLine(expected.async)}${memoryLines(expected.memory)}provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -147,7 +145,6 @@ describe("GUIDED_DROPPED_FIELDS", () => {
           body: "Body content.\n",
         },
         sourceHash: "abc",
-        mapModel: false,
         options: undefined,
       });
 
@@ -175,7 +172,7 @@ describe("convertAgent", () => {
       sourceFields: {
         model: "sonnet",
       },
-      expectedMapping: "model: claude-sonnet-5-6\ntools: read\n",
+      expectedMapping: "model: claude-plugins/sonnet\ntools: read\n",
       expectedModelProvenance: "  originalModel: sonnet\n",
       expectedOriginalModel: {
         originalModel: "sonnet",
@@ -186,7 +183,7 @@ describe("convertAgent", () => {
       sourceFields: {
         model: "opus",
       },
-      expectedMapping: "model: claude-opus-5-6\ntools: read\n",
+      expectedMapping: "model: claude-plugins/opus\ntools: read\n",
       expectedModelProvenance: "  originalModel: opus\n",
       expectedOriginalModel: {
         originalModel: "opus",
@@ -197,7 +194,7 @@ describe("convertAgent", () => {
       sourceFields: {
         model: "haiku",
       },
-      expectedMapping: "model: claude-haiku-5-5\ntools: read\n",
+      expectedMapping: "model: claude-plugins/haiku\ntools: read\n",
       expectedModelProvenance: "  originalModel: haiku\n",
       expectedOriginalModel: {
         originalModel: "haiku",
@@ -330,7 +327,6 @@ aliases: pi-claude-marketplace-acme-reviewer
 ${expectedMapping}systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -371,7 +367,6 @@ Review files.
           body: "Review files.\n",
         },
         sourceHash: "converted-hash",
-        mapModel: true,
         options: undefined,
       });
 
@@ -386,7 +381,7 @@ Review files.
 name: spec-tree:changes-reviewer
 description: Reviews changes
 aliases: pi-claude-marketplace-spec-tree-changes-reviewer
-model: claude-sonnet-5-6
+model: claude-plugins/sonnet
 tools: bash,read
 thinking: high
 skills: spec-tree-review-changes
@@ -394,7 +389,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: spec-tree
@@ -461,7 +455,6 @@ Keep \${CLAUDE_SKILL_DIR} literal.
           "Keep ${CLAUDE_SKILL_DIR} literal.\n",
       },
       sourceHash: "converted-hash",
-      mapModel: true,
       options: undefined,
       projectDir: "/workspace",
     });
@@ -470,283 +463,40 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     assert.deepStrictEqual(agent, expectedAgent);
   });
 
-  test("omits model provenance when model mapping is disabled", () => {
-    // arrange
-    const expectedFrontmatter = `---
-name: acme:reviewer
-description: Reviews files
-aliases: pi-claude-marketplace-acme-reviewer
-tools: read
-systemPromptMode: replace
-inheritProjectContext: true
-inheritSkills: false
-advertise: true
-provenance:
-  generatedBy: pi-claude-marketplace
-  sourcePlugin: acme
-  sourceAgent: reviewer
-  sourcePath: /plugins/acme/agents/reviewer.md
-  droppedFields: []
-  droppedTools: []
-  warnings: []
----
-`;
-    const expectedAgent = {
-      sourceName: "reviewer",
-      generatedName: "pi-claude-marketplace-acme-reviewer",
-      sourcePath: "/plugins/acme/agents/reviewer.md",
-      fileContent: `${expectedFrontmatter}
-Review files.
-`,
-      frontmatter: expectedFrontmatter,
-      sourceHash: "converted-hash",
-      droppedFields: [],
-      droppedTools: [],
-      warnings: [],
-    };
-
-    // act
-    const agent = convertAgent({
-      pluginName: "acme",
-      pluginRoot: "/plugins/acme",
-      pluginDataDir: "/data/acme",
-      knownSkills: [],
-      discovered: {
-        sourceName: "reviewer",
-        generatedName: "pi-claude-marketplace-acme-reviewer",
-        sourcePath: "/plugins/acme/agents/reviewer.md",
-        sourceHash: "discovery-hash",
-        raw: { description: "Reviews files", model: "sonnet", tools: "Read" },
-        body: "Review files.\n",
-      },
-      sourceHash: "converted-hash",
-      mapModel: false,
-      options: undefined,
-    });
-
-    // assert
-    assert.deepStrictEqual(agent, expectedAgent);
-  });
-
-  for (const { sourceModel, expectedModelLine, expectedOriginalModel, expectedWarnings } of [
-    {
-      sourceModel: undefined,
-      expectedModelLine: undefined,
-      expectedOriginalModel: undefined,
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "",
-      expectedModelLine: undefined,
-      expectedOriginalModel: undefined,
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "   ",
-      expectedModelLine: undefined,
-      expectedOriginalModel: undefined,
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "inherit",
-      expectedModelLine: 'model: ""',
-      expectedOriginalModel: "inherit",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "Inherit",
-      expectedModelLine: 'model: ""',
-      expectedOriginalModel: "Inherit",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: " INHERIT ",
-      expectedModelLine: 'model: ""',
-      expectedOriginalModel: " INHERIT ",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "sonnet",
-      expectedModelLine: "model: claude-sonnet-5-6",
-      expectedOriginalModel: "sonnet",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "SONNET",
-      expectedModelLine: "model: claude-sonnet-5-6",
-      expectedOriginalModel: "SONNET",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "opusplan",
-      expectedModelLine: "model: claude-sonnet-5-6",
-      expectedOriginalModel: "opusplan",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "sonnet[1m]",
-      expectedModelLine: "model: claude-sonnet-5-6",
-      expectedOriginalModel: "sonnet[1m]",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "Sonnet[1M]",
-      expectedModelLine: "model: claude-sonnet-5-6",
-      expectedOriginalModel: "Sonnet[1M]",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "opus",
-      expectedModelLine: "model: claude-opus-5-6",
-      expectedOriginalModel: "opus",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "opus[1m]",
-      expectedModelLine: "model: claude-opus-5-6",
-      expectedOriginalModel: "opus[1m]",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "haiku",
-      expectedModelLine: "model: claude-haiku-5-5",
-      expectedOriginalModel: "haiku",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "fable",
-      expectedModelLine: "model: claude-fable-5-2",
-      expectedOriginalModel: "fable",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "fable[1m]",
-      expectedModelLine: "model: claude-fable-5-2",
-      expectedOriginalModel: "fable[1m]",
-      expectedWarnings: [],
-    },
-    {
-      sourceModel: "best",
-      expectedModelLine: "model: claude-opus-5-6",
-      expectedOriginalModel: "best",
-      expectedWarnings: [],
-    },
+  for (const { sourceModel, expectedModelLine } of [
+    { sourceModel: undefined, expectedModelLine: undefined },
+    { sourceModel: "", expectedModelLine: undefined },
+    { sourceModel: "   ", expectedModelLine: undefined },
+    { sourceModel: "inherit", expectedModelLine: 'model: ""' },
+    { sourceModel: " INHERIT ", expectedModelLine: 'model: ""' },
+    { sourceModel: "sonnet", expectedModelLine: "model: claude-plugins/sonnet" },
+    { sourceModel: "SONNET", expectedModelLine: "model: claude-plugins/sonnet" },
+    { sourceModel: "opusplan", expectedModelLine: "model: claude-plugins/opusplan" },
+    { sourceModel: "Sonnet[1M]", expectedModelLine: "model: claude-plugins/sonnet-1m" },
+    { sourceModel: "opus", expectedModelLine: "model: claude-plugins/opus" },
+    { sourceModel: "haiku", expectedModelLine: "model: claude-plugins/haiku" },
+    { sourceModel: "fable", expectedModelLine: "model: claude-plugins/fable" },
+    { sourceModel: "best", expectedModelLine: "model: claude-plugins/best" },
     {
       sourceModel: "claude-opus-4-7",
-      expectedModelLine: "model: claude-opus-4-7",
-      expectedOriginalModel: "claude-opus-4-7",
-      expectedWarnings: [],
+      expectedModelLine: "model: claude-plugins/claude-opus-4-7-or-older",
     },
     {
       sourceModel: " claude-haiku-5-5 ",
-      expectedModelLine: "model: claude-haiku-5-5",
-      expectedOriginalModel: " claude-haiku-5-5 ",
-      expectedWarnings: [],
+      expectedModelLine: "model: claude-plugins/claude-haiku-5-5-or-older",
     },
     {
-      sourceModel: "gpt-5",
-      expectedModelLine: undefined,
-      expectedOriginalModel: "gpt-5",
-      expectedWarnings: ['unknown model "gpt-5" -- omitted from generated frontmatter'],
+      sourceModel: "openrouter/anthropic/claude-haiku-5.5:free",
+      expectedModelLine: "model: claude-plugins/openrouter/anthropic/claude-haiku-5.5%3Afree",
     },
-    {
-      sourceModel: "claude-x:high",
-      expectedModelLine: undefined,
-      expectedOriginalModel: "claude-x:high",
-      expectedWarnings: ['unknown model "claude-x:high" -- omitted from generated frontmatter'],
-    },
-    {
-      sourceModel: "Claude-Opus-4-7",
-      expectedModelLine: undefined,
-      expectedOriginalModel: "Claude-Opus-4-7",
-      expectedWarnings: ['unknown model "Claude-Opus-4-7" -- omitted from generated frontmatter'],
-    },
-    {
-      sourceModel: "claude opus",
-      expectedModelLine: undefined,
-      expectedOriginalModel: "claude opus",
-      expectedWarnings: ['unknown model "claude opus" -- omitted from generated frontmatter'],
-    },
-    {
-      sourceModel: "future-model",
-      expectedModelLine: undefined,
-      expectedOriginalModel: "future-model",
-      expectedWarnings: ['unknown model "future-model" -- omitted from generated frontmatter'],
-    },
+    { sourceModel: "gpt-5", expectedModelLine: 'model: ""' },
+    { sourceModel: "claude-x:high", expectedModelLine: 'model: ""' },
+    { sourceModel: "Claude-Opus-4-7", expectedModelLine: 'model: ""' },
+    { sourceModel: "claude opus", expectedModelLine: 'model: ""' },
+    { sourceModel: "claude-opus-4-7\ntools: bash", expectedModelLine: 'model: ""' },
+    { sourceModel: `claude-${"x".repeat(200)}`, expectedModelLine: 'model: ""' },
   ]) {
-    test(`maps source model ${JSON.stringify(sourceModel)} without changing other fields`, () => {
-      // arrange
-      const expectedFrontmatterLine = expectedModelLine;
-      const expectedOriginal = expectedOriginalModel;
-      const expectedWarningOrder = expectedWarnings;
-
-      // act
-      const agent = convertAgent({
-        pluginName: "acme",
-        pluginRoot: "/plugins/acme",
-        pluginDataDir: "/data/acme",
-        knownSkills: [],
-        discovered: {
-          sourceName: "reviewer",
-          generatedName: "pi-claude-marketplace-acme-reviewer",
-          sourcePath: "/plugins/acme/agents/reviewer.md",
-          sourceHash: "discovery-hash",
-          raw: {
-            description: "Reviews files",
-            ...(sourceModel !== undefined && { model: sourceModel }),
-            tools: "Read",
-          },
-          body: "Review files.\n",
-        },
-        sourceHash: "converted-hash",
-        mapModel: true,
-        options: undefined,
-      });
-
-      // assert
-      const generatedFrontmatter = agent.fileContent.slice(
-        0,
-        agent.fileContent.indexOf("\n---\n", 4),
-      );
-      assert.strictEqual(
-        generatedFrontmatter.split("\n").find((line) => line.startsWith("model:")),
-        expectedFrontmatterLine,
-      );
-      assert.strictEqual(agent.originalModel, expectedOriginal);
-      assert.deepStrictEqual(agent.warnings, expectedWarningOrder);
-      assert.deepStrictEqual(agent.droppedFields, []);
-      assert.deepStrictEqual(agent.droppedTools, []);
-    });
-  }
-
-  for (const { sourceModel, expectedModelLine, expectedOriginalModel } of [
-    { sourceModel: undefined, expectedModelLine: undefined, expectedOriginalModel: undefined },
-    { sourceModel: "", expectedModelLine: undefined, expectedOriginalModel: undefined },
-    { sourceModel: "   ", expectedModelLine: undefined, expectedOriginalModel: undefined },
-    {
-      sourceModel: "inherit",
-      expectedModelLine: 'model: ""',
-      expectedOriginalModel: "inherit",
-    },
-    {
-      sourceModel: "Inherit",
-      expectedModelLine: 'model: ""',
-      expectedOriginalModel: "Inherit",
-    },
-    {
-      sourceModel: " INHERIT ",
-      expectedModelLine: 'model: ""',
-      expectedOriginalModel: " INHERIT ",
-    },
-    { sourceModel: "sonnet", expectedModelLine: undefined, expectedOriginalModel: undefined },
-    {
-      sourceModel: "claude-opus-4-7",
-      expectedModelLine: undefined,
-      expectedOriginalModel: undefined,
-    },
-    { sourceModel: "gpt-5", expectedModelLine: undefined, expectedOriginalModel: undefined },
-  ]) {
-    test(`D-PG7-11: without --map-model source model ${JSON.stringify(sourceModel)} writes only a kept inherit`, () => {
+    test(`D-CPL4-01: the source model ${JSON.stringify(sourceModel)} gives ${expectedModelLine ?? "no model line"}, no warning, and the row its value`, () => {
       // act
       const agent = convertAgent({
         pluginName: "acme",
@@ -767,53 +517,44 @@ Review files.
           body: "Review files.\n",
         },
         sourceHash: "converted-hash",
-        mapModel: false,
       });
 
       // assert
-      assert.strictEqual(
-        agent.frontmatter.split("\n").find((line) => line.startsWith("model:")),
-        expectedModelLine,
+      assert.deepStrictEqual(
+        {
+          topLevelLines: agent.frontmatter.split("\n").filter((line) => /^\w+:/.test(line)),
+          originalModel: agent.originalModel,
+          warnings: agent.warnings,
+          droppedFields: agent.droppedFields,
+          droppedTools: agent.droppedTools,
+        },
+        {
+          topLevelLines: [
+            "name: acme:reviewer",
+            "description: Reviews files",
+            "aliases: pi-claude-marketplace-acme-reviewer",
+            ...(expectedModelLine === undefined ? [] : [expectedModelLine]),
+            "tools: read",
+            "systemPromptMode: replace",
+            "inheritProjectContext: true",
+            "inheritSkills: false",
+            "provenance:",
+          ],
+          originalModel: expectedModelLine === undefined ? undefined : sourceModel,
+          warnings: [],
+          droppedFields: [],
+          droppedTools: [],
+        },
       );
-      assert.strictEqual(agent.originalModel, expectedOriginalModel);
-      assert.deepStrictEqual(agent.warnings, []);
     });
   }
-
-  test("D-PG7-11: a source model of inherit gives the same file with and without --map-model", () => {
-    // arrange
-    const input = (mapModel: boolean): ConvertAgentInput => ({
-      pluginName: "acme",
-      pluginRoot: "/plugins/acme",
-      pluginDataDir: "/data/acme",
-      knownSkills: [],
-      options: undefined,
-      discovered: {
-        sourceName: "reviewer",
-        generatedName: "pi-claude-marketplace-acme-reviewer",
-        sourcePath: "/plugins/acme/agents/reviewer.md",
-        sourceHash: "discovery-hash",
-        raw: { description: "Reviews files", model: "inherit", tools: "Read" },
-        body: "Review files.\n",
-      },
-      sourceHash: "converted-hash",
-      mapModel,
-    });
-    const expected = convertAgent(input(false)).fileContent;
-
-    // act
-    const mapped = convertAgent(input(true)).fileContent;
-
-    // assert
-    assert.strictEqual(mapped, expected);
-  });
 
   for (const { sourceModel, expectedFileModel } of [
     { sourceModel: " - x", expectedFileModel: " - x" },
     { sourceModel: " ? x", expectedFileModel: " ? x" },
     { sourceModel: "\t,x", expectedFileModel: " ,x" },
   ]) {
-    test(`T-07-05: --map-model records the unknown source model ${JSON.stringify(sourceModel)} as an originalModel YAML reads back`, () => {
+    test(`T-07-05: the source model ${JSON.stringify(sourceModel)}, which names no model, is an originalModel that YAML reads back`, () => {
       // act
       const agent = convertAgent({
         pluginName: "acme",
@@ -830,7 +571,6 @@ Review files.
           body: "Review files.\n",
         },
         sourceHash: "converted-hash",
-        mapModel: true,
       });
 
       // assert
@@ -949,7 +689,6 @@ Review files.
           body: "Review files.\n",
         },
         sourceHash: "converted-hash",
-        mapModel: false,
         options: undefined,
       });
 
@@ -968,11 +707,10 @@ Review files.
     });
   }
 
-  test("keeps warning order across fallback, model, thinking, skill, and dropped-field degradation", () => {
+  test("keeps warning order across fallback, thinking, skill, and dropped-field degradation", () => {
     // arrange
     const expectedWarnings = [
       "source description was missing or empty -- using fallback",
-      'unknown model "future-model" -- omitted from generated frontmatter',
       'unknown effort value "turbo" -- omitted from generated frontmatter',
       'skill reference "other-plugin:foreign" is qualified with a different plugin -- dropped (only this plugin\'s skills can be preloaded)',
       'unknown skill reference "phantom" -- dropped',
@@ -994,7 +732,6 @@ Review files.
         sourcePath: "/plugins/acme/agents/reviewer.md",
         sourceHash: "discovery-hash",
         raw: {
-          model: "future-model",
           effort: "turbo",
           skills: "other-plugin:foreign,phantom",
           "allowed-tools": "Read, Bash",
@@ -1003,7 +740,6 @@ Review files.
         body: "Review files.\n",
       },
       sourceHash: "converted-hash",
-      mapModel: true,
       options: undefined,
     });
 
@@ -1040,7 +776,6 @@ Review files.
         body: "Review files.\n",
       },
       sourceHash: "converted-hash",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1073,7 +808,6 @@ Review files.
           body: "Review files.\n",
         },
         sourceHash: "converted-hash",
-        mapModel: false,
         options: undefined,
       });
 
@@ -1103,7 +837,6 @@ Review files.
           body: "Review files.\n",
         },
         sourceHash: "converted-hash",
-        mapModel: false,
         options: undefined,
       });
 
@@ -1132,7 +865,6 @@ Review files.
         body: "Review files.\n",
       },
       sourceHash: "converted-hash",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1159,7 +891,6 @@ Review files.
           body: "Review files.\n",
         },
         sourceHash: "converted-hash",
-        mapModel: false,
         options: undefined,
       });
 
@@ -1188,7 +919,6 @@ Review files.
         body: "Review files.\n",
       },
       sourceHash: "converted-hash",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1215,7 +945,6 @@ Review files.
         body: "Review files.\n",
       },
       sourceHash: "converted-hash",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1241,7 +970,6 @@ Review files.
           body: "Review files.\n",
         },
         sourceHash: "converted-hash",
-        mapModel: false,
         options: undefined,
       });
 
@@ -1284,7 +1012,6 @@ Review files.
           body: "Review files.\n",
         },
         sourceHash: "converted-hash",
-        mapModel: false,
         options: undefined,
       });
 
@@ -1328,7 +1055,6 @@ Review files.
           "and other.spec-tree:review-changes.\n",
       },
       sourceHash: "converted-hash",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1370,7 +1096,6 @@ Review files.
           "```\npi skill spec-tree:other\n```\n",
       },
       sourceHash: "converted-hash",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1392,7 +1117,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1427,7 +1151,6 @@ Body.
         body: "Body.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1445,7 +1168,6 @@ tools: read,bash
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1474,7 +1196,6 @@ Body.
         body: "Body.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1492,7 +1213,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1524,7 +1244,6 @@ Body content.
         body: "Body content.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1542,7 +1261,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1571,7 +1289,6 @@ Body content.
         body: "Body content.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1590,7 +1307,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1620,7 +1336,6 @@ Body content.
         body: "Body content.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1638,7 +1353,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1667,7 +1381,6 @@ Body content.
         body: "Body content.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1685,7 +1398,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1715,7 +1427,6 @@ Body content.
         body: "Body content.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1734,7 +1445,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1763,7 +1473,6 @@ Body content.
         body: "Body content.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1781,7 +1490,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1814,7 +1522,6 @@ Body content.
         body: "Body content.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1832,7 +1539,6 @@ tools: read,bash
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1861,7 +1567,6 @@ Body content.
         body: "Body content.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1879,7 +1584,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -1909,7 +1613,6 @@ Body content.
         body: "Body content.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -1976,7 +1679,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -2005,7 +1707,6 @@ Body content.
           body: "Body content.\n",
         },
         sourceHash: "abc",
-        mapModel: false,
         options: undefined,
       });
 
@@ -2026,7 +1727,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -2056,7 +1756,6 @@ Check security.
         body: "Check security.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -2076,7 +1775,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -2105,7 +1803,6 @@ Body.\r
         body: "Body.\r\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -2528,7 +2225,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 async: true
 provenance:
   generatedBy: pi-claude-marketplace
@@ -2561,7 +2257,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -2685,7 +2380,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -2753,7 +2447,6 @@ allowNestedSubagents: true
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -2807,7 +2500,6 @@ Body content.
         body: "Body content.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -2945,7 +2637,6 @@ excludeTools: subagent
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: true
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -3373,7 +3064,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -3408,7 +3098,6 @@ Use /skill:acme-baz first.
         body: "Use acme:bar first.\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
     });
 
@@ -3437,7 +3126,6 @@ describe("D-CF4-04 skill preloads", () => {
         body: "Body content.\n\n",
       },
       sourceHash: "abc",
-      mapModel: false,
       options: undefined,
       skillPreloads,
     });
@@ -3459,7 +3147,6 @@ skillPath: ../pi-claude-marketplace/resources/skills
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
@@ -4198,7 +3885,6 @@ tools: read
 systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: false
-advertise: true
 provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
