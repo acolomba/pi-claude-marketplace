@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
@@ -9,7 +9,20 @@ import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { mock, verify } from "strong-mock";
 
 import { CLAUDE_MARKETPLACE_MARKER_KEY } from "../../../extensions/pi-claude-marketplace/bridges/mcp/marker.ts";
+import {
+  commitPreparedMcp,
+  prepareStageMcpServers,
+} from "../../../extensions/pi-claude-marketplace/bridges/mcp/stage.ts";
+import { ownedOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 import { createRuntimeServers } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/runtime-servers.ts";
+import { syncOptionServers } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/option-withhold.ts";
+import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { optionOwnerOf } from "../../../extensions/pi-claude-marketplace/persistence/option-owner.ts";
+import { readSavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
+import {
+  loadState,
+  recordedOptionsOf,
+} from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { savedKey } from "../scope-state-seeds.ts";
 
@@ -126,6 +139,10 @@ function secretRecord(
   };
 }
 
+function secretsFile(fixture: Session): string {
+  return path.join(fixture.environment.agentDir, "claude-plugins.secrets.json");
+}
+
 /** The session, with `secret` saved as the `token` of each plugin of `plugins`. */
 async function secretSession(
   t: TestContext,
@@ -138,10 +155,10 @@ async function secretSession(
 
 async function writeSecret(
   fixture: Session,
-  secret: string,
+  secret: unknown,
   plugins: readonly string[] = ["demo"],
 ): Promise<void> {
-  await writeJson(path.join(fixture.environment.agentDir, "claude-plugins.secrets.json"), {
+  await writeJson(secretsFile(fixture), {
     pluginSecrets: Object.fromEntries(
       plugins.map((plugin) => [
         savedKey(`${plugin}@mp`, fixture.marketplaceRoot),
@@ -154,6 +171,110 @@ async function writeSecret(
 function adapterFile(fixture: Session, scope: ScopeName): string {
   const { agentDir, cwd } = fixture.environment;
   return path.join(scope === "user" ? agentDir : path.join(cwd, ".pi"), "mcp-adapter.json");
+}
+
+/** One place of a server in which a secret can stand, and its form once the secret is saved. */
+interface SecretPlace {
+  readonly place: string;
+  readonly config: Readonly<Record<string, unknown>>;
+  readonly saved: "registration" | "enabled entry";
+}
+
+const SECRET_PLACES: readonly SecretPlace[] = [
+  { place: "command", config: { command: "${user_config.token}" }, saved: "registration" },
+  { place: "an argument", config: TOKEN_SERVER, saved: "registration" },
+  {
+    place: "env",
+    config: { command: "node", env: { TOKEN: "${user_config.token}" } },
+    saved: "enabled entry",
+  },
+  {
+    place: "url",
+    config: { type: "http", url: "https://mcp.example/?key=${user_config.token}" },
+    saved: "registration",
+  },
+  {
+    place: "headers",
+    config: {
+      type: "http",
+      url: "https://mcp.example/",
+      headers: { Authorization: "Bearer ${user_config.token}" },
+    },
+    saved: "enabled entry",
+  },
+];
+
+/** Seeds `demo` in the user scope with the server `config`, whose `token` is `required` or not. */
+async function seedPlace(
+  t: TestContext,
+  { config }: SecretPlace,
+  required: boolean,
+): Promise<Session> {
+  const fixture = await session(t);
+  const token = { type: "string", title: "Token", description: "The token.", sensitive: true };
+  await writeState(fixture, "user", {
+    demo: {
+      ...installRecord(fixture.pluginRoot, [{ name: "srv", config }]),
+      userConfig: { token: { ...token, required } },
+    },
+  });
+  return fixture;
+}
+
+/** Stages the servers of `demo` in the user scope with the values that the user saved. */
+async function stageDemo(fixture: Session): Promise<void> {
+  const { cwd } = fixture.environment;
+  const locations = locationsFor("user", cwd);
+  const { mp } = (await loadState(locations.extensionRoot)).marketplaces;
+  const record = mp?.plugins.demo;
+  assert.ok(mp !== undefined && record !== undefined);
+  const owner = optionOwnerOf("demo", mp);
+  const saved = (await readSavedOptions(locations)).of(owner);
+  const prepared = await prepareStageMcpServers({
+    locations,
+    cwd,
+    marketplaceName: "mp",
+    pluginName: "demo",
+    servers: Object.fromEntries(
+      (record.mcpServerConfigs ?? []).map(({ name, config }) => [name, config]),
+    ),
+    pluginRoot: fixture.pluginRoot,
+    pluginData: dataDir(fixture, "user"),
+    env: {},
+    options: ownedOptions(recordedOptionsOf(record, saved), owner),
+  });
+  await commitPreparedMcp(prepared);
+}
+
+/** What `mcp-adapter.json` and pi-mcp-adapter's memory hold for the server of `demo`. */
+interface ServerForms {
+  readonly entry: Definition | undefined;
+  /** The registered definition without its unused tool name, which differs for each holder. */
+  readonly definition: Definition | undefined;
+}
+
+/** Runs the first pass of a new holder, and gives every form that the server has then. */
+async function formsAfterStart(fixture: Session): Promise<ServerForms> {
+  const adapter = createMemoryAdapter();
+  const runtimeServers = createRuntimeServers({ keys: new Set(), env: {} });
+  await runtimeServers.atSessionStart({
+    pi: adapter,
+    ctx: sessionContext(fixture, false),
+    snapshot: runOf("adapter"),
+  });
+  const registered = adapter.servers.get(KEY);
+  const { excludeTools: _, ...definition } = registered ?? {};
+  const file = await readFile(adapterFile(fixture, "user"), "utf8").catch(() => "{}");
+  const { mcpServers = {} } = JSON.parse(file) as { mcpServers?: Record<string, Definition> };
+  return { entry: mcpServers[KEY], definition: registered && definition };
+}
+
+/** Names each form, so a server with two of them or with none shows it. */
+function formNames({ entry, definition }: ServerForms): string[] {
+  return [
+    ...(entry === undefined ? [] : [entry.disabled === true ? "held-back entry" : "enabled entry"]),
+    ...(definition === undefined ? [] : ["registration"]),
+  ];
 }
 
 /** Waits, turn by turn of the event loop, until `reached` holds. */
@@ -177,9 +298,6 @@ function createDeferred<T>(): Deferred<T> {
   return { promise, resolve };
 }
 
-/** What each case hands to the holder: no option blocks a server. */
-const NOTHING_BLOCKED = { env: {}, blockOf: () => undefined };
-
 describe("atSessionStart", () => {
   for (const implementation of ["builtin", "none"] as const) {
     test(`reads nothing while the active MCP implementation is ${implementation}`, async () => {
@@ -187,7 +305,7 @@ describe("atSessionStart", () => {
       const keys = new Set<string>();
       const adapter = createMemoryAdapter();
       const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
-      const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+      const runtimeServers = createRuntimeServers({ keys, env: {} });
 
       // act
       await runtimeServers.atSessionStart({ pi: adapter, ctx, snapshot: runOf(implementation) });
@@ -206,7 +324,7 @@ describe("atSessionStart", () => {
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
     const ctx = sessionContext(fixture, false);
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
 
     // act
     await runtimeServers.atSessionStart({ pi: adapter, ctx, snapshot: runOf("adapter") });
@@ -240,7 +358,7 @@ describe("atSessionStart", () => {
 
     // act
     for (const adapter of [createMemoryAdapter(), createMemoryAdapter()]) {
-      const runtimeServers = createRuntimeServers({ keys: new Set(), ...NOTHING_BLOCKED });
+      const runtimeServers = createRuntimeServers({ keys: new Set(), env: {} });
       await runtimeServers.atSessionStart({
         pi: adapter,
         ctx: sessionContext(fixture, false),
@@ -253,11 +371,14 @@ describe("atSessionStart", () => {
     assert.notDeepStrictEqual(excluded[0], excluded[1]);
   });
 
-  test("D-PO4-04: leaves out a server that the options block, and logs the reason and the option", async (t) => {
+  test("D-PO5-03: leaves out a server that the options block, and logs the reason and the option", async (t) => {
     // arrange
     const fixture = await secretSession(t);
     const logged = captureDebugLog(t);
-    await writeState(fixture, "user", { demo: secretRecord(fixture) });
+    const args = ["${user_config.token}", "${user_config.missing}"];
+    await writeState(fixture, "user", {
+      demo: secretRecord(fixture, [{ name: "srv", config: { command: "node", args } }]),
+    });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
     const runtimeServers = createRuntimeServers({ keys, env: {} });
@@ -272,8 +393,53 @@ describe("atSessionStart", () => {
     // assert
     assert.deepStrictEqual([keys, adapter.servers], [new Set(), new Map()]);
     assert.deepStrictEqual(logged, [
-      `[mcp] MCP server ${KEY} does not run from memory: secret (token)`,
+      `[mcp] MCP server ${KEY} does not run from memory: unset (missing)`,
     ]);
+  });
+
+  test("D-PO5-03: registers a server whose option is no secret and that has no entry in a file", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    const args = ["${user_config.mode}", "${user_config.token}"];
+    const record = secretRecord(fixture, [{ name: "srv", config: { command: "node", args } }]);
+    const mode = { type: "string", title: "Mode", description: "The mode.", default: "fast" };
+    await writeState(fixture, "user", {
+      demo: { ...record, userConfig: { ...(record.userConfig as object), mode } },
+    });
+    const keys = new Set<string>();
+    const adapter = createMemoryAdapter();
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
+
+    // act
+    await runtimeServers.atSessionStart({
+      pi: adapter,
+      ctx: sessionContext(fixture, false),
+      snapshot: runOf("adapter"),
+    });
+
+    // assert
+    assert.deepStrictEqual([keys, adapter.servers.get(KEY)?.args], [new Set([KEY]), ["fast", ""]]);
+  });
+
+  test("D-PG10-21: leaves out a server of a plugin that declares no option", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    await writeState(fixture, "user", {
+      demo: installRecord(fixture.pluginRoot, [{ name: "srv", config: TOKEN_SERVER }]),
+    });
+    const keys = new Set<string>();
+    const adapter = createMemoryAdapter();
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
+
+    // act
+    await runtimeServers.atSessionStart({
+      pi: adapter,
+      ctx: sessionContext(fixture, false),
+      snapshot: runOf("adapter"),
+    });
+
+    // assert
+    assert.deepStrictEqual([keys, adapter.servers], [new Set(), new Map()]);
   });
 
   test("leaves out a server that the adapter cannot run and one with its secret only in env", async (t) => {
@@ -287,7 +453,7 @@ describe("atSessionStart", () => {
     });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
 
     // act
     await runtimeServers.atSessionStart({
@@ -317,7 +483,7 @@ describe("atSessionStart", () => {
       await writeState(fixture, "project", { demo: record });
       const keys = new Set<string>();
       const adapter = createMemoryAdapter();
-      const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+      const runtimeServers = createRuntimeServers({ keys, env: {} });
 
       // act
       await runtimeServers.atSessionStart({
@@ -341,7 +507,7 @@ describe("atSessionStart", () => {
     await writeState(fixture, "project", { demo: secretRecord(fixture) });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
 
     // act
     await runtimeServers.atSessionStart({
@@ -367,7 +533,7 @@ describe("atSessionStart", () => {
     });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
 
     // act
     await runtimeServers.atSessionStart({
@@ -398,7 +564,7 @@ describe("atSessionStart", () => {
       await writeJson(adapterFile(fixture, scope), { [serverKey]: { [KEY]: { disabled: true } } });
       const keys = new Set<string>();
       const adapter = createMemoryAdapter();
-      const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+      const runtimeServers = createRuntimeServers({ keys, env: {} });
 
       // act
       await runtimeServers.atSessionStart({
@@ -420,7 +586,7 @@ describe("atSessionStart", () => {
     await writeFile(adapterFile(fixture, "user"), "{");
     const keys = new Set<string>();
     const adapter = createMemoryAdapter();
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
 
     // act
     await runtimeServers.atSessionStart({
@@ -457,7 +623,7 @@ describe("atSessionStart", () => {
       const logged = captureDebugLog(t);
       await writeState(fixture, "user", { demo: secretRecord(fixture) });
       const keys = new Set<string>();
-      const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+      const runtimeServers = createRuntimeServers({ keys, env: {} });
 
       // act
       await runtimeServers.atSessionStart({
@@ -471,6 +637,108 @@ describe("atSessionStart", () => {
       assert.deepStrictEqual(logged, lines);
     });
   }
+
+  for (const secretPlace of SECRET_PLACES) {
+    const { place, saved } = secretPlace;
+    for (const { state, required, prepare, expected } of [
+      {
+        state: "saved",
+        required: true,
+        prepare: (fixture: Session) => writeSecret(fixture, SECRET),
+        expected: saved,
+      },
+      {
+        state: "optional and not set",
+        required: false,
+        prepare: () => Promise.resolve(),
+        expected: "enabled entry",
+      },
+      {
+        state: "required and not set",
+        required: true,
+        prepare: () => Promise.resolve(),
+        expected: "held-back entry",
+      },
+      {
+        state: "saved with a value that does not fit",
+        required: true,
+        prepare: (fixture: Session) => writeSecret(fixture, 7),
+        expected: "held-back entry",
+      },
+      {
+        state: "in a secrets file that cannot be read",
+        required: true,
+        prepare: (fixture: Session) => writeFile(secretsFile(fixture), "{"),
+        expected: "held-back entry",
+      },
+    ]) {
+      test(`D-PO5-03: a server has exactly one form while the secret in ${place} is ${state}`, async (t) => {
+        // arrange
+        const fixture = await seedPlace(t, secretPlace, required);
+        await prepare(fixture);
+        await stageDemo(fixture);
+
+        // act
+        const forms = await formsAfterStart(fixture);
+
+        // assert
+        assert.deepStrictEqual(formNames(forms), [expected]);
+      });
+    }
+
+    test(`D-PO5-03: a sync gives the form of a stage once the secret in ${place} is saved`, async (t) => {
+      // arrange
+      const fixture = await seedPlace(t, secretPlace, false);
+      await stageDemo(fixture);
+      await writeSecret(fixture, SECRET);
+      const { cwd } = fixture.environment;
+
+      // act
+      await syncOptionServers({ scope: "user", cwd, notices: [] }, { env: {} });
+      const synced = await formsAfterStart(fixture);
+      await rm(adapterFile(fixture, "user"));
+      await stageDemo(fixture);
+      const staged = await formsAfterStart(fixture);
+
+      // assert
+      assert.deepStrictEqual(formNames(synced), [saved]);
+      assert.deepStrictEqual(synced, staged);
+    });
+  }
+
+  test("D-PO-06: of two plugins with one name, the project's server registers with its own secret", async (t) => {
+    // arrange
+    const fixture = await secretSession(t);
+    const marketplaceRoot = path.join(fixture.environment.root, "marketplaces", "second");
+    const pluginRoot = path.join(marketplaceRoot, "plugins", "demo");
+    await mkdir(pluginRoot, { recursive: true });
+    await writeState(fixture, "user", { demo: secretRecord(fixture) });
+    await writeState(
+      fixture,
+      "project",
+      { demo: { ...secretRecord(fixture), resolvedSource: pluginRoot } },
+      { source: { kind: "path", raw: marketplaceRoot }, marketplaceRoot },
+    );
+    await writeJson(secretsFile(fixture), {
+      pluginSecrets: {
+        [savedKey("demo@mp", fixture.marketplaceRoot)]: { options: { token: SECRET } },
+        [savedKey("demo@mp", marketplaceRoot)]: { options: { token: "dummy-value-8" } },
+      },
+    });
+    const adapter = createMemoryAdapter();
+    const runtimeServers = createRuntimeServers({ keys: new Set(), env: {} });
+
+    // act
+    await runtimeServers.atSessionStart({
+      pi: adapter,
+      ctx: sessionContext(fixture, true),
+      snapshot: runOf("adapter"),
+    });
+
+    // assert
+    const registered = [...adapter.servers].map(([key, { args }]) => [key, args]);
+    assert.deepStrictEqual(registered, [[KEY, ["dummy-value-8"]]]);
+  });
 });
 
 describe("afterLoad", () => {
@@ -488,7 +756,7 @@ describe("afterLoad", () => {
     await writeState(fixture, "user", { demo: secretRecord(fixture) });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter(answers);
-    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys, env: {} });
     const inputFor = (trusted: boolean): RuntimeServerInput => ({
       pi: adapter,
       ctx: sessionContext(fixture, trusted),
@@ -507,7 +775,7 @@ describe("afterLoad", () => {
     // arrange
     const adapter = createMemoryAdapter();
     const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
-    const runtimeServers = createRuntimeServers({ keys: new Set(), ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys: new Set(), env: {} });
 
     // act
     await runtimeServers.afterLoad({ pi: adapter, ctx, snapshot: runOf("builtin") });
@@ -799,7 +1067,7 @@ describe("afterLoad", () => {
     const fixture = await secretSession(t);
     await writeState(fixture, "user", { demo: secretRecord(fixture) });
     const adapter = createMemoryAdapter();
-    const runtimeServers = createRuntimeServers({ keys: new Set(), ...NOTHING_BLOCKED });
+    const runtimeServers = createRuntimeServers({ keys: new Set(), env: {} });
     const input = (): RuntimeServerInput => ({
       pi: adapter,
       ctx: sessionContext(fixture, false),

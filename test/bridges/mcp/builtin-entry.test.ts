@@ -197,20 +197,69 @@ test("D-PO5-01: a remote server gets a saved secret in its header, escaped for P
   });
 });
 
-test("D-PO4-04: a server that names a saved secret in its arguments gives no config", () => {
+test("D-PO5-01: a server gets a saved secret in its command and an argument, as Pi's built-in MCP starts them", () => {
   // arrange
-  const server = {
-    command: "node",
-    args: ["${user_config.token}"],
-    env: { TOKEN: "${user_config.token}" },
-  };
+  const server = { command: "${user_config.token}/bin", args: ["--key", "k=${user_config.token}"] };
 
   // act
   const config = builtinServerConfig(server, SECRET_CONTEXT, undefined);
 
   // assert
-  assert.strictEqual(config, undefined);
+  assert.deepStrictEqual(config, {
+    command: "$dummy-value-7/bin",
+    args: ["--key", "k=$dummy-value-7"],
+    env: { CLAUDE_PLUGIN_ROOT: "/plugins/a$$b", CLAUDE_PLUGIN_DATA: "/data/mp/a" },
+    timeout: 1800,
+    exposure: "deferred",
+  });
 });
+
+test("D-PO5-01: a remote server gets a saved secret in its address", () => {
+  // arrange
+  const server = { type: "http", url: "https://x.example/mcp?key=${user_config.token}" };
+
+  // act
+  const config = builtinServerConfig(server, SECRET_CONTEXT, undefined);
+
+  // assert
+  assert.deepStrictEqual(config, {
+    type: "http",
+    url: "https://x.example/mcp?key=$dummy-value-7",
+    timeout: 300,
+    exposure: "deferred",
+  });
+});
+
+for (const { title, secret, env } of [
+  { title: "a secret that is a path under home", secret: "~/x", env: {} },
+  {
+    title: "a secret that names a variable with a path under home",
+    secret: "${PI_CM_KEY_PATH}",
+    env: { PI_CM_KEY_PATH: "~/x" },
+  },
+]) {
+  test(`D-PO5-01 / D-PG10-11: ${title} in an argument gives no config`, () => {
+    // arrange
+    const context: McpSubstitutionContext = {
+      ...CONTEXT,
+      env,
+      options: resolveOptions(
+        { token: { type: "string", title: "Token", description: "The token.", sensitive: true } },
+        { kind: "values", values: new Map([["token", secret]]) },
+      ),
+    };
+
+    // act
+    const config = builtinServerConfig(
+      { command: "node", args: ["${user_config.token}"] },
+      context,
+      undefined,
+    );
+
+    // assert
+    assert.strictEqual(config, undefined);
+  });
+}
 
 test("D-PG10-21: a server that names no option gives a config under declared options", () => {
   // arrange

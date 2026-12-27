@@ -3487,7 +3487,6 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
       reason: "unset",
     },
     { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "unset" },
-    { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "secret" },
     {
       kind: "option-blocked",
       ...subject,
@@ -3540,7 +3539,6 @@ test("AFILE-04: converts every MCP config notice kind field by field", () => {
         reason: "unset",
       },
       { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "unset" },
-      { kind: "option-blocked", ...subject, marketplace: "mp", names: ["token"], reason: "secret" },
       {
         kind: "option-blocked",
         ...subject,

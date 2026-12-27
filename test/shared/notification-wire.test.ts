@@ -1029,7 +1029,7 @@ for (const { title, notices, expectedValid } of [
     expectedValid: true,
   },
   {
-    title: "accepts an option-blocked notice with the secret reason (D-PO4-04)",
+    title: "rejects an option-blocked notice with a reason that no server has (D-PO5-01)",
     notices: [
       {
         kind: "option-blocked",
@@ -1042,7 +1042,7 @@ for (const { title, notices, expectedValid } of [
         reason: "secret",
       },
     ],
-    expectedValid: true,
+    expectedValid: false,
   },
   {
     title: "rejects an option-blocked notice with a member that tells sensitive keys (D-PO4-04)",
@@ -1055,7 +1055,7 @@ for (const { title, notices, expectedValid } of [
         server: "s",
         marketplace: "mp",
         names: ["token"],
-        reason: "secret",
+        reason: "unset",
         sensitive: ["token"],
       },
     ],

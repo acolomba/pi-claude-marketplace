@@ -3345,7 +3345,7 @@ test("D-PO1-06: session_start in a trusted project sets the project's option var
   verifyBoundary();
 });
 
-/** A plugin record's one server with a secret in an argument, and its option. */
+/** A plugin record's one server that waits for the secret in its argument, and its option. */
 const SECRET_ARGUMENT_SERVER = {
   userConfig: {
     token: {
@@ -3361,7 +3361,7 @@ const SECRET_ARGUMENT_SERVER = {
 
 /** What the judge of the options says of that server, in the debug log. */
 const MEMORY_SERVER_LINE =
-  "[mcp] MCP server plugin_plug_srv_ does not run from memory: secret (token)";
+  "[mcp] MCP server plugin_plug_srv_ does not run from memory: unset (token)";
 
 /** The tools of a Pi with pi-mcp-adapter. */
 const ADAPTER_TOOLS = [{ name: "mcp", sourceInfo: { source: "npm:pi-mcp-adapter" } }];

@@ -481,3 +481,56 @@ test("D-PO1-07: sends the notices of the synced scopes after the rows", async (t
     },
   ]);
 });
+
+test("D-PO5-03: names the dropped fields of a server that runs from memory, and a server that waits with no entry", async (t) => {
+  // arrange
+  const tree = await createTree(t, "memory-notices");
+  await seedDemo(tree.user, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+
+  // act
+  const notifications = await configureWith(
+    tree,
+    ({ scope }) =>
+      Promise.resolve([
+        {
+          kind: "entry-fields-dropped",
+          scope,
+          file: "mcp-adapter.json",
+          plugin: "demo",
+          server: "plugin_demo_srv_",
+          fields: ["directTools"],
+        },
+        {
+          kind: "option-blocked",
+          scope,
+          plugin: "demo",
+          server: "other",
+          marketplace: "mp",
+          names: ["count"],
+          reason: "unset",
+        },
+      ]),
+    { emissions: 3 },
+  );
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    { message: "● catalog [user]\n  ● demo v1.0.0 (configured)\n\n/reload to pick up changes" },
+    {
+      message:
+        'MCP server fields dropped.\n\nServer "plugin_demo_srv_" from demo no longer has an entry ' +
+        "in the user-scope mcp-adapter.json, because its command, arguments, or address hold a " +
+        "secret. It runs without an entry, and these fields that you set on the entry do not apply " +
+        "to it: directTools.",
+      severity: "warning",
+    },
+    {
+      message:
+        'MCP server left out.\n\nServer "other" from demo is held back in the user scope, because ' +
+        "it names plugin options that have no value: count. Run /claude:plugin configure demo@mp " +
+        "KEY=VALUE to save a new value, and then run /reload.",
+      severity: "warning",
+    },
+  ]);
+});

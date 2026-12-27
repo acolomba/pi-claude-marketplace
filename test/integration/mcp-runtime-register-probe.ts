@@ -2,9 +2,8 @@
 //
 // The Pi extension of `mcp-runtime-register-conformance.test.ts`. It runs the
 // holder of the servers in pi-mcp-adapter's memory at the points where the
-// extension runs it, with a judge that blocks no server. Its command takes a
-// JSON list of calls, makes them through `callMcpTool`, and appends one custom
-// entry with what it saw.
+// extension runs it. Its command takes a JSON list of calls, makes them through
+// `callMcpTool`, and appends one custom entry with what it saw.
 //
 // Two changes of a test's files must come at a point inside Pi's start. The
 // probe makes them: its factory takes the entry of a test out of
@@ -138,11 +137,7 @@ export default function mcpRuntimeRegisterProbe(pi: ExtensionAPI): void {
   const agentDir = getAgentDir();
   removeStaleEntry(agentDir);
   const keys = new Set<string>();
-  const runtimeServers = createRuntimeServers({
-    keys,
-    env: process.env,
-    blockOf: () => undefined,
-  });
+  const runtimeServers = createRuntimeServers({ keys, env: process.env });
   let keysAtSessionStart: readonly string[] = [];
   let afterLoad: Pick<RegisterProbeReport, "keys" | "tools"> = { keys: [], tools: [] };
   let statuses: Readonly<Record<string, string>> = {};

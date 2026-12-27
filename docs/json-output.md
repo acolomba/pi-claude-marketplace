@@ -1129,7 +1129,7 @@ The `McpServerStatus` tokens depend on the MCP implementation that Pi runs. pi-m
 
 `McpServerNameHolder`: `installation`, `user-file`, `project-file`, `other`.
 
-`McpOptionBlockedReason`: `secret`, `unreadable`, `refused`, `too-long`, `unset`, `home-path`.
+`McpOptionBlockedReason`: `unreadable`, `refused`, `too-long`, `unset`, `home-path`.
 
 ## Limitations
 

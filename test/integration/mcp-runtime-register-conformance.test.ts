@@ -2,9 +2,9 @@
 //
 // Peer conformance (ITSCOPE-01) of the plugin MCP servers that run in
 // pi-mcp-adapter's memory (D-PO5-03). It runs the holder of these servers
-// against the cached pi-mcp-adapter in a real Pi. No scenario shows this,
-// because the judge of the options still blocks each server whose `command`,
-// `args`, or `url` names a secret.
+// against the cached pi-mcp-adapter in a real Pi. The scenarios show what a user
+// gets from such a server, and this test shows the answers of the adapter that
+// the holder relies on.
 
 import assert from "node:assert/strict";
 import { once } from "node:events";

@@ -3424,7 +3424,6 @@
                   "undeclared": { "type": "array", "items": { "type": "string" } },
                   "reason": {
                     "anyOf": [
-                      { "type": "string", "const": "secret" },
                       { "type": "string", "const": "unreadable" },
                       { "type": "string", "const": "refused" },
                       { "type": "string", "const": "too-long" },

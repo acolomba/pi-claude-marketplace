@@ -350,7 +350,11 @@ export function fitsHookVariable(key: string, text: string): boolean {
   return fitsEnvironment(hookOptionVariableName(key).length, text);
 }
 
-/** Who reads the text of an option. A secret is for hooks only (D-PO4-04). */
+/**
+ * Whether `mcpValues` takes the text of an option. It never takes a secret, so a
+ * hook reads that from `values`, and an MCP server gets it through a command in
+ * its entry or through its registration in memory (D-PO4-04, D-PO5-01, D-PO5-05).
+ */
 type OptionReaders = "all" | "hooks";
 
 /** Gives a declared option its text, or refuses a text that is too long for a variable. */
@@ -416,8 +420,8 @@ function takeUndeclared(draft: OptionDraft, key: string, value: unknown): void {
 }
 
 /**
- * Takes a key of the secrets file that the plugin does not declare. Only hooks
- * read its text. A text that is too long for a variable is left out with no
+ * Takes a key of the secrets file that the plugin does not declare. Like each
+ * secret, it stays out of `mcpValues`. A text that is too long for a variable is left out with no
  * refusal, so only a hook that names the key says where the user corrects it.
  */
 function takeUndeclaredSecret(draft: OptionDraft, key: string, value: unknown): void {
@@ -587,7 +591,7 @@ export function unsetHookVariables(options: ResolvedOptions): readonly string[] 
  * The keys of `keys` that the plugin does not declare, which `configure` cannot
  * save (D-PO1-07). A key with no value that is neither refused nor required is
  * one of them, because every declared option has at least the empty text for MCP
- * fields, or a secret for hooks. Options that do not parse say nothing about a
+ * fields, or a secret in `values`. Options that do not parse say nothing about a
  * key (D-PG10-25).
  */
 export function undeclaredKeysOf(

@@ -335,8 +335,8 @@ export interface ServerVariableScan {
 
 /**
  * The string values of one server's expanded fields and their deny-list, those
- * of the fields in which no secret can reach the server (D-PO5-01), and the
- * values pi-mcp-adapter expands a leading `~` in.
+ * of the fields in which no entry of `mcp-adapter.json` can hold a secret
+ * (D-PO5-01), and the values pi-mcp-adapter expands a leading `~` in.
  */
 interface ScannedFields {
   readonly fieldClass: FieldClass;
@@ -444,20 +444,16 @@ export function scanClaudeServerVariables(server: unknown, env: ClaudeEnv): Serv
 }
 
 /**
- * D-PG10-21 / D-PO1-05: why a plugin MCP server does not run. `secret`
- * (D-PO4-04): `command`, `args`, or `url` names a sensitive option, and only a
- * value of `env` or `headers` can hold a secret (D-PO5-01). `unreadable`: a
- * field names an option while the saved values, or the options that the install
- * record stores, cannot be read. `refused`: a field names an option whose saved
- * value does not fit.
- * `too-long`: a field names an option whose text is too long for a process
- * variable. `unset`: a field names an option that has no value; a blank secret
- * counts as none. `home-path` (D-PG10-11): the first text of `command` or of an
- * `args` element is the value of an option, and pi-mcp-adapter expands it to a
- * path under the user's home.
+ * D-PG10-21 / D-PO1-05: why a plugin MCP server does not run. `unreadable`:
+ * a field names an option while the saved values, or the options that the
+ * install record stores, cannot be read. `refused`: a field names an option
+ * whose saved value does not fit. `too-long`: a field names an option whose text
+ * is too long for a process variable. `unset`: a field names an option that has
+ * no value; a blank secret counts as none. `home-path` (D-PG10-11): the first
+ * text of `command` or of an `args` element is the value of an option, a secret
+ * included, and pi-mcp-adapter expands it to a path under the user's home.
  */
-export type McpOptionBlockReason =
-  "secret" | "unreadable" | "refused" | "too-long" | "unset" | "home-path";
+export type McpOptionBlockReason = "unreadable" | "refused" | "too-long" | "unset" | "home-path";
 
 /** D-PG10-21: why a server does not run, and the option keys that cause it. */
 export interface McpOptionBlock {
@@ -480,9 +476,9 @@ export function isServerSecret(
 }
 
 /**
- * D-PO5-01: the secrets that a value of a server's `env` or `headers` can get,
- * by option key: each saved one whose text is not blank. pi-mcp-adapter does not
- * connect a server whose secret is blank, so such a text counts as no value.
+ * D-PO5-01: the secrets that a server can get, by option key: each saved one
+ * whose text is not blank. pi-mcp-adapter does not connect a server whose secret
+ * is blank, so such a text counts as no value.
  * `mcpValues` never gets one of them, because a process variable and an entry
  * would show it.
  */
@@ -509,14 +505,16 @@ export function serverSecretsOf(
  * has the keys of the first one that applies, once each, in first-seen field
  * order. `undefined` options, for a plugin that declares no `userConfig`,
  * block nothing: Claude runs no option pass for it. A server that names no
- * option is never blocked. The home path is judged on the values as given, so
- * the caller fills the variable names inside them first. A saved secret blocks
- * no value of `env` or `headers` (D-PO5-01).
+ * option is never blocked, and a saved secret blocks a server only for its home
+ * path (D-PO5-01). That path is judged on the texts of `mcpValues` as given, so
+ * the caller fills the variable names inside them first. This function fills
+ * those inside a secret, because `mcpValues` never holds one.
  *
- * `adapterEnv` is the environment that pi-mcp-adapter expands the entry with. A
- * variable before the option that is empty in it leaves the option at the
- * start of the field. It is `undefined` for Pi's built-in MCP, whose entry
- * holds no reference: `builtinServerConfig` judges the start of the whole text.
+ * `adapterEnv` is the environment that pi-mcp-adapter expands the entry with,
+ * and the one that fills a secret. A variable before the option that is empty in
+ * it leaves the option at the start of the field. It is `undefined` for Pi's
+ * built-in MCP, whose entry holds no reference: `builtinServerConfig` judges the
+ * start of the whole text.
  */
 export function mcpOptionBlock(
   server: unknown,
@@ -539,10 +537,6 @@ export function mcpOptionBlock(
   const refusedFor = (cause: RefusedOption["cause"]): string[] =>
     named.filter((key) => refusals.get(key)?.cause === cause);
   const blocks: readonly McpOptionBlock[] = [
-    {
-      reason: "secret",
-      keys: namedOptionKeys(fields.direct).filter((key) => isServerSecret(options, key)),
-    },
     { reason: "unreadable", keys: options.unreadable === true ? named : refusedFor("store") },
     { reason: "refused", keys: refusedFor("value") },
     { reason: "too-long", keys: refusedFor("length") },
@@ -552,7 +546,11 @@ export function mcpOptionBlock(
     },
     {
       reason: "home-path",
-      keys: homePathOptionKeys(fields.homeExpanded, options.mcpValues, adapterEnv),
+      keys: homePathOptionKeys(
+        fields.homeExpanded,
+        new Map([...options.mcpValues, ...filledSecrets(secrets, adapterEnv)]),
+        adapterEnv,
+      ),
     },
   ];
   return blocks.find(({ keys }) => keys.length > 0);
@@ -568,21 +566,44 @@ export function serverOptionKeys(server: unknown): readonly string[] {
 }
 
 /**
+ * D-PO5-01: the option keys that `command`, `args`, or `url` of a raw plugin MCP
+ * server config names, once each, in first-seen field order. pi-mcp-adapter runs
+ * no command in these fields, so an entry in `mcp-adapter.json` cannot give them
+ * a secret.
+ */
+export function directOptionKeys(server: unknown): readonly string[] {
+  return namedOptionKeys(scannedFields(server)?.direct ?? []);
+}
+
+/**
  * D-PO5-03: whether `command`, `args`, or `url` of a raw plugin MCP server
- * config names a secret with a value. An entry in `mcp-adapter.json` cannot give
- * a secret to such a field, so pi-mcp-adapter runs the server from its memory.
+ * config names a secret with a value. Such a server has no entry in
+ * `mcp-adapter.json`, and pi-mcp-adapter runs it from its memory. The caller
+ * asks `mcpOptionBlock` first, because a blocked server keeps an entry.
  */
 export function runsFromMemory(
   server: unknown,
   options: Pick<ResolvedOptions, "values" | "mcpValues" | "sensitive"> | undefined,
 ): boolean {
-  const fields = scannedFields(server);
-  if (options === undefined || fields === undefined) {
+  if (options === undefined) {
     return false;
   }
 
   const secrets = serverSecretsOf(options);
-  return namedOptionKeys(fields.direct).some((key) => secrets.has(key));
+  return directOptionKeys(server).some((key) => secrets.has(key));
+}
+
+// D-PO1-05: the text that the server gets, with the variable names inside it
+// filled by the rule of `command` and `args`, the fields of a home path.
+// Without `env`, the caller judges the filled text itself.
+function filledSecrets(
+  secrets: ReadonlyMap<string, string>,
+  env: ClaudeEnv | undefined,
+): readonly (readonly [string, string])[] {
+  return [...secrets].map(([key, text]) => [
+    key,
+    env === undefined ? text : fillOptionValue(text, env, ["plain"]),
+  ]);
 }
 
 function namedOptionKeys(values: readonly string[]): string[] {
@@ -643,12 +664,12 @@ function leadingText(
 // default, or a withheld name, which the adapter or the stage writes as nothing.
 function homePathOptionKeys(
   values: readonly string[],
-  mcpValues: ReadonlyMap<string, string>,
+  optionTexts: ReadonlyMap<string, string>,
   env: ClaudeEnv | undefined,
 ): string[] {
   const names = new Map<string, string>();
   const options = new Map<string, LeadingText>();
-  for (const [option, text] of mcpValues) {
+  for (const [option, text] of optionTexts) {
     const name = `${OWNED_VARIABLE_PREFIX}${option}`;
     names.set(option, name);
     options.set(name, { option, text });

@@ -6,6 +6,7 @@ import {
   mcpOptionBlock,
   isPlainSegment,
   isServerSecret,
+  directOptionKeys,
   runsFromMemory,
   scanClaudeServerVariables,
   serverOptionKeys,
@@ -1074,15 +1075,34 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
     block: { reason: "unreadable", keys: ["key"] },
   },
   {
-    title:
-      "D-PO4-04: a secret in an args element blocks the server, also when an env value names it too",
-    server: {
-      command: "node",
-      args: ["${user_config.key}"],
-      env: { KEY: "${user_config.key}", TOKEN: "${user_config.token}" },
-    },
+    title: "D-PO5-01: a saved secret in command blocks nothing",
+    server: { command: "${user_config.key}/bin" },
     options: SECRETS,
-    block: { reason: "secret", keys: ["key"] },
+    block: undefined,
+  },
+  {
+    title: "D-PO5-01: a saved secret in an args element blocks nothing",
+    server: { command: "node", args: ["${user_config.key}"] },
+    options: SECRETS,
+    block: undefined,
+  },
+  {
+    title: "D-PO5-01: a saved secret in url blocks nothing",
+    server: { type: "http", url: "https://x.example/${user_config.key}" },
+    options: SECRETS,
+    block: undefined,
+  },
+  {
+    title: "D-PO5-01: a blank secret in an args element counts as no value",
+    server: { command: "node", args: ["${user_config.key}"] },
+    options: resolveOptions(SECRET_SCHEMA, { kind: "values", values: new Map([["key", " "]]) }),
+    block: { reason: "unset", keys: ["key"] },
+  },
+  {
+    title: "D-PO5-01: a sensitive option in url waits while the secrets file cannot be read",
+    server: { type: "http", url: "https://x.example/${user_config.key}" },
+    options: UNREAD_SECRETS,
+    block: { reason: "unreadable", keys: ["key"] },
   },
   {
     title: "D-PO5-01: a saved secret in a header blocks nothing",
@@ -1105,14 +1125,10 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
     block: UNSET_TOKEN,
   },
   {
-    title: "D-PO4-04: a secret in the address blocks the server, also when a header names it too",
-    server: {
-      type: "http",
-      url: "https://x.example/${user_config.key}",
-      headers: { A: "${user_config.key}", B: "${user_config.token}" },
-    },
+    title: "D-PO5-01: a required secret with no value in url blocks the server as unset",
+    server: { type: "http", url: "https://x.example/${user_config.token}" },
     options: SECRETS,
-    block: { reason: "secret", keys: ["key"] },
+    block: UNSET_TOKEN,
   },
   {
     title:
@@ -1122,10 +1138,11 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
     block: undefined,
   },
   {
-    title: "D-PO4-04: a sensitive option with a saved value blocks the server as a secret",
-    server: { command: "node", args: ["${user_config.key}"] },
+    title:
+      "D-PO5-01: a required secret with no value in command and args blocks the server as unset once",
+    server: { command: "${user_config.token}", args: ["${user_config.token}"] },
     options: SECRETS,
-    block: { reason: "secret", keys: ["key"] },
+    block: UNSET_TOKEN,
   },
   {
     title:
@@ -1136,29 +1153,29 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
   },
   {
     title:
-      "D-PO4-04: a secret stands before a refused option, one with no value, and one with a home path",
+      "D-PO5-01: beside a saved secret, a refused option stands before one with no value and one with a home path",
     server: {
       command: "${user_config.tool}",
       args: ["${user_config.count}", "${user_config.region}", "${user_config.key}"],
     },
     options: SECRETS,
-    block: { reason: "secret", keys: ["key"] },
+    block: { reason: "refused", keys: ["count"] },
   },
   {
-    title: "D-PO4-04: lists each secret once, in first-seen field order",
-    server: {
-      command: "node",
-      args: ["${user_config.token}", "${user_config.key}", "${user_config.token}"],
-    },
-    options: SECRETS,
-    block: { reason: "secret", keys: ["token", "key"] },
+    title: "D-PO5-01: a refused secret in an args element blocks the server as refused",
+    server: { command: "node", args: ["${user_config.pins}"] },
+    options: resolveOptions(
+      { pins: { type: "number", title: "Pins", description: "The pins.", sensitive: true } },
+      { kind: "values", values: new Map([["pins", "many"]]) },
+    ),
+    block: { reason: "refused", keys: ["pins"] },
   },
   {
     title:
-      "D-PO4-04: saved values that cannot be read block a server that names a sensitive option as a secret",
+      "D-PO5-01: saved values that cannot be read block a server that names a sensitive option as unreadable",
     server: { command: "node", args: ["${user_config.count}", "${user_config.pin}"] },
     options: resolveOptions(SECRET_SCHEMA, { kind: "unreadable", reason: "it is not an object" }),
-    block: { reason: "secret", keys: ["pin"] },
+    block: { reason: "unreadable", keys: ["count", "pin"] },
   },
   {
     title: "D-PO4-04: a sensitive option with a declared default blocks nothing",
@@ -1499,6 +1516,144 @@ describe("serverSecretsOf", () => {
       ]),
     );
   });
+});
+
+describe("mcpOptionBlock and the home path of a secret", () => {
+  const optionsWithKey = (key: string): ResolvedOptions =>
+    resolveOptions(SECRET_SCHEMA, {
+      kind: "values",
+      values: new Map([["region", "eu"]]),
+      secrets: { kind: "values", values: new Map([["key", key]]) },
+    });
+  const homePathOfKey: McpOptionBlock = { reason: "home-path", keys: ["key"] };
+
+  for (const { title, secret, server, env, block } of [
+    {
+      title: "a path under home at the start of command blocks the server",
+      secret: "~/x",
+      server: { command: "${user_config.key}/bin" },
+      env: {},
+      block: homePathOfKey,
+    },
+    {
+      title: "a path under home at the start of an args element blocks the server",
+      secret: "~/x",
+      server: { command: "node", args: ["--key", "${user_config.key}"] },
+      env: {},
+      block: homePathOfKey,
+    },
+    {
+      title: "the home marker alone in command blocks the server",
+      secret: "~",
+      server: { command: "${user_config.key}" },
+      env: {},
+      block: homePathOfKey,
+    },
+    {
+      title: "the home marker alone in an args element blocks the server",
+      secret: "~",
+      server: { command: "node", args: ["${user_config.key}"] },
+      env: {},
+      block: homePathOfKey,
+    },
+    {
+      title: "a reference to a variable that holds a path under home blocks the server",
+      secret: "${PI_CM_KEY_PATH}",
+      server: { command: "node", args: ["${user_config.key}"] },
+      env: { PI_CM_KEY_PATH: "~/x" },
+      block: homePathOfKey,
+    },
+    {
+      title: "without an environment, a path under home blocks the server",
+      secret: "~/x",
+      server: { command: "node", args: ["${user_config.key}"] },
+      env: undefined,
+      block: homePathOfKey,
+    },
+    {
+      title: "without an environment, a reference stays as saved and blocks nothing",
+      secret: "${PI_CM_KEY_PATH}",
+      server: { command: "node", args: ["${user_config.key}"] },
+      env: undefined,
+      block: undefined,
+    },
+    {
+      title: "a secret with other text before an option with a home path blocks nothing",
+      secret: "dummy-value-7",
+      server: { command: "${user_config.key}${user_config.tool}" },
+      env: {},
+      block: undefined,
+    },
+    {
+      title: "a path under home in env blocks nothing",
+      secret: "~/x",
+      server: { command: "node", env: { KEY: "${user_config.key}" } },
+      env: {},
+      block: undefined,
+    },
+    {
+      title: "a path under home in url and a header blocks nothing",
+      secret: "~/x",
+      server: { type: "http", url: "${user_config.key}", headers: { A: "${user_config.key}" } },
+      env: {},
+      block: undefined,
+    },
+  ] as const) {
+    test(`D-PO5-01 / D-PG10-11: ${title}`, () => {
+      // act
+      const optionBlock = mcpOptionBlock(server, optionsWithKey(secret), env);
+
+      // assert
+      assert.deepStrictEqual(optionBlock, block);
+    });
+  }
+});
+
+describe("directOptionKeys", () => {
+  for (const { title, server, keys } of [
+    {
+      title: "command and args, each key once",
+      server: {
+        command: "${user_config.a}",
+        args: ["${user_config.b}/${user_config.a}", 7],
+        env: { C: "${user_config.c}" },
+      },
+      keys: ["a", "b"],
+    },
+    {
+      title: "url",
+      server: {
+        type: "http",
+        url: "https://x.example/${user_config.a}",
+        headers: { B: "${user_config.b}" },
+      },
+      keys: ["a"],
+    },
+    {
+      title: "no field when only env names an option",
+      server: { command: "node", env: { A: "${user_config.a}" } },
+      keys: [],
+    },
+    {
+      title: "no field when only a header names an option",
+      server: { type: "sse", url: "https://x.example", headers: { A: "${user_config.a}" } },
+      keys: [],
+    },
+    {
+      title: "no field of a type that Claude Code does not know",
+      server: { type: "pipe", command: "${user_config.a}" },
+      keys: [],
+    },
+    { title: "no field of a server that is no object", server: "${user_config.a}", keys: [] },
+  ]) {
+    test(`D-PO5-01: gives the option keys of ${title}`, () => {
+      // act
+      const direct = directOptionKeys(server);
+
+      // assert
+      assert.deepStrictEqual(direct, keys);
+    });
+  }
 });
 
 describe("runsFromMemory", () => {

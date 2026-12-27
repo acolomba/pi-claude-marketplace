@@ -1537,7 +1537,7 @@ test("D-PG10-21: a swap holds back a server that names an option the new version
   });
 });
 
-test("D-PO4-02: a swap holds back a server whose argument names an option that is a secret only through the secrets file", async (t) => {
+test("D-PO4-02 / D-PO5-03: a swap writes no entry for a server whose argument names an option that is a secret only through the secrets file", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-file-secret-");
   await writeFile(
@@ -1556,19 +1556,8 @@ test("D-PO4-02: a swap holds back a server whose argument names an option that i
   // assert
   assert.deepStrictEqual(swapped, {
     staged: ["keyed", "plain"],
-    notices: [
-      {
-        kind: "option-blocked",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "hello",
-        server: "keyed",
-        marketplace: "mp",
-        names: ["region"],
-        reason: "secret",
-      },
-    ],
-    entries: ["plugin_hello_keyed_", "plugin_hello_plain_"],
+    notices: undefined,
+    entries: ["plugin_hello_plain_"],
   });
 });
 

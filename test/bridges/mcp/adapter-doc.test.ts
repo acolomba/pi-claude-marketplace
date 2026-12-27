@@ -15,6 +15,7 @@ import {
   readMcpConfigDoc,
   restoredOverrideNames,
   storedChoicesFor,
+  withoutMemoryServers,
   withPluginServersKeepingChoices,
   type McpConfigDoc,
   type McpServerKey,
@@ -1532,6 +1533,180 @@ describe("withPluginServersKeepingChoices", () => {
 
       // assert
       assert.deepStrictEqual(next, { _piClaudeMarketplace: member, mcpServers: {} });
+    });
+  }
+});
+
+describe("withoutMemoryServers", () => {
+  const SRV = new Set(["srv"]);
+  const storeOf = (fields: Record<string, unknown>): Record<string, unknown> => ({
+    serverChoices: { srv: { ...ACME_MARKER, fields } },
+  });
+
+  test("D-PO5-03: takes the plugin's entries under the keys out of both server maps and leaves the rest", () => {
+    // arrange
+    const owned = { command: "srv", _piClaudeMarketplace: ACME_MARKER };
+    const kept = {
+      other: { command: "other", _piClaudeMarketplace: ACME_MARKER },
+      mine: { command: "mine" },
+    };
+    const legacy = { srv: owned, legacy: { command: "legacy" } };
+    const config = configOf({
+      settings: { toolPrefix: "short" },
+      mcpServers: { srv: owned, ...kept },
+      "mcp-servers": legacy,
+    });
+
+    // act
+    const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
+
+    // assert
+    const doc = {
+      settings: { toolPrefix: "short" },
+      mcpServers: kept,
+      "mcp-servers": { legacy: { command: "legacy" } },
+    };
+    assert.deepStrictEqual([next, dropped], [configOf(doc), new Map()]);
+  });
+
+  test("D-PO5-03: keeps every field of the user but its caFile in the store, also those of a kept override, and writes no override back", () => {
+    // arrange
+    const config = configOf({
+      mcpServers: {
+        srv: {
+          url: "https://acme.example/mcp",
+          approveTools: ["live"],
+          openUi: true,
+          caFile: "/etc/pki/user/ca-bundle.pem",
+          _piClaudeMarketplace: {
+            ...ACME_MARKER,
+            pluginSetFields: ["requestTimeoutMs"],
+            keptOverride: {
+              requestTimeoutMs: 5,
+              env: { A: "b" },
+              approveTools: ["live"],
+              directTools: true,
+            },
+          },
+        },
+      },
+    });
+
+    // act
+    const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
+
+    // assert
+    assert.deepStrictEqual(next.doc, {
+      mcpServers: {},
+      _piClaudeMarketplace: storeOf({ approveTools: ["live"], openUi: true }),
+    });
+    assert.deepStrictEqual(
+      dropped,
+      new Map([["srv", ["caFile", "requestTimeoutMs", "env", "directTools"]]]),
+    );
+  });
+
+  for (const { title, withheld, stored } of [
+    {
+      title: "the user disabled",
+      withheld: { disabled: true },
+      stored: storeOf({ disabled: true }),
+    },
+    { title: "only its options hold back", withheld: {}, stored: undefined },
+  ]) {
+    test(`D-PO5-03: stores the disabled of an entry that ${title} as the user set it`, () => {
+      // arrange
+      const config = configOf({
+        mcpServers: {
+          srv: {
+            command: "srv",
+            disabled: true,
+            _piClaudeMarketplace: { ...ACME_MARKER, withheld },
+          },
+        },
+      });
+
+      // act
+      const { config: next } = withoutMemoryServers(config, "acme", "catalog", SRV);
+
+      // assert
+      assert.deepStrictEqual(next.doc, {
+        mcpServers: {},
+        ...(stored === undefined ? {} : { _piClaudeMarketplace: stored }),
+      });
+    });
+  }
+
+  for (const { title, entryFields, stored } of [
+    {
+      title: "stays when the entry has no field of the user",
+      entryFields: {},
+      stored: { tasks: true },
+    },
+    {
+      title: "gives way when the entry has a field of the user",
+      entryFields: { openUi: true },
+      stored: { openUi: true },
+    },
+  ]) {
+    test(`D-PO5-03: an older choice ${title}`, () => {
+      // arrange
+      const config = configOf({
+        mcpServers: { srv: { command: "srv", ...entryFields, _piClaudeMarketplace: ACME_MARKER } },
+        _piClaudeMarketplace: storeOf({ tasks: true }),
+      });
+
+      // act
+      const { config: next } = withoutMemoryServers(config, "acme", "catalog", SRV);
+
+      // assert
+      assert.deepStrictEqual(next.doc, {
+        mcpServers: {},
+        _piClaudeMarketplace: storeOf(stored),
+      });
+    });
+  }
+
+  test("D-PO5-03: a store that is no plain object stays as it is, and every field of the user drops", () => {
+    // arrange
+    const config = configOf({
+      mcpServers: {
+        srv: {
+          command: "srv",
+          openUi: true,
+          caFile: "/etc/pki/user/ca-bundle.pem",
+          _piClaudeMarketplace: { ...ACME_MARKER, keptOverride: { directTools: true } },
+        },
+      },
+      _piClaudeMarketplace: "text",
+    });
+
+    // act
+    const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
+
+    // assert
+    assert.deepStrictEqual(next.doc, { mcpServers: {}, _piClaudeMarketplace: "text" });
+    assert.deepStrictEqual(dropped, new Map([["srv", ["caFile", "directTools", "openUi"]]]));
+  });
+
+  for (const { title, entry } of [
+    { title: "of another plugin", entry: { command: "srv", _piClaudeMarketplace: OTHER_MARKER } },
+    {
+      title: "of the same plugin from another marketplace",
+      entry: { command: "srv", _piClaudeMarketplace: { plugin: "acme", marketplace: "elsewhere" } },
+    },
+    { title: "without a marker", entry: { disabled: true } },
+  ]) {
+    test(`D-PO5-03: an entry ${title} stays, and the document comes back as it is`, () => {
+      // arrange
+      const config = configOf({ mcpServers: { srv: entry } });
+
+      // act
+      const { config: next, dropped } = withoutMemoryServers(config, "acme", "catalog", SRV);
+
+      // assert
+      assert.strictEqual(next, config);
+      assert.deepStrictEqual(dropped, new Map());
     });
   }
 });

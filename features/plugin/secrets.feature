@@ -755,15 +755,11 @@ Feature: Plugin secrets
     Then the saved session holds these results:
       | command            | kind                      | severity |
       | plugin install     | cascade                   | warning  |
-      | plugin install     | mcp-config-notices        | warning  |
       | plugin reset       | reconcile-applied-cascade | info     |
       | plugin reset       | diagnostic                | warning  |
-      | plugin reset       | mcp-config-notices        | warning  |
       | plugin uninstall   | cascade                   | info     |
       | plugin install     | cascade                   | warning  |
-      | plugin install     | mcp-config-notices        | warning  |
       | plugin configure   | cascade                   | info     |
-      | plugin configure   | mcp-config-notices        | warning  |
       | plugin configure   | plugin-options            | info     |
       | plugin configure   | cascade                   | error    |
       | plugin configure   | cascade                   | error    |
@@ -775,10 +771,8 @@ Feature: Plugin secrets
       | plugin update      | cascade                   | info     |
       | plugin fetch       | cascade                   | info     |
       | plugin reinstall   | cascade                   | warning  |
-      | plugin reinstall   | mcp-config-notices        | warning  |
       | plugin disable     | cascade                   | info     |
       | plugin enable      | cascade                   | warning  |
-      | plugin enable      | mcp-config-notices        | warning  |
       | plugin apply       | reconcile-pending-empty   | info     |
       | marketplace info   | marketplace-info          | info     |
       | marketplace update | cascade                   | info     |

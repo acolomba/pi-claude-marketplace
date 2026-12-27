@@ -184,7 +184,6 @@ function mcpAgentGrantLeftOutLine(notice: McpAgentGrantLeftOutNotice): string {
 // D-PO1-05 / D-PG10-11: why the line says that the server is held back, for
 // each reason but `unreadable`, whose text names the files (D-PO4-02).
 const OPTION_BLOCKED_CAUSES = {
-  secret: "it names secret plugin options, and this server cannot get a secret yet",
   refused: "the saved values of these plugin options cannot be used",
   "too-long":
     "the values of these plugin options are too long for an environment variable (over 128 KB)",
@@ -207,17 +206,13 @@ function optionBlockedCause(notice: McpOptionBlockedNotice): string {
 }
 
 /**
- * What the user does about the keys of a notice. A server that names a secret
- * in `command`, `args`, or `url` has no next step, because no server gets a
- * secret there yet (D-PO4-04, D-PO5-01).
+ * What the user does about the keys of a notice.
  */
 function optionBlockedRemedies(
   notice: McpOptionBlockedNotice,
   keys: readonly string[],
 ): readonly string[] {
   switch (notice.reason) {
-    case "secret":
-      return [];
     case "unreadable":
       return [correctSavedFiles(awaitedFiles(notice))];
     case "refused":

@@ -326,7 +326,7 @@ describe("syncOptionServers", () => {
     ]);
   });
 
-  test("AFILE-04 / D-PO1-06: keeps a commented file as it is while no notice can be shown", async (t) => {
+  test("AFILE-04 / D-PO1-06: a silent run keeps a commented file as it is", async (t) => {
     // arrange
     const { cwd, adapterPath, extensionRoot } = await projectScope(t);
     await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
@@ -335,10 +335,7 @@ describe("syncOptionServers", () => {
     const notices: McpConfigNotice[] = [];
 
     // act
-    await syncOptionServers(
-      { scope: "project", cwd, notices },
-      { env: {}, keepCommentedFile: true },
-    );
+    await syncOptionServers({ scope: "project", cwd, notices }, { env: {}, silent: true });
 
     // assert
     assert.deepStrictEqual(notices, []);
@@ -476,7 +473,7 @@ describe("syncPluginOptionServers", () => {
     );
   });
 
-  test("D-PO1-07: names each server of the plugin that is still held back, after the notice of the sync, and no other plugin's", async (t) => {
+  test("D-PO1-07: names each server of the plugin that still waits, with the file that has its entry, after the notice of the sync, and no other plugin's", async (t) => {
     // arrange
     const { cwd, adapterPath, extensionRoot, userConfigPath } = await projectScope(t);
     await mkdir(path.join(cwd, "mp", "other"), { recursive: true });
@@ -507,13 +504,18 @@ describe("syncPluginOptionServers", () => {
     const blocked = {
       kind: "option-blocked",
       scope: "project",
-      file: "mcp-adapter.json",
       plugin: "demo",
       marketplace: "mp",
     } as const;
     assert.deepStrictEqual(notices, [
       { kind: "comments-dropped", scope: "project", file: "mcp-adapter.json" },
-      { ...blocked, server: "keyed", names: ["token"], reason: "unset" },
+      {
+        ...blocked,
+        file: "mcp-adapter.json",
+        server: "keyed",
+        names: ["token"],
+        reason: "unset",
+      },
       { ...blocked, server: "homed", names: ["tool"], reason: "home-path" },
     ]);
     assert.strictEqual(
@@ -522,7 +524,7 @@ describe("syncPluginOptionServers", () => {
     );
   });
 
-  test("D-PO4-02: names an option as a secret when only the secrets file holds its value", async (t) => {
+  test("D-PO4-02 / D-PO5-03: takes out the entry of a server whose option is a secret only through the secrets file", async (t) => {
     // arrange
     const { cwd, adapterPath, extensionRoot } = await projectScope(t);
     await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
@@ -541,18 +543,8 @@ describe("syncPluginOptionServers", () => {
     const notices = await syncPluginOptionServers({ ...TARGET, cwd });
 
     // assert
-    assert.deepStrictEqual(notices, [
-      {
-        kind: "option-blocked",
-        scope: "project",
-        file: "mcp-adapter.json",
-        plugin: "demo",
-        marketplace: "mp",
-        server: "keyed",
-        names: ["token"],
-        reason: "secret",
-      },
-    ]);
+    assert.deepStrictEqual(notices, []);
+    assert.strictEqual(await readFile(adapterPath, "utf8"), configText({}));
   });
 
   test("AFILE-02: gives the left-unchanged notice alone for a file that pi-mcp-adapter cannot read", async (t) => {
@@ -610,10 +602,87 @@ describe("syncPluginOptionServers", () => {
     assert.deepStrictEqual(notices, []);
   });
 
-  test("D-PO1-07: gives no notice in a scope with no mcp-adapter.json", async (t) => {
+  test("D-PO5-03: names the fields that a server loses before each server that waits", async (t) => {
     // arrange
-    const { cwd, extensionRoot } = await projectScope(t);
+    const { cwd, adapterPath, extensionRoot } = await projectScope(t);
+    const record = pluginRecord(cwd, {
+      token: { type: "string", title: "Token", description: "The token.", sensitive: true },
+    });
+    await saveState(
+      extensionRoot,
+      stateWith(cwd, {
+        demo: {
+          ...record,
+          mcpServerConfigs: [
+            ...(record.mcpServerConfigs ?? []),
+            { name: "homed", config: { command: "srv", args: ["${user_config.missing}"] } },
+          ],
+        },
+      }),
+    );
+    await writeFile(
+      locationsFor("user", cwd).secretsJsonPath,
+      JSON.stringify({
+        pluginSecrets: {
+          [savedKey("demo@mp", path.join(cwd, "mp"))]: { options: { token: "dummy-value-7" } },
+        },
+      }),
+      { mode: 0o600 },
+    );
+    const keyed = {
+      ...entry(),
+      _piClaudeMarketplace: {
+        plugin: "demo",
+        marketplace: "mp",
+        keptOverride: { directTools: true },
+      },
+    };
+    await writeFile(adapterPath, configText({ plugin_demo_keyed_: keyed }));
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      {
+        kind: "entry-fields-dropped",
+        scope: "project",
+        file: "mcp-adapter.json",
+        plugin: "demo",
+        server: "plugin_demo_keyed_",
+        fields: ["directTools"],
+      },
+      {
+        kind: "option-blocked",
+        ...TARGET,
+        server: "homed",
+        names: ["missing"],
+        undeclared: ["missing"],
+        reason: "unset",
+      },
+    ]);
+    assert.strictEqual(await readFile(adapterPath, "utf8"), configText({}));
+  });
+
+  test("D-PO5-03: names a server that waits in a scope with no mcp-adapter.json, and no file", async (t) => {
+    // arrange
+    const { cwd, adapterPath, extensionRoot } = await projectScope(t);
     await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
+
+    // act
+    const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+    // assert
+    assert.deepStrictEqual(notices, [
+      { kind: "option-blocked", ...TARGET, server: "keyed", names: ["token"], reason: "unset" },
+    ]);
+    await assert.rejects(readFile(adapterPath, "utf8"), { code: "ENOENT" });
+  });
+
+  test("D-PO1-07: gives no notice in a scope with no state.json", async (t) => {
+    // arrange
+    const { cwd, adapterPath } = await projectScope(t);
+    await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry() }));
 
     // act
     const notices = await syncPluginOptionServers({ ...TARGET, cwd });

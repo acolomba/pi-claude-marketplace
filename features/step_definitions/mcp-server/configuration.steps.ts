@@ -192,6 +192,18 @@ Given(
   },
 );
 
+// D-PO5-01: the text behind the address can name an option, such as in a query.
+Given(
+  "the published plugin {string} of the marketplace {string} has the http mcp server {string} whose address ends with {string}",
+  async function (this: ScenarioWorld, plugin: string, name: string, server: string, end: string) {
+    const http = await McpHttpServer.start(this.tokens.home, server);
+    this.onRelease(() => http.close());
+    await publishMcpFile(this, plugin, name, {
+      [server]: { type: "http", url: `${http.url}${end}` },
+    });
+  },
+);
+
 // MENV-01/02: the stub runs with the environment preload, which prefixes its
 // echo with the values of the two variables, as its own process has them.
 Given(
@@ -405,6 +417,17 @@ Then(
     assert.deepStrictEqual(
       [headers, ...[...new Set(rows)].map((row) => row.split("\n"))],
       table.raw(),
+    );
+  },
+);
+
+Then(
+  "every request that the http mcp server {string} receives has the path and query {string}",
+  async function (this: ScenarioWorld, server: string, expected: string) {
+    const requests = await requestsOf(this, server);
+    assert.deepStrictEqual(
+      [...new Set(requests.map(({ pathAndQuery }) => pathAndQuery))],
+      [expected],
     );
   },
 );
