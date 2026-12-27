@@ -49,8 +49,9 @@ export type SecretFieldWriter = (
  * D-PG10-11: how an encoding fills `${user_config.KEY}`. `reference` writes a
  * reference to the option's process variable, which `names` gives by key for
  * one plugin, so no option value is written, and `secretField` writes a value
- * of `env` that names a secret (D-PO5-02). `text` writes the option's MCP value
- * (D-PG10-12), its variable names filled by the rule of the field (D-PO1-05).
+ * of `env` or `headers` that names a secret (D-PO5-02). `text` writes the
+ * option's MCP value (D-PG10-12), its variable names filled by the rule of the
+ * field (D-PO1-05).
  */
 export type McpOptionForm =
   | {
@@ -161,7 +162,7 @@ interface FieldRule {
 const COMMAND_RULE: FieldRule = { fieldClass: "plain", secret: false, takesSecrets: false };
 const ENV_RULE: FieldRule = { fieldClass: "plain", secret: true, takesSecrets: true };
 const URL_RULE: FieldRule = { fieldClass: "remote", secret: false, takesSecrets: false };
-const HEADERS_RULE: FieldRule = { fieldClass: "remote", secret: true, takesSecrets: false };
+const HEADERS_RULE: FieldRule = { fieldClass: "remote", secret: true, takesSecrets: true };
 
 // D-PG10-21: a plugin that declares no `userConfig` gets no option pass.
 // D-PO5-01: this one pass has the secrets beside the MCP values. No other place

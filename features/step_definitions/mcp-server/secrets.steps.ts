@@ -1,7 +1,8 @@
 /**
  * @fileoverview Steps about the secrets of a plugin's MCP servers: the command
- * in an mcp-adapter.json entry that prints a secret, and the state of an entry
- * after the user's Node moved (D-PO5-02).
+ * in an mcp-adapter.json entry that prints a secret, the state of an entry
+ * after the user's Node moved (D-PO5-02), and what other processes hold while
+ * a server uses a secret (OPTSEC-02).
  */
 
 import assert from "node:assert/strict";
@@ -9,10 +10,12 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then } from "@cucumber/cucumber";
 
+import { hookMcpCallScript } from "../../lib/hook-mcp-calls.ts";
 import { MCP_STUB_SERVER } from "../../lib/mcp-stub-server.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
+import { readModelScript, writeModelScript } from "../../lib/scripted-model/script.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -21,7 +24,7 @@ const PRINT_OPTION = fileURLToPath(
   new URL("../../../extensions/pi-claude-marketplace/print-option.ts", import.meta.url),
 );
 
-/** An env value that starts a program with one argument, in the form of a POSIX shell. */
+/** An env or header value that starts a program with one argument, in the form of a POSIX shell. */
 const COMMAND = /^!'(?<node>[^']+)' '(?<program>[^']+)' (?<argument>[A-Za-z0-9_-]+)$/u;
 
 /** Returns what the argument of a secret's command says, and every other value as it is. */
@@ -33,6 +36,35 @@ function decodedCommand(value: string): unknown {
 
   assert.deepStrictEqual([node, program], [process.execPath, PRINT_OPTION]);
   return JSON.parse(Buffer.from(argument, "base64url").toString("utf8")) as unknown;
+}
+
+function decodedCommands(values: Readonly<Record<string, string>>): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [name, decodedCommand(value)]),
+  );
+}
+
+/** The fields of an entry of `mcp-adapter.json` that the steps read. */
+interface AdapterEntry {
+  readonly url?: string;
+  readonly command?: string;
+  readonly args?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+  readonly headers?: Readonly<Record<string, string>>;
+}
+
+/** The entry `name` in the `mcp-adapter.json` of a scope, which must hold one. */
+async function adapterEntry(
+  world: ScenarioWorld,
+  scope: string,
+  name: string,
+): Promise<AdapterEntry> {
+  const file = path.join(world.scopeRoot(scope), "mcp-adapter.json");
+  const { mcpServers } = JSON.parse(await readFile(file, "utf8")) as {
+    mcpServers: Record<string, AdapterEntry | undefined>;
+  };
+  const entry = mcpServers[name];
+  return entry ?? assert.fail(`${file} holds no entry "${name}"`);
 }
 
 // D-PO5-02: an update of Node can move its executable, so an entry from before
@@ -61,22 +93,62 @@ Given(
 Then(
   "the mcp-adapter.json entry {string} of the {word} scope is this, apart from the stub's command and path, and its secret commands decoded:",
   async function (this: ScenarioWorld, entryName: string, scope: string, text: string) {
-    const file = path.join(this.scopeRoot(scope), "mcp-adapter.json");
-    const { mcpServers } = JSON.parse(await readFile(file, "utf8")) as {
-      mcpServers: Record<
-        string,
-        { command: string; args: string[]; env: Record<string, string> } | undefined
-      >;
-    };
-    const { command, args = [], env = {}, ...fields } = mcpServers[entryName] ?? {};
+    const { command, args = [], env = {}, ...fields } = await adapterEntry(this, scope, entryName);
     assert.deepStrictEqual([command, args[0]], [process.execPath, MCP_STUB_SERVER]);
-    const shown = {
-      args: args.slice(1),
-      env: Object.fromEntries(
-        Object.entries(env).map(([name, value]) => [name, decodedCommand(value)]),
-      ),
-      ...fields,
-    };
+    const shown = { args: args.slice(1), env: decodedCommands(env), ...fields };
     assert.strictEqual(projectTokens("text", JSON.stringify(shown, null, 2), this.tokens), text);
+  },
+);
+
+// D-PO5-01: the entry of a remote server, whose headers can hold such commands.
+Then(
+  "the mcp-adapter.json entry {string} of the {word} scope is this, with its secret commands decoded:",
+  async function (this: ScenarioWorld, entryName: string, scope: string, text: string) {
+    const { url, headers = {}, ...fields } = await adapterEntry(this, scope, entryName);
+    const entry = { url, headers: decodedCommands(headers), ...fields };
+    const shown = JSON.stringify(entry, null, 2);
+    assert.strictEqual(projectTokens("text", shown, this.tokens), text);
+  },
+);
+
+// OPTSEC-02: the calls of one turn. The two implementations name a server's
+// tool differently, so the step builds each call from the server's name.
+Given(
+  "the scripted model calls the tool {string} of these mcp servers through the mcp implementation, then calls bash with {string}, and replies {string}:",
+  async function (
+    this: ScenarioWorld,
+    tool: string,
+    command: string,
+    reply: string,
+    table: DataTable,
+  ) {
+    const calls = table
+      .hashes()
+      .flatMap(({ plugin = "", server = "", arguments: args = "" }) =>
+        hookMcpCallScript(this.mcpProfile, plugin, server, tool, args, reply).slice(0, -1),
+      );
+    const steps = [...calls, { tool: "bash", arguments: { command } }, { reply }];
+    const harness = this.profileHarness();
+    await writeModelScript(harness, steps);
+    assert.deepStrictEqual(await readModelScript(harness), steps);
+  },
+);
+
+// OPTSEC-02: a file that a process never wrote, or that lacks its environment,
+// would prove nothing. A failure shows the line of HOME and no other variable.
+Then(
+  "these files of the harness folder each hold the environment of a process in the scenario's home:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const { home } = this.tokens;
+    const found = await Promise.all(
+      table.hashes().map(async ({ file = "" }) => {
+        const text = await readFile(path.join(this.profileHarness(), file), "utf8");
+        return [file, ...text.split("\n").filter((line) => line.startsWith("HOME="))];
+      }),
+    );
+    assert.deepStrictEqual(
+      found,
+      table.hashes().map(({ file = "" }) => [file, `HOME=${home}`]),
+    );
   },
 );

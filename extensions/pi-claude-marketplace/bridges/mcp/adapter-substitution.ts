@@ -19,9 +19,9 @@
 // that names the process variables, so a restage of an unchanged plugin writes
 // the same reference.
 //
-// D-PO5-02: a value of `env` that names a secret becomes one command, which says
-// where the secret stands and what stands around it. The user's files are those
-// of the user scope, for both scopes (D-PO1-01).
+// D-PO5-02: a value of `env` or `headers` that names a secret becomes one
+// command, which says where the secret stands and what stands around it. The
+// user's files are those of the user scope, for both scopes (D-PO1-01).
 
 import { serverOptionKeys } from "../../domain/claude-mcp-variables.ts";
 import { OWNED_VARIABLE_PREFIX, ownedOptionVariableName } from "../../domain/user-config.ts";

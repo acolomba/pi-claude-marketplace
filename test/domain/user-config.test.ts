@@ -995,13 +995,13 @@ describe("resolveOptions for a key of the secrets file that is not declared as s
       name: "gives hooks alone a value that only the secrets file holds",
       schema: { count: NUMBER },
       saved: savedSecrets([["count", "7"]]),
-      expected: { values: new Map([["count", "7"]]), fileSecrets: new Set(["count"]) },
+      expected: { values: new Map([["count", "7"]]) },
     },
     {
       name: "leaves the value in claude-plugins.json unused",
       schema: { count: NUMBER },
       saved: savedSecrets([["count", "7"]], [["count", 5]]),
-      expected: { values: new Map([["count", "7"]]), fileSecrets: new Set(["count"]) },
+      expected: { values: new Map([["count", "7"]]) },
     },
     {
       name: "refuses a secret that does not fit and leaves the value in claude-plugins.json unused",
@@ -1009,7 +1009,6 @@ describe("resolveOptions for a key of the secrets file that is not declared as s
       saved: savedSecrets([["count", "many"]], [["count", 5]]),
       expected: {
         refused: new Map([["count", { cause: "value", reason: "count: It takes a number." }]]),
-        fileSecrets: new Set(["count"]),
       },
     },
     {
@@ -1067,25 +1066,6 @@ describe("resolveOptions for a key of the secrets file that is not declared as s
       });
     });
   }
-
-  test("names no option as a secret of the file alone when the plugin marks it as sensitive (D-PO4-02)", () => {
-    // arrange
-    const schema: UserConfigSchema = {
-      token: { type: "string", title: "Token", description: "D.", sensitive: true },
-    };
-
-    // act
-    const resolved = resolveOptions(schema, savedSecrets([["token", "dummy-value-7"]]));
-
-    // assert
-    assert.deepStrictEqual(resolved, {
-      declared: true,
-      values: new Map([["token", "dummy-value-7"]]),
-      mcpValues: new Map(),
-      unsetRequired: [],
-      sensitive: new Set(["token"]),
-    } satisfies ResolvedOptions);
-  });
 
   test("keeps a key that no option can have out of content and refuses nothing (D-PO4-02)", () => {
     // act

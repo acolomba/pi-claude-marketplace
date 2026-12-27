@@ -1613,7 +1613,7 @@ Feature: MCP server saved options
     Then the command reports these results:
       | kind               | severity | needs reload | notices                                                                                                                                                             |
       | cascade            | info     | true         |                                                                                                                                                                     |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["region"],"reason":"secret","resavable":["region"]}] |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["region"],"reason":"secret"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -1817,9 +1817,9 @@ Feature: MCP server saved options
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     When the user runs "/claude:plugin configure demo@fixtures mode=slow"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                                                                                                                                       |
-      | cascade            | info     | true         |                                                                                                                                                                                                                                                                                                                                                                                               |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"titled","marketplace":"fixtures","names":["title"],"reason":"secret","resavable":["title"]},{"kind":"option-blocked","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"both","marketplace":"fixtures","names":["title","token"],"reason":"secret","resavable":["title"]}] |
+      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                                                                                           |
+      | cascade            | info     | true         |                                                                                                                                                                                                                                                                                                                                                   |
+      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"titled","marketplace":"fixtures","names":["title"],"reason":"secret"},{"kind":"option-blocked","scope":"project","file":"mcp-adapter.json","plugin":"demo","server":"both","marketplace":"fixtures","names":["title","token"],"reason":"secret"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status     | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | configured |         | project | 1.0.0   |

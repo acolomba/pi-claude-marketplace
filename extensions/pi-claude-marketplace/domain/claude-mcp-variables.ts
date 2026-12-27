@@ -403,8 +403,13 @@ function scannedFields(server: unknown): ScannedFields | undefined {
   }
 
   if (typeof type === "string" && REMOTE_TYPES.has(type)) {
-    const direct = [...stringsOf([server.url]), ...recordStrings(server.headers, NO_KEYS)];
-    return { fieldClass: "remote", values: direct, direct, homeExpanded: [] };
+    const direct = stringsOf([server.url]);
+    return {
+      fieldClass: "remote",
+      values: [...direct, ...recordStrings(server.headers, NO_KEYS)],
+      direct,
+      homeExpanded: [],
+    };
   }
 
   return undefined;
@@ -440,10 +445,11 @@ export function scanClaudeServerVariables(server: unknown, env: ClaudeEnv): Serv
 
 /**
  * D-PG10-21 / D-PO1-05: why a plugin MCP server does not run. `secret`
- * (D-PO4-04): a field other than a value of `env` names a sensitive option, and
- * only `env` can hold a secret (D-PO5-01). `unreadable`: a field names an option
- * while the saved values, or the options that the install record stores, cannot
- * be read. `refused`: a field names an option whose saved value does not fit.
+ * (D-PO4-04): `command`, `args`, or `url` names a sensitive option, and only a
+ * value of `env` or `headers` can hold a secret (D-PO5-01). `unreadable`: a
+ * field names an option while the saved values, or the options that the install
+ * record stores, cannot be read. `refused`: a field names an option whose saved
+ * value does not fit.
  * `too-long`: a field names an option whose text is too long for a process
  * variable. `unset`: a field names an option that has no value; a blank secret
  * counts as none. `home-path` (D-PG10-11): the first text of `command` or of an
@@ -474,10 +480,11 @@ export function isServerSecret(
 }
 
 /**
- * D-PO5-01: the secrets that a value of a server's `env` can get, by option key:
- * each saved one whose text is not blank. pi-mcp-adapter does not start a server
- * whose secret is blank, so such a text counts as no value. `mcpValues` never
- * gets one of them, because a process variable and an entry would show it.
+ * D-PO5-01: the secrets that a value of a server's `env` or `headers` can get,
+ * by option key: each saved one whose text is not blank. pi-mcp-adapter does not
+ * connect a server whose secret is blank, so such a text counts as no value.
+ * `mcpValues` never gets one of them, because a process variable and an entry
+ * would show it.
  */
 export function serverSecretsOf(
   options: Pick<ResolvedOptions, "values" | "mcpValues" | "sensitive">,
@@ -504,7 +511,7 @@ export function serverSecretsOf(
  * block nothing: Claude runs no option pass for it. A server that names no
  * option is never blocked. The home path is judged on the values as given, so
  * the caller fills the variable names inside them first. A saved secret blocks
- * no value of `env` (D-PO5-01).
+ * no value of `env` or `headers` (D-PO5-01).
  *
  * `adapterEnv` is the environment that pi-mcp-adapter expands the entry with. A
  * variable before the option that is empty in it leaves the option at the

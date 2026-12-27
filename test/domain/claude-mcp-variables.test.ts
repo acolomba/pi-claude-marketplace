@@ -1084,14 +1084,34 @@ const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
     block: { reason: "secret", keys: ["key"] },
   },
   {
-    title: "D-PO4-04: a secret in the address and in a header blocks the server",
+    title: "D-PO5-01: a saved secret in a header blocks nothing",
     server: {
       type: "http",
-      url: "https://x.example/${user_config.token}",
-      headers: { A: "${user_config.key}" },
+      url: "https://x.example/mcp",
+      headers: { A: "Bearer ${user_config.key}" },
     },
     options: SECRETS,
-    block: { reason: "secret", keys: ["token", "key"] },
+    block: undefined,
+  },
+  {
+    title: "D-PO5-01: a required secret with no value in a header blocks the server as unset",
+    server: {
+      type: "http",
+      url: "https://x.example/mcp",
+      headers: { A: "Bearer ${user_config.token}", B: "${user_config.key}" },
+    },
+    options: SECRETS,
+    block: UNSET_TOKEN,
+  },
+  {
+    title: "D-PO4-04: a secret in the address blocks the server, also when a header names it too",
+    server: {
+      type: "http",
+      url: "https://x.example/${user_config.key}",
+      headers: { A: "${user_config.key}", B: "${user_config.token}" },
+    },
+    options: SECRETS,
+    block: { reason: "secret", keys: ["key"] },
   },
   {
     title:

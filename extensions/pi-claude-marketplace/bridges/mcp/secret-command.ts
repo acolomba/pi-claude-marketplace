@@ -1,9 +1,10 @@
 // bridges/mcp/secret-command.ts
 //
-// D-PO5-02: the text of an `env` value that gives a server a secret. A value
-// that starts with one `!` is a command for pi-mcp-adapter: it runs the rest in
-// a shell at each connect and takes the output as the value. It uses `/bin/sh`,
-// and on Windows Git Bash, or cmd.exe where there is no Git Bash.
+// D-PO5-02: the text of an `env` or `headers` value that gives a server a
+// secret. A value that starts with one `!` is a command for pi-mcp-adapter: it
+// runs the rest in a shell at each connect and takes the output as the value.
+// It uses `/bin/sh`, and on Windows Git Bash, or cmd.exe where there is no Git
+// Bash.
 //
 // The command starts `print-option.ts` with one argument, which says what to
 // print (`domain/secret-field.ts`). The argument has letters, digits, `-`, and
@@ -47,7 +48,7 @@ function quotedPath(file: string, windows: boolean): string {
   return `'${escaped}'`;
 }
 
-/** The `env` value whose command prints `field`. */
+/** The `env` or `headers` value whose command prints `field`. */
 export function secretFieldCommand(field: SecretField, host: ShellHost = THIS_HOST): string {
   const node = host.bun ? "node" : host.execPath;
   const program = [node, PROGRAM].map((file) => quotedPath(file, host.windows)).join(" ");

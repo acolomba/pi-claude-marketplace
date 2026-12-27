@@ -2,14 +2,14 @@
  * @fileoverview Steps about the secrets file of a scope, `claude-plugins.secrets.json`,
  * and about the places where a secret must not stand.
  *
- * The setup step and the move step stand for a hand edit. The setup step writes
- * the whole text of the file with the mode that the user gave it, and the text
- * can be no JSON. The move step takes a value out of the user's
+ * The setup step, the rewrite step, and the move step stand for a hand edit. The
+ * setup step and the rewrite step write the whole text of the file with the mode
+ * that the user gave it, and the text can be no JSON. The move step takes a value out of the user's
  * claude-plugins.json. The link step leaves a link in the place of that file,
  * which no write of the extension follows, and the step after it puts the file
  * back. The check step compares the whole text and the mode, so a load that
- * changes either one fails (D-PO4-01). The setup step and the check step expand
- * the folder tokens, because a secret stands under the folder of its marketplace
+ * changes either one fails (D-PO4-01). The steps that take a text expand the
+ * folder tokens, because a secret stands under the folder of its marketplace
  * (D-PO-06).
  *
  * The search step lists every file of the sandbox that holds a text, so a file
@@ -58,6 +58,15 @@ async function writeSecretsFile(file: string, text: string, mode: string): Promi
   assert.deepStrictEqual(await secretsFileOf(file), { text, mode });
 }
 
+async function writeSecretsText(
+  world: ScenarioWorld,
+  scope: string,
+  mode: string,
+  text: string,
+): Promise<void> {
+  await writeSecretsFile(secretsPath(world, scope), expandFolders(text, world.tokens), mode);
+}
+
 // Every file below `folder` whose bytes hold `text`. It follows no link: the
 // target is a file of its own, or lies outside the sandbox.
 async function filesHolding(folder: string, text: string): Promise<readonly string[]> {
@@ -97,7 +106,7 @@ interface SessionEntry {
 Given(
   "the user has written the secrets file of the {word} scope by hand with the mode {word} and this text:",
   async function (this: ScenarioWorld, scope: string, mode: string, text: string) {
-    await writeSecretsFile(secretsPath(this, scope), expandFolders(text, this.tokens), mode);
+    await writeSecretsText(this, scope, mode, text);
   },
 );
 
@@ -119,6 +128,14 @@ When(
     const link = path.join(this.scopeRoot(scope), "claude-plugins.json");
     await rename(path.join(path.dirname(link), name), link);
     assert.strictEqual((await lstat(link)).isFile(), true, `${link} is not a file`);
+  },
+);
+
+// D-PO1-06: an edit with no command after pi started, so only a load can tell pi of it.
+When(
+  "the user rewrites the secrets file of the {word} scope by hand with the mode {word} and this text:",
+  async function (this: ScenarioWorld, scope: string, mode: string, text: string) {
+    await writeSecretsText(this, scope, mode, text);
   },
 );
 

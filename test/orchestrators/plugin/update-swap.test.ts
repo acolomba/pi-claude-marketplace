@@ -1537,7 +1537,7 @@ test("D-PG10-21: a swap holds back a server that names an option the new version
   });
 });
 
-test("D-PO4-02: a swap names an option that is a secret only through the secrets file", async (t) => {
+test("D-PO4-02: a swap holds back a server whose argument names an option that is a secret only through the secrets file", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-file-secret-");
   await writeFile(
@@ -1566,7 +1566,6 @@ test("D-PO4-02: a swap names an option that is a secret only through the secrets
         marketplace: "mp",
         names: ["region"],
         reason: "secret",
-        resavable: ["region"],
       },
     ],
     entries: ["plugin_hello_keyed_", "plugin_hello_plain_"],

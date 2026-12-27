@@ -707,7 +707,7 @@ const SECRET_OPTIONS = resolveOptions(
   { kind: "values", values: new Map([["token", "dummy-value-7"]]) },
 );
 
-test("D-PO5-02: the adapter encoder gives the writer a whole env value with a secret, and no other field", () => {
+test("D-PO5-02: the adapter encoder gives the writer a whole env or header value with a secret, and no other field", () => {
   // arrange
   const context: McpSubstitutionContext = { ...PROJECT_CONTEXT, options: SECRET_OPTIONS };
   const encoder = adapterFieldEncoder(
@@ -727,7 +727,10 @@ test("D-PO5-02: the adapter encoder gives the writer a whole env value with a se
     encoder,
   );
   const remote = substituteAndInject(
-    { url: "https://x/${user_config.token}", headers: { H: "${user_config.token}" } },
+    {
+      url: "https://x/${user_config.token}",
+      headers: { H: "Bearer ${user_config.token}", R: "${user_config.region}", P: "plain" },
+    },
     context,
     encoder,
   );
@@ -745,28 +748,78 @@ test("D-PO5-02: the adapter encoder gives the writer a whole env value with a se
           REGION: `\${${OWNED_REGION}}`,
         },
       },
-      { url: `https://x/${reference}`, headers: { H: reference } },
+      {
+        url: `https://x/${reference}`,
+        headers: {
+          H: '!remote [{"kind":"text","text":"Bearer "},{"kind":"secret","key":"token"}]',
+          R: `\${${OWNED_REGION}}`,
+          P: "plain",
+        },
+      },
     ],
   );
 });
 
-test("D-PO5-01: a text-form encoder gets a saved secret in an env value, and in no other field", () => {
+test("AVAR-02 / AVAR-05: the variables beside a secret in a header are withheld and reported as in any header", () => {
   // arrange
-  const context: McpSubstitutionContext = { ...PROJECT_CONTEXT, options: SECRET_OPTIONS };
+  const context: McpSubstitutionContext = {
+    ...PROJECT_CONTEXT,
+    env: { AWS_SECRET_ACCESS_KEY: "dummy-credential" },
+    options: SECRET_OPTIONS,
+  };
+  const encoder = adapterFieldEncoder(
+    TOKEN_NAMES,
+    (segments, fieldClass) => `!${fieldClass} ${JSON.stringify(segments)}`,
+  );
 
   // act
-  const { entry } = substituteAndInject(
-    { command: "node", args: ["${user_config.token}"], env: { TOKEN: "${user_config.token}" } },
+  const substituted = substituteAndInject(
+    {
+      url: "u",
+      headers: {
+        H: "${AWS_SECRET_ACCESS_KEY}${user_config.token}",
+        I: "${user_config.token}${PI_CM_UNSET}",
+      },
+    },
     context,
-    segmentsEncoder({ kind: "text" }),
+    encoder,
   );
 
   // assert
+  assert.deepStrictEqual(substituted, {
+    entry: {
+      url: "u",
+      headers: {
+        H: '!remote [{"kind":"text","text":""},{"kind":"secret","key":"token"}]',
+        I: '!remote [{"kind":"secret","key":"token"},{"kind":"ref","name":"PI_CM_UNSET"}]',
+      },
+    },
+    report: { missing: ["PI_CM_UNSET"], blanked: ["AWS_SECRET_ACCESS_KEY"] },
+  });
+});
+
+test("D-PO5-01: a text-form encoder gets a saved secret in an env and a header value, and in no other field", () => {
+  // arrange
+  const context: McpSubstitutionContext = { ...PROJECT_CONTEXT, options: SECRET_OPTIONS };
+  const encoder = segmentsEncoder({ kind: "text" });
+
+  // act
+  const local = substituteAndInject(
+    { command: "node", args: ["${user_config.token}"], env: { TOKEN: "${user_config.token}" } },
+    context,
+    encoder,
+  );
+  const remote = substituteAndInject(
+    { url: "${user_config.token}", headers: { H: "${user_config.token}" } },
+    context,
+    encoder,
+  );
+
+  // assert
+  const unfilled = JSON.stringify([{ kind: "text", text: "${user_config.token}" }]);
+  const filled = JSON.stringify([{ kind: "text", text: "dummy-value-7" }]);
   assert.deepStrictEqual(
-    [entry.args, entry.env],
-    [
-      [JSON.stringify([{ kind: "text", text: "${user_config.token}" }])],
-      { ...INJECTED_ENV, TOKEN: JSON.stringify([{ kind: "text", text: "dummy-value-7" }]) },
-    ],
+    [local.entry.args, local.entry.env, remote.entry],
+    [[unfilled], { ...INJECTED_ENV, TOKEN: filled }, { url: unfilled, headers: { H: filled } }],
   );
 });

@@ -137,7 +137,6 @@ import {
   withStateGuard,
   type LockedStateTransactionDeps,
 } from "../../transaction/with-state-guard.ts";
-import { withMovableFileSecrets } from "../file-secrets.ts";
 import { recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 import {
   assertSoleWorkflowClaimant,
@@ -448,15 +447,7 @@ async function prepareUpdateHandles(
   // moment (D-PO2-01, D-PO1-05).
   const saved = await readSavedOptions(locationsFor("user", cwd));
   const owner = optionOwnerOf(plugin, marketplaceRecordOf(args, preflight));
-  const options = declaredOptions(
-    await withMovableFileSecrets(resolveOptions(installable.declaredUserConfig, saved.of(owner)), {
-      scope: locations.scope,
-      cwd,
-      plugin,
-      marketplace,
-      owner,
-    }),
-  );
+  const options = declaredOptions(resolveOptions(installable.declaredUserConfig, saved.of(owner)));
   const handles: Partial<PrepHandles> = {};
 
   try {

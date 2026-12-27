@@ -166,7 +166,6 @@ import {
 } from "../../transaction/phase-ledger.ts";
 import { formatRollbackError } from "../../transaction/rollback.ts";
 import { authBundleFor } from "../auth-host.ts";
-import { withMovableFileSecrets } from "../file-secrets.ts";
 import {
   addMarketplaceToState,
   classifyAddError,
@@ -1406,12 +1405,7 @@ async function runInstallLedgerBody(
     ...(resolvedSha !== undefined && { resolvedSha }),
     ...(opts.resolvedVersion !== undefined && { resolvedVersion: opts.resolvedVersion }),
     pluginDataDir,
-    options: declaredOptions(
-      await withMovableFileSecrets(
-        resolveOptions(installable.declaredUserConfig, saved.of(owner)),
-        { scope: locations.scope, cwd, plugin, marketplace, owner },
-      ),
-    ),
+    options: declaredOptions(resolveOptions(installable.declaredUserConfig, saved.of(owner))),
     hooksFileWritten: false,
     hookEntries: [],
     agentHookFlags: {},

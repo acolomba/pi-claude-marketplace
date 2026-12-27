@@ -3374,7 +3374,6 @@
                   "marketplace": { "type": "string" },
                   "names": { "type": "array", "items": { "type": "string" } },
                   "undeclared": { "type": "array", "items": { "type": "string" } },
-                  "resavable": { "type": "array", "items": { "type": "string" } },
                   "reason": {
                     "anyOf": [
                       { "type": "string", "const": "secret" },

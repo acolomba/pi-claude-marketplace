@@ -42,6 +42,7 @@ import {
   withheldOf,
 } from "./marker.ts";
 import { safeSet } from "./safe-set.ts";
+import { secretFieldOf } from "./secret-command.ts";
 import {
   substituteAndInject,
   type McpFieldEncoder,
@@ -165,10 +166,16 @@ function sentHeaderValue(text: string, env: ClaudeEnv): string {
 }
 
 // The written value is what the adapter scans; the install-time reading adds
-// each set variable that a reference with a default names.
+// each set variable that a reference with a default names. A command of ours is
+// clean as it stands: it prints a text that is not blank, or it fails and the
+// server does not connect (D-PO5-02).
 function isCleanHeaderValue(value: unknown, env: ClaudeEnv): boolean {
   if (typeof value !== "string") {
     return false;
+  }
+
+  if (secretFieldOf(value) !== undefined) {
+    return true;
   }
 
   const installTime = installTimeHeaderValue(value, env);
@@ -203,7 +210,8 @@ function namesOptionWithoutText(value: unknown, env: ClaudeEnv): boolean {
  *   reason, such as an unset variable of the user.
  *
  * A reference with a default reads as the install-time rule resolves it
- * (D-CF1-13). The answer holds no value.
+ * (D-CF1-13). A command of ours, which gives the header a secret, is clean
+ * whatever `env` holds (D-PO5-02). The answer holds no value.
  */
 export function oauthAnswer(headers: unknown, env: ClaudeEnv): "stands" | "left-out" | "none" {
   const remote = translateMcpServer({ type: "http", headers }, undefined);

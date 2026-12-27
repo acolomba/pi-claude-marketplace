@@ -9,6 +9,7 @@ import {
   stampServers,
   userCarriedFields,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/adapter-entry.ts";
+import { secretFieldCommand } from "../../../extensions/pi-claude-marketplace/bridges/mcp/secret-command.ts";
 import { adapterFieldEncoder } from "../../../extensions/pi-claude-marketplace/bridges/mcp/substitute.ts";
 import { resolveOptions } from "../../../extensions/pi-claude-marketplace/domain/user-config.ts";
 
@@ -2254,6 +2255,17 @@ describe("stampServers", () => {
 
 describe("oauthAnswer", () => {
   const team = `\${${OWNED_TEAM}}`;
+  // D-PO5-02: the command also names the option `team`, whose variable is unset.
+  const command = secretFieldCommand({
+    plugin: "demo@/marketplaces/mp",
+    secretsFile: "/user/claude-plugins.secrets.json",
+    configFile: "/user/claude-plugins.json",
+    fieldClass: "remote",
+    parts: [
+      { kind: "option", name: OWNED_TEAM },
+      { kind: "secret", key: "token" },
+    ],
+  });
   for (const { title, headers, env, answer } of [
     {
       title: "stands for an option with a text",
@@ -2284,6 +2296,30 @@ describe("oauthAnswer", () => {
       headers: { "X-Team": team, "X-Org": "${PI_CM_UNSET}" },
       env: { [OWNED_TEAM]: "core" },
       answer: "none",
+    },
+    {
+      title: "stands for a command that prints a secret",
+      headers: { "X-Token": command },
+      env: {},
+      answer: "stands",
+    },
+    {
+      title: "is left out for an option with no text beside a command that prints a secret",
+      headers: { "X-Token": command, "X-Team": team },
+      env: {},
+      answer: "left-out",
+    },
+    {
+      title: "is none for a command of the user that names an unset variable",
+      headers: { "X-Token": "!op read op://vault/${PI_CM_UNSET}" },
+      env: {},
+      answer: "none",
+    },
+    {
+      title: "stands for a command of the user that names no variable",
+      headers: { "X-Token": "!op read op://vault/item" },
+      env: {},
+      answer: "stands",
     },
     {
       title: "is none for a header value that is not a string",
