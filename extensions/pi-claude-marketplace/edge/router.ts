@@ -89,7 +89,8 @@ export interface SubcommandHandlers {
   // D-54-01 / ENBL-01..04: enable/disable commands.
   enable: SubcommandHandler;
   disable: SubcommandHandler;
-  // D-PO1-07: `/claude:plugin configure` saves option values of a plugin.
+  // D-PO1-07 / D-PO3-05: `/claude:plugin configure` saves option values of a
+  // plugin, or lists its options.
   configure: SubcommandHandler;
   import: SubcommandHandler;
   marketplaceAdd: SubcommandHandler;
@@ -199,7 +200,7 @@ const USAGE_LINES_BEFORE_RELOAD = [
   "  autoapply [on|off] [--scope user|project] [--local]",
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]",
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]",
-  "  configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]",
+  "  configure <plugin>@<marketplace> [KEY=VALUE ...]",
   "  import [--scope user|project]",
   "  browse",
 ];

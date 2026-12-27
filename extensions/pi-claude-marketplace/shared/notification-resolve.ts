@@ -654,6 +654,7 @@ export const RAW_SURFACE_SEVERITY = {
   "usage-error": "error",
   "usage-info": "info",
   "autoapply-status": "info",
+  "plugin-options": "info",
   "reload-started": "info",
   "state-generation-refused": "error",
   "scope-roots-refused": "error",
@@ -670,6 +671,33 @@ export const RAW_SURFACE_SEVERITY = {
   "hook-notice": "info",
   "fork-result": "info",
 } as const satisfies Record<RawSurface["kind"], Severity>;
+
+/**
+ * Whether each raw kind, and the error of a command that threw, is the outcome
+ * of a command. A kind that is none can go out beside an outcome.
+ */
+export const IS_RAW_OUTCOME = {
+  "usage-error": true,
+  "usage-info": true,
+  "autoapply-status": true,
+  "plugin-options": true,
+  "reload-started": true,
+  "state-generation-refused": true,
+  "scope-roots-refused": true,
+  "internal-error": true,
+  diagnostic: false,
+  "scope-roots-shared": false,
+  "workflow-folder-shared": false,
+  "reconcile-aborted": false,
+  "plugin-path-skipped": false,
+  "state-generation-skipped": false,
+  "async-rewake-summary": false,
+  "stop-override-cap": false,
+  "mcp-config-notices": false,
+  "background-update": false,
+  "hook-notice": false,
+  "fork-result": false,
+} as const satisfies Record<RawSurface["kind"] | "internal-error", boolean>;
 
 /** D-13: a reconcile abort whose live cause has been serialized to text. */
 export interface ResolvedReconcileAborted {
@@ -758,6 +786,7 @@ export function resolveRawSurface(surface: RawSurface): ResolvedRawSurface {
       return resolveBackgroundUpdate(surface);
     case "usage-info":
     case "autoapply-status":
+    case "plugin-options":
     case "async-rewake-summary":
     case "stop-override-cap":
     case "hook-notice":

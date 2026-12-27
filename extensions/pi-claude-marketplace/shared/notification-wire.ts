@@ -715,6 +715,42 @@ const AUTOAPPLY_STATUS_PAYLOAD = Type.Object(
   { additionalProperties: false },
 );
 
+/** D-PO3-05: the declared options of a plugin and their states. It has no value (D-PO1-09). */
+const PLUGIN_OPTIONS_PAYLOAD = Type.Object(
+  {
+    ...RAW_ENVELOPE_FIELDS,
+    kind: Type.Literal("plugin-options"),
+    plugin: Type.String(),
+    lists: Type.Array(
+      Type.Object(
+        {
+          scopes: Type.Array(SCOPE),
+          options: Type.Array(
+            Type.Object(
+              {
+                key: Type.String(),
+                title: Type.String(),
+                required: Type.Boolean(),
+                sensitive: Type.Boolean(),
+                state: Type.Union([
+                  Type.Literal("set"),
+                  Type.Literal("not-set"),
+                  Type.Literal("not-usable"),
+                  Type.Literal("unreadable"),
+                ]),
+                reason: Type.Optional(Type.String()),
+              },
+              { additionalProperties: false },
+            ),
+          ),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+  },
+  { additionalProperties: false },
+);
+
 const DIAGNOSTIC_PAYLOAD = Type.Object(
   {
     ...RAW_ENVELOPE_FIELDS,
@@ -995,6 +1031,7 @@ export const NOTIFICATION_PAYLOAD_SCHEMA = Type.Union([
   USAGE_ERROR_PAYLOAD,
   USAGE_INFO_PAYLOAD,
   AUTOAPPLY_STATUS_PAYLOAD,
+  PLUGIN_OPTIONS_PAYLOAD,
   DIAGNOSTIC_PAYLOAD,
   ASYNC_REWAKE_SUMMARY_PAYLOAD,
   STOP_OVERRIDE_CAP_PAYLOAD,

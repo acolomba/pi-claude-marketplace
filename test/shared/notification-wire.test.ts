@@ -508,7 +508,7 @@ test("APL-04 / D-14: rejects needsApply on a reconcile-applied payload", () => {
   assert.strictEqual(valid, false);
 });
 
-const ASYNC_REWAKE_SUMMARY_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[15];
+const ASYNC_REWAKE_SUMMARY_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[16];
 
 function diagnosticPayload(): Record<string, unknown> {
   return {
@@ -622,7 +622,7 @@ test("rejects an async-rewake-summary payload that carries summary", () => {
   assert.strictEqual(valid, false);
 });
 
-const HOOK_NOTICE_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[21];
+const HOOK_NOTICE_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[22];
 
 function hookNoticePayload(): Record<string, unknown> {
   return {
@@ -666,7 +666,7 @@ test("D-CF5-14: rejects a hook-notice payload that carries summary in place of t
   assert.strictEqual(valid, false);
 });
 
-const RELOAD_STARTED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[22];
+const RELOAD_STARTED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[23];
 
 function reloadStartedPayload(): Record<string, unknown> {
   return {
@@ -707,7 +707,7 @@ test("RELOADCMD-D1: rejects a reload-started payload that carries a field beyond
   assert.strictEqual(valid, false);
 });
 
-const STATE_GENERATION_SKIPPED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[23];
+const STATE_GENERATION_SKIPPED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[24];
 
 function stateGenerationSkippedPayload(): Record<string, unknown> {
   return {
@@ -747,7 +747,7 @@ test("GEN-02: rejects a state-generation-skipped payload with an empty found val
   assert.strictEqual(valid, false);
 });
 
-const STATE_GENERATION_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[24];
+const STATE_GENERATION_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[25];
 
 function stateGenerationRefusedPayload(): Record<string, unknown> {
   return {
@@ -790,7 +790,7 @@ test("GEN-03: rejects a state-generation-refused payload that carries a reason",
   assert.strictEqual(valid, false);
 });
 
-const FORK_RESULT_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[25];
+const FORK_RESULT_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[26];
 
 function forkResultPayload(): Record<string, unknown> {
   return {
@@ -830,7 +830,7 @@ test("FMRUN-04: rejects a fork-result payload without the typed token", () => {
   assert.strictEqual(valid, false);
 });
 
-const SCOPE_ROOTS_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[26];
+const SCOPE_ROOTS_REFUSED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[27];
 
 function scopeRootsRefusedPayload(): Record<string, unknown> {
   return {
@@ -885,7 +885,7 @@ test("ISO-03 / D-SI-01: rejects a scope-roots-refused payload that carries a pat
   assert.strictEqual(valid, false);
 });
 
-const SCOPE_ROOTS_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[27];
+const SCOPE_ROOTS_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[28];
 
 function scopeRootsSharedPayload(): Record<string, unknown> {
   return {
@@ -922,7 +922,7 @@ test("ISO-01: rejects a scope-roots-shared payload without a relation", () => {
   assert.strictEqual(valid, false);
 });
 
-const WORKFLOW_FOLDER_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[28];
+const WORKFLOW_FOLDER_SHARED_MEMBER = NOTIFICATION_PAYLOAD_SCHEMA.anyOf[29];
 
 function workflowFolderSharedPayload(): Record<string, unknown> {
   return {
@@ -1439,3 +1439,46 @@ test("D-24: accepts a pending decline row carrying the catalog partial-update hi
   // assert
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
+
+/** A valid option list with one option, which has `fields` besides the required ones. */
+function optionListPayload(fields: Record<string, unknown>): Record<string, unknown> {
+  return {
+    schemaVersion: 1,
+    origin: { kind: "command", commandId: "plugin configure", invocationId: "test-run" },
+    kind: "plugin-options",
+    severity: "info",
+    needsReload: false,
+    plugin: "demo@tools",
+    lists: [
+      {
+        scopes: ["project", "user"],
+        options: [
+          { key: "url", title: "", required: true, sensitive: false, state: "set", ...fields },
+        ],
+      },
+    ],
+  };
+}
+
+for (const { title, fields, expected } of [
+  { title: "accepts an option without a reason", fields: {}, expected: true },
+  {
+    title: "accepts an option with a reason",
+    fields: { state: "unreadable", reason: "claude-plugins.json cannot be read" },
+    expected: true,
+  },
+  { title: "rejects an unknown state", fields: { state: "not set" }, expected: false },
+  { title: "rejects a member for the value", fields: { value: "marked" }, expected: false },
+  { title: "rejects a member for the default", fields: { default: "marked" }, expected: false },
+]) {
+  test(`D-PO3-05: ${title}`, () => {
+    // arrange
+    const validator = Compile(NOTIFICATION_PAYLOAD_SCHEMA);
+
+    // act
+    const valid = validator.Check(optionListPayload(fields));
+
+    // assert
+    assert.strictEqual(valid, expected);
+  });
+}

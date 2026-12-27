@@ -34,6 +34,8 @@ import type {
   PluginInfoRow,
   PluginFailedMessage,
   PluginNotificationMessage,
+  PluginOptionsSurface,
+  PluginOptionState,
   PluginPartiallyInstalledMessage,
   PluginReinstalledMessage,
   PluginUpdatedMessage,
@@ -1483,6 +1485,55 @@ function composeAutoapplyStatusText(surface: AutoapplyStatusSurface): string {
     : `Set autoapply to ${autoapplyValueToken(surface.set.value)} in ${autoapplyFileLabel(surface.set)}.\n\n${body}`;
 }
 
+const OPTION_STATE_WORDS = {
+  set: "set",
+  "not-set": "not set",
+  "not-usable": "not usable",
+} as const;
+
+/**
+ * D-PO3-05: an author's text on one line, so it cannot look like another
+ * option or like another line of the output. Control characters go too.
+ */
+function onOneLine(text: string): string {
+  return text.replaceAll(/[\s\p{Cc}]+/gu, " ").trim();
+}
+
+/** The words in the brackets of an option, such as `required, sensitive, not set` (D-PO3-05). */
+function optionWords(option: PluginOptionState): string {
+  return [
+    option.required ? "required" : "optional",
+    ...(option.sensitive ? ["sensitive"] : []),
+    option.state === "unreadable" ? option.reason : OPTION_STATE_WORDS[option.state],
+  ].join(", ");
+}
+
+/** The line of an option, with the reason below it when its saved value does not fit. */
+function pluginOptionLines(option: PluginOptionState): readonly string[] {
+  const title = onOneLine(option.title);
+  const name = title === "" ? option.key : `${option.key} -- ${title}`;
+  return [
+    `  ${name} (${optionWords(option)})`,
+    ...(option.state === "not-usable" ? [`    ${onOneLine(option.reason)}`] : []),
+  ];
+}
+
+/**
+ * D-PO3-05: the options of a plugin, and then the command that sets one. The
+ * command refuses a sensitive option (D-PO1-07), so a plugin with no other
+ * option gets no last line.
+ */
+function composePluginOptionsText({ plugin, lists }: PluginOptionsSurface): string {
+  const blocks = lists.map(({ options }) =>
+    [`Options for ${plugin}:`, ...options.flatMap(pluginOptionLines)].join("\n"),
+  );
+  const canSet = lists.some(({ options }) => options.some(({ sensitive }) => !sensitive));
+  return [
+    ...blocks,
+    ...(canSet ? [`Set values with /claude:plugin configure ${plugin} KEY=VALUE.`] : []),
+  ].join("\n\n");
+}
+
 /**
  * AUP-03 / D-PL8-10: Claude Code's background update notice with the host's
  * reload command (D-PL8-11, RELOADCMD-D1); a one-shot run gets no reload tail.
@@ -1618,6 +1669,8 @@ export function formatRawSurface(
       return [surface.usage, RAW_SURFACE_SEVERITY[surface.kind]];
     case "autoapply-status":
       return [composeAutoapplyStatusText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
+    case "plugin-options":
+      return [composePluginOptionsText(surface), RAW_SURFACE_SEVERITY[surface.kind]];
     case "diagnostic":
       return surface.lines.length === 0
         ? undefined

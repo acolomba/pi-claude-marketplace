@@ -50,6 +50,7 @@ import {
 import { errorMessage } from "../../shared/errors.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
+import { SCOPES } from "../../shared/types.ts";
 import { classifyReadPassThrow } from "../reconcile/apply-outcomes.ts";
 import { writeConfigUnderLock, writeFailureReason } from "../reconcile/config-setting.ts";
 import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
@@ -136,7 +137,7 @@ type RefusedSave = Extract<OptionSaveAnswer, { kind: "refused" }>;
 type SaveOutcome = { readonly kind: "saved"; readonly scopes: readonly SavedScope[] } | RefusedSave;
 
 /** One installation of the plugin, and the scope whose state records it. */
-interface InstalledPlugin {
+export interface InstalledPlugin {
   readonly scope: Scope;
   readonly record: PluginInstallRecord;
 }
@@ -159,14 +160,14 @@ function writeFailed(scope: Scope, err: unknown): RefusedSave {
   return refusedIn(scope, writeFailureReason(err), [redactAbsolutePaths(errorMessage(err))]);
 }
 
-/** The plugin's records, of the user scope before the project scope. */
-async function installedPlugins(
-  { plugin, marketplace, cwd }: OptionSaveRequest,
-  user: ScopedLocations,
+/** The plugin's records in `scopes`, in the order of `scopes`. It takes no lock. */
+export async function installedPlugins(
+  { plugin, marketplace, cwd }: Pick<OptionSaveRequest, "plugin" | "marketplace" | "cwd">,
+  scopes: readonly Scope[],
 ): Promise<readonly InstalledPlugin[]> {
   const found = await Promise.all(
-    [user, locationsFor("project", cwd)].map(async ({ scope, extensionRoot }) => {
-      const state = await loadState(extensionRoot);
+    scopes.map(async (scope) => {
+      const state = await loadState(locationsFor(scope, cwd).extensionRoot);
       const record = ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin);
       return record === undefined ? [] : [{ scope, record }];
     }),
@@ -285,7 +286,7 @@ async function saveOptions(
   current: ScopeConfig,
 ): Promise<SaveOutcome> {
   const { plugin, marketplace } = request;
-  const installed = await installedPlugins(request, user);
+  const installed = await installedPlugins(request, SCOPES);
   const [first] = installed;
   if (first === undefined) {
     return refusedIn("user", "not installed", []);

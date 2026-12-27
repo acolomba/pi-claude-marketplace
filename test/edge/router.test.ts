@@ -150,7 +150,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]\n" +
+  "  configure <plugin>@<marketplace> [KEY=VALUE ...]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
@@ -177,7 +177,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]\n" +
+  "  configure <plugin>@<marketplace> [KEY=VALUE ...]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +

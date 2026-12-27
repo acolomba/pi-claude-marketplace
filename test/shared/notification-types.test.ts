@@ -29,6 +29,8 @@ import {
   type PluginNotificationMessage,
   type PluginPartiallyInstalledMessage,
   type PluginPartiallyUpgradableMessage,
+  type PluginOptionsSurface,
+  type PluginOptionState,
   type PluginPathSkippedSurface,
   type PluginReinstalledMessage,
   type PluginRemoteMessage,
@@ -540,6 +542,18 @@ void ({ kind: "usage-info", usage: "Usage: x" } satisfies UsageInfoSurface);
 void ({ kind: "usage-error", message: "Unknown plugin" } satisfies UsageErrorSurface);
 // @ts-expect-error D-01: a usage surface is not a NotificationMessage
 void ({ kind: "usage-info", usage: "Usage: x" } satisfies NotificationMessage);
+const optionIdentity = { key: "url", title: "Server URL", required: true, sensitive: false };
+void ({ ...optionIdentity, state: "not-set" } satisfies PluginOptionState);
+void ({ ...optionIdentity, state: "not-usable", reason: "url" } satisfies PluginOptionState);
+// @ts-expect-error D-PO3-05: a value that does not fit carries its reason
+void ({ ...optionIdentity, state: "not-usable" } satisfies PluginOptionState);
+void ({
+  kind: "plugin-options",
+  plugin: "demo@tools",
+  lists: [{ scopes: ["user"], options: [{ ...optionIdentity, state: "set" }] }],
+} satisfies PluginOptionsSurface);
+// @ts-expect-error D-PO1-09: an option has no member for its value
+void ({ ...optionIdentity, state: "set", value: "marked" } satisfies PluginOptionState);
 void ({ kind: "diagnostic", header: "Warnings", lines: ["first"] } satisfies DiagnosticSurface);
 void ({ kind: "diagnostic", header: "Warnings", lines: [] } satisfies DiagnosticSurface);
 void ({

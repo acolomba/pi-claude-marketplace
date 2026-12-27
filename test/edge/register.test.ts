@@ -163,7 +163,7 @@ const EXPECTED_SESSIONFUL_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]\n" +
+  "  configure <plugin>@<marketplace> [KEY=VALUE ...]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  reload                                             activate pending plugin changes in the current session\n" +
@@ -189,7 +189,7 @@ const EXPECTED_ONE_SHOT_USAGE =
   "  autoapply [on|off] [--scope user|project] [--local]\n" +
   "  enable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
   "  disable <plugin>@<marketplace> [--scope user|project] [--local]\n" +
-  "  configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]\n" +
+  "  configure <plugin>@<marketplace> [KEY=VALUE ...]\n" +
   "  import [--scope user|project]\n" +
   "  browse\n" +
   "  marketplace <add|remove|rm|list|ls|info|update|autoupdate|noautoupdate> ...   (alias: market)\n" +
@@ -3848,7 +3848,7 @@ const COMMAND_ARGUMENT_CASES = [
     // D-PO1-09: configure repeats no argument, so its sentences are its own.
     verb: "configure",
     operand: "alpha@official mode=slow",
-    usage: "configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]",
+    usage: "configure <plugin>@<marketplace> [KEY=VALUE ...]",
     surplus:
       "Each argument after the plugin reference must be a KEY=VALUE pair. " +
       "Put quotes around a value with spaces.",

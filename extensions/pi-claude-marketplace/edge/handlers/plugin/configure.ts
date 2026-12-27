@@ -1,13 +1,15 @@
 // edge/handlers/plugin/configure.ts
 //
 // Thin-shim handler factory for
-// `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]`
-// (D-PO1-07). It reads the line itself and refuses it with fixed sentences:
+// `/claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]`. With pairs
+// it saves them (D-PO1-07), and with only the plugin it lists the plugin's
+// options (D-PO3-05). It reads the line itself and refuses it with fixed sentences:
 // the shared argument helpers repeat the typed text, and an argument with no
 // `=` can be the rest of a secret that the user did not quote (D-PO1-09). A key
 // ends at the first `=`, so a value can hold more of them.
 
 import { configurePlugin } from "../../../orchestrators/plugin/configure.ts";
+import { listPluginOptions } from "../../../orchestrators/plugin/option-list.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { tokenizeArgs } from "../../args.ts";
 import { isConfigFlag } from "../../flag-catalog.ts";
@@ -18,7 +20,7 @@ import { splitPluginMarketplaceRef, type PluginMarketplaceRef } from "./shared.t
 import type { TypedOption } from "../../../orchestrators/plugin/option-save.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
-const USAGE = "Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]";
+const USAGE = "Usage: /claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]";
 
 const FLAG_REFUSED =
   "configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.";
@@ -27,7 +29,6 @@ const CONFIG_FLAG_REFUSED =
   "Put the plugin reference first, then one or more KEY=VALUE pairs.";
 const REF_MISSING = "A <plugin>@<marketplace> reference is required.";
 const REF_REFUSED = "The first argument must be a <plugin>@<marketplace> reference.";
-const PAIR_MISSING = "At least one KEY=VALUE pair is required.";
 const PAIR_REFUSED =
   "Each argument after the plugin reference must be a KEY=VALUE pair. " +
   "Put quotes around a value with spaces.";
@@ -77,7 +78,7 @@ function parseConfigureLine(args: string): ParsedLine {
     return refused(PAIR_REFUSED);
   }
 
-  return pairs.length === 0 ? refused(PAIR_MISSING) : { ok: true, line: { ...target, pairs } };
+  return { ok: true, line: { ...target, pairs } };
 }
 
 /** Factory: returns the handler, which forwards the router's command run (D-05). */
@@ -90,7 +91,13 @@ export function makeConfigureHandler(): SubcommandHandler {
     }
 
     // The runtime context is read only once the arguments are valid.
+    const { pairs, ...target } = parsed.line;
+    if (pairs.length === 0) {
+      await listPluginOptions({ ctx, run, cwd: ctx.cwd, ...target, scopes: ["project", "user"] });
+      return;
+    }
+
     const projectTrusted = ctx.isProjectTrusted();
-    await configurePlugin({ ctx, run, cwd: ctx.cwd, projectTrusted, ...parsed.line });
+    await configurePlugin({ ctx, run, cwd: ctx.cwd, projectTrusted, ...target, pairs });
   };
 }

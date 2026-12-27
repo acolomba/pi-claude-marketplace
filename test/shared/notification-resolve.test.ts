@@ -2254,6 +2254,39 @@ describe("resolveRawSurface", () => {
     });
   });
 
+  test("D-PO3-05: keeps the option list of a plugin as the producer made it", () => {
+    // arrange
+    const surface = {
+      kind: "plugin-options",
+      plugin: "demo@tools",
+      lists: [
+        {
+          scopes: ["user"],
+          options: [
+            { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+          ],
+        },
+      ],
+    } as const;
+
+    // act
+    const resolved = resolveRawSurface(surface);
+
+    // assert
+    assert.deepStrictEqual(resolved, {
+      kind: "plugin-options",
+      plugin: "demo@tools",
+      lists: [
+        {
+          scopes: ["user"],
+          options: [
+            { key: "url", title: "Server URL", required: true, sensitive: false, state: "set" },
+          ],
+        },
+      ],
+    });
+  });
+
   test("keeps a plugin-path-skipped surface without a credential equal", () => {
     // arrange
     const surface = {

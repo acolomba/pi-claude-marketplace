@@ -11,8 +11,6 @@ import {
   CauseListError,
   StateLockHeldError,
 } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
-import { notifyUsageError } from "../../../../extensions/pi-claude-marketplace/shared/notification-dispatch.ts";
-import { resolveRawSurface } from "../../../../extensions/pi-claude-marketplace/shared/notification-resolve.ts";
 import { redactAbsolutePaths } from "../../../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
 import { piWithBothLoaded } from "../mock-pi.ts";
 
@@ -22,11 +20,6 @@ import type { CatalogFixture, FixtureMap } from "../fixture-types.ts";
 
 const COUNT_RULE: OptionRule = { type: "number", min: 1, max: 5 };
 const LOUD_RULE: OptionRule = { type: "boolean" };
-
-const MISSING_PAIR = {
-  message: "At least one KEY=VALUE pair is required.",
-  usage: "Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]",
-};
 
 /** The sentence of a typed text that does not fit its option. */
 function refusal(key: string, option: OptionRule, text: string): string {
@@ -59,7 +52,7 @@ function rowFixture(
 
 /** Catalog fixtures for plugin configure (D-PO1-07). */
 export const PLUGIN_CONFIGURE_FIXTURES: FixtureMap = {
-  "/claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]": {
+  "/claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]": {
     "configure-saved": rowFixture([block("user", configuredRow("demo", "user", "1.0.0"))]),
     "configure-saved-both-scopes": rowFixture([
       block("project", configuredRow("demo", "project", "1.0.0")),
@@ -157,13 +150,5 @@ export const PLUGIN_CONFIGURE_FIXTURES: FixtureMap = {
       ],
       "error",
     ),
-    "configure-missing-pair": {
-      pi: piWithBothLoaded(),
-      expectedSeverity: "error",
-      emit: (ctx, run): void => {
-        notifyUsageError(ctx, run, MISSING_PAIR);
-      },
-      present: () => resolveRawSurface({ kind: "usage-error", ...MISSING_PAIR }),
-    },
   },
 };

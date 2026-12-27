@@ -24,6 +24,7 @@ import type {
   PluginInfoComponentsResolved,
   PluginInfoMessage,
   PluginInfoRow,
+  PluginOptionState,
   PluginStatus,
   RenderedMcpConfigNotice,
   RetainedWorkflowStaging,
@@ -221,6 +222,16 @@ function wireRawSurface(
         kind: surface.kind,
         ...wireAutoapplyStatus(surface),
       };
+    case "plugin-options":
+      return {
+        ...envelope,
+        kind: surface.kind,
+        plugin: surface.plugin,
+        lists: surface.lists.map((list) => ({
+          scopes: [...list.scopes],
+          options: list.options.map((option) => wirePluginOption(option)),
+        })),
+      };
     case "diagnostic":
       return { ...envelope, kind: surface.kind, header: surface.header, lines: [...surface.lines] };
     case "async-rewake-summary":
@@ -281,6 +292,18 @@ function wireAutoapplyStatus(surface: Extract<ResolvedRawSurface, { kind: "autoa
     ...(surface.set !== undefined && {
       set: { scope: surface.set.scope, file: surface.set.file, value: surface.set.value },
     }),
+  };
+}
+
+/** D-PO3-05: one option of a plugin, field by field, so no other member goes out (D-PO1-09). */
+function wirePluginOption(option: PluginOptionState) {
+  return {
+    key: option.key,
+    title: option.title,
+    required: option.required,
+    sensitive: option.sensitive,
+    state: option.state,
+    ...("reason" in option && { reason: option.reason }),
   };
 }
 

@@ -221,18 +221,17 @@ Feature: Plugin usage errors
   Scenario Outline: Configure rejects a line that it cannot read and repeats nothing from it (D-PO1-09)
     When the user runs "/claude:plugin <arguments>"
     Then the result has these fields:
-      | kind         | usage-error                                                                      |
-      | severity     | error                                                                            |
-      | needs reload | false                                                                            |
-      | message      | <message>                                                                        |
-      | usage        | Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...] |
+      | kind         | usage-error                                                            |
+      | severity     | error                                                                  |
+      | needs reload | false                                                                  |
+      | message      | <message>                                                              |
+      | usage        | Usage: /claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...] |
 
     Examples:
       | arguments                                       | message                                                                                                                  |
       | configure                                       | A <plugin>@<marketplace> reference is required.                                                                          |
       | configure demo mode=slow                        | The first argument must be a <plugin>@<marketplace> reference.                                                           |
       | configure mode=slow@fixtures mode=slow          | The first argument must be a <plugin>@<marketplace> reference.                                                           |
-      | configure demo@fixtures                         | At least one KEY=VALUE pair is required.                                                                                 |
       | configure demo@fixtures mode                    | Each argument after the plugin reference must be a KEY=VALUE pair. Put quotes around a value with spaces.                |
       | configure demo@fixtures =slow                   | Each argument after the plugin reference must be a KEY=VALUE pair. Put quotes around a value with spaces.                |
       | configure demo@fixtures mode=O'Brien region=eu  | Quotes must enclose a whole value. To type a value that holds a quote, enclose it in the other kind, such as KEY="it's". |

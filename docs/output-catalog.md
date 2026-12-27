@@ -5950,13 +5950,17 @@ Triggered when either layer config of the scope fails CFG-03 validation, because
 
 ______________________________________________________________________
 
-## `/claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]`
+## `/claude:plugin configure <plugin>@<marketplace> [KEY=VALUE ...]`
 
 The command saves option values of one installed plugin (D-PO1-07). The values go into `pluginConfigs` in the user scope's `claude-plugins.json`, also for a plugin that only the project installed (D-PO1-01). The command checks every pair before it writes. When one pair does not fit, it saves nothing. Options that the line does not name keep their values. The command takes no flag and uses no network. No message repeats a value that the user typed or saved (D-PO1-09).
 
 After the save, the command brings `mcp-adapter.json` up to date in each scope where the plugin is installed and enabled: first in the user scope, then in the project scope, each under its own lock. It holds back each server whose options have no usable value, and it releases a held-back server whose options now have one. So one `/reload` is enough (D-PO1-06). It leaves the project file as it is when Pi does not trust the project. The command shows its rows first and then the MCP config notices. They name each server of the plugin that is still held back: see [MCP server left out](#mcp-server-left-out-d-pg10-21-d-pg10-11).
 
 A config that is not valid stops the command before it changes a file, and so does a missing base config whose absence protects installed plugins. The command then prints the same block as `pending`: see [`/claude:plugin pending`](#claudeplugin-pending). When the user scope's state file cannot be read, the failed row is named `state.json`.
+
+The command checks the line before it reads a file, and a line that it cannot read is a usage error. It has its own sentences for a missing reference, for a first argument that is no reference, for a quote that does not enclose a whole value, for a flag, and for an argument that is no pair. None of them repeats an argument, because an argument can hold a part of a secret (D-PO1-09).
+
+With only the plugin on the line, the command lists the plugin's options and changes nothing: see [Plugin options](#plugin-options-d-po3-05).
 
 ### The values of an enabled plugin
 
@@ -6087,18 +6091,6 @@ A plugin operation has failed.
 ```
 
 The command writes the user scope's file, so it takes the user scope's lock for a plugin of either scope. The row stands in the user scope. Severity `error`; no reload-hint.
-
-### Usage error -- no pair
-
-<!-- catalog-state: configure-missing-pair -->
-
-```text
-At least one KEY=VALUE pair is required.
-
-Usage: /claude:plugin configure <plugin>@<marketplace> KEY=VALUE [KEY=VALUE ...]
-```
-
-The command checks the line before it reads a file. It has its own sentences for a missing reference, for a first argument that is no reference, for a quote that does not enclose a whole value, for a flag, and for an argument that is no pair. None of them repeats an argument, because an argument can hold a part of a secret (D-PO1-09). Severity `error`.
 
 ______________________________________________________________________
 
@@ -6355,6 +6347,37 @@ claude-plugins.json [user]: on
 ```
 
 An invalid config fails the command closed (D-03): it emits the failed `{invalid manifest}` block the load and `pending` print for that config (see `/claude:plugin pending`), shows no value, and a set then writes nothing, whichever config is invalid. A set that cannot take the scope's state lock, or cannot write the file, emits one failed row named by the file, such as `{lock held}`. The byte forms are locked by `test/shared/notification-grammar.test.ts` and `test/orchestrators/reconcile/autoapply-setting.test.ts`.
+
+### Plugin options (D-PO3-05)
+
+`/claude:plugin configure <plugin>@<marketplace>` emits the `plugin-options` kind. It lists the options that an installed plugin declares, in the order of its manifest, and says of each whether it is required, sensitive, and set. An option is set when the user saved a value that fits and is not empty. A default alone sets no option. No line shows a saved value or a default (D-PO1-09). The list takes no lock, writes nothing, and works for a disabled plugin. Severity `info`; no reload-hint.
+
+<!-- catalog-state: configure-list -->
+
+```text
+Options for demo@tools:
+  url -- Server URL (required, set)
+  depth -- Depth (optional, not set)
+  token -- API token (required, sensitive, not set)
+
+Set values with /claude:plugin configure demo@tools KEY=VALUE.
+```
+
+The key and the title stand on one line, also when the title holds a line break. An option with an empty title shows its key alone. The last line stands there only when at least one option is not sensitive, because `configure` does not save a sensitive option (D-PO1-02).
+
+<!-- catalog-state: configure-list-not-usable -->
+
+```text
+Options for demo@tools:
+  depth -- Depth (optional, not usable)
+    depth: It takes a number between 1 and 5.
+
+Set values with /claude:plugin configure demo@tools KEY=VALUE.
+```
+
+A saved value that does not fit its option has the reason below it. A sensitive option with a value in `claude-plugins.json` is not usable either.
+
+A plugin that is not installed, a record whose options do not parse, and a `state.json` that does not load give the failed row that a save gives: see [`/claude:plugin configure`](#claudeplugin-configure-pluginmarketplace-keyvalue-).
 
 ### Reload started (RELOADCMD-D1)
 

@@ -1,0 +1,211 @@
+// Owner suite for orchestrators/plugin/option-list.ts (D-PO3-05).
+//
+// Each case records a plugin in a case-owned hermetic tree, lists its options,
+// and states the one notification.
+
+import assert from "node:assert/strict";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+
+import { configurePlugin } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.ts";
+import { listPluginOptions } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-list.ts";
+import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
+import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+import { pluginRecord, seedState, stateFor } from "../scope-state-seeds.ts";
+
+import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
+import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
+import type { Notification } from "../../edge/notification-boundary.ts";
+import type { TestContext } from "node:test";
+
+const URL_OPTION = { url: { type: "string", title: "Server URL", description: "The server." } };
+const DEPTH_OPTION = { depth: { type: "number", title: "Depth", description: "The depth." } };
+
+const BOTH_SCOPES: readonly Scope[] = ["project", "user"];
+const SET_LINE = "Set values with /claude:plugin configure demo@catalog KEY=VALUE.";
+
+interface Tree {
+  readonly cwd: string;
+  readonly user: ScopedLocations;
+  readonly project: ScopedLocations;
+}
+
+async function createTree(t: TestContext): Promise<Tree> {
+  const { cwd } = await createHermeticEnvironment(t, "option-list-");
+  return { cwd, user: locationsFor("user", cwd), project: locationsFor("project", cwd) };
+}
+
+/** Records the plugin `demo@catalog` with `userConfig` in the scope of `loc`. */
+async function seedDemo(
+  loc: ScopedLocations,
+  userConfig: PluginInstallRecord["userConfig"],
+  enabled = true,
+): Promise<void> {
+  const record = { ...pluginRecord("/sources/catalog/demo", enabled), userConfig };
+  await seedState(loc.extensionRoot, stateFor(loc.scope, "/sources/catalog", { demo: record }));
+}
+
+async function writeText(filePath: string, text: string): Promise<void> {
+  await mkdir(path.dirname(filePath), { recursive: true });
+  await writeFile(filePath, text, "utf8");
+}
+
+/** Lists the options of `demo@catalog` and gives the one notification. */
+async function list(
+  { cwd }: Tree,
+  scopes: readonly Scope[] = BOTH_SCOPES,
+): Promise<readonly Notification[]> {
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  const run = runWithNothingLoaded();
+  await listPluginOptions({ ctx, run, cwd, plugin: "demo", marketplace: "catalog", scopes });
+  verifyBoundary();
+  return notifications;
+}
+
+/** Saves one value for `demo@catalog` and gives the one notification. */
+async function save({ cwd }: Tree): Promise<readonly Notification[]> {
+  const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
+  await configurePlugin({
+    ctx,
+    run: runWithNothingLoaded(),
+    cwd,
+    projectTrusted: true,
+    plugin: "demo",
+    marketplace: "catalog",
+    pairs: [{ key: "url", text: "marked" }],
+  });
+  verifyBoundary();
+  return notifications;
+}
+
+for (const { scope, enabled } of [
+  { scope: "user", enabled: true },
+  { scope: "project", enabled: false },
+] as const) {
+  test(`D-PO3-05: lists the options of a ${scope} plugin, enabled ${enabled}, with the user's values`, async (t) => {
+    // arrange
+    const tree = await createTree(t);
+    await seedDemo(tree[scope], { ...URL_OPTION, ...DEPTH_OPTION }, enabled);
+    await writeText(
+      tree.user.baseConfigJsonPath,
+      JSON.stringify({ pluginConfigs: { "demo@catalog": { options: { url: "marked" } } } }),
+    );
+
+    // act
+    const notifications = await list(tree);
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          "Options for demo@catalog:\n  url -- Server URL (optional, set)\n" +
+          `  depth -- Depth (optional, not set)\n\n${SET_LINE}`,
+        severity: "info",
+      },
+    ]);
+  });
+}
+
+test("ISO-01: reads only the scopes of the request", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.user, URL_OPTION);
+  await writeText(tree.project.stateJsonPath, "{");
+
+  // act
+  const notifications = await list(tree, ["user"]);
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message: `Options for demo@catalog:\n  url -- Server URL (optional, not set)\n\n${SET_LINE}`,
+      severity: "info",
+    },
+  ]);
+});
+
+test("D-PG10-14: takes a record with no userConfig as a plugin without options", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.user, null);
+
+  // act
+  const notifications = await list(tree);
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    { message: "Options for demo@catalog:", severity: "info" },
+  ]);
+});
+
+test("D-PO3-05: fails in the user scope for a plugin that no scope records", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+
+  // act
+  const notifications = await list(tree);
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "A plugin operation has failed.\n\n● catalog [user]\n  ⊘ demo (failed) {not installed}",
+      severity: "error",
+    },
+  ]);
+});
+
+test("D-PG10-25: fails for a record whose options do not parse and lists no other scope", async (t) => {
+  // arrange
+  const tree = await createTree(t);
+  await seedDemo(tree.project, URL_OPTION);
+  await seedDemo(tree.user, "broken");
+
+  // act
+  const notifications = await list(tree);
+
+  // assert
+  assert.deepStrictEqual(notifications, [
+    {
+      message:
+        "A plugin operation has failed.\n\n● catalog [user]\n  ⊘ demo (failed) {unreadable}\n" +
+        "    cause: The plugin options in the install record of demo@catalog do not parse " +
+        "(userConfig is not an object). Run /claude:plugin disable demo@catalog --scope user and " +
+        "then /claude:plugin enable demo@catalog --scope user to restore them.",
+      severity: "error",
+    },
+  ]);
+});
+
+for (const { scope, row } of [
+  { scope: "user", row: "● state.json [user]\n  ⊘ state.json (failed) {unparseable}" },
+  { scope: "project", row: "● catalog [user]\n  ⊘ demo (failed) {unreadable}" },
+] as const) {
+  test(`D-PO3-05: gives the row of a save for a state.json of the ${scope} scope that does not load`, async (t) => {
+    // arrange
+    const tree = await createTree(t);
+    const other = scope === "user" ? tree.project : tree.user;
+    await seedDemo(other, URL_OPTION);
+    await writeText(tree.user.baseConfigJsonPath, "{}");
+    await writeText(tree[scope].stateJsonPath, "{");
+
+    // act
+    const notifications = await list(tree);
+    const saveNotifications = await save(tree);
+
+    // assert
+    assert.deepStrictEqual(notifications, [
+      {
+        message:
+          `A plugin operation has failed.\n\n${row}\n    cause: state.json at state.json is not ` +
+          "valid JSON: Expected property name or '}' in JSON at position 1 (line 1 column 2)",
+        severity: "error",
+      },
+    ]);
+    assert.deepStrictEqual(notifications, saveNotifications);
+  });
+}
