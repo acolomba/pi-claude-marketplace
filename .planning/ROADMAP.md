@@ -185,21 +185,25 @@ Plans:
   4. Where no dialog can open, `configure` with no value lists each option as required or optional, sensitive or not, and set or not set. `info` shows which options are set. Tab completion offers `configure`, the installed plugins that declare options, and their option keys (OPTCMD-04, OPTCMD-05).
   5. Each of these behaviors has a cucumber scenario that fails without the change.
 
-**Plans**: 5 plans
+**Plans**: 7 plans
 
 Plans:
 **Wave 1**
 - [ ] 03-01-PLAN.md — A plugin with an unset required option installs without `--partial`, and the install says how many options are not set
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 03-02-PLAN.md — `install --config KEY=VALUE` saves options after the install, and a refused pair saves nothing
+- [ ] 03-02-PLAN.md — `install --config KEY=VALUE` saves options after the install, a refused pair saves nothing, and no other command repeats what stands after `--config`
 - [ ] 03-03-PLAN.md — A hook, a skill, or a command that needs an unset required option is refused with the way out
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 03-04-PLAN.md — `configure` lists the options of a plugin, `info` shows them, and Tab offers their keys
+- [ ] 03-04-PLAN.md — `configure` with only a plugin lists its options and which are set
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 03-05-PLAN.md — The documents, the decision rows, and the changelog say how options are set and what an unset one stops
+- [ ] 03-05-PLAN.md — `info` shows the options of a plugin and which are set, before and after the install
+- [ ] 03-06-PLAN.md — Tab after `configure` offers the plugins with options and their option keys
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 03-07-PLAN.md — The documents, the decision rows, and the changelog say how options are set and what an unset one stops
 
 #### Phase 4: Secrets File and Lifecycle
 
