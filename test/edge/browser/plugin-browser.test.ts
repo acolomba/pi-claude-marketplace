@@ -15022,25 +15022,33 @@ describe("Update now", () => {
     });
   }
 
-  /** Runs an update that the command declines. The offer is `next` from then on. */
-  function decliner(next: () => Promise<BrowserResult>) {
+  /** Runs commands that end with `result`. The first one is an update that is declined. */
+  function answerer(next: () => Promise<BrowserResult>) {
     let answered = () => Promise.resolve(read(newestInPart));
     const actions: string[] = [];
-    const entry = installed({ status: "partially-upgradable", layer: "both" });
+    const lists = [market([installed({ status: "partially-upgradable", layer: "both" })])];
     const held = delayedCommand<undefined>();
-    const view = setup([market([entry])], {
+    const state = { next, held, lists, result: outcome({ ...unshown, info: undefined }) };
+    const view = setup(lists, {
       async perform({ action }) {
         actions.push(action);
         if (action === "info") {
           return answered();
         }
 
-        await held.promise;
-        answered = next;
-        return outcome({ ...unshown, info: undefined });
+        await state.held.promise;
+        answered = () => state.next();
+        return state.result;
       },
+      refresh: () => Promise.resolve([...state.lists]),
     });
-    return { view, actions, held };
+    return { view, actions, state };
+  }
+
+  /** Runs an update that the command declines. The offer is `next` from then on. */
+  function decliner(next: () => Promise<BrowserResult>) {
+    const { view, actions, state } = answerer(next);
+    return { view, actions, held: state.held };
   }
 
   const third = { ...newestInPart, version: "3.0.0" } as const;
@@ -15117,6 +15125,119 @@ describe("Update now", () => {
     assert.match(before, /‹ Info\n[\s\S]*\nUpdate available: 1\.0\.0 → 2\.0\.0\n/u);
     assert.match(view.screen(), /‹ Info\n/u);
     assert.doesNotMatch(view.screen(), /Update available/u);
+  });
+
+  /** Declines an update while its page is open, and holds the read that follows. */
+  async function heldRead() {
+    const slow = delayedCommand();
+    const { state, view } = answerer(() => slow.promise);
+    await view.press(right, enter, down, enter, " ", end, enter, escape);
+    state.held.resolve(undefined);
+    await setImmediate();
+    return { state, view, slow };
+  }
+
+  test("PBL-07: a late read after a declined update leaves what a later operation changed", async () => {
+    // arrange
+    const { state, view, slow } = await heldRead();
+    const off = installed({ status: "disabled", layer: "both", toggleLocal: true });
+    state.next = () => Promise.resolve(read(newestInPart));
+    state.result = outcome({ info: undefined });
+    state.lists = [market([off])];
+    const changed = await view.press(up, enter, end, enter);
+
+    // act
+    slow.resolve(read(third));
+    await setImmediate();
+
+    // assert
+    assert.match(changed, /‹ fmt\nStatus: +◍ disabled\n/u);
+    assert.equal(view.screen(), changed);
+  });
+
+  test("PBL-07: a late read leaves what a newer read of the same plugin found", async () => {
+    // arrange
+    const { state, view, slow } = await heldRead();
+    state.next = () => Promise.resolve(read({ ...third, version: "4.0.0" }));
+    const info = await view.press(escape, enter, end, enter);
+
+    // act
+    slow.resolve(read(third));
+    await setImmediate();
+
+    // assert
+    assert.match(info, /\nUpdate available: 1\.0\.0 → 4\.0\.0\n/u);
+    assert.equal(view.screen(), info);
+  });
+
+  test("PBL-07: no offer that a declined update made old stays when a later read fails too", async () => {
+    // arrange
+    const { state, view, slow } = await heldRead();
+    state.next = () => Promise.reject(new Error("broken"));
+    state.result = outcome({ info: undefined });
+    state.held = delayedCommand<undefined>();
+    await view.press(up, enter, end, enter, escape);
+    state.held.resolve(undefined);
+    await setImmediate();
+    slow.resolve(read(third));
+    await setImmediate();
+
+    // act
+    const info = await view.press(end, enter);
+
+    // assert
+    assert.match(info, /‹ Info\n[\s\S]*\nCode formatter\n/u);
+    assert.doesNotMatch(info, /Update available/u);
+  });
+
+  test("PBL-07: a declined update leaves the offer on the page of another plugin", async () => {
+    // arrange
+    const held = delayedCommand<undefined>();
+    const status = "partially-upgradable";
+    let isBroken = false;
+    const view = setup([market([installed({ status }), installed({ status, name: "lint" })])], {
+      async perform({ action, plugin: name = "" }) {
+        if (action !== "info") {
+          await held.promise;
+          isBroken = true;
+          return outcome({ ...unshown, info: undefined });
+        }
+
+        assert.ok(!isBroken);
+        const { info, ...rest } = read(newestInPart);
+        assert.ok(info);
+        return { ...rest, info: { ...info, name } };
+      },
+    });
+    await view.press(right, enter, down, enter, " ", end, enter, escape, escape, down, enter);
+    const before = await view.press(end, enter);
+
+    // act
+    held.resolve(undefined);
+    await setImmediate();
+
+    // assert
+    assert.match(before, /‹ Info\n● lint@[\s\S]*\nUpdate available: 1\.0\.0 → 2\.0\.0\n/u);
+    assert.match(view.screen(), /‹ Info\n● lint@[\s\S]*\nUpdate available: 1\.0\.0 → 2\.0\.0\n/u);
+  });
+
+  test("PBL-07: a form that the user left during its read gives the page the new offer", async () => {
+    // arrange
+    const slow = delayedCommand();
+    const { state, view } = answerer(() => slow.promise);
+    state.held.resolve(undefined);
+    await view.press(right, enter, down, enter, " ", end, enter, escape);
+    state.next = () => Promise.resolve(read(third));
+
+    // act
+    slow.resolve(read(third));
+    await setImmediate();
+
+    // assert
+    const page = view.screen();
+    assert.match(page, /‹ fmt\n/u);
+    assert.ok(page.includes(changedText), page);
+    assert.match(await view.press(end, enter), /\nUpdate available: 1\.0\.0 → 3\.0\.0\n/u);
   });
 
   test("PBL-07: a declined update opens no form for a user who left it", async () => {

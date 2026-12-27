@@ -992,6 +992,8 @@ export class PluginBrowser {
   private height = 0;
   private closed = false;
   private epoch = 0;
+  /** How many plugins this browser began to read. A read keeps its number. */
+  private reads = 0;
   private reading = false;
   /** Whether the last input chose something that waits for the end of the operation. */
   private isRefused = false;
@@ -1132,6 +1134,7 @@ export class PluginBrowser {
     },
   ): Promise<void> {
     const epoch = ++this.epoch;
+    const order = ++this.reads;
     const { markets } = this;
     this.reading = true;
     this.dropFrame();
@@ -1147,7 +1150,7 @@ export class PluginBrowser {
         } else {
           // A result can have renewed the lists during the read.
           const current = this.find(plugin, plugin.scope) ?? plugin;
-          open({ kind: "detail", plugin: current, info, dependents, offer });
+          open({ kind: "detail", plugin: current, info, dependents, offer, order });
           this.uncheckBarred(plugin, info);
           if (this.markets !== markets) {
             void this.inspectOpen();
@@ -1173,13 +1176,12 @@ export class PluginBrowser {
    * goes on meanwhile, and a failed read changes nothing. The form of an installation
    * reads its own offer, so this is for the page behind it and for the form of an update or a reinstall. A
    * read that began before such a form opened can lack its offer, and then reads again.
-   * PBL-07: when the command refused what a form showed, a failed read leaves no offer,
-   * because the known one is old.
    */
-  private async inspectOpen(isRefused = false): Promise<void> {
+  private async inspectOpen(): Promise<void> {
     const { markets } = this;
-    const known = this.positions().find(({ page: { kind } }) => kind === "detail")?.page;
-    const plugin = known?.kind === "detail" && this.find(known.plugin, known.plugin.scope);
+    const order = ++this.reads;
+    const known = this.openDetail();
+    const plugin = known && this.find(known.plugin, known.plugin.scope);
     if (!plugin) {
       return;
     }
@@ -1203,16 +1205,19 @@ export class PluginBrowser {
 
       const shown = this.page;
       const { dependents, offer } = read;
-      renewInspection(this.positions(), { plugin, info, dependents, offer });
+      renewInspection(this.positions(), { plugin, info, dependents, offer, order });
       this.uncheckBarred(plugin, info);
       // A page that stays the same keeps its frame, so no key is lost before the next one.
       if (this.page !== shown) {
         this.redraw();
       }
-    } else if (isRefused) {
-      renewInspection(this.positions(), { ...known, offer: undefined });
-      this.redraw();
     }
+  }
+  /** The page of a plugin that is open, also behind its form or its Info. */
+  private openDetail(): Detail | undefined {
+    return this.positions()
+      .map(({ page }) => page)
+      .find((page) => page.kind === "detail");
   }
   /** Every open page, with the one that shows at the end. */
   private positions(): Position[] {
@@ -2864,17 +2869,30 @@ export class PluginBrowser {
       return true;
     }
 
+    const isRefused = isUnagreed(outcome);
+    if (isRefused) {
+      this.forgetOffer(command);
+    }
+
     if (await this.askForUpdate(outcome)) {
       return true;
     }
 
     await this.readOpenForm(form, isThere);
-    const isRefused = isUnagreed(outcome);
     if (markets || isRefused) {
-      void this.inspectOpen(isRefused);
+      void this.inspectOpen();
     }
 
     return true;
+  }
+  /** PBL-07: takes a refused offer off the open pages. It is old, whatever the next read finds. */
+  private forgetOffer({ plugin, marketplace, scope }: Command): void {
+    const known = this.openDetail();
+    const isShown = (of: PluginEntry) =>
+      of.name === plugin && of.marketplace === marketplace && of.scope === scope;
+    if (known && isShown(known.plugin)) {
+      renewInspection(this.positions(), { ...known, offer: undefined });
+    }
   }
   /** Reads what the page that stays open asks about. */
   private async readOpenForm(form: OfferForm | undefined, isThere: boolean): Promise<void> {
@@ -2894,7 +2912,8 @@ export class PluginBrowser {
    * PBL-07: the form of an update that would leave out more than it showed, or that has no
    * consent, reads the new offer and asks again. A consent for the old offer ends. The other
    * choices stay. The page behind gets the same read, so nothing has to draw the form again.
-   * Returns false when no such form asks.
+   * It reads the offer itself when the user left the form meanwhile. Returns false when no
+   * such form asks.
    */
   private async askForUpdate(outcome: Outcome): Promise<boolean> {
     const form = this.page;
@@ -2907,6 +2926,8 @@ export class PluginBrowser {
     const { page } = this;
     if (isUpdateForm(page)) {
       renewInspection(this.stack, page.detail);
+    } else {
+      void this.inspectOpen();
     }
 
     return true;

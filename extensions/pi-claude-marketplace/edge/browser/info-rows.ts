@@ -33,6 +33,8 @@ export interface InspectedPlugin {
   readonly dependents?: InstalledDependents | undefined;
   /** What the marketplace of an installed plugin offers now, when that was read. */
   readonly offer?: PluginInfoRow | undefined;
+  /** The number of the read among those of its browser. A later read has a higher one. */
+  readonly order?: number;
 }
 
 /** Writes a status as words. A list row keeps its hyphen. */

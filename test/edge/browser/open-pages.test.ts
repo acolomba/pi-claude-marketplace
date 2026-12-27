@@ -253,6 +253,24 @@ describe("renewInspection", () => {
     });
   }
 
+  for (const [title, order, isTaken] of [
+    ["leaves what a later read found", 1, false],
+    ["takes a read that began later", 3, true],
+  ] as const) {
+    test("PBL-07: " + title, () => {
+      // arrange
+      const page = { ...detail, order: 2 };
+      const renewed = [{ page }, { page: { kind: "info", of: page } as const }];
+
+      // act
+      renewInspection(renewed, { plugin: current, info: read, order });
+
+      // assert
+      const now = isTaken ? { kind: "detail", plugin: current, info: read, order } : page;
+      assert.deepStrictEqual(renewed, [{ page: now }, { page: { kind: "info", of: now } }]);
+    });
+  }
+
   test("D-RG17-17: gives the form of a reinstall another offer, and keeps its choices", () => {
     // arrange
     const offer: PluginInfoRow = { ...info, version: "2" };
