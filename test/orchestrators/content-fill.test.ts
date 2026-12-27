@@ -21,6 +21,7 @@ import {
   OptionInCommandError,
   RefusedPluginOptionError,
   UnreadablePluginOptionsError,
+  UnsetPluginOptionError,
 } from "../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
@@ -221,6 +222,7 @@ describe("isStartRefusal", () => {
     { error: new OptionInCommandError("note"), refuses: true },
     { error: new RefusedPluginOptionError("note", "a reason."), refuses: true },
     { error: new UnreadablePluginOptionsError("demo@catalog", "note"), refuses: true },
+    { error: new UnsetPluginOptionError("note", ["Set it."]), refuses: true },
     { error: new ContentOptionsUnavailableError("demo-greet", "a reason."), refuses: true },
     { error: new TypeError("a fault"), refuses: false },
     { error: "a text", refuses: false },

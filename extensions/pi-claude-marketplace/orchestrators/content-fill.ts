@@ -18,8 +18,8 @@
 // D-CF3-01), so the values go in after the arguments, and nothing reads the
 // text after that.
 //
-// D-PO2-07: `isStartRefusal` names every error that stops a start with a
-// message for the user. Any other error is a fault of the extension.
+// D-PO2-07 / D-PO3-04: `isStartRefusal` names every error that stops a start
+// with a message for the user. Any other error is a fault of the extension.
 
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -38,6 +38,7 @@ import {
   OptionInCommandError,
   RefusedPluginOptionError,
   UnreadablePluginOptionsError,
+  UnsetPluginOptionError,
 } from "../shared/errors-bridges.ts";
 
 import { appendMentionedFiles, NODE_MENTION_FILE_READER } from "./mention-attachments.ts";
@@ -165,10 +166,11 @@ const START_REFUSALS = [
   OptionInCommandError,
   RefusedPluginOptionError,
   UnreadablePluginOptionsError,
+  UnsetPluginOptionError,
   ContentOptionsUnavailableError,
 ] as const;
 
-/** Whether `error` stops a start with a message for the user or the model (T-01-24, D-PO2-07). */
+/** Whether `error` stops a start with a message for the user or the model (T-01-24, D-PO2-07, D-PO3-04). */
 export function isStartRefusal(error: unknown): error is Error {
   return START_REFUSALS.some((refusal) => error instanceof refusal);
 }

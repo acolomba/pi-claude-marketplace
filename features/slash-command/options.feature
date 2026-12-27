@@ -220,3 +220,38 @@ Feature: Slash command options
       | needs reload | false                                                                                                                                               |
       | message      | Plugin option "note" can't be read: the options in the install record of demo@fixtures do not parse. Disable and enable the plugin to restore them. |
       | usage        |                                                                                                                                                     |
+
+  Scenario: A typed command that needs an unset required option does not start (D-PO3-04)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the slash command "options" with this command file:
+      """
+      ---
+      description: Reports the token.
+      ---
+
+      Token: ${user_config.token}
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    When the user runs "/demo:options"
+    Then the result has these fields:
+      | kind         | usage-error                                                                                                                      |
+      | severity     | error                                                                                                                            |
+      | needs reload | false                                                                                                                            |
+      | message      | Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | usage        |                                                                                                                                  |
