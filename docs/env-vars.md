@@ -359,6 +359,10 @@ Every secret is a text there. The number 7 is `"7"`, and a boolean is `"true"` o
 
 The file is plain text, and its mode is 0600, so other users of the machine cannot read it. Each time the extension writes the file, it sets this mode. It also reads a file with a wider mode, and then it changes nothing and says nothing (`features/hook/options.feature`). On Windows, this mode has no effect (not tested). When you sync or share your Pi folder, leave the file out. `reset` does not delete it. The extension never reads a file of this name in a project (`features/hook/options.feature`). If the file is a symbolic link, the extension reads the file behind it but does not write to it, so a save of a secret fails (`test/persistence/secrets-io.test.ts`).
 
+The file protects a secret from other users of the machine only. A program that runs as you can read it, such as a command of the bash tool, a hook of another plugin, or an MCP server.
+
+Saved values and secrets belong to the name `<plugin>@<marketplace>`, not to the source of the marketplace. If another marketplace has the same name, a plugin of the same name from it gets your values and secrets too. For example, a project that Pi trusts can add a marketplace of that name from another source. So before you trust a project, look at the marketplaces and plugins that it declares.
+
 Only one value of an option counts (D-PO4-02, `features/hook/options.feature`):
 
 - The value in `claude-plugins.secrets.json` comes first, also when it does not fit the option.
