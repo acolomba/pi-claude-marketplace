@@ -240,6 +240,7 @@ Feature: Plugin usage errors
       | configure demo@fixtures --scope user mode=slow  | configure takes no flags. Put the plugin reference first, then one or more KEY=VALUE pairs.                              |
       | configure demo@fixtures --config mode=slow      | configure does not take --config. Put the plugin reference first, then one or more KEY=VALUE pairs.                      |
       | configure demo@fixtures --config=mode=slow      | configure does not take --config. Put the plugin reference first, then one or more KEY=VALUE pairs.                      |
+      | configure 'demo@fixtures --config slow'         | configure does not take --config. Put the plugin reference first, then one or more KEY=VALUE pairs.                      |
 
   Scenario Outline: A plugin command that does not take --config names the flag and repeats nothing after it (D-PO3-03, D-PO1-09)
     When the user runs "/claude:plugin <arguments>"

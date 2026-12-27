@@ -180,6 +180,11 @@ for (const { label, args, sentence } of [
     args: "demo@tools --marked --config=a=marked",
     sentence: CONFIG_FLAG_SENTENCE,
   },
+  {
+    label: "one quote around the reference and the option flag of install",
+    args: '"demo@tools --config marked"',
+    sentence: CONFIG_FLAG_SENTENCE,
+  },
 ]) {
   test(`D-PO1-09: rejects ${label} with a sentence that repeats no argument`, async () => {
     // arrange

@@ -12,7 +12,7 @@ import { configurePlugin } from "../../../orchestrators/plugin/configure.ts";
 import { listPluginOptions } from "../../../orchestrators/plugin/option-list.ts";
 import { notifyUsageError } from "../../../shared/notification-dispatch.ts";
 import { tokenizeArgs } from "../../args.ts";
-import { isConfigFlag } from "../../flag-catalog.ts";
+import { holdsConfigFlag, isConfigFlag } from "../../flag-catalog.ts";
 
 import { QUOTE_REFUSED, quotesEncloseWholeValues, splitOptionPair } from "./option-pairs.ts";
 import { splitPluginMarketplaceRef, type PluginMarketplaceRef } from "./shared.ts";
@@ -58,8 +58,10 @@ function parseConfigureLine(args: string): ParsedLine {
     return refused(QUOTE_REFUSED);
   }
 
-  // D-PO3-03: the flag of install is a likely slip here, so it is named.
-  if (line.some(isConfigFlag)) {
+  // D-PO3-03: the flag of install is a likely slip here, so it is named. One
+  // quote around the reference and the flag hides it, and the row of an unknown
+  // plugin would show the rest.
+  if (holdsConfigFlag(ref) || rest.some(isConfigFlag)) {
     return refused(CONFIG_FLAG_REFUSED);
   }
 
