@@ -11,6 +11,9 @@
  * the adapter only. It must never go to a file, a debug line, or a session
  * entry.
  *
+ * A server without an entry can find its name taken. The load then says so,
+ * without the definition (`taken-names.ts`).
+ *
  * The holder also keeps the set of the registered keys, which the tool limits
  * and the hooks bridge read to know the tools of these servers (D-PO5-04). Of
  * the keys that have one namespace in Pi, the set holds one at most.
@@ -39,19 +42,23 @@ import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { registerRuntimeServer } from "../../platform/mcp-runtime-register.ts";
 import { callMcpTool } from "../../platform/mcp-tool-call.ts";
+import { isSubagentChild } from "../../platform/subagent-child.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
+import { notifyMcpConfigNotices } from "../../shared/notification-dispatch.ts";
 import { settlesWithin } from "../../shared/settles-within.ts";
 import { SCOPES } from "../../shared/types.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
 
 import { isInFailure, walkEnabledRecords } from "./enabled-records.ts";
+import { takenNameNotice } from "./taken-names.ts";
 
 import type { McpConfigDoc } from "../../bridges/mcp/adapter-doc.ts";
 import type { ExtensionAPI, ExtensionContext } from "../../platform/pi-api.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ReadFailure, RecordServers } from "./enabled-records.ts";
+import type { NameHolder, WantedServer } from "./taken-names.ts";
 
 /** What each pass over the servers receives. */
 export interface RuntimeServerInput {
@@ -68,8 +75,9 @@ export interface RuntimeServers {
   readonly atSessionStart: (input: RuntimeServerInput) => Promise<void>;
   /**
    * Makes the registered servers those that the records want after a load, and
-   * connects each of them. It returns after `WAKE_WAIT_MS` at the latest, and
-   * the work goes on.
+   * connects each of them. It tells the user which of them it could not
+   * register because the name is taken. It returns after `WAKE_WAIT_MS` at the
+   * latest, and the work goes on.
    */
   readonly afterLoad: (input: RuntimeServerInput) => Promise<void>;
 }
@@ -81,17 +89,13 @@ export interface RuntimeServersDeps {
   readonly env: NodeJS.ProcessEnv;
 }
 
-/** One server that the records want, under the key that pi-mcp-adapter knows. */
-interface WantedServer {
-  readonly key: string;
-  readonly scope: Scope;
-  readonly marketplace: string;
-  readonly plugin: string;
+/** One server that the records want, with what pi-mcp-adapter starts. */
+interface MemoryServer extends WantedServer {
   readonly definition: Readonly<Record<string, unknown>>;
 }
 
 /** A registered server, and how its registration ends. */
-interface LiveServer extends WantedServer {
+interface LiveServer extends MemoryServer {
   readonly dispose: () => Promise<void>;
 }
 
@@ -106,9 +110,19 @@ interface BuildFacts {
   readonly unusedTool: string;
 }
 
+/** The servers that do not register because something else has their name, with its holder. */
+type TakenNames = ReadonlyMap<MemoryServer, NameHolder>;
+
+/** The servers to register, and those whose name something else has. */
+interface ServerChoice {
+  readonly servers: readonly MemoryServer[];
+  readonly taken: TakenNames;
+}
+
 /** What one pass over the records and the adapter's files found. */
-interface WantedServers {
-  readonly servers: readonly WantedServer[];
+interface WantedServers extends ServerChoice {
+  /** Every server that the records want, in record order. */
+  readonly found: readonly MemoryServer[];
   /** The scopes and records that could not be read, whose live servers stay. */
   readonly failures: readonly ReadFailure[];
 }
@@ -158,7 +172,7 @@ function memoryServersOf(
 }
 
 /** The servers that one record wants in the adapter's memory. */
-function wantedOf(record: RecordServers, facts: BuildFacts): WantedServer[] {
+function wantedOf(record: RecordServers, facts: BuildFacts): MemoryServer[] {
   const { scope, marketplace, plugin, pluginRoot, pluginData, description } = record;
   const file = facts.files.get(scope);
   if (file === undefined) {
@@ -191,22 +205,37 @@ function wantedOf(record: RecordServers, facts: BuildFacts): WantedServer[] {
   }));
 }
 
-/** Whether an entry of `mcp-adapter.json` has `key`, which wins in the adapter. */
-function hasEntry(files: AdapterFiles, key: string): boolean {
-  return [...files.values()].some((file) =>
-    Object.hasOwn(file.serverMaps.get(file.serverKey) ?? {}, key),
-  );
+/**
+ * The entry of `mcp-adapter.json` that has the name of `server`. An entry whose
+ * key differs only in `-` and `_` has the same namespace in Pi (ANAME-03), so it
+ * has the name too, but the exact key comes first. The file of the server's own
+ * scope comes first, because the server's own entry can be there.
+ */
+function entryHolderOf(files: AdapterFiles, server: WantedServer): NameHolder | undefined {
+  const scopes = [server.scope, ...SCOPES.filter((scope) => scope !== server.scope)];
+  const entries = scopes.flatMap((scope) => {
+    const file = files.get(scope);
+    return Object.entries(file?.serverMaps.get(file.serverKey) ?? {}).map(([key, entry]) => ({
+      key,
+      holder: { kind: "entry", scope, entry } as const,
+    }));
+  });
+  const namespace = foldedMcpServerKey(server.key);
+  const found =
+    entries.find(({ key }) => key === server.key) ??
+    entries.find(({ key }) => foldedMcpServerKey(key) === namespace);
+  return found?.holder;
 }
 
 /**
  * One server for each key and each namespace in Pi, in record order. A
  * project's server takes the place of the user's one with the same key.
  * Of two other servers that share a key or a namespace, the first one stays. A
- * key that an entry of the adapter's files has is left out.
+ * server whose name an entry of the adapter's files has is left out.
  */
-function chosenServers(wanted: readonly WantedServer[], files: AdapterFiles): WantedServer[] {
-  const chosen = new Map<string, WantedServer>();
-  for (const server of wanted) {
+function chosenServers(found: readonly MemoryServer[], files: AdapterFiles): ServerChoice {
+  const chosen = new Map<string, MemoryServer>();
+  for (const server of found) {
     const namespace = foldedMcpServerKey(server.key);
     const holder = chosen.get(namespace);
     if (holder === undefined || (holder.key === server.key && holder.scope !== server.scope)) {
@@ -216,7 +245,18 @@ function chosenServers(wanted: readonly WantedServer[], files: AdapterFiles): Wa
     }
   }
 
-  return [...chosen.values()].filter(({ key }) => !hasEntry(files, key));
+  const taken = new Map<MemoryServer, NameHolder>();
+  for (const server of found) {
+    const winner = chosen.get(foldedMcpServerKey(server.key));
+    const entry = entryHolderOf(files, server);
+    if (entry !== undefined) {
+      taken.set(server, entry);
+    } else if (winner !== undefined && winner !== server) {
+      taken.set(server, { kind: "server", server: winner });
+    }
+  }
+
+  return { servers: [...chosen.values()].filter((server) => !taken.has(server)), taken };
 }
 
 /** Reads the adapter's file of each scope. A file that cannot be read is left out. */
@@ -246,7 +286,7 @@ async function readAdapterFiles(scopes: readonly Scope[], cwd: string): Promise<
  */
 async function wake(
   events: RuntimeServerInput["pi"]["events"],
-  servers: readonly WantedServer[],
+  servers: readonly MemoryServer[],
   unusedTool: string,
 ): Promise<void> {
   await Promise.all(
@@ -260,8 +300,19 @@ async function wake(
   );
 }
 
+/** Whether both are the server of one name of one install record. */
+function isSameServer(first: WantedServer, second: WantedServer): boolean {
+  return (
+    first.scope === second.scope &&
+    first.marketplace === second.marketplace &&
+    first.plugin === second.plugin &&
+    first.key === second.key
+  );
+}
+
 /** Creates the holder. Creating it reads nothing and calls nothing on Pi. */
 export function createRuntimeServers({ keys, env }: RuntimeServersDeps): RuntimeServers {
+  const child = isSubagentChild(env);
   const live = new Map<string, LiveServer>();
   const unusedTool = `pcm_${randomUUID().replaceAll("-", "")}`;
   // The number of the newest pass. An older one whose load stopped waiting for
@@ -280,21 +331,28 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
       wantedOf(record, { cwd, files, env, unusedTool }),
     );
     const unread = scopes.filter((scope) => !files.has(scope)).map((scope) => ({ scope }));
-    return { servers: chosenServers(found, files), failures: [...failures, ...unread] };
+    return { found, ...chosenServers(found, files), failures: [...failures, ...unread] };
   };
 
   /**
    * Registers each server whose key and namespace are free, and returns those
-   * whose name the adapter holds already.
+   * whose name a live server or the adapter holds already.
    */
   const register = (
     { events }: RuntimeServerInput["pi"],
-    servers: readonly WantedServer[],
-  ): WantedServer[] => {
-    const held = new Set([...live.keys()].map(foldedMcpServerKey));
-    const taken: WantedServer[] = [];
+    servers: readonly MemoryServer[],
+  ): TakenNames => {
+    const held = new Map(
+      [...live.values()].map((server) => [foldedMcpServerKey(server.key), server]),
+    );
+    const taken = new Map<MemoryServer, NameHolder>();
     for (const server of servers) {
-      if (held.has(foldedMcpServerKey(server.key))) {
+      const holder = held.get(foldedMcpServerKey(server.key));
+      if (holder !== undefined) {
+        if (!isSameServer(holder, server)) {
+          taken.set(server, { kind: "server", server: holder });
+        }
+
         continue;
       }
 
@@ -303,7 +361,7 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
         live.set(server.key, { ...server, dispose: answer.dispose });
         keys.add(server.key);
       } else if (answer.kind === "taken") {
-        taken.push(server);
+        taken.set(server, { kind: "unknown" });
       } else {
         debugLog(`MCP server ${server.key} not registered: ${answer.kind}`);
       }
@@ -328,7 +386,39 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
     await Promise.all(ended.map(({ dispose }) => dispose()));
   };
 
-  const followLoad = async ({ pi, ctx }: RuntimeServerInput): Promise<void> => {
+  /**
+   * D-PO5-03: tells the user which servers did not start because their name is
+   * taken. NFR-2: the session can be gone, and then the load goes on. A
+   * background child has no user, so it writes a debug line.
+   */
+  const reportTaken = (
+    { ctx, snapshot }: RuntimeServerInput,
+    found: readonly MemoryServer[],
+    taken: TakenNames,
+  ): void => {
+    const notices = found.flatMap((server) => {
+      const holder = taken.get(server);
+      return (holder && takenNameNotice(server, holder)) ?? [];
+    });
+    if (notices.length === 0) {
+      return;
+    }
+
+    if (child) {
+      const names = notices.map(({ server }) => server).join(", ");
+      debugLog(`MCP servers not registered, because their names are taken: ${names}`);
+      return;
+    }
+
+    try {
+      notifyMcpConfigNotices(ctx, snapshot, notices);
+    } catch (error: unknown) {
+      debugLog(`notice about taken MCP server names not shown: ${errorMessage(error)}`);
+    }
+  };
+
+  const followLoad = async (input: RuntimeServerInput): Promise<void> => {
+    const { pi, ctx } = input;
     const pass = ++newest;
     const wanted = await wantedServers(ctx);
     if (pass !== newest) {
@@ -340,8 +430,9 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
       return;
     }
 
-    const taken = register(pi, wanted.servers);
-    if (taken.length > 0) {
+    const taken = new Map([...wanted.taken, ...register(pi, wanted.servers)]);
+    const refused = [...taken].flatMap(([server, { kind }]) => (kind === "unknown" ? server : []));
+    if (refused.length > 0) {
       // The adapter can still hold the files as they were when Pi loaded it.
       // Any call starts its runtime, which reads them again.
       await callMcpTool(pi.events, { server: unusedTool, tool: unusedTool, args: {} });
@@ -349,11 +440,20 @@ export function createRuntimeServers({ keys, env }: RuntimeServersDeps): Runtime
         return;
       }
 
-      for (const { key } of register(pi, taken)) {
-        debugLog(`MCP server ${key} not registered: another server has its name`);
+      const stillTaken = register(pi, refused);
+      for (const server of refused) {
+        taken.delete(server);
+      }
+
+      for (const [server, holder] of stillTaken) {
+        taken.set(server, holder);
+        debugLog(`MCP server ${server.key} not registered: another server has its name`);
       }
     }
 
+    // Before the wake calls, so a server that does not answer cannot hold the
+    // notice back.
+    reportTaken(input, wanted.found, taken);
     const enabled = [...live.values()].filter(({ definition }) => definition.disabled !== true);
     await wake(pi.events, enabled, unusedTool);
   };

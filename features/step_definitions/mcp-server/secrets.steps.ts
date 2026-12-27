@@ -1,8 +1,9 @@
 /**
  * @fileoverview Steps about the secrets of a plugin's MCP servers: the command
  * in an mcp-adapter.json entry that prints a secret, the state of an entry
- * after the user's Node moved (D-PO5-02), and what other processes hold while
- * a server uses a secret (OPTSEC-02).
+ * after the user's Node moved (D-PO5-02), what other processes hold while a
+ * server uses a secret (OPTSEC-02), an entry of the user that has the name of a
+ * server without an entry, and every start of a stub server (D-PO5-03).
  */
 
 import assert from "node:assert/strict";
@@ -10,10 +11,10 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { type DataTable, Given, Then } from "@cucumber/cucumber";
+import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { hookMcpCallScript } from "../../lib/hook-mcp-calls.ts";
-import { MCP_STUB_SERVER } from "../../lib/mcp-stub-server.ts";
+import { MCP_STUB_SERVER, readStubRequests } from "../../lib/mcp-stub-server.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { readModelScript, writeModelScript } from "../../lib/scripted-model/script.ts";
 
@@ -87,6 +88,19 @@ Given(
   },
 );
 
+// D-PO5-03: the way out that the notice on a taken name gives. Every other
+// member of the file stays.
+When(
+  "the user removes the mcp server {string} from the mcp-adapter.json file of the {word} scope",
+  async function (this: ScenarioWorld, entryName: string, scope: string) {
+    const file = path.join(this.scopeRoot(scope), "mcp-adapter.json");
+    const doc = JSON.parse(await readFile(file, "utf8")) as { mcpServers: Record<string, unknown> };
+    const { [entryName]: removed, ...mcpServers } = doc.mcpServers;
+    assert.notStrictEqual(removed, undefined, `${file} holds no entry "${entryName}"`);
+    await writeFile(file, `${JSON.stringify({ ...doc, mcpServers }, null, 2)}\n`);
+  },
+);
+
 // D-PO5-02: the argument of the command names a plugin, two files, and an
 // option, and it is not encrypted. The whole entry is compared, so a value of
 // the secret in any field fails here.
@@ -150,5 +164,17 @@ Then(
       found,
       table.hashes().map(({ file = "" }) => [file, `HOME=${home}`]),
     );
+  },
+);
+
+// D-PO5-03: each connection that a client opened to a stub server of any
+// plugin, in order. A second start of one server fails the table too.
+Then(
+  "of all stub mcp servers these start, one after the other:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const started = (await readStubRequests(this.profileHarness()))
+      .filter(({ method }) => method === "initialize")
+      .map(({ server, plugin }) => [server, plugin]);
+    assert.deepStrictEqual([["server", "plugin argument"], ...started], table.raw());
   },
 );
