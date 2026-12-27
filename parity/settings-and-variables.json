@@ -3,6 +3,42 @@
   "about": "Each row is a setting of Claude Code or an environment variable that changes how plugins work.",
   "rows": [
     {
+      "id": "env.var.ANTHROPIC_DEFAULT_FABLE_MODEL",
+      "capability": "Sets the model that the word `fable` selects, in an agent, a skill, a command, and a hook.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. Here the word selects the newest model of the family for which Pi has a key. Only a user who wants another version needs the variable.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.ANTHROPIC_DEFAULT_HAIKU_MODEL",
+      "capability": "Sets the model that the word `haiku` selects, and the one that Claude Code uses for its work in the background, such as the check of a prompt hook.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. Here the word selects the newest model of the family for which Pi has a key. Only a user who wants another version needs the variable.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.ANTHROPIC_DEFAULT_OPUS_MODEL",
+      "capability": "Sets the model that the word `opus` selects, in an agent, a skill, a command, and a hook.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. Here the word selects the newest model of the family for which Pi has a key. Only a user who wants another version needs the variable.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.ANTHROPIC_DEFAULT_SONNET_MODEL",
+      "capability": "Sets the model that the words `sonnet` and `opusplan` select, in an agent, a skill, a command, and a hook.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. Here each of the two words selects the newest model of the family for which Pi has a key. Only a user who wants another version needs the variable.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
       "id": "env.var.CLAUDE_ASYNC_AGENT_STALL_TIMEOUT_MS",
       "capability": "Sets how many milliseconds a subagent or an agent of a workflow may stay silent before Claude Code takes it for stuck.",
       "state": "open",
@@ -44,6 +80,15 @@
       "state": "open",
       "requirement": "PLDG-09",
       "note": "Proposed: deferred. This extension attaches only a file that a skill or command names in its own text (`skill.behavior.file-reference`), and the documentation does not say whether the variable also holds for those.",
+      "claudeCode": "2.1.358",
+      "source": "https://code.claude.com/docs/en/env-vars"
+    },
+    {
+      "id": "env.var.CLAUDE_CODE_DISABLE_LEGACY_MODEL_REMAP",
+      "capability": "Keeps an id of Opus 4.0 or 4.1 as it is when it is set to `1`. Without it, Claude Code runs the current Opus for such an id.",
+      "state": "open",
+      "requirement": "PLDG-09",
+      "note": "Proposed: deferred. Here such an id selects another Opus only when no provider with a key offers its own version. The variable would only turn an agent that runs into one that falls back to the model of the conversation.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -270,8 +315,23 @@
     {
       "id": "env.var.CLAUDE_CODE_SUBAGENT_MODEL",
       "capability": "Sets the model of each subagent that gets no model in another way.",
-      "state": "open",
-      "requirement": "PMDL-03",
+      "state": "shipped-with-limit",
+      "scenarios": [
+        "features/agent/invocation.feature :: CLAUDE_CODE_SUBAGENT_MODEL selects the model of an agent only when neither its file nor the call names one",
+        "features/agent/invocation.feature :: CLAUDE_CODE_SUBAGENT_MODEL selects the model of each agent of a call with several tasks and of a chain",
+        "features/skill/fork.feature :: A typed skill that forks runs its child on the model of CLAUDE_CODE_SUBAGENT_MODEL only when neither the skill nor its agent names one"
+      ],
+      "limits": [
+        {
+          "text": "An agent that a workflow, `/run` of pi-subagents, or another extension starts does not get the value, because no extension can set the model of such a start.",
+          "requirement": "PLDG-09"
+        },
+        {
+          "text": "An agent that no plugin installed does not get the value, because this extension leaves the user's own agents alone. An agent that an earlier release installed without the model of its plugin gets it, also when the plugin names a model, until a reinstall.",
+          "requirement": "PLDG-09"
+        }
+      ],
+      "note": "With a value that cannot run, the agent runs on the model of the conversation, and a warning says so. In Claude Code the agent fails. That difference is a limit of `frontmatter.agent.model`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
@@ -280,7 +340,7 @@
       "capability": "Runs every subagent and every agent of a workflow on one model when it is set to `1`, also one that names another model.",
       "state": "open",
       "requirement": "PLDG-09",
-      "note": "Proposed: deferred. It builds on `CLAUDE_CODE_SUBAGENT_MODEL`, which has no effect here yet.",
+      "note": "Proposed: deferred. `CLAUDE_CODE_SUBAGENT_MODEL` works without it. This one would replace the model that the author of an agent chose, and that needs a decision.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/env-vars"
     },
