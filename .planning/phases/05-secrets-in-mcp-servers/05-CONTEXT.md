@@ -1,7 +1,7 @@
 # Phase 5: Secrets in MCP Servers - Context
 
 **Gathered:** 2026-12-27
-**Status:** Ready for research and planning, after Phase 4 is built
+**Status:** Researched. Ready for planning, after Phase 4 is built
 
 <domain>
 ## Phase Boundary
@@ -78,9 +78,23 @@ The maintainer decided the two routes under pi-mcp-adapter on 2026-12-26 (D-PO-0
 - The results of other tools stay as they are. A model that reads the secrets file with bash gets its text.
 - `mcp.log`, npm's own logs, and the adapter's status screen are outside the reach of the extension. The document says so.
 
+### Changes after the research (2026-12-27; they win over the text above)
+
+The numbers name the rows of "Question 8" in `05-RESEARCH.md`.
+
+- **D-PO5-01:** A field gets a command only when it names a secret that has a value. An optional secret without a value gives an empty text, as today (7). `command`, `args`, `url`, and each other field that is not `env` or `headers` lead to the registration in memory (12).
+- **D-PO5-02:** The stage puts finished pieces of text into the argument, so the program expands nothing (2). The program reads the secrets file and then `claude-plugins.json`, because a value of a sensitive option can still stand there (3). It prints with `writeSync(1, ...)`, and the decision row names this one exception to IL-2 (6). Without Git Bash, the adapter uses `cmd.exe`, so on Windows the paths have double quotes and forward slashes (5). The option sync writes the command again when Node or the package moved. A project's entry then needs the adapter's approval again (14).
+- **D-PO5-03:** Our marked entry of a server that is registered in memory is always removed, also when the user edited it, because a kept entry stops the registration. The user's own fields stay in `_piClaudeMarketplace.serverChoices` (D-08-02) and go into the registration, `disabled` included. A field that cannot go there is reported (1). One server is registered for each key, and the project's record decides, as today. A user entry that blocks a project's server is reported as a taken name (11). A background child registers from the record and skips a key that an entry holds (8). A registration that is refused as already registered runs once more at `resources_discover`, and a test against the installed release proves it. The check of the home path covers secrets, and its reason never shows the value (13).
+- **The wake call and NFR-5:** The call can reach a remote server at a load without `autoapply`. It is allowed for an enabled record, and in a project only when Pi trusts it. The adapter already contacts each server that its cache does not know. The phase adds the decision row and its ID to NFR-5 before the registration is built.
+- **D-PO5-04:** The name of a tool does not show the route, so the hooks bridge and the tool limits ask for the set of keys that this session registered. The limits of `disallowed-tools` cover these tools before the registration lands, or in the same plan (10). An agent that grants a whole server but denies one of its tools gets no proxy tool, and its row warns (9).
+- **D-PO5-05:** The secrets go to the built-in registration only, never into `mcpValues` in general.
+- **D-PO5-06:** The handler covers `content`, `details`, and `structuredContent`, and it is registered before the hooks bridge. The adapter writes a large result to a temporary file (mode 0600) before any handler runs. The document says so (4).
+- **The hash in the adapter's cache:** a random name in `excludeTools`, new for each load.
+- **`${NAME}` inside a secret** is filled as in every saved value, after one check of Claude Code with a sensitive option.
+- **Documented limits:** white space at the ends of a secret is cut, a Pi binary without Node on `PATH` cannot run the program, and Windows and macOS were not run.
+
 ### The agent's discretion
 
-- Whether the hash in the adapter's cache gets a random part (point 11). It is worth it only when it is cheap.
 - The wording of rows, notices, and documents.
 
 </decisions>
