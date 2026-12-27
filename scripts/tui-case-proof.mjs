@@ -249,8 +249,8 @@ const rowFaults = {
     );
   },
   "lost group": (lines) => {
-    const group = / (?:Held|Not started): [^.]+\./u;
-    const row = lines.findIndex((line) => line.startsWith("  \u2298 ") && group.test(line));
+    const group = / (?:Held|Not started|Disabled, not reinstalled): [^.]+\./u;
+    const row = lines.findIndex((line) => /^ {2}[\u2713\u2298] /u.test(line) && group.test(line));
     assert.ok(row >= 0, "no result has a group of plugins that stayed");
     return lines.with(row, lines[row].replace(group, ""));
   },
@@ -294,6 +294,8 @@ const rowFaults = {
       ["Still needed by top@tools.", "Pruned: top@tools."],
       ["app stays at 1.0.0: version 2.0.0 falls", "Updated app: 1.0.0 \u2192 2.0.0. It falls"],
       ["Also enabled: lib@tools.", "lib@tools installed (dependency enabled)"],
+      ["app@tools [user]: unreadable.", "lib@tools [user]: unreadable."],
+      ["Pruned 1 unused dependency: fresh@tools", "Pruned 1 unused dependency: old@tools"],
     ];
     const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
     assert.ok(reason, "no failure");
@@ -679,7 +681,7 @@ async function changeLocalPlugins(root, fault) {
 }
 
 async function changeSavedData(root, fault, text) {
-  const [, plugin, marketplace] = /of "([^"@]+)@([^"]+)" in the/u.exec(text);
+  const [, plugin, marketplace] = /of "([^"@]+)@([^"]+)" (?:in|from) the/u.exec(text);
   const folder = path.join(root, "pi-claude-marketplace", "data", marketplace, plugin);
   if (fault === "lingering data") {
     return mkdir(folder);

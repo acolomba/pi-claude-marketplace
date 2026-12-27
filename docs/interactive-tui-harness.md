@@ -156,6 +156,20 @@ The result must name each plugin that did not get its new version. The pin has n
 
 The pin holds no plugin back, and its updates never fail or stop early. So three scenarios run only in Pi: "An update of several plugins says how far it is", "The result of a bulk update names each plugin by its cause" and "A bulk update that stops names what it did not start". The last one also compares the files of the other scope before and after the command.
 
+### Check what Reinstall plugins and Prune delete
+
+The scenarios of `Reinstall plugins` are in `features/plugin/tui/bulk.feature`, and those of `Prune unused dependencies` in `features/plugin/tui/prune.feature`. The first command runs the seven that the pin shares.
+
+```sh
+node scripts/tui-scenarios.mjs '^(Reinstall plugins|The form of a prune|A dry run names|A prune removes unused|A prune with nothing)'
+npm run test:cucumber:profile -- --profile adapter features/plugin/tui/bulk.feature features/plugin/tui/prune.feature --parallel 4
+node scripts/tui-compare.mjs --case B8-installed,B8-market,B9-disabled,P30-form,P31-dry,P32-prune,P32-none
+```
+
+Both commands delete saved data. The form of `Reinstall plugins` must open on `Keep data`, with the box off, and `Enter` there must start nothing. The form of a prune must say that the saved data goes, and a dry run must leave every file of both scopes as it was. The pin has no files, so only Pi can show this.
+
+Four scenarios of a prune run only in Pi. They keep a plugin that the user installed and a dependency of a disabled plugin, hold the lock of the scope, break a manifest, and change what is unused after a dry run.
+
 ### Replay a changed case
 
 Use `--record-selected DIRECTORY ID,ID` while you work on one area. Give the checker a new directory and the exact case IDs, separated by commas without spaces. Run the shared steps on the pin first. Then run the same scenarios in Pi. These examples use the adapter profile. For a case that also runs under the builtin profile, collect both profiles in that directory.

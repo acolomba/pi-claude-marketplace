@@ -1667,6 +1667,10 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A prune after a dry run removes what is unused then",
+  "A prune keeps what the user installed and what a disabled plugin needs",
+  "A prune that cannot read a plugin's dependencies removes nothing",
+  "A prune while another Pi works changes nothing",
   "A bulk update that stops names what it did not start",
   "An update of several plugins says how far it is",
   "The result of a bulk update names each plugin by its cause",

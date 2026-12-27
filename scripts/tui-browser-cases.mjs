@@ -467,6 +467,38 @@ const bulk = catalog(
     { ...held(user, false, tool), ...newer },
   ],
 );
+/** Removals left dependencies behind, which no plugin of these scopes needs any more. */
+const unused = {
+  ...catalog(
+    [tools(user), { ...more, scope: project }],
+    [
+      app,
+      { ...app, name: "gone", dependencies: ["lib@tools", "old@tools"] },
+      lib,
+      old,
+      { ...tool, name: "kit", dependencies: ["mid@more"] },
+      { ...tool, name: "mid" },
+      tool,
+    ],
+    [
+      held(user),
+      { ...held(user, false, lib), ...unasked },
+      { ...held(user, false, old), ...unasked },
+      { ...held(project, false, { ...tool, name: "mid" }), ...unasked },
+      held(project, false, tool),
+    ],
+  ),
+  uninstalled: ["gone@tools", "kit@more"],
+};
+/** The same for one dependency of User scope. */
+const oneUnused = {
+  ...catalog(
+    [tools(user)],
+    [app, { ...app, name: "gone", dependencies: ["lib@tools"] }, lib],
+    [held(user), { ...held(user, false, lib), ...unasked }],
+  ),
+  uninstalled: ["gone@tools"],
+};
 
 /** Pi leaves out these hooks. */
 const withoutHooks = (events, description) => ({
@@ -1123,6 +1155,109 @@ cases.push(
     "Enter End Enter Back Exit",
   ]),
   route(
+    "B8-installed",
+    catalog([tools(project), more], [app, tool], [held(project), held(user, false, tool)]),
+    "X Right Ctrl+A Down Enter Enter Home Enter Back Right Right Enter Back Exit",
+  ),
+  route(
+    "B8-market",
+    catalog(
+      [{ name: "extras", scope: project }, tools(project)],
+      [app, lib, fmt],
+      [app, lib, fmt].map((plugin) => held(project, false, plugin)),
+    ),
+    [
+      "X Right Right Down Enter",
+      ...click("Reinstall plugins"),
+      "Enter End Enter Back Right Enter Back Exit",
+    ],
+  ),
+  route(
+    "B9-disabled",
+    catalog(
+      [tools(project), more],
+      [app, lib, off, tool],
+      [
+        held(project),
+        { ...held(project, false, lib), ...newerInPart },
+        held(project, false, off, false),
+        held(user, false, tool, false),
+      ],
+    ),
+    [
+      "X Right Ctrl+A Down Enter Home Down Enter Enter Home Down Down Enter",
+      "Back Right Right Down Enter Back Exit",
+    ],
+  ),
+  route(
+    "P30-form",
+    catalog([{ name: "extras", scope: user }, tools(project)], [fmt, app], [held(project)]),
+    [
+      "X Right Ctrl+A End Enter Back Back Left Enter Enter Enter",
+      "Back Right Ctrl+A End Enter Space Down Space",
+      ...click("User (all projects)"),
+      ...click("[x]"),
+      "Back Back Exit",
+    ],
+  ),
+  route(
+    "P31-dry",
+    unused,
+    "X Right Ctrl+A End Enter Down Space End Enter Back Right Right Enter Back Exit",
+  ),
+  route(
+    "P32-prune",
+    unused,
+    "X Right Ctrl+A End Enter End Enter Back Ctrl+S Ctrl+S Right Right Enter Back Exit",
+  ),
+  route(
+    "P32-none",
+    catalog([tools(user)], [app], [held(user)]),
+    "X Right Ctrl+A End Enter End Enter Enter Down Space End Enter Back Right Right Exit",
+  ),
+  route(
+    "P33-kept",
+    {
+      ...catalog(
+        [tools(user)],
+        [
+          { ...app, dependencies: ["dep@tools"] },
+          { ...app, name: "dep" },
+          { ...app, name: "free" },
+          { ...app, name: "gone", dependencies: ["own@tools", "free@tools"] },
+          { ...app, name: "own" },
+        ],
+        [
+          held(user, false, app, false),
+          { ...held(user, false, { ...app, name: "dep" }), ...unasked },
+          { ...held(user, false, { ...app, name: "free" }), ...unasked },
+          held(user, false, { ...app, name: "own" }),
+        ],
+      ),
+      uninstalled: ["gone@tools"],
+    },
+    "X Right Ctrl+A End Enter End Enter Back Exit",
+    "The pin has a rule of its own for unused dependencies, and no files.",
+  ),
+  route(
+    "P34-locked",
+    oneUnused,
+    "X Right Ctrl+A End Enter Down Space End Enter Enter End Enter Back Exit",
+    "The pin has no lock, so its prune goes through.",
+  ),
+  route(
+    "P34-unreadable",
+    oneUnused,
+    "X Right Ctrl+A End Enter Down Space End Up Space Back Back Exit",
+    "The pin reads no manifest, so none can break. The comparison ends in the form.",
+  ),
+  route(
+    "P34-changed",
+    oneUnused,
+    "X Right Ctrl+A End Enter Down Space End Enter Back Right Right Enter Back Exit",
+    "No other Pi works beside the pin, so the comparison ends after the dry run.",
+  ),
+  route(
     "X32-closed",
     catalog([tools(project)], [app], [{ ...held(project), ...newer }]),
     "X Right Enter Down Enter Enter Interrupt",
@@ -1355,8 +1490,10 @@ cases.push(
     "X Enter Down Enter Up Enter Down Space End " + cancel,
     "The sources of the pin never move, so the comparison ends before the install.",
   ),
-  // Beside `Fetch plugins` and `Reinstall plugins` the page of a marketplace packs its rows
-  // on a small screen, so Q1 ends before it. Q2 shows the boxes of a catalog.
+  // With `Fetch plugins`, an installed plugin and a long source, the pin has eight actions on
+  // the page of a marketplace, so it packs that page at 60 by 20. Three of them, `Update
+  // marketplace`, `Enable autoupdate` or `Disable autoupdate`, and `Remove marketplace`, are
+  // not in Pi yet. Until then Q1 ends before that page. Q2 shows the boxes of a catalog.
   route(
     "Q1-box",
     everyStatus,
@@ -4358,6 +4495,57 @@ const branches = [
     "bulk",
     "Update plugins with nothing to do changes nothing",
     [["B7-none", [], 8, "false reload"]],
+  ],
+  [
+    "bulk",
+    "Reinstall plugins opens on Keep data and keeps what the user wants to keep",
+    [["B8-installed", [], 19, "lost data"]],
+  ],
+  [
+    "bulk",
+    "Reinstall plugins of a marketplace touches no other marketplace",
+    [["B8-market", [], 20, "lost data"]],
+  ],
+  [
+    "bulk",
+    "Reinstall plugins leaves disabled plugins alone and names them",
+    [["B9-disabled", [], 17, "lost group"]],
+  ],
+  [
+    "prune",
+    "The form of a prune starts on User without a dry run",
+    [["P30-form", [], 16, "wrong scope"]],
+  ],
+  [
+    "prune",
+    "A dry run names what would go and changes nothing",
+    [["P31-dry", [], 19, "write on cancel"]],
+  ],
+  [
+    "prune",
+    "A prune removes unused dependencies and names them",
+    [["P32-prune", [], 23, "lingering data"]],
+  ],
+  ["prune", "A prune with nothing to remove says so", [["P32-none", [], 8, "false reload"]]],
+  [
+    "prune",
+    "A prune keeps what the user installed and what a disabled plugin needs",
+    [["P33-kept", [], 18, "lost data"]],
+  ],
+  [
+    "prune",
+    "A prune while another Pi works changes nothing",
+    [["P34-locked", [], 14, "write on cancel"]],
+  ],
+  [
+    "prune",
+    "A prune that cannot read a plugin's dependencies removes nothing",
+    [["P34-unreadable", [], 16, "wrong reason"]],
+  ],
+  [
+    "prune",
+    "A prune after a dry run removes what is unused then",
+    [["P34-changed", [], 14, "wrong reason"]],
   ],
 ];
 

@@ -7134,6 +7134,13 @@ describe("a second operation while one runs", () => {
     });
   }
 
+  const ended = (name: string): BulkMember => ({
+    name,
+    kind: "done",
+    reasons: [],
+    isPartial: false,
+    lines: ["held@tools [project]: done."],
+  });
   for (const [verb, start, partial, lines] of [
     ["enable", [right, down, enter, enter], {}, ["Enabled off."]],
     ["disable", running.disable.start, {}, ["Disabled held in Base."]],
@@ -7152,6 +7159,18 @@ describe("a second operation while one runs", () => {
       [...toHeld, down, down, enter, end, enter],
       { change: { kind: "reinstalled" }, notes: ["Data kept."] },
       ["Reinstalled held. Data kept."],
+    ],
+    [
+      "reinstalling plugins",
+      [...toReinstallAll, home, enter],
+      { bulk: { members: [ended("held")], notes: [] } },
+      ["Reinstalled 1 plugin.", "held@tools [project]: done."],
+    ],
+    [
+      "prune",
+      [...toPrune, end, enter],
+      { bulk: { members: [ended("held@tools")], notes: [] } },
+      ["Pruned 1 unused dependency: held@tools", "held@tools [project]: done."],
     ],
   ] satisfies [string, string[], Partial<BrowserResult>, string[]][]) {
     test("PBO-03: " + verb + " has no Cancel, and it ends after the browser closes", async () => {
@@ -7178,7 +7197,7 @@ describe("a second operation while one runs", () => {
       // assert
       assert.match(
         working,
-        /\n(?:Enabling|Disabling|Uninstalling|Updating|Reinstalling) (?:off|held)…\n/u,
+        /\n(?:Enabling|Disabling|Uninstalling|Updating|Reinstalling|Pruning) (?:off|held|plugins|unused dependencies)…\n/u,
       );
       assert.equal(after, working);
       assert.doesNotMatch(working, /\^X/u);

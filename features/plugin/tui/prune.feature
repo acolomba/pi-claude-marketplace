@@ -244,3 +244,211 @@ Feature: Plugin TUI prune
       /claude:plugin prune --scope user
       1\u20132 of 2
       """
+
+  Scenario: A prune keeps what the user installed and what a disabled plugin needs
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | dep          |
+      | dep  | 1.0.0   |              |
+      | free | 1.0.0   |              |
+      | gone | 1.0.0   | own, free    |
+      | own  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install gone@tools --scope user"
+    Given the user has run "/claude:plugin install own@tools --scope user"
+    Given the user has run "/claude:plugin uninstall gone@tools --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin disable app@tools --scope user"
+    Given the plugin "own@tools" has written the file "notes.txt" with the text "Notes of own" to its data directory in the user scope
+    Given the plugin "dep@tools" has written the file "notes.txt" with the text "Notes of dep" to its data directory in the user scope
+    Given the plugin "free@tools" has written the file "notes.txt" with the text "Notes of free" to its data directory in the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A End Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      Reinstall plugins
+      ❯ Prune unused dependencies
+      ✓ Pruned 1 unused dependency: free@tools
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | false   |
+      | dep@tools | 1.0.0   | true    |
+      | own@tools | 1.0.0   | true    |
+    Then the user scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | dep-skill |
+      | skill | own-skill |
+    Then the prune has kept the file "notes.txt" with the text "Notes of own" of "own@tools" in the user scope
+    Then the prune has kept the file "notes.txt" with the text "Notes of dep" of "dep@tools" in the user scope
+    Then the prune has removed the data directory of "free@tools" from the user scope
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A prune while another Pi works changes nothing
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   |              |
+      | gone | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install gone@tools --scope user"
+    Given the user has run "/claude:plugin uninstall gone@tools --scope user"
+    Given another process holds the state lock of the user scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the files of the user scope are remembered
+    When the user presses "Right Ctrl+A End Enter Down Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      Reinstall plugins
+      ❯ Prune unused dependencies
+      ✓ Would prune 1 unused dependency: lib@tools
+      """
+    When the user presses "Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Prune
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      [ ] Dry run
+      The saved data of what it removes is deleted.
+      ❯ Prune
+      ⊘ Prune failed: lock held. See Messages.
+      """
+    Then the files of the user scope are unchanged
+    When the other process releases the state lock of the user scope
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      Reinstall plugins
+      ❯ Prune unused dependencies
+      ✓ Pruned 1 unused dependency: lib@tools
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+    Then the user scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | app-skill |
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A prune that cannot read a plugin's dependencies removes nothing
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   |              |
+      | gone | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install gone@tools --scope user"
+    Given the user has run "/claude:plugin uninstall gone@tools --scope user"
+    Given the published plugin "app" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the files of the user scope are remembered
+    When the user presses "Right Ctrl+A End Enter Down Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Prune
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      [x] Dry run
+      The saved data of what it removes is deleted.
+      ❯ Prune
+      ⊘ Prune failed: unreadable. See Messages.
+      """
+    When the user presses "Up Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Prune
+      Scope: ( ) Project (this repository)  (x) User (all projects)
+      [ ] Dry run
+      The saved data of what it removes is deleted.
+      ❯ Prune
+      ⊘ Prune failed: unreadable. See Messages.
+      """
+    Then the files of the user scope are unchanged
+    When the user presses "Escape Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Prune failed: unreadable.
+      app@tools [user]: unreadable.
+      cannot read the dependencies of app@tools: its own manifest is present but cannot be read
+      Scope: [user]
+      /claude:plugin prune --scope user
+      ❯ Dismiss message
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A prune after a dry run removes what is unused then
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name  | version | dependencies |
+      | app   | 1.0.0   |              |
+      | fresh | 1.0.0   |              |
+      | gone  | 1.0.0   | old          |
+      | old   | 1.0.0   |              |
+      | tool  | 1.0.0   | fresh        |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin install app@tools --scope user"
+    Given the user has run "/claude:plugin install tool@tools --scope user"
+    Given the user has run "/claude:plugin install gone@tools --scope user"
+    Given the user has run "/claude:plugin uninstall gone@tools --scope user"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A End Enter Down Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      Reinstall plugins
+      ❯ Prune unused dependencies
+      ✓ Would prune 1 unused dependency: old@tools
+      """
+    When the user has run "/claude:plugin install old@tools --scope user"
+    When the user has run "/claude:plugin uninstall tool@tools --scope user"
+    When the user presses "Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      Reinstall plugins
+      ❯ Prune unused dependencies
+      ✓ Pruned 1 unused dependency: fresh@tools
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | old@tools | 1.0.0   | true    |
+    Then the user scope stages these skills and prompts:
+      | kind  | name      |
+      | skill | app-skill |
+      | skill | old-skill |
+    When the user presses "Escape Right Right Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Would prune 1 unused dependency: old@tools
+      old@tools [user]: would go.
+      Scope: [user]
+      /claude:plugin prune --scope user --dry-run
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
