@@ -362,28 +362,6 @@ describe("composeMcpConfigNoticesText", () => {
     });
   }
 
-  test("D-PO4-04: an option-blocked line with the reason secret ends after its last key, with control characters escaped", () => {
-    // act
-    const text = composeMcpConfigNoticesText("option-blocked", [
-      {
-        kind: "option-blocked",
-        scope: "user",
-        file: "mcp-adapter.json",
-        plugin: "hello",
-        server: "srv",
-        marketplace: "mp",
-        names: ["token", "a\u2028b"],
-        reason: "secret",
-      },
-    ]);
-
-    // assert
-    assert.strictEqual(
-      text,
-      'MCP server left out.\n\nServer "srv" from hello is held back in the user-scope mcp-adapter.json, because it names secret plugin options, and this server cannot get a secret yet: token, a\\u2028b.',
-    );
-  });
-
   test("D-PG10-11: a home-path option-blocked line names the server, its plugin, the file, and each key, with control characters escaped", () => {
     // act
     const text = composeMcpConfigNoticesText("option-blocked", [

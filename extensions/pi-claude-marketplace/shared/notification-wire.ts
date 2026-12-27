@@ -904,7 +904,6 @@ const MCP_CONFIG_NOTICE = Type.Union([
       names: STRINGS,
       undeclared: Type.Optional(STRINGS),
       reason: Type.Union([
-        Type.Literal("secret"),
         Type.Literal("unreadable"),
         Type.Literal("refused"),
         Type.Literal("too-long"),

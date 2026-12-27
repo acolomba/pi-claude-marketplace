@@ -19,6 +19,7 @@ import {
   type MarketplaceNotificationMessage,
   type MarketplaceStatus,
   type McpOptionBlockedNotice,
+  type McpOptionBlockedReason,
   type NotificationMessage,
   type PluginAvailableMessage,
   type PluginConfiguredMessage,
@@ -552,16 +553,24 @@ const blockedServer = {
   server: "srv",
   names: ["token"],
 } as const;
+void ({
+  unreadable: true,
+  refused: true,
+  "too-long": true,
+  unset: true,
+  "home-path": true,
+} satisfies Record<McpOptionBlockedReason, true>);
+// @ts-expect-error D-PO5-01: a server gets a saved secret in each field, so none waits for it
 void ({ ...blockedServer, reason: "secret" } satisfies McpOptionBlockedNotice);
 void ({
   ...blockedServer,
-  reason: "secret",
-  // @ts-expect-error D-PO4-04: the reason secret says it for each key, so no member lists them
+  reason: "unset",
+  // @ts-expect-error D-PO4-04: no member tells which keys are secrets
   sensitive: ["token"],
 } satisfies McpOptionBlockedNotice);
 void ({
   ...blockedServer,
-  reason: "secret",
+  reason: "unset",
   // @ts-expect-error D-PO4-05: a notice has no member for a value
   values: ["marked"],
 } satisfies McpOptionBlockedNotice);

@@ -1644,18 +1644,15 @@ export interface McpAgentGrantLeftOutNotice {
 
 /**
  * D-PG10-21 / D-PO1-05: why a stage held back the entry of a plugin server in
- * `mcp-adapter.json`. `secret` (D-PO4-04): `command`, `args`, or `url` names a
- * plugin option that is a secret, and only `env` and `headers` can get a secret
- * (D-PO5-01). `unreadable`: a field names a plugin option while a file with
- * saved option values cannot be read. `refused`: a field names a plugin option
- * whose saved value does not fit. `too-long`: a field names a plugin option
- * whose text is too long for an environment variable. `unset`: a field names a
- * plugin option that has no value. `home-path` (D-PG10-11): `command` or an
- * `args` element starts with a plugin option whose value would be expanded to a
- * path under the user's home.
+ * `mcp-adapter.json`. `unreadable`: a field names a plugin option while a file
+ * with saved option values cannot be read. `refused`: a field names a plugin
+ * option whose saved value does not fit. `too-long`: a field names a plugin
+ * option whose text is too long for an environment variable. `unset`: a field
+ * names a plugin option that has no value. `home-path` (D-PG10-11): `command` or
+ * an `args` element starts with a plugin option whose value would be expanded to
+ * a path under the user's home.
  */
-export type McpOptionBlockedReason =
-  "secret" | "unreadable" | "refused" | "too-long" | "unset" | "home-path";
+export type McpOptionBlockedReason = "unreadable" | "refused" | "too-long" | "unset" | "home-path";
 
 /**
  * D-PG10-08 / D-PG10-21 / D-PO1-05: a stage held back the entry of a plugin
@@ -1671,7 +1668,7 @@ export type McpOptionBlockedReason =
 export interface McpOptionBlockedNotice {
   readonly kind: "option-blocked";
   readonly scope: Scope;
-  /** D-PO5-03: absent for a server that runs from memory, because it has no entry in the file. */
+  /** D-PO5-03: absent for a server that has no entry in the file. */
   readonly file?: "mcp-adapter.json";
   readonly plugin: string;
   readonly server: string;
