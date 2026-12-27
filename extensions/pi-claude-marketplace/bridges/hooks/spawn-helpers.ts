@@ -11,8 +11,8 @@
 // emptiness), on the exec-form path-variable substitution (D-CF5-15,
 // FG-19), on the exec-form plugin option fill that follows it and the
 // shell-form refusal of an option reference (D-PG10-10), on the refusal of a
-// hook that names an option with no usable value (D-PO1-04), and on the
-// truncation marker placement (WR-02: assign `_truncated: true` LAST so a
+// hook that needs an option with no usable value (D-PO1-04, D-PO3-04), and on
+// the truncation marker placement (WR-02: assign `_truncated: true` LAST so a
 // payload-supplied key cannot win).
 
 import {
@@ -21,13 +21,14 @@ import {
   hookVariableRefusals,
   refusalsOf,
   replaceUserConfigReferences,
+  unsetHookVariables,
+  unsetOptionError,
 } from "../../domain/user-config.ts";
 import {
   RefusedPluginOptionError,
   ShellFormOptionReferenceError,
   SkillHookDataReferenceError,
   UnreadablePluginOptionsError,
-  UnsetPluginOptionError,
 } from "../../shared/errors-bridges.ts";
 import { substituteClaudeVars, type ClaudePluginVars } from "../../shared/vars.ts";
 
@@ -68,7 +69,7 @@ export interface SpawnPlan {
  * `userConfig`. This second pass reads the first pass's output, so an option
  * reference that a path value holds is filled too, as upstream runs its option
  * pass after the path variables; an option value is never rescanned. A key
- * with no value fails the run with `UnsetPluginOptionError` (D-PG10-08). Any
+ * with no value fails the run with `UnsetPluginOptionError` (D-PO3-04). Any
  * other `${...}` stays literal. A non-string element is passed as its JSON
  * text.
  *
@@ -87,6 +88,11 @@ export interface SpawnPlan {
  * no option a value, so there any option name fails the run with
  * `UnreadablePluginOptionsError` (D-PG10-25). The refusal of a shell-form
  * reference comes first, because that hook can never run.
+ *
+ * D-PO3-04: after those errors, a hook in either form that names a required
+ * option with no value, by its reference or by its variable, fails the run with
+ * `UnsetPluginOptionError`. A hook that names only the variable of an option
+ * that is not required runs without the variable, as in Claude Code.
  *
  * D-PO1-04: a hook that a skill declares takes no plugin option, as in Claude
  * Code. Its `${user_config.KEY}` stays as written in either form, so a shell
@@ -161,33 +167,51 @@ function refuseShellFormReference(entry: RoutingEntry, command: string): void {
   }
 }
 
+/**
+ * The option keys that `keys` or `variables` name and that have no usable
+ * value, in the order in which they are reported: a refused option comes
+ * before one that is not set (D-PO1-04, D-PO3-04).
+ */
+function unusableOptions(
+  options: RoutingEntry["options"],
+  keys: ReadonlySet<string>,
+  variables: ReadonlySet<string>,
+): readonly string[] {
+  if (options.unreadable === true) {
+    return [...keys, ...Array.from(variables, (name) => name.slice(HOOK_VARIABLE_PREFIX.length))];
+  }
+
+  const withoutVariable = new Set([
+    ...hookVariableRefusals(options),
+    ...unsetHookVariables(options),
+  ]);
+  return [...refusalsOf(options).keys(), ...options.unsetRequired].filter(
+    (key) =>
+      keys.has(key) || (withoutVariable.has(key) && variables.has(hookOptionVariableName(key))),
+  );
+}
+
 function refuseUnusableOptions(entry: RoutingEntry, texts: readonly string[]): void {
   const references = texts.map(hookOptionReferences);
-  const keys = new Set(references.flatMap((reference) => reference.keys));
-  const variables = new Set(references.flatMap((reference) => reference.variables));
-  const refusedVariables = new Set(hookVariableRefusals(entry.options));
-  const named =
-    entry.options.unreadable === true
-      ? [...keys, ...Array.from(variables, (name) => name.slice(HOOK_VARIABLE_PREFIX.length))]
-      : [...refusalsOf(entry.options).keys()].filter(
-          (key) =>
-            keys.has(key) ||
-            (refusedVariables.has(key) && variables.has(hookOptionVariableName(key))),
-        );
-  const [key] = named;
+  const [key] = unusableOptions(
+    entry.options,
+    new Set(references.flatMap((reference) => reference.keys)),
+    new Set(references.flatMap((reference) => reference.variables)),
+  );
   if (key !== undefined) {
     throw missingOptionError(entry, key);
   }
 }
 
 function missingOptionError(entry: RoutingEntry, key: string): Error {
+  const plugin = `${entry.pluginId}@${entry.marketplace}`;
   if (entry.options.unreadable === true) {
-    return new UnreadablePluginOptionsError(`${entry.pluginId}@${entry.marketplace}`, key);
+    return new UnreadablePluginOptionsError(plugin, key);
   }
 
   const refusal = refusalsOf(entry.options).get(key);
   return refusal === undefined
-    ? new UnsetPluginOptionError(key)
+    ? unsetOptionError(plugin, key, entry.options)
     : new RefusedPluginOptionError(key, refusal.reason);
 }
 

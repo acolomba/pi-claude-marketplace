@@ -28,7 +28,8 @@ import { createHash } from "node:crypto";
 import Type from "typebox";
 import { Compile } from "typebox/compile";
 
-import { OPTION_KEY } from "../shared/option-remedies.ts";
+import { UnsetPluginOptionError } from "../shared/errors-bridges.ts";
+import { OPTION_KEY, optionRemedies } from "../shared/option-remedies.ts";
 
 import {
   fitsEnvironment,
@@ -481,6 +482,15 @@ export function hookVariableRefusals(options: ResolvedOptions): readonly string[
   ];
 }
 
+/**
+ * D-PO3-04: the required keys with no value that leave their hook variable
+ * without one. Another key of the same variable name can give it a value.
+ */
+export function unsetHookVariables(options: ResolvedOptions): readonly string[] {
+  const filled = new Set(Array.from(options.values.keys(), hookOptionVariableName));
+  return options.unsetRequired.filter((key) => !filled.has(hookOptionVariableName(key)));
+}
+
 /** The keys that `/claude:plugin configure` cannot save, by the reason (D-PO1-07). */
 export interface UnsavableOptions {
   readonly sensitive: readonly string[];
@@ -510,6 +520,27 @@ export function unsavableOptionsOf(
     sensitive: keys.filter((key) => options.sensitive.has(key)),
     undeclared: keys.filter((key) => !isDeclared(key)),
   };
+}
+
+/**
+ * D-PO3-04: the error of a hook, a skill, or a command that needs the option
+ * `key`, which has no value. `plugin` is `<plugin>@<marketplace>`. The way out
+ * is the one that the notice of a held-back server gives.
+ */
+export function unsetOptionError(
+  plugin: string,
+  key: string,
+  options: ResolvedOptions,
+): UnsetPluginOptionError {
+  return new UnsetPluginOptionError(
+    key,
+    optionRemedies({
+      id: plugin,
+      keys: [key],
+      savedRefused: [],
+      ...unsavableOptionsOf([key], options),
+    }),
+  );
 }
 
 /**

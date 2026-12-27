@@ -797,23 +797,26 @@ describe("SkillFrontmatterNodeError", () => {
 });
 
 describe("UnsetPluginOptionError", () => {
-  test("D-PG10-08: states Claude Code's message with the key in both places and keeps the key", () => {
-    // act
-    const error = new UnsetPluginOptionError("token");
+  for (const { remedies, message } of [
+    { remedies: [], message: `Plugin option "token" isn't set.` },
+    { remedies: ["Set it."], message: `Plugin option "token" isn't set. Set it.` },
+    {
+      remedies: ["Set it.", "Run /reload."],
+      message: `Plugin option "token" isn't set. Set it. Run /reload.`,
+    },
+  ]) {
+    test(`D-PO3-04: names the option, states ${remedies.length} remedies after it, and keeps the key`, () => {
+      // act
+      const error = new UnsetPluginOptionError("token", remedies);
 
-    // assert
-    assert.ok(error instanceof Error);
-    assert.deepStrictEqual(
-      { name: error.name, message: error.message, key: error.key },
-      {
-        name: "UnsetPluginOptionError",
-        message:
-          `Plugin option "token" isn't set. Open /plugin manage to configure it, or check ` +
-          `that the plugin's userConfig schema declares "token".`,
-        key: "token",
-      },
-    );
-  });
+      // assert
+      assert.ok(error instanceof Error);
+      assert.deepStrictEqual(
+        { name: error.name, message: error.message, key: error.key },
+        { name: "UnsetPluginOptionError", message, key: "token" },
+      );
+    });
+  }
 });
 
 describe("UnreadablePluginOptionsError", () => {

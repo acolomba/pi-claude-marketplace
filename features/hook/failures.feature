@@ -205,7 +205,7 @@ Feature: Hook failures
       | severity | text                                                                                                                                          |
       | info     | UserPromptSubmit hook error: Failed with non-blocking status code: Error occurred while executing hook command: spawn missing-guard.sh ENOENT |
 
-  Scenario: An exec-form hook that names a plugin option with no value fails with Claude Code's message (D-PG10-08)
+  Scenario: An exec-form hook that names an option that its plugin does not declare does not start (D-PG10-08, D-PO3-04)
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -229,8 +229,8 @@ Feature: Hook failures
       | call | role | text     |
       | 1    | user | say done |
     Then the hooks show the user these messages:
-      | severity | text                                                                                                                                                                             |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Open /plugin manage to configure it, or check that the plugin's userConfig schema declares "token". |
+      | severity | text                                                                                                                                                                                                                                   |
+      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. /claude:plugin configure cannot save token, because the plugin does not declare it. You can write or correct the value by hand in the entry of demo@fixt… |
 
   Scenario: An exec-form hook that names a plugin option of a record whose options do not parse fails as unreadable (D-PG10-25)
     Given pi runs with the scripted model
