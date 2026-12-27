@@ -1,15 +1,10 @@
 ---
 phase: 04-current-models
-verified: 2026-12-27T15:53:10Z
+verified: 2026-12-27T17:32:38Z
 status: human_needed
-score: 18/19 must-haves verified
+score: 19/19 must-haves verified
 behavior_unverified: 0
-overrides_applied: 1
-overrides:
-  - must_have: "With CLAUDE_CODE_SUBAGENT_MODEL set, a subagent runs on that model wherever Claude Code lets the variable decide"
-    reason: "It does not reach an agent that a workflow, /run, or another extension starts (Q23), nor one that no plugin installed (Q26). Recorded as the locked maintainer decision D-CPL-09"
-    accepted_by: "maintainer, D-CPL-09 in PROJECT.md"
-    accepted_at: "2026-12-27T00:00:00Z"
+overrides_applied: 0
 covered_files:
   - ".agents/skills/claude-tui-alignment/references/pi-differences.md"
   - ".fallowrc.json"
@@ -265,49 +260,46 @@ covered_files:
   - "test/platform/prompt-shell.test.ts"
   - "test/shared/agent-model-slot.test.ts"
   - "test/shared/subprocess-env.test.ts"
-covered_digest: "v4:sha256:cc920a2cb22cebffcdfb765738cac65a42930b297a3ee522cbb6d0a60bce0abc"
+covered_digest: "v4:sha256:9b9eea2f663f4bfde8bb7f4ed240e95210f66256c3b6a3c49b2503eba713d9c8"
 re_verification:
   previous_status: human_needed
-  previous_score: 14/15
+  previous_score: 18/19
   gaps_closed:
-    - "The entries of claude-plugins in /model: gone, Pi offers only the user's own models (D-CPL-08)"
-    - "The order of the providers: accepted, the session's provider comes first (Q21)"
-    - "Both limits of CLAUDE_CODE_SUBAGENT_MODEL: accepted (D-CPL-09)"
-    - "A hook on another tool of pi-subagents that read claude-plugins/...: no such model exists any more"
-    - "The check with a real key: not needed any more, see the report"
+    - "The smaller promise of criteria 1, 2, and 5: accepted by the maintainer on 2026-12-27 (D-CPL-10)"
+    - "The texts of ROADMAP.md and REQUIREMENTS.md promise what the code gives"
+    - "W1, W2, W3, and I1 of the last report"
   gaps_remaining: []
   regressions: []
 human_verification:
-  - test: "Say yes or no to the smaller promise of success criteria 1, 2, and 5: an agent that a workflow, /run, or another extension starts does not run on the `model` of its file"
-    expected: "A yes, and then the new texts for ROADMAP.md and REQUIREMENTS.md in this report. Or a wish to reach some of these starts again"
-    why_human: "D-CPL-08 removed the entries of /model, which the maintainer asked for. That this also ends the model for these starts stands in D-CPL4-09, which waits for the review. No recorded answer of the maintainer covers it, and criterion 2 as written promises more"
-  - test: "Accept the verdicts on the judgment prohibitions in this report. unverified-prohibition -- human review recommended"
+  - test: "Accept the verdicts on the 18 judgment prohibitions in this report. unverified-prohibition -- human review recommended"
     expected: "A yes, or the ones to read again"
-    why_human: "Autonomous verdicts on judgment prohibitions are not authoritative. I read all of them as held or without an object"
+    why_human: "Autonomous verdicts on judgment prohibitions are not authoritative. I read all of them as held or without an object. The question was put to the maintainer and has no answer yet"
 ---
 
 # Phase 4: Current Models Verification Report
 
 **Phase Goal:** A skill, a command, an agent, and a hook matcher that name a Claude model mean the same model as in Claude Code 2.1.358.
-**Verified:** 2026-12-27 at commit `279197a`
+**Verified:** 2026-12-27 at commit `5172f32`
 **Status:** human_needed
-**Re-verification:** Yes, after the maintainer's review and plan 04-10
+**Re-verification:** Yes, after the maintainer accepted the smaller promise (D-CPL-10)
 
-No gap is left. The rework does what D-CPL-08 says, and the four fixes of the review hold. One decision and one confirmation wait for the maintainer. The texts of ROADMAP.md and REQUIREMENTS.md promise more than the code gives, and this report has the replacements.
+No gap is left, and every truth holds. One confirmation waits for the maintainer: the verdicts on the judgment prohibitions.
+
+The full verification ran on `279197a`. The five commits after it change no file under `extensions/`, `test/`, or `scripts/`. They correct one reason in the ledger and the documents, the title of one scenario, and the planning records, and they raise the version to 0.25.0. So the results of `279197a` still hold for the code, and this run checked the changes.
 
 ## Goal Achievement
 
 ### Observable Truths
 
-The truths of plans 04-01 to 04-09 are read as D-CPL-08 and D-CPL-09 amend them. Truths 16 to 19 come from plan 04-10 and its review.
+Truths 1 to 5 are the success criteria of ROADMAP.md as they stand now. The truths of plans 04-01 to 04-09 are read as D-CPL-08, D-CPL-09, and D-CPL-10 amend them. Truths 16 to 19 come from plan 04-10 and its review.
 
 | #  | Truth | Status | Evidence |
 | -- | ----- | ------ | -------- |
-| 1  | A skill, a command, or an agent with `opus` or `sonnet` runs on 5.6 when the session's provider has it, or when that provider has no model of the family and another one with a key has it (criterion 1) | VERIFIED | Skill, command, and agent scenarios pass. With Pi's own catalog, `anthropic` gives Opus 5.6 and Sonnet 5.6. For an agent this holds for a `subagent` call and a fork, see human item 1. An agent of the session's family keeps the session's model (D-CPL4-03) |
-| 2  | An agent whose model names a family runs on a model of that family that is available when the run starts, without a new install (criterion 2) | ? UNCERTAIN | Holds for a `subagent` call (single, `tasks`, chain), for a call that a child makes, and for a fork. Does not hold for a workflow, `/run`, and another extension. See human item 1 |
+| 1  | A skill or a command with `opus` or `sonnet` runs on 5.6 when the session's provider has it, or when that provider has no model of the family and another one with a key has it. An agent that a `subagent` call or a fork starts does the same, but keeps the session's model of that family. `subagents.defaultProvider` takes the place of the session's provider (criterion 1) | VERIFIED | Skill, command, and agent scenarios pass. With Pi's own catalog, `anthropic` gives Opus 5.6 and Sonnet 5.6. My probes cover `defaultProvider` |
+| 2  | An agent that a `subagent` call or a fork starts runs on a model of its family that is available at that moment, else on the session's model with one warning. A workflow, `/run`, and another extension give it no model from its file (criterion 2) | VERIFIED | Scenarios and real children pass for a single call, `tasks`, a chain, a call that a child makes, and a fork. The conformance test shows that the other starts get no model. The maintainer accepted that limit (D-CPL-10) |
 | 3  | A `PostModelSwitch` matcher with `claude-opus-5-6` or `claude-sonnet-5-6` runs for that model only, with no matcher mismatch at install (criterion 3) | VERIFIED | Both scenarios pass |
-| 4  | With `CLAUDE_CODE_SUBAGENT_MODEL` set, a subagent runs on that model wherever Claude Code lets the variable decide (criterion 4) | PASSED (override) | Override: both limits accepted in D-CPL-09. The rest holds: scenarios and real children pass |
-| 5  | An agent runs on the model of its frontmatter with no flag, or PMDL-04 is closed with the maintainer's decision ID (criterion 5) | VERIFIED | The scenarios install with no flag. D-CPL-08 is the maintainer's decision about this. The wording has the limit of truth 2 |
+| 4  | With `CLAUDE_CODE_SUBAGENT_MODEL` set, a fork and a plugin's agent that a `subagent` call starts run on that model wherever Claude Code lets the variable decide. It reaches no other start and no agent that no plugin installed (criterion 4) | VERIFIED | Scenarios and real children pass. The criterion now names both limits of D-CPL-09, so the override of the last report is gone |
+| 5  | An agent that a `subagent` call or a fork starts runs on the model of its frontmatter with no flag, when Pi has that model and a key for it (criterion 5) | VERIFIED | The scenarios install with no flag |
 | 6  | A step to another version stays in the family and writes a debug line. A full id takes a newer version only on the session's provider, after the older ones (04-01, amended) | VERIFIED | Scenarios and the tests of `claude-model.ts` pass |
 | 7  | A text source without `./` is refused, and no git host is asked (04-02) | VERIFIED | Code unchanged since the last report |
 | 8  | A hook and a `!` command get no token and no `OTEL_` variable, and keep the others (04-02) | VERIFIED | Code unchanged since the last report |
@@ -323,7 +315,7 @@ The truths of plans 04-01 to 04-09 are read as D-CPL-08 and D-CPL-09 amend them.
 | 18 | The user's settings and own agents win: `agentOverrides`, `defaultProvider`, `modelScope`, and an own agent file of the same name (04-10, CR-01, CR-02) | VERIFIED | Two scenarios, 56 comparisons with pi-subagents 0.91.0, one test with real children, and my probes |
 | 19 | An agent of an earlier release behaves as the pages say, also with `gpt-5` (04-10, WR-02) | VERIFIED | The real code of 0.24.0 (`3752b06`) wrote the agents, and the code of this commit read them. See below |
 
-**Score:** 18/19 truths verified (0 present, behavior-unverified)
+**Score:** 19/19 truths verified (0 present, behavior-unverified)
 
 ### The fixes of the review
 
@@ -338,17 +330,11 @@ The truths of plans 04-01 to 04-09 are read as D-CPL-08 and D-CPL-09 amend them.
 
 No. The model id reaches the provider's request in the conformance tests, where real children talk to a server on this machine. With the catalog that Pi 1.11.0 ships, `opus` on `anthropic` is `anthropic/claude-opus-5-6`. What is left is Pi's own request to Anthropic. The look of `/model` needs no check either, because the extension adds nothing to it.
 
-### Human item 1: starts that get no model
+### Starts that get no model
 
-The success criteria promise a model for every start of an agent. After the rework, these starts get none: a pi-subagents workflow, a step of the workflow engine, `/run`, and a request of another extension. The conformance test shows it. Such an agent runs on the session's model or on `subagents.defaultModel`, and an engine step on Pi's default model.
+A pi-subagents workflow, a step of the workflow engine, `/run`, and a request of another extension give an agent no model from its file. The agent then runs on the session's model or on `subagents.defaultModel`, and an engine step runs on the engine's `medium` model or on Pi's default model. This follows from the removal of our entries in `/model`.
 
-That follows from the removal of our entries, and the documents say it. But the only recorded text that names this price is D-CPL4-09, which was settled without the maintainer. The answers to Q23 and Q26 are about the variable and not about the agent's file. So the narrower criteria need a yes.
-
-One reason in the records is too strong. The ledger and two documents say that no extension *can* set the model of such a start.
-
-- **A child of a workflow: true.** pi-subagents reads only the agent and the task back from its `subagent_launch` call.
-- **`/run`: not strictly true.** It travels over Pi's event bus. In a probe with the real modules, a listener that was registered before pi-subagents set the model, and one registered after it did not. The event has no documentation, so I do not recommend this way.
-- **A request of another extension:** it uses the same bus. I did not try it.
+The maintainer accepted it on 2026-12-27 and chose to wait until pi-subagents or the workflow engine supports it. D-CPL-10 records the decision. BACKLOG AGENTSTARTMODEL-01 holds the trigger and says which ledger rows and documents to change then.
 
 ### Required Artifacts and Key Links
 
@@ -373,47 +359,33 @@ My runs had no `AWS_*`, `ANTHROPIC_*`, or `OPENAI_*` variable.
 | Skills, commands, forks, hooks | 39 focused scenarios, `adapter` profile | 39 of 39 | PASS |
 | The choice against its rules | own probe, 6,000 random cases of models, provider, scope, and session | 0 faults | PASS |
 | Upgrade from 0.24.0 | own probe, 12 agents | as documented | PASS |
-| `npm run check:merge` on `279197a` | log of the run beside this one | exit 1: ESLint ended with `Segmentation fault` | NOT PROVEN |
+| The renamed scenario of `agent-steps.feature`, on `5172f32` | one focused scenario, `adapter` profile | 1 of 1 | PASS |
+| Ledger and feature gates, on `5172f32` | `npm run check:parity`, `npm run check:features` | exit 0 | PASS |
 
-**The merge check must run again.** ESLint crashed and reported no finding. The type check, fallow, the format check, and the feature and parity gates passed. The crash ended the run before `test:unpaired`, the integration suite, and direct coverage, so this commit has no result for them. The behavioral suite was still running when I wrote this.
+The full check ran beside this one, and I read its logs. On `279197a`, ESLint crashed with a segmentation fault in the first run and passed in the second.
+
+| Part of `npm run check` | Result | Log |
+| ----------------------- | ------ | --- |
+| Type check, workflow lint, fallow, format, pairing, feature, and parity gates | passed | `m11.log`, on `279197a` |
+| ESLint, `test:unpaired`, `test:integration`, `test:coverage:direct:all` | exit 0 each | `r11.log`. It names the trees of `extensions/` and `test/`, which are the ones of `279197a` and of `5172f32` |
+| Behavioral suite | 3,750 scenarios with `adapter` and 285 with `builtin`, all passed | `c11.log`, on `279197a` |
+
+I saw no full run on `5172f32` itself. Its difference to `279197a` is text, one scenario title, and the version number.
 
 ### Requirements Coverage
 
 | Requirement | Source Plan | Description | Status | Evidence |
 | ----------- | ----------- | ----------- | ------ | -------- |
-| PMDL-01 | 04-01, 04-04 to 04-07, 04-10 | Aliases select Claude Code's models, a family is chosen at the run, a call takes the aliases | NEEDS HUMAN | Truths 1, 2, 10. Only the wording for starts without a call is open |
+| PMDL-01 | 04-01, 04-04 to 04-07, 04-10 | Aliases select Claude Code's models, and an agent's family is chosen when a `subagent` call or a fork starts it | SATISFIED | Truths 1, 2, 10. Limit: D-CPL-10 |
 | PMDL-02 | 04-01 | A matcher knows every model name of 2.1.358 | SATISFIED | Truth 3 |
-| PMDL-03 | 04-09, 04-10 | The variable selects the model of subagents as in Claude Code | SATISFIED | Truth 4, with the two limits of D-CPL-09 |
-| PMDL-04 | 04-06, 04-08, 04-10 | An agent runs on the model of its file with no flag | NEEDS HUMAN | Truth 5. The same wording is open |
+| PMDL-03 | 04-09, 04-10 | The variable selects the model of forks and of plugin agents as in Claude Code | SATISFIED | Truth 4. Limits: D-CPL-09 |
+| PMDL-04 | 04-06, 04-08, 04-10 | An agent that a `subagent` call or a fork starts runs on the model of its file with no flag | SATISFIED | Truth 5. Limit: D-CPL-10 |
 
-### Replacement texts
-
-ROADMAP.md, success criteria of Phase 4. Criterion 3 stays.
-
-```markdown
-  1. A skill or a command with `model: opus` or `model: sonnet` runs on version 5.6 when the session's provider has that model, or when that provider has no model of the family and another one with a key has it. An agent that a call of the tool `subagent` or a fork starts does the same, but it keeps the session's model when that is of the family. `subagents.defaultProvider` takes the place of the session's provider for an agent (PMDL-01, D-CPL4-02, D-CPL4-03, D-CPL4-04).
-  2. When a call of the tool `subagent` or a fork starts an agent whose model names a family, the agent runs on a model of that family that is available at that moment, without a new install. With no such model, it runs on the session's model, and one warning says so. An agent that a workflow, `/run`, or another extension starts gets no model from its file (PMDL-01, D-CPL-08).
-  4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a fork, and an agent of a plugin that a call of the tool `subagent` starts, run on that model wherever Claude Code lets the variable decide. The variable does not reach an agent that a workflow, `/run`, or another extension starts, nor an agent that no plugin installed (PMDL-03, D-CPL-09).
-  5. An agent that a call of the tool `subagent` or a fork starts runs on the model of its frontmatter with no flag, when Pi has that model and a key for it (PMDL-04, D-CPL-08).
-```
-
-ROADMAP.md, the line `Trial first`:
-
-```markdown
-**Trial first**: No. PMDL-01 had one route to try early: a virtual model that a child in Pi's own process also sees (AF-06). It worked, and D-CPL-08 replaced it, because the extension must add no entries to `/model`.
-```
-
-REQUIREMENTS.md. PMDL-02 stays.
-
-```markdown
-- [ ] **PMDL-01**: The model aliases of a skill, a command, and an agent select the models that Claude Code 2.1.358 selects, `opus` and `sonnet` 5.6 included. An agent's `model` that names a family selects a model of that family when a call of the tool `subagent` or a fork starts the agent. An agent that a workflow, `/run`, or another extension starts gets no model from its file (D-CPL-08). A call that starts an agent takes the aliases too. Rows: SK-15, AF-06.
-- [ ] **PMDL-03**: `CLAUDE_CODE_SUBAGENT_MODEL` selects the model of forks and of the agents of plugins as in Claude Code. It does not reach an agent that a workflow, `/run`, or another extension starts, nor an agent that no plugin installed (D-CPL-09). Rows: AR-14.
-- [ ] **PMDL-04**: An agent that a call of the tool `subagent` or a fork starts runs on the model that its frontmatter names, with no `--map-model`, when Pi has that model and a key for it (D-CPL-08). This amends AG-7 and D-PG7-11. **[decision]** Rows: AF-04.
-```
+The replacement texts of the last report stand in ROADMAP.md and REQUIREMENTS.md. They now also cite D-CPL-10. The four boxes in REQUIREMENTS.md are still open, which fits the open item below.
 
 ### Judgment Prohibitions
 
-These verdicts are mine and not authoritative. Each is flagged `unverified-prohibition -- human review recommended`.
+These verdicts are mine and not authoritative. The maintainer has not answered them yet. Each is flagged `unverified-prohibition -- human review recommended`.
 
 | Plan | Prohibition (short) | Verdict | Evidence |
 | ---- | ------------------- | ------- | -------- |
@@ -438,16 +410,17 @@ These verdicts are mine and not authoritative. Each is flagged `unverified-prohi
 
 ### Agreement of the documents
 
-The ledger rows, their pages, README.md, README.es.md, CHANGELOG.md, the requirements document, and the codebase documents agree with the code about the models. The parity gate passed on this commit. These points remain:
+The ledger rows, their pages, README.md, README.es.md, CHANGELOG.md, the requirements document, and the codebase documents agree with the code about the models. The points of the last report:
 
-| ID | Severity | Finding |
-| -- | -------- | ------- |
-| W1 | Warning | "No extension can set the model of such a start" is too strong for `/run`. It stands in `parity/agents.json:302` and `:747`, `parity/settings-and-variables.json:326`, their pages, `docs/env-vars.md:414`, and D-CPL4-09. Better: "because pi-subagents and the workflow engine offer no documented way to set the model of such a start" |
-| W2 | Warning | `04-VALIDATION.md` still describes the removed models: rows 68 to 75, the Wave 0 list, and the first manual check, which asks for the entries of `claude-plugins` in `/model`. Its second manual check, with a real key, can go too |
-| W3 | Warning | `npm run check:merge` has no complete result for this commit |
-| I1 | Info | The title "A workflow step on a plugin agent that names a Claude family runs on Pi's default model" (`features/workflow/agent-steps.feature:42`) names the wrong model. The engine uses Pi's default model, which is the same one in that scenario |
-| I2 | Info | `04-CONTEXT.md` still gives virtual models as the route. D-CPL-08 replaces it |
-| I3 | Info | The backlog entry SLOTTRUST-01 holds IN-01 of the review. It affects only a program with several open Pi sessions |
+| ID | State | What I checked |
+| -- | ----- | -------------- |
+| W1 | Fixed | The ledger, its pages, `docs/env-vars.md`, and D-CPL4-09 now say that pi-subagents and the workflow engine offer no documented way to set the model of such a start. The old sentence stands only in the plan and the summary of 04-09, which are history |
+| W2 | Fixed | `04-VALIDATION.md` says that plan 04-10 removed the virtual models, and names the tests that hold the behavior now. All of them exist. Both manual checks are gone |
+| W3 | Closed | See the logs above |
+| I1 | Fixed | The title now says "Pi's default model" |
+| I2 | Info, open | `04-CONTEXT.md` still gives virtual models as the route. D-CPL-08 replaces it |
+| I3 | Info, open | The backlog entry SLOTTRUST-01 holds IN-01 of the review. It affects only a program with several open Pi sessions |
+| I4 | Info, new | The two limits in `parity/agents.json` (lines 302 and 747) give D-CPL-08 as their reason. D-CPL-10 is now the closer one. Both are locked decisions, so nothing is wrong |
 
 ### Anti-Patterns Found
 
@@ -459,8 +432,7 @@ None.
 
 ### Human Verification Required
 
-1. **The smaller promise.** Say yes or no to criteria 1, 2, and 5 without the starts by a workflow, `/run`, and another extension. After a yes, the texts above can go in, and truth 2 is verified.
-2. **The judgment prohibitions.** Accept the verdicts, or name the ones to read again.
+1. **The judgment prohibitions.** Accept the 18 verdicts above, or name the ones to read again. With a yes, no item is left and the phase passes.
 
 ### Gaps Summary
 
@@ -468,7 +440,7 @@ No gaps.
 
 ---
 
-_Verified: 2026-12-27T15:53:10Z_
+_Verified: 2026-12-27T17:32:38Z_
 _Verifier: Claude (gsd-verifier)_
 
-`04-SECURITY.md` and `04-VALIDATION.md` are not in `covered_files`. Another agent was changing the first during this run, and W2 asks for a change of the second.
+`04-SECURITY.md` and `04-VALIDATION.md` are not in `covered_files`, because they are records about the phase and not evidence for a truth.
