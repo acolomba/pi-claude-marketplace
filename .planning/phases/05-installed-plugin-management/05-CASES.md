@@ -21,7 +21,8 @@ The letters are those of the inventory: E for Enable and Disable, U for Update, 
 | [plugin-info.feature](../../../features/plugin/tui/plugin-info.feature) | E33-needed, E36-unreadable |
 | [uninstall.feature](../../../features/plugin/tui/uninstall.feature) | N30 to N37, and the changed M3, M4 and R11-dependent |
 | [retry.feature](../../../features/plugin/tui/retry.feature) | Y33-again, and the changed Y4-remove |
-| [update.feature](../../../features/plugin/tui/update.feature) | U31 to U37 |
+| [update.feature](../../../features/plugin/tui/update.feature) | U31 to U40 |
+| [operations.feature](../../../features/plugin/tui/operations.feature) | X32-closed |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | The changed H6-second, which now also runs on the pin |
 
 ## Rules of the comparison
@@ -127,6 +128,14 @@ The form opens on `Update`. It opens on Partial when the offered version leaves 
 | `skipped {up-to-date}` | `current` | `app is already up to date.` | ✓, and no reload is due |
 | `partially-upgradable` | `needs-partial` | `lib needs Partial. Info lists what it omits.` The form stays | ⊘, no Retry |
 | `skipped {not in manifest}` | `gone` | `app stays at 1.0.0. tools does not offer it any more.` | ⊘, no Retry |
+| `skipped` with a reason of a lost part | `offer-changed` | `The offer changed. Check it again.` The form stays with the new offer, Partial is off, and the marker is on it | ⊘, no Retry |
+| `skipped {already disabled}` | `recorded` | `off is disabled: version 2.0.0 recorded, nothing installed.` Without a readable version: `off is disabled: the offered version is recorded, nothing installed.` | ✓, and no reload is due |
+| `skipped {dependents constrain}` | `held` | `app stays at 1.0.0: ` and the first cause of the row, which names the version, the range and the plugin that needs it. A version that no person can read becomes `app stays installed: …` | ⊘, no Retry |
+| `failed` with a reason | | `Update failed for app: lock held.` The causes are in Messages | ⊘ |
+
+A row that is named after the plugin decides. Without one, a failed row that is named after the marketplace or `(update)` is the failure of the plugin, because the command stopped before it came to the plugin. A failed row of another plugin is never the failure of this one, and the success of another plugin never hides this failure. `targetRow` in `handlers/plugin/browse.ts` holds the rule.
+
+When a range of another plugin chose an older version than the newest one, the update goes on, and its message has the cause of the row.
 
 A failed update offers no Retry yet. The plan of Y30 adds it.
 
@@ -140,6 +149,37 @@ A failed update offers no Retry yet. The plan of Y30 adds it.
 | U35-current | `app is already up to date.` No reload is due, and no declaration, record or staged file changes | `false reload` |
 | U36-partial | `Update` without Partial changes no declaration, record or staged file. The form stays with the marker on `Update` | `newer version` |
 | U37-omits | With Partial, the result names the versions and `unsupported hooks`. The page says `partially installed`, and the record has 2.0.0 | `lost omission` |
+
+### Consent to what an update leaves out
+
+The browser passes `shownOffer` to the command: the row that the form showed, or no row when nobody could read the offer. After the command has updated the marketplace and resolved the new version, and before its first change, `omitsMore` in `orchestrators/plugin/omitted-parts.ts` compares both. If the new version leaves out a part that the form did not name, the command changes nothing. The typed command passes no `shownOffer` and works as before.
+
+- The check also runs without Partial, and for a disabled plugin, whose record would else take the loss without a word.
+- A version that leaves out less, or the same parts, goes on without a question.
+- Without a row in the form, each lost part counts as new.
+- After a refusal the form reads the offer again. Partial is off, also when the user had checked it.
+
+The check compares parts as Info names them. So it does not notice these changes:
+
+- a second handler under an event and a matcher that the form named already
+- another language server, output style or unset option under a reason that the form showed already
+- a matcher, when the plugin installs no hook at all: Info then names the events alone
+- a change of a local folder between the check and the copy
+- what a dependency of the new version lacks: the result names it, but the question does not
+
+When the range of another plugin chooses an older version than the form showed, the form cannot show what that version leaves out. It then asks again each time. The typed command with `--partial` still does it.
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| U38-moved (only Pi) | The form shows 2.0.0, which loses a hook, and Partial is on. Then the repository gets 3.0.0, which loses an MCP server. `Update` changes no declaration, record or staged file. The form names 3.0.0, and Partial is off. After `Space End Enter` the page says `partially installed`. It also runs with the built-in MCP of Pi | `newer version` |
+| U38-grown (only Pi) | The same, but 3.0.0 loses one more hook under the same reason. It asks again | `newer version` |
+| U38-fewer (only Pi) | 3.0.0 loses nothing. The update goes on, and the result has no `Omitted:` | `lost versions` |
+| U38-unknown (only Pi) | The form could not read the offer. With Partial, the first `Update` changes nothing and shows the offer. The second one installs it | `newer version` |
+| U38-disabled (only Pi) | A disabled `lib` lacks one hook. Then 3.0.0 lacks two. The first `Update` records nothing, and the second one records 3.0.0 | `newer version` |
+| U39-disabled | The record has 2.0.0, the plugin stays disabled, and no skill is staged. No reload is due | `false reload` |
+| U40-held (only Pi) | `top` needs `app@^1.0.0`, and the marketplace offers 2.0.0. The result names `top@tools`. No declaration, record or staged file changes | `wrong reason` |
+| U40-locked (only Pi) | Another process holds the lock of the scope. No declaration, record or staged file changes | `newer version` |
+| X32-closed (only Pi) | The git host holds its answer. The row says `Updating app…` without `Cancel ^X`, a second `Enter` says what still runs, `Ctrl+X` does nothing, and Info opens. After `Ctrl+C` the record still has 1.0.0. The host answers, and the next browser has `Updated app: 1.0.0 → 2.0.0.` in Messages and the reload | `lost versions` |
 
 ## Inventory rows
 
@@ -162,9 +202,9 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 | U35 | Up to date | 05-03 | U35-current, and the second half of U34-plain |
 | U36 | Needs Partial: nothing changes, form stays | 05-03 | U36-partial. `plugin-browser.test.ts` has a form whose offer changed |
 | U37 | With Partial: omissions named | 05-03 | U37-omits |
-| U38 | Offer changed after consent: nothing changes, asked again | 05-04 | |
-| U39 | Disabled: version recorded, nothing installed | 05-04 | |
-| U40 | Held by a dependent's range | 05-04 | |
+| U38 | Offer changed after consent: nothing changes, asked again | 05-04 | U38-moved, U38-grown, U38-fewer, U38-unknown, U38-disabled. `omitted-parts.test.ts` has each kind of part |
+| U39 | Disabled: version recorded, nothing installed | 05-04 | U39-disabled |
+| U40 | Held by a dependent's range | 05-04 | U40-held. U40-locked has the lock. `browse.test.ts` has a range that chose an older version, and the failed rows of the marketplace and of the command |
 | R30 | `Reinstall` on an enabled plugin only | 05-05 | |
 | R31 | The form, opens on Keep data (D) | 05-05 | |
 | R32 | Data folder with and without Keep data, and after a failure | 05-05 | |
@@ -195,7 +235,7 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 | P34 | Lock held, unreadable catalog, change after a dry run | 05-07 | |
 | X30 | Two rows and `See Messages.` for each new kind | 05-08 | |
 | X31 | Messages: command, scopes, causes, full lists | 05-08 | |
-| X32 | Work rows `Updating`, `Reinstalling`, `Pruning`, no Cancel, also after closing | 05-04 | |
+| X32 | Work rows `Updating`, `Reinstalling`, `Pruning`, no Cancel, also after closing | 05-04 | X32-closed. `plugin-browser.test.ts` "has no Cancel, and it ends after the browser closes" has Enable, Disable, Uninstall and Update. The plans of Reinstall and Prune add their rows |
 | X33 | Half-failed update: the hint | 05-08 | |
 | Y30 | Retry of Update and Reinstall of one | 05-08 | |
 | Y31 | Retry of a bulk run: failed and not started only | 05-08 | |
@@ -216,6 +256,8 @@ The reviewed differences of [04-CASES.md](../04-compatibility-and-batch-installs
 
 The pin has no row with the versions on the form of an update, and its result names no version. Pi has both, and the table in "Rules of the comparison" gives them to the pin. The table with two rows that the research suggested is not there: one row in the words of Info says the same.
 
+The page of a disabled plugin on the pin says `Update introduces unsupported content; see Info.` when the offered version leaves parts out. Pi says that on the page of an enabled plugin only. The form of the update opens on Partial in both cases, and Info has the parts. So U38-disabled is compared with an offer that Pi can use whole.
+
 ## Prohibitions that a person must judge
 
 No tool checks these sentences as a whole. Each row says where to look.
@@ -230,6 +272,7 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBL-08. A question must never promise what Pi does not do | N36-reload shows what a load does. `removal-text.ts` has every sentence |
 | PBL-07. The form must never present the offered version as the one that the update will install | `versionLine` in `update-form.ts` has every sentence of the form. The result takes both versions from the row of the command |
 | PBL-07. An update without Partial must never leave out a part without saying so | `--partial` comes from the box alone, and the command refuses without it (U36-partial, on the disk) |
+| PBL-07. A consent must never cover a part that the form did not name | U38-moved, U38-grown, U38-unknown and U38-disabled, on the disk. The limits of the check are above, in "Consent to what an update leaves out" |
 
 ## Flagged assumptions
 
@@ -249,7 +292,10 @@ No tool checks these sentences as a whole. Each row says where to look.
 | N34-more, N34-fewer, Y33-again | The pin has no second session and no lock. The check of the names under the scope lock is proved in Pi and in `uninstall.test.ts` alone |
 | N35-needed | The pin removes a dependency that another plugin needs |
 | N36-reload | The pin loads nothing |
-| U32-unknown, U34-same | The pin has no repository and no commit |
+| U32-unknown, U34-same, U38-moved, U38-grown, U38-fewer, U38-unknown, U38-disabled | The pin has no repository and no commit |
+| U40-held | The pin updates a plugin that another one holds back |
+| U40-locked | The message of the pin already has Retry for an update, so its row ends with `See Messages.` |
+| X32-closed | The pin ends each update at once |
 
 ## Where the two sides are not compared
 
@@ -267,6 +313,9 @@ No tool checks these sentences as a whole. Each row says where to look.
 | U32-unknown | The form and Info of a git plugin whose offer is known |
 | U34-same | The same update, without a new commit |
 | U37-omits | The form with Partial checked. At 60x20 and 61x21 the page after it has a blank row more, because Pi lacks `Reinstall`. The pin runs the shared scenario up to the result |
+| U38-moved, U38-grown, U38-fewer, U38-unknown, U38-disabled | The form of an update whose offer does not move |
+| U40-held, U40-locked | The form, up to `Update` |
+| X32-closed | The whole update, and then `Ctrl+C` |
 
 ## Weak proofs
 
@@ -328,3 +377,14 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | U31-form in all 16 folders and U33-info in three | 19 of 19 matched. `shard-t3u31-0.log` to `shard-t3u31-3.log` |
 | All cases at the default size and at 60x20 | Five parts, 634 names asked, 636 of 636 folders matched. `shard-t3full-0.log` to `shard-t3full-4.log` |
 | Ledger | 348 rows. `--audit-cases`: adapter 329, builtin 19 |
+
+### Consent, a held update and a closed browser
+
+| Check | Result |
+| --- | --- |
+| Red in Pi before the change | U38-moved, U38-grown, U38-unknown and U38-disabled failed at the rows after `Update`: the update had gone through, for example `✓ Updated app: 1.0.0 → 3.0.0. Omitted: unsupported mcp.` U38-fewer passed. `0504/red1.log`. U39-disabled failed at the row of the components, which the scenario lacked. U40-held failed at the result, which was the raw text of the command. U40-locked failed at `See Messages.`, which the scenario had too much. `0504/red2.log` |
+| Faults and clean run | `0504/t3b`: 9 of 9 faults failed at their step in the adapter profile and 1 of 1 in the builtin profile. Every clean run passed |
+| Pin | `node scripts/tui-scenarios.mjs`: 214 passed |
+| All cases at the default size and at 60x20 | Five parts, 652 names asked, 654 of 654 folders matched. `shard-p4full-0.log` to `shard-p4full-4.log` |
+| W5-toggle and W6-away | Each failed in some runs since Info names who needs a plugin, with `Cannot inspect this plugin`. The scenarios hold the catalog of `tools` with a pipe, a second reader wanted the same catalog, and a pipe serves one reader. The other plugin now comes from `extras`, so only one reader is left. Five runs in a row passed, and `0504/t3c` has the new fault and clean runs |
+| Ledger | 358 rows. `--audit-cases`: adapter 338, builtin 20 |

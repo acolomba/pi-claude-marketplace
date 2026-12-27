@@ -146,21 +146,70 @@ Feature: Plugin TUI operations
       1\u20131 of 1   Changes applied. Reload now ^R
       """
 
+  Scenario: An update ends by itself after the browser closes
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 1.0.0   |      |
+    Given the marketplace "gits" is published as a dir source
+    Given the marketplace "gits" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | app  | github      | app        | false  |
+    Given the marketplace "gits" is added to the project scope
+    Given the user has run "/claude:plugin install app@gits --scope project"
+    Given the git repository "app" holds these plugins:
+      | name | version | path |
+      | app  | 2.0.0   |      |
+    Given the user has run "/claude:plugin fetch app@gits --scope project"
+    Given the git host holds its answer for the plugin "app"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter" in the plugin browser
+    When the user presses "Enter" while the browser works and sees "Updating app…"
+    Then the git host is holding a request for "app"
+    Then the browser says "Updating app…" above its hints
+    When the user presses "Enter" while the browser works and sees "Still updating app. Wait for it to finish."
+    When the user presses "Ctrl+X" while the browser works and sees "Updating app…"
+    When the user presses "Escape" while the browser works and sees "‹ app"
+    When the user presses "End" while the browser works and sees "❯ Info"
+    When the user presses "Enter" while the browser works and sees "‹ Info"
+    Then the browser says "Updating app…" above its hints
+    When the user presses "Ctrl+C" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | app@gits | 1.0.0   | true    |
+    When the git host gives its answer for the plugin "app"
+    When the user runs "/claude:plugin list --installed" in the same terminal after closing the plugin picker
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Left Left" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Updated app: 1.0.0 → 2.0.0.  [project]
+      /claude:plugin update app@gits --scope project
+      1\u20131 of 1   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id       | version | enabled |
+      | app@gits | 2.0.0   | true    |
+
   Scenario: Space changes a plugin without leaving the list
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
-      | app  | 1.0.0   |
       | lib  | 1.0.0   |
     Given the marketplace "tools" is added to the project scope
-    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "extras" is added to the project scope
+    Given the user has run "/claude:plugin install app@extras --scope project"
     Given the user has run "/claude:plugin install lib@tools --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Down" in the plugin browser
     When the user presses "Space" while the read of the plugin is pending
     Then the plugin browser shows these rows:
       """
-      ● app (installed)  @tools  [project]
+      ● app (installed)  @extras  [project]
       ❯ ● lib (installed)  @tools  [project]
       Disabling lib…
       1\u20132 of 2
@@ -168,44 +217,50 @@ Feature: Plugin TUI operations
     When the pending browser read finishes
     Then the plugin browser shows these rows:
       """
-      ● app (installed)  @tools  [project]
+      ● app (installed)  @extras  [project]
       ❯ ◍ lib (disabled)  @tools  [project]
       ✓ Disabled lib.
       1\u20132 of 2   Changes applied. Reload now ^R
       """
     Then the installation record of the project scope holds these plugins:
-      | id        | version | enabled |
-      | app@tools | 1.0.0   | true    |
-      | lib@tools | 1.0.0   | false   |
+      | id         | version | enabled |
+      | app@extras | 1.0.0   | true    |
+      | lib@tools  | 1.0.0   | false   |
 
   Scenario: A toggle lets the user go elsewhere
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name | version |
       | app  | 1.0.0   |
-      | lib  | 1.0.0   |
     Given the marketplace "tools" is added to the project scope
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "extras" is added to the project scope
     Given the user has run "/claude:plugin install app@tools --scope project"
-    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the user has run "/claude:plugin install lib@extras --scope project"
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right" in the plugin browser
     When the user presses "Space" while the read of the plugin is pending
-    When the user presses "Down" while the browser works and sees "❯ ● lib (installed)  @tools  [project]"
-    When the user presses "Right" while the browser works and sees "❯ tools [project]"
+    When the user presses "Down" while the browser works and sees "❯ ● lib (installed)  @extras  [project]"
+    When the user presses "Right" while the browser works and sees "❯ extras [project]"
     Then the browser says "Disabling app…" above its hints
     When the pending browser read finishes
     Then the plugin browser shows these rows:
       """
-      ❯ tools [project]
-      2 available • 2 installed -- {home}/marketplaces/tools
+      ❯ extras [project]
+      1 available • 1 installed -- {home}/marketplaces/extras
+      tools [project]
+      1 available • 1 installed -- {home}/marketplaces/tools
       ✓ Disabled app.
-      1\u20131 of 1   Changes applied. Reload now ^R
+      1\u20132 of 2   Changes applied. Reload now ^R
       """
     When the user presses "Left" in the plugin browser
     Then the plugin browser shows these rows:
       """
       ❯ ◍ app (disabled)  @tools  [project]
-      ● lib (installed)  @tools  [project]
+      ● lib (installed)  @extras  [project]
       1\u20132 of 2   Changes applied. Reload now ^R
       """
 

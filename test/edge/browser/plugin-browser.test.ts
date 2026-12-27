@@ -7031,6 +7031,54 @@ describe("a second operation while one runs", () => {
     });
   }
 
+  for (const [verb, start, partial, lines] of [
+    ["enable", [right, down, enter, enter], {}, ["Enabled off."]],
+    ["disable", running.disable.start, {}, ["Disabled held in Base."]],
+    ["uninstall", running.uninstall.start, {}, ["Uninstalled held."]],
+    [
+      "update",
+      [...toHeld, down, enter, enter],
+      {
+        change: { kind: "updated", from: "1.0.0", to: "2.0.0" },
+        notes: ["Omitted: unsupported hooks."],
+      },
+      ["Updated held: 1.0.0 \u2192 2.0.0. Omitted: unsupported hooks."],
+    ],
+  ] satisfies [string, string[], Partial<BrowserResult>, string[]][]) {
+    test("PBO-03: " + verb + " has no Cancel, and it ends after the browser closes", async () => {
+      // arrange
+      const go = delayedCommand();
+      const given: unknown[] = [];
+      const view = setup(markets, {
+        perform(selection, _check, control) {
+          given.push(control);
+          return selection.action === "info" ? answer(selection) : go.promise;
+        },
+      });
+      const working = await view.press(...start);
+      const { length } = view.calls;
+
+      // act
+      const after = await view.press("\x18");
+      const refused = await view.press(enter);
+      view.key(closeInput);
+      const settled = view.browser.settle();
+      go.resolve(outcome(partial));
+      await settled;
+
+      // assert
+      assert.match(working, /\n(?:Enabling|Disabling|Uninstalling|Updating) (?:off|held)…\n/u);
+      assert.equal(after, working);
+      assert.doesNotMatch(working, /\^X/u);
+      assert.match(refused, new RegExp("\nStill " + verb.slice(0, -1), "u"));
+      assert.deepStrictEqual([...new Set(given)], [undefined]);
+      assert.equal(view.calls.length, length);
+      assert.deepStrictEqual(linesOf(view), [lines]);
+      assert.equal(view.session.reloadDue, true);
+      assert.equal(view.exits(), 1);
+    });
+  }
+
   test("PBO-02: nothing that was refused runs later, and the result names the submit", async () => {
     // arrange
     const { view, finish } = heldBrowser();

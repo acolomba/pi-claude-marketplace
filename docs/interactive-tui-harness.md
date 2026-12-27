@@ -121,12 +121,14 @@ The scenarios are in `features/plugin/tui/update.feature`. Run them on the pin f
 ```sh
 node scripts/tui-scenarios.mjs '(update|Update)'
 npm run test:cucumber:profile -- --profile adapter features/plugin/tui/update.feature --parallel 4
-node scripts/tui-compare.mjs --case U31-form,U33-info,U34-plain,U35-current,U36-partial
+node scripts/tui-compare.mjs --case U31-form,U33-info,U34-plain,U35-current,U36-partial,U39-disabled
 ```
 
 The form names the installed version and the offered one, as far as the machine knows them without the network. "The form of an update opens without its source" counts the requests at the git host. Its fault sends one more request, and the step that expects none must fail.
 
 "An update that leaves parts out needs Partial" compares the declarations, the record and the staged files before and after the refused command. The comparison of `U37-omits` ends in the form. The shared scenario reads the result on the pin and in Pi.
+
+The scenarios whose titles say "asks again", "asks before" or "did not show" publish another version while the form is open. The first `Update` must then change no declaration, record or staged file. "An update ends by itself after the browser closes" is in `operations.feature`.
 
 ### Replay a changed case
 
@@ -187,7 +189,7 @@ The steps in `features/step_definitions/plugin/picker-input.steps.ts`, and the o
 | Click, or press, drag and release one at a time   | `the user clicks "lint" in the plugin browser`, `the user presses the pointer on "Uninstall"`            |
 | Turn the wheel or use the scrollbar               | `the user turns the wheel down over the plugin browser`, `the user drags the scrollbar thumb to the end` |
 
-The steps in `features/step_definitions/plugin/operations.steps.ts` act while an operation runs. The pin finishes each operation at once, so these scenarios run in Pi only.
+The steps in `features/step_definitions/plugin/operations.steps.ts` act while an operation runs. The pin finishes each operation at once, so these scenarios run in Pi only. The step "while the read of the plugin is pending" holds the catalog of `tools`, and only one reader gets a held file. The search for the plugins that need this one reads the catalogs of all other installed plugins of the scope, so install those from another marketplace.
 
 | To do this                                     | Use a step such as                                                                                              |
 | ---------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |

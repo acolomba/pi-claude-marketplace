@@ -254,6 +254,7 @@ const race =
   "A second Pi changes Local. Refuse stale confirmation, refresh and cancel the new preview.";
 const lib = { ...app, name: "lib" };
 const util = { ...app, name: "util" };
+const top = { ...app, name: "top", dependencies: ["app"] };
 const needsLib = { ...app, name: "top", dependencies: ["lib"] };
 const scopedMarkets = [tools(project), { name: "extras", scope: user, local: false }];
 const scopedOffers = [app, lib, { name: "lint", market: "extras", version: "2.0.0" }];
@@ -964,6 +965,64 @@ cases.push(
     catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
     "X Right Enter Down Enter Space End Back Back Exit",
     "Only the shared scenario updates and compares the result.",
+  ),
+  route(
+    "U38-moved",
+    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    "X Right Enter Down Enter Space Down Space End Back Back Exit",
+    "Only Pi has a source that moves while the form is open. The comparison ends in the form.",
+  ),
+  route(
+    "U38-grown",
+    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    "X Right Enter Down Enter Space Space End Back Back Exit",
+    "Only Pi has a source that moves while the form is open. The comparison ends in the form.",
+  ),
+  route(
+    "U38-fewer",
+    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    "X Right Enter Down Enter Space End Up Enter Back Back Back Exit",
+    "Only Pi has a source that moves while the form is open. The comparison ends in the form.",
+  ),
+  route(
+    "U38-unknown",
+    catalog([gits(project)], [{ ...ghp, components: [] }], [held(project, false, ghp)]),
+    "X Right Enter Down Enter Home Space End Back Back Exit",
+    "Only Pi can miss an offer. The comparison opens the form with a known one and ends there.",
+  ),
+  route(
+    "U38-disabled",
+    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib, false), ...newer }]),
+    "X Right Enter Down Enter Home Back Back Exit",
+    "The page of the pin says that the update of a disabled plugin leaves parts out. Pi says it in " +
+      "Info alone. The comparison has an offer that Pi can use whole.",
+  ),
+  route(
+    "U39-disabled",
+    catalog([tools(project)], [app], [{ ...held(project, false, app, false), ...newer }]),
+    "X Right Enter Down Enter Enter Back Exit",
+  ),
+  route(
+    "U40-held",
+    catalog(
+      [tools(project)],
+      [app, top],
+      [{ ...held(project), ...newer }, held(project, false, top)],
+    ),
+    "X Right Enter Down Enter Back Back Exit",
+    "The pin updates a plugin that another one holds back. The comparison ends in the form.",
+  ),
+  route(
+    "U40-locked",
+    catalog([tools(user)], [app], [{ ...held(user), ...newer }]),
+    "X Right Enter Down Enter Home End Back Back Exit",
+    "The message of the pin has a Retry that Pi does not have yet. The comparison ends in the form.",
+  ),
+  route(
+    "X32-closed",
+    catalog([tools(project)], [app], [{ ...held(project), ...newer }]),
+    "X Right Enter Down Enter Enter Interrupt",
+    "Only Pi can close during an update. The comparison closes after it.",
   ),
   route(
     "H7-offer",
@@ -3782,6 +3841,46 @@ const branches = [
     "An update with Partial names what it leaves out",
     [["U37-omits", [], 10, "lost omission"]],
   ],
+  [
+    "update",
+    "An update asks again when it would leave out another part than its form showed",
+    [["U38-moved", [], 17, "newer version"]],
+  ],
+  [
+    "update",
+    "An update asks again when it would leave out one more part than its form showed",
+    [["U38-grown", [], 17, "newer version"]],
+  ],
+  [
+    "update",
+    "An update that leaves out less than its form showed goes on",
+    [["U38-fewer", [], 14, "lost versions"]],
+  ],
+  [
+    "update",
+    "An update whose offer nobody could read asks before it leaves something out",
+    [["U38-unknown", [], 15, "newer version"]],
+  ],
+  [
+    "update",
+    "A disabled plugin records no loss that its form did not show",
+    [["U38-disabled", [], 19, "newer version"]],
+  ],
+  [
+    "update",
+    "Update of a disabled plugin records the version and installs nothing",
+    [["U39-disabled", [], 11, "false reload"]],
+  ],
+  [
+    "update",
+    "An update that another plugin holds back says which one",
+    [["U40-held", [], 10, "wrong reason"]],
+  ],
+  [
+    "update",
+    "An update while another Pi works changes nothing",
+    [["U40-locked", [], 12, "newer version"]],
+  ],
   ["install-scope", "Another scope shows its own offer", [["H7-offer", [], 10, "stale offer"]]],
   ["plugin-info", "Info shows which components Pi leaves out", [["D6", [], 12, "false support"]]],
   [
@@ -4041,9 +4140,9 @@ const branches = [
   [
     "operations",
     "Space changes a plugin without leaving the list",
-    [["W5-toggle", [], 9, "lost progress"]],
+    [["W5-toggle", [], 12, "lost progress"]],
   ],
-  ["operations", "A toggle lets the user go elsewhere", [["W6-away", [], 13, "lost focus"]]],
+  ["operations", "A toggle lets the user go elsewhere", [["W6-away", [], 16, "lost focus"]]],
   [
     "operations",
     "A plugin that cannot be read keeps its row and its state",
@@ -4063,6 +4162,11 @@ const branches = [
     "operations",
     "A browser below another one knows what the other one started",
     [["W10-below", [], 18, "lost progress"]],
+  ],
+  [
+    "operations",
+    "An update ends by itself after the browser closes",
+    [["X32-closed", [], 27, "lost versions"]],
   ],
 ];
 
@@ -4085,6 +4189,7 @@ const builtinToo = new Set([
   "U9-none",
   "U11-known",
   "U18-one",
+  "U38-moved",
 ]);
 
 function profilesOf(id) {

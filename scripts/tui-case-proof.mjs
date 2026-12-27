@@ -153,6 +153,14 @@ async function changeRecord(root, fault) {
     return replace(file, state);
   }
 
+  if (fault === "newer version") {
+    const plugins = Object.values(state.marketplaces).flatMap((market) => market.plugins);
+    const [plugin, ...others] = plugins.flatMap((records) => Object.values(records));
+    assert.deepStrictEqual([plugin?.version, others], ["1.0.0", []]);
+    plugin.version = "2.0.0";
+    return replace(file, state);
+  }
+
   const { plugins } = state.marketplaces.tools;
   if (fault === "lost sibling") {
     delete plugins.app;
@@ -163,9 +171,6 @@ async function changeRecord(root, fault) {
       path.join(root, "pi-claude-marketplace", "resources", "skills", "lib-skill"),
       path.join(root, "pruned-skill"),
     );
-  } else if (fault === "newer version") {
-    assert.strictEqual(plugins.lib.version, "1.0.0");
-    plugins.lib.version = "2.0.0";
   } else {
     plugins.app.enabled = fault === "unchanged enabled";
   }
@@ -277,6 +282,7 @@ const rowFaults = {
         "Disable failed for lib. Disable old@tools first",
       ],
       ["Still needed by top@tools.", "Pruned: top@tools."],
+      ["app stays at 1.0.0: version 2.0.0 falls", "Updated app: 1.0.0 \u2192 2.0.0. It falls"],
       ["Also enabled: lib@tools.", "lib@tools installed (dependency enabled)"],
     ];
     const reason = reasons.find(([text]) => lines.some((line) => line.includes(text)));
