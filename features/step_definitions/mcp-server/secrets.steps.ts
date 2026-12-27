@@ -3,7 +3,8 @@
  * in an mcp-adapter.json entry that prints a secret, the state of an entry
  * after the user's Node moved (D-PO5-02), what other processes hold while a
  * server uses a secret (OPTSEC-02), an entry of the user that has the name of a
- * server without an entry, and every start of a stub server (D-PO5-03).
+ * server without an entry, pi-mcp-adapter's own command that turns a server off
+ * and on, and every start of a stub server (D-PO5-03).
  */
 
 import assert from "node:assert/strict";
@@ -14,9 +15,11 @@ import { fileURLToPath } from "node:url";
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
 import { hookMcpCallScript } from "../../lib/hook-mcp-calls.ts";
+import { mcpImplementationLaunch } from "../../lib/mcp-implementation.ts";
 import { MCP_STUB_SERVER, readStubRequests } from "../../lib/mcp-stub-server.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { readModelScript, writeModelScript } from "../../lib/scripted-model/script.ts";
+import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
 
@@ -98,6 +101,45 @@ When(
     const { [entryName]: removed, ...mcpServers } = doc.mcpServers;
     assert.notStrictEqual(removed, undefined, `${file} holds no entry "${entryName}"`);
     await writeFile(file, `${JSON.stringify({ ...doc, mcpServers }, null, 2)}\n`);
+  },
+);
+
+// Pi loads every extension twice in a project that needs a trust decision, so
+// this start gets two starts' budget.
+Given(
+  "pi runs with the scripted model and the mcp implementation in an untrusted project",
+  { timeout: 2 * PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld) {
+    await this.usePiWithProfile({
+      ...mcpImplementationLaunch(this.mcpProfile),
+      trust: "untrusted",
+    });
+  },
+);
+
+// D-PO5-03: `/mcp-adapter disable` and `enable` write the server's entry in the
+// project's mcp-adapter.json. The notify of the command names that file and says
+// what changed, so a refusal fails the step.
+When(
+  "the user turns the mcp server {string} {word} with the command of pi-mcp-adapter",
+  async function (this: ScenarioWorld, entryName: string, state: string) {
+    assert.ok(state === "off" || state === "on", `${state} is no state of a server`);
+    const [subcommand, change] = state === "off" ? ["disable", "Disabled"] : ["enable", "Enabled"];
+    const start = this.pi.recordCount();
+    const { response, entries, extensionErrors, dialogs } = await this.pi.request({
+      type: "prompt",
+      message: `/mcp-adapter ${subcommand} ${entryName}`,
+    });
+    assert.deepStrictEqual(
+      [response.data, entries, extensionErrors, dialogs],
+      [{ disposition: "handled" }, [], [], []],
+    );
+    const file = path.join(this.tokens.projectDir, ".pi", "mcp-adapter.json");
+    const shown = this.pi
+      .recordsSince(start)
+      .filter(({ type, method }) => type === "extension_ui_request" && method === "notify")
+      .map(({ message }) => String(message).slice(0, String(message).indexOf(" \u2014 ")));
+    assert.deepStrictEqual(shown, [`${change} server "${entryName}" in ${file}`]);
   },
 );
 
