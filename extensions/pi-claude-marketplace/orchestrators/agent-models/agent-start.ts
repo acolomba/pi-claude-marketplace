@@ -17,6 +17,10 @@
 // so `opus` there gives the newest one also in a session on an older one. The
 // value of the variable goes nowhere but into a warning.
 //
+// A model without a provider is looked for at the provider that
+// `subagents.defaultProvider` or an override of the agent prefers, before the
+// session's, as in pi-subagents (D-CPL4-04).
+//
 // A value that names a model of Pi's registry is left to pi-subagents.
 
 import path from "node:path";
@@ -29,7 +33,12 @@ import {
 } from "../../domain/agent-model.ts";
 import { namesClaudeModel } from "../../domain/claude-model.ts";
 import { SUBAGENT_TOOL_NAME } from "../../domain/components/hooks/agent-call.ts";
-import { agentOverrideOf, modelScopeOf, subagentDefaultModelOf } from "../../domain/model-scope.ts";
+import {
+  agentOverrideOf,
+  modelScopeOf,
+  subagentDefaultModelOf,
+  subagentProviderOf,
+} from "../../domain/model-scope.ts";
 import { parseFrontmatter, THINKING_LEVELS } from "../../platform/pi-api.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -104,15 +113,36 @@ function levelOf(name: string): string {
   return level === undefined ? "" : `:${level}`;
 }
 
+/** What a value is resolved with: the session and the provider that the settings prefer. */
+interface ModelSource {
+  readonly ctx: AgentStartContext;
+  readonly provider: string | undefined;
+}
+
+// The provider that the settings prefer for the agent `agent`, or for each
+// agent without a name. pi-subagents does not mind its letter case.
+function modelSource(
+  settings: ModelScopeSettings,
+  agent: string | undefined,
+  ctx: AgentStartContext,
+): ModelSource {
+  const named = subagentProviderOf(settings, agent, ctx.model?.provider)?.toLowerCase();
+  const provider = ctx.modelRegistry
+    .getAll()
+    .find((model) => model.provider.toLowerCase() === named)?.provider;
+  return { ctx, provider };
+}
+
 // The model that pi-subagents finds for `name`: by its full name, else by its
-// id at the provider of the session, else by an id that one provider offers.
-function listedModel(name: string, ctx: AgentStartContext): ModelRef | undefined {
+// id at the preferred provider, else by an id that one provider offers.
+function listedModel(name: string, { ctx, provider }: ModelSource): ModelRef | undefined {
+  const preferred = provider ?? ctx.model?.provider;
   const wanted = name.toLowerCase();
   const models = ctx.modelRegistry.getAvailable();
   const sameId = models.filter(({ id }) => id.toLowerCase() === wanted);
   return (
     models.find((model) => modelName(model).toLowerCase() === wanted) ??
-    sameId.find(({ provider }) => provider === ctx.model?.provider) ??
+    sameId.find((model) => model.provider === preferred) ??
     (sameId.length === 1 ? sameId[0] : undefined)
   );
 }
@@ -120,15 +150,15 @@ function listedModel(name: string, ctx: AgentStartContext): ModelRef | undefined
 // The Claude model that the text of a call or of a setting asks for. Without one,
 // pi-subagents finds the model itself, and `inherit` or an empty text gives the
 // model of the session.
-function namedModel(text: string, ctx: AgentStartContext): AskedModel | undefined {
+function namedModel(text: string, source: ModelSource): AskedModel | undefined {
   const name = text.trim();
-  if (listedModel(name, ctx) !== undefined) {
+  if (listedModel(name, source) !== undefined) {
     return undefined;
   }
 
   const level = levelOf(name);
   const value = name.slice(0, name.length - level.length);
-  return namesClaudeModel(value) && listedModel(value, ctx) === undefined
+  return namesClaudeModel(value) && listedModel(value, source) === undefined
     ? { value, level }
     : undefined;
 }
@@ -182,12 +212,12 @@ export function subagentModelVariable(env: NodeJS.ProcessEnv): string | undefine
 function configuredModel(
   { name, model }: InstalledAgent,
   settings: ModelScopeSettings,
-  ctx: AgentStartContext,
+  source: ModelSource,
   env: NodeJS.ProcessEnv,
 ): AskedModel | undefined {
-  const override = agentOverrideOf(settings, name, ctx.model?.provider);
+  const override = agentOverrideOf(settings, name, source.ctx.model?.provider);
   if (override !== undefined) {
-    return override === false ? undefined : namedModel(override, ctx);
+    return override === false ? undefined : namedModel(override, source);
   }
 
   if (model.kind !== "none") {
@@ -196,7 +226,7 @@ function configuredModel(
 
   const variable = subagentModelVariable(env);
   return variable === undefined
-    ? namedModel(subagentDefaultModelOf(settings) ?? "", ctx)
+    ? namedModel(subagentDefaultModelOf(settings) ?? "", source)
     : { value: variable, level: "", source: "variable" };
 }
 
@@ -213,10 +243,11 @@ function select(
   { value, source }: Omit<AskedModel, "level">,
   agent: string,
   scope: ModelScope | undefined,
-  { model: session, modelRegistry }: AgentStartContext,
+  { ctx: { model: session, modelRegistry }, provider }: ModelSource,
 ): Selection {
   const snapshot = {
     session,
+    provider,
     all: modelRegistry.getAll(),
     available: modelRegistry.getAvailable(),
   };
@@ -313,21 +344,6 @@ function agentsPlace(place: AgentPlace): AgentPlace {
   return root === undefined ? { ...place, projectTrusted: false } : { ...place, cwd: root };
 }
 
-// The value that decides the model of a start. The file of an agent that no
-// plugin installed is not ours to read.
-function askedModel(
-  { model }: AgentEntry,
-  installed: InstalledAgent | undefined,
-  settings: () => ModelScopeSettings,
-  { ctx, env }: CallSources,
-): AskedModel | undefined {
-  if (typeof model === "string") {
-    return namedModel(model, ctx);
-  }
-
-  return installed && configuredModel(installed, settings(), ctx, env);
-}
-
 // The text for the `model` of a call. `inherit` gives the model of the session,
 // and keeps `subagents.defaultModel` off the agent, so that the warning is
 // true. It takes no thinking level, so there the name of that model stands.
@@ -358,23 +374,32 @@ async function startOf(
   }
 
   const { ctx, placeOf, settingsIn } = sources;
-  const { fields } = entry;
+  const { fields, model: named } = entry;
   const place = placeOf(fields);
-  const settings = (): ModelScopeSettings => settingsIn(place);
   const installed = await installedAgent(requested, place);
-  const asked = askedModel(entry, installed, settings, sources);
-  if (asked === undefined) {
+  // The file of an agent that no plugin installed is not ours to read.
+  if (typeof named !== "string" && installed === undefined) {
     return undefined;
   }
 
   const agent = installed?.name ?? requested;
-  const scope = scopeFor(settings(), ctx, agent);
-  const { choice, fallback } = select(asked, agent, scope, ctx);
+  const settings = settingsIn(place);
+  const source = modelSource(settings, agent, ctx);
+  const asked =
+    typeof named === "string"
+      ? namedModel(named, source)
+      : installed && configuredModel(installed, settings, source, sources.env);
+  if (asked === undefined) {
+    return undefined;
+  }
+
+  const scope = scopeFor(settings, ctx, agent);
+  const { choice, fallback } = select(asked, agent, scope, source);
   return {
     fields,
     index,
     agents: [requested, agent, installed?.generatedName ?? agent],
-    asked: entry.model,
+    asked: named,
     model: callModel(choice, asked.level, scope),
     fallback,
   };
@@ -460,14 +485,15 @@ export function forkAgentModel(
   }
 
   try {
-    // Only the user's list for all agents counts, because the agent of a fork
-    // has a new name for each run.
-    const scope = scopeFor(readSettings(ctx.cwd, ctx.isProjectTrusted()), ctx);
+    // Only the settings for all agents count, because the agent of a fork has a
+    // new name for each run.
+    const settings = readSettings(ctx.cwd, ctx.isProjectTrusted());
+    const scope = scopeFor(settings, ctx);
     const source = variable === undefined ? undefined : "variable";
     const { choice, fallback } =
       value === undefined
         ? { choice: sessionStandIn(ctx.model, "unknown", scope), fallback: undefined }
-        : select({ value, source }, agent, scope, ctx);
+        : select({ value, source }, agent, scope, modelSource(settings, undefined, ctx));
     return {
       model: choice.kind === "unavailable" ? "inherit" : modelName(choice.model),
       fallback,

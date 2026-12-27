@@ -47,17 +47,24 @@ interface ContextSeed {
   readonly projectTrusted?: boolean;
   readonly model?: PiModel | undefined;
   readonly scoped?: readonly PiModel[];
+  /** The models of pi's registry that have a key. */
+  readonly available?: readonly PiModel[];
 }
 
 function contextOf(seed: ContextSeed = {}): AgentStartContext {
-  const { cwd = "/project", projectTrusted = true, scoped = [] } = seed;
+  const {
+    cwd = "/project",
+    projectTrusted = true,
+    scoped = [],
+    available = [SCRIPTED, HAIKU],
+  } = seed;
   return {
     cwd,
     isProjectTrusted: () => projectTrusted,
     model: Object.hasOwn(seed, "model") ? seed.model : SCRIPTED,
     modelRegistry: {
-      getAll: () => [SCRIPTED, HAIKU, OPUS_WITHOUT_KEY],
-      getAvailable: () => [SCRIPTED, HAIKU],
+      getAll: () => [...new Set([SCRIPTED, HAIKU, OPUS_WITHOUT_KEY, ...available])],
+      getAvailable: () => available,
     },
     scopedModels: scoped.map((model) => ({ model })),
   } as unknown as AgentStartContext;
@@ -713,6 +720,104 @@ describe("the place that a call names", () => {
   }
 });
 
+describe("the provider that the user's settings prefer", () => {
+  const OPUS = "claude-opus-4-8";
+  const GPT = modelOf("openai", "gpt-5.5");
+  const TWO_PROVIDERS = {
+    model: GPT,
+    available: [GPT, modelOf("anthropic", OPUS), modelOf("corp", OPUS)],
+  };
+  const ON_CORP = `corp/${OPUS}`;
+  const CORP = { subagents: { defaultProvider: "corp" } };
+
+  for (const { words, input, rows, user } of [
+    { words: "a call with a full id", input: { ...REVIEW, model: `${OPUS}[1m]` }, user: CORP },
+    { words: "a call with a word", input: { ...REVIEW, model: "opus" }, user: CORP },
+    {
+      words: "an override with a word and a provider",
+      rows: [NO_MODEL_ROW],
+      user: {
+        subagents: {
+          agentOverrides: { "demo:reviewer": { model: "opus", defaultProvider: "corp" } },
+        },
+      },
+    },
+    {
+      words: "a word as the default model",
+      rows: [NO_MODEL_ROW],
+      user: { subagents: { defaultModel: "opus", defaultProvider: "corp" } },
+    },
+    { words: "a file with a full id", rows: [reviewerRow(OPUS)], user: CORP },
+    { words: "a file with a word", rows: [reviewerRow("opus")], user: CORP },
+    {
+      words: "a setting in another letter case",
+      rows: [reviewerRow("opus")],
+      user: { subagents: { defaultProvider: " Corp " } },
+    },
+  ]) {
+    test(`D-CPL4-04: ${words} gives the model of that provider`, async (t) => {
+      // act
+      const starts = await startsOf(t, input ?? REVIEW, {
+        ...TWO_PROVIDERS,
+        rows: rows ?? [],
+        user,
+      });
+
+      // assert
+      assert.deepStrictEqual(
+        starts.map(({ model, fallback }) => ({ model, fallback })),
+        [{ model: ON_CORP, fallback: undefined }],
+      );
+    });
+  }
+
+  for (const { words, input, subagents } of [
+    {
+      words: "a call",
+      input: { ...REVIEW, model: OPUS },
+      subagents: { defaultProvider: "corp" },
+    },
+    {
+      words: "an override",
+      input: REVIEW,
+      subagents: { agentOverrides: { "demo:reviewer": { model: OPUS, defaultProvider: "corp" } } },
+    },
+    {
+      words: "the default model",
+      input: REVIEW,
+      subagents: { defaultModel: OPUS, defaultProvider: "corp" },
+    },
+  ]) {
+    test(`D-CPL4-04: an id of that provider in ${words} is left to pi-subagents`, async (t) => {
+      // act
+      const starts = await startsOf(t, input, {
+        ...TWO_PROVIDERS,
+        rows: [NO_MODEL_ROW],
+        user: { subagents },
+      });
+
+      // assert
+      assert.deepStrictEqual(starts, []);
+    });
+  }
+
+  test("D-CPL4-04: a provider without a Claude model leaves the choice to the conversation's provider", async (t) => {
+    // act
+    const starts = await startsOf(t, REVIEW, {
+      ...TWO_PROVIDERS,
+      model: modelOf("corp", "chat"),
+      rows: [reviewerRow("opus")],
+      user: { subagents: { defaultProvider: "openai" } },
+    });
+
+    // assert
+    assert.deepStrictEqual(
+      starts.map(({ model }) => model),
+      [ON_CORP],
+    );
+  });
+});
+
 describe("the variable CLAUDE_CODE_SUBAGENT_MODEL", () => {
   for (const { words, variable, model } of [
     { words: "a word", variable: "haiku", model: ON_HAIKU },
@@ -924,6 +1029,25 @@ describe("forkAgentModel", () => {
 
     // assert
     assert.deepStrictEqual(answer, { model: "faux/scripted", fallback: UNKNOWN });
+  });
+
+  test("D-CPL4-04: a fork runs on the provider that the user's settings prefer for all agents", () => {
+    // arrange
+    const subagents = {
+      defaultProvider: "corp",
+      agentOverrides: { "demo:reviewer": { defaultProvider: "faux" } },
+    };
+
+    // act
+    const answer = forkAgentModel(
+      "demo:reviewer",
+      { model: { kind: "value", value: "haiku" } },
+      contextOf({ available: [SCRIPTED, HAIKU, modelOf("corp", "claude-haiku-5-5")] }),
+      () => ({ user: { subagents } }),
+    );
+
+    // assert
+    assert.deepStrictEqual(answer, { model: "corp/claude-haiku-5-5", fallback: undefined });
   });
 
   test("D-CPL4-04: a fork that a strict list leaves without a model asks for the session's", () => {

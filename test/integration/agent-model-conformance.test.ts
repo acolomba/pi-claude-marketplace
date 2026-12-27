@@ -503,6 +503,70 @@ test(
 );
 
 test(
+  "D-CPL4-04: an agent runs on the provider that the user's subagents.defaultProvider prefers, as pi-subagents runs the user's own",
+  { timeout: 2 * FIXTURE_TIMEOUT_MS },
+  async () => {
+    // arrange
+    const defaultProvider = realStarts.secondProvider;
+
+    // act
+    const models = await modelsOfStarts({
+      ...TABLE,
+      agents: AGENTS,
+      forkSkills: [
+        {
+          name: "waiting",
+          text: forkSkill("waiting", "demo:haiku", ["background: false"]),
+          calls: [BASH],
+        },
+      ],
+      starts: {
+        "the user's own agent with a bare id": {
+          ...oneCall("bare", "prefer-bare"),
+          subagentSettings: { defaultProvider },
+        },
+        "a file with a word": oneCall("demo:haiku", "prefer-file"),
+        "a call with a bare id": oneCall("demo:plain", "prefer-call", {
+          model: "claude-haiku-5-5",
+        }),
+        "a file with a full id whose family only the session's provider offers": oneCall(
+          "demo:older",
+          "prefer-lacks",
+        ),
+        "a waiting fork": {
+          typed: "/skill:demo-waiting",
+          children: { [forkMarker("waiting")]: [BASH] },
+        },
+        "the user's own agent with an override of false": {
+          ...oneCall("bare", "false-bare"),
+          subagentSettings: {
+            defaultProvider,
+            agentOverrides: {
+              bare: { defaultProvider: false },
+              "demo:haiku": { defaultProvider: false },
+            },
+          },
+        },
+        "a file with a word and an override of false": oneCall("demo:haiku", "false-file"),
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(models, {
+      "the user's own agent with a bare id": { [taskMarker("prefer-bare")]: [SECOND_HAIKU] },
+      "a file with a word": { [taskMarker("prefer-file")]: [SECOND_HAIKU] },
+      "a call with a bare id": { [taskMarker("prefer-call")]: [SECOND_HAIKU] },
+      "a file with a full id whose family only the session's provider offers": {
+        [taskMarker("prefer-lacks")]: [SONNET_5],
+      },
+      "a waiting fork": { [forkMarker("waiting")]: [SECOND_HAIKU] },
+      "the user's own agent with an override of false": { [taskMarker("false-bare")]: [HAIKU] },
+      "a file with a word and an override of false": { [taskMarker("false-file")]: [HAIKU] },
+    });
+  },
+);
+
+test(
   "D-CPL-08: each step of options.chain runs on the model that its agent's value selects",
   { timeout: FIXTURE_TIMEOUT_MS },
   async () => {

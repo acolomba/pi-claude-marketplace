@@ -6,6 +6,7 @@ import {
   modelScopeOf,
   projectRootPolicyOf,
   subagentDefaultModelOf,
+  subagentProviderOf,
 } from "../../extensions/pi-claude-marketplace/domain/model-scope.ts";
 
 import type { ModelRef } from "../../extensions/pi-claude-marketplace/domain/claude-model.ts";
@@ -365,4 +366,78 @@ test("D-CPL4-09: the name of an agent in the setting counts without the spaces a
 
   // assert
   assert.deepStrictEqual(verdict?.allowed, ["scripted"]);
+});
+
+function preferring(defaultProvider: unknown): unknown {
+  return { "demo:reader": { defaultProvider } };
+}
+
+for (const { words, user, project, expected } of [
+  { words: "no settings name none", expected: undefined },
+  {
+    words: "the user's setting counts, without the spaces around it",
+    user: { defaultProvider: " corp " },
+    expected: "corp",
+  },
+  {
+    words: "the project's setting wins",
+    user: { defaultProvider: "corp" },
+    project: { defaultProvider: "team" },
+    expected: "team",
+  },
+  {
+    words: "the override of the agent wins over the project's setting",
+    user: { agentOverrides: preferring("corp") },
+    project: { defaultProvider: "team" },
+    expected: "corp",
+  },
+  {
+    words: "the project's override wins over the user's one for the provider",
+    user: { agentOverridesByProvider: { faux: preferring("corp") } },
+    project: { agentOverrides: preferring("team") },
+    expected: "team",
+  },
+  {
+    words: "the override for the provider wins within one file",
+    user: {
+      agentOverrides: preferring("corp"),
+      agentOverridesByProvider: { faux: preferring("team") },
+    },
+    expected: "team",
+  },
+  {
+    words: "an override with false takes the setting for all agents away",
+    user: { defaultProvider: "corp", agentOverrides: preferring(false) },
+    expected: undefined,
+  },
+  {
+    words: "a blank text does not count",
+    user: { defaultProvider: "corp", agentOverrides: preferring(" ") },
+    project: { defaultProvider: "" },
+    expected: "corp",
+  },
+]) {
+  test(`D-CPL4-04: of the preferred providers, ${words}`, () => {
+    // act
+    const provider = subagentProviderOf(
+      { user: { subagents: user }, project: { subagents: project } },
+      "demo:reader",
+      "faux",
+    );
+
+    // assert
+    assert.strictEqual(provider, expected);
+  });
+}
+
+test("D-CPL4-04: without an agent only the preferred provider for all agents counts", () => {
+  // act
+  const provider = subagentProviderOf(
+    { user: { subagents: { defaultProvider: "corp", agentOverrides: preferring("team") } } },
+    undefined,
+    "faux",
+  );
+
+  // assert
+  assert.strictEqual(provider, "corp");
 });

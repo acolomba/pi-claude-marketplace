@@ -711,3 +711,61 @@ for (const { value, expected } of [
     assert.strictEqual(names, expected);
   });
 }
+
+for (const { label, all, keyed = ["bank", "corp", "openai"], provider, raw, expected } of [
+  {
+    label: "its older version wins over a newer one of the session's provider",
+    all: ["openai/claude-opus-5-6", "corp/claude-opus-4-8"],
+    provider: "corp",
+    raw: "opus",
+    expected: steppedTo("corp/claude-opus-4-8", "claude-opus-5-6"),
+  },
+  {
+    label: "a full id takes a newer version of it before another provider gets the prompt",
+    all: ["openai/claude-opus-4-8", "corp/claude-opus-5-5"],
+    provider: "corp",
+    raw: "claude-opus-4-8",
+    expected: steppedTo("corp/claude-opus-5-5", "claude-opus-4-8"),
+  },
+  {
+    label: "without a model of the family there, the session's provider comes before the others",
+    all: ["bank/claude-opus-5-6", "openai/claude-opus-5-5", "corp/chat"],
+    provider: "corp",
+    raw: "opus",
+    expected: steppedTo("openai/claude-opus-5-5", "claude-opus-5-6"),
+  },
+  {
+    label: "without a model of the family at both, another provider runs it",
+    all: ["bank/claude-opus-5-6", "openai/gpt-5.5", "corp/chat"],
+    provider: "corp",
+    raw: "opus",
+    expected: chosen("bank/claude-opus-5-6"),
+  },
+  {
+    label: "haiku starts at 4.5 when it is Bedrock",
+    all: ["amazon-bedrock/anthropic.claude-haiku-5-5", "amazon-bedrock/anthropic.claude-haiku-4-5"],
+    keyed: ["amazon-bedrock"],
+    provider: "amazon-bedrock",
+    raw: "haiku",
+    expected: chosen("amazon-bedrock/anthropic.claude-haiku-4-5"),
+  },
+  {
+    label: "a newer version of it without a key gives no-key",
+    all: ["corp/claude-opus-5-5"],
+    keyed: [],
+    provider: "corp",
+    raw: "claude-opus-4-8",
+    expected: NO_KEY,
+  },
+]) {
+  test(`D-CPL4-02: with a preferred provider, ${label}`, () => {
+    // arrange
+    const snapshot = { ...snapshotOf(all, keyed, "openai/gpt-5.5"), provider };
+
+    // act
+    const choice = resolveClaudeModel(raw, snapshot);
+
+    // assert
+    assert.deepStrictEqual(choice, expected);
+  });
+}

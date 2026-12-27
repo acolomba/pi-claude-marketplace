@@ -726,6 +726,41 @@ Feature: Agent invocation
       | 4    | other/claude-sonnet-5-6 |
       | 5    | faux/faux-1             |
 
+  Scenario: An agent runs on the provider that the user's subagent settings prefer, also when the conversation's provider has the model
+    Given pi runs with the scripted model, a provider "other" with a key, and these models and companions:
+      | kind                        | name            |
+      | model                       | claude-opus-5-5 |
+      | model                       | claude-opus-5-6 |
+      | model of the other provider | claude-opus-5-5 |
+      | companion                   | pi-subagents    |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these agents:
+      | file        | name     | description                    | model | body                                |
+      | planner.md  | planner  | Plans the work.                | opus  | Plan the work that the task names.  |
+      | reviewer.md | reviewer | Reviews the files it is given. |       | Review the files named in the task. |
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given pi-subagents prefers the provider "other" for subagents
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply                       | tool     | arguments                                                                                     |
+      |                             | subagent | {"agent":"demo:planner","task":"Plan the README.","async":false}                              |
+      | One section is enough.      |          |                                                                                               |
+      |                             | subagent | {"agent":"demo:reviewer","task":"Review the README.","model":"claude-opus-5-5","async":false} |
+      | The README has no problems. |          |                                                                                               |
+      | Both agents answered.       |          |                                                                                               |
+    When the user prompts "Ask the planner about the README, and the reviewer on Opus 5.5."
+    Then the model calls run on these models:
+      | call | model                 |
+      | 1    | faux/faux-1           |
+      | 2    | other/claude-opus-5-5 |
+      | 3    | faux/faux-1           |
+      | 4    | other/claude-opus-5-5 |
+      | 5    | faux/faux-1           |
+
   Scenario: An agent that names a version runs on the nearest newer one of the conversation's provider before another provider gets its prompt
     Given pi runs with the scripted model, a provider "other" with a key, and these models and companions:
       | kind                        | name              |

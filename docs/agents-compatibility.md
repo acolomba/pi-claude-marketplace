@@ -24,7 +24,14 @@ The page about skills lists [which model each name selects](skills-commands-comp
 
 A subagent stays on the provider of the conversation while that provider has a key and any model of the family that the agent may run. So an older version there wins over a newer one of another provider (D-CPL4-02). For a full id, a newer version there also wins over the named one of another provider. Pi tries the named version first, then the older ones from the newest down, and then the newer ones from the nearest up. For Opus 4.0 and 4.1, which are retired, the newest Opus comes right after the named version. Claude Code steps to a newer version only for these two. A newer model can cost more. To keep one exact model, write `provider/id`.
 
-If the provider of the conversation has no such model, the agent runs on another provider for which Pi has a key. The prompt of the agent and the files that it reads then go to that provider, and Pi shows no notice. One more case sends them to another provider:
+To put another provider in the place of the conversation's, set `subagents.defaultProvider` in Pi's settings, or `defaultProvider` in `subagents.agentOverrides` or `subagents.agentOverridesByProvider` for one agent. The extension reads these settings as pi-subagents does (D-CPL4-04):
+
+- The setting for one agent wins over the setting for all agents. `false` for one agent brings back the provider of the conversation. A trusted project's settings win over yours for one agent, and also for all agents.
+- An agent of a fork has a new name in each run, so only the setting for all agents reaches it. A `model` in the skill itself stays with the provider of the conversation.
+- If your provider offers no model of the family, the provider of the conversation comes next.
+- An agent on `opus` runs on the Opus of your provider, also when the conversation runs on another Opus.
+
+If neither of these providers has such a model, the agent runs on another provider for which Pi has a key. The prompt of the agent and the files that it reads then go to that provider, and Pi shows no notice. One more case sends them to another provider:
 
 - The agent file names a `provider/id`. Read the agent files of a plugin before you install it.
 
@@ -53,7 +60,7 @@ The first of these that names a model decides (D-CPL4-04):
 5. `subagents.defaultModel` in Pi's settings
 6. The model of the conversation
 
-A skill or command with `context: fork` puts its own `model` before that of its agent. The settings of step 2 cannot name the agent of a fork. The variable of step 4 does not reach every start and never your own agents: see [Variable that sets the model of subagents](env-vars.md#variable-that-sets-the-model-of-subagents).
+A skill or command with `context: fork` puts its own `model` before that of its agent. The settings of step 2 cannot name the agent of a fork. `subagents.defaultProvider` is no step, because it names no model. In each step, it decides [which provider](#which-provider-gets-the-prompt) runs a model that is named without one. The variable of step 4 does not reach every start and never your own agents: see [Variable that sets the model of subagents](env-vars.md#variable-that-sets-the-model-of-subagents).
 
 ### When the model cannot run
 

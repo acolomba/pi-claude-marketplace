@@ -125,6 +125,14 @@ Given(
   },
 );
 
+// D-CPL4-04: the provider for a model that names none.
+Given(
+  "pi-subagents prefers the provider {string} for subagents",
+  async function (this: ScenarioWorld, provider: string) {
+    await mergeUserSetting(this, ["subagents", "defaultProvider"], provider);
+  },
+);
+
 // D-CPL4-09: a model that the user's list leaves out stops the start.
 Given(
   "pi-subagents refuses to run subagents on any model but these:",
