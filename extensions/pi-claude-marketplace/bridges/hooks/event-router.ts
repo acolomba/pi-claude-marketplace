@@ -63,6 +63,7 @@ import {
 } from "../../domain/components/hooks.ts";
 import { asAbsolutePluginRoot, type AbsolutePluginRoot } from "../../domain/plugin-root.ts";
 import { locationsFor, type ScopedLocations } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { scopeRootsRelation } from "../../persistence/scope-roots.ts";
 import {
   DEFAULT_STATE,
@@ -147,6 +148,7 @@ import { createSubagentLifecycle } from "./subagent-lifecycle.ts";
 import { runSubagentStart } from "./subagent-start.ts";
 
 import type { ResolvedOptions } from "../../domain/user-config.ts";
+import type { MarketplaceOrigin } from "../../persistence/option-owner.ts";
 import type { SavedOptions } from "../../persistence/saved-options.ts";
 import type { ScopeRootsRelation } from "../../persistence/scope-roots.ts";
 import type {
@@ -1276,8 +1278,8 @@ async function hydrateScopeFromState(
   routingState: EventRouterRoutingState,
   generationIsCurrent: GenerationGuard,
 ): Promise<void> {
-  for (const { record, ...target } of hydrateTargets(state, loc, cwd)) {
-    const options = recordedOptionsOf(record, saved.of(`${target.pluginId}@${target.marketplace}`));
+  for (const { record, origin, ...target } of hydrateTargets(state, loc, cwd)) {
+    const options = recordedOptionsOf(record, saved.of(optionOwnerOf(target.pluginId, origin)));
     // eslint-disable-next-line no-await-in-loop -- each plugin's hydrate writes the shared routing table
     await tryHydrateOnePlugin(reader, routingState, generationIsCurrent, { ...target, options });
     if (!generationIsCurrent()) {
@@ -1327,6 +1329,7 @@ function hydrateTargets(
           pluginId,
           resolvedSource: pluginRecord.resolvedSource,
           record: pluginRecord,
+          origin: mpRecord,
           hooksJsonPath: path.join(loc.hooksDir, slug, "hooks.json"),
           hooksDir: loc.hooksDir,
           cwd,
@@ -1357,6 +1360,8 @@ interface HydrateOnePluginTarget {
 /** A hydration target whose options are not resolved yet, with the record that declares them. */
 interface RecordedHooksTarget extends Omit<HydrateOnePluginTarget, "options"> {
   readonly record: Pick<PluginInstallRecord, "userConfig">;
+  /** The marketplace record, whose source says whose saved values the plugin gets (D-PO-06). */
+  readonly origin: MarketplaceOrigin;
 }
 
 async function tryHydrateOnePlugin(

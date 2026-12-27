@@ -14,7 +14,12 @@ import { when } from "strong-mock";
 
 import { makeConfigureHandler } from "../../../../extensions/pi-claude-marketplace/edge/handlers/plugin/configure.ts";
 import { locationsFor } from "../../../../extensions/pi-claude-marketplace/persistence/locations.ts";
-import { pluginRecord, seedState, stateFor } from "../../../orchestrators/scope-state-seeds.ts";
+import {
+  pluginRecord,
+  savedKey,
+  seedState,
+  stateFor,
+} from "../../../orchestrators/scope-state-seeds.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import { createNotificationBoundary } from "../../notification-boundary.ts";
@@ -71,7 +76,8 @@ test("ends each key at its first = and keeps the text of a quoted value or pair"
   assert.deepStrictEqual(written, {
     schemaVersion: 1,
     pluginConfigs: {
-      "demo@catalog": {
+      [savedKey("demo@catalog", "/sources/catalog")]: {
+        marketplace: "catalog",
         options: {
           url: "https://a.example/?q=1",
           label: "two words",

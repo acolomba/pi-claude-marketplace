@@ -14,7 +14,7 @@ import { ContentOptionsUnavailableError } from "../../extensions/pi-claude-marke
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import { marketplaceRecord, pluginRecord, seedState } from "./scope-state-seeds.ts";
+import { marketplaceRecord, pluginRecord, savedKey, seedState } from "./scope-state-seeds.ts";
 
 import type { ContentOptions } from "../../extensions/pi-claude-marketplace/domain/option-fill.ts";
 import type {
@@ -69,7 +69,7 @@ async function createSession(
     save: async (values) => {
       const { baseConfigJsonPath } = locationsFor("user", cwd);
       const pluginConfigs = Object.fromEntries(
-        Object.entries(values).map(([id, options]) => [id, { options }]),
+        Object.entries(values).map(([id, options]) => [savedKey(id, cwd), { options }]),
       );
       await mkdir(path.dirname(baseConfigJsonPath), { recursive: true });
       await writeFile(baseConfigJsonPath, JSON.stringify({ pluginConfigs }), "utf8");
@@ -105,6 +105,24 @@ describe("optionsOf", () => {
       );
     });
   }
+
+  test("D-PO-06: takes the values saved for the source of the marketplace and not those of another source", async (t) => {
+    // arrange
+    const session = await createSession(t);
+    const { baseConfigJsonPath } = locationsFor("user", session.cwd);
+    await session.seed("user", { demo: noteRecord(["demo-greet"]) });
+    const pluginConfigs = {
+      [savedKey("demo@catalog", "/elsewhere")]: { options: { note: "of another source" } },
+      [savedKey("demo@catalog", session.cwd)]: { options: { note: "blue sky" } },
+    };
+    await writeFile(baseConfigJsonPath, JSON.stringify({ pluginConfigs }), "utf8");
+
+    // act
+    const { options } = await session.holder.optionsOf(skillItem(session.cwd));
+
+    // assert
+    assert.deepStrictEqual(options.values, new Map([["note", "blue sky"]]));
+  });
 
   test("D-PO2-01: finds the owner of a command in the prompts of the records", async (t) => {
     // arrange

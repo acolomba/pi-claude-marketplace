@@ -45,7 +45,7 @@ import {
 import { withLockedStateTransaction } from "../../../extensions/pi-claude-marketplace/transaction/with-state-guard.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
-import { seedState } from "../scope-state-seeds.ts";
+import { savedKey, seedState } from "../scope-state-seeds.ts";
 
 import { makeCtx } from "./install-flow-fixture.ts";
 import { seedMarketplaceRecord } from "./marketplace-seed.ts";
@@ -730,8 +730,11 @@ describe("reportInstallOptions", () => {
     test(`D-PO3-02: gives ${label}`, async (t) => {
       // arrange
       const { cwd } = await createHermeticEnvironment(t, "install-results-unset-options-");
+      await seedApp(cwd);
       const { baseConfigJsonPath } = locationsFor("user", cwd);
-      const saved = JSON.stringify({ pluginConfigs: { "app@mp": { options } } });
+      const saved = JSON.stringify({
+        pluginConfigs: { [savedKey("app@mp", "/market")]: { options } },
+      });
       await writeFile(baseConfigJsonPath, saved);
       const notices = [heldBack("project")];
 
@@ -747,6 +750,29 @@ describe("reportInstallOptions", () => {
       assert.strictEqual(await readFile(baseConfigJsonPath, "utf8"), saved);
     });
   }
+
+  test("D-PO-06: counts no saved value while the record of the target scope cannot be read", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-no-record-");
+    await seedApp(cwd);
+    await writeFile(locationsFor("project", cwd).stateJsonPath, "");
+    await writeFile(
+      locationsFor("user", cwd).baseConfigJsonPath,
+      JSON.stringify({
+        pluginConfigs: { [savedKey("app@mp", "/market")]: { options: { token: "dummy" } } },
+      }),
+    );
+
+    // act
+    const { details } = await reportInstallOptions(requestFor(cwd), {
+      schema,
+      needsReload: true,
+      notices: [],
+    });
+
+    // assert
+    assert.deepStrictEqual(details.unsetOptions, { count: 2, required: 1 });
+  });
 
   for (const { needsReload, saved } of [
     { needsReload: true, saved: "Configuration saved." },
@@ -782,6 +808,38 @@ describe("reportInstallOptions", () => {
       });
     });
   }
+
+  test("D-PO-06: saves for the source of the target scope while the user scope has another source", async (t) => {
+    // arrange
+    const { cwd } = await createHermeticEnvironment(t, "install-results-two-sources-");
+    await seedApp(cwd);
+    await seedState(
+      locationsFor("project", cwd).extensionRoot,
+      stateWith(pluginRecord({ userConfig: schema }), "/second"),
+    );
+
+    // act
+    const { details, reason } = await reportInstallOptions(
+      requestFor(cwd, {
+        optionValues: {
+          pairs: [{ key: "token", text: "marked" }],
+          faults: [],
+          projectTrusted: true,
+        },
+      }),
+      { schema, needsReload: true, notices: [] },
+    );
+    const written = JSON.parse(
+      await readFile(locationsFor("user", cwd).baseConfigJsonPath, "utf8"),
+    ) as Record<string, unknown>;
+
+    // assert
+    assert.strictEqual(reason, undefined);
+    assert.deepStrictEqual(details.unsetOptions, { count: 1, required: 0 });
+    assert.deepStrictEqual(written["pluginConfigs"], {
+      [savedKey("app@mp", "/second")]: { marketplace: "mp", options: { token: "marked" } },
+    });
+  });
 
   test("D-PO3-03: gives only the line on the save when it sets every option", async (t) => {
     // arrange
@@ -838,7 +896,13 @@ describe("reportInstallOptions", () => {
     const { cwd } = await createHermeticEnvironment(t, "install-results-partial-options-");
     const secretSchema = { ...schema, token: { ...schema.token, sensitive: true } };
     const user = locationsFor("user", cwd);
-    await seedState(user.extensionRoot, stateWith(pluginRecord({ userConfig: secretSchema })));
+    for (const scope of ["user", "project"] as const) {
+      await seedState(
+        locationsFor(scope, cwd).extensionRoot,
+        stateWith(pluginRecord({ userConfig: secretSchema })),
+      );
+    }
+
     const target = path.join(cwd, "synced.json");
     await writeFile(target, JSON.stringify({ schemaVersion: 1 }));
     await symlink(target, user.baseConfigJsonPath);

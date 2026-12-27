@@ -326,7 +326,7 @@ Feature: Plugin configuration
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "mode": slow } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": slow } } } }
       """
     When the user reloads pi
     Then the session reports these results:
@@ -391,7 +391,7 @@ Feature: Plugin configuration
       """
       {
         "pluginConfigs": {
-          "demo@fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
+          "demo@{home}/marketplaces/fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
           "absent@elsewhere": { "options": { "level": 3 } }
         }
       }
@@ -406,7 +406,7 @@ Feature: Plugin configuration
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       {
-        "demo@fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
+        "demo@{home}/marketplaces/fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
         "absent@elsewhere": { "options": { "level": 3 } }
       }
       """
@@ -439,7 +439,7 @@ Feature: Plugin configuration
       """
       {
         "pluginConfigs": {
-          "demo@fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
+          "demo@{home}/marketplaces/fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
           "absent@elsewhere": { "options": { "level": 3 } }
         }
       }
@@ -463,7 +463,7 @@ Feature: Plugin configuration
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       {
-        "demo@fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
+        "demo@{home}/marketplaces/fixtures": { "future": [1], "options": { "mode": "slow", "undeclared": "kept" } },
         "absent@elsewhere": { "options": { "level": 3 } }
       }
       """

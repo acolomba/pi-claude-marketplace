@@ -1,10 +1,15 @@
 // persistence/saved-options.ts
 //
 // D-PO1-01: the one reader of the option values that a user saved. They stand
-// under `pluginConfigs`, the plugin id, and `options` in the user scope's
+// under `pluginConfigs`, the owner's key, and `options` in the user scope's
 // `claude-plugins.json`, in the shape of Claude Code's settings file. The
 // reader takes the user scope's locations only, so no file of a project can
 // set an option (OPTST-03).
+//
+// D-PO-06: the key names the plugin and the source of its marketplace, so a
+// plugin from another source with the same two names gets nothing. The member
+// `marketplace` of an entry is for the person who reads the file, and this
+// reader never looks at it. A reason names the plugin by its two names.
 //
 // D-PO4-02: the reader joins the secrets of `secrets-io.ts` to what
 // `claude-plugins.json` holds, so each consumer gets both with one read. Which
@@ -24,7 +29,7 @@ import { loadConfig } from "./config-io.ts";
 import { missingPolicyFile } from "./config-merge.ts";
 import { loadSecretsFile, secretsOf } from "./secrets-io.ts";
 
-import type { SavedPluginOptions } from "../domain/option-values.ts";
+import type { OptionOwner, SavedPluginOptions } from "../domain/option-values.ts";
 import type { ScopedLocations } from "./locations.ts";
 
 /** The user scope's base config, which holds the saved values that are no secrets. */
@@ -34,8 +39,8 @@ const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
 
 /** The values that the user saved, from one read. */
 export interface SavedOptions {
-  /** What the user saved for the plugin `<plugin>@<marketplace>`. */
-  readonly of: (pluginId: string) => SavedPluginOptions;
+  /** What the user saved for the plugin of `owner`. */
+  readonly of: (owner: OptionOwner) => SavedPluginOptions;
 }
 
 function isJsonObject(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -48,16 +53,16 @@ function unreadable(reason: string): SavedPluginOptions {
 
 function savedFor(
   configs: Readonly<Record<string, unknown>>,
-  pluginId: string,
+  owner: OptionOwner,
 ): SavedPluginOptions {
-  const entry = ownValue(configs, pluginId);
+  const entry = ownValue(configs, owner.key);
   if (entry === undefined) {
     return NOTHING_SAVED;
   }
 
   if (!isJsonObject(entry)) {
     return unreadable(
-      `the entry "${pluginId}" of "pluginConfigs" in ${STORE_FILE} is not an object`,
+      `the entry of ${owner.id} in "pluginConfigs" in ${STORE_FILE} is not an object`,
     );
   }
 
@@ -68,7 +73,7 @@ function savedFor(
 
   return isJsonObject(options)
     ? { kind: "values", values: new Map(Object.entries(options)) }
-    : unreadable(`"options" of "${pluginId}" in ${STORE_FILE} is not an object`);
+    : unreadable(`"options" of ${owner.id} in ${STORE_FILE} is not an object`);
 }
 
 /** Judges the saved option values of every plugin in a user scope's base config, without the secrets. */
@@ -79,7 +84,7 @@ export function savedOptionsIn(config: Readonly<Record<string, unknown>>): Saved
   }
 
   return isJsonObject(configs)
-    ? { of: (pluginId) => savedFor(configs, pluginId) }
+    ? { of: (owner) => savedFor(configs, owner) }
     : { of: () => unreadable(`"pluginConfigs" in ${STORE_FILE} is not an object`) };
 }
 
@@ -105,9 +110,9 @@ export async function readSavedOptions(user: ScopedLocations): Promise<SavedOpti
     loadSecretsFile(user),
   ]);
   return {
-    of: (pluginId) => {
-      const secrets = secretsOf(secretsFile, pluginId);
-      return { ...options.of(pluginId), ...(secrets === undefined ? {} : { secrets }) };
+    of: (owner) => {
+      const secrets = secretsOf(secretsFile, owner);
+      return { ...options.of(owner), ...(secrets === undefined ? {} : { secrets }) };
     },
   };
 }

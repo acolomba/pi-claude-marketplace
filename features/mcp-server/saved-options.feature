@@ -255,7 +255,7 @@ Feature: MCP server saved options
     Given the published plugin "demo" of the marketplace "fixtures" has the stub mcp server "picker" whose tool name argument is "${user_config.tool}"
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "tool": "reverse" } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "tool": "reverse" } } } }
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
@@ -1293,7 +1293,7 @@ Feature: MCP server saved options
     Given pi runs with the scripted model and loads pi-mcp-adapter first
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "team": "blue" } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "blue" } } } }
       """
     Given the scripted model plays these steps:
       | reply | tool | arguments                                                           |
@@ -1336,7 +1336,7 @@ Feature: MCP server saved options
       | pi-mcp-adapter |
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "team": "blue", "count": "many" } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "blue", "count": "many" } } } }
       """
     When the user reloads pi
     Then the session reports these results:
@@ -1576,7 +1576,8 @@ Feature: MCP server saved options
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "team": "blue"
             }
@@ -1836,7 +1837,8 @@ Feature: MCP server saved options
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "mode": "slow",
               "title": "dummy-value-7"
@@ -1916,3 +1918,82 @@ Feature: MCP server saved options
       }
 
       """
+
+  @mcp
+  Scenario Outline: A server of a plugin from another source with the same names gets no saved value (OPTST-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"mine": {"stub": {"plugin": "demo", "env": {"STUB_TAG": "${user_config.mode}"}}}}}
+      """
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "other" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "Someone else" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".mcp.json" with these stub mcp servers:
+      """
+      {"mcpServers": {"theirs": {"stub": {"plugin": "demo", "env": {"STUB_TAG": "${user_config.mode}"}}}}}
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the project holds a pi settings file
+    Given the mcp implementation allows the project's plugin mcp servers
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given pi runs with the scripted model and the mcp implementation
+    Given the mcp implementation has listed the tools of the stub mcp server "<server>" of the plugin "demo"
+    Given the scripted model calls the tool "echo" of the hooks' stub mcp server "<server>" of the plugin "demo" through the mcp implementation with '{"text":"ping"}', then replies "Done."
+    When the user prompts "call the stub"
+    Then the model receives these complete mcp calls:
+      | profile | call | role | text |
+      | adapter | 1 | user | call the stub |
+      | adapter | 2 | user | call the stub |
+      | adapter | 2 | assistant | tool call mcp {"tool":"mcp__plugin_demo_<server>__echo","args":{"text":"ping"}} |
+      | adapter | 2 | tool result | mcp returned: <value>:echo:ping |
+      | builtin | 1 | user | call the stub |
+      | builtin | 2 | user | call the stub |
+      | builtin | 2 | assistant | tool call tool_search {"query":"mcp__plugin_demo_<server>__echo","limit":1} |
+      | builtin | 2 | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_<server>__echo: Echoes the text it is given. |
+      | builtin | 3 | user | call the stub |
+      | builtin | 3 | assistant | tool call tool_search {"query":"mcp__plugin_demo_<server>__echo","limit":1} |
+      | builtin | 3 | tool result | tool_search returned: Loaded 1 tool. They are available from your next call:\n- mcp__plugin_demo_<server>__echo: Echoes the text it is given. |
+      | builtin | 3 | assistant | tool call mcp__plugin_demo_<server>__echo {"text":"ping"} |
+      | builtin | 3 | tool result | mcp__plugin_demo_<server>__echo returned: <value>:echo:ping |
+
+    Examples:
+      | server | value |
+      | mine | slow |
+      | theirs | fast |

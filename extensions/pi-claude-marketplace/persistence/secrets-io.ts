@@ -3,7 +3,9 @@
 // D-PO4-01: the one reader and the one writer of the secrets file,
 // `claude-plugins.secrets.json` in the user scope. The file has the shape of
 // Claude Code's credentials file: a text for each option key, under
-// `pluginSecrets` and the plugin id.
+// `pluginSecrets` and the plugin id, `<plugin>@<marketplace>`. This file still
+// goes by the name of the marketplace, while `claude-plugins.json` goes by its
+// source (D-PO-06).
 //
 // OPTST-04: every text in this file can be a secret. The message of the JSON
 // parser holds a piece of the text, and the message of a failed read can end up
@@ -28,7 +30,7 @@ import { assertPathInside } from "../shared/path-safety.ts";
 
 import { missingPolicyFile } from "./config-merge.ts";
 
-import type { SavedSecrets } from "../domain/option-values.ts";
+import type { OptionOwner, SavedSecrets } from "../domain/option-values.ts";
 import type { ScopedLocations } from "./locations.ts";
 
 const SECRETS_FILE = "claude-plugins.secrets.json";
@@ -66,8 +68,8 @@ export async function loadSecretsFile(user: ScopedLocations): Promise<SecretsFil
   }
 }
 
-/** The secrets of the plugin `<plugin>@<marketplace>`, or nothing when the file holds none for it. */
-export function secretsOf(file: SecretsFile, pluginId: string): SavedSecrets | undefined {
+/** The secrets of the plugin of `owner`, or nothing when the file holds none for it. */
+export function secretsOf(file: SecretsFile, owner: OptionOwner): SavedSecrets | undefined {
   if (file.kind === "absent") {
     return undefined;
   }
@@ -85,7 +87,7 @@ export function secretsOf(file: SecretsFile, pluginId: string): SavedSecrets | u
     return { kind: "unreadable", reason: NOT_AN_OBJECT };
   }
 
-  const entry = ownValue(secrets, pluginId);
+  const entry = ownValue(secrets, owner.id);
   if (entry === undefined) {
     return undefined;
   }
@@ -94,7 +96,7 @@ export function secretsOf(file: SecretsFile, pluginId: string): SavedSecrets | u
     ? { kind: "values", values: new Map(Object.entries(entry)) }
     : {
         kind: "unreadable",
-        reason: entryNotAnObject(pluginId),
+        reason: entryNotAnObject(owner.id),
       };
 }
 
@@ -147,13 +149,13 @@ export interface SecretsChange {
 export async function writePluginSecrets(
   user: ScopedLocations,
   content: Readonly<Record<string, unknown>>,
-  pluginId: string,
+  owner: OptionOwner,
   { set, remove }: SecretsChange,
 ): Promise<void> {
   const secrets = pluginSecretsIn(content);
-  const entry = ownValue(secrets, pluginId);
+  const entry = ownValue(secrets, owner.id);
   if (entry !== undefined && !isJsonObject(entry)) {
-    throw new TypeError(entryNotAnObject(pluginId));
+    throw new TypeError(entryNotAnObject(owner.id));
   }
 
   const texts = new Map(Object.entries(entry ?? {}));
@@ -167,9 +169,9 @@ export async function writePluginSecrets(
 
   const plugins = new Map(Object.entries(secrets));
   if (texts.size === 0) {
-    plugins.delete(pluginId);
+    plugins.delete(owner.id);
   } else {
-    plugins.set(pluginId, Object.fromEntries(texts));
+    plugins.set(owner.id, Object.fromEntries(texts));
   }
 
   await writePluginSecretsMember(user, content, Object.fromEntries(plugins));

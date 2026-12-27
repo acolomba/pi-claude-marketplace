@@ -79,7 +79,7 @@ Feature: Agent options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -129,7 +129,7 @@ Feature: Agent options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "core" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "core" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -220,7 +220,7 @@ Feature: Agent options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "demo:helper" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "demo:helper" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -269,7 +269,7 @@ Feature: Agent options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "core" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "core" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -336,7 +336,7 @@ Feature: Agent options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "count": 3 } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "count": 3 } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -402,7 +402,7 @@ Feature: Agent options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "core" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "core" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -497,7 +497,7 @@ Feature: Agent options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -588,7 +588,7 @@ Feature: Agent options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "core" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "core" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope

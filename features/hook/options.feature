@@ -26,7 +26,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -67,7 +67,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow", "level": 3.5, "flag": true } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow", "level": 3.5, "flag": true } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -106,7 +106,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -145,25 +145,25 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given a config in scope user and layer local, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "user-local" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "user-local" } } }
       }
       """
     Given a config in scope project and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "project-base" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "project-base" } } }
       }
       """
     Given a config in scope project and layer local, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "project-local" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "project-local" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -203,7 +203,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "extra": "more" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "extra": "more" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -243,7 +243,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "AB": "first", "ab": "last" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "AB": "first", "ab": "last" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -283,7 +283,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "count": 9 } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "count": 9 } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -416,7 +416,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "count": 9 } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "count": 9 } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -464,7 +464,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "loud" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "loud" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -560,7 +560,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -598,7 +598,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -639,7 +639,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -787,7 +787,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "token": "" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -876,7 +876,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "token": "dummy-value-7" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-7" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -964,7 +964,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "plain-value-3" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "plain-value-3" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -1011,7 +1011,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "ab": "plain-value-3" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "ab": "plain-value-3" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -1057,7 +1057,7 @@ Feature: Hook options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -1086,3 +1086,70 @@ Feature: Hook options
     Then the hooks show the user these messages:
       | severity | text                                                                                                                              |
       | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" has no usable value. claude-plugins.secrets.json cannot be read |
+
+  Scenario: A plugin from another source with the same names gets no saved value (OPTST-06, D-PO-06)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name      | event            | matcher | form | arguments |
+      | user-hook | UserPromptSubmit |         | exec | []        |
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "other" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "Someone else" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has these hooks, each recording its runs:
+      | name         | event            | matcher | form | arguments |
+      | project-hook | UserPromptSubmit |         | exec | []        |
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "say done"
+    Then the hooks record these runs in any order:
+      | event            | session | prompt   | cwd           | transcript path | arguments    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | user-hook    | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo       | slow                      | first                  | first             | 1          | 1                         | {pi pid}   |
+      | UserPromptSubmit | first   | say done | {project dir} |                 | project-hook | {project dir}      | {home}/marketplaces/other/plugins/demo    | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | fast                      | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |

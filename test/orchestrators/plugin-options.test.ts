@@ -12,7 +12,13 @@ import {
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import { marketplaceRecord, pluginRecord, seedState, stateFor } from "./scope-state-seeds.ts";
+import {
+  marketplaceRecord,
+  pluginRecord,
+  savedKey,
+  seedState,
+  stateFor,
+} from "./scope-state-seeds.ts";
 
 import type {
   PluginOptionDeps,
@@ -81,13 +87,17 @@ async function createOptionScope(t: TestContext, label: string): Promise<OptionS
   };
 }
 
-/** Writes the user's config file with the saved options of each named plugin. */
+/**
+ * Writes the user's config file with the saved options of each named plugin of
+ * the marketplace in the folder `sourceRoot`.
+ */
 async function seedSavedOptions(
   scope: OptionScope,
   plugins: Readonly<Record<string, unknown>>,
+  sourceRoot = "/marketplaces/catalog",
 ): Promise<void> {
   const pluginConfigs = Object.fromEntries(
-    Object.entries(plugins).map(([plugin, options]) => [plugin, { options }]),
+    Object.entries(plugins).map(([id, options]) => [savedKey(id, sourceRoot), { options }]),
   );
   await mkdir(scope.agentDir, { recursive: true });
   await writeFile(
@@ -161,6 +171,31 @@ test("D-PG10-11: the user-scope apply sets one escaped variable per option of ea
     PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${alphaMode},user:${alphaNote},user:${betaMode},project:${projectName}`,
   });
   assert.deepStrictEqual(scope.reads, [scope.userRoot]);
+});
+
+test("D-PO-06: a variable holds the value saved for the source of the marketplace and not that of another source", async (t) => {
+  // arrange
+  const scope = await createOptionScope(t, "two-sources");
+  await seedState(
+    scope.userRoot,
+    stateFor("user", "/marketplaces/catalog", {
+      alpha: optionsRecord("/plugins/alpha", true, { mode: option({ default: "fast" }) }),
+    }),
+  );
+  const pluginConfigs = {
+    [savedKey("alpha@catalog", "/elsewhere")]: { options: { mode: "of another source" } },
+    [savedKey("alpha@catalog", "/marketplaces/catalog")]: { options: { mode: "slow" } },
+  };
+  await writeFile(
+    path.join(scope.agentDir, "claude-plugins.json"),
+    JSON.stringify({ pluginConfigs }),
+  );
+
+  // act
+  await createPluginOptionVariables(scope.deps).applyUserScope();
+
+  // assert
+  assert.strictEqual(scope.env[ownedName("user", "catalog", "alpha", "mode")], "slow");
 });
 
 test("D-PG10-23: the load apply in a trusted project sets both scopes, two plugins with one key get two names, and a repeated apply changes nothing", async (t) => {
@@ -470,7 +505,13 @@ test("D-PO1-01: a load gives the variables of both scopes the values of the user
   await mkdir(path.join(scope.cwd, ".pi"), { recursive: true });
   await writeFile(
     path.join(scope.cwd, ".pi", "claude-plugins.json"),
-    JSON.stringify({ pluginConfigs: { "alpha@catalog": { options: { mode: "of the project" } } } }),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("alpha@catalog", "/marketplaces/catalog")]: {
+          options: { mode: "of the project" },
+        },
+      },
+    }),
   );
   const userAlpha = ownedName("user", "catalog", "alpha", "mode");
   const projectAlpha = ownedName("project", "catalog", "alpha", "mode");
@@ -523,10 +564,7 @@ async function seedCounted(scope: OptionScope): Promise<void> {
       beta: optionsRecord("/plugins/beta", true, { mode: option({ default: "fast" }) }),
     }),
   );
-  await seedState(
-    scope.projectRoot,
-    stateFor("project", "/project/marketplaces/catalog", { alpha }),
-  );
+  await seedState(scope.projectRoot, stateFor("project", "/marketplaces/catalog", { alpha }));
   await seedSavedOptions(scope, { "alpha@catalog": { count: 5, team: "blue" } });
 }
 
@@ -676,10 +714,18 @@ test("D-PG10-11 / D-PO1-06: the apply after a command keeps the old value of an 
   // arrange
   const scope = await createOptionScope(t, "home-path");
   await seedPathServer(scope);
-  await seedSavedOptions(scope, { "alpha@catalog": { note: "old", team: "blue" } });
+  await seedSavedOptions(
+    scope,
+    { "alpha@catalog": { note: "old", team: "blue" } },
+    path.join(scope.cwd, "catalog"),
+  );
   const optionVariables = createPluginOptionVariables(scope.deps);
   await optionVariables.applyForLoad(scope.cwd, true);
-  await seedSavedOptions(scope, { "alpha@catalog": { note: "~/new", team: "~/tool" } });
+  await seedSavedOptions(
+    scope,
+    { "alpha@catalog": { note: "~/new", team: "~/tool" } },
+    path.join(scope.cwd, "catalog"),
+  );
   const names = (["user", "project"] as const).flatMap((of) =>
     ["note", "team"].map((key) => ownedName(of, "catalog", "alpha", key)),
   );
@@ -701,11 +747,19 @@ test("D-PG10-11 / D-PO1-06: the apply after a command keeps the old value when a
   // arrange
   const scope = await createOptionScope(t, "home-path-filled");
   await seedPathServer(scope);
-  await seedSavedOptions(scope, { "alpha@catalog": { team: "blue" } });
+  await seedSavedOptions(
+    scope,
+    { "alpha@catalog": { team: "blue" } },
+    path.join(scope.cwd, "catalog"),
+  );
   scope.env.PI_CM_TOOLS = "~";
   const optionVariables = createPluginOptionVariables(scope.deps);
   await optionVariables.applyUserScope();
-  await seedSavedOptions(scope, { "alpha@catalog": { team: "${PI_CM_TOOLS}/tool" } });
+  await seedSavedOptions(
+    scope,
+    { "alpha@catalog": { team: "${PI_CM_TOOLS}/tool" } },
+    path.join(scope.cwd, "catalog"),
+  );
 
   // act
   await optionVariables.applyAgain();
@@ -735,10 +789,14 @@ for (const { label, saved } of [
         },
       }),
     );
-    await seedSavedOptions(scope, { "alpha@catalog": { note: "old", extra: "one", other: "two" } });
+    await seedSavedOptions(
+      scope,
+      { "alpha@catalog": { note: "old", extra: "one", other: "two" } },
+      path.join(scope.cwd, "catalog"),
+    );
     const optionVariables = createPluginOptionVariables(scope.deps);
     await optionVariables.applyUserScope();
-    await seedSavedOptions(scope, saved);
+    await seedSavedOptions(scope, saved, path.join(scope.cwd, "catalog"));
     const names = ["extra", "other"].map((key) => ownedName("user", "catalog", "alpha", key));
 
     // act
@@ -771,7 +829,11 @@ test("UF-1 / D-PO1-06: the apply after a command sets every value of a record wh
       },
     }),
   );
-  await seedSavedOptions(scope, { "alpha@catalog": { team: "~/tool" } });
+  await seedSavedOptions(
+    scope,
+    { "alpha@catalog": { team: "~/tool" } },
+    path.join(scope.cwd, "catalog"),
+  );
   const optionVariables = createPluginOptionVariables(scope.deps);
 
   // act
@@ -785,10 +847,18 @@ test("D-PG10-11: the apply after a command sets the new value of an option that 
   // arrange
   const scope = await createOptionScope(t, "usable-again");
   await seedPathServer(scope);
-  await seedSavedOptions(scope, { "alpha@catalog": { team: "blue" } });
+  await seedSavedOptions(
+    scope,
+    { "alpha@catalog": { team: "blue" } },
+    path.join(scope.cwd, "catalog"),
+  );
   const optionVariables = createPluginOptionVariables(scope.deps);
   await optionVariables.applyUserScope();
-  await seedSavedOptions(scope, { "alpha@catalog": { team: "/opt/~/tool" } });
+  await seedSavedOptions(
+    scope,
+    { "alpha@catalog": { team: "/opt/~/tool" } },
+    path.join(scope.cwd, "catalog"),
+  );
 
   // act
   await optionVariables.applyAgain();
@@ -801,13 +871,21 @@ test("D-PO1-05 / D-PO1-06: a value that is too long after its variable names are
   // arrange
   const scope = await createOptionScope(t, "too-long");
   await seedPathServer(scope);
-  await seedSavedOptions(scope, { "alpha@catalog": { note: "old", team: "blue" } });
+  await seedSavedOptions(
+    scope,
+    { "alpha@catalog": { note: "old", team: "blue" } },
+    path.join(scope.cwd, "catalog"),
+  );
   const optionVariables = createPluginOptionVariables(scope.deps);
   await optionVariables.applyUserScope();
   scope.env.PI_CM_WORD = "a word of thirty characters ok";
-  await seedSavedOptions(scope, {
-    "alpha@catalog": { note: "漢".repeat(50_000), team: "${PI_CM_WORD}".repeat(5000) },
-  });
+  await seedSavedOptions(
+    scope,
+    {
+      "alpha@catalog": { note: "漢".repeat(50_000), team: "${PI_CM_WORD}".repeat(5000) },
+    },
+    path.join(scope.cwd, "catalog"),
+  );
   const names = ["note", "team"].map((key) => ownedName("user", "catalog", "alpha", key));
 
   // act
@@ -874,17 +952,25 @@ for (const { label, apply } of [
       // arrange
       const scope = await createOptionScope(t, "secret");
       await seedSecretServer(scope, {});
-      await seedSavedOptions(scope, {
-        "alpha@catalog": { team: "dummy-value-7" },
-        "beta@catalog": { team: "blue" },
-      });
+      await seedSavedOptions(
+        scope,
+        {
+          "alpha@catalog": { team: "dummy-value-7" },
+          "beta@catalog": { team: "blue" },
+        },
+        path.join(scope.cwd, "catalog"),
+      );
       const variables = createPluginOptionVariables(scope.deps);
       await variables.applyForLoad(scope.cwd, false);
       const alpha = ownedName("user", "catalog", "alpha", "team");
       const beta = ownedName("user", "catalog", "beta", "team");
       const before = { ...scope.env };
       await seedSecretServer(scope, team);
-      await seedSavedOptions(scope, { "alpha@catalog": saved, "beta@catalog": { team: "blue" } });
+      await seedSavedOptions(
+        scope,
+        { "alpha@catalog": saved, "beta@catalog": { team: "blue" } },
+        path.join(scope.cwd, "catalog"),
+      );
 
       // act
       await apply(variables, scope.cwd);
@@ -906,13 +992,17 @@ for (const { label, apply } of [
     // arrange
     const scope = await createOptionScope(t, "secret-moved");
     await seedSecretServer(scope, { default: "public" });
-    await seedSavedOptions(scope, { "alpha@catalog": { team: "dummy-value-7" } });
+    await seedSavedOptions(
+      scope,
+      { "alpha@catalog": { team: "dummy-value-7" } },
+      path.join(scope.cwd, "catalog"),
+    );
     const variables = createPluginOptionVariables(scope.deps);
     await variables.applyForLoad(scope.cwd, false);
     const alpha = ownedName("user", "catalog", "alpha", "team");
     const beta = ownedName("user", "catalog", "beta", "team");
     const before = { ...scope.env };
-    await seedSavedOptions(scope, {});
+    await seedSavedOptions(scope, {}, path.join(scope.cwd, "catalog"));
     await seedSecrets(scope, { "alpha@catalog": { team: "dummy-value-7" } });
 
     // act
@@ -953,7 +1043,11 @@ for (const { file, seed } of [
   {
     file: "claude-plugins.json",
     seed: (scope: OptionScope) =>
-      seedSavedOptions(scope, { "alpha@catalog": { team: "dummy-value-7" } }),
+      seedSavedOptions(
+        scope,
+        { "alpha@catalog": { team: "dummy-value-7" } },
+        path.join(scope.cwd, "catalog"),
+      ),
   },
   {
     file: "the secrets file",

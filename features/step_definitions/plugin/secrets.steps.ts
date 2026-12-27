@@ -32,6 +32,7 @@ import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
 
+import { savedOptionsKey } from "../../lib/published-marketplace.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { latestSessionFile, sessionsFolder } from "../../lib/saved-sessions.ts";
 
@@ -131,7 +132,8 @@ When(
   async function (this: ScenarioWorld, key: string, plugin: string, mode: string) {
     const configFile = path.join(this.scopeRoot("user"), "claude-plugins.json");
     const config = JSON.parse(await readFile(configFile, "utf8")) as SavedOptionsConfig;
-    const options = config.pluginConfigs[plugin]?.options ?? {};
+    const savedKey = savedOptionsKey(plugin, (name) => this.requirePublished(name));
+    const options = config.pluginConfigs[savedKey]?.options ?? {};
     const value = options[key];
     assert.ok(typeof value === "string", `expected a saved text for the option ${key}`);
     Reflect.deleteProperty(options, key);

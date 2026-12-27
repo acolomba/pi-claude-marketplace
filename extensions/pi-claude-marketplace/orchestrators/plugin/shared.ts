@@ -41,6 +41,7 @@ import {
   writePluginConfigEntry,
 } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { isRecordedButDisabled, loadState } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -300,16 +301,33 @@ export async function stagedHooksPath(locations: ScopedLocations, plugin: string
 }
 
 /**
- * D-PO1-03: reads the saved option values once, for the router fills after an
- * install, enable, or update, and returns the options of the hooks of the
- * plugin `<plugin>@<marketplace>` that declares `userConfig`. It never throws:
- * a store that cannot be read refuses the declared options.
+ * D-PO1-03: reads the committed state of `scope` and the saved option values
+ * once, for the router fills after an install, enable, or update, and returns
+ * the options of the hooks of a plugin that declares `userConfig`. The source in
+ * the marketplace record decides whose values the plugin gets (D-PO-06), so a
+ * marketplace that the state does not record has none. A store that cannot be
+ * read refuses the declared options, and a state that does not load rejects.
  */
-export async function savedHookOptions(
-  cwd: string,
-): Promise<(pluginId: string, userConfig: UserConfigSchema | undefined) => ResolvedOptions> {
-  const saved = await readSavedOptions(locationsFor("user", cwd));
-  return (pluginId, userConfig) => resolveOptions(userConfig, saved.of(pluginId));
+export async function savedHookOptions({
+  scope,
+  cwd,
+}: {
+  readonly scope: Scope;
+  readonly cwd: string;
+}): Promise<
+  (marketplace: string, plugin: string, userConfig: UserConfigSchema | undefined) => ResolvedOptions
+> {
+  const [{ marketplaces }, saved] = await Promise.all([
+    loadState(locationsFor(scope, cwd).extensionRoot),
+    readSavedOptions(locationsFor("user", cwd)),
+  ]);
+  return (marketplace, plugin, userConfig) => {
+    const origin = ownValue(marketplaces, marketplace);
+    return resolveOptions(
+      userConfig,
+      origin === undefined ? undefined : saved.of(optionOwnerOf(plugin, origin)),
+    );
+  };
 }
 
 /**

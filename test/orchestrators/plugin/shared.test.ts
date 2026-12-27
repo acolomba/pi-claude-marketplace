@@ -75,6 +75,7 @@ import { SymlinkRefusedError } from "../../../extensions/pi-claude-marketplace/s
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import type { PluginEntry } from "../../../extensions/pi-claude-marketplace/domain/components/plugin.ts";
 import type { MaterializablePlugin } from "../../../extensions/pi-claude-marketplace/domain/resolver-types.ts";
@@ -4101,8 +4102,8 @@ describe("savedHookOptions", () => {
       name: "the saved value of the plugin",
       config: {
         pluginConfigs: {
-          "demo@mp": { options: { mode: "slow" } },
-          "other@mp": { options: { mode: "other" } },
+          [savedKey("demo@mp", "/workspace/mp")]: { options: { mode: "slow" } },
+          [savedKey("other@mp", "/workspace/mp")]: { options: { mode: "other" } },
         },
       },
       expected: resolveOptions(userConfig, {
@@ -4112,7 +4113,9 @@ describe("savedHookOptions", () => {
     },
     {
       name: "the default when only another plugin has a saved value",
-      config: { pluginConfigs: { "other@mp": { options: { mode: "other" } } } },
+      config: {
+        pluginConfigs: { [savedKey("other@mp", "/workspace/mp")]: { options: { mode: "other" } } },
+      },
       expected: resolveOptions(userConfig),
     },
     {
@@ -4127,14 +4130,49 @@ describe("savedHookOptions", () => {
     test(`D-PO1-03: gives a plugin's hooks ${name}`, async () => {
       await withTempScopes(async ({ cwd }) => {
         // arrange
+        await saveScopedState(cwd, "project", { mp: {} });
         await writeFile(locationsFor("user", cwd).baseConfigJsonPath, JSON.stringify(config));
 
         // act
-        const optionsOf = await savedHookOptions(cwd);
+        const optionsOf = await savedHookOptions({ scope: "project", cwd });
 
         // assert
-        assert.deepStrictEqual(optionsOf("demo@mp", userConfig), expected);
+        assert.deepStrictEqual(optionsOf("mp", "demo", userConfig), expected);
       });
     });
   }
+
+  test("D-PO-06: gives the default to a plugin whose marketplace the scope does not record", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      // arrange
+      await saveScopedState(cwd, "user", { mp: {} });
+      await writeFile(
+        locationsFor("user", cwd).baseConfigJsonPath,
+        JSON.stringify({
+          pluginConfigs: { [savedKey("demo@mp", "/workspace/mp")]: { options: { mode: "slow" } } },
+        }),
+      );
+
+      // act
+      const optionsOf = await savedHookOptions({ scope: "project", cwd });
+
+      // assert
+      assert.deepStrictEqual(optionsOf("mp", "demo", userConfig), resolveOptions(userConfig));
+    });
+  });
+
+  test("D-PO-06: rejects while the state of the scope does not load", async () => {
+    await withTempScopes(async ({ cwd }) => {
+      // arrange
+      const { extensionRoot, stateJsonPath } = locationsFor("project", cwd);
+      await mkdir(extensionRoot, { recursive: true });
+      await writeFile(stateJsonPath, "{");
+
+      // act & assert
+      await assert.rejects(
+        savedHookOptions({ scope: "project", cwd }),
+        /^Error: state\.json at .* is not valid JSON/,
+      );
+    });
+  });
 });

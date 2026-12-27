@@ -18,6 +18,8 @@ import {
   unreadableOptionsCause,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/reconcile/delisted-plugins.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { optionOwnerOf } from "../../../extensions/pi-claude-marketplace/persistence/option-owner.ts";
+import { savedOptionsIn } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import { readSavedOptions } from "../../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { CauseListError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
@@ -554,17 +556,17 @@ function savedValues(values: Readonly<Record<string, unknown>>): SavedPluginOpti
 
 /** A store that holds `entries` and nothing for any other plugin. */
 function savedFor(entries: Readonly<Record<string, SavedPluginOptions>>): SavedOptions {
-  return { of: (id) => entries[id] ?? { kind: "none" } };
+  return { of: ({ id }) => entries[id] ?? { kind: "none" } };
 }
 
 const NOTHING_SAVED = savedFor({});
 
-const UNREADABLE_STORE: SavedOptions = {
-  of: () => ({
-    kind: "unreadable",
-    reason: '"pluginConfigs" in claude-plugins.json is not an object',
-  }),
+const UNREADABLE_VALUES: SavedPluginOptions = {
+  kind: "unreadable",
+  reason: '"pluginConfigs" in claude-plugins.json is not an object',
 };
+
+const UNREADABLE_STORE: SavedOptions = { of: () => UNREADABLE_VALUES };
 
 /** The marketplace `mp` whose plugins record the options of `declared`. */
 function marketplaceDeclaring(
@@ -737,7 +739,7 @@ describe("refusedOptionSentences", () => {
 
   test("D-PO1-08: gives one sentence with every option while the saved values cannot be read", () => {
     // arrange
-    const options = resolveOptions(DECLARED, UNREADABLE_STORE.of("demo@mp"));
+    const options = resolveOptions(DECLARED, UNREADABLE_VALUES);
 
     // act
     const sentences = refusedOptionSentences({ userConfig: DECLARED }, options);
@@ -834,6 +836,37 @@ describe("reportRefusedOptions", () => {
           "loud must be true or false (or 1/0, yes/no, on/off).",
           CONFIGURE_DEMO,
         ]),
+      ),
+    ]);
+  });
+
+  test("D-PO-06: judges the values saved for the source of the marketplace and not those of another source", () => {
+    // arrange
+    const marketplace = marketplaceDeclaring({ demo: DECLARED });
+    const elsewhere = path.join(ROOT, "elsewhere");
+    const keyFrom = (folder: string): string =>
+      optionOwnerOf("demo", {
+        ...marketplace,
+        marketplaceRoot: folder,
+        manifestPath: path.join(folder, ".claude-plugin", "marketplace.json"),
+      }).key;
+    const saved = savedOptionsIn({
+      pluginConfigs: {
+        [keyFrom(elsewhere)]: { options: { loud: "maybe" } },
+        [keyFrom(marketplace.marketplaceRoot)]: { options: { count: 9 } },
+      },
+    });
+    const outcomes: PerEntryOutcome[] = [];
+
+    // act
+    reportRefusedOptions("project", stateOf(marketplace), saved, outcomes);
+
+    // assert
+    assert.deepStrictEqual(outcomes, [
+      optionRow(
+        "demo",
+        "invalid options",
+        new CauseListError(["count: It takes a number between 1 and 5.", CONFIGURE_DEMO]),
       ),
     ]);
   });

@@ -636,18 +636,19 @@ function launchingSkillText(name: string, limits: string): string {
   return `---\n${lines.join("\n")}\n---\n\nLaunch the agent the arguments name.\n`;
 }
 
-// Declares the option `key` in the manifest of the plugin at `pluginRoot`, and
-// saves `value` for it in the config of the user scope at `agentDir`.
+// Declares the option `key` in the manifest of the plugin in the folder
+// `marketplace`, and saves `value` for it in the config of the user scope at
+// `agentDir`, under the plugin name and that folder (D-PO-06).
 async function writeSavedOption(
-  pluginRoot: string,
+  marketplace: string,
   agentDir: string,
   { key, value }: RealChildSavedOption,
 ): Promise<void> {
-  const file = path.join(pluginRoot, ".claude-plugin", "plugin.json");
+  const file = path.join(marketplace, "plugins", PLUGIN, ".claude-plugin", "plugin.json");
   const manifest = JSON.parse(await readFile(file, "utf8")) as Readonly<Record<string, unknown>>;
   const option = { type: "string", title: key, description: `The ${key}.`, required: false };
   await writeFile(file, JSON.stringify({ ...manifest, userConfig: { [key]: option } }));
-  const saved = { pluginConfigs: { [`${PLUGIN}@${MARKETPLACE}`]: { options: { [key]: value } } } };
+  const saved = { pluginConfigs: { [`${PLUGIN}@${marketplace}`]: { options: { [key]: value } } } };
   await writeFile(path.join(agentDir, "claude-plugins.json"), JSON.stringify(saved));
 }
 
@@ -724,11 +725,7 @@ async function createFixture(
   }
 
   if (options.savedOption !== undefined) {
-    await writeSavedOption(
-      path.join(marketplace, "plugins", PLUGIN),
-      agentDir,
-      options.savedOption,
-    );
+    await writeSavedOption(marketplace, agentDir, options.savedOption);
   }
 
   const settings = {

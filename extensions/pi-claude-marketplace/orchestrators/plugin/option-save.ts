@@ -31,8 +31,11 @@
 // first (D-PO1-06). The project scope counts only while Pi trusts the project
 // and the two scope roots are distinct (D-PG10-23, ISO-04).
 //
-// Both scopes can hold the plugin, in two versions. There is one set of values,
-// so a value must fit the option of each record that declares its key.
+// Both scopes can hold the plugin, in two versions. There is one set of values
+// for the plugin and the source of its marketplace, so a value must fit the
+// option of each record with that source that declares its key. Two scopes can
+// also have the plugin from two sources. Then only the user knows for which one
+// a value is, so a save that names no scope saves nothing (D-PO-06).
 //
 // No sentence repeats a value that the user typed or saved, nor a typed key that
 // can be a part of a value (D-PO1-09).
@@ -42,6 +45,7 @@
 import {
   longTextRefusal,
   typedOptionValue,
+  type OptionOwner,
   type OptionRule,
   type OptionValue,
   type TypedOptionValue,
@@ -53,6 +57,7 @@ import {
 } from "../../domain/user-config.ts";
 import { writePluginOptions } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { savedOptionsIn } from "../../persistence/saved-options.ts";
 import { loadSecretsFile, secretsOf, writePluginSecrets } from "../../persistence/secrets-io.ts";
 import {
@@ -70,7 +75,11 @@ import { unreadableOptionsCause } from "../reconcile/delisted-plugins.ts";
 import { syncPluginOptionServers } from "../reconcile/option-withhold.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
 
-import { partialSaveSentence, undeclaredKeysSentence } from "./configure.messaging.ts";
+import {
+  partialSaveSentence,
+  twoSourcesSentence,
+  undeclaredKeysSentence,
+} from "./configure.messaging.ts";
 
 import type { ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
@@ -93,6 +102,11 @@ export interface OptionSaveRequest {
   readonly marketplace: string;
   /** Pi's trust answer for `cwd`. */
   readonly projectTrusted: boolean;
+  /**
+   * The installation whose source gets the values. Without it, every
+   * installation must have one source (D-PO-06).
+   */
+  readonly scope?: Scope;
   /** The pairs in the order typed. The last pair of a key is the one that counts. */
   readonly pairs: readonly TypedOption[];
   /**
@@ -111,7 +125,7 @@ export interface OptionSyncFailure {
   readonly error: Error;
 }
 
-/** One scope that has the plugin, after a save. */
+/** One scope that has the plugin from the source of the values, after a save. */
 export interface SavedScope {
   readonly scope: Scope;
   readonly version: string;
@@ -124,12 +138,12 @@ export interface SavedScope {
 
 /** The closed-set reason of a save that judged the pairs, or tried to, and saved no value. */
 export type OptionSaveRefusal =
-  "not installed" | "invalid options" | ReturnType<typeof writeFailureReason>;
+  "not installed" | "source mismatch" | "invalid options" | ReturnType<typeof writeFailureReason>;
 
 /**
- * What a save gives: the scopes that have the plugin, of the user scope before
- * the project scope, and the notices of their servers; or why nothing was
- * saved. `partial` is a save whose secrets are saved and whose write of
+ * What a save gives: the scopes that have the plugin from the source of the
+ * values, the user scope before the project scope, and the notices of their
+ * servers; or why nothing was saved. `partial` is a save whose secrets are saved and whose write of
  * `claude-plugins.json` failed (D-PO4-03). `scope` is the scope whose record or
  * file refused, and `sentences` holds one text for each cause.
  */
@@ -165,6 +179,8 @@ type SaveOutcome = { readonly kind: "saved"; readonly scopes: readonly SavedScop
 export interface InstalledPlugin {
   readonly scope: Scope;
   readonly record: PluginInstallRecord;
+  /** Whose saved values the installation gets, by the source of its marketplace (D-PO-06). */
+  readonly owner: OptionOwner;
 }
 
 /** An installation whose recorded options parse. */
@@ -193,8 +209,11 @@ export async function installedPlugins(
   const found = await Promise.all(
     scopes.map(async (scope) => {
       const state = await loadState(locationsFor(scope, cwd).extensionRoot);
-      const record = ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin);
-      return record === undefined ? [] : [{ scope, record }];
+      const origin = ownValue(state.marketplaces, marketplace);
+      const record = ownValue(origin?.plugins, plugin);
+      return origin === undefined || record === undefined
+        ? []
+        : [{ scope, record, owner: optionOwnerOf(plugin, origin) }];
     }),
   );
   return found.flat();
@@ -356,10 +375,10 @@ function judgePairs(
 function unreadableReasons(
   current: ScopeConfig,
   secretsFile: SecretsFile,
-  pluginId: string,
+  owner: OptionOwner,
 ): string[] {
-  return [savedOptionsIn(current).of(pluginId), secretsOf(secretsFile, pluginId)].flatMap(
-    (values) => (values?.kind === "unreadable" ? [values.reason] : []),
+  return [savedOptionsIn(current).of(owner), secretsOf(secretsFile, owner)].flatMap((values) =>
+    values?.kind === "unreadable" ? [values.reason] : [],
   );
 }
 
@@ -367,11 +386,11 @@ function unreadableReasons(
 function savedFilesOf(
   current: ScopeConfig,
   secretsFile: SecretsFile,
-  pluginId: string,
+  owner: OptionOwner,
 ): SavedFiles {
   const stores = [
-    { file: "claude-plugins.json", saved: savedOptionsIn(current).of(pluginId) },
-    { file: "claude-plugins.secrets.json", saved: secretsOf(secretsFile, pluginId) },
+    { file: "claude-plugins.json", saved: savedOptionsIn(current).of(owner) },
+    { file: "claude-plugins.secrets.json", saved: secretsOf(secretsFile, owner) },
   ] as const;
   return (key) =>
     stores.flatMap(({ file, saved }) =>
@@ -382,7 +401,7 @@ function savedFilesOf(
 /** The two files that a save changes, as it found them under its lock, and the check of that lock. */
 interface SaveTarget {
   readonly user: ScopedLocations;
-  readonly pluginId: string;
+  readonly owner: OptionOwner;
   readonly current: ScopeConfig;
   readonly secretsFile: Exclude<SecretsFile, { kind: "unreadable" }>;
   /** Throws once the lock of the user scope is lost. */
@@ -395,16 +414,16 @@ interface SaveTarget {
  * when there is nothing to change.
  */
 async function writeSecrets(
-  { user, pluginId, secretsFile, assertLockHeld }: SaveTarget,
+  { user, owner, secretsFile, assertLockHeld }: SaveTarget,
   { values, secrets }: JudgedValues,
 ): Promise<readonly string[]> {
-  const saved = secretsOf(secretsFile, pluginId);
+  const saved = secretsOf(secretsFile, owner);
   const remove =
     saved?.kind === "values" ? [...values.keys()].filter((key) => saved.values.has(key)) : [];
   if (secrets.size > 0 || remove.length > 0) {
     const content = secretsFile.kind === "read" ? secretsFile.content : {};
     assertLockHeld();
-    await writePluginSecrets(user, content, pluginId, { set: secrets, remove });
+    await writePluginSecrets(user, content, owner, { set: secrets, remove });
   }
 
   return remove;
@@ -416,12 +435,12 @@ async function writeSecrets(
  * file changed, the answer says what that left behind.
  */
 async function writePlainValues(
-  { user, pluginId, current, assertLockHeld }: SaveTarget,
+  { user, owner, current, assertLockHeld }: SaveTarget,
   { values, secrets }: JudgedValues,
   gone: readonly string[],
   scope: Scope,
 ): Promise<StoppedSave | undefined> {
-  const old = savedOptionsIn(current).of(pluginId);
+  const old = savedOptionsIn(current).of(owner);
   const remaining =
     old.kind === "values" ? [...secrets.keys()].filter((key) => old.values.has(key)) : [];
   if (values.size === 0 && remaining.length === 0) {
@@ -430,7 +449,7 @@ async function writePlainValues(
 
   try {
     assertLockHeld();
-    await writePluginOptions(current, user.baseConfigJsonPath, user.scopeRoot, pluginId, {
+    await writePluginOptions(current, user.baseConfigJsonPath, user.scopeRoot, owner, {
       set: values,
       remove: remaining,
     });
@@ -466,8 +485,21 @@ async function writeValues(
 }
 
 /**
- * Judges the pairs against every record of the plugin, and saves each value in
- * its own file when no pair is refused. `current` is the loaded
+ * The installations that get the values: each one with the source of the target,
+ * which is the installation in `scope`, or else the first one (D-PO-06).
+ */
+function installationsToSave(
+  installed: readonly InstalledPlugin[],
+  scope: Scope | undefined,
+): readonly InstalledPlugin[] {
+  const target =
+    scope === undefined ? installed[0] : installed.find((candidate) => candidate.scope === scope);
+  return installed.filter(({ owner }) => owner.key === target?.owner.key);
+}
+
+/**
+ * Judges the pairs against every record of the plugin that has the source of
+ * the target, and saves each value in its own file when no pair is refused. `current` is the loaded
  * `claude-plugins.json`, which the write changes, so no edit slips in between.
  */
 async function saveOptions(
@@ -476,39 +508,44 @@ async function saveOptions(
   current: ScopeConfig,
   assertLockHeld: () => void,
 ): Promise<SaveOutcome> {
-  const { plugin, marketplace } = request;
-  const installed = await installedPlugins(request, SCOPES);
+  const everywhere = await installedPlugins(request, SCOPES);
+  const installed = installationsToSave(everywhere, request.scope);
   const [first] = installed;
   if (first === undefined) {
     return refusedIn("user", "not installed", []);
   }
 
-  const pluginId = `${plugin}@${marketplace}`;
+  const { owner } = first;
+  if (request.scope === undefined && installed.length < everywhere.length) {
+    return refusedIn("user", "source mismatch", [twoSourcesSentence(owner.id)]);
+  }
+
   const secretsFile = await loadSecretsFile(user);
-  const unreadable = unreadableReasons(current, secretsFile, pluginId);
+  const unreadable = unreadableReasons(current, secretsFile, owner);
   if (unreadable.length > 0 || secretsFile.kind === "unreadable") {
     return refusedIn(first.scope, "unreadable", unreadable);
   }
 
   const declaring: DeclaringPlugin[] = [];
-  for (const { scope, record } of installed) {
+  for (const installation of installed) {
+    const { scope, record } = installation;
     // D-PG10-14: `null` records a plugin that declares no options.
     const declared = parseUserConfig(record.userConfig ?? {});
     if (declared.kind === "malformed") {
-      const cause = unreadableOptionsCause(pluginId, scope, declared.detail);
+      const cause = unreadableOptionsCause(owner.id, scope, declared.detail);
       return refusedIn(scope, "unreadable", [cause.message]);
     }
 
-    declaring.push({ scope, record, options: declared.schema });
+    declaring.push({ ...installation, options: declared.schema });
   }
 
-  const savedFiles = savedFilesOf(current, secretsFile, pluginId);
+  const savedFiles = savedFilesOf(current, secretsFile, owner);
   const judged = judgePairs(declaring, request, savedFiles);
   if (!judged.ok) {
     return refusedIn(judged.scope, "invalid options", judged.reasons);
   }
 
-  const target: SaveTarget = { user, pluginId, current, secretsFile, assertLockHeld };
+  const target: SaveTarget = { user, owner, current, secretsFile, assertLockHeld };
   const stopped = await writeValues(target, judged, first.scope);
   if (stopped !== undefined) {
     return stopped;

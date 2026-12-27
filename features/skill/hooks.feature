@@ -294,7 +294,7 @@ Feature: Skill hooks
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -334,7 +334,7 @@ Feature: Skill hooks
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope

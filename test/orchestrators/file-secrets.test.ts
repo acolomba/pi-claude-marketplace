@@ -14,10 +14,11 @@ import {
   type InstallationPlace,
 } from "../../extensions/pi-claude-marketplace/orchestrators/file-secrets.ts";
 import { locationsFor } from "../../extensions/pi-claude-marketplace/persistence/locations.ts";
+import { optionOwnerOf } from "../../extensions/pi-claude-marketplace/persistence/option-owner.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import { pluginRecord, seedState, stateFor } from "./scope-state-seeds.ts";
+import { marketplaceRecord, pluginRecord, seedState, stateFor } from "./scope-state-seeds.ts";
 
 import type { Scope } from "../../extensions/pi-claude-marketplace/shared/types.ts";
 
@@ -42,7 +43,9 @@ function optionsInFile(): ResolvedOptions {
 
 async function placeIn(t: TestContext, scope: Scope): Promise<InstallationPlace> {
   const { cwd } = await createHermeticEnvironment(t, "file-secrets-");
-  return { scope, cwd, plugin: "demo", marketplace: "catalog" };
+  const origin = marketplaceRecord("catalog", scope, "/sources/catalog", {});
+  const owner = optionOwnerOf("demo", origin);
+  return { scope, cwd, plugin: "demo", marketplace: "catalog", owner };
 }
 
 for (const { scope, other } of [
@@ -75,6 +78,40 @@ for (const { scope, other } of [
       assert.deepStrictEqual(movable, { ...options, fileSecrets: new Set(fileSecrets) });
     });
   }
+
+  test(`D-PO-06: names no option of a ${scope} plugin that the ${other} scope has from another source`, async (t) => {
+    // arrange
+    const place = await placeIn(t, scope);
+    const { fileSecrets, ...others } = optionsInFile();
+    const record = { ...pluginRecord("/sources/other/demo", true), userConfig: { level: TEXT } };
+    await seedState(
+      locationsFor(other, place.cwd).extensionRoot,
+      stateFor(other, "/sources/other", { demo: record }),
+    );
+
+    // act
+    const movable = await withMovableFileSecrets(optionsInFile(), place);
+
+    // assert
+    assert.deepStrictEqual(fileSecrets, new Set(["mode", "level"]));
+    assert.deepStrictEqual(movable, others);
+  });
+
+  test(`D-PO-06: keeps every option of a ${scope} plugin when another source in the ${other} scope has no such plugin`, async (t) => {
+    // arrange
+    const place = await placeIn(t, scope);
+    const options = optionsInFile();
+    await seedState(
+      locationsFor(other, place.cwd).extensionRoot,
+      stateFor(other, "/sources/other", {}),
+    );
+
+    // act
+    const movable = await withMovableFileSecrets(options, place);
+
+    // assert
+    assert.deepStrictEqual(movable, options);
+  });
 
   test(`D-PO4-02: keeps every option of a ${scope} plugin that the ${other} scope does not have`, async (t) => {
     // arrange

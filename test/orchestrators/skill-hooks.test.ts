@@ -64,8 +64,20 @@ function guardPlugin(overrides: Partial<SkillHookPlugin> = {}): SkillHookPlugin 
   };
 }
 
+/** Where the marketplace `name` comes from. */
+function originOf(name: string) {
+  return {
+    name,
+    source: `/marketplaces/${name}`,
+    marketplaceRoot: `/marketplaces/${name}`,
+    manifestPath: `/marketplaces/${name}/.claude-plugin/marketplace.json`,
+  };
+}
+
 function stateWith(scope: "user" | "project", plugin: SkillHookPlugin): SkillHookState {
-  return { marketplaces: { fixtures: { scope, plugins: { demo: plugin } } } };
+  return {
+    marketplaces: { fixtures: { ...originOf("fixtures"), scope, plugins: { demo: plugin } } },
+  };
 }
 
 /**
@@ -1274,18 +1286,20 @@ describe("recordedPlugins", () => {
   test("gives every plugin with its marketplace, in the order of the records", () => {
     // arrange
     const marketplaces = {
-      fixtures: { scope: "user", plugins: { demo: "a", other: "b" } },
-      more: { scope: "project", plugins: { demo: "c" } },
+      fixtures: { ...originOf("fixtures"), scope: "user", plugins: { demo: "a", other: "b" } },
+      more: { ...originOf("more"), scope: "project", plugins: { demo: "c" } },
     } as const;
+
+    const { fixtures, more } = marketplaces;
 
     // act
     const plugins = recordedPlugins({ marketplaces });
 
     // assert
     assert.deepStrictEqual(plugins, [
-      { marketplace: "fixtures", scope: "user", pluginId: "demo", plugin: "a" },
-      { marketplace: "fixtures", scope: "user", pluginId: "other", plugin: "b" },
-      { marketplace: "more", scope: "project", pluginId: "demo", plugin: "c" },
+      { marketplace: "fixtures", scope: "user", pluginId: "demo", plugin: "a", origin: fixtures },
+      { marketplace: "fixtures", scope: "user", pluginId: "other", plugin: "b", origin: fixtures },
+      { marketplace: "more", scope: "project", pluginId: "demo", plugin: "c", origin: more },
     ]);
   });
 });

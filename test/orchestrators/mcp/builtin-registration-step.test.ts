@@ -20,6 +20,7 @@ import {
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { BuiltinServerOwner } from "../../../extensions/pi-claude-marketplace/platform/mcp-builtin-status.ts";
@@ -223,7 +224,7 @@ function keyedConfig(fixture: Session, value: string, scope: ScopeName = "user")
 /** Saves `value` as the user's value of the option `tool` of `demo`. */
 async function writeSavedTool(fixture: Session, value: unknown): Promise<void> {
   await writeJson(path.join(fixture.environment.agentDir, "claude-plugins.json"), {
-    pluginConfigs: { "demo@mp": { options: { tool: value } } },
+    pluginConfigs: { [savedKey("demo@mp", fixture.marketplaceRoot)]: { options: { tool: value } } },
   });
 }
 
@@ -1169,6 +1170,28 @@ describe("builtinRegistrationStep", () => {
     const pi = emptyRegistry();
     when(() => {
       pi.registerMcpServer("plugin_demo_keyed", keyedConfig(fixture, "upper", "project"));
+    }).thenReturn(undefined);
+
+    // act & assert
+    await assert.doesNotReject(builtinRegistrationStep({ pi, ctx, snapshot: runOf("builtin") }));
+    verify(pi);
+    verify(ctx);
+  });
+
+  test("D-PO-06: a server registers with the value saved for the source of its marketplace and not that of another source", async (t) => {
+    // arrange
+    const fixture = await session(t);
+    await writeState(fixture, "user", { demo: optionRecord(fixture, "reverse") });
+    await writeJson(path.join(fixture.environment.agentDir, "claude-plugins.json"), {
+      pluginConfigs: {
+        [savedKey("demo@mp", "/elsewhere")]: { options: { tool: "lower" } },
+        [savedKey("demo@mp", fixture.marketplaceRoot)]: { options: { tool: "upper" } },
+      },
+    });
+    const ctx = sessionContext(fixture, false);
+    const pi = emptyRegistry();
+    when(() => {
+      pi.registerMcpServer("plugin_demo_keyed", keyedConfig(fixture, "upper"));
     }).thenReturn(undefined);
 
     // act & assert

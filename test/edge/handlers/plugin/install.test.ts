@@ -107,6 +107,7 @@ import { makeInstallHandler as makeRuntimeInstallHandler } from "../../../../ext
 import { loadConfig } from "../../../../extensions/pi-claude-marketplace/persistence/config-io.ts";
 import { loadState } from "../../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { savedKey } from "../../../orchestrators/scope-state-seeds.ts";
 import { createHermeticEnvironment } from "../../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../../shared/notification-run-seeds.ts";
 import {
@@ -675,7 +676,7 @@ for (const { args, label, brace, lines, saved } of [
     label: "pairs",
     brace: "requires pi-subagents",
     lines: ["Configuration saved."],
-    saved: { "alpha@mp": { options: { mode: "slow", size: "big" } } },
+    saved: { marketplace: "mp", options: { mode: "slow", size: "big" } },
   },
   {
     args: "alpha@mp --config mode=slow --config size",
@@ -694,8 +695,9 @@ for (const { args, label, brace, lines, saved } of [
     // arrange
     const workspace = await createHermeticWorkspace(t, `config-${label}`);
     await seedBothScopes(workspace);
+    const sourceRoot = path.join(workspace.cwd, "mp-src-user");
     const text = { type: "string", title: "Text", description: "A text." };
-    await seedPlugin(path.join(workspace.cwd, "mp-src-user"), "alpha", {
+    await seedPlugin(sourceRoot, "alpha", {
       name: "alpha",
       version: "2.0.0",
       userConfig: { mode: text, size: text },
@@ -720,7 +722,10 @@ for (const { args, label, brace, lines, saved } of [
       lines.join("\n"),
       "/reload to pick up changes",
     ]);
-    assert.deepStrictEqual(written["pluginConfigs"], saved);
+    assert.deepStrictEqual(
+      written["pluginConfigs"],
+      saved && { [savedKey("alpha@mp", sourceRoot)]: saved },
+    );
     verifyBoundary();
   });
 }

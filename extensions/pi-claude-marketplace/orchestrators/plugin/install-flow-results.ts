@@ -10,7 +10,7 @@ import { parseUserConfig } from "../../domain/user-config.ts";
 import { writePluginConfigEntry } from "../../persistence/config-write-back.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
-import { isRecordedButDisabled, loadState } from "../../persistence/state-io.ts";
+import { isRecordedButDisabled } from "../../persistence/state-io.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import {
@@ -48,7 +48,13 @@ import {
 } from "./install.messaging.ts";
 import { readRecordMcpDependency } from "./mcp-verdict-read.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
-import { savePluginOptions, type OptionSaveAnswer, type TypedOption } from "./option-save.ts";
+import {
+  installedPlugins,
+  savePluginOptions,
+  type InstalledPlugin,
+  type OptionSaveAnswer,
+  type TypedOption,
+} from "./option-save.ts";
 import {
   localOnlyMarketplaceRefusal,
   overwriteDisabledMemberEntries,
@@ -388,6 +394,21 @@ function noticesAfterSave(
   return [...kept, ...added];
 }
 
+/** The installation in the target scope, or nothing when its record is gone or cannot be read. */
+async function installationIn({
+  scope,
+  cwd,
+  plugin,
+  marketplace,
+}: ResultInstallOptions): Promise<InstalledPlugin | undefined> {
+  try {
+    const [installation] = await installedPlugins({ cwd, plugin, marketplace }, [scope]);
+    return installation;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * D-PO3-02 / D-PO3-03: saves the option values that the user typed with an
  * install, and says what became of them and how many options are not set. The
@@ -405,7 +426,7 @@ export async function reportInstallOptions(
     readonly notices: readonly McpConfigNotice[];
   },
 ): Promise<OptionsReport> {
-  const { cwd, plugin, marketplace, optionValues, notifications } = opts;
+  const { cwd, scope, plugin, marketplace, optionValues, notifications } = opts;
   const { schema, needsReload, notices } = installed;
   if (notifications?.mode === "orchestrated") {
     return { details: {}, notices };
@@ -415,9 +436,14 @@ export async function reportInstallOptions(
   const answer =
     optionValues === undefined
       ? undefined
-      : await savePluginOptions({ cwd, plugin, marketplace, ...optionValues });
+      : await savePluginOptions({ cwd, plugin, marketplace, scope, ...optionValues });
   // D-PO1-01: the user scope holds the saved values of a plugin of either scope.
-  const saved = (await readSavedOptions(locationsFor("user", cwd))).of(pluginId);
+  // The source that the target scope records says which ones count (D-PO-06).
+  const [store, owner] = await Promise.all([
+    readSavedOptions(locationsFor("user", cwd)),
+    installationIn(opts).then((installation) => installation?.owner),
+  ]);
+  const saved: SavedPluginOptions = owner === undefined ? { kind: "none" } : store.of(owner);
   const unset = unsetOptionsReport(pluginId, schema, saved);
   if (answer === undefined) {
     return { details: unset, notices };
@@ -442,7 +468,7 @@ export async function reportCaughtInstallOptions(
   err: unknown,
   notices: readonly McpConfigNotice[],
 ): Promise<OptionsReport> {
-  const { scope, cwd, plugin, marketplace, notifications } = opts;
+  const { plugin, marketplace, notifications } = opts;
   const isReported =
     notifications?.mode !== "orchestrated" &&
     err instanceof PluginShapeError &&
@@ -453,12 +479,9 @@ export async function reportCaughtInstallOptions(
     return { details: {}, notices };
   }
 
-  const record = await loadState(locationsFor(scope, cwd).extensionRoot).then(
-    (state) => ownValue(ownValue(state.marketplaces, marketplace)?.plugins, plugin),
-    () => undefined,
-  );
+  const installation = await installationIn(opts);
   return reportInstallOptions(opts, {
-    schema: record === undefined ? undefined : recordedUserConfigOf(record),
+    schema: installation === undefined ? undefined : recordedUserConfigOf(installation.record),
     needsReload: false,
     notices,
   });

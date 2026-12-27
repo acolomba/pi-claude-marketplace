@@ -14,7 +14,7 @@ import { locationsFor } from "../../../extensions/pi-claude-marketplace/persiste
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
-import { pluginRecord, seedState, stateFor } from "../scope-state-seeds.ts";
+import { pluginRecord, savedKey, seedState, stateFor } from "../scope-state-seeds.ts";
 
 import type { ScopedLocations } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
@@ -27,6 +27,13 @@ const DEPTH_OPTION = { depth: { type: "number", title: "Depth", description: "Th
 const TOKEN_OPTION = {
   token: { type: "string", title: "Token", description: "The token.", sensitive: true },
 };
+
+/** The key of the saved values of `demo@catalog`. */
+const DEMO_KEY = savedKey("demo@catalog", "/sources/catalog");
+
+/** Another folder whose marketplace has the name `catalog` too. */
+const SECOND_SOURCE = "/sources/second";
+const SECOND_KEY = savedKey("demo@catalog", SECOND_SOURCE);
 
 const BOTH_SCOPES: readonly Scope[] = ["project", "user"];
 const SET_LINE = "Set values with /claude:plugin configure demo@catalog KEY=VALUE.";
@@ -42,14 +49,18 @@ async function createTree(t: TestContext): Promise<Tree> {
   return { cwd, user: locationsFor("user", cwd), project: locationsFor("project", cwd) };
 }
 
-/** Records the plugin `demo@catalog` with `userConfig` in the scope of `loc`. */
+/**
+ * Records the plugin `demo@catalog` with `userConfig` in the scope of `loc`,
+ * from the marketplace folder `source`.
+ */
 async function seedDemo(
   loc: ScopedLocations,
   userConfig: PluginInstallRecord["userConfig"],
   enabled = true,
+  source = "/sources/catalog",
 ): Promise<void> {
-  const record = { ...pluginRecord("/sources/catalog/demo", enabled), userConfig };
-  await seedState(loc.extensionRoot, stateFor(loc.scope, "/sources/catalog", { demo: record }));
+  const record = { ...pluginRecord(`${source}/demo`, enabled), userConfig };
+  await seedState(loc.extensionRoot, stateFor(loc.scope, source, { demo: record }));
 }
 
 async function writeText(filePath: string, text: string): Promise<void> {
@@ -95,7 +106,7 @@ for (const { scope, enabled } of [
     await seedDemo(tree[scope], { ...URL_OPTION, ...DEPTH_OPTION }, enabled);
     await writeText(
       tree.user.baseConfigJsonPath,
-      JSON.stringify({ pluginConfigs: { "demo@catalog": { options: { url: "marked" } } } }),
+      JSON.stringify({ pluginConfigs: { [DEMO_KEY]: { options: { url: "marked" } } } }),
     );
 
     // act
@@ -156,6 +167,60 @@ for (const { label, project, user, message } of [
     const tree = await createTree(t);
     await seedDemo(tree.project, project);
     await seedDemo(tree.user, user);
+
+    // act
+    const notifications = await list(tree);
+
+    // assert
+    assert.deepStrictEqual(notifications, [{ message, severity: "info" }]);
+  });
+}
+
+const SECRETS_LINE =
+  "  token -- Token (optional, sensitive, claude-plugins.secrets.json cannot be read)\n";
+const ENTRY_REASON =
+  'the entry of demo@catalog in "pluginConfigs" in claude-plugins.json is not an object';
+
+for (const { label, pluginConfigs, secrets, message } of [
+  {
+    label: "the values of its own source for each scope with one schema",
+    pluginConfigs: { [DEMO_KEY]: { options: { url: "marked" } } },
+    secrets: undefined,
+    message:
+      "Options for demo@catalog [project]:\n  url -- Server URL (optional, not set)\n\n" +
+      `Options for demo@catalog [user]:\n  url -- Server URL (optional, set)\n\n${SET_LINE}`,
+  },
+  {
+    label: "the source alone whose entry is no object as unreadable",
+    pluginConfigs: { [DEMO_KEY]: "marked", [SECOND_KEY]: { options: { url: "marked" } } },
+    secrets: undefined,
+    message:
+      "Options for demo@catalog [project]:\n  url -- Server URL (optional, set)\n\n" +
+      `Options for demo@catalog [user]:\n  url -- Server URL (optional, ${ENTRY_REASON})\n\n` +
+      "Correct the user's claude-plugins.json, and then run /reload.",
+  },
+  {
+    label: "each unreadable file once, claude-plugins.json first",
+    pluginConfigs: { [DEMO_KEY]: "marked" },
+    secrets: "marked",
+    message:
+      `Options for demo@catalog [project]:\n  url -- Server URL (optional, not set)\n${SECRETS_LINE}\n` +
+      `Options for demo@catalog [user]:\n  url -- Server URL (optional, ${ENTRY_REASON})\n` +
+      `${SECRETS_LINE}\n` +
+      "Correct the user's claude-plugins.json, and then run /reload.\n" +
+      "Correct the user's claude-plugins.secrets.json, and then run /reload.",
+  },
+]) {
+  test(`D-PO-06: shows for two sources ${label}`, async (t) => {
+    // arrange
+    const tree = await createTree(t);
+    const declared = secrets === undefined ? URL_OPTION : { ...URL_OPTION, ...TOKEN_OPTION };
+    await seedDemo(tree.user, declared);
+    await seedDemo(tree.project, declared, true, SECOND_SOURCE);
+    await writeText(tree.user.baseConfigJsonPath, JSON.stringify({ pluginConfigs }));
+    if (secrets !== undefined) {
+      await writeText(tree.user.secretsJsonPath, secrets);
+    }
 
     // act
     const notifications = await list(tree);

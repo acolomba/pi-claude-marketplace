@@ -4,6 +4,7 @@ import {
   configuredRow,
   configureFailedRow,
   partialSaveSentence,
+  twoSourcesSentence,
   undeclaredKeysSentence,
   unsyncedRow,
   type ConfigureMsg,
@@ -144,6 +145,20 @@ export const PLUGIN_CONFIGURE_FIXTURES: FixtureMap = {
     ),
     "configure-not-installed": rowFixture(
       [block("user", configureFailedRow("demo", "user", "not installed"))],
+      "error",
+    ),
+    "configure-two-sources": rowFixture(
+      [
+        block(
+          "user",
+          configureFailedRow(
+            "demo",
+            "user",
+            "source mismatch",
+            new Error(twoSourcesSentence("demo@tools")),
+          ),
+        ),
+      ],
       "error",
     ),
     "configure-store-unreadable": rowFixture(

@@ -25,7 +25,7 @@ Feature: Plugin secrets
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -54,7 +54,7 @@ Feature: Plugin secrets
       | demo@fixtures | <version> | <enabled> |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -80,7 +80,7 @@ Feature: Plugin secrets
       | demo@fixtures | 1.0.0   | true    |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -110,7 +110,7 @@ Feature: Plugin secrets
       | demo@fixtures  | 1.0.0   | true    |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -136,7 +136,7 @@ Feature: Plugin secrets
       | fixtures         | user              | demo@fixtures | demo | uninstalled |         | user  | 1.0.0   |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -162,7 +162,7 @@ Feature: Plugin secrets
     Then the user scope has no installed plugins
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -179,7 +179,7 @@ Feature: Plugin secrets
     Given the user has run "/claude:plugin install app@tools --scope user", which did not fail
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """
-      { "lib@tools": { "options": { "mode": "slow" } } }
+      { "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -191,7 +191,7 @@ Feature: Plugin secrets
       | tools            | user              | lib@tools | lib  | failed | dependents remain | user  | 1.0.0   | Uninstall app@tools first, then lib@tools. | false           |       |                  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "lib@tools": { "options": { "mode": "slow" } } }
+      { "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -227,7 +227,7 @@ Feature: Plugin secrets
       | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "quick" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "quick" }, "marketplace": "fixtures" } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -269,7 +269,7 @@ Feature: Plugin secrets
       | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | <fault>     | false           |       |                  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -299,7 +299,7 @@ Feature: Plugin secrets
       | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | The value of mode is not saved, and the old value of mode is gone from claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is writable, and then run the command again., saveConfig contains symlink claude-plugins.json -> synced.json (parent: agent, target: claude-plugins.json). | false           |       |                  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -410,8 +410,8 @@ Feature: Plugin secrets
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """
       {
-        "demo@fixtures": { "options": { "token": "dummy-value-6" } },
-        "other@fixtures": { "options": { "mode": "slow" } }
+        "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-6" } },
+        "other@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } }
       }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
@@ -431,7 +431,7 @@ Feature: Plugin secrets
       | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "other@fixtures": { "options": { "mode": "slow" } } }
+      { "other@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -486,8 +486,8 @@ Feature: Plugin secrets
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       {
-        "demo@fixtures": { "options": { "mode": "slow" } },
-        "demo@shadow": { "options": { "token": "dummy-value-7==" } }
+        "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } },
+        "demo@{home}/marketplaces/shadow": { "marketplace": "shadow", "options": { "token": "dummy-value-7==" } }
       }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
@@ -528,8 +528,8 @@ Feature: Plugin secrets
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       {
-        "demo@fixtures": { "options": { "mode": "slow" } },
-        "demo@shadow": { "options": { "token": "dummy-value-7==" } }
+        "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } },
+        "demo@{home}/marketplaces/shadow": { "marketplace": "shadow", "options": { "token": "dummy-value-7==" } }
       }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
@@ -541,7 +541,7 @@ Feature: Plugin secrets
   Scenario Outline: The refusal of an empty value names the file that holds the saved value: <case> (D-PO4-02)
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": <options> } }
+      { "demo@{home}/marketplaces/fixtures": { "options": <options> } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -574,7 +574,7 @@ Feature: Plugin secrets
   Scenario: A save that stops halfway says which values are saved, and the same command completes it (D-PO4-03)
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "token": "dummy-value-6" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-6" } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -592,7 +592,7 @@ Feature: Plugin secrets
       | fixtures         | user              | demo@fixtures | demo | failed | unreadable | user  | The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json could not be written. The value of mode is not saved. The old value of token is still in claude-plugins.json. Make sure that the user's claude-plugins.json is writable, and then run the command again., saveConfig contains symlink claude-plugins.json -> synced.json (parent: agent, target: claude-plugins.json). | false           |       |                  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "token": "dummy-value-6" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "token": "dummy-value-6" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -616,7 +616,7 @@ Feature: Plugin secrets
       | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "quick" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "quick" }, "marketplace": "fixtures" } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """

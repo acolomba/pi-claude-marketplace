@@ -171,6 +171,24 @@ export interface LocalGitPublication {
 export type PublishedMarketplace =
   PathPublication | GitPublication | HostedPublication | LocalGitPublication;
 
+/**
+ * Returns the key of the saved options of the plugin `id`, `<plugin>@<marketplace>`,
+ * whose marketplace a scenario published as a local folder: the plugin name and
+ * that folder (D-PO-06).
+ */
+export function savedOptionsKey(
+  id: string,
+  published: (marketplace: string) => PublishedMarketplace,
+): string {
+  const at = id.lastIndexOf("@");
+  const { kind, root } = published(id.slice(at + 1));
+  if (kind !== "dir" && kind !== "file") {
+    throw new Error(`${id} comes from no local folder, so its key is not the folder`);
+  }
+
+  return `${id.slice(0, at)}@${root}`;
+}
+
 /** Has the git host serve the manifest of `published` as it is in the work tree now. */
 async function serveHostedManifest(published: HostedPublication): Promise<void> {
   const bytes = await readFile(published.manifestPath);

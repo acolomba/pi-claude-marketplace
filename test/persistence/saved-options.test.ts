@@ -10,7 +10,23 @@ import {
 } from "../../extensions/pi-claude-marketplace/persistence/saved-options.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
-import type { SavedPluginOptions } from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
+import type {
+  OptionOwner,
+  SavedPluginOptions,
+} from "../../extensions/pi-claude-marketplace/domain/option-values.ts";
+
+/** The plugin `demo` of the marketplace `fixtures`, which stands in a folder. */
+const DEMO: OptionOwner = {
+  id: "demo@fixtures",
+  key: "demo@/marketplaces/fixtures",
+  marketplace: "fixtures",
+};
+
+const OTHER: OptionOwner = {
+  id: "other@fixtures",
+  key: "other@/marketplaces/fixtures",
+  marketplace: "fixtures",
+};
 
 const NOTHING_SAVED: SavedPluginOptions = { kind: "none" };
 
@@ -26,12 +42,12 @@ const CONFIGS_NOT_AN_OBJECT: SavedPluginOptions = {
 
 const DEMO_ENTRY_NOT_AN_OBJECT: SavedPluginOptions = {
   kind: "unreadable",
-  reason: 'the entry "demo@fixtures" of "pluginConfigs" in claude-plugins.json is not an object',
+  reason: 'the entry of demo@fixtures in "pluginConfigs" in claude-plugins.json is not an object',
 };
 
 const DEMO_OPTIONS_NOT_AN_OBJECT: SavedPluginOptions = {
   kind: "unreadable",
-  reason: '"options" of "demo@fixtures" in claude-plugins.json is not an object',
+  reason: '"options" of demo@fixtures in claude-plugins.json is not an object',
 };
 
 test("gives the saved values of a plugin in the order of the file, as the file holds them (D-PO1-01)", async (t) => {
@@ -40,12 +56,12 @@ test("gives the saved values of a plugin in the order of the file, as the file h
   const user = locationsFor("user", cwd);
   await writeFile(
     user.baseConfigJsonPath,
-    '{"pluginConfigs":{"demo@fixtures":{"options":' +
+    '{"pluginConfigs":{"demo@/marketplaces/fixtures":{"options":' +
       '{"mode":"slow","count":3,"flag":true,"list":["a","b"],"bad":null,"__proto__":"p"}}}}',
   );
 
   // act
-  const saved = (await readSavedOptions(user)).of("demo@fixtures");
+  const saved = (await readSavedOptions(user)).of(DEMO);
 
   // assert
   assert.deepStrictEqual(saved, {
@@ -71,11 +87,21 @@ for (const { label, text } of [
   { label: "a pluginConfigs with no entry", text: '{"pluginConfigs":{}}' },
   {
     label: "an entry with no options",
-    text: '{"pluginConfigs":{"demo@fixtures":{"mcpServers":{}}}}',
+    text: '{"pluginConfigs":{"demo@/marketplaces/fixtures":{"mcpServers":{}}}}',
   },
   {
-    label: "an id in another letter case",
-    text: '{"pluginConfigs":{"Demo@fixtures":{"options":{"mode":"slow"}}}}',
+    label: "an entry whose key names the marketplace by its name",
+    text: '{"pluginConfigs":{"demo@fixtures":{"marketplace":"fixtures","options":{"mode":"slow"}}}}',
+  },
+  {
+    label: "an entry of a marketplace with the same name in another folder",
+    text:
+      '{"pluginConfigs":{"demo@/other/fixtures":' +
+      '{"marketplace":"fixtures","options":{"mode":"slow"}}}}',
+  },
+  {
+    label: "a plugin name in another letter case",
+    text: '{"pluginConfigs":{"Demo@/marketplaces/fixtures":{"options":{"mode":"slow"}}}}',
   },
 ]) {
   test(`gives nothing saved for ${label} (D-PO1-01)`, async (t) => {
@@ -85,10 +111,26 @@ for (const { label, text } of [
     await writeFile(user.baseConfigJsonPath, text);
 
     // act
-    const saved = (await readSavedOptions(user)).of("demo@fixtures");
+    const saved = (await readSavedOptions(user)).of(DEMO);
 
     // assert
     assert.deepStrictEqual(saved, NOTHING_SAVED);
+  });
+}
+
+for (const { label, marketplace } of [
+  { label: "the name of another marketplace", marketplace: "renamed" },
+  { label: "no text", marketplace: ["marked"] },
+]) {
+  test(`gives the values of an entry whose member marketplace holds ${label} (D-PO-06)`, () => {
+    // arrange
+    const config = { pluginConfigs: { [DEMO.key]: { marketplace, options: { mode: "slow" } } } };
+
+    // act
+    const saved = savedOptionsIn(config).of(DEMO);
+
+    // assert
+    assert.deepStrictEqual(saved, { kind: "values", values: new Map([["mode", "slow"]]) });
   });
 }
 
@@ -98,14 +140,14 @@ test("gives nothing saved for a missing file and creates none (D-PO1-01)", async
   const user = locationsFor("user", cwd);
 
   // act
-  const saved = (await readSavedOptions(user)).of("demo@fixtures");
+  const saved = (await readSavedOptions(user)).of(DEMO);
 
   // assert
   assert.deepStrictEqual(saved, NOTHING_SAVED);
   await assert.rejects(() => readFile(user.baseConfigJsonPath), { code: "ENOENT" });
 });
 
-test("takes own keys only, so an id or a member that every object inherits saves nothing (D-PO1-02)", async (t) => {
+test("takes own keys only, so a key or a member that every object inherits saves nothing (D-PO1-02)", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "saved-options-own-");
   const user = locationsFor("user", cwd);
@@ -118,11 +160,11 @@ test("takes own keys only, so an id or a member that every object inherits saves
   const saved = await readSavedOptions(user);
 
   // assert
-  assert.deepStrictEqual(saved.of("__proto__"), {
+  assert.deepStrictEqual(saved.of({ ...DEMO, key: "__proto__" }), {
     kind: "values",
     values: new Map([["mode", "slow"]]),
   });
-  assert.deepStrictEqual(saved.of("constructor"), NOTHING_SAVED);
+  assert.deepStrictEqual(saved.of({ ...DEMO, key: "constructor" }), NOTHING_SAVED);
 });
 
 for (const { label, text, expected } of [
@@ -134,7 +176,7 @@ for (const { label, text, expected } of [
   { label: "an empty file", text: "", expected: STORE_UNREADABLE },
   {
     label: "a file that the config schema refuses",
-    text: '{"plugins":[],"pluginConfigs":{"demo@fixtures":{"options":{"mode":"marked"}}}}',
+    text: '{"plugins":[],"pluginConfigs":{"demo@/marketplaces/fixtures":{"options":{"mode":"marked"}}}}',
     expected: STORE_UNREADABLE,
   },
   {
@@ -164,8 +206,8 @@ for (const { label, text, expected } of [
     const saved = await readSavedOptions(user);
 
     // assert
-    assert.deepStrictEqual(saved.of("demo@fixtures"), expected);
-    assert.deepStrictEqual(saved.of("other@fixtures"), expected);
+    assert.deepStrictEqual(saved.of(DEMO), expected);
+    assert.deepStrictEqual(saved.of(OTHER), expected);
     assert.deepStrictEqual(await readFile(user.baseConfigJsonPath), before);
   });
 }
@@ -177,7 +219,7 @@ test("refuses the values of every plugin for a file that cannot be read (D-PO1-0
   await mkdir(user.baseConfigJsonPath);
 
   // act
-  const saved = (await readSavedOptions(user)).of("demo@fixtures");
+  const saved = (await readSavedOptions(user)).of(DEMO);
 
   // assert
   assert.deepStrictEqual(saved, STORE_UNREADABLE);
@@ -188,13 +230,16 @@ test("refuses the values of every plugin while the link to the file has no targe
   const { cwd } = await createHermeticEnvironment(t, "saved-options-link-");
   const user = locationsFor("user", cwd);
   const target = path.join(cwd, "synced.json");
-  await writeFile(target, '{"pluginConfigs":{"demo@fixtures":{"options":{"mode":"slow"}}}}');
+  await writeFile(
+    target,
+    '{"pluginConfigs":{"demo@/marketplaces/fixtures":{"options":{"mode":"slow"}}}}',
+  );
   await symlink(target, user.baseConfigJsonPath);
 
   // act
-  const linked = (await readSavedOptions(user)).of("demo@fixtures");
+  const linked = (await readSavedOptions(user)).of(DEMO);
   await rm(target);
-  const broken = (await readSavedOptions(user)).of("demo@fixtures");
+  const broken = (await readSavedOptions(user)).of(DEMO);
 
   // assert
   assert.deepStrictEqual(linked, { kind: "values", values: new Map([["mode", "slow"]]) });
@@ -227,15 +272,15 @@ for (const { label, entry, expected } of [
     const user = locationsFor("user", cwd);
     await writeFile(
       user.baseConfigJsonPath,
-      `{"pluginConfigs":{"demo@fixtures":${entry},"other@fixtures":{"options":{"mode":"slow"}}}}`,
+      `{"pluginConfigs":{"demo@/marketplaces/fixtures":${entry},"other@/marketplaces/fixtures":{"options":{"mode":"slow"}}}}`,
     );
 
     // act
     const saved = await readSavedOptions(user);
 
     // assert
-    assert.deepStrictEqual(saved.of("demo@fixtures"), expected);
-    assert.deepStrictEqual(saved.of("other@fixtures"), {
+    assert.deepStrictEqual(saved.of(DEMO), expected);
+    assert.deepStrictEqual(saved.of(OTHER), {
       kind: "values",
       values: new Map([["mode", "slow"]]),
     });
@@ -243,7 +288,7 @@ for (const { label, entry, expected } of [
 }
 
 const DEMO_SECRETS = '{"pluginSecrets":{"demo@fixtures":{"token":"dummy-value-7"}}}';
-const DEMO_VALUES = '{"pluginConfigs":{"demo@fixtures":{"options":{"mode":"slow"}}}}';
+const DEMO_VALUES = '{"pluginConfigs":{"demo@/marketplaces/fixtures":{"options":{"mode":"slow"}}}}';
 const SLOW_MODE = { kind: "values", values: new Map([["mode", "slow"]]) } as const;
 const TOKEN_SECRET = { kind: "values", values: new Map([["token", "dummy-value-7"]]) } as const;
 const SECRETS_UNREADABLE = {
@@ -298,8 +343,8 @@ for (const { label, config, secrets, demo, other } of [
     const saved = await readSavedOptions(user);
 
     // assert
-    assert.deepStrictEqual(saved.of("demo@fixtures"), demo);
-    assert.deepStrictEqual(saved.of("other@fixtures"), other);
+    assert.deepStrictEqual(saved.of(DEMO), demo);
+    assert.deepStrictEqual(saved.of(OTHER), other);
   });
 }
 
@@ -312,7 +357,7 @@ describe("savedOptionsIn", () => {
     },
     {
       label: "the saved values",
-      config: { pluginConfigs: { "demo@fixtures": { options: { mode: "slow" } } } },
+      config: { pluginConfigs: { "demo@/marketplaces/fixtures": { options: { mode: "slow" } } } },
       expected: { kind: "values", values: new Map([["mode", "slow"]]) },
     },
     {
@@ -322,12 +367,12 @@ describe("savedOptionsIn", () => {
     },
     {
       label: "the refusal of one entry",
-      config: { pluginConfigs: { "demo@fixtures": "marked" } },
+      config: { pluginConfigs: { "demo@/marketplaces/fixtures": "marked" } },
       expected: DEMO_ENTRY_NOT_AN_OBJECT,
     },
     {
       label: "the refusal of the options of one entry",
-      config: { pluginConfigs: { "demo@fixtures": { options: null } } },
+      config: { pluginConfigs: { "demo@/marketplaces/fixtures": { options: null } } },
       expected: DEMO_OPTIONS_NOT_AN_OBJECT,
     },
   ] satisfies readonly {
@@ -337,7 +382,7 @@ describe("savedOptionsIn", () => {
   }[]) {
     test(`gives ${label} from a loaded config (D-PO1-01)`, () => {
       // act
-      const saved = savedOptionsIn(config).of("demo@fixtures");
+      const saved = savedOptionsIn(config).of(DEMO);
 
       // assert
       assert.deepStrictEqual(saved, expected);

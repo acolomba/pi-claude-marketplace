@@ -60,6 +60,7 @@ import { createJsonCapture } from "../../edge/json-capture.ts";
 import { withHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded, runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import type { HooksRouting } from "../../../extensions/pi-claude-marketplace/bridges/hooks/index.ts";
 import type { HooksRuntime } from "../../../extensions/pi-claude-marketplace/bridges/hooks/runtime.ts";
@@ -2181,7 +2182,9 @@ for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
       );
       await writeFile(
         locationsFor("user", cwd).baseConfigJsonPath,
-        JSON.stringify({ pluginConfigs: { "foo@mp": { options: savedOptions } } }),
+        JSON.stringify({
+          pluginConfigs: { [savedKey("foo@mp", mpRoot)]: { options: savedOptions } },
+        }),
       );
       const runtime = createHooksRuntime();
       const { ctx } = makeCtx(cwd);
@@ -2227,7 +2230,9 @@ test("D-PO2-01: an enable writes the value that is saved at that moment into its
     const locations = locationsFor("user", cwd);
     await writeFile(
       locations.baseConfigJsonPath,
-      JSON.stringify({ pluginConfigs: { "foo@mp": { options: { mode: "slow" } } } }),
+      JSON.stringify({
+        pluginConfigs: { [savedKey("foo@mp", mpRoot)]: { options: { mode: "slow" } } },
+      }),
     );
     const { ctx } = makeCtx(cwd);
 
@@ -9183,7 +9188,9 @@ for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
       );
       await writeFile(
         locationsFor("user", cwd).baseConfigJsonPath,
-        JSON.stringify({ pluginConfigs: { "b@official": { options: savedOptions } } }),
+        JSON.stringify({
+          pluginConfigs: { [savedKey("b@official", mpRoot)]: { options: savedOptions } },
+        }),
       );
       const runtime = createHooksRuntime();
       const { ctx } = makeCtx(cwd);
@@ -9210,6 +9217,57 @@ for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
     });
   });
 }
+
+test("D-PO-06: an enable whose committed state cannot be read after the save leaves a member's hooks to the next /reload", async () => {
+  await withHermeticHome(async ({ cwd, home }) => {
+    // arrange
+    const { mpRoot, statePath } = await seedEdepGraph(home, [
+      { name: "a", version: "1.0.0", dependencies: [{ name: "b" }], enabled: false },
+      { name: "b", version: "1.0.0", enabled: false },
+    ]);
+    await mkdir(path.join(mpRoot, "plugins", "b", "hooks"), { recursive: true });
+    await writeFile(
+      path.join(mpRoot, "plugins", "b", "hooks", "hooks.json"),
+      JSON.stringify({
+        PreToolUse: [{ hooks: [{ command: "echo b-hook", type: "command" }], matcher: "" }],
+      }),
+    );
+    const runtime = createHooksRuntime();
+    const { ctx, notifications } = makeCtx(cwd);
+
+    // act
+    await createSetPluginEnabled(
+      {
+        ...REAL_ENABLE_DISABLE_TRANSACTION,
+        withLockedStateTransaction: (locations, run) =>
+          withLockedStateTransaction(locations, (tx) =>
+            run({
+              ...tx,
+              save: async () => {
+                await tx.save();
+                await writeFile(statePath, "");
+              },
+            }),
+          ),
+      },
+      createHooksRouting(runtime, { readHooksJson }),
+    )({
+      ctx,
+      run: runWithNothingLoaded(),
+      cwd,
+      marketplace: "official",
+      plugin: "a",
+      enable: true,
+      scope: "user",
+    });
+
+    // assert
+    assert.equal(notifications.length, 1);
+    assert.match(notifications[0]!.message, /\(installed\)/);
+    assert.doesNotMatch(notifications[0]!.message, /\(failed\)/);
+    assert.deepStrictEqual(runtime.getRoutingBucket("PreToolUse"), []);
+  });
+});
 
 test("WR-02: a re-enabled member's hooks cache-read failure is non-fatal and does not surface as failed", async () => {
   await withHermeticHome(async ({ cwd, home }) => {

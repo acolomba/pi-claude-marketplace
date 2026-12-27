@@ -37,6 +37,7 @@ import {
 
 import type { HooksRouting } from "../bridges/hooks/index.ts";
 import type { HooksRuntime } from "../bridges/hooks/runtime.ts";
+import type { MarketplaceOrigin } from "../persistence/option-owner.ts";
 import type { PluginInstallRecord } from "../persistence/state-io.ts";
 import type { ExtensionAPI, ExtensionContext, SessionStartEvent } from "../platform/pi-api.ts";
 import type { Scope } from "../shared/types.ts";
@@ -75,7 +76,7 @@ export interface SkillHookDependencies {
     readonly marketplaces: Readonly<
       Record<
         string,
-        {
+        MarketplaceOrigin & {
           readonly scope: Scope;
           readonly plugins: Readonly<
             Record<
@@ -160,16 +161,30 @@ export interface RecordedPlugin<Plugin> {
   /** The plugin's name in its marketplace. */
   readonly pluginId: string;
   readonly plugin: Plugin;
+  /** Where the marketplace comes from, which says whose saved option values the plugin gets (D-PO-06). */
+  readonly origin: MarketplaceOrigin;
 }
 
 /** Every plugin that `state` records, in the order of its marketplaces and their plugins. */
 export function recordedPlugins<Plugin>(state: {
   readonly marketplaces: Readonly<
-    Record<string, { readonly scope: Scope; readonly plugins: Readonly<Record<string, Plugin>> }>
+    Record<
+      string,
+      MarketplaceOrigin & {
+        readonly scope: Scope;
+        readonly plugins: Readonly<Record<string, Plugin>>;
+      }
+    >
   >;
 }): readonly RecordedPlugin<Plugin>[] {
-  return Object.entries(state.marketplaces).flatMap(([marketplace, { scope, plugins }]) =>
-    Object.entries(plugins).map(([pluginId, plugin]) => ({ marketplace, scope, pluginId, plugin })),
+  return Object.entries(state.marketplaces).flatMap(([marketplace, origin]) =>
+    Object.entries(origin.plugins).map(([pluginId, plugin]) => ({
+      marketplace,
+      scope: origin.scope,
+      pluginId,
+      plugin,
+      origin,
+    })),
   );
 }
 

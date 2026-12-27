@@ -73,6 +73,7 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { setGitHubBaseUrl } from "../../shared/github-base-url-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import {
   createGitOps,
@@ -3164,7 +3165,11 @@ for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
         );
         await writeFile(
           locationsFor("user", cwd).baseConfigJsonPath,
-          JSON.stringify({ pluginConfigs: { "hooky@mp": { options: savedOptions } } }),
+          JSON.stringify({
+            pluginConfigs: {
+              [savedKey("hooky@mp", path.join(cwd, "mp-src"))]: { options: savedOptions },
+            },
+          }),
         );
         const { ctx, run } = makeCtx();
 
@@ -3377,7 +3382,16 @@ const TYPED_VALUES = {
   faults: [],
   projectTrusted: true,
 };
-const SAVED_TOKEN = { "app@mp": { options: { token: "marked" } } };
+/** What the user's file holds after a save of `TYPED_VALUES` for `app@mp`. */
+function savedToken(cwd: string): unknown {
+  return {
+    [savedKey("app@mp", path.join(cwd, "mp-src"))]: {
+      marketplace: "mp",
+      options: { token: "marked" },
+    },
+  };
+}
+
 const APP_SAVED = {
   advisories: [
     "Configuration saved.",
@@ -3404,7 +3418,7 @@ test("D-PO3-03: an install into the user scope saves the typed values after it r
     assert.deepStrictEqual(unsetOptionsOfResults(entries), [
       { status: "installed", severity: "info", ...APP_SAVED },
     ]);
-    assert.deepStrictEqual(await pluginConfigsIn(user.baseConfigJsonPath), SAVED_TOKEN);
+    assert.deepStrictEqual(await pluginConfigsIn(user.baseConfigJsonPath), savedToken(cwd));
   });
 });
 
@@ -3451,7 +3465,7 @@ test("D-PO3-03: an install that first moves a dependency saves the typed values 
     );
     assert.deepStrictEqual(
       await pluginConfigsIn(locationsFor("user", cwd).baseConfigJsonPath),
-      SAVED_TOKEN,
+      savedToken(cwd),
     );
     assert.strictEqual(
       await pluginConfigsIn(locationsFor("project", cwd).baseConfigJsonPath),
@@ -3643,21 +3657,21 @@ for (const { label, flags, status, reason, severity } of [
       optionValues: undefined,
       report: APP_UNSET,
       atLeast: undefined,
-      saved: undefined,
+      saved: false,
     },
     {
       pairs: "with saved pairs",
       optionValues: TYPED_VALUES,
       report: APP_SAVED_WITH_RELOAD,
       atLeast: undefined,
-      saved: SAVED_TOKEN,
+      saved: true,
     },
     {
       pairs: "with refused pairs",
       optionValues: REFUSED_VALUES,
       report: APP_REFUSED,
       atLeast: "warning",
-      saved: undefined,
+      saved: false,
     },
   ]) {
     test(`D-PO3-02 / D-PO3-03: a plugin that is ${label} keeps its row and says what became of its options, ${pairs}`, async () => {
@@ -3689,7 +3703,10 @@ for (const { label, flags, status, reason, severity } of [
           },
         ]);
         assert.deepStrictEqual(reasonsOfResults(entries), [[reason]]);
-        assert.deepStrictEqual(await pluginConfigsIn(baseConfigJsonPath), saved);
+        assert.deepStrictEqual(
+          await pluginConfigsIn(baseConfigJsonPath),
+          saved ? savedToken(cwd) : undefined,
+        );
       });
     });
   }
@@ -20645,9 +20662,51 @@ test("NFR-10: a staged copy that a symlink leads out of the hooks directory is a
   ]);
 });
 
+test("D-PO-06: an install whose committed state cannot be read leaves the hooks to the next /reload with one debug line", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "install-hydrate-no-state-");
+  const { extensionRoot, stateJsonPath } = locationsFor("project", cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await writeFile(stateJsonPath, "");
+  const { routing, reads, rebuilds } = recordingHooksRouting();
+  const logged = captureDebugLog(t);
+
+  // act
+  await hydrateInstalledHooks({
+    hooksRouting: routing,
+    scope: "project",
+    cwd,
+    members: [
+      {
+        key: "app@mp",
+        name: "app",
+        marketplace: "mp",
+        pluginRoot: "/market/plugins/app",
+        hasStagedHooks: true,
+        userConfig: undefined,
+      },
+    ],
+  });
+
+  // assert
+  assert.deepStrictEqual({ reads, rebuilds: rebuilds.count }, { reads: [], rebuilds: 0 });
+  assert.deepStrictEqual(logged, [
+    "[hooks] install: the hooks wait for the next /reload, because the committed state cannot be " +
+      "read: state.json at state.json is not valid JSON: Unexpected end of JSON input",
+  ]);
+});
+
 test("D-PO1-03: an install whose store of saved values cannot be read refuses the declared options of each member", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "install-hydrate-unreadable-");
+  const { extensionRoot } = locationsFor("project", cwd);
+  await mkdir(extensionRoot, { recursive: true });
+  await saveState(extensionRoot, {
+    schemaVersion: STATE_SCHEMA_VERSION,
+    marketplaces: {
+      mp: await seedMarketplaceRecord({ cwd, scope: "project", marketplace: "mp", plugins: {} }),
+    },
+  });
   await writeFile(locationsFor("user", cwd).baseConfigJsonPath, '{"pluginConfigs":[]}');
   const { routing, reads, rebuilds } = recordingHooksRouting();
   const member = { marketplace: "mp", hasStagedHooks: true, userConfig: SAVED_OPTION_SCHEMA };

@@ -35,6 +35,7 @@ import { optionBlockedNotice, syncWithheldOptionServers } from "../../bridges/mc
 import { mcpOptionBlock } from "../../domain/claude-mcp-variables.ts";
 import { declaredOptions } from "../../domain/user-config.ts";
 import { locationsFor } from "../../persistence/locations.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { recordedOptionsOf } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -48,6 +49,7 @@ import { otherGenerationScopes } from "../state-generation.ts";
 
 import type { OwnerServerFacts } from "../../bridges/mcp/index.ts";
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
+import type { OptionOwner } from "../../domain/option-values.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { SavedOptions } from "../../persistence/saved-options.ts";
 import type { ExtensionState } from "../../persistence/state-io.ts";
@@ -55,8 +57,13 @@ import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { McpLoadStepInput } from "./types.ts";
 
+/** The facts of one plugin, and whose saved values its options got (D-PO-06). */
+interface OwnedServerFacts extends OwnerServerFacts {
+  readonly owner: OptionOwner;
+}
+
 /** The facts of each plugin, by marketplace and then plugin. */
-type ServerFacts = Readonly<Record<string, Readonly<Record<string, OwnerServerFacts>>>>;
+type ServerFacts = Readonly<Record<string, Readonly<Record<string, OwnedServerFacts>>>>;
 
 /**
  * The facts of each plugin that `state` records, by marketplace and then
@@ -69,9 +76,11 @@ async function serverFactsOf(
 ): Promise<ServerFacts> {
   const marketplaces = Object.entries(state.marketplaces).map(async ([marketplace, mp]) => {
     const plugins = Object.entries(mp.plugins).map(async ([plugin, record]) => {
-      const facts: OwnerServerFacts = {
+      const owner = optionOwnerOf(plugin, mp);
+      const facts: OwnedServerFacts = {
+        owner,
         servers: await recordedMcpServers(recordedServersSourceFor(locations, mp, plugin)),
-        options: recordedOptionsOf(record, saved.of(`${plugin}@${marketplace}`)),
+        options: recordedOptionsOf(record, saved.of(owner)),
       };
       return [plugin, facts] as const;
     });
@@ -190,7 +199,9 @@ export async function syncPluginOptionServers(
     return synced.notices;
   }
 
-  const recorded = await withMovableFileSecrets(facts.options, { scope, cwd, plugin, marketplace });
+  const { owner } = facts;
+  const place = { scope, cwd, plugin, marketplace, owner };
+  const recorded = await withMovableFileSecrets(facts.options, place);
   const options = declaredOptions(withAdapterOptionValues(recorded, env));
   if (options === undefined) {
     return synced.notices;

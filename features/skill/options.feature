@@ -230,7 +230,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -273,7 +273,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "words": "~ one two" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "words": "~ one two" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -315,7 +315,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "dir": "$(touch option-ran)" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "dir": "$(touch option-ran)" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -358,7 +358,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "count": 9 } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "count": 9 } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -406,7 +406,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "word": "blue" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "word": "blue" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -448,7 +448,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "team": "core" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "core" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -515,7 +515,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "team": "core" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "core" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -563,7 +563,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "none" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "none" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -613,7 +613,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "note": "$ARGUMENTS $1 ${CLAUDE_PLUGIN_ROOT} !`touch option-ran`" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -661,7 +661,7 @@ Feature: Skill options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "team": "blue" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "blue" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -880,3 +880,85 @@ Feature: Skill options
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                                                                     |
       | 1    | user | <skill name="demo-options" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-options/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-options.\n\nMode: [sensitive option 'mode' not available in skill content]\n</skill> |
+
+  Scenario: A skill of a plugin from another source with the same names gets no saved value (OPTST-06)
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "mine" with this skill file:
+      """
+      ---
+      name: mine
+      description: Reports an option.
+      ---
+
+      Option ${user_config.mode}.
+      """
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "other" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "Someone else" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the skill "theirs" with this skill file:
+      """
+      ---
+      name: theirs
+      description: Reports an option.
+      ---
+
+      Option ${user_config.mode}.
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+      | Noted. |
+    When the user prompts "/skill:demo-mine"
+    Then the model receives these calls:
+      | call | role | text |
+      | 1 | user | <skill name="demo-mine" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-mine/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-mine.\n\nOption slow.\n</skill> |
+    When the user prompts "/skill:demo-theirs"
+    Then the model receives these calls:
+      | call | role | text |
+      | 2 | user | <skill name="demo-mine" location="{agent dir}/pi-claude-marketplace/resources/skills/demo-mine/SKILL.md">\nReferences are relative to {agent dir}/pi-claude-marketplace/resources/skills/demo-mine.\n\nOption slow.\n</skill> |
+      | 2 | assistant | Noted. |
+      | 2 | user | <skill name="demo-theirs" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-theirs/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-theirs.\n\nOption fast.\n</skill> |

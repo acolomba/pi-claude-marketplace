@@ -325,7 +325,8 @@ Both commands write these values under `pluginConfigs` in the `claude-plugins.js
 ```json
 {
   "pluginConfigs": {
-    "demo@fixtures": {
+    "demo@/home/me/marketplaces/fixtures": {
+      "marketplace": "fixtures",
       "options": {
         "mode": "slow",
         "count": 3
@@ -335,11 +336,45 @@ Both commands write these values under `pluginConfigs` in the `claude-plugins.js
 }
 ```
 
-There is one set of values for each plugin. It serves the plugin in both scopes, so a project plugin gets the values of the user who runs Pi. Of the config files, only the user's `claude-plugins.json` counts. The extension never reads `pluginConfigs` from your `claude-plugins.local.json` or from the two files of a project, and it shows no message about it there. Claude Code ignores the project's files in the same way (`features/hook/options.feature`, `features/plugin/configure.feature`).
+The key of an entry holds the name of the plugin and the source of its marketplace, which is the folder `/home/me/marketplaces/fixtures` here. The name in `marketplace` is information for you, and it changes nothing. For the other forms of the key, see [Whose values a plugin gets](#whose-values-a-plugin-gets-d-po-06).
+
+There is one set of values for each plugin and source. When both scopes have the plugin from one source, the set serves both, so a project plugin gets the values of the user who runs Pi. Of the config files, only the user's `claude-plugins.json` counts. The extension never reads `pluginConfigs` from your `claude-plugins.local.json` or from the two files of a project, and it shows no message about it there. Claude Code ignores the project's files in the same way (`features/hook/options.feature`, `features/plugin/configure.feature`).
 
 A changed value arrives at the next `/reload`, for the hooks, MCP servers, skills, commands, and agents of a plugin alike (D-PO1-06, D-PO2-01, D-PO2-05, `features/plugin/options.feature`). Until then, `configure` changes nothing in a skill, a command, or an agent (`features/skill/options.feature`). When you install, update, reinstall, or enable a plugin during a session, its skills, commands, and agents get the values of that moment (`features/skill/options.feature`, `features/agent/options.feature`). For MCP servers, see also [When a changed value arrives](mcp-compatibility.md#when-a-changed-value-arrives).
 
 Do not write a secret into `claude-plugins.json`. You may share that file or keep it in a repository. The extension also writes the values of this file into the file of each agent that names the option. For a project-scope plugin, that file is in the project. See [Values in a shared project](agents-compatibility.md#values-in-a-shared-project). Secrets have a file of their own.
+
+#### Whose values a plugin gets (D-PO-06)
+
+A plugin gets the values that you saved for a plugin of the same name from the same source. The name of the marketplace does not count. So a plugin from another source gets none of your values, also when its name and the name of its marketplace are the same (`features/hook/options.feature`, `features/skill/options.feature`, `features/mcp-server/saved-options.feature`). A marketplace that changes its name keeps the values of its plugins (`features/plugin/options.feature`).
+
+The kind of the marketplace decides the form of the key (`test/domain/source-identity.test.ts`, `test/persistence/option-owner.test.ts`):
+
+| Marketplace                                   | Key of the plugin `demo`                         |
+| --------------------------------------------- | ------------------------------------------------ |
+| A repository on GitHub                        | `demo@github.com/acme/tools`                     |
+| A folder                                      | `demo@/home/me/marketplaces/fixtures`            |
+| A catalog file at another place in a folder   | `demo@/home/me/marketplaces/fixtures/other.json` |
+| A repository on another host, over HTTPS      | `demo@https://git.example.com/acme/tools`        |
+| A repository on another host, as `git@host:…` | `demo@git.example.com:acme/tools`                |
+| A catalog that a web address gives            | `demo@https://example.com/acme/marketplace.json` |
+
+- Every address of one GitHub repository gives one key, so `acme/tools`, the HTTPS address, and the SSH address share their values (`features/plugin/options.feature`).
+- A folder and its file `.claude-plugin/marketplace.json` give one key (`features/plugin/options.feature`). So do a folder and a symbolic link to it.
+- A branch, a tag, or a commit in the address does not count.
+- On another host, `http` and `https` are two sources, and so are the HTTPS address and the SSH address of one repository.
+- A copy of a folder and a second git worktree are other sources. When you move a marketplace to another folder or another address, save the values of its plugins again.
+- The key holds no user name and no password of a web address. An SSH login other than `git` and a query after `?` count, but only a digest of them stands in the key, after a `#`.
+
+The safe way to find a key is to save one option with `configure` and to look at the file. An entry with a key such as `demo@fixtures` gives no value, and no message says so (`features/plugin/options.feature`). When a message speaks of the entry of `demo@fixtures`, it names the plugin and its marketplace, so look for the entry of `demo` with `"marketplace": "fixtures"`.
+
+The two scopes can have a plugin of the same name from two sources, in two marketplaces of the same name. Each then has its own values, and `configure` shows one list for each. It cannot know for which of the two you type a value, so it saves nothing (`features/plugin/configure.feature`). To save a value for one of them, name its scope in an install. This also works when the plugin is installed already (`features/plugin/install-options.feature`):
+
+```text
+/claude:plugin install demo@fixtures --scope project --config mode=slow
+```
+
+Secrets do not follow this rule. They go by the name of the marketplace: see [Secrets](#secrets).
 
 #### Secrets
 
@@ -361,7 +396,7 @@ The file is plain text, and its mode is 0600, so other users of the machine cann
 
 The file protects a secret from other users of the machine only. A program that runs as you can read it, such as a command of the bash tool, a hook of another plugin, or an MCP server.
 
-Saved values and secrets belong to the name `<plugin>@<marketplace>`, not to the source of the marketplace. If another marketplace has the same name, a plugin of the same name from it gets your values and secrets too. For example, a project that Pi trusts can add a marketplace of that name from another source. So before you trust a project, look at the marketplaces and plugins that it declares.
+Secrets belong to the name `<plugin>@<marketplace>`, not to the source of the marketplace. If another marketplace has the same name, a plugin of the same name from it gets your secrets too. For example, a project that Pi trusts can add a marketplace of that name from another source. So before you trust a project, look at the marketplaces and plugins that it declares.
 
 Only one value of an option counts (D-PO4-02, `features/hook/options.feature`):
 
@@ -577,19 +612,20 @@ No message of this extension repeats a value that you typed or saved (D-PO1-09).
 
 An uninstall keeps the saved options and the secrets of the plugin (D-PO-05, `features/plugin/uninstall.feature`, `features/plugin/prune.feature`, `features/marketplace/remove.feature`). They stay in the user's `claude-plugins.json` and `claude-plugins.secrets.json`, because another project can still use them. This holds for `uninstall`, `prune`, and `marketplace remove` in both scopes, also when no installation of the plugin is left. The flags `--prune` and `--keep-data` change nothing here.
 
-When you install the same `<plugin>@<marketplace>` again and run `/reload`, the plugin uses the saved values again. The result of an uninstall does not mention them.
+When you install the same plugin from the same source again and run `/reload`, the plugin uses the saved options again, also when its marketplace has another name now (`features/plugin/options.feature`). It uses its secrets again when `<plugin>@<marketplace>` is the same. The result of an uninstall does not mention them.
 
 `update`, `reinstall`, `disable`, `enable`, `import`, `autoapply`, `apply`, and `reset` keep the options and the secrets too (D-PO4-07, `features/plugin/secrets.feature`). An update that drops an option keeps its value under the old key.
 
-No command deletes the saved values of a plugin, so a secret stays in its file as plain text until you remove it. To remove the values of `demo@fixtures` by hand, delete these two entries:
+No command deletes the saved values of a plugin, so a secret stays in its file as plain text until you remove it. To remove the values of `demo@fixtures` by hand, where `fixtures` is the folder `/home/me/marketplaces/fixtures`, delete these two entries:
 
-- `"demo@fixtures"` under `"pluginConfigs"` in the user's `claude-plugins.json`
+- `"demo@/home/me/marketplaces/fixtures"` under `"pluginConfigs"` in the user's `claude-plugins.json`
 - `"demo@fixtures"` under `"pluginSecrets"` in the user's `claude-plugins.secrets.json`
 
 Keep the entries of the other plugins. Then run `/reload`.
 
 #### Differences from Claude Code
 
+- Claude Code finds the saved options of a plugin by `<plugin>@<marketplace>`. This extension finds them by the plugin and the source of its marketplace. An entry with a key of Claude Code's form gives no value here, and no message says so. Reason: a project decision (D-PO-06).
 - Claude Code uses a saved value that does not fit as it is, except for a declared choice in an MCP server. This extension refuses it and says why, and a skill or command that names the option does not start. Reason: a project decision (D-PO1-02, D-PO2-07).
 - One malformed entry of `pluginConfigs` makes Claude Code ignore the user's whole settings file, so every plugin that the file enables is off. Here a malformed entry affects only the options of its own plugin. Reason: a project decision (D-PO1-01).
 - Claude Code gives a hook saved values only. This extension gives a hook the declared default too, as `CLAUDE_PLUGIN_OPTION_<KEY>` and in the reference. This is more than Claude Code does. Reason: a project decision (D-PG10-19). In skills, commands, and agents, both programs use the default.

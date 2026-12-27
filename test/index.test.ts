@@ -92,6 +92,7 @@ import {
 import { createJsonCapture } from "./edge/json-capture.ts";
 import { createNotificationBoundary, expectSoftDepProbes } from "./edge/notification-boundary.ts";
 import { retryTree } from "./orchestrators/plugin/scope-tree-inventory.ts";
+import { savedKey } from "./orchestrators/scope-state-seeds.ts";
 import { captureDebugLog } from "./platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "./platform/hermetic-environment.ts";
 import { makeCtx, makeMockPi } from "./platform/mock-pi.ts";
@@ -3124,7 +3125,11 @@ test("D-PO1-05: the factory sets a user-scope option variable to the value that 
   await seedUserOptionPlugin(scope.agentDir);
   await writeFile(
     path.join(scope.agentDir, "claude-plugins.json"),
-    JSON.stringify({ pluginConfigs: { "plug@mp": { options: { mode: "slow" } } } }),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("plug@mp", path.join(scope.agentDir, "mp-src"))]: { options: { mode: "slow" } },
+      },
+    }),
   );
   const name = ownedOptionName("user", "mp", "plug", "mode");
 
@@ -3590,7 +3595,11 @@ test("D-PO2-01: a typed skill reads the value that the user saved for an option 
   await seedUserOptionPlugin(agentDir, { skills: ["plug-greet"] });
   await writeFile(
     path.join(agentDir, "claude-plugins.json"),
-    JSON.stringify({ pluginConfigs: { "plug@mp": { options: { mode: "slow" } } } }),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("plug@mp", path.join(agentDir, "mp-src"))]: { options: { mode: "slow" } },
+      },
+    }),
   );
   const commands = await seedStagedItem(
     agentDir,
@@ -3630,7 +3639,11 @@ test("D-PO2-01: a typed command reads the value that the user saved for an optio
   await seedUserOptionPlugin(agentDir, { prompts: ["plug:greet"] });
   await writeFile(
     path.join(agentDir, "claude-plugins.json"),
-    JSON.stringify({ pluginConfigs: { "plug@mp": { options: { mode: "slow" } } } }),
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("plug@mp", path.join(agentDir, "mp-src"))]: { options: { mode: "slow" } },
+      },
+    }),
   );
   const commands = await seedStagedItem(
     agentDir,

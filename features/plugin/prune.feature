@@ -677,7 +677,7 @@ Feature: Plugin prune
     Given the user has run "/claude:plugin uninstall app@tools --scope project", which did not fail
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "lib@tools": { "options": { "mode": "slow" } } } }
+      { "pluginConfigs": { "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -709,7 +709,7 @@ Feature: Plugin prune
     Given the user has run "/claude:plugin uninstall app@tools --scope user", which did not fail
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """
-      { "lib@tools": { "options": { "mode": "slow" } } }
+      { "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -725,7 +725,7 @@ Feature: Plugin prune
       | tools            | user              | lib@tools | lib  | uninstalled | dependency pruned | user  | 1.0.0   |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "lib@tools": { "options": { "mode": "slow" } } }
+      { "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -755,7 +755,7 @@ Feature: Plugin prune
       | option-hook | UserPromptSubmit |         | exec | []        |
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "lib@tools": { "options": { "mode": "slow" } } } }
+      { "pluginConfigs": { "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """

@@ -26,7 +26,7 @@ import {
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
-import { marketplaceRecord, pluginRecord, seedState } from "../scope-state-seeds.ts";
+import { marketplaceRecord, pluginRecord, savedKey, seedState } from "../scope-state-seeds.ts";
 
 import type { McpImplementationId } from "../../../extensions/pi-claude-marketplace/domain/mcp-implementation.ts";
 import type { ScopeRootsRelation } from "../../../extensions/pi-claude-marketplace/orchestrators/scope-roots.ts";
@@ -107,11 +107,11 @@ async function seedOptionAgent(
 }
 
 /** Saves `note` for the plugin `demo` in the user scope's file. */
-async function saveNote(user: ScopedLocations, note: unknown): Promise<void> {
+async function saveNote(user: ScopedLocations, cwd: string, note: unknown): Promise<void> {
   await mkdir(path.dirname(user.baseConfigJsonPath), { recursive: true });
   await writeFile(
     user.baseConfigJsonPath,
-    JSON.stringify({ pluginConfigs: { "demo@mp": { options: { note } } } }),
+    JSON.stringify({ pluginConfigs: { [savedKey("demo@mp", cwd)]: { options: { note } } } }),
     "utf8",
   );
 }
@@ -143,7 +143,7 @@ test("MGRT-01 / D-PO2-05: with no active implementation, writes a changed value 
   const { cwd, user, project } = await scopes(t);
   const userRow = await seedOptionAgent(user, "adapter", cwd);
   const projectRow = await seedOptionAgent(project, "builtin", cwd);
-  await saveNote(user, "blue");
+  await saveNote(user, cwd, "blue");
   const pi = inventory();
   const ctx = contextFor(cwd, true);
 
@@ -162,12 +162,33 @@ test("MGRT-01 / D-PO2-05: with no active implementation, writes a changed value 
   verify(ctx);
 });
 
+test("D-PO-06: writes the value saved for the source of the marketplace and not that of another source", async (t) => {
+  // arrange
+  const { cwd, user } = await scopes(t);
+  await seedOptionAgent(user, "adapter", cwd);
+  const pluginConfigs = {
+    [savedKey("demo@mp", "/elsewhere")]: { options: { note: "of another source" } },
+    [savedKey("demo@mp", cwd)]: { options: { note: "blue" } },
+  };
+  await writeFile(user.baseConfigJsonPath, JSON.stringify({ pluginConfigs }), "utf8");
+  const pi = inventory();
+  const ctx = contextFor(cwd, false);
+
+  // act
+  await agentGrantsStep({ pi, ctx, snapshot: runFor("none") }, NOT_A_CHILD);
+
+  // assert
+  assert.strictEqual(await readFile(agentPath(user), "utf8"), adapterBlock() + optionText("blue"));
+  verify(pi);
+  verify(ctx);
+});
+
 test("D-PO2-05 / D-PO2-08: with no active implementation and no text that names an option, changes no file", async (t) => {
   // arrange
   const { cwd, user } = await scopes(t);
   await seedAgent(user, "adapter");
   await writeFile(user.stateJsonPath, "{ not json", "utf8");
-  await saveNote(user, "blue");
+  await saveNote(user, cwd, "blue");
   const before = await filesOf(user);
   const debugLines = captureDebugLog(t);
   const pi = inventory();
@@ -477,7 +498,7 @@ test("D-PO2-05 / D-MB-03: one start writes the active grant form and a changed v
   // arrange
   const { cwd, user } = await scopes(t);
   const row = await seedOptionAgent(user, "adapter", cwd);
-  await saveNote(user, "blue");
+  await saveNote(user, cwd, "blue");
   const debugLines = captureDebugLog(t);
   const pi = inventory();
   const ctx = contextFor(cwd, false);
@@ -503,7 +524,7 @@ for (const { label, plugins } of [
     // arrange
     const { cwd, user } = await scopes(t);
     await seedOptionAgent(user, "adapter", cwd, plugins);
-    await saveNote(user, "blue");
+    await saveNote(user, cwd, "blue");
     const before = await filesOf(user);
     const pi = inventory();
     const ctx = contextFor(cwd, false);
@@ -522,7 +543,7 @@ test("D-PO2-05: a start with no changed value takes no lock and writes nothing",
   // arrange
   const { cwd, user } = await scopes(t);
   await seedOptionAgent(user, "adapter", cwd);
-  await saveNote(user, "core");
+  await saveNote(user, cwd, "core");
   const before = await filesOf(user);
   const debugLines = captureDebugLog(t);
   const pi = inventory();
@@ -545,7 +566,7 @@ test("D-PO2-05: a state.json that does not load keeps the text, blocks no swap, 
   const { cwd, user } = await scopes(t);
   const row = await seedOptionAgent(user, "adapter", cwd);
   await writeFile(user.stateJsonPath, "{ not json", "utf8");
-  await saveNote(user, "blue");
+  await saveNote(user, cwd, "blue");
   const debugLines = captureDebugLog(t);
   const pi = inventory();
   const ctx = contextFor(cwd, false);
@@ -567,7 +588,7 @@ test("MGRT-02 / D-PO2-05: in a pi-subagents background child, reads nothing from
   // arrange
   const { cwd, user } = await scopes(t);
   await seedOptionAgent(user, "adapter", cwd);
-  await saveNote(user, "blue");
+  await saveNote(user, cwd, "blue");
   const before = await filesOf(user);
   const pi = inventory();
   const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
@@ -586,7 +607,7 @@ test("D-LOC-01 / D-PO2-05: in a project Pi does not trust, writes a changed valu
   const { cwd, user, project } = await scopes(t);
   const userRow = await seedOptionAgent(user, "adapter", cwd);
   await seedOptionAgent(project, "adapter", cwd);
-  await saveNote(user, "blue");
+  await saveNote(user, cwd, "blue");
   const before = await filesOf(project);
   const pi = inventory();
   const ctx = contextFor(cwd, false);
@@ -610,7 +631,7 @@ for (const relation of [
     const { cwd, user, project } = await scopes(t);
     await seedOptionAgent(user, "adapter", cwd);
     await seedOptionAgent(project, "adapter", cwd);
-    await saveNote(user, "blue");
+    await saveNote(user, cwd, "blue");
     const before = [await filesOf(user), await filesOf(project)];
     const pi = inventory();
     const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
@@ -633,7 +654,7 @@ test("GEN-02 / D-PO2-05: a scope of another generation keeps the texts of its ag
   const { cwd, user } = await scopes(t);
   await seedOptionAgent(user, "adapter", cwd);
   await writeFile(user.stateJsonPath, '{"schemaVersion":99,"marketplaces":{}}\n', "utf8");
-  await saveNote(user, "blue");
+  await saveNote(user, cwd, "blue");
   const before = await filesOf(user);
   const debugLines = captureDebugLog(t);
   const pi = inventory();
@@ -655,7 +676,7 @@ test("NFR-2 / D-PO2-05: a held lock keeps the text until the next start", async 
   // arrange
   const { cwd, user } = await scopes(t);
   await seedOptionAgent(user, "adapter", cwd);
-  await saveNote(user, "blue");
+  await saveNote(user, cwd, "blue");
   const before = await filesOf(user);
   const debugLines = captureDebugLog(t);
   const pi = inventory();
@@ -679,7 +700,7 @@ test("D-PO2-07 / D-PO1-09: a saved value that no longer fits gives the reference
   // arrange
   const { cwd, user } = await scopes(t);
   const row = await seedOptionAgent(user, "adapter", cwd);
-  await saveNote(user, ["unfit-value"]);
+  await saveNote(user, cwd, ["unfit-value"]);
   const debugLines = captureDebugLog(t);
   const pi = inventory();
   const ctx = contextFor(cwd, false);
@@ -725,7 +746,7 @@ test("D-PO2-07: a record whose options do not parse gives the reference back", a
   await seedOptionAgent(user, "adapter", cwd, {
     demo: { ...noteRecord(), userConfig: { note: { type: "color" } } },
   });
-  await saveNote(user, "blue");
+  await saveNote(user, cwd, "blue");
   const pi = inventory();
   const ctx = contextFor(cwd, false);
 

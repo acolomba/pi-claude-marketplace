@@ -447,7 +447,7 @@ Feature: Plugin uninstall
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -473,7 +473,7 @@ Feature: Plugin uninstall
     Given the user has run "/claude:plugin install demo@fixtures --scope user", which did not fail
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -489,7 +489,7 @@ Feature: Plugin uninstall
       | fixtures         | user              | demo@fixtures | demo | uninstalled |         | user  | 1.0.0   |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -506,7 +506,7 @@ Feature: Plugin uninstall
     Given the user has run "/claude:plugin install app@tools --scope project", which did not fail
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "app@tools": { "options": { "mode": "slow" } }, "lib@tools": { "options": { "mode": "slow" } } } }
+      { "pluginConfigs": { "app@{home}/marketplaces/tools": { "options": { "mode": "slow" } }, "lib@{home}/marketplaces/tools": { "options": { "mode": "slow" } } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -533,7 +533,7 @@ Feature: Plugin uninstall
     Given the data directory of "demo@fixtures" in the project scope holds the file "notes.txt" with the text "Kept by the user."
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -575,7 +575,7 @@ Feature: Plugin uninstall
       | option-hook | UserPromptSubmit |         | exec | []        |
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } } }
       """
     Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
       """
@@ -600,7 +600,7 @@ Feature: Plugin uninstall
     Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } } }
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } } }
       """
     Given another process holds the state lock of the user scope
     Given the config bytes of the user scope are remembered

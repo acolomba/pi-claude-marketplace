@@ -41,7 +41,7 @@ import {
   type ScopeConfig,
 } from "./config-io.ts";
 
-import type { OptionValue } from "../domain/option-values.ts";
+import type { OptionOwner, OptionValue } from "../domain/option-values.ts";
 
 /**
  * Write a marketplace entry by entry-level patch. The `patch` is spread into
@@ -182,12 +182,16 @@ function setOrDrop(
  * that stands there keeps its place. A level with nothing left in it goes. A
  * level that is no object is the user's own text, so it throws and nothing is
  * written. The error names the member and no value (D-PO1-09).
+ *
+ * D-PO-06: the entry stands under the owner's key, which names the source of the
+ * marketplace. The member `marketplace` tells the person who reads the file the
+ * name of that marketplace. It goes with the last option.
  */
 export async function writePluginOptions(
   current: ScopeConfig,
   targetConfigPath: string,
   scopeRoot: string,
-  pluginId: string,
+  owner: OptionOwner,
   { set, remove }: OptionsChange,
 ): Promise<void> {
   const file = basename(targetConfigPath);
@@ -195,10 +199,10 @@ export async function writePluginOptions(
   const configs = objectMember(patched, "pluginConfigs", `"pluginConfigs" in ${file}`);
   const entry = objectMember(
     configs,
-    pluginId,
-    `the entry "${pluginId}" of "pluginConfigs" in ${file}`,
+    owner.key,
+    `the entry of ${owner.id} in "pluginConfigs" in ${file}`,
   );
-  const options = objectMember(entry, "options", `"options" of "${pluginId}" in ${file}`);
+  const options = objectMember(entry, "options", `"options" of ${owner.id} in ${file}`);
   for (const key of remove) {
     Reflect.deleteProperty(options, key);
   }
@@ -207,8 +211,14 @@ export async function writePluginOptions(
     setOwn(options, key, value);
   }
 
+  if (Object.keys(options).length === 0) {
+    Reflect.deleteProperty(entry, "marketplace");
+  } else {
+    entry.marketplace = owner.marketplace;
+  }
+
   setOrDrop(entry, "options", options);
-  setOrDrop(configs, pluginId, entry);
+  setOrDrop(configs, owner.key, entry);
   setOrDrop(patched, "pluginConfigs", configs);
   await saveConfig(targetConfigPath, patched, scopeRoot);
 }

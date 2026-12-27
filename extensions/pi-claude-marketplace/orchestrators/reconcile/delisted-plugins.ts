@@ -44,6 +44,7 @@ import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
 import { refusalsOf, undeclaredKeysOf } from "../../domain/user-config.ts";
+import { optionOwnerOf } from "../../persistence/option-owner.ts";
 import { recordedOptionsOf, unreadableUserConfigOf } from "../../persistence/state-io.ts";
 import { CauseListError } from "../../shared/errors.ts";
 import {
@@ -447,7 +448,9 @@ export function reportRefusedOptions(
   for (const marketplace of Object.values(state?.marketplaces ?? {})) {
     for (const [plugin, record] of Object.entries(marketplace.plugins)) {
       const id = `${plugin}@${marketplace.name}`;
-      const fault = record.enabled ? optionFaultOf(id, scope, record, saved.of(id)) : undefined;
+      const fault = record.enabled
+        ? optionFaultOf(id, scope, record, saved.of(optionOwnerOf(plugin, marketplace)))
+        : undefined;
       if (
         fault !== undefined &&
         !hasRowOfKinds(DELISTED_SUPPRESSING_KINDS, outcomes, scope, marketplace.name, plugin)

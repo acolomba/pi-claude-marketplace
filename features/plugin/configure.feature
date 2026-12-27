@@ -34,7 +34,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -69,8 +69,8 @@ Feature: Plugin configure
       {
         "future": { "kept": true },
         "pluginConfigs": {
-          "other@fixtures": { "options": { "mode": "other" } },
-          "demo@fixtures": {
+          "other@{home}/marketplaces/fixtures": { "options": { "mode": "other" } },
+          "demo@{home}/marketplaces/fixtures": {
             "future": [1],
             "options": { "dropped": "kept", "mode": "fast" }
           }
@@ -95,12 +95,12 @@ Feature: Plugin configure
           "kept": true
         },
         "pluginConfigs": {
-          "other@fixtures": {
+          "other@{home}/marketplaces/fixtures": {
             "options": {
               "mode": "other"
             }
           },
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
             "future": [
               1
             ],
@@ -108,7 +108,8 @@ Feature: Plugin configure
               "dropped": "kept",
               "mode": "slow",
               "count": 3
-            }
+            },
+            "marketplace": "fixtures"
           }
         },
         "autoapply": false,
@@ -152,7 +153,8 @@ Feature: Plugin configure
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "text": "x",
               "decimal": 3,
@@ -187,7 +189,8 @@ Feature: Plugin configure
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "mode": "it's slow",
               "region": "eu"
@@ -215,7 +218,8 @@ Feature: Plugin configure
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "mode": "slow"
             }
@@ -230,7 +234,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -249,7 +253,7 @@ Feature: Plugin configure
       | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user    |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "region": "eu", "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "region": "eu", "mode": "slow" }, "marketplace": "fixtures" } }
       """
     Then the config and installation record bytes of the project scope are unchanged
 
@@ -322,8 +326,49 @@ Feature: Plugin configure
       | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user    |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "release": "3.10", "loud": "yes", "count": 5 } } }
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "release": "3.10", "loud": "yes", "count": 5 } } }
       """
+
+  Scenario: Configure saves nothing for a plugin that the two scopes have from two sources (D-PO-06)
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "other" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "Someone else" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the config and installation record bytes of the user scope are remembered
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures mode=slow"
+    Then the result has these fields:
+      | kind         | cascade                        |
+      | severity     | error                          |
+      | needs reload | false                          |
+      | summary      | A plugin operation has failed. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain | cause truncated | leaks | rollback partial |
+      | fixtures         | user              | demo@fixtures | demo | failed | source mismatch | user  | The user scope and the project scope have demo@fixtures from two different sources, so each has its own values. To save a value for one of them, run /claude:plugin install demo@fixtures --scope user --config KEY=VALUE, or the same command with --scope project. | false           |       |                  |
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the config and installation record bytes of the project scope are unchanged
 
   Scenario: Configure of a disabled plugin saves the value and asks for no reload (D-PO1-07)
     Given the marketplace "fixtures" is added to the project scope
@@ -342,7 +387,8 @@ Feature: Plugin configure
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "mode": "slow"
             }
@@ -370,7 +416,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "fast" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "fast" } } }
       }
       """
     Given the marketplace "fixtures" is added to the <scope> scope
@@ -479,16 +525,16 @@ Feature: Plugin configure
     Then the config and installation record bytes of the user scope are unchanged
 
     Examples:
-      | saved                                  | member                                                              |
-      | ["kept"]                               | "pluginConfigs" in claude-plugins.json                              |
-      | { "demo@fixtures": "kept" }            | the entry "demo@fixtures" of "pluginConfigs" in claude-plugins.json |
-      | { "demo@fixtures": {"options": null} } | "options" of "demo@fixtures" in claude-plugins.json                 |
+      | saved                                                      | member                                                               |
+      | ["kept"]                                                   | "pluginConfigs" in claude-plugins.json                               |
+      | { "demo@{home}/marketplaces/fixtures": "kept" }            | the entry of demo@fixtures in "pluginConfigs" in claude-plugins.json |
+      | { "demo@{home}/marketplaces/fixtures": {"options": null} } | "options" of demo@fixtures in claude-plugins.json                    |
 
   Scenario: Configure saves an option although another saved value does not fit (D-PO1-07)
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "count": 99 } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "count": 99 } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -503,14 +549,14 @@ Feature: Plugin configure
       | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "count": 99, "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "count": 99, "mode": "slow" }, "marketplace": "fixtures" } }
       """
 
   Scenario: Configure counts the undeclared keys and names every refused value, and saves nothing (D-PO1-07)
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -531,7 +577,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -552,7 +598,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -581,7 +627,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -596,7 +642,7 @@ Feature: Plugin configure
       | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "region": "eu", "mode": "slow" } } }
+      { "demo@{home}/marketplaces/fixtures": { "options": { "region": "eu", "mode": "slow" }, "marketplace": "fixtures" } }
       """
     Then the secrets file of the user scope has the mode 600 and this text:
       """
@@ -626,7 +672,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "url": "dummy-value-7" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -659,7 +705,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7", "depth": 99 } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "url": "dummy-value-7", "depth": 99 } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -712,7 +758,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "region": "" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "region": "" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -755,7 +801,7 @@ Feature: Plugin configure
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
     Given a config in scope user and layer base, with this text:
       """
-      { "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7"
+      { "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "url": "dummy-value-7"
       """
     Given the config and installation record bytes of the user scope are remembered
     When the user runs "/claude:plugin configure demo@fixtures" in pi's terminal
@@ -825,7 +871,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "url": "dummy-value-7" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -858,6 +904,61 @@ Feature: Plugin configure
     Then the config and installation record bytes of the user scope are unchanged
     Then the config and installation record bytes of the project scope are unchanged
 
+  Scenario: The option list has one list for each source (D-PO-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "other" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "Someone else" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given a config in scope user and layer base, with this text:
+      """
+      {
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the config and installation record bytes of the user scope are remembered
+    Given the config and installation record bytes of the project scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures"
+    Then the result has these fields:
+      | kind         | plugin-options |
+      | severity     | info |
+      | needs reload | false |
+      | plugin       | demo@fixtures |
+      | lists        | [{"scopes":["project"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"not-set"}]},{"scopes":["user"],"options":[{"key":"mode","title":"Mode","required":false,"sensitive":false,"state":"set"}]}] |
+    Then the config and installation record bytes of the user scope are unchanged
+    Then the config and installation record bytes of the project scope are unchanged
+
   # The list takes no lock and asks no record whether it is enabled.
   Scenario: The option list works for a disabled plugin and while another process holds the state lock (D-PO3-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
@@ -873,7 +974,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "url": "dummy-value-7" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "url": "dummy-value-7" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope
@@ -940,7 +1041,7 @@ Feature: Plugin configure
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "demo@fixtures": { "options": { "mode": "slow" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "mode": "slow" } } }
       }
       """
     Given the marketplace "fixtures" is added to the user scope

@@ -177,7 +177,7 @@ Feature: MCP server builtin options
         "schemaVersion": 1,
         "marketplaces": { "fixtures": { "source": "{home}/marketplaces/fixtures" } },
         "plugins": { "demo@fixtures": {} },
-        "pluginConfigs": { "demo@fixtures": { "options": { "team": "green" } } }
+        "pluginConfigs": { "demo@{home}/marketplaces/fixtures": { "options": { "team": "green" } } }
       }
       """
     Given pi runs with the scripted model and a probe of the mcp servers registered with pi's built-in mcp

@@ -15,6 +15,7 @@ import {
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { savedKey } from "../scope-state-seeds.ts";
 
 import type {
   ExtensionState,
@@ -117,8 +118,26 @@ async function projectScope(t: TestContext): Promise<{
   };
 }
 
-function savedOptions(options: unknown): string {
-  return JSON.stringify({ pluginConfigs: { "demo@mp": { options } } });
+/** Gives the text of the user's config file with `options` saved for `demo@mp`. */
+function savedOptions(options: unknown): (cwd: string) => string {
+  return (cwd) =>
+    JSON.stringify({
+      pluginConfigs: { [savedKey("demo@mp", path.join(cwd, "mp"))]: { options } },
+    });
+}
+
+/** Gives the text of a config file that holds `token` for `demo@mp` from two sources (D-PO-06). */
+function savedForSources(tokens: {
+  readonly own: unknown;
+  readonly other: unknown;
+}): (cwd: string) => string {
+  return (cwd) =>
+    JSON.stringify({
+      pluginConfigs: {
+        [savedKey("demo@mp", path.join(cwd, "other"))]: { options: { token: tokens.other } },
+        [savedKey("demo@mp", path.join(cwd, "mp"))]: { options: { token: tokens.own } },
+      },
+    });
 }
 
 describe("syncOptionServers", () => {
@@ -131,9 +150,23 @@ describe("syncOptionServers", () => {
       held: false,
     },
     {
+      title: "releases a server whose option has a value for its own source, beside another source",
+      userConfig: TOKEN,
+      config: savedForSources({ own: "abc", other: { a: 1 } }),
+      env: {},
+      held: false,
+    },
+    {
+      title: "holds back a server whose option has a usable value only for another source",
+      userConfig: TOKEN,
+      config: savedForSources({ own: { a: 1 }, other: "abc" }),
+      env: {},
+      held: true,
+    },
+    {
       title: "holds back a server whose required option has no value",
       userConfig: TOKEN,
-      config: "{}",
+      config: () => "{}",
       env: {},
       held: true,
     },
@@ -147,7 +180,7 @@ describe("syncOptionServers", () => {
     {
       title: "holds back a server while the saved options cannot be read",
       userConfig: { token: { type: "string", title: "T", description: "T.", default: "x" } },
-      config: '{"pluginConfigs":[]}',
+      config: () => '{"pluginConfigs":[]}',
       env: {},
       held: true,
     },
@@ -175,14 +208,14 @@ describe("syncOptionServers", () => {
     {
       title: "holds back a server of a record whose options do not parse",
       userConfig: "token=secret",
-      config: "{}",
+      config: () => "{}",
       env: {},
       held: true,
     },
   ] satisfies readonly {
     readonly title: string;
     readonly userConfig: PluginInstallRecord["userConfig"];
-    readonly config: string;
+    readonly config: (cwd: string) => string;
     readonly env: Readonly<Record<string, string>>;
     readonly held: boolean;
   }[]) {
@@ -191,7 +224,7 @@ describe("syncOptionServers", () => {
       const { cwd, adapterPath, extensionRoot, userConfigPath } = await projectScope(t);
       await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, userConfig) }));
       const stateBytes = await readFile(path.join(extensionRoot, "state.json"), "utf8");
-      await writeFile(userConfigPath, config);
+      await writeFile(userConfigPath, config(cwd));
       await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry({ held: !held }) }));
       const notices: McpConfigNotice[] = [];
 
@@ -342,7 +375,7 @@ describe("syncPluginOptionServers", () => {
     // arrange
     const { cwd, adapterPath, extensionRoot, userConfigPath } = await projectScope(t);
     await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
-    await writeFile(userConfigPath, savedOptions({ token: "abc" }));
+    await writeFile(userConfigPath, savedOptions({ token: "abc" })(cwd));
     await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry({ held: true }) }));
 
     // act
@@ -377,7 +410,7 @@ describe("syncPluginOptionServers", () => {
         other: pluginRecord(cwd, TOKEN, path.join(cwd, "mp", "other")),
       }),
     );
-    await writeFile(userConfigPath, savedOptions({ tool: "${PI_CM_TOOLS}/tool" }));
+    await writeFile(userConfigPath, savedOptions({ tool: "${PI_CM_TOOLS}/tool" })(cwd));
     await writeFile(adapterPath, `// mine\n${configText({ plugin_demo_keyed_: entry() })}`);
 
     // act

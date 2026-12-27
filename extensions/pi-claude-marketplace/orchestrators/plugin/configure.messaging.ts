@@ -165,3 +165,15 @@ export function partialSaveSentence({ saved, unsaved, gone, remaining }: Partial
     "Make sure that the user's claude-plugins.json is writable, and then run the command again.",
   ].join(" ");
 }
+
+/**
+ * Says why no value was saved for a plugin that the two scopes have from two
+ * sources, and how to save one for each scope (D-PO-06).
+ */
+export function twoSourcesSentence(id: string): string {
+  return (
+    `The user scope and the project scope have ${id} from two different sources, so each has ` +
+    `its own values. To save a value for one of them, run /claude:plugin install ${id} ` +
+    "--scope user --config KEY=VALUE, or the same command with --scope project."
+  );
+}

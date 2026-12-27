@@ -6044,7 +6044,7 @@ The row shows the installed version. The running session still uses the old valu
 /reload to pick up changes
 ```
 
-There is one set of values, and both installations read it. So each scope has its own block with one row. Each value must fit the option of every record that declares the key. Severity `info`.
+Both scopes have the plugin from one source, so there is one set of values, and both installations read it (D-PO-06). Each scope has its own block with one row. Each value must fit the option of every record that declares the key. Two scopes that have the plugin from two sources have two sets of values: see [A plugin that the two scopes have from two sources](#a-plugin-that-the-two-scopes-have-from-two-sources). Severity `info`.
 
 ### A disabled plugin
 
@@ -6118,6 +6118,20 @@ A plugin operation has failed.
 ```
 
 No scope has a record of the plugin. The row stands in the user scope, because the values would go into its files. Severity `error`; no reload-hint.
+
+### A plugin that the two scopes have from two sources
+
+<!-- catalog-state: configure-two-sources -->
+
+```text
+A plugin operation has failed.
+
+● tools [user]
+  ⊘ demo (failed) {source mismatch}
+    cause: The user scope and the project scope have demo@tools from two different sources, so each has its own values. To save a value for one of them, run /claude:plugin install demo@tools --scope user --config KEY=VALUE, or the same command with --scope project.
+```
+
+Both scopes have a marketplace with this name, and the two marketplaces come from two sources (D-PO-06). The command cannot know for which of the two plugins the user typed the values, so it saves nothing. An install with `--scope` and `--config` saves the values for the source of that scope, also when the plugin is already installed. Severity `error`; no reload-hint.
 
 ### Saved values that cannot be read
 
@@ -6522,7 +6536,7 @@ Options for demo@tools [user]:
 Set values with /claude:plugin configure demo@tools KEY=VALUE.
 ```
 
-A plugin that both scopes have installed gets one list when the two records declare the same options, and its heading names no scope. When the two records differ, each scope has its own list, the project's first. The saved values are the same for both.
+A plugin that both scopes have from one source gets one list when the two records declare the same options, and its heading names no scope. When the two records differ, each scope has its own list, the project's first, and both lists show the same saved values. When the two scopes have the plugin from two sources, each scope has its own list too, and each list shows the values of its own source (D-PO-06).
 
 <!-- catalog-state: configure-list-no-options -->
 

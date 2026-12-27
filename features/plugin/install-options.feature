@@ -96,7 +96,8 @@ Feature: Plugin install options
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "mode": "fast",
               "token": "a=b"
@@ -187,7 +188,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -210,7 +211,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -245,7 +246,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -278,7 +279,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -303,7 +304,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -359,7 +360,7 @@ Feature: Plugin install options
       | fixtures         | project           | demo@fixtures | demo | failed | already installed | project | Plugin "demo" is already installed in marketplace "fixtures". | false           |       |                  |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "token": "dummy-value-7" } } }
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "token": "dummy-value-7" } } }
       """
     When the user reloads pi
     When the user prompts "say done"
@@ -367,11 +368,61 @@ Feature: Plugin install options
       | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | fast                      | first                  | first             | 1          | 1                         | {pi pid}   |
 
+  Scenario: An install with --config and a scope saves the value for the source of that scope (D-PO-06)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "other" is published as a dir source
+    Given the marketplace "other" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the marketplace "other" publishes this manifest:
+      """
+      {
+        "name": "fixtures",
+        "owner": { "name": "Someone else" },
+        "plugins": [{ "name": "demo", "source": "./plugins/demo", "version": "1.0.0" }]
+      }
+      """
+    Given the published plugin "demo" of the marketplace "other" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope user"
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/other --scope project"
+    When the user runs "/claude:plugin install demo@fixtures --scope project --config mode=slow"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+      | advisories   | Configuration saved. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | version | scope   |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | 1.0.0   | project |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@{home}/marketplaces/other": { "marketplace": "fixtures", "options": { "mode": "slow" } } }
+      """
+
   Scenario: Pairs with an unknown key for a plugin that is already installed save nothing (D-PO3-03)
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -422,14 +473,14 @@ Feature: Plugin install options
       | fixtures         | project           | demo@fixtures | demo | skipped | already installed in base layer | project | 1.0.0   |
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
-      { "demo@fixtures": { "options": { "token": "dummy-value-7" } } }
+      { "demo@{home}/marketplaces/fixtures": { "marketplace": "fixtures", "options": { "token": "dummy-value-7" } } }
       """
 
   Scenario: Pairs with an unknown key of an install that only adds a declaration save nothing (D-PO3-03)
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -453,7 +504,7 @@ Feature: Plugin install options
     Given a config in scope user and layer base, with this text:
       """
       {
-        "pluginConfigs": { "other@fixtures": { "options": { "region": "eu" } } }
+        "pluginConfigs": { "other@{home}/marketplaces/fixtures": { "options": { "region": "eu" } } }
       }
       """
     Given the marketplace "fixtures" is added to the project scope
@@ -626,7 +677,8 @@ Feature: Plugin install options
       {
         "schemaVersion": 1,
         "pluginConfigs": {
-          "demo@fixtures": {
+          "demo@{home}/marketplaces/fixtures": {
+            "marketplace": "fixtures",
             "options": {
               "mode": "slow"
             }
