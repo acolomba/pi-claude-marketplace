@@ -28,6 +28,7 @@
   - A plugin that you installed through such a source keeps the files of that repository. `/claude:plugin update` shows it as `{no longer installable}`. Read its files, and uninstall it if you do not trust them.
   - A plugin whose source is `"."` now installs from the root of its marketplace.
   - Hooks and `!` commands no longer get the login token and the telemetry variables of Claude Code.
+  - The headers of HTTP hooks and of remote MCP servers no longer get Pi's login token `ANTHROPIC_OAUTH_TOKEN`.
 
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 

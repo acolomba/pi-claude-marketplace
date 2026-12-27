@@ -66,6 +66,7 @@
         "features/mcp-server/configuration.feature :: A remote server's url and headers never hold a set credential that Claude Code keeps from remote servers, and the install says so (AVAR-05)",
         "features/mcp-server/builtin-values.feature :: A remote server reaches Pi with nothing in place of a credential variable of Claude Code in its url and headers, a default beside it left out too (AVAR-05, BLT-02)"
       ],
+      "note": "Pi's own login token, `ANTHROPIC_OAUTH_TOKEN`, is empty there too. Claude Code does not know that name.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/mcp#credential-variables-that-read-as-empty"
     },

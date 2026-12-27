@@ -787,6 +787,7 @@
       "scenarios": [
         "features/hook/http-settings.feature :: Only variables allowed by the hook and the config fill HTTP headers"
       ],
+      "note": "A variable that holds a credential, such as `ANTHROPIC_API_KEY`, gives an empty text, as in Claude Code. The same holds here for Pi's own login token, `ANTHROPIC_OAUTH_TOKEN`.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/hooks#http-hook-fields"
     },
