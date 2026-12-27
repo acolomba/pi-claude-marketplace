@@ -36,7 +36,7 @@ The maintainer asked for an autonomous run. The maintainer decided D-PO-01 (user
 
 - The file is `<user scope root>/claude-plugins.secrets.json`, beside `claude-plugins.json` and Pi's own `auth.json`. It is outside the extension's folder, which `reset` deletes. The name tells a user who syncs the folder what to leave out.
   — **Reversibility:** costly. Another place later needs a move of the users' files.
-- The shape is that of Claude Code's `.credentials.json` (probe C2): `{ "pluginSecrets": { "demo@fixtures": { "token": "…" } } }`. Every secret is a text: the number 7 is `"7"`, and the boolean yes is `"true"`.
+- The shape is that of Claude Code's `.credentials.json` (probe C2): `{ "pluginSecrets": { "demo@fixtures": { "token": "…" } } }`. Every secret is a text: the number 7 is `"7"`, and the boolean yes is `"true"`. A typed value of an option with `multiple` is one text too, as in `claude-plugins.json`.
 - The file has mode 0600 from the moment it exists. The temporary file of the atomic write has the mode from its creation too. `write-file-atomic` takes the mode of an old file when no mode is given, so the writer names the mode each time. A save sets 0600 on a file that had a wider mode.
 - A load reads a file with a wider mode, changes nothing, and says nothing, as in Claude Code. On Windows, the mode has no effect, and the document says so.
 - A save keeps the file's other fields, other plugins, and other keys.
@@ -83,6 +83,7 @@ The maintainer asked for an autonomous run. The maintainer decided D-PO-01 (user
 - An empty entry goes away with its key. The rest of both files stays.
 - **Other projects.** Pi has no list of the projects that have a plugin. Claude Code has one and keeps the values while another project has the plugin. So an uninstall in project scope can delete values that another project still uses. The row of such an uninstall says that the saved options were deleted and that another project with the plugin needs them again. The licence is this capability gap. An uninstall in user scope says nothing, as in Claude Code.
 - The deletion comes after the uninstall is saved, under the lock of the user scope, and never inside the lock of the project scope. In user scope, the same lock is not taken a second time while it is held.
+- The deletion needs only the user scope's two files. A project config that cannot be read, or a missing `claude-plugins.json` (D-NBC-06), does not stop it, and it never makes a missing file.
 - When the deletion fails, the uninstall stays a success with a warning that names the plugin, the file, and what to do, after Claude Code's texts (probe E). It names no value and no key.
 - `marketplace remove` says that the removal also deletes the saved options, as Claude Code does, when it deleted any.
 
