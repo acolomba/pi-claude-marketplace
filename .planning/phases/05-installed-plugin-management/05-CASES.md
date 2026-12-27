@@ -430,7 +430,6 @@ Q1-box stays short. The page of a marketplace packs its rows on the pin until it
 - R32-failed and R34-offline passed the first time that `Reinstall` could run. Their proof is the fault run.
 - The new scenarios of N31 and N34 to N37 were written after the code of the question. Their proof that they can fail is the fault run, not a run against the old code.
 - B1-actions has its red run in the first change. B3-market, B4-local and B7-none were written after the code of the forms, and passed the first time that they ran in Pi. Their proof is the fault run.
-- R14-long fails at random at the page of `app` with `{unparseable}`, mostly while eight terminals run. It holds the catalog of `tools` with a pipe, `readDependents` reads the catalog of the eleven other plugins at the same time, and a pipe serves one reader. The failure is one of the test and not of the browser. It is older than the update of several plugins (05-03).
 
 ## Evidence
 
@@ -521,3 +520,10 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | Self-test of the comparison | 38 passed. The test of `offersFetch` went with that rule |
 | B2-installed | All 16 folders matched |
 | Ledger | 372 rows. `--audit-cases`: adapter 352, builtin 20 |
+
+### The hold of a refresh
+
+| Check | Result |
+| --- | --- |
+| R14-long before the repair | 5 of 12 clean runs failed at the page of `app` with `{unparseable}`. A count of the readers of the held pipe gave two in every run of R14-long and one in every run of R14-short. The second one was `readDependents`. A pipe serves one reader, so the other one read an empty catalog. `0507/r14-base-*.log`, `0507/fds.log` |
+| R14-long after the repair | All reads of the catalog now wait for the one read of the pipe. The scenario did not change. 12 of 12 clean runs passed, and 6 of 6 fault runs failed at their own step. `0507/r14-clean-*.log`, `0507/r14-fault-*.log` |

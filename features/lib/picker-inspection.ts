@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { constants, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { link, lstat, open, readFile, rename, writeFile } from "node:fs/promises";
+import fs, { open, writeFile } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { homedir } from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -22,6 +23,8 @@ export function inspectionObserver(directory: string): string {
 
 function observe(file: string): void {
   const reads = new WeakMap<object, number>();
+  const pipe = path.join(path.dirname(file), "pipe");
+  const holdCatalog = catalogHold(pipe);
   let finish: (() => void) | undefined;
   let count = 0;
   let events = "";
@@ -50,8 +53,8 @@ function observe(file: string): void {
       // finally returns its own promise. Only this one settles after the callback.
       if (new Error().stack?.includes("at Promise.finally (<anonymous>)")) {
         reads.set(promise, ++count);
-        if (count === 3 && existsSync(path.join(path.dirname(file), "pipe"))) {
-          finish = holdRefresh(path.dirname(file), record);
+        if (count === 3 && existsSync(pipe)) {
+          finish = holdRefresh(path.dirname(file), record, holdCatalog);
         }
 
         record("start " + String(count));
@@ -76,8 +79,12 @@ if (isMainThread && observerDirectory && /^picker-[A-Za-z0-9]+$/u.test(observerD
 }
 
 // The form has already inspected the detail and the offer. Only the third
-// inspection may see the pipe. No list read or write can open it earlier.
-function holdRefresh(directory: string, record: (event: string) => void): (() => void) | undefined {
+// inspection may wait for the pipe. No list read or write can open it earlier.
+function holdRefresh(
+  directory: string,
+  record: (event: string) => void,
+  holdCatalog: () => void,
+): (() => void) | undefined {
   const storage = path.join(process.cwd(), ".pi", "pi-claude-marketplace");
   const state = JSON.parse(readFileSync(path.join(storage, "state.json"), "utf8")) as {
     marketplaces: { tools: { plugins: Record<string, unknown> } };
@@ -89,7 +96,7 @@ function holdRefresh(directory: string, record: (event: string) => void): (() =>
 
   record("commit 3");
   record("unlock 3");
-  renameSync(path.join(directory, "pipe"), manifest(homedir()));
+  holdCatalog();
   // Pi installed its synchronous stdin handler before this inspection.
   function acknowledge(data: string): void {
     if (data === "\x1b[B") {
@@ -106,8 +113,28 @@ function holdRefresh(directory: string, record: (event: string) => void): (() =>
   };
 }
 
-function manifest(home: string): string {
-  return path.join(home, "marketplaces", "tools", ".claude-plugin", "marketplace.json");
+// An inspection reads the catalog for the plugin and for each plugin that may
+// need it, at the same time. A pipe serves one reader, so all of them wait here
+// for one read of it. Every read of a catalog starts with this check of the file.
+// Pi's loader copies the module, so the check is in place before Pi loads.
+function catalogHold(pipe: string): () => void {
+  const file = path.join(homedir(), "marketplaces", "tools", ".claude-plugin", "marketplace.json");
+  let isHeld = false;
+  let released: Promise<Buffer> | undefined;
+  fs.stat = new Proxy(fs.stat, {
+    async apply(stat, _this, args: Parameters<typeof fs.stat>) {
+      if (isHeld && args[0] === file) {
+        released ??= fs.readFile(pipe);
+        await released;
+      }
+
+      return stat(...args);
+    },
+  });
+  syncBuiltinESMExports();
+  return () => {
+    isHeld = true;
+  };
 }
 
 const form = "start 1\nsettle 1\nstart 2\nsettle 2\n";
@@ -184,52 +211,38 @@ async function connectWriter(file: string, until: number) {
   }
 }
 
-/** Hold the catalog read in a disposable Pi home until a fresh progress frame arrives. */
+/** Holds every read of the catalog of `tools` until a fresh progress frame arrives. */
 export async function confirmAndRefresh(
   tui: PickerTerminal,
   directory: string,
-  home: string,
   read: () => Promise<string>,
 ): Promise<() => Promise<void>> {
-  const file = manifest(home);
-  const backup = path.join(directory, "original");
   const pipe = path.join(directory, "pipe");
-  const bytes = await readFile(file);
-  await link(file, backup);
   await promisify(execFile)("mkfifo", [pipe]);
   const until = Date.now() + 7000;
   await expectTrace(read, form, until);
   const mark = tui.markOutput();
   tui.typeText("\r");
+  await expectTrace(read, started, until);
+  const writer = await connectWriter(pipe, until);
   try {
-    await expectTrace(read, started, until);
-    assert.ok((await lstat(file)).isFIFO());
-    const writer = await connectWriter(file, until);
-    try {
-      await rename(backup, file);
-      await tui.waitForScreen(
-        (lines, output) =>
-          hasTuiFrame(output, mark) &&
-          isWorkRow(lines.at(-4) ?? "") &&
-          lines.at(-3)?.trim() === "Changes applied. Reload now ^R",
-        7000,
-        "post-install inspection",
-      );
-      return async () => {
-        try {
-          await writeFile(path.join(directory, "released"), "");
-          await writer.writeFile(bytes);
-        } finally {
-          await writer.close();
-        }
-      };
-    } catch (error) {
-      await writer.close();
-      throw error;
-    }
-  } finally {
-    if (existsSync(backup) && !existsSync(pipe)) {
-      await rename(backup, file);
-    }
+    await tui.waitForScreen(
+      (lines, output) =>
+        hasTuiFrame(output, mark) &&
+        isWorkRow(lines.at(-4) ?? "") &&
+        lines.at(-3)?.trim() === "Changes applied. Reload now ^R",
+      7000,
+      "post-install inspection",
+    );
+    return async () => {
+      try {
+        await writeFile(path.join(directory, "released"), "");
+      } finally {
+        await writer.close();
+      }
+    };
+  } catch (error) {
+    await writer.close();
+    throw error;
   }
 }

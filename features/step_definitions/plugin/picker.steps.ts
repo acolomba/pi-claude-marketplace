@@ -210,16 +210,16 @@ Given(
   },
 );
 
+/**
+ * Confirms the form and holds the inspection that follows the installation. Pi
+ * shows the pending inspection, and with `down` it takes the key, before the
+ * inspection can end.
+ */
 async function installDuringRefresh(this: PickerWorld, down: boolean): Promise<void> {
   assert.ok(this.readInspections && this.refreshDirectory);
   this.confirmation = { start: traceTime(), end: Infinity };
   const tui = this.requireTuiSession();
-  this.releaseRead = await confirmAndRefresh(
-    tui,
-    this.refreshDirectory,
-    this.tokens.home,
-    this.readInspections,
-  );
+  this.releaseRead = await confirmAndRefresh(tui, this.refreshDirectory, this.readInspections);
   this.onRelease(async () => this.releaseRead?.());
   const release = this.releaseRead;
   const order = await finishRefresh(
