@@ -1,7 +1,11 @@
+import { partialSaveSentence } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
+import { configSaveLines } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
 import {
   SubmoduleCheckError,
   SubmoduleCommitMismatchError,
 } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { SymlinkRefusedError } from "../../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
+import { redactAbsolutePaths } from "../../../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
 import { fixtureGitFailure } from "../git-failure.ts";
 import {
   piWithAllLoaded,
@@ -124,6 +128,61 @@ export const PLUGIN_INSTALL_FIXTURES: FixtureMap = {
           "2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.",
         ],
         unsetOptions: { count: 2, required: 1 },
+      },
+    },
+
+    // D-PO4-03: the secret is saved, and `claude-plugins.json` is a link.
+    "success-with-config-in-part": {
+      pi: piWithBothLoaded(),
+      expectedSeverity: "warning",
+      message: {
+        marketplaces: [
+          {
+            name: "official",
+            scope: "user",
+            plugins: [
+              {
+                status: "installed",
+                name: "helper",
+                version: "1.0.0",
+                dependencies: [],
+                reasons: ["unreadable"],
+                severity: "warning",
+                needsReload: true,
+              },
+            ],
+          },
+        ],
+        advisories: [
+          ...configSaveLines(
+            "helper@official",
+            {
+              kind: "partial",
+              scope: "user",
+              reason: "unreadable",
+              sentences: [
+                partialSaveSentence({
+                  saved: ["token"],
+                  unsaved: ["mode"],
+                  gone: [],
+                  remaining: [],
+                }),
+                redactAbsolutePaths(
+                  new SymlinkRefusedError(
+                    "/home/pi/agent",
+                    "/home/pi/agent/claude-plugins.json",
+                    "saveConfig",
+                    "/home/pi/agent/claude-plugins.json",
+                    "synced.json",
+                  ).message,
+                ),
+              ],
+            },
+            true,
+          ),
+          "1 userConfig option not yet set -- run /claude:plugin configure helper@official KEY=VALUE.",
+        ],
+        unsetOptions: { count: 1, required: 0 },
       },
     },
 

@@ -3,14 +3,17 @@ import {
   CONFIGURE_CONTEXT,
   configuredRow,
   configureFailedRow,
+  partialSaveSentence,
   undeclaredKeysSentence,
   unsyncedRow,
   type ConfigureMsg,
+  type PartialSave,
 } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
 import {
   CauseListError,
   StateLockHeldError,
 } from "../../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { SymlinkRefusedError } from "../../../../extensions/pi-claude-marketplace/shared/path-safety.ts";
 import { redactAbsolutePaths } from "../../../../extensions/pi-claude-marketplace/shared/redact-absolute-paths.ts";
 import { piWithBothLoaded } from "../mock-pi.ts";
 
@@ -29,6 +32,31 @@ function refusal(key: string, option: OptionRule, text: string): string {
   }
 
   return typed.reason;
+}
+
+/** D-PO4-03: a save that stopped because `claude-plugins.json` is a link. */
+function partialSaveFixture(save: PartialSave): CatalogFixture {
+  const refused = new SymlinkRefusedError(
+    "/home/pi/agent",
+    "/home/pi/agent/claude-plugins.json",
+    "saveConfig",
+    "/home/pi/agent/claude-plugins.json",
+    "synced.json",
+  );
+  return rowFixture(
+    [
+      block(
+        "user",
+        configureFailedRow(
+          "demo",
+          "user",
+          "unreadable",
+          new CauseListError([partialSaveSentence(save), redactAbsolutePaths(refused.message)]),
+        ),
+      ),
+    ],
+    "error",
+  );
 }
 
 function block(scope: Scope, row: ConfigureMsg) {
@@ -132,6 +160,18 @@ export const PLUGIN_CONFIGURE_FIXTURES: FixtureMap = {
       ],
       "error",
     ),
+    "configure-saved-in-part": partialSaveFixture({
+      saved: ["token"],
+      unsaved: ["mode"],
+      gone: [],
+      remaining: ["token"],
+    }),
+    "configure-old-value-gone": partialSaveFixture({
+      saved: [],
+      unsaved: ["mode"],
+      gone: ["mode"],
+      remaining: [],
+    }),
     "configure-lock-held": rowFixture(
       [
         block(

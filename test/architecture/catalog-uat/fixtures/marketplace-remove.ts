@@ -1,3 +1,4 @@
+import { removalOptionLines } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-delete.messaging.ts";
 import { piWithBothLoaded } from "../mock-pi.ts";
 
 import type { FixtureMap } from "../fixture-types.ts";
@@ -20,6 +21,30 @@ export const MARKETPLACE_REMOVE_FIXTURES: FixtureMap = {
             ],
           },
         ],
+      },
+    },
+
+    // D-PO4-06: the user did not name the plugins, so both scopes name them.
+    "clean-options-deleted": {
+      pi: piWithBothLoaded(),
+      message: {
+        label: "Marketplace remove",
+        cardinality: "single",
+        marketplaces: [
+          {
+            name: "local-mp",
+            scope: "user",
+            status: "removed",
+            plugins: [
+              { status: "uninstalled", name: "helper", severity: "info", needsReload: true },
+              { status: "uninstalled", name: "tool", severity: "info", needsReload: true },
+            ],
+          },
+        ],
+        advisories: removalOptionLines({
+          scope: "user",
+          deleted: ["helper@local-mp", "tool@local-mp"],
+        }),
       },
     },
 
