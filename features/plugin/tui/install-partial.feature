@@ -354,7 +354,7 @@ Feature: Plugin TUI install partial
       Marketplace:  tools
       Scope:        project
       Version:      1.0.0
-      Installed without its unsupported content; see Info.
+      Some options are not set; see Info.
       Installed components: Skills
       Disable plugin
       Update now

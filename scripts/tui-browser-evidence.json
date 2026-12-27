@@ -126,7 +126,7 @@
   ["H1-refused","adapter","b66b9de0034e14b166fab6d1a6e97a83739cd4176c3f38f5aa2bb1cb40ab58ac",14,"the plugin picker attempts to lock the project scope 0 times during confirmation","double lock","plugin/picker.steps.ts:338",14],
   ["H3-model","adapter","9fdc98a8aa8dab30b9b3e260e5b5b9af44454b9b810f2ae56d5c1cbe482fe713",14,"the agents folder of the project scope holds the file \"pi-claude-marketplace-app-helper.md\" with this text:","lost model","agent/listing.steps.ts:157",16],
   ["H4-long","adapter","df7d14fc7b3885e07ed152678baac47f3fc589ce22fecd18f7d9fd8c63c4fee9",12,"the list shows the range \"Info 6\\u20139 of 20\"","wrong range","plugin/picker-input.steps.ts:166",20],
-  ["H8-options","adapter","0be118162c5f3d8a9af5d8e2d604b8eb77b028e1fc827bfda1caf65d080c838d",9,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",12],
+  ["H8-options","adapter","a2bd5672dd09d1b3f48addd1d4d4b26e109a3b60968cd3cf2886562efaea0ae1",9,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",12],
   ["J7-moved","adapter","e03d03f795a7a335298db66f91f9b9ac48726b312056ee224bd15cc1c3bab21f",11,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",17],
   ["J2-omits","adapter","04cb7091f64518a7b3487726a9921f346826542b39e543894c86dd9c7a77e373",9,"the \"claude-plugins.json\" file of the project scope declares no plugins","write on cancel","config.steps.ts:353",18],
   ["J6-consent","adapter","2d47bcf38676958e9a19feb4d5463bc327f4aa590140458ed61721034f4bb914",9,"both scopes' declarations and staged files are unchanged","write on cancel","plugin/picker.steps.ts:602",16],
