@@ -3,7 +3,7 @@
 import { listOf } from "./batch.ts";
 import { caption, shownVersion } from "./browser-text.ts";
 import { failureOf, reinstallOutcome, updateOutcome, versionStep } from "./change-outcome.ts";
-import { omissions } from "./install-outcome.ts";
+import { lostParts } from "./install-outcome.ts";
 import { words } from "./operation.ts";
 
 import type { UpdateProgress, UpdateTarget } from "../../orchestrators/plugin/update-preflight.ts";
@@ -59,7 +59,7 @@ function said(what: string, reasons: readonly string[]): string {
 }
 
 function movedText(row: ResolvedRow, what: string): string {
-  const omitted = omissions.filter((reason) => row.reasons.includes(reason));
+  const omitted = lostParts.filter((reason) => row.reasons.includes(reason));
   const others = row.reasons.filter((reason) => !omitted.includes(reason));
   return said(what, others) + (omitted.length ? said(" Content left out", omitted) : "");
 }
@@ -114,9 +114,7 @@ function memberOf({ row, scope }: CommandRow, id: string, endOf = updateEnd): Bu
     name: row.name,
     kind,
     reasons: row.reasons,
-    isPartial:
-      row.status === "partially-installed" ||
-      (row.status === "reinstalled" && omissions.some((reason) => row.reasons.includes(reason))),
+    isPartial: kind === "done" && lostParts.some((reason) => row.reasons.includes(reason)),
     lines: kind === "current" ? [] : [id + " [" + scope + "]: " + text, ...causes],
   };
 }

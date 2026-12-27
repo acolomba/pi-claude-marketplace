@@ -11,6 +11,9 @@ export const omissions: readonly Reason[] = [
   "options not set",
 ];
 
+/** The omissions that take content away. An option without a value takes none. */
+export const lostParts: readonly Reason[] = omissions.filter((name) => name !== "options not set");
+
 /** What the browser says when nobody can install the plugin. Info has the reason. */
 export const unavailableText = "This plugin is unavailable and cannot be installed.";
 

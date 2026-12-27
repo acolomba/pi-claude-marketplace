@@ -166,6 +166,15 @@ describe("The result of an update of several plugins", () => {
       ],
     },
     {
+      title: "an option without a value, which is no lost content",
+      rows: [partly("opt", "options not set"), partly("both", "options not set", "lsp")],
+      text: "Updated 2 plugins. Content left out: both.",
+      causes: [
+        "opt@tools [project]: 1.0.0 \u2192 2.0.0 (options not set).",
+        "both@tools [project]: 1.0.0 \u2192 2.0.0 (options not set). Content left out (lsp).",
+      ],
+    },
+    {
       title: "a held plugin without a version",
       rows: [
         inTools({ ...quiet, name: "dep", status: "skipped", reasons: ["dependents constrain"] }),
@@ -266,6 +275,7 @@ describe("The result of an update of several plugins", () => {
       rows: [
         moved("app"),
         inTools({ ...quiet, name: "new@tools", status: "installed", reasons: ["lsp"] }),
+        inTools({ ...quiet, name: "opt@tools", status: "installed", reasons: ["options not set"] }),
         moved("old@tools"),
         failing("bad@tools", ["source missing"], "no folder"),
         inTools({
@@ -282,6 +292,7 @@ describe("The result of an update of several plugins", () => {
       causes: [
         app,
         "new@tools [project]: installed. Content left out (lsp).",
+        "opt@tools [project]: installed (options not set).",
         "old@tools [project]: 1.0.0 \u2192 2.0.0.",
         "bad@tools [project]: source missing.",
         "no folder",
@@ -626,6 +637,12 @@ describe("The result of a reinstall of several plugins", () => {
         "dep@tools [project]: stays at 1.0.0.",
         "gone@tools [project]: not offered any more.",
       ],
+    },
+    {
+      title: "an option without a value, which is no lost content",
+      rows: [again("opt", "2.0.0", "options not set")],
+      text: "Reinstalled 1 plugin.",
+      causes: ["opt@tools [project]: 1.0.0 \u2192 2.0.0 (options not set)."],
     },
     {
       title: "five plugins that lost content",

@@ -1,7 +1,7 @@
 /** @fileoverview What the forms of an update and a reinstall say about the offered version. */
 
 import { shownVersion } from "./browser-text.ts";
-import { omissions } from "./install-outcome.ts";
+import { lostParts } from "./install-outcome.ts";
 
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 
@@ -31,6 +31,6 @@ export function versionLine(installed: string | undefined, offer: string | undef
  */
 export function omissionLine(offer: PluginInfoRow | undefined): string {
   const reasons = offer?.status === "partially-available" ? (offer.reasons ?? []) : [];
-  const parts = reasons.filter((name) => omissions.includes(name) && name !== "options not set");
+  const parts = reasons.filter((name) => lostParts.includes(name));
   return parts.length > 0 ? `The offered version leaves parts out: ${parts.join(", ")}.` : "";
 }

@@ -784,3 +784,46 @@ Feature: Plugin TUI bulk
       | lib@vendor | 1.0.0   | true    |
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: An option without a value is no content that a reinstall left out
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | opt  | 1.0.0   |
+    Given the published plugin "opt" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "opt", "userConfig": { "key": { "type": "string", "title": "Key", "description": "The key.", "required": true } } }
+      """
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install opt@tools --scope project --partial"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | opt  | 2.0.0   |
+    Given the published plugin "opt" of the marketplace "tools" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      { "name": "opt", "userConfig": { "key": { "type": "string", "title": "Key", "description": "The key.", "required": true } } }
+      """
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Down Enter Home Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      ❯ Reinstall plugins
+      Prune unused dependencies
+      ✓ Reinstalled 1 plugin.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Reinstalled 1 plugin.
+      opt@tools [project]: 1.0.0 → 2.0.0 (options not set).
+      Scope: [project] [user]
+      /claude:plugin reinstall
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

@@ -42,7 +42,12 @@ import {
   updateOutcome,
   updateText,
 } from "../../browser/change-outcome.ts";
-import { installOutcome, omissions, unavailableText } from "../../browser/install-outcome.ts";
+import {
+  installOutcome,
+  lostParts,
+  omissions,
+  unavailableText,
+} from "../../browser/install-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
@@ -513,7 +518,7 @@ function textOf(items: readonly TuiPresentation[]): string {
 
 /** Says what a partial install left out. Info names each part. */
 function omissionNotes(omitted: readonly Reason[]): string[] {
-  const parts = omitted.filter((reason) => reason !== "options not set");
+  const parts = omitted.filter((reason) => lostParts.includes(reason));
   return [
     ...(parts.length > 0 ? ["Omitted: " + parts.join(", ") + "."] : []),
     ...(omitted.includes("options not set") ? ["Some options are not set."] : []),
@@ -671,7 +676,7 @@ function reinstallNotes(target: CommandRow, facts: readonly (CommandRow | string
   const reasons = row.reasons.filter(
     (reason) => reason !== "data kept" && !omitted.includes(reason),
   );
-  const hasParts = omitted.some((reason) => reason !== "options not set");
+  const hasParts = omitted.some((reason) => lostParts.includes(reason));
   return [
     ...(hasParts ? ["Unsupported content left out; see Info."] : []),
     ...omissionNotes(omitted.filter((reason) => reason === "options not set")),
