@@ -203,6 +203,7 @@ export function seed(app, fixture) {
   wordUpdate(app);
   wordBulkUpdate(app);
   wordReinstall(app);
+  wordBulkReinstall(app);
   wordPrune(app);
   app.declarations = new Map([...structuredClone(app.installations), ...fixture.declarations]);
   for (const { name, market, scope, layers, enabledLayers } of fixture.installations) {
@@ -381,6 +382,21 @@ function explain(app, lines) {
   });
 }
 
+/** The installed plugins that the open form of several plugins covers, in the order of the command. */
+function targetsOf(app) {
+  const { subject } = app.detail ?? {};
+  const { scope, local } = app.target;
+  return [...app.installations.values()]
+    .filter(
+      (p) =>
+        (!scope || p.scope === scope) &&
+        (!subject || p.market === subject.name) &&
+        (!local || app.layers(p).includes("local")),
+    )
+    .map((p) => structuredClone(p))
+    .toSorted((a, b) => a.market.localeCompare(b.market) || a.scope.localeCompare(b.scope));
+}
+
 /**
  * An update of several plugins. Only Pi names in the result the plugins that lost content,
  * and only its message says for each plugin what happened to it, in the order of the command.
@@ -389,18 +405,7 @@ function wordBulkUpdate(app) {
   const execute = app.execute.bind(app);
   let known = [];
   app.execute = (...args) => {
-    const { subject } = app.detail ?? {};
-    const { scope, local } = app.target;
-    known = [...app.installations.values()]
-      .filter(
-        (p) =>
-          p.updateAvailable &&
-          (!scope || p.scope === scope) &&
-          (!subject || p.market === subject.name) &&
-          (!local || app.layers(p).includes("local")),
-      )
-      .map((p) => structuredClone(p))
-      .toSorted((a, b) => a.market.localeCompare(b.market) || a.scope.localeCompare(b.scope));
+    known = targetsOf(app).filter((p) => p.updateAvailable);
     execute(...args);
   };
 
@@ -455,7 +460,7 @@ function omittedWords({ candidatePartial, candidateComponents }) {
  * out, and names in the result what it kept.
  */
 function wordReinstall(app) {
-  const isForm = ({ operation, subject } = {}) => operation === "reinstall" && !!subject?.market;
+  const isForm = ({ operation } = {}) => operation === "reinstall";
   const items = app.items.bind(app);
   app.items = () => {
     const rows = items();
@@ -463,15 +468,18 @@ function wordReinstall(app) {
       return rows;
     }
 
-    const words = omittedWords(app.detail.subject);
+    const { subject } = app.detail;
+    const words = subject?.market ? omittedWords(subject) : [];
+    const plugins = subject?.market ? "plugin's" : "plugins'";
     const added = [
       { ...app.toggle("Keep data", "keep"), match: true },
-      app.reference("Without it, the plugin's saved data is deleted."),
+      app.reference(`Without it, the ${plugins} saved data is deleted.`),
       ...(words.length > 0
         ? [app.reference("The offered version leaves parts out: " + words.join(", ") + ".")]
         : []),
     ];
-    return rows.toSpliced(-1, 0, ...added);
+    // Without a subject each scope runs the command, so no action follows the choices.
+    return rows.toSpliced(subject ? -1 : rows.length, 0, ...added);
   };
 
   const open = app.openOperation.bind(app);
@@ -487,7 +495,7 @@ function wordReinstall(app) {
   const notify = app.notify.bind(app);
   app.notify = (text, error, command, intent, ...args) => {
     const isDone = !error && text.startsWith("Reinstalled ") && isForm(intent?.detail);
-    if (!isDone) {
+    if (!isDone || !intent.detail.subject?.market) {
       notify(text, error, command, intent, ...args);
       return;
     }
@@ -496,6 +504,48 @@ function wordReinstall(app) {
     keepRecorded(app, name + "@" + market);
     const kept = app.target.keep ? " Data kept." : "";
     notify(text + kept, error, command, intent, ...args);
+  };
+}
+
+/**
+ * A reinstall of several plugins. Only Pi says that it kept their data, and only its message
+ * says for each plugin what happened to it, in the order of the command.
+ */
+function wordBulkReinstall(app) {
+  const execute = app.execute.bind(app);
+  let known = [];
+  app.execute = (...args) => {
+    known = targetsOf(app);
+    execute(...args);
+  };
+
+  const notify = app.notify.bind(app);
+  app.notify = (text, error, command, ...args) => {
+    if (error || !/^\/claude:plugin reinstall(?: @\S+)?(?: --.+)?$/u.test(command)) {
+      notify(text, error, command, ...args);
+      return;
+    }
+
+    const lines = known.map((p) => {
+      const id = app.pluginId(p);
+      const lead = `${id} [${p.scope}]: `;
+      if (p.enabled === false) {
+        return lead + "disabled. Nothing reinstalled.";
+      }
+
+      const words = p.updateAvailable ? omittedWords(p).join(", ") : "";
+      if (words) {
+        keepRecorded(app, id);
+      }
+
+      const step = p.updateAvailable
+        ? `${p.version} \u2192 ${p.candidateVersion}.`
+        : "reinstalled.";
+      return lead + step + (words && ` Content left out (${words}).`);
+    });
+    const isKept = app.target.keep && text.startsWith("Reinstalled ");
+    notify(text + (isKept ? " Data kept." : ""), error, command, ...args);
+    explain(app, lines);
   };
 }
 

@@ -27,7 +27,7 @@ import { ownValue } from "../../../shared/own-key.ts";
 import { redactShownText } from "../../../shared/redact-absolute-paths.ts";
 import { parseArgs } from "../../args.ts";
 import { listOf } from "../../browser/batch.ts";
-import { bulkReport, pruneReport } from "../../browser/bulk-outcome.ts";
+import { bulkReport, pruneReport, reinstallReport } from "../../browser/bulk-outcome.ts";
 import {
   changeOutcome,
   changeText,
@@ -768,6 +768,25 @@ function hasThrown(items: readonly TuiPresentation[]): boolean {
   return items.some(({ presentation }) => presentation.kind === "internal-error");
 }
 
+/**
+ * Reads a reinstall of several plugins. It shows its rows at its end, so an error that ended it
+ * leaves out what it did until then, and the result says so.
+ */
+function reinstallResult(items: readonly TuiPresentation[]): BrowserResult {
+  const reload = needsReload(items);
+  if (hasThrown(items)) {
+    const rest = "Some plugins may be reinstalled already. Reload Pi to use them.";
+    return { text: textOf(items) + " " + rest, info: undefined, success: false, reload };
+  }
+
+  const isEmpty = items.some(
+    ({ presentation }) => presentation.kind === "cascade" && presentation.marketplaces.length === 0,
+  );
+  const notes = actionFacts(items).filter((fact) => typeof fact === "string");
+  const bulk = reinstallReport(items.flatMap(cascadeRows), isEmpty, notes);
+  return { text: textOf(items), info: undefined, success: false, reload, bulk };
+}
+
 /** Reads a prune. Only its own word about nothing to prune, and never a missing row, is that end. */
 function pruneResult(items: readonly TuiPresentation[], isDry: boolean): BrowserResult {
   const isEmpty = items.some(({ presentation }) => presentation.kind === "prune-empty");
@@ -1088,11 +1107,18 @@ export function makeBrowseHandler(
       return resultFor(selection, items, resultFor(lookup, read).info?.version);
     }
 
-    /** Runs an update of several plugins and keeps its events, which name what never began. */
-    async function updateSeveral(
+    /** Runs a change of several plugins. An update has events, which name what never began. */
+    async function changeSeveral(
       selection: PickerResult,
       follow: (event: UpdateProgress) => void,
     ): Promise<BrowserResult> {
+      if (selection.action !== "update") {
+        const items = await runSelection(handlers, selection, ctx, run);
+        return selection.action === "prune"
+          ? pruneResult(items, selection.dryRun === true)
+          : reinstallResult(items);
+      }
+
       const events: UpdateProgress[] = [];
       const items = await runSelection(handlers, selection, ctx, run, {
         onProgress(event) {
@@ -1120,13 +1146,8 @@ export function makeBrowseHandler(
                 );
               }
 
-              if (selection.action === "prune") {
-                const items = await runSelection(handlers, selection, ctx, run);
-                return pruneResult(items, selection.dryRun === true);
-              }
-
               if (check?.kind === "bulk") {
-                return updateSeveral(selection, check.onProgress);
+                return changeSeveral(selection, check.onProgress);
               }
 
               assert(selection.plugin !== undefined);

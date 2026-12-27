@@ -71,6 +71,7 @@ import {
 import { PointerTracker } from "./pointer.ts";
 import {
   chosenRemoval,
+  allDataWarning,
   dataWarning,
   pruneWarning,
   removalDefaults,
@@ -192,7 +193,7 @@ export interface BulkFetch {
 }
 /** A change of every plugin of a marketplace, of a scope, or of both scopes, by one typed command. */
 export interface BulkChange {
-  readonly action: "update" | "prune";
+  readonly action: "update" | "reinstall" | "prune";
   readonly plugin?: undefined;
   readonly marketplace?: string | undefined;
   /** Without one, the command covers both scopes. */
@@ -202,7 +203,8 @@ export interface BulkChange {
   /** Consent for every plugin to lose what Pi leaves out of its offered version. */
   readonly partial?: boolean;
   readonly mapModel?: boolean;
-  readonly keepData?: undefined;
+  /** Whether a reinstall leaves the saved data of its plugins (D-RG17-17). */
+  readonly keepData?: boolean;
   readonly prune?: undefined;
   /** Whether a prune only names what it would take (PBL-09). */
   readonly dryRun?: boolean;
@@ -430,6 +432,7 @@ interface ChangePage extends InstallOptions {
   readonly operation: Exclude<BulkChange["action"], "prune">;
   readonly market: MarketplaceEntry | undefined;
   local: boolean;
+  keepData: boolean;
 }
 /** The form of a prune, which always works on one scope and on both of its configurations (PBL-09). */
 interface PrunePage {
@@ -675,9 +678,7 @@ function countOf({ length }: readonly unknown[]): string {
 }
 
 function isBulkChange(command: Command): command is BulkChange {
-  return (
-    command.plugin === undefined && (command.action === "update" || command.action === "prune")
-  );
+  return command.plugin === undefined && command.action !== "fetch" && command.action !== "install";
 }
 
 /** What a retry needs of a command. The preview of a removal is not part of it. */
@@ -1390,7 +1391,8 @@ export class PluginBrowser {
       });
     }
 
-    if (market.plugins.some((p) => p.installed)) {
+    const hasInstalled = market.plugins.some((p) => p.installed);
+    if (hasInstalled) {
       items.push(this.changeItem("update", market));
     }
 
@@ -1401,6 +1403,10 @@ export class PluginBrowser {
           this.fetchSeveral({ marketplace: market.name, scope: market.scope });
         },
       });
+    }
+
+    if (hasInstalled) {
+      items.push(this.changeItem("reinstall", market));
     }
 
     return items;
@@ -2247,6 +2253,7 @@ export class PluginBrowser {
     return [
       this.changeItem("update", undefined),
       ...(this.sourceScopes(this.markets).length ? [{ label: "Fetch plugins", run }] : []),
+      this.changeItem("reinstall", undefined),
       {
         label: removalLabels.prune,
         run: () => {
@@ -2280,7 +2287,10 @@ export class PluginBrowser {
       },
     ];
   }
-  /** Opens the form of a command on several plugins. Each one starts with every choice off. */
+  /**
+   * Opens the form of a command on several plugins. Each one starts with every choice off. A
+   * reinstall opens on `Keep data`, so a key that repeats cannot start it (D-RG17-17).
+   */
   private changeItem(
     operation: ChangePage["operation"],
     market: MarketplaceEntry | undefined,
@@ -2289,7 +2299,18 @@ export class PluginBrowser {
       label: caption(operation) + " plugins",
       run: () => {
         if (!this.refuses()) {
-          this.push({ ...noOptions, kind: "change", operation, market, local: false });
+          const page: ChangePage = {
+            ...noOptions,
+            kind: "change",
+            operation,
+            market,
+            local: false,
+            keepData: false,
+          };
+          const box = this.changeItems(page).findIndex(
+            ({ label }) => label === removalLabels.keepData,
+          );
+          this.push(page, Math.max(box, 0));
         }
       },
     };
@@ -2321,12 +2342,14 @@ export class PluginBrowser {
           page.local = !page.local;
         },
       },
-      ...boxItems(["partial", "mapModel"], optionLabels, page),
+      ...(operation === "reinstall"
+        ? boxItems(["keepData"], removalLabels, page)
+        : boxItems(["partial", "mapModel"], optionLabels, page)),
     ];
     return market ? [...choices, ...items] : [...items, ...choices];
   }
   private changeSeveral(
-    { operation: action, market, local, ...options }: ChangePage,
+    { operation: action, market, local, keepData, ...options }: ChangePage,
     scope: Scope | undefined,
   ): void {
     const command: BulkChange = {
@@ -2335,6 +2358,7 @@ export class PluginBrowser {
       ...(scope && { scope }),
       ...(local && { local }),
       ...chosenOptions(options),
+      ...(keepData && { keepData }),
     };
     this.begin(command, this.severalSubject(command), (work) => this.execute(command, work));
   }
@@ -3703,8 +3727,13 @@ export class PluginBrowser {
     ];
   }
   /** The form of a command on several plugins. A row without text ends the scopes. */
-  private changeRows({ market }: ChangePage): Line[] {
+  private changeRows({ market, operation }: ChangePage): Line[] {
     const rows: Line[][] = this.items.map((item, index) => this.itemRows(item, index));
+    if (operation === "reinstall") {
+      // Below `Keep data`, which only the action of a marketplace follows.
+      rows.splice(market ? -1 : rows.length, 0, ["    " + allDataWarning]);
+    }
+
     if (market) {
       return ["    Scope: " + scopeNames[market.scope], ...rows.flat()];
     }

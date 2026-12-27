@@ -1653,6 +1653,141 @@ test("PBL-07: an update of a marketplace that no command can name runs nothing",
   );
 });
 
+/** Runs a reinstall of several plugins, from the actions or from the page of the marketplace. */
+async function reinstallOfSeveral(
+  t: TestContext,
+  reinstall: BrowseActionHandlers["reinstall"],
+  keys: readonly string[],
+) {
+  const { cwd } = await createHermeticScope(t, "reinstall several");
+  await seedMarketplace(cwd, "official", oneInstalledPlugin());
+  const calls: string[] = [];
+  const session = createBrowserSession();
+  const handlers = {
+    reinstall: (...given: Parameters<typeof reinstall>) => {
+      calls.push(given[0]);
+      return reinstall(...given);
+    },
+  };
+  const browser = await mount(cwd, handlers, undefined, undefined, session);
+  browser.press(...keys);
+  await browser.choose();
+  await browser.close();
+  const [message] = session.messages;
+  return { calls, lines: message?.lines, isError: message?.isError, reload: session.reloadDue };
+}
+
+const toReinstallAll = [right, "\x01", down, enter];
+const toReinstallOfficial = [right, right, enter, end, enter];
+
+for (const { title, keys, args } of [
+  { title: "everything", keys: [...toReinstallAll, home], args: "" },
+  { title: "everything and its data", keys: [...toReinstallAll, " ", home], args: "--keep-data" },
+  {
+    title: "Project",
+    keys: [...toReinstallAll, home, down],
+    args: "--scope project",
+  },
+  {
+    title: "Local alone",
+    keys: [...toReinstallAll, up, " ", home],
+    args: "--local",
+  },
+  {
+    title: "User with every choice",
+    keys: [...toReinstallAll, " ", up, " ", up],
+    args: "--scope user --local --keep-data",
+  },
+  {
+    title: "a marketplace",
+    keys: [...toReinstallOfficial, end],
+    args: "@official --scope project",
+  },
+  {
+    title: "a marketplace with every choice",
+    keys: [...toReinstallOfficial, " ", up, " ", end],
+    args: "@official --scope project --local --keep-data",
+  },
+]) {
+  test("D-RG17-17: a reinstall of " + title + " gets its exact words", async (t) => {
+    // act
+    const { calls } = await reinstallOfSeveral(t, () => Promise.resolve(), keys);
+
+    // assert
+    assert.deepStrictEqual(calls, [args]);
+  });
+}
+
+const againRow = {
+  name: "alpha",
+  status: "reinstalled",
+  version: "1.0.0",
+  dependencies: [],
+  severity: "info",
+  needsReload: true,
+} as const satisfies PluginNotificationMessage;
+
+for (const { title, reinstall, expected } of [
+  {
+    title: "comes from its rows",
+    reinstall: (_args, ctx, run) => {
+      notify(ctx, run, ofAlpha([againRow]));
+      notifyDiagnostic(ctx, run, "Said beside it.", ["hook"]);
+      return Promise.resolve();
+    },
+    expected: {
+      lines: [
+        "Reinstalled 1 plugin.",
+        "alpha@official [project]: reinstalled.",
+        "\u26a0 Said beside it.  hook",
+      ],
+      isError: false,
+      reload: true,
+    },
+  },
+  {
+    title: "says that no plugin was there, because the command had none",
+    reinstall: (_args, ctx, run) => {
+      notify(ctx, run, { marketplaces: [] });
+      return Promise.resolve();
+    },
+    expected: {
+      lines: ["Nothing to reinstall: no plugins are installed in either scope."],
+      isError: false,
+      reload: false,
+    },
+  },
+  {
+    title: "is the text of the command and an error when nothing can be read",
+    reinstall: () => Promise.resolve(),
+    expected: { lines: ["The command reported no outcome."], isError: true, reload: false },
+  },
+  {
+    title: "says that plugins can be missing from an error that ended the command",
+    reinstall: () => Promise.reject(new Error("broken")),
+    expected: {
+      lines: [
+        "Command failed unexpectedly. Some plugins may be reinstalled already. " +
+          "Reload Pi to use them.",
+      ],
+      isError: true,
+      reload: false,
+    },
+  },
+] satisfies {
+  title: string;
+  reinstall: BrowseActionHandlers["reinstall"];
+  expected: object;
+}[]) {
+  test("PBL-07: the result of a reinstall of several " + title, async (t) => {
+    // act
+    const ended = await reinstallOfSeveral(t, reinstall, [...toReinstallAll, home]);
+
+    // assert
+    assert.partialDeepStrictEqual(ended, expected);
+  });
+}
+
 /** Runs a prune with `keys` in its form. */
 async function pruneWith(
   t: TestContext,

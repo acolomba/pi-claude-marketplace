@@ -359,6 +359,7 @@ describe("retrySelection", () => {
     ["an update while the catalog cannot be read", change("update"), [unread]],
     ["a reinstall of an installed plugin", change("reinstall"), [market([installed()])]],
     ["a reinstall while the catalog cannot be read", change("reinstall"), [unread]],
+    ["a reinstall of several plugins", { action: "reinstall" }, [market([installed()])]],
     ["a prune", { action: "prune", scope: "user" }, [market([installed()])]],
     ["a prune that only names", { action: "prune", scope: "user", dryRun: true }, []],
   ] satisfies [string, Selection, MarketplaceEntry[]][]) {

@@ -191,6 +191,7 @@ Feature: Plugin TUI fetch many
       ‹ Plugin actions
       ❯ Update plugins
       Fetch plugins
+      Reinstall plugins
       Prune unused dependencies
       """
     When the user presses "Down Enter" in the plugin browser
@@ -209,6 +210,7 @@ Feature: Plugin TUI fetch many
       ‹ Plugin actions
       Update plugins
       ❯ Fetch plugins
+      Reinstall plugins
       Prune unused dependencies
       ✓ Fetched 3 plugins.
       """
@@ -266,6 +268,7 @@ Feature: Plugin TUI fetch many
       ‹ Plugin actions
       Update plugins
       ❯ Fetch plugins
+      Reinstall plugins
       Prune unused dependencies
       ✓ Fetched 1 plugin.
       """
@@ -411,6 +414,7 @@ Feature: Plugin TUI fetch many
       ‹ Plugin actions
       Update plugins
       ❯ Fetch plugins
+      Reinstall plugins
       Prune unused dependencies
       ⊘ Fetched 1 of 2 plugins. See Messages.
       """

@@ -82,6 +82,7 @@ Feature: Plugin TUI prune
       """
       ‹ Plugin actions
       Update plugins
+      Reinstall plugins
       ❯ Prune unused dependencies
       Changes applied. Reload now ^R
       """
@@ -119,6 +120,7 @@ Feature: Plugin TUI prune
       """
       ‹ Plugin actions
       Update plugins
+      Reinstall plugins
       ❯ Prune unused dependencies
       ✓ Would prune 2 unused dependencies: lib@tools, old@tools
       """
@@ -170,6 +172,7 @@ Feature: Plugin TUI prune
       """
       ‹ Plugin actions
       Update plugins
+      Reinstall plugins
       ❯ Prune unused dependencies
       ✓ Pruned 2 unused dependencies: lib@tools, old@tools
       Changes applied. Reload now ^R
@@ -218,6 +221,7 @@ Feature: Plugin TUI prune
       """
       ‹ Plugin actions
       Update plugins
+      Reinstall plugins
       ❯ Prune unused dependencies
       ✓ No unused dependencies to prune.
       """
@@ -226,6 +230,7 @@ Feature: Plugin TUI prune
       """
       ‹ Plugin actions
       Update plugins
+      Reinstall plugins
       ❯ Prune unused dependencies
       ✓ No unused dependencies to prune.
       """

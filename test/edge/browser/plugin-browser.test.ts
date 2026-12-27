@@ -4178,6 +4178,7 @@ const toActions = [right, actionsKey];
 const toUpdate = [...toActions, enter];
 const toScopes = [...toActions, down, enter];
 const toPrune = [...toActions, end, enter];
+const toReinstallAll = [...toActions, end, up, enter];
 const toMarketMessage = [...toMarket, down, down, enter, escape, right, enter];
 
 // Each control with the way to its page, and the keys that do what a click on it does.
@@ -4212,6 +4213,15 @@ const pointerTargets = [
   { title: "Actions control", text: "Actions ^A", route: [right], keys: [actionsKey] },
   { title: "marked action of Installed", text: "❯ Update", route: toActions, keys: [enter] },
   { title: "action of Installed", text: "Fetch plugins", route: toActions, keys: [down] },
+  { title: "Reinstall plugins row", text: "Reinstall plugins", route: toActions, keys: [end, up] },
+  {
+    title: "marked Reinstall plugins row of a marketplace",
+    text: "❯ Reinstall plugins",
+    route: [...toMarket, end],
+    keys: [enter],
+  },
+  { title: "scope of a reinstall", text: "User\n", route: toReinstallAll, keys: [up, up] },
+  { title: "marked box of a reinstall", text: "[ ] Keep data", route: toReinstallAll, keys: [" "] },
   { title: "Prune row", text: "Prune unused", route: toActions, keys: [end] },
   { title: "scope of a prune", text: "( ) User (all", route: toPrune, keys: [right] },
   { title: "box of a prune", text: "[ ] Dry run", route: toPrune, keys: [down, " "] },
@@ -7833,19 +7843,19 @@ describe("Fetch", () => {
   const far = { app: remote({ name: "app" }), web: remote({ name: "web" }) };
   const everyFetched = { success: false, report: { ...report, fetched: [of("app")] } };
   const actions = "‹ Plugin actions\nUpdate plugins\n❯ Fetch plugins\n";
-  const prune = "Prune unused dependencies\n↑";
-  const updateAlone = "‹ Plugin actions\n❯ Update plugins\n" + prune;
+  const rest = "Reinstall plugins\nPrune unused dependencies\n↑";
+  const updateAlone = "‹ Plugin actions\n❯ Update plugins\n" + rest;
 
   for (const { title, markets, expected } of [
     {
       title: "a source in its own scope",
       markets: [market([held, far.app])],
-      expected: "‹ Plugin actions\n❯ Update plugins\nFetch plugins\n" + prune,
+      expected: "‹ Plugin actions\n❯ Update plugins\nFetch plugins\n" + rest,
     },
     {
       title: "a source in the other scope alone",
       markets: [market([held]), inUser(far.app)],
-      expected: "‹ Plugin actions\n❯ Update plugins\nFetch plugins\n" + prune,
+      expected: "‹ Plugin actions\n❯ Update plugins\nFetch plugins\n" + rest,
     },
     { title: "no source", markets: [market([held, plugin()])], expected: updateAlone },
     { title: "a source and no plugin", markets: [market([far.app])], expected: undefined },
@@ -7980,7 +7990,8 @@ describe("Fetch", () => {
     const page = await view.press(...toScopes, enter);
 
     // assert
-    const actionsLeft = "‹ Plugin actions\nUpdate plugins\n❯ Prune unused dependencies\n";
+    const actionsLeft =
+      "‹ Plugin actions\nUpdate plugins\n❯ Reinstall plugins\nPrune unused dependencies\n";
     assert.ok(page.includes(actionsLeft + "✓ Fetched 1 plugin."), page);
   });
 
@@ -7997,6 +8008,194 @@ describe("Fetch", () => {
     assert.match(String(running[0]), /\nFetching plugins… {3}Cancel \^X\n/u);
     assert.match(String(running[2]), /‹ Plugin actions\n[\s\S]*\nStill fetching\. Wait/u);
     assert.equal(view.calls.length, 1);
+  });
+});
+
+describe("Reinstall of several plugins", () => {
+  const held = installed({ name: "held" });
+  const inUser = (entry: PluginEntry) => market([{ ...entry, scope: "user" }], { scope: "user" });
+  const twice = [market([held]), inUser(held)];
+  const toMarketReinstall = [...toMarket, end, enter];
+  const configurations = "Configurations: (x) All  ( ) Local only";
+  const warning = "Without it, the plugins' saved data is deleted.";
+  const member = (kind: BulkMember["kind"], ...reasons: string[]): BulkMember => ({
+    name: "held",
+    kind,
+    reasons,
+    isPartial: false,
+    lines: ["held@tools [user]: " + kind + "."],
+  });
+  const endedAs = (...members: BulkMember[]): Partial<BrowserResult> => ({
+    success: false,
+    bulk: { members, notes: [] },
+  });
+  /** A browser whose reinstall ends as `changes` say. */
+  const reinstalling = (changes = endedAs(member("done")), markets = twice) =>
+    setup(markets, { perform: () => Promise.resolve(outcome({ reload: false, ...changes })) });
+
+  for (const { title, keys, rows } of [
+    {
+      title: "both scopes",
+      keys: toReinstallAll,
+      rows: [
+        "‹ Reinstall plugins",
+        "Scope",
+        "All",
+        "Project",
+        "User",
+        configurations,
+        "❯ [ ] Keep data",
+        warning,
+      ],
+    },
+    {
+      title: "a marketplace",
+      keys: toMarketReinstall,
+      rows: [
+        "‹ Reinstall plugins · tools",
+        "Scope: Project (this repository)",
+        configurations,
+        "❯ [ ] Keep data",
+        warning,
+        "Reinstall",
+      ],
+    },
+  ]) {
+    test("D-RG17-17: the form for " + title + " opens on Keep data, which is off", async () => {
+      // arrange
+      const view = setup(twice);
+      const first = await view.press(...keys);
+      await view.press(" ", up, " ", escape);
+
+      // act
+      const again = await view.press(enter);
+
+      // assert
+      const lines = first.split("\n");
+      const start = lines.indexOf(rows[0] ?? "");
+      assert.deepStrictEqual(lines.slice(start, start + rows.length), rows);
+      assert.equal(again, first);
+    });
+
+    test("D-RG17-17: the key that opens the form for " + title + " cannot start it", async () => {
+      // arrange
+      const view = setup(twice);
+
+      // act
+      const page = await view.press(...keys, enter, enter, enter);
+
+      // assert
+      assert.ok(page.includes("❯ [x] Keep data"), page);
+      assert.equal(view.calls.length, 0);
+    });
+  }
+
+  for (const { title, keys, selection, command, from } of [
+    {
+      title: "both scopes",
+      keys: [...toReinstallAll, home, enter],
+      selection: {},
+      command: "/claude:plugin reinstall",
+      from: "‹ Plugin actions\nUpdate plugins\n❯ Reinstall plugins\nPrune unused dependencies\n",
+    },
+    {
+      title: "User with every choice",
+      keys: [...toReinstallAll, " ", up, " ", up, enter],
+      selection: { scope: "user", local: true, keepData: true },
+      command: "/claude:plugin reinstall --scope user --local --keep-data",
+      from: "‹ Plugin actions\nUpdate plugins\n❯ Reinstall plugins\nPrune unused dependencies\n",
+    },
+    {
+      title: "a marketplace",
+      keys: [...toMarketReinstall, end, enter],
+      selection: { marketplace: "tools", scope: "project" },
+      command: "/claude:plugin reinstall @tools --scope project",
+      from: "Browse plugins (1)\nUpdate plugins\n❯ Reinstall plugins\n",
+    },
+  ] as const) {
+    test("PBL-07: a reinstall of " + title + " is one command", async () => {
+      // arrange
+      const view = reinstalling();
+
+      // act
+      const page = await view.press(...keys);
+
+      // assert
+      const [message] = view.session.messages;
+      assert.deepStrictEqual(view.calls, [{ action: "reinstall", ...selection }]);
+      assert.ok(page.includes(from), page);
+      assert.equal(view.session.messages.length, 1);
+      assert.deepStrictEqual(message?.commands, [command]);
+    });
+  }
+
+  for (const { title, changes, text, page } of [
+    {
+      title: "that kept the data says so",
+      changes: endedAs(member("done", "data kept")),
+      text: "\u2713 Reinstalled 1 plugin. Data kept.",
+      page: "‹ Plugin actions",
+    },
+    {
+      title: "with only disabled plugins is no error",
+      changes: endedAs(member("disabled")),
+      text: "\u2713 Every installed plugin is disabled: nothing reinstalled.",
+      page: "‹ Plugin actions",
+    },
+    {
+      title: "that failed keeps its form",
+      changes: endedAs(member("failed", "lock held")),
+      text: "\u2298 Reinstall failed: lock held. See Messages.",
+      page: "‹ Reinstall plugins",
+    },
+  ]) {
+    test("PBL-07: a reinstall " + title, async () => {
+      // arrange
+      const view = reinstalling(changes);
+
+      // act
+      const shown = await view.press(...toReinstallAll, home, enter);
+
+      // assert
+      const lines = shown.split("\n");
+      assert.ok(lines.includes(page), shown);
+      assert.ok(lines.includes(text), shown);
+    });
+  }
+
+  test("PBO-02: the choices stay while the reinstall runs, and nothing else starts", async () => {
+    // arrange
+    const go = delayedCommand();
+    const view = setup(twice, { perform: () => go.promise });
+    const running = await view.press(...toReinstallAll, home, enter);
+
+    // act
+    const refused = await view.press(end, " ", "\x18", escape, enter);
+
+    // assert
+    assert.match(running, /‹ Reinstall plugins\n[\s\S]*\nReinstalling plugins…\n/u);
+    assert.match(
+      refused,
+      /‹ Plugin actions\n[\s\S]*\nStill reinstalling plugins\. Wait for it to finish\.\n/u,
+    );
+    assert.equal(view.calls.length, 1);
+    go.resolve(outcome({ reload: false, ...endedAs(member("done")) }));
+    await setImmediate();
+  });
+
+  test("PBL-07: no message offers the same reinstall again", async () => {
+    // arrange
+    const view = reinstalling(endedAs(member("failed", "lock held")));
+    await view.press(...toMarketReinstall, end, enter);
+
+    // act
+    const message = await view.press(escape, escape, right, enter);
+
+    // assert
+    assert.deepStrictEqual(message.match(/^(?:❯ )?(?:Open \w+|Retry|Dismiss message)$/gmu), [
+      "❯ Open marketplace",
+      "Dismiss message",
+    ]);
   });
 });
 
@@ -8084,7 +8283,7 @@ describe("Prune", () => {
       // assert
       const [message] = view.session.messages;
       assert.deepStrictEqual(view.calls, [{ action: "prune", ...selection }]);
-      assert.ok(page.includes("‹ Plugin actions\nUpdate plugins\n❯ Prune unused"), page);
+      assert.ok(page.includes("Update plugins\nReinstall plugins\n❯ Prune unused"), page);
       assert.equal(view.session.messages.length, 1);
       assert.deepStrictEqual(message?.commands, [command]);
       assert.deepStrictEqual(message.scopes, scopes);

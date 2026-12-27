@@ -15,9 +15,6 @@ export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messa
  * `tab` is a tab of the strip, and `hint` a part of the footer.
  */
 export const unshipped = {
-  "plugin updates": {
-    rows: ["    Reinstall plugins"],
-  },
   "marketplace actions": {
     rows: [
       "    Update marketplace",

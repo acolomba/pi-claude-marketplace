@@ -2,8 +2,9 @@
 
 import { listOf } from "./batch.ts";
 import { caption, shownVersion } from "./browser-text.ts";
-import { failureOf, updateOutcome, versionStep } from "./change-outcome.ts";
+import { failureOf, reinstallOutcome, updateOutcome, versionStep } from "./change-outcome.ts";
 import { omissions } from "./install-outcome.ts";
+import { words } from "./operation.ts";
 
 import type { UpdateProgress, UpdateTarget } from "../../orchestrators/plugin/update-preflight.ts";
 import type { ResolvedRow } from "../../shared/notification-resolve.ts";
@@ -27,6 +28,8 @@ export interface BulkMember {
     | "current"
     | "needs-partial"
     | "recorded"
+    /** It is disabled, so the reinstall left it alone. */
+    | "disabled"
     | "gone"
     | "held"
     | "failed"
@@ -59,8 +62,10 @@ function movedText(row: ResolvedRow, what: string): string {
   return said(what, others) + (omitted.length ? said(" Content left out", omitted) : "");
 }
 
-/** How the command ended for the plugin of a row, and the words for it. */
-function endOf(row: ResolvedRow): readonly [BulkMember["kind"], string] {
+/** How a command ended for a plugin, and the words for it. */
+type End = readonly [BulkMember["kind"], string];
+
+function updateEnd(row: ResolvedRow): End {
   const outcome = updateOutcome(row);
   switch (outcome?.kind) {
     case "updated":
@@ -84,15 +89,32 @@ function endOf(row: ResolvedRow): readonly [BulkMember["kind"], string] {
   }
 }
 
+function reinstallEnd(row: ResolvedRow): End {
+  const outcome = reinstallOutcome(row);
+  if (outcome?.kind === "disabled") {
+    return ["disabled", "disabled. Nothing reinstalled."];
+  }
+
+  if (outcome?.kind !== "reinstalled") {
+    return updateEnd(row);
+  }
+
+  // The result says it once for all of them.
+  const reasons = row.reasons.filter((reason) => reason !== "data kept");
+  return ["done", movedText({ ...row, reasons }, versionStep(outcome).slice(2) || "reinstalled")];
+}
+
 /** `id` names the plugin or the marketplace of the row in the message. */
-function memberOf({ row, scope }: CommandRow, id: string): BulkMember {
+function memberOf({ row, scope }: CommandRow, id: string, endOf = updateEnd): BulkMember {
   const [kind, text] = endOf(row);
   const causes = row.failure ? failureOf(row).causes : [];
   return {
     name: row.name,
     kind,
     reasons: row.reasons,
-    isPartial: row.status === "partially-installed",
+    isPartial:
+      row.status === "partially-installed" ||
+      (row.status === "reinstalled" && omissions.some((reason) => row.reasons.includes(reason))),
     lines: kind === "current" ? [] : [id + " [" + scope + "]: " + text, ...causes],
   };
 }
@@ -133,6 +155,38 @@ function unreadReport(
 
   const member = memberOf(only, "");
   return { members: [{ ...member, lines: member.lines.slice(1) }], notes };
+}
+
+/** The statuses of a row about a target of a reinstall. */
+const reinstallStatuses: readonly string[] = [
+  "reinstalled",
+  "skipped",
+  "failed",
+  "manual recovery",
+];
+
+/**
+ * Sorts the rows of a reinstall, which names every target. `isEmpty` is its own word that it
+ * had none. Returns nothing without a row and without that word, for a row that is not about
+ * a target, and for two rows of one target.
+ */
+export function reinstallReport(
+  rows: readonly CommandRow[],
+  isEmpty: boolean,
+  notes: readonly string[],
+): BulkReport | undefined {
+  const members = rows.map((member) => {
+    const { row, marketplace } = member;
+    const own = memberOf(member, row.name + "@" + marketplace, reinstallEnd);
+    // The row `(reinstall)` stands for the command, and its result already says that it failed.
+    return row.name === "(reinstall)" ? { ...own, lines: own.lines.slice(1) } : own;
+  });
+  const targets = new Set(
+    rows.map(({ row, marketplace, scope }) => [scope, marketplace, row.name].join(" ")),
+  );
+  const isWhole =
+    targets.size === rows.length && rows.every(({ row }) => reinstallStatuses.includes(row.status));
+  return isWhole && isEmpty === (rows.length === 0) ? { members, notes } : undefined;
 }
 
 /** What a prune says about a dependency that is gone, or that a dry run would take (PBL-09). */
@@ -243,19 +297,37 @@ export function isStuck({ members }: BulkReport): boolean {
   return !has("done") && has("failed", "not-started");
 }
 
+function isAllDisabled({ members }: BulkReport): boolean {
+  return members.length > 0 && members.every(({ kind }) => kind === "disabled");
+}
+
 /** The result of a command that had nothing to do. */
 function idleText({ members }: BulkReport, command: BulkChange, market: string): string {
   if (members.length) {
     return market ? "The plugins of " + market + " are already up to date." : "Already up to date.";
   }
 
-  const { marketplace, scope, local } = command;
+  const { action, marketplace, scope, local } = command;
   return [
-    "Nothing to update: no plugins",
+    "Nothing to " + action + ": no plugins",
     ...(marketplace === undefined ? [] : ["of", marketplace]),
     local ? "are declared in Local of" : "are installed in",
     (scope ? caption(scope) : "either") + " scope.",
   ].join(" ");
+}
+
+/** The result of a reinstall that found only disabled plugins, which it leaves as they are. */
+function disabledText({ scope, local }: BulkChange, market: string): string {
+  const end = " disabled: nothing reinstalled.";
+  if (market) {
+    const plugins = local
+      ? `plugins of ${market} declared in Local`
+      : `installed plugins of ${market}`;
+    return "The " + plugins + " are" + end;
+  }
+
+  const plugin = local ? "plugin declared in Local" : "installed plugin";
+  return "Every " + plugin + (scope ? " of " + caption(scope) + " scope" : "") + " is" + end;
 }
 
 /** The first sentence of a prune. It names every plugin, and its list ends without a period. */
@@ -281,7 +353,7 @@ function leadText(report: BulkReport, command: BulkChange, market: string): stri
 
   if (length) {
     const plugins = String(length) + (length === 1 ? " plugin" : " plugins");
-    return "Updated " + plugins + (market && " of " + market) + ".";
+    return words[command.action].done + " " + plugins + (market && " of " + market) + ".";
   }
 
   if (failed.length) {
@@ -290,9 +362,13 @@ function leadText(report: BulkReport, command: BulkChange, market: string): stri
     return subject + (reasons && ": " + reasons) + ".";
   }
 
-  const stayed = ["needs-partial", "recorded", "gone", "held"] as const;
+  if (isAllDisabled(report)) {
+    return disabledText(command, market);
+  }
+
+  const stayed = ["needs-partial", "recorded", "disabled", "gone", "held"] as const;
   return stayed.some((kind) => of(kind).length)
-    ? "Nothing updated" + (market && " for " + market) + "."
+    ? "Nothing " + words[command.action].done.toLowerCase() + (market && " for " + market) + "."
     : idleText(report, command, market);
 }
 
@@ -312,6 +388,7 @@ export function bulkText(report: BulkReport, command: BulkChange, market: string
   const groups = [
     ["Needs Partial", of("needs-partial")],
     ["Disabled, not installed", of("recorded")],
+    ["Disabled, not reinstalled", isAllDisabled(report) ? [] : of("disabled")],
     ["Content left out", of("done").filter(({ isPartial }) => isPartial)],
     ["No longer offered", of("gone")],
     ["Held", of("held")],
@@ -324,6 +401,7 @@ export function bulkText(report: BulkReport, command: BulkChange, market: string
       ...groups
         .filter(([, plugins]) => plugins.length)
         .map(([label, plugins]) => label + ": " + listOf(plugins) + "."),
+      ...(members.some(({ reasons }) => reasons.includes("data kept")) ? ["Data kept."] : []),
     ].join(" "),
     causes: [...members.flatMap(({ lines }) => lines), ...notes],
     isError: members.some(({ kind }) => ["held", "failed", "not-started"].includes(kind)),

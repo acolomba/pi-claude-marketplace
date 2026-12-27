@@ -6,6 +6,7 @@ import {
   bulkText,
   isStuck,
   pruneReport,
+  reinstallReport,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/bulk-outcome.ts";
 
 import type { CommandRow } from "../../../extensions/pi-claude-marketplace/edge/browser/bulk-outcome.ts";
@@ -564,6 +565,169 @@ describe("The result of a prune", () => {
     test("PBL-09: is unknown when " + title, () => {
       // act
       const report = pruneReport(rows, { isDry, isEmpty }, []);
+
+      // assert
+      assert.equal(report, undefined);
+    });
+  }
+});
+
+describe("The result of a reinstall of several plugins", () => {
+  const again = (name: string, version = "1.0.0", ...reasons: Reason[]) =>
+    inTools({ ...quiet, name, status: "reinstalled", from: "1.0.0", version, reasons });
+  const off = (name: string) => skipped(name, "already disabled");
+  const whole = (reason: Reason, ...causes: string[]): CommandRow => ({
+    ...failing("(reinstall)", [reason], ...causes),
+    marketplace: "(reinstall)",
+  });
+  interface Named {
+    title: string;
+    rows: CommandRow[];
+    command?: Omit<BulkChange, "action">;
+    market?: string;
+    text: string;
+    causes: string[];
+    isError?: boolean;
+  }
+
+  const fails = ["one", "two", "three", "four", "five"];
+
+  for (const { title, rows, command = {}, market = "", text, causes, isError = false } of [
+    {
+      title: "plugins at their versions and at newer ones",
+      rows: [again("app"), again("lib", "2.0.0", "data kept"), inUser(off("off"))],
+      text: "Reinstalled 2 plugins. Disabled, not reinstalled: off. Data kept.",
+      causes: [
+        "app@tools [project]: reinstalled.",
+        "lib@tools [project]: 1.0.0 \u2192 2.0.0.",
+        "off@tools [user]: disabled. Nothing reinstalled.",
+      ],
+    },
+    {
+      title: "each plugin by its cause",
+      rows: [
+        again("app", "1.0.0", "stale workflow command"),
+        failing("bad", ["source missing"], "no folder"),
+        skipped("dep", "dependents constrain"),
+        skipped("gone", "not in manifest"),
+      ],
+      market: "tools",
+      text: "Reinstalled 1 plugin of tools. No longer offered: gone. Held: dep. Failed: bad.",
+      isError: true,
+      causes: [
+        "app@tools [project]: reinstalled (stale workflow command).",
+        "bad@tools [project]: source missing.",
+        "no folder",
+        "dep@tools [project]: stays at 1.0.0.",
+        "gone@tools [project]: not offered any more.",
+      ],
+    },
+    {
+      title: "five plugins that lost content",
+      rows: fails.map((name) => again(name, "2.0.0", "unsupported hooks")),
+      text: "Reinstalled 5 plugins. Content left out: one, two, three and 2 more.",
+      causes: fails.map(
+        (name) =>
+          name + "@tools [project]: 1.0.0 \u2192 2.0.0. Content left out (unsupported hooks).",
+      ),
+    },
+    {
+      title: "a plugin that has to be repaired by hand",
+      rows: [
+        inTools({
+          severity: "warning",
+          needsReload: false,
+          name: "app",
+          status: "manual recovery",
+          reasons: ["rollback partial"],
+        }),
+      ],
+      text: "Reinstall failed: rollback partial.",
+      isError: true,
+      causes: ["app@tools [project]: rollback partial."],
+    },
+    {
+      title: "disabled plugins beside a held one",
+      rows: [off("off"), skipped("dep", "dependents constrain")],
+      text: "Nothing reinstalled. Disabled, not reinstalled: off. Held: dep.",
+      isError: true,
+      causes: [
+        "off@tools [project]: disabled. Nothing reinstalled.",
+        "dep@tools [project]: stays at 1.0.0.",
+      ],
+    },
+    {
+      title: "a command that could not find its plugins",
+      rows: [whole("unreadable", "bad JSON")],
+      text: "Reinstall failed: unreadable.",
+      isError: true,
+      causes: ["bad JSON"],
+    },
+    {
+      title: "a marketplace whose plugins all failed",
+      rows: [failing("app", ["lock held"])],
+      market: "tools",
+      text: "Reinstall failed for tools: lock held.",
+      isError: true,
+      causes: ["app@tools [project]: lock held."],
+    },
+    ...[
+      { text: "Every installed plugin is" },
+      { command: { scope: "project" }, text: "Every installed plugin of Project scope is" },
+      { command: { local: true }, text: "Every plugin declared in Local is" },
+      {
+        command: { scope: "user", local: true },
+        text: "Every plugin declared in Local of User scope is",
+      },
+      { market: "tools", text: "The installed plugins of tools are" },
+      {
+        command: { local: true },
+        market: "tools",
+        text: "The plugins of tools declared in Local are",
+      },
+    ].map<Named>(({ text, ...given }) => ({
+      ...(given as Partial<Named>),
+      title: "only disabled plugins: " + text,
+      rows: [off("off")],
+      text: text + " disabled: nothing reinstalled.",
+      causes: ["off@tools [project]: disabled. Nothing reinstalled."],
+    })),
+    ...[
+      { command: {}, text: "installed in either scope." },
+      { command: { scope: "project" }, text: "installed in Project scope." },
+      { command: { scope: "user", local: true }, text: "declared in Local of User scope." },
+      { command: { local: true }, text: "declared in Local of either scope." },
+    ].map<Named>(({ command: given, text }) => ({
+      command: given as Omit<BulkChange, "action">,
+      title: "no plugin: " + text,
+      rows: [],
+      text: "Nothing to reinstall: no plugins are " + text,
+      causes: [],
+    })),
+  ] as Named[]) {
+    test("PBL-07: names " + title, () => {
+      // act
+      const report = reinstallReport(rows, rows.length === 0, ["A notice."]);
+
+      // assert
+      assert.ok(report);
+      assert.deepStrictEqual(bulkText(report, { action: "reinstall", ...command }, market), {
+        text,
+        causes: [...causes, "A notice."],
+        isError,
+      });
+    });
+  }
+
+  for (const { title, rows, isEmpty = false } of [
+    { title: "the command named nothing and did not say that it had no plugin", rows: [] },
+    { title: "the word about no plugin has a row beside it", rows: [again("app")], isEmpty: true },
+    { title: "one plugin has two rows", rows: [again("app"), again("app")] },
+    { title: "a row is about no target of a reinstall", rows: [again("app"), moved("lib")] },
+  ] satisfies { title: string; rows: CommandRow[]; isEmpty?: boolean }[]) {
+    test("PBL-07: is unknown when " + title, () => {
+      // act
+      const report = reinstallReport(rows, isEmpty, []);
 
       // assert
       assert.equal(report, undefined);

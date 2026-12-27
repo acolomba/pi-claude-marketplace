@@ -44,6 +44,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Reinstall plugins
       Prune unused dependencies
       Changes applied. Reload now ^R
       """
@@ -95,6 +96,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Reinstall plugins
       Prune unused dependencies
       ✓ Updated 2 plugins. Needs Partial: lib. Disabled, not installed: off.
       Changes applied. Reload now ^R
@@ -168,6 +170,7 @@ Feature: Plugin TUI bulk
       Autoupdate:  off
       Browse plugins (2)
       ❯ Update plugins
+      Reinstall plugins
       ✓ Updated 2 plugins of tools. Content left out: lib.
       Changes applied. Reload now ^R
       """
@@ -239,6 +242,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Reinstall plugins
       Prune unused dependencies
       ✓ Updated 2 plugins.
       Changes applied. Reload now ^R
@@ -277,6 +281,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Reinstall plugins
       Prune unused dependencies
       ✓ Already up to date.
       """
@@ -285,6 +290,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Reinstall plugins
       Prune unused dependencies
       ✓ Nothing to update: no plugins are installed in Project scope.
       """
@@ -293,6 +299,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Reinstall plugins
       Prune unused dependencies
       ✓ Nothing to update: no plugins are declared in Local of either scope.
       """
@@ -306,6 +313,7 @@ Feature: Plugin TUI bulk
       Autoupdate:  off
       Browse plugins (1)
       ❯ Update plugins
+      Reinstall plugins
       ✓ The plugins of tools are already up to date.
       """
     Then the config and installation record bytes of the user scope are unchanged
@@ -349,6 +357,7 @@ Feature: Plugin TUI bulk
       ‹ Plugin actions
       ❯ Update plugins
       Fetch plugins
+      Reinstall plugins
       Prune unused dependencies
       ✓ Updated 2 plugins.
       Changes applied. Reload now ^R
@@ -395,6 +404,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Reinstall plugins
       Prune unused dependencies
       ⊘ Updated 1 plugin. Needs Partial: lib. Disabled, not installed: off. No longer offered: gone. Held: dep. Failed:
       bad. See Messages.
@@ -465,6 +475,7 @@ Feature: Plugin TUI bulk
       """
       ‹ Plugin actions
       ❯ Update plugins
+      Reinstall plugins
       Prune unused dependencies
       ⊘ Updated 1 plugin. Failed: gits. Not started: one, two, three. See Messages.
       Changes applied. Reload now ^R
@@ -488,6 +499,206 @@ Feature: Plugin TUI bulk
       three@more [user]: not started.
       Scope: [project] [user]
       /claude:plugin update
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Reinstall plugins opens on Keep data and keeps what the user wants to keep
+    Given the marketplace "more" is published as a dir source
+    Given the marketplace "more" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the marketplace "more" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install tool@more --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the plugin "tool@more" has written the file "notes.txt" with the text "Notes of tool" to its data directory in the user scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall plugins
+      Scope
+      All
+      Project
+      User
+      Configurations: (x) All  ( ) Local only
+      ❯ [ ] Keep data
+      Without it, the plugins' saved data is deleted.
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall plugins
+      Scope
+      All
+      Project
+      User
+      Configurations: (x) All  ( ) Local only
+      ❯ [x] Keep data
+      Without it, the plugins' saved data is deleted.
+      """
+    When the user presses "Home Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      ❯ Reinstall plugins
+      Prune unused dependencies
+      ✓ Reinstalled 2 plugins. Data kept.
+      Changes applied. Reload now ^R
+      """
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of tool" of "tool@more" in the user scope
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Reinstalled 2 plugins. Data kept.
+      tool@more [user]: reinstalled.
+      app@tools [project]: reinstalled.
+      Scope: [project] [user]
+      /claude:plugin reinstall --keep-data
+      ❯ Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Reinstall plugins of a marketplace touches no other marketplace
+    Given the marketplace "extras" is published as a dir source
+    Given the marketplace "extras" offers these plugins:
+      | name | version |
+      | fmt  | 1.0.0   |
+    Given the marketplace "extras" is added to the project scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install fmt@extras --scope project"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the plugin "fmt@extras" has written the file "notes.txt" with the text "Notes of fmt" to its data directory in the project scope
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
+    Given the plugin "lib@tools" has written the file "notes.txt" with the text "Notes of lib" to its data directory in the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Down Enter Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Reinstall plugins · tools
+      Scope: Project (this repository)
+      Configurations: (x) All  ( ) Local only
+      ❯ [ ] Keep data
+      Without it, the plugins' saved data is deleted.
+      Reinstall
+      """
+    When the user presses "End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   app, lib
+      Autoupdate:  off
+      Browse plugins (2)
+      Update plugins
+      ❯ Reinstall plugins
+      ✓ Reinstalled 2 plugins of tools.
+      Changes applied. Reload now ^R
+      """
+    Then the reinstall has removed the data directory of "app@tools" from the project scope
+    Then the reinstall has removed the data directory of "lib@tools" from the project scope
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of fmt" of "fmt@extras" in the project scope
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Reinstalled 2 plugins of tools.
+      app@tools [project]: reinstalled.
+      lib@tools [project]: reinstalled.
+      Scope: [project]
+      /claude:plugin reinstall @tools --scope project
+      ❯ Open marketplace
+      Dismiss message
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Reinstall plugins leaves disabled plugins alone and names them
+    Given the marketplace "more" is published as a dir source
+    Given the marketplace "more" offers these plugins:
+      | name | version |
+      | tool | 1.0.0   |
+    Given the marketplace "more" is added to the user scope
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+      | off  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install tool@more --scope user"
+    Given the user has run "/claude:plugin disable tool@more --scope user"
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the user has run "/claude:plugin install off@tools --scope project"
+    Given the user has run "/claude:plugin disable off@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 2.0.0   |
+      | off  | 1.0.0   |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Ctrl+A Down Enter Home Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      ❯ Reinstall plugins
+      Prune unused dependencies
+      ✓ Reinstalled 2 plugins. Disabled, not reinstalled: off. Content left out: lib.
+      Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 1.0.0   | true    |
+      | lib@tools | 2.0.0   | true    |
+      | off@tools | 1.0.0   | false   |
+    When the files of the user scope are remembered
+    When the user presses "Enter Home Down Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Plugin actions
+      Update plugins
+      ❯ Reinstall plugins
+      Prune unused dependencies
+      ✓ Every installed plugin of User scope is disabled: nothing reinstalled.
+      Changes applied. Reload now ^R
+      """
+    Then the files of the user scope are unchanged
+    When the user presses "Escape Right Right Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Reinstalled 2 plugins. Disabled, not reinstalled: off. Content left out: lib.
+      app@tools [project]: reinstalled.
+      lib@tools [project]: 1.0.0 → 2.0.0. Content left out (unsupported hooks).
+      off@tools [project]: disabled. Nothing reinstalled.
+      Scope: [project]
+      /claude:plugin reinstall --scope project
       ❯ Dismiss message
       Changes applied. Reload now ^R
       """
