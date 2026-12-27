@@ -514,6 +514,7 @@ Plans:
   2. An agent with `isolation: worktree` changes files in a worktree of its own and leaves the user's checkout as it was, or PAGT-08 is closed with the maintainer's decision ID (PAGT-08).
   3. The `disallowed-tools` of a skill hold for the user's own MCP servers and in every child, also one in Pi's own process, and the skill's effort reaches a child whose agent sets none (PSKL-02, PHRN-09).
   4. A fork waits when background tasks are off, offers the plugin's MCP tools, can start another fork, and ends with Claude Code's text (PSKL-10).
+  5. The path rules of `disallowed-tools` also hold for the results of `grep` and `find`, for a path through a symbolic link, and for the file commands and redirections in Bash that Claude Code reads, or the ledger names what stays open and why (PHRN-09).
 **Plans**: TBD
 
 #### Phase 16: Output Styles and the Main Agent
