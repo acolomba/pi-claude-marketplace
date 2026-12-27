@@ -411,7 +411,7 @@ I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` o
 | --- | --- |
 | Pending, Messages and Settings tabs, the count of the compact strip, message counts, `Reload now ^R`, `Fetch`, the prompt of a long result (D-PBT-05) | Phase 3 (Pending: Phase 7) |
 | Selection checkbox and its columns, `Space select`, Partial, Map model and the rows that they take from the text of the install form, `Install` and the Partial note on the page of a partial or a remote plugin | Phase 4. All gone on 2026-12-25, see [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) |
-| `Actions ^A` on Installed, Update now, Reinstall, Update plugins, Reinstall plugins, Keep data, Prune | Phase 5 |
+| `Actions ^A` on Installed, Update now, Reinstall, Update plugins, Reinstall plugins, Keep data, Prune | Phase 5. All gone on 2026-12-27, see [05-CASES.md](../05-installed-plugin-management/05-CASES.md) |
 | `Bootstrap ^B`, `Add marketplace ^N`, marketplace `Actions ^A`, Update marketplace, Enable autoupdate, Remove marketplace, and the sentences that name them | Phase 6 |
 | `? help` | Phase 8 |
 

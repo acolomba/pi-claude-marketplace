@@ -38,8 +38,8 @@ The scenario "An empty search field passes the tab keys to the tabs" in search.f
 | `hiddenTabs`: Pending | Takes the tab out of the full strip. In the compact strip it corrects the place and the total. | 7 | Phase 7 |
 | `stageSettings` | Omits `Autoapply` (7), `Import`, `Reset` and `Help` (8) on Settings, each with its second row. | 7 and 8 | Phases 7 and 8 |
 | `omitOffer` | Omits `Install` on the page of a remote or partial plugin, with the note about Partial. It no longer omits `Fetch`. | 4 | Phase 4 |
-| `hiddenRows`: `Prune unused dependencies` | Omits this row of `Plugin actions`. | 5 | Phase 5 |
-| `Actions ^A` on Installed | Omits the control, but only where the fixture of the case has no git plugin. Pi offers it when a plugin can be fetched, and the pin when a plugin is installed. The same control on Marketplaces stays hidden until Phase 6. | 5 | Phase 5 |
+| `hiddenRows`: `Prune unused dependencies` | Omits this row of `Plugin actions`. | 5 | Phase 5. Gone on 2026-12-27 (05-07) |
+| `Actions ^A` on Installed | Omits the control, but only where the fixture of the case has no git plugin. Pi offers it when a plugin can be fetched, and the pin when a plugin is installed. The same control on Marketplaces stays hidden until Phase 6. | 5 | Phase 5. Gone on 2026-12-27 (05-06) |
 | `stepToShown` | The marker of the pin can stand on a row that Pi does not have yet. Then the pin gets Down until it stands on a shared row. One rule for every page and for Settings. It replaces the special End key for Info and the one for a page that starts on `Install`. | 4 to 8 | the last hidden row |
 | `leaveFailure` | After a failure it gives the pin Escape until its form or question is gone, then puts the rows of the failure back. See "A failure on both sides". | none | Permanent. See "Reviewed differences" |
 | `nameFetch` | On Messages, reads `/claude:plugin info --fetch` as `/claude:plugin fetch`, and joins the scope to the same row when it fits then. | none | Permanent. See "Reviewed differences" |
@@ -48,7 +48,7 @@ A selected tab always stays in the strip, so a pin that stands on a hidden tab f
 
 Gone since Phase 2: the rule that rewrote the strip as one text, the rule that read `Changes applied. Reload now ^R` as the old sentence, and the rule for `Settings`. With 03-02 the rule that hid the tab Messages and its count is gone too, so every frame compares the count. 03-03 ended the rule for `Clear messages ^L` and D-PBT-05, the automatic page of a long result. No rule for Messages is left.
 
-D-PBT-06, the marker of a question without inverse styling, now reads the words of both buttons and covers Clear messages too. The spare row for the later `Reinstall`, due in Phase 5, applies to R13-overflow and R14-long as well, because they now end on the same page as R11 and R14-short. It also applies to Z5-journey, whose page has `Fetch` as its fourth action where the other pages have `Install in User scope`.
+D-PBT-06, the marker of a question without inverse styling, now reads the words of both buttons and covers Clear messages too. The spare row for the later `Reinstall`, due in Phase 5, applies to R13-overflow and R14-long as well, because they now end on the same page as R11 and R14-short. It also applies to Z5-journey, whose page has `Fetch` as its fourth action where the other pages have `Install in User scope`. This rule ended with 05-05: Pi has `Reinstall`, so no page needs a spare row.
 
 The pin has more tabs and more rows in Settings, so it needs more keys to reach the same page. On a hidden tab it gets the same key again. On Settings it gets Down until the marker is on `Reload now`. Each of these steps is saved beside the numbered one, as `N-shown-1` and so on, with its frame, its input and its check for a new frame. Only a key can do this. A pointer event that lands on a hidden tab stops the comparison.
 
@@ -485,7 +485,7 @@ I read every rule of `scripts/tui-compare.mjs` and `scripts/tui-scenarios.mjs` o
 | Rules | End |
 | --- | --- |
 | Selection checkbox, its columns and its description row, `Space select`, Partial, Map model, `PgUp/PgDn info` and the rows that they take from a form, `Install` and its Partial note on the page of a partial or a remote plugin (`omitOffer`) | Phase 4 |
-| `Actions ^A` on Installed where no plugin comes from git, Update now, Reinstall and its spare row, Update plugins, Reinstall plugins, Keep data, Prune and its removal keys, `Prune unused dependencies` | Phase 5 |
+| `Actions ^A` on Installed where no plugin comes from git, Update now, Reinstall and its spare row, Update plugins, Reinstall plugins, Keep data, Prune and its removal keys, `Prune unused dependencies` | Phase 5. All gone on 2026-12-27, see [05-CASES.md](../05-installed-plugin-management/05-CASES.md) |
 | `Bootstrap ^B`, `Add marketplace ^N`, marketplace `Actions ^A`, Update marketplace, Enable autoupdate, Remove marketplace, and the sentences that name them | Phase 6 |
 | The tab Pending in the full and in the compact strip, and `Autoapply` on Settings | Phase 7 |
 | `? help`, and `Import`, `Reset` and `Help` on Settings | Phase 8 |

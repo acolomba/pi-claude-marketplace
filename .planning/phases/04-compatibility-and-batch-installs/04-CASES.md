@@ -32,8 +32,8 @@ The letters are H for the form of one plugin, J for remote plugins and the ends 
 
 | Entry | What it hides | Ends with |
 | --- | --- | --- |
-| `plugin updates` | `Update now`, `Reinstall`, `Update plugins`, `Reinstall plugins`, `Prune unused dependencies`, and the spare row that `Reinstall` takes from a page. `Actions ^A` on Installed where no plugin comes from git | Phase 5 |
-| `removal options` | `[ ] Keep data`, `[ ] Prune unused dependencies`, and the keys that clear Prune on the pin | Phase 5 |
+| `plugin updates` | `Update now`, `Reinstall`, `Update plugins`, `Reinstall plugins`, `Prune unused dependencies`, and the spare row that `Reinstall` takes from a page. `Actions ^A` on Installed where no plugin comes from git | Phase 5. The entry ended on 2026-12-27 (05-07) |
+| `removal options` | `[ ] Keep data`, `[ ] Prune unused dependencies`, and the keys that clear Prune on the pin | Phase 5. The entry ended on 2026-12-26 (05-02) |
 | `marketplace actions` | The rows and controls that change marketplaces, Bootstrap, and the guidance of an empty Browse | Phase 6 |
 | `pending` | The tab Pending in the full and in the compact strip | Phase 7 |
 | `autoapply` | The row in Settings and its second row | Phase 7 |
@@ -374,7 +374,7 @@ The rows are those of [04-RESEARCH.md](04-RESEARCH.md), "Inventory of prototype 
 
 ## Reviewed differences
 
-One is new, and it ends with Phase 5. On the page of an installed plugin the pin also has `Update now` and `Reinstall`. On a small screen it then has no room for the page of a partially installed plugin and packs four facts into two rows. Pi has room for all four. At 120×40 both sides match: H1-partial with its result and its message, 17 of 17 screens, in `/var/tmp/pbt/pi-tui-compare-Ym4kIM`. The routes of H1 and H5 end before that page. The plan that ships the two actions can extend them.
+One was new, and it ended with Phase 5 (05-05): the page of an installed plugin is the same on both sides at every size now, and the routes of H1 and H5 have their full length, see [05-CASES.md](../05-installed-plugin-management/05-CASES.md), "Longer routes". At the time of this record it was this. On the page of an installed plugin the pin also has `Update now` and `Reinstall`. On a small screen it then has no room for the page of a partially installed plugin and packs four facts into two rows. Pi has room for all four. At 120×40 both sides match: H1-partial with its result and its message, 17 of 17 screens, in `/var/tmp/pbt/pi-tui-compare-Ym4kIM`. The routes of H1 and H5 end before that page. The plan that ships the two actions can extend them.
 
 PBL-03, case J6. With Partial on, the pin installs what it just downloaded, whatever it leaves out. Pi stops, shows the omissions and asks for one more `Install`. A consent must name what it covers, and before the download nobody knew it. The user keeps the box on, so the second `Install` is one key.
 
@@ -473,7 +473,7 @@ The edge probe could not classify these two.
 | J6-consent | The form with Partial on, before the download |
 | J7-moved | The form of the fetched plugin with Map model on, before the install |
 | J8-named | The form of the fetched plugin with Partial on, before the install |
-| Q1-box | Browse with every status. The page of a marketplace with a fetch and an installed plugin packs its rows on the pin until Phase 5, so the shared scenario alone shows its catalog. Q2 has the boxes of a catalog |
+| Q1-box | Browse with every status. The page of a marketplace with a fetch and an installed plugin packs its rows on the pin until Phase 6, see [05-CASES.md](../05-installed-plugin-management/05-CASES.md), "Longer routes". So the shared scenario alone shows its catalog. Q2 has the boxes of a catalog |
 | Q3-keep | The search, the filters and the other tab, before `Disable plugin`. The marker goes to the first row before the filter, because an empty list keeps the place of the marker in Pi (PBC-03) |
 | Q7-removed | The boxes on Browse and the page of the remote plugin, before its fetch |
 | U4-fail, U11-known | The form with its choices, before the run |
@@ -506,7 +506,7 @@ These proofs hold less than the others. A review must know them.
 - In V9-user and V9-project the plugin has a version. V8-user and V8-project have one without a version, and there the result names none.
 - The end of a batch while a read hangs has only unit tests. Info reads local files, and the terminal harness cannot hold such a read.
 - The check of a dependency right before its command has only unit tests, because no other Pi can act between the two in the harness.
-- The comparison of single installs at 60×20 covers only the plugin `app` with one kind of component. The page of a richer installed plugin packs its facts on the pin until Phase 5.
+- The comparison of single installs at 60×20 covers only the plugin `app` with one kind of component. The page of a richer installed plugin packed its facts on the pin until Phase 5. H1-partial in [05-CASES.md](../05-installed-plugin-management/05-CASES.md) has the page of a partial plugin at every size now.
 
 ## Evidence
 

@@ -34,6 +34,8 @@ The letters are those of the inventory: E for Enable and Disable, U for Update, 
 
 `scripts/tui-unshipped.mjs` holds one entry for each control that the pin has and Pi does not have yet. The table of the entries is in [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md), "Rules of the comparison". `plugin updates` and `removal options` have ended: every control of this phase is in Pi, and no tool leaves one out. The other entries belong to later phases. No plan adds an entry or widens a rule.
 
+I read every rule and every seeded word of the three tools again on 2026-12-27. No rule serves only a control of this phase, so none was deleted. The table below has the words of this phase that stay. The rules that no phase ends are in [03-CASES.md](../03-fetch-messages-and-reload/03-CASES.md) and [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md): the plain marker of a question (D-PBT-06), the alphabetical names (D-PBT-07), the companion's name, `fetch` for `info --fetch`, and the way back after a failure. The rest reads `tui-unshipped.mjs` and ends with its entries.
+
 When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scripts/tui-reference.mjs` gives it to the pin from the fixture. The pin lays it out and moves over it with its own code, so both sides show one page and every cell is compared. The words come from the plans, never from the output of Pi.
 
 | Words | What `seed` does | Reason |
@@ -142,13 +144,13 @@ The form opens on `Update`. It opens on Partial when the offered version leaves 
 | `skipped` with a reason of a lost part | `offer-changed` | `The offer changed. Check it again.` The form stays with the new offer, Partial is off, and the marker is on it | ⊘, no Retry |
 | `skipped {already disabled}` | `recorded` | `off is disabled: version 2.0.0 recorded, nothing installed.` Without a readable version: `off is disabled: the offered version is recorded, nothing installed.` | ✓, and no reload is due |
 | `skipped {dependents constrain}` | `held` | `app stays at 1.0.0: ` and the first cause of the row, which names the version, the range and the plugin that needs it. A version that no person can read becomes `app stays installed: …` | ⊘, no Retry |
-| `failed` with a reason | | `Update failed for app: lock held.` The causes are in Messages | ⊘ |
+| `failed` with a reason | | `Update failed for app: lock held.` The causes are in Messages | ⊘, Retry |
 
 A row that is named after the plugin decides. Without one, a failed row that is named after the marketplace or `(update)` is the failure of the plugin, because the command stopped before it came to the plugin. A failed row of another plugin is never the failure of this one, and the success of another plugin never hides this failure. `targetRow` in `handlers/plugin/browse.ts` holds the rule.
 
 When a range of another plugin chose an older version than the newest one, the update goes on, and its message has the cause of the row.
 
-A failed update offers no Retry yet. The plan of Y30 adds it.
+A failed update offers Retry, see "Retry and Messages". The other ends with ⊘ offer none.
 
 | Case | Result and what must not happen | Fault |
 | --- | --- | --- |
@@ -209,11 +211,11 @@ The form always opens, on `Keep data`, and the box is off. `Without it, the plug
 | `skipped {already disabled}` | `disabled` | `app is disabled: nothing reinstalled.` | ✓, and no reload is due |
 | `skipped {dependents constrain}` | `held` | `app stays at 1.0.0: ` and the first cause of the row | ⊘, no Retry |
 | `skipped {not in manifest}` | `gone` | `app stays at 1.0.0. tools does not offer it any more.` | ⊘, no Retry |
-| `failed` or `manual recovery` | | `Reinstall failed for app: lock held.` The causes are in Messages | ⊘ |
+| `failed` or `manual recovery` | | `Reinstall failed for app: lock held.` The causes are in Messages | ⊘, Retry |
 
 A skipped row has no version, so the browser reads the record for it, without the network. `targetRow` takes a failed row named `(reinstall)` as the failure of the plugin. The command never names a marketplace in such a row.
 
-A failed reinstall offers no Retry yet. The plan of Y30 adds it.
+A failed reinstall offers Retry, see "Retry and Messages". The other ends with ⊘ offer none.
 
 | Case | Result and what must not happen | Fault |
 | --- | --- | --- |
@@ -321,7 +323,7 @@ The pin repeats a whole command. It has one failure for a whole command and star
 
 Consent follows the command. The repeated update of one plugin compares the offer with what the form of the first attempt showed (Y34-changed). Partial of a bulk form was a consent to whatever stays out, so it goes with each command of the rest.
 
-A Retry of several plugins has no Cancel. Closing the browser stops none of its commands (Y31-closed). When Pi itself reloads or changes its session, the running command ends, no later one starts, and the message is lost. Installed then shows the version of each plugin.
+A Retry of several plugins has no Cancel. Closing the browser stops none of its commands (Y31-closed). Three things end it before its last command: Pi's own `/reload`, a new session, and the end of Pi. A reload or a new session lets the running command finish, starts no later one, and loses the message. The end of Pi can also cut the running command short. Installed then shows the version of each plugin.
 
 A result that needs more than two rows starts with `See Messages.` The message always has all of it, one line for each plugin, the scopes, and the command. `Open plugin` leads to the plugin in the scope of the operation, and `Open marketplace` to the marketplace. A message over both scopes has neither, and one of a prune has neither.
 
@@ -347,9 +349,67 @@ V30-journey goes through all four single operations of this phase without a stop
 
 The pin runs the scenario up to the reload, and the comparison covers the same part.
 
+## Source audit
+
+"Covered" means that a case or a unit test fails without the behavior. "Covered in Pi only" means that the prototype has no files, locks, repositories or running work to compare (D-24). "Read" means that a person or a grep shows it, and no test. The rows of the inventory have their proofs in the table below this one.
+
+| Source | ID | Required outcome | Status | Proof |
+| --- | --- | --- | --- | --- |
+| Goal | 1 | Space and the detail action change the intended record. Installed shows the effective state, the overriding layer and what depends on it | Covered. Dependents in Pi only | M5-space-true, M5-space-false, M5-space-absent, M2-space, E32-base, M5-form-true, E33-needed to E36-unreadable |
+| Goal | 2 | Update and Reinstall honor the target and the options. Versions, partial upgrades, disabled records and skips are named. Keep data is offered, explained and named | Covered. Files and repositories in Pi only | U31-form to U40-locked, R31-form to R34-offline, B2-installed to B9-disabled |
+| Goal | 3 | The question shows the present consequences, with Cancel, Prune and Keep data. What is needed stays. Retry asks again | Covered. Races and data on disk in Pi only | N30-options to N37-unreadable, M4-retain, M4-delete, Y33-again |
+| Goal | 4 | A dry run names the unused dependencies of a scope. The prune removes only what is unused then, and spares explicit plugins and dependencies of disabled ones | Covered. The second half in Pi only | P30-form to P34-changed |
+| Requirement | PBL-06 | Enable and Disable of the intended record, with the effective state and the dependencies | Covered, with two assumptions | M5-space-true, M2-space, E32-base, E33-needed, E34-needed, E35-back, E36-unreadable, "Flagged assumptions" |
+| Requirement | PBL-07 | Update and Reinstall of one plugin, a marketplace or scopes, with every end named | Covered | U31-form to U40-locked, R31-form to R34-offline, B1-actions to B9-disabled, X33-half, Y30-update to Y34-changed, V30-journey |
+| Requirement | PBL-08 | A removal that says everything first and keeps what is needed | Covered, with two assumptions | N30-options to N37-unreadable, M3-confirm, M4-retain, M4-delete, Y33-again, "Flagged assumptions" |
+| Requirement | PBL-09 | A prune with a dry run, of the unused dependencies alone | Covered, with two assumptions | P30-form to P34-changed, Y35-prune, "Flagged assumptions" |
+| Decision | D-01 | Each operation is the typed command, and the command decides again | Covered | `handlers/plugin/browse.test.ts` compares the words of each command with the form. U38-moved, N34-more and P34-changed change the facts in between |
+| Decision | D-02 | A form acts on the scope of the record and offers the configurations that declare it | Covered | U31-form, R31-form, M5-form-true, N30-options |
+| Decision | D-03 | A refusal is an error, nothing to do is a success, and no plugin is left out of a result | Covered | U35-current, E34-needed, B5-causes, B7-none. The tables in `change-outcome.test.ts` and `bulk-outcome.test.ts` |
+| Decision | D-04 | The configuration that decides is written. Base under a Local that decides is refused, with Local named | Covered | E32-base, M5-space-true |
+| Decision | D-05 | The overriding configuration on the page. Info has the dependencies and who needs the plugin | Covered. A broken catalog in Pi only | E32-base, E33-needed, E34-needed, E36-unreadable |
+| Decision | D-06 | The form of an update, its first marker, and both versions | Covered | U31-form, U32-unknown. `update-form.test.ts` |
+| Decision | D-07 | Without consent nothing changes, and changed omissions ask again | Covered. The second half in Pi only | U36-partial, U38-moved, U38-grown, U38-unknown |
+| Decision | D-08 | One command for the scopes of `Update plugins`, and names for what did not move | Covered. Held and failed plugins in Pi only | B2-installed, B3-market, B4-local, B5-causes |
+| Decision | D-09 | An update of a disabled plugin records the version | Covered | U39-disabled, B2-installed |
+| Decision | D-10 | No form uses the network | Covered in Pi only | U32-unknown, which counts requests at the git host |
+| Decision | D-11 | The form of a reinstall, with Keep data and its sentence | Covered | R31-form |
+| Decision | D-12 | Keep data starts off, and the form opens on it | Covered | R31-form, R32-delete |
+| Decision | D-13 | `Reinstall plugins` opens on Keep data. Disabled plugins are named | Covered | B8-installed, B8-market, B9-disabled |
+| Decision | D-14 | Both versions, left-out content and `Data kept.` in the result | Covered | R33-moves, R32-keep |
+| Decision | D-15 | Keep data off, Prune on, Cancel first. No options while the other configuration declares the plugin | Covered | N30-options, M4-cancel |
+| Decision | D-16 | The question names what goes, who needs it, what stays and the data, lists first | Covered | N31-names, R11-dependent |
+| Decision | D-17 | More than the question said is refused. Less goes on | Covered in Pi only | N34-more, N34-fewer. `uninstall.test.ts` has the check under the lock |
+| Decision | D-18 | Retry of a removal asks again, with Cancel selected | Covered | Y33-again, Y4-remove |
+| Decision | D-19 | The form of a prune, and a dry run that changes nothing | Covered | P30-form, P31-dry |
+| Decision | D-20 | The command selects under its lock. A reload is due only when something went | Covered. The new selection in Pi only | P32-prune, P32-none, P33-kept, P34-changed |
+| Decision | D-21 | No Cancel. A closed browser lets the work finish, and Messages has the result | Covered in Pi only | X32-closed, Y31-closed |
+| Decision | D-22 | Retry repeats target and options. After several plugins it runs the rest. None where it would be refused again | Covered. The rest in Pi only, the last part in a unit test alone | Y30-update, Y30-reinstall, Y31-rest, Y35-prune. `retry.test.ts` |
+| Decision | D-23 | The two entries and the spacing rule are gone, and the short routes have their full length | Covered, but for Q1-box, which waits for Phase 6 | The self-test for the list of controls, and "Longer routes" |
+| Decision | D-24 | This file says what only Pi can prove | Read | "Pi only" and "Where the two sides are not compared" |
+| After research | Offered version | It is offered and not promised. `Update now` always shows | Covered | U31-form, U32-unknown, U34-plain |
+| After research | Consent for an update | Compared after the sync and before the swap. A new loss changes nothing, and Partial is off again | Covered in Pi only | U38-moved, U38-grown, U38-fewer, U38-unknown, U38-disabled. `omitted-parts.test.ts` |
+| After research | Bulk consent | Partial covers every loss, starts off, and the result names each plugin | Covered | B3-market, B5-causes, X31-message |
+| After research | Aborted bulk update | The command reports its progress, so the result has `Not started:` | Covered in Pi only | B6-stopped, B2-count. `update-flow.test.ts` |
+| After research | Who needs a plugin | `Required by` stands in the Info of the browser, for the same scope | Covered | E33-needed. `git diff c58db3405` shows no change of the features of the typed commands |
+| After research | Unreadable catalog | The question says so and has no `Uninstall` | Covered in Pi only | N37-unreadable |
+| After research | Needed dependency | The question gives the reason and has no `Uninstall` | Covered in Pi only | N35-needed |
+| After research | Prune in Uninstall | One function selects for the question and the command, and the command refuses another name | Covered in Pi only | N31-names, N34-more. `removal-preview.test.ts` |
+| After research | Prune | Project and User, no All, and the sentence about the data | Covered | P30-form, P32-prune |
+| After research | Omitted content on Reinstall | No question, but the form says that parts stay out | Covered | R31-form, R33-moves |
+| After research | Marks | A held plugin is an error. Plugins that need Partial alone are a success | Covered. A held one in Pi only | U40-held, B5-causes. `bulk-outcome.test.ts` |
+| After research | Bulk Retry | One typed command for each plugin that is left | Covered in Pi only | Y31-rest |
+| After research | Row names | A failure named after the marketplace, `(update)`, `(reinstall)` or `(prune)` counts for the target | Covered | B6-stopped, P34-locked. `browse.test.ts` has each name |
+| After research | After the removal | A plugin that needs the removed one still loads, and the question says what `apply` does | Covered in Pi only | N36-reload |
+| Edge | PBL-07, idempotency | The same update twice: up to date, no change, no reload | Covered | U34-plain, U35-current |
+| Edge | PBL-07, concurrency | Another Pi holds the scope: the update fails at once and changes nothing | Covered in Pi only | U40-locked, X33-half for an end halfway |
+| Edge | PBL-06, without a class | Two equal configurations show no override, and an unreadable scope offers no change | Assumption | "Flagged assumptions" |
+| Edge | PBL-08, without a class | The data folder of a removed plugin cannot be deleted | Assumption | "Flagged assumptions" |
+| Edge | PBL-09, without a class | The data folder of a pruned plugin cannot be deleted | Assumption | "Flagged assumptions" |
+
 ## Inventory rows
 
-The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype behavior". The third column names the one plan that owns the row. The numbers of the plans in the research are older.
+The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype behavior". The third column names the one plan that owns the row. The numbers of the plans in the research are older. All 56 rows are done.
 
 | ID | Behavior | Plan | Evidence |
 | --- | --- | --- | --- |
@@ -412,6 +472,18 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 
 ## Reviewed differences
 
+These are the words that only Pi has. The pin gets each of them from its seed, and the table in "Rules of the comparison" has the reasons:
+
+- the page and Info: `(Local overrides Base)`, `Dependencies:` of an installed plugin, `Required by:`
+- the form of an update: the first row with the versions
+- the forms of a reinstall: `Keep data`, its sentence about the saved data, and `The offered version leaves parts out: …`
+- the form of a prune: `The saved data of what it removes is deleted.`
+- the question of a removal: ` (unused dependency)`, `Still needed by:`, what becomes of these plugins, and `, also of the unused dependencies`
+- results: both versions, `Omitted: …`, `Pruned: …`, `Still needed by …`, `Data kept.`, and `Content left out: …` of a bulk update
+- messages: `Open plugin` after a change that Local overrides, and one line for each plugin of a bulk update, a bulk reinstall and a prune
+
+Some words show only in ends that the pin cannot reach, so no seed has them: `Also enabled: …`, `The offer changed. Check it again.`, `… stays at 1.0.0: …`, the groups `Held`, `Failed`, `No longer offered` and `Not started`, and the sentences of a question without `Uninstall`. "Pi only" has their cases.
+
 The rows of the table in "Rules of the comparison" are lasting differences from the pin. The pin keeps `(Base, Local)` when the two values differ, its message of a refused change leads nowhere, and its Info names neither what a plugin needs nor who needs it.
 
 The pin says before a removal: `Any plugins that require this plugin will be disabled on the next load.` That is false in Pi, and the browser does not say it. Measured on commit `e7e6c9c7`, with `lib` that needs `app`: after the removal of `app` and a load, `lib` still loads, and the load reports `app` as `will install`. No load disables a plugin (APL-D1). The next `/claude:plugin apply` installs `app` again, and it disables `lib` only when that fails. The question says this instead. N36-reload repeats the first half.
@@ -434,26 +506,49 @@ The pin updates from the facts that it holds, so no command of it stops early. I
 
 ## Prohibitions that a person must judge
 
-No tool checks these sentences as a whole. Each row says where to look.
+No tool checks these sentences as a whole. The tests cover the known ways to break them. Each row gives the plan that made the rule and says where to look.
 
-| Rule | Where the proof is |
-| --- | --- |
-| PBL-06. The browser must never show a state that another configuration overrides as the effective one | The mark and the status of a plugin come from the merged configuration and the record, through the rows of `list`. `pluginLayer` in `handlers/plugin/browse.ts` adds which configuration decides. E32-base picks Base under a Local that decides, and the page keeps the state of Local |
-| PBL-06. The browser must never offer a change without naming the plugins that it affects, as far as they can be read | Info has them (E33, E36). A blocked Disable names them (E34), and Enable names what came back (E35). The order of the state is that of the command: `readDependents` uses `withoutDisabledHolders`, as Disable does |
-| PBL-08. The browser must never remove a plugin or its data that the question did not name | The command compares the names under the lock (N34-more), so an old question cannot remove more. The sentence about the data covers the dependencies (N33-delete, N33-keep). Someone has to judge whether the sentences say it plainly enough |
-| PBL-08. Saved data must never be deleted when the user chose Keep data, or without a sentence of the question that says so | N33-keep and Y33-again read the files after the removal. The sentence stands above the names in every question that removes the plugin |
-| PBL-08. A failed read of the dependents must never look like a plugin that nothing needs | N37-unreadable. In `plugin-browser.test.ts`, a read that throws gives the same question, with `Cancel` alone |
-| PBL-08. A question must never promise what Pi does not do | N36-reload shows what a load does. `removal-text.ts` has every sentence |
-| PBL-07. The form must never present the offered version as the one that the update will install | `versionLine` in `update-form.ts` has every sentence of the form. The result takes both versions from the row of the command |
-| PBL-07. An update without Partial must never leave out a part without saying so | `--partial` comes from the box alone, and the command refuses without it (U36-partial, on the disk) |
-| PBL-07. A reinstall must never delete saved data without a sentence that says so | The form always opens, with the box and the sentence in R31-form. A double Enter only checks the box. R32-failed keeps the data after a failure. No question follows the form, so someone has to judge whether the sentence is enough |
-| PBL-07. A command on several plugins must never read as finished when it stopped early | B6-stopped. `bulkReport` puts each target that never began under `Not started`, and rows that do not fit make an error. Someone has to judge whether the names of the groups say enough |
-| PBL-07. A form must never change more than it says | B3-market and B4-local read the records of the plugins that had to stay. `handlers/plugin/browse.test.ts` has each word of the form |
-| PBL-07. A reinstall must never leave out a part without saying so | The form names the kinds of parts before the run, and the result says it again (R31-form, R33-moves). The offer can move between the form and the run, and then only the result says it |
-| PBL-07. A consent must never cover a part that the form did not name | U38-moved, U38-grown, U38-unknown and U38-disabled, on the disk. The limits of the check are above, in "Consent to what an update leaves out" |
+| Plan | Rule | Where the proof is |
+| --- | --- | --- |
+| 05-01 | PBL-06. The browser must never show a state that another configuration overrides as the effective one | The mark and the status of a plugin come from the merged configuration and the record, through the rows of `list`. `pluginLayer` in `handlers/plugin/browse.ts` adds which configuration decides. E32-base picks Base under a Local that decides, and the page keeps the state of Local |
+| 05-01 | PBL-06. The browser must never show a failed read of the dependents as if nothing needed the plugin | E36-unreadable: Info names the plugin whose catalog cannot be read, and Disable changes nothing |
+| 05-02 | PBL-08. A removal must never take a plugin that its question did not name | The command compares the names under the lock (N34-more), so an old question cannot remove more |
+| 05-02 | PBL-08. Saved data must never be deleted when the user chose Keep data, or without a sentence of the question that says so | N33-delete, N33-keep and Y33-again read the files after the removal. The sentence stands above the names in every question that removes the plugin, and it covers the unused dependencies |
+| 05-02 | PBL-08. A failed read of the dependents must never look like a plugin that nothing needs | N37-unreadable. In `plugin-browser.test.ts`, a read that throws gives the same question, with `Cancel` alone |
+| 05-03 | PBL-07. The form must never present the offered version as the one that the update will install | `versionLine` in `update-form.ts` has every sentence of the form. The result takes both versions from the row of the command |
+| 05-03 | PBL-07. An update without Partial must never leave out a part without saying so | `--partial` comes from the box alone, and the command refuses without it (U36-partial, on the disk) |
+| 05-04 | PBL-07. An update of one plugin must never leave out a part of it that its form did not show | U38-moved, U38-grown, U38-unknown and U38-disabled, on the disk. The limits of the check are above, in "Consent to what an update leaves out" |
+| 05-04 | PBL-07. The typed update must never decline for this reason, because it has no form | The typed command passes no `shownOffer`. `update-preflight.test.ts` has the check with and without it, and the features of the typed commands did not change |
+| 05-05 | PBL-07. Reinstall must never delete saved data without the sentence in its form, and never when Keep data is on | The form always opens, with the box and the sentence (R31-form). A double Enter only checks the box. R32-keep reads the file, and R32-failed keeps it after a failure |
+| 05-06 | PBL-07. The result of an update of several plugins must not present a plugin as updated, or stay silent about it, when the command did not reach it | B6-stopped. `bulkReport` puts each target that never began under `Not started`, and rows that do not fit make an error |
+| 05-07 | PBL-09. A dry run must never be shown as a removal, and a prune must never take a plugin that the user installed | P31-dry and P33-kept, on the disk. `pruneReport` takes only rows of the kind that the choice asks for |
+| 05-07 | PBL-07. A bulk reinstall must never start from the key that opened its form | `plugin-browser.test.ts` "the key that opens the form for … cannot start it", in both places. The marker of B8-installed stands on the box |
+| 05-08 | PBL-07. A Retry of one plugin that had its own form must never leave out a part which that form did not show | Y34-changed, on the disk. The message keeps what the form showed, and an absent value refuses |
+| 05-08 | PBL-07. Retry after several plugins must never touch a plugin that the first attempt did not name, unless that attempt named none | Y31-rest: `app`, which was done, gets no command. `handlers/plugin/browse.test.ts` has the words of each command |
+| 05-09 | PBL-07 and PBL-08. The documents must never promise an undo, or a way to stop an update, a reinstall, an uninstall or a prune | "Manage plugins interactively" in `README.md` and `README.es.md`, and the browser entry of `CHANGELOG.md`. The README says that the browser cannot stop or undo them |
 
-| PBL-09. A dry run must never be shown as a removal, and a prune must never take a plugin that the user installed | P31-dry and P33-kept, on the disk. `pruneReport` takes only rows of the kind that the choice asks for. Someone has to judge whether `Would prune` is plain enough |
-| PBL-07. A bulk reinstall must never start from the key that opened its form | `plugin-browser.test.ts` "the key that opens the form for … cannot start it", in both places. The marker of B8-installed stands on the box |
+These rules are not in the list of a plan. They hold as well, and each has a proof:
+
+- PBL-06: a change names the plugins that it affects, as far as they can be read. A blocked Disable names them (E34-needed), and Enable names what came back (E35-back). `readDependents` uses `withoutDisabledHolders`, as Disable does.
+- PBL-07: a form changes no more than it says. B3-market and B4-local read the records of the plugins that had to stay.
+- PBL-07: a reinstall says which kinds of parts it leaves out, before and after the run (R31-form, R33-moves). The offer can move in between, and then only the result says it.
+- PBL-08: a question promises nothing that Pi does not do. N36-reload shows what a load does, and `removal-text.ts` has every sentence.
+
+A person has to answer these questions. No test can:
+
+1. Uninstall: do the question and its sentence about the saved data say plainly enough what goes, also for the unused dependencies? (05-02)
+2. Update: are the limits of the consent check acceptable? For example, a second handler under an event and a matcher that the form named already asks no new question. (05-04)
+3. Reinstall: is `Without it, the plugin's saved data is deleted.` warning enough, when no question follows? (05-05)
+4. Reinstall: does `unsupported hooks` in the form tell enough, when the form has no way to Info? (05-05)
+5. Bulk results: are the names of the groups clear, above all `Content left out` beside `Needs Partial`, and `Disabled, not installed`? (05-06)
+6. Bulk results: are three names and `and N more` enough, when Messages has all of them? (05-06)
+7. Bulk reinstall: is `Without it, the plugins' saved data is deleted.` enough, when no question follows? (05-07)
+8. Prune: may `The saved data of what it removes is deleted.` stand there while `Dry run` is on? (05-07)
+9. Prune: can nobody read `Would prune` as a removal? (05-07)
+10. Retry: is it clear that `Retry` after several plugins runs only the rest? (05-08)
+11. Retry: may a repeated reinstall without `Keep data` delete the data without a new question? (05-08)
+12. Messages: do the two `ENOTDIR` lines of X33-half help a user, below the sentence with the repair? (05-08)
+13. README: does it say plainly enough what cannot be stopped or undone, and to wait for a result before a reload or before quitting Pi? (05-09)
 
 ## Flagged assumptions
 
@@ -461,7 +556,6 @@ No tool checks these sentences as a whole. Each row says where to look.
 - PBL-06: a scope whose records cannot be read offers no change of its plugins. The browser does not open then, and it keeps the lists that it has when a later read fails.
 - PBL-08: when the plugin is gone but its data folder cannot be deleted, only the debug log knows. So the result says when data was kept, and never that it was deleted.
 - PBL-08: a plugin that needs the removed one and that came after the question does not refuse the removal. The result names it. Only one more plugin that goes refuses.
-
 - PBL-09: when a prune removes a plugin and its data folder cannot be deleted, only the debug log knows. The result says which dependencies went, and nothing about their data. This is an assumption without a check in the browser.
 - PBL-09: the list of a dry run is information. The browser does not compare it with the prune that follows (P34-changed).
 
@@ -544,14 +638,37 @@ Q1-box stays short. With `Fetch plugins`, an installed plugin and a long source,
 
 ## Weak proofs
 
-- The case where another Pi writes Local between the look and `Space` on the list has a unit test alone, in `plugin-browser.test.ts`: "Space on the list says so, and the next Space writes Local".
-- No scenario shows the browser with a reinstall that a dependent holds back, or a plugin that the marketplace no longer offers. `handlers/plugin/browse.test.ts` and `change-outcome.test.ts` have the rows of the command.
-- R32-failed and R34-offline passed the first time that `Reinstall` could run. Their proof is the fault run.
-- The new scenarios of N31 and N34 to N37 were written after the code of the question. Their proof that they can fail is the fault run, not a run against the old code.
-- P33-kept and the three cases of P34 have no red run. They were written after the code of the prune.
-- An error that ends a reinstall of several plugins before its rows has a unit test alone.
-- B1-actions has its red run in the first change. B3-market, B4-local and B7-none were written after the code of the forms, and passed the first time that they ran in Pi. Their proof is the fault run.
-- X30-rows, X31-message and X33-half have no red run of the product. Their first runs failed at rows that the scenario had wrong. Their proof is the fault run.
+No run against the old code failed for the right reason in these cases. The fault run alone shows that each of them can fail:
+
+| Plan | Cases | Why |
+| --- | --- | --- |
+| 05-01 | H6-second, changed | It passed at its first run on the pin |
+| 05-02 | N31-names, N34-more, N34-fewer, N35-needed, N36-reload, N37-unreadable, Y33-again | Written after the code of the question. The fault of N36-reload changes the result of the removal and not the load |
+| 05-03 | U34-same, U35-current, U36-partial, U37-omits | Their code came with the commit before |
+| 05-04 | U38-fewer, U39-disabled, U40-locked, X32-closed | The behavior was there before, or the first run failed at a wrong row of the scenario |
+| 05-05 | R34-offline | A step had a wrong name in the red run |
+| 05-06 | B3-market, B4-local, B7-none | Written after the code of the forms |
+| 05-07 | P33-kept, P34-locked, P34-unreadable, P34-changed | Written after the code of the prune |
+| 05-08 | X30-rows, X31-message, X33-half | The first runs failed at rows that the scenario had wrong |
+| 05-09 | V30-journey | It tests the parts together, and they worked at once |
+
+These ends have unit tests alone, so nobody saw them in Pi in a scenario:
+
+- Another Pi writes Local between the look and `Space` on the list: `plugin-browser.test.ts`, "Space on the list says so, and the next Space writes Local".
+- `lib stays installed.` after a refusal under the lock. The question refuses first.
+- An update of a plugin that its marketplace does not offer any more, the recorded version without a readable number, a range that chose an older version, and the failed rows named after the marketplace or the command.
+- A reinstall of one plugin that a dependent holds back, that is not offered any more or that ends halfway, and the text for a twin in the other scope.
+- A page read that comes back late, after a reinstall changed the plugin.
+- An error that a bulk update or a bulk reinstall throws in the middle.
+- A prune where some plugins go and one fails, and the warning after a finished prune.
+- Every end without Retry (Y32): `retry.test.ts` has each kind.
+
+These proofs show less than their case says:
+
+- U32-unknown counts requests at the git host. It does not see a git command that sends no request.
+- The fault of Q3-keep is still the hidden count. No fault forges the boxes at the end of its longer route.
+- Y31-rest and Y31-closed are compared with the pin only up to a plain update.
+- The end of a Retry of several plugins through `/reload` or through quitting Pi has a unit test and a session by hand, see "Sessions by hand". No scenario has it.
 
 ## Evidence
 
@@ -677,6 +794,21 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | No red run | V30-journey passed in Pi and on the pin the first time that its steps were right. No defect between two areas came up. Its proof is the fault run |
 | Faults and clean run | `0509/rec1`: the fault failed at the step with the four messages, and the clean run passed |
 | V30-journey in all 16 folders | 16 of 16 matched. `shard-j9-0.log` to `shard-j9-3.log` |
+
+### Sessions by hand
+
+Each sentence of the README about installed plugins was tried in a real Pi on 2026-12-27, with local folders and `file://` repositories. The scripts and logs are in `0509/s`. These runs showed what no scenario has:
+
+| Tried | What Pi did |
+| --- | --- |
+| `/reload` during a Retry of three updates, after the browser closed | The first plugin was updated, the other two kept their version, and no message was left. Pi showed `This extension ctx is stale after session replacement or reload.` `d.log` |
+| `/reload` during one update from the browser, and during a typed update | The same in both: the plugin was updated, the load reported `lock held` for the scope, and Pi showed the error about the stale context. `e.log`, `h.log` |
+| `/quit` during one update, and during a Retry of three | No plugin was updated. `f.log`, `g.log` |
+| Reinstall of a git plugin after its marketplace pinned another commit | Pi downloaded that commit, and the plugin went from 1.0.0 to 1.1.0. Without a new pin it used no network. `c.log` |
+| Closing the browser during a Retry of three installations | The first one finished, and the next browser says `Installed one. Not started: three, two.` `m.log` |
+| Uninstall from Base, with Local declaring the plugin too | The form has no `Keep data` and no `Prune unused dependencies`. The plugin and its data stay. `o.mjs` |
+
+The error about the stale context is no defect of the browser: the typed command gives it too. The README says to wait for the result before a reload.
 
 ### The hold of a refresh
 
