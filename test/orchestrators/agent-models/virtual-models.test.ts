@@ -267,7 +267,7 @@ describe("follow", () => {
     assert.deepStrictEqual(
       pi.models.slice(WORDS.length).map(({ id, name }) => ({ id, name })),
       [
-        { id: "claude-opus-5-5-or-older", name: "Agent model claude-opus-5-5" },
+        { id: "claude-opus-5-5-or-nearest", name: "Agent model claude-opus-5-5" },
         { id: "faux/helper%3Afree", name: "Agent model faux/helper:free" },
       ],
     );
@@ -290,9 +290,9 @@ describe("follow", () => {
 
     // assert
     assert.deepStrictEqual(texts, [
-      '{"parent":"faux/scripted","ids":["claude-opus-5-5-or-older"]}',
-      '{"parent":"faux/claude-opus-4-8","ids":["claude-opus-5-5-or-older"]}',
-      '{"ids":["claude-opus-5-5-or-older"]}',
+      '{"parent":"faux/scripted","ids":["claude-opus-5-5-or-nearest"]}',
+      '{"parent":"faux/claude-opus-4-8","ids":["claude-opus-5-5-or-nearest"]}',
+      '{"ids":["claude-opus-5-5-or-nearest"]}',
     ]);
     assert.deepStrictEqual(env, {});
   });
@@ -309,7 +309,7 @@ describe("follow", () => {
     // assert
     assert.deepStrictEqual(
       pi.models.map(({ id }) => id),
-      [...WORDS, "claude-opus-5-5-or-older"],
+      [...WORDS, "claude-opus-5-5-or-nearest"],
     );
   });
 

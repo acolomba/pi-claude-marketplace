@@ -479,11 +479,11 @@ Keep \${CLAUDE_SKILL_DIR} literal.
     { sourceModel: "best", expectedModelLine: "model: claude-plugins/best" },
     {
       sourceModel: "claude-opus-4-7",
-      expectedModelLine: "model: claude-plugins/claude-opus-4-7-or-older",
+      expectedModelLine: "model: claude-plugins/claude-opus-4-7-or-nearest",
     },
     {
       sourceModel: " claude-haiku-5-5 ",
-      expectedModelLine: "model: claude-plugins/claude-haiku-5-5-or-older",
+      expectedModelLine: "model: claude-plugins/claude-haiku-5-5-or-nearest",
     },
     {
       sourceModel: "openrouter/anthropic/claude-haiku-5.5:free",

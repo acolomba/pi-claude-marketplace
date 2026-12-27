@@ -23,12 +23,12 @@ describe("writeChildModels", () => {
     {
       words: "the model of the session and the ids in the order of their names",
       parent: "faux/scripted",
-      text: '{"parent":"faux/scripted","ids":["claude-opus-5-5-or-older","faux/a","faux/b"]}',
+      text: '{"parent":"faux/scripted","ids":["claude-opus-5-5-or-nearest","faux/a","faux/b"]}',
     },
     {
       words: "only the ids while the session has no real model",
       parent: undefined,
-      text: '{"ids":["claude-opus-5-5-or-older","faux/a","faux/b"]}',
+      text: '{"ids":["claude-opus-5-5-or-nearest","faux/a","faux/b"]}',
     },
   ]) {
     test(`D-CPL4-09: the variable holds ${words}, without the six words`, (t) => {
@@ -39,7 +39,7 @@ describe("writeChildModels", () => {
       // act
       writeChildModels(env, {
         parent,
-        ids: ["opus", "faux/b", "faux/a", "best", "claude-opus-5-5-or-older"],
+        ids: ["opus", "faux/b", "faux/a", "best", "claude-opus-5-5-or-nearest"],
       });
 
       // assert

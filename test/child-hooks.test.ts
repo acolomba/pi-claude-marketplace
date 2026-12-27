@@ -154,7 +154,7 @@ test("D-CPL4-09: with an empty slot, a background child registers the models tha
   const slot = {};
   const env = {
     PI_SUBAGENT_CHILD: "1",
-    PI_CLAUDE_MARKETPLACE_AGENT_MODELS: '{"ids":["claude-opus-5-5-or-older"]}',
+    PI_CLAUDE_MARKETPLACE_AGENT_MODELS: '{"ids":["claude-opus-5-5-or-nearest"]}',
   };
 
   // act
@@ -168,7 +168,7 @@ test("D-CPL4-09: with an empty slot, a background child registers the models tha
     "fable",
     "best",
     "opusplan",
-    "claude-opus-5-5-or-older",
+    "claude-opus-5-5-or-nearest",
   ]);
   assert.strictEqual(agentModelsOffered(slot), true);
 });

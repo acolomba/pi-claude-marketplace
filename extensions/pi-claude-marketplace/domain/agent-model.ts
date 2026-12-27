@@ -13,9 +13,9 @@
 // level. A value from a plugin that has another character, or that is too
 // long, gives no id.
 //
-// `-or-older` keeps the bare id of a real model free: pi-subagents refuses a
-// bare id that two providers offer. The suffix is only a name: a newer version
-// can run too, when the session's provider has nothing else (D-CPL4-02).
+// `-or-nearest` keeps the bare id of a real model free: pi-subagents refuses a
+// bare id that two providers offer. It says that another version of the family
+// can run when the session's provider lacks the named one (D-CPL4-02).
 
 import { resolveClaudeModel } from "./claude-model.ts";
 import { canonicalModelName } from "./components/hooks/claude-model-names.ts";
@@ -36,7 +36,7 @@ const MAX_ID_LENGTH = 200;
 
 const LONG_CONTEXT = "[1m]";
 const LONG_CONTEXT_ID = "-1m";
-const FULL_ID_SUFFIX = "-or-older";
+const FULL_ID_SUFFIX = "-or-nearest";
 const FULL_ID = /^claude-[\w.@-]+$/;
 const PROVIDER_AND_ID = /^[\w.@~:-]+\/[\w.@~:/-]+$/;
 

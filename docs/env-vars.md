@@ -291,7 +291,7 @@ Only a Pi that pi-subagents starts as a background child (`PI_SUBAGENT_CHILD=1`)
 
 ### Pi-only `PI_CLAUDE_MARKETPLACE_AGENT_MODELS`
 
-This extension registers models of the provider `claude-plugins` with Pi. Each one stands for a Claude name that the file of a plugin agent can hold, and it runs on a real model when the agent starts (D-CPL4-09). A pi-subagents background child is a process of its own, so it gets two facts through `PI_CLAUDE_MARKETPLACE_AGENT_MODELS`. The value is a JSON object, such as `{"parent":"anthropic/claude-opus-5-6","ids":["claude-opus-4-8-or-older"]}`:
+This extension registers models of the provider `claude-plugins` with Pi. Each one stands for a Claude name that the file of a plugin agent can hold, and it runs on a real model when the agent starts (D-CPL4-09). A pi-subagents background child is a process of its own, so it gets two facts through `PI_CLAUDE_MARKETPLACE_AGENT_MODELS`. The value is a JSON object, such as `{"parent":"anthropic/claude-opus-5-6","ids":["claude-opus-4-8-or-nearest"]}`:
 
 - `parent` is the real model of the session that starts the child, as `provider/id`. The value has no `parent` while that model is not known.
 - `ids` lists the models that the installed agents name. The six words `opus`, `sonnet`, `haiku`, `fable`, `best`, and `opusplan` are not in the list, because each child registers them without it.

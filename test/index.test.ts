@@ -4620,11 +4620,11 @@ test("D-CPL4-09: a call that starts agents registers the model of an agent that 
   assert.deepStrictEqual(counts, [6]);
   assert.deepStrictEqual(
     session.models.slice(6).map(({ id }) => id),
-    ["claude-opus-5-5-or-older"],
+    ["claude-opus-5-5-or-nearest"],
   );
   assert.strictEqual(
     process.env[AGENT_MODELS_VARIABLE],
-    '{"parent":"faux/claude-opus-4-8","ids":["claude-opus-5-5-or-older"]}',
+    '{"parent":"faux/claude-opus-4-8","ids":["claude-opus-5-5-or-nearest"]}',
   );
 });
 
