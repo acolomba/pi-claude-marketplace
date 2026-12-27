@@ -250,6 +250,37 @@ describe("composeMcpConfigNoticesText", () => {
     );
   });
 
+  for (const { unread, files } of [
+    { unread: ["claude-plugins.secrets.json"], files: "claude-plugins.secrets.json" },
+    {
+      unread: ["claude-plugins.json", "claude-plugins.secrets.json"],
+      files: "claude-plugins.json and claude-plugins.secrets.json",
+    },
+  ] as const) {
+    test(`D-PO1-08 / D-PO4-02: an option-blocked line with the reason unreadable names ${files}`, () => {
+      // act
+      const text = composeMcpConfigNoticesText("option-blocked", [
+        {
+          kind: "option-blocked",
+          scope: "user",
+          file: "mcp-adapter.json",
+          plugin: "hello",
+          server: "srv",
+          marketplace: "mp",
+          names: ["token"],
+          reason: "unreadable",
+          unread,
+        },
+      ]);
+
+      // assert
+      assert.strictEqual(
+        text,
+        `MCP server left out.\n\nServer "srv" from hello is held back in the user-scope mcp-adapter.json, because the saved option values in ${files} cannot be read: token. Correct the user's ${files}, and then run /reload.`,
+      );
+    });
+  }
+
   for (const { reason, line } of [
     {
       reason: "unreadable",

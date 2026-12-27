@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 import {
   secretFieldCommand,
+  secretFieldOf,
   type ShellHost,
 } from "../../../extensions/pi-claude-marketplace/bridges/mcp/secret-command.ts";
 import {
@@ -66,3 +67,38 @@ test("D-PO5-02: names the Node that runs Pi", { skip: process.platform === "win3
   // assert
   assert.strictEqual(command, `!'${process.execPath}' '${PROGRAM}' ${ARGUMENT}`);
 });
+
+for (const { title, command } of [
+  { title: "a command of this release", command: secretFieldCommand(FIELD) },
+  {
+    title: "a command with another path of Node and of the program",
+    command: `!'/old node' 'p' ${ARGUMENT}`,
+  },
+  {
+    title: "a command for Windows",
+    command: secretFieldCommand(FIELD, { execPath: "C:\\node.exe", bun: false, windows: true }),
+  },
+]) {
+  test(`D-PO5-02: gives the field of ${title}`, () => {
+    // act
+    const field = secretFieldOf(command);
+
+    // assert
+    assert.deepStrictEqual(field, FIELD);
+  });
+}
+
+for (const { title, value } of [
+  { title: "a command of the user", value: "!op read x" },
+  { title: "a command of one word", value: "!pass" },
+  { title: "a text with no exclamation mark", value: secretFieldCommand(FIELD).slice(1) },
+  { title: "a value that is no text", value: [secretFieldCommand(FIELD)] },
+]) {
+  test(`D-PO5-02: gives no field for ${title}`, () => {
+    // act
+    const field = secretFieldOf(value);
+
+    // assert
+    assert.strictEqual(field, undefined);
+  });
+}

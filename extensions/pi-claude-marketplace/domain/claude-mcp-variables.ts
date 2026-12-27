@@ -441,13 +441,14 @@ export function scanClaudeServerVariables(server: unknown, env: ClaudeEnv): Serv
 /**
  * D-PG10-21 / D-PO1-05: why a plugin MCP server does not run. `secret`
  * (D-PO4-04): a field other than a value of `env` names a sensitive option, and
- * only `env` can hold a secret (D-PO5-01). `unreadable`: a field names an option while the saved values, or
- * the options that the install record stores, cannot be read. `refused`: a
- * field names an option whose saved value does not fit. `too-long`: a field
- * names an option whose text is too long for a process variable. `unset`: a
- * field names an option that has no value; a blank secret counts as none. `home-path` (D-PG10-11): the first
- * text of `command` or of an `args` element is the value of an option, and
- * pi-mcp-adapter expands it to a path under the user's home.
+ * only `env` can hold a secret (D-PO5-01). `unreadable`: a field names an option
+ * while the saved values, or the options that the install record stores, cannot
+ * be read. `refused`: a field names an option whose saved value does not fit.
+ * `too-long`: a field names an option whose text is too long for a process
+ * variable. `unset`: a field names an option that has no value; a blank secret
+ * counts as none. `home-path` (D-PG10-11): the first text of `command` or of an
+ * `args` element is the value of an option, and pi-mcp-adapter expands it to a
+ * path under the user's home.
  */
 export type McpOptionBlockReason =
   "secret" | "unreadable" | "refused" | "too-long" | "unset" | "home-path";

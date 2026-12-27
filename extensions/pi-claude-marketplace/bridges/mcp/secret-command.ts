@@ -16,7 +16,11 @@
 
 import { fileURLToPath } from "node:url";
 
-import { encodeSecretField, type SecretField } from "../../domain/secret-field.ts";
+import {
+  decodeSecretField,
+  encodeSecretField,
+  type SecretField,
+} from "../../domain/secret-field.ts";
 
 /** What the command text depends on, beside the field. */
 export interface ShellHost {
@@ -48,4 +52,15 @@ export function secretFieldCommand(field: SecretField, host: ShellHost = THIS_HO
   const node = host.bun ? "node" : host.execPath;
   const program = [node, PROGRAM].map((file) => quotedPath(file, host.windows)).join(" ");
   return `!${program} ${encodeSecretField(field)}`;
+}
+
+/**
+ * The field of a command that `secretFieldCommand` wrote, or nothing for any
+ * other value. The last word of the command tells it, so a command that names
+ * another path of Node or of the program is still one of ours.
+ */
+export function secretFieldOf(value: unknown): SecretField | undefined {
+  return typeof value === "string" && value.startsWith("!")
+    ? decodeSecretField(value.slice(value.lastIndexOf(" ") + 1))
+    : undefined;
 }

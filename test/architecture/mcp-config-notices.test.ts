@@ -7,7 +7,7 @@
 // reads the `mcp-comments-dropped`, `mcp-config-left-unchanged`,
 // `mcp-override-kept`, `mcp-variables-missing`, `mcp-credentials-blanked`,
 // `mcp-tool-rules-unenforced`, the four
-// `mcp-ca-file-removed` and the nine `mcp-option-blocked` blocks from docs/output-catalog.md and asserts that the tui text strategy
+// `mcp-ca-file-removed` and the ten `mcp-option-blocked` blocks from docs/output-catalog.md and asserts that the tui text strategy
 // emits each one byte for byte, in one warning-severity call, with a non-empty
 // summary line followed by a blank line (AFILE-06, AVAR-04, AVAR-05, ANAME-07,
 // D-PG9-14, D-PG10-11, D-PG10-21). In
@@ -28,6 +28,8 @@ import type { McpConfigNotice } from "../../extensions/pi-claude-marketplace/sha
 interface CatalogNoticeRow {
   readonly state: string;
   readonly notice: McpConfigNotice;
+  /** The notice in the json entry, when it lacks a member that only the text reads. */
+  readonly wire?: McpConfigNotice;
 }
 
 // Each catalog block documents the notice named beside it.
@@ -248,6 +250,30 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
       reason: "home-path",
     },
   },
+  {
+    state: "mcp-option-blocked-unreadable-secrets",
+    notice: {
+      kind: "option-blocked",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "srv",
+      marketplace: "mp",
+      names: ["token"],
+      reason: "unreadable",
+      unread: ["claude-plugins.secrets.json"],
+    },
+    wire: {
+      kind: "option-blocked",
+      scope: "user",
+      file: "mcp-adapter.json",
+      plugin: "hello",
+      server: "srv",
+      marketplace: "mp",
+      names: ["token"],
+      reason: "unreadable",
+    },
+  },
 ];
 
 type NotifyArguments = [message: string, severity?: string];
@@ -259,7 +285,7 @@ function emit(t: TestContext, notice: McpConfigNotice): readonly NotifyArguments
   return notify.mock.calls.map((call) => call.arguments);
 }
 
-for (const { state, notice } of CATALOG_NOTICE_ROWS) {
+for (const { state, notice, wire = notice } of CATALOG_NOTICE_ROWS) {
   test(`AFILE-04: the ${state} notice is one warning-severity call`, (t) => {
     // act
     const calls = emit(t, notice);
@@ -316,7 +342,7 @@ for (const { state, notice } of CATALOG_NOTICE_ROWS) {
           severity: "warning",
           needsReload: false,
           kind: "mcp-config-notices",
-          notices: [notice],
+          notices: [wire],
         },
       ],
     );

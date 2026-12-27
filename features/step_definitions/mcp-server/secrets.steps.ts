@@ -1,14 +1,15 @@
 /**
  * @fileoverview Steps about the secrets of a plugin's MCP servers: the command
- * in an mcp-adapter.json entry that prints a secret (D-PO5-02).
+ * in an mcp-adapter.json entry that prints a secret, and the state of an entry
+ * after the user's Node moved (D-PO5-02).
  */
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Then } from "@cucumber/cucumber";
+import { Given, Then } from "@cucumber/cucumber";
 
 import { MCP_STUB_SERVER } from "../../lib/mcp-stub-server.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
@@ -33,6 +34,26 @@ function decodedCommand(value: string): unknown {
   assert.deepStrictEqual([node, program], [process.execPath, PRINT_OPTION]);
   return JSON.parse(Buffer.from(argument, "base64url").toString("utf8")) as unknown;
 }
+
+// D-PO5-02: an update of Node can move its executable, so an entry from before
+// the update names a file that is gone. Every other byte of the file stays.
+Given(
+  "the secret commands of the mcp-adapter.json entry {string} of the {word} scope name the node {string}",
+  async function (this: ScenarioWorld, entryName: string, scope: string, node: string) {
+    const file = path.join(this.scopeRoot(scope), "mcp-adapter.json");
+    const doc = JSON.parse(await readFile(file, "utf8")) as {
+      mcpServers: Record<string, { env: Record<string, string> } | undefined>;
+    };
+    const env = doc.mcpServers[entryName]?.env ?? {};
+    const commands = Object.entries(env).filter(([, value]) => COMMAND.test(value));
+    assert.notStrictEqual(commands.length, 0, `${entryName} has no secret command`);
+    for (const [name, value] of commands) {
+      env[name] = value.replace(process.execPath, node);
+    }
+
+    await writeFile(file, `${JSON.stringify(doc, null, 2)}\n`);
+  },
+);
 
 // D-PO5-02: the argument of the command names a plugin, two files, and an
 // option, and it is not encrypted. The whole entry is compared, so a value of

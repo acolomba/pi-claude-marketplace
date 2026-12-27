@@ -3,7 +3,8 @@
 // D-PO1-05: the step that brings the entries of one scope's `mcp-adapter.json`
 // up to date with the options of their plugins. It holds back each server
 // whose options keep it from running, and releases a server that they no
-// longer keep back (`bridges/mcp/option-withhold.ts`). It judges the servers
+// longer keep back (`bridges/mcp/option-withhold.ts`). It also writes the
+// commands that give a server a secret again (D-PO5-02). It judges the servers
 // that the install record declares, with the values that the user saved. A
 // record whose stored `userConfig` does not parse gives no option a value, so
 // each of its servers that names an option is held back (D-PG10-25).
@@ -40,6 +41,7 @@ import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { recordedOptionsOf } from "../../persistence/state-io.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { McpConfigFileError } from "../../shared/errors-bridges.ts";
+import { errorMessage } from "../../shared/errors.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
@@ -56,6 +58,23 @@ import type { ExtensionState } from "../../persistence/state-io.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { McpLoadStepInput } from "./types.ts";
+
+/** The data folder that a stage gives the plugin, or nothing when the stage refuses it (NFR-10). */
+async function pluginDataOf(
+  locations: ScopedLocations,
+  marketplace: string,
+  plugin: string,
+): Promise<string | undefined> {
+  try {
+    return await locations.pluginDataDir(marketplace, plugin);
+  } catch (err) {
+    hookDebugLog(
+      `MCP secret commands of ${plugin}@${marketplace} not synced: ${errorMessage(err)}`,
+      "mcp",
+    );
+    return undefined;
+  }
+}
 
 /** The facts of one plugin, and whose saved values its options got (D-PO-06). */
 interface OwnedServerFacts extends OwnerServerFacts {
@@ -81,6 +100,8 @@ async function serverFactsOf(
         owner,
         servers: await recordedMcpServers(recordedServersSourceFor(locations, mp, plugin)),
         options: ownedOptions(recordedOptionsOf(record, saved.of(owner)), owner),
+        pluginRoot: record.resolvedSource,
+        pluginData: await pluginDataOf(locations, marketplace, plugin),
       };
       return [plugin, facts] as const;
     });
@@ -122,6 +143,7 @@ async function syncScope(
     const facts = await serverFactsOf(tx.state, locations, saved);
     const notices = await syncWithheldOptionServers({
       scope,
+      cwd,
       filePath: locations.mcpAdapterJsonPath,
       env,
       keepCommentedFile,
