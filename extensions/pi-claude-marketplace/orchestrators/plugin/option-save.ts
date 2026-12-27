@@ -5,17 +5,18 @@
 // `install --config` both call it, so a pair gets the same verdict and the same
 // sentence from each. It gives data: it builds no row and sends nothing.
 //
-// The values go into the user scope's `claude-plugins.json`, also for a plugin
-// that only the project installed, so no file of a project can set an option
-// (D-PO1-01). The check of the pairs, the load of the file, and the write run
-// under the user scope's lock, as one step. One refused pair saves nothing, and
-// neither does any pair while the plugin's saved values cannot be read: that
-// text in the file is the user's own.
+// The values go into two files of the user scope, also for a plugin that only
+// the project installed, so no file of a project can set an option (D-PO1-01):
+// the value of a sensitive option into the secrets file, and every other value
+// into `claude-plugins.json` (D-PO4-03). The load of both files, the check of
+// the pairs, and the writes run under one lock of the user scope. One refused
+// pair saves nothing, and neither does any pair while the plugin's values in one
+// of the files cannot be read: that text is the user's own (D-PO4-01).
 //
-// A secret of the same key would win over the saved value (D-PO4-02). So a save
-// takes the old values of its keys out of the secrets file first, and then
-// writes the new ones (D-PO4-03). While the plugin's secrets cannot be read,
-// such an old value could stand there, so nothing is saved (D-PO4-01).
+// The secrets file is written first. The same write takes out the old values of
+// the other keys, because a value there would win over the one in
+// `claude-plugins.json` (D-PO4-02). A file that a save does not change is not
+// written.
 //
 // The project scope's record is read without its lock, as `list` reads it,
 // because the save changes nothing of the project.
@@ -234,12 +235,41 @@ function knownKeys(installed: readonly DeclaringPlugin[]): readonly string[] {
   return [...new Set(installed.flatMap(({ options }) => Object.keys(options)))];
 }
 
+/** The values of a save, each for its own file. No key stands in both maps. */
+interface JudgedValues {
+  /** The values for `claude-plugins.json`. */
+  readonly values: ReadonlyMap<string, OptionValue>;
+  /** The texts for the secrets file (D-PO4-01). */
+  readonly secrets: ReadonlyMap<string, string>;
+}
+
+/**
+ * Gives each value its file. Two installed versions can disagree on whether an
+ * option is sensitive, and the mark of one is enough: users copy and share
+ * `claude-plugins.json`, so a value that can be a secret stays out of it
+ * (D-PO4-02).
+ */
+function valuesByFile(
+  installed: readonly DeclaringPlugin[],
+  judged: ReadonlyMap<string, OptionValue>,
+): JudgedValues {
+  const isSecret = (key: string): boolean =>
+    installed.some(({ options }) => ownValue(options, key)?.sensitive === true);
+  const entries = [...judged];
+  return {
+    values: new Map(entries.filter(([key]) => !isSecret(key))),
+    secrets: new Map(
+      entries.filter(([key]) => isSecret(key)).map(([key, value]) => [key, String(value)]),
+    ),
+  };
+}
+
 /**
  * What the pairs save, or a sentence for every problem that they have and the
  * first scope whose record refuses a pair.
  */
 type JudgedPairs =
-  | { readonly ok: true; readonly values: ReadonlyMap<string, OptionValue> }
+  | ({ readonly ok: true } & JudgedValues)
   | { readonly ok: false; readonly scope: Scope; readonly reasons: readonly string[] };
 
 /**
@@ -284,73 +314,88 @@ function judgePairs(
     ...reasons,
   ];
   return sentences.length === 0
-    ? { ok: true, values }
+    ? { ok: true, ...valuesByFile(installed, values) }
     : { ok: false, scope: refusing.has("user") ? "user" : "project", reasons: sentences };
 }
 
-/** The user's file and the plugin's secrets, as one read under the lock found them. */
-interface SavedFiles {
-  readonly current: ScopeConfig;
-  readonly secretsFile: SecretsFile;
-}
-
 /** Why the plugin's saved values cannot be read, claude-plugins.json first. */
-function unreadableReasons({ current, secretsFile }: SavedFiles, pluginId: string): string[] {
+function unreadableReasons(
+  current: ScopeConfig,
+  secretsFile: SecretsFile,
+  pluginId: string,
+): string[] {
   return [savedOptionsIn(current).of(pluginId), secretsOf(secretsFile, pluginId)].flatMap(
     (values) => (values?.kind === "unreadable" ? [values.reason] : []),
   );
 }
 
-/**
- * Takes the secrets of `keys` out of the plugin's entry and gives the keys that
- * it took. It writes nothing when the entry holds none of them.
- */
-async function takeOldSecrets(
-  user: ScopedLocations,
-  secretsFile: SecretsFile,
-  pluginId: string,
-  keys: readonly string[],
-): Promise<readonly string[]> {
-  const secrets = secretsOf(secretsFile, pluginId);
-  if (secretsFile.kind !== "read" || secrets?.kind !== "values") {
-    return [];
-  }
+/** The two files that a save changes, as it found them under its lock, and the check of that lock. */
+interface SaveTarget {
+  readonly user: ScopedLocations;
+  readonly pluginId: string;
+  readonly current: ScopeConfig;
+  readonly secretsFile: Exclude<SecretsFile, { kind: "unreadable" }>;
+  /** Throws once the lock of the user scope is lost. */
+  readonly assertLockHeld: () => void;
+}
 
-  const remove = keys.filter((key) => secrets.values.has(key));
-  if (remove.length > 0) {
-    await writePluginSecrets(user, secretsFile.content, pluginId, { remove });
+/**
+ * Puts the new secrets into the plugin's entry and takes the old values of the
+ * other keys out of it. It gives the keys that it took, and it writes nothing
+ * when there is nothing to change.
+ */
+async function writeSecrets(
+  { user, pluginId, secretsFile, assertLockHeld }: SaveTarget,
+  { values, secrets }: JudgedValues,
+): Promise<readonly string[]> {
+  const saved = secretsOf(secretsFile, pluginId);
+  const remove =
+    saved?.kind === "values" ? [...values.keys()].filter((key) => saved.values.has(key)) : [];
+  if (secrets.size > 0 || remove.length > 0) {
+    const content = secretsFile.kind === "read" ? secretsFile.content : {};
+    assertLockHeld();
+    await writePluginSecrets(user, content, pluginId, { set: secrets, remove });
   }
 
   return remove;
 }
 
 /**
- * Writes the judged values. It gives the refusal of a write that failed, which
- * says so when an old value is gone already (D-PO4-03).
+ * Writes the judged values, the secrets first (D-PO4-03). It gives the refusal
+ * of a write that failed, which says so when an old value is gone already.
  */
 async function writeValues(
-  user: ScopedLocations,
-  { current, secretsFile }: SavedFiles,
-  pluginId: string,
-  values: ReadonlyMap<string, OptionValue>,
+  target: SaveTarget,
+  judged: JudgedValues,
   scope: Scope,
 ): Promise<RefusedSave | undefined> {
-  const keys = [...values.keys()];
+  const { user, pluginId, current, assertLockHeld } = target;
+  const { values } = judged;
   let gone: readonly string[] = [];
   try {
-    gone = await takeOldSecrets(user, secretsFile, pluginId, keys);
-    await writePluginOptions(current, user.baseConfigJsonPath, user.scopeRoot, pluginId, values);
+    gone = await writeSecrets(target, judged);
+    if (values.size > 0) {
+      assertLockHeld();
+      await writePluginOptions(current, user.baseConfigJsonPath, user.scopeRoot, pluginId, values);
+    }
+
     return undefined;
   } catch (err) {
-    return writeFailed(scope, err, gone.length === 0 ? [] : [goneSecretsSentence(keys, gone)]);
+    const before = gone.length === 0 ? [] : [goneSecretsSentence([...values.keys()], gone)];
+    return writeFailed(scope, err, before);
   }
 }
 
-/** Judges the pairs against every record of the plugin and saves all of them or none. */
+/**
+ * Judges the pairs against every record of the plugin, and saves each value in
+ * its own file when no pair is refused. `current` is the loaded
+ * `claude-plugins.json`, which the write changes, so no edit slips in between.
+ */
 async function saveOptions(
   request: OptionSaveRequest,
   user: ScopedLocations,
   current: ScopeConfig,
+  assertLockHeld: () => void,
 ): Promise<SaveOutcome> {
   const { plugin, marketplace } = request;
   const installed = await installedPlugins(request, SCOPES);
@@ -360,10 +405,9 @@ async function saveOptions(
   }
 
   const pluginId = `${plugin}@${marketplace}`;
-  // The loaded config that the write changes, so no edit slips in between.
-  const files: SavedFiles = { current, secretsFile: await loadSecretsFile(user) };
-  const unreadable = unreadableReasons(files, pluginId);
-  if (unreadable.length > 0) {
+  const secretsFile = await loadSecretsFile(user);
+  const unreadable = unreadableReasons(current, secretsFile, pluginId);
+  if (unreadable.length > 0 || secretsFile.kind === "unreadable") {
     return refusedIn(first.scope, "unreadable", unreadable);
   }
 
@@ -384,7 +428,8 @@ async function saveOptions(
     return refusedIn(judged.scope, "invalid options", judged.reasons);
   }
 
-  const refusal = await writeValues(user, files, pluginId, judged.values, first.scope);
+  const target: SaveTarget = { user, pluginId, current, secretsFile, assertLockHeld };
+  const refusal = await writeValues(target, judged, first.scope);
   if (refusal !== undefined) {
     return refusal;
   }
@@ -432,10 +477,11 @@ async function syncSavedScopes(
 }
 
 /**
- * Saves the option values of `pairs` for one installed plugin, all of them or
- * none, and then brings the plugin's MCP servers up to date. A plugin with no
- * record and a held lock are refused in the user scope, whose lock and file it
- * is. It throws nothing for a save that failed. The caller holds no lock.
+ * Saves the option values of `pairs` for one installed plugin, each in its own
+ * file, and then brings the plugin's MCP servers up to date. One refused pair
+ * saves nothing. A plugin with no record and a held lock are refused in the user
+ * scope, whose lock and files the save needs. It throws nothing for a save that
+ * failed. The caller holds no lock.
  */
 export async function savePluginOptions(
   request: OptionSaveRequest,
@@ -447,7 +493,7 @@ export async function savePluginOptions(
   try {
     const outcome = await writeConfigUnderLock(
       { cwd, loc: user, filePath: user.baseConfigJsonPath },
-      (current) => saveOptions(request, user, current),
+      (current, assertLockHeld) => saveOptions(request, user, current, assertLockHeld),
     );
     if (outcome.kind !== "written") {
       return { kind: "not-written", refusal: outcome };

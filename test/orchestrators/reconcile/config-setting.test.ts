@@ -25,7 +25,10 @@ import {
   saveState,
   STATE_SCHEMA_VERSION,
 } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
-import { StateLockHeldError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import {
+  StateLockCompromisedError,
+  StateLockHeldError,
+} from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { createNotificationBoundary } from "../../edge/notification-boundary.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import { runWithNothingLoaded } from "../../shared/notification-run-seeds.ts";
@@ -219,6 +222,40 @@ describe("writeConfigUnderLock", () => {
       ),
       StateLockHeldError,
     );
+  });
+
+  test("D-06: gives the write a check that throws only once the lock is lost", async (t) => {
+    // arrange
+    const tree = await createTree(t, "lock-lost");
+    const takeLock = lockfile.lock;
+    let loseLock = (): void => undefined;
+    t.mock.method(lockfile, "lock", async (...args: Parameters<typeof takeLock>) => {
+      const release = await takeLock(...args);
+      t.after(() => release());
+      loseLock = () => {
+        args[1]?.onCompromised?.(new Error("the lock file is gone"));
+      };
+
+      return release;
+    });
+    const steps: string[] = [];
+
+    // act
+    const outcome = writeConfigUnderLock(
+      { cwd: tree.cwd, loc: tree.user, filePath: tree.user.baseConfigJsonPath },
+      (_current, assertLockHeld) => {
+        assertLockHeld();
+        steps.push("held");
+        loseLock();
+        assertLockHeld();
+        steps.push("lost");
+        return Promise.resolve("written");
+      },
+    );
+
+    // assert
+    await assert.rejects(outcome, StateLockCompromisedError);
+    assert.deepStrictEqual(steps, ["held"]);
   });
 
   test("rejects with the error that the write throws", async (t) => {

@@ -573,6 +573,10 @@ const EMPTY_SENTENCE =
   "mode must not be empty. To remove a saved value, delete its key from the entry of the " +
   'plugin in "pluginConfigs" in claude-plugins.json.';
 
+const EMPTY_SECRET_SENTENCE =
+  "mode must not be empty. To remove a saved value, delete its key from the entry of the " +
+  'plugin in "pluginSecrets" in claude-plugins.secrets.json.';
+
 for (const { label, option, text, value } of [
   { label: "the text without the spaces around it", option: {}, text: " x ", value: "x" },
   { label: "a text with spaces inside", option: {}, text: "a  b", value: "a  b" },
@@ -619,6 +623,14 @@ for (const { label, option, text, value } of [
     // assert
     assert.deepStrictEqual(typed, { ok: true, value });
   });
+
+  test(`gives ${label} for a sensitive option too (D-PO4-03)`, () => {
+    // act
+    const typed = typedOptionValue("mode", { type: "string", ...option, sensitive: true }, text);
+
+    // assert
+    assert.deepStrictEqual(typed, { ok: true, value });
+  });
 }
 
 for (const { label, option, text, reason } of [
@@ -660,12 +672,6 @@ for (const { label, option, text, reason } of [
     text: "maybe",
     reason: "mode must be true or false (or 1/0, yes/no, on/off).",
   },
-  {
-    label: "a value of a sensitive option",
-    option: { sensitive: true },
-    text: "abc",
-    reason: "mode is sensitive, and claude-plugins.json cannot hold its value.",
-  },
 ] satisfies ReadonlyArray<{
   readonly label: string;
   readonly option: Partial<OptionRule>;
@@ -679,6 +685,17 @@ for (const { label, option, text, reason } of [
     // assert
     assert.deepStrictEqual(typed, { ok: false, reason });
   });
+
+  test(`refuses a typed text with ${label} for a sensitive option (D-PO4-03)`, () => {
+    // arrange
+    const secretReason = reason === EMPTY_SENTENCE ? EMPTY_SECRET_SENTENCE : reason;
+
+    // act
+    const typed = typedOptionValue("mode", { type: "string", ...option, sensitive: true }, text);
+
+    // assert
+    assert.deepStrictEqual(typed, { ok: false, reason: secretReason });
+  });
 }
 
 for (const { label, option, text } of [
@@ -687,7 +704,11 @@ for (const { label, option, text } of [
   { label: "an option with choices", option: CHOICES, text: MARKED },
   { label: "a text with a line end", option: { type: "string" }, text: `${MARKED}\n` },
   { label: "a text that is too long", option: { type: "string" }, text: MARKED.repeat(6000) },
-  { label: "a sensitive option", option: { type: "string", sensitive: true }, text: MARKED },
+  {
+    label: "a sensitive option",
+    option: { type: "number", sensitive: true },
+    text: MARKED,
+  },
 ] as const) {
   test(`does not repeat the typed value in the reason for ${label} (D-PO1-09)`, () => {
     // act

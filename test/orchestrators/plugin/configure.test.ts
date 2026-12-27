@@ -178,7 +178,7 @@ test("D-PO1-07: gives every undeclared key in one line and each refused value it
 
   // act
   const notification = await configure(tree, [
-    { key: "token", text: MARKED },
+    { key: "token", text: `${MARKED}\n` },
     { key: "nokey", text: MARKED },
     { key: "mode", text: "slow" },
     { key: "count", text: MARKED },
@@ -193,7 +193,7 @@ test("D-PO1-07: gives every undeclared key in one line and each refused value it
       "A plugin operation has failed.\n\n● catalog [user]\n" +
       "  ⊘ demo (failed) {invalid options}\n" +
       '    cause: This plugin has no options "nokey", "other". Known options: mode, count, token.\n' +
-      "    cause: token is sensitive, and claude-plugins.json cannot hold its value.\n" +
+      "    cause: token must be a single line.\n" +
       "    cause: count: It takes a number between 1 and 5.",
     severity: "error",
   });

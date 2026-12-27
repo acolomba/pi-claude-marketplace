@@ -120,18 +120,15 @@ async function writePluginSecretsMember(
   content: Readonly<Record<string, unknown>>,
   secrets: Readonly<Record<string, unknown>>,
 ): Promise<void> {
-  const isEmpty = Object.keys(secrets).length === 0;
-  const patched = Object.fromEntries(
-    Object.entries(content).flatMap(([member, value]) => {
-      if (member !== "pluginSecrets") {
-        return [[member, value]];
-      }
+  const members = new Map(Object.entries(content));
+  if (Object.keys(secrets).length === 0) {
+    members.delete("pluginSecrets");
+  } else {
+    members.set("pluginSecrets", secrets);
+  }
 
-      return isEmpty ? [] : [[member, secrets]];
-    }),
-  );
   await assertPathInside(user.scopeRoot, user.secretsJsonPath, SECRETS_FILE);
-  await atomicWriteSecretJson(user.secretsJsonPath, patched);
+  await atomicWriteSecretJson(user.secretsJsonPath, Object.fromEntries(members));
 }
 
 /**
@@ -149,16 +146,24 @@ export async function deletePluginSecrets(
   await writePluginSecretsMember(user, content, Object.fromEntries(kept));
 }
 
+/** What one save changes in the secrets of one plugin. No key stands in both members. */
+export interface SecretsChange {
+  readonly set: ReadonlyMap<string, string>;
+  readonly remove: readonly string[];
+}
+
 /**
- * D-PO4-02: takes the keys of `remove` out of the entry of one plugin, in one
- * write. The other keys keep their place. An entry with no key left goes, and
- * every other plugin and every other member of `content` stays.
+ * D-PO4-02 / D-PO4-03: takes the keys of `remove` out of the entry of one plugin
+ * and saves the texts of `set` there, in one write. A key that stands there keeps
+ * its place, and a new one comes last. An entry with no key left goes, and every
+ * other plugin and every other member of `content` stays. The content of an
+ * absent file is `{}`.
  */
 export async function writePluginSecrets(
   user: ScopedLocations,
   content: Readonly<Record<string, unknown>>,
   pluginId: string,
-  { remove }: { readonly remove: readonly string[] },
+  { set, remove }: SecretsChange,
 ): Promise<void> {
   const secrets = pluginSecretsIn(content);
   const entry = ownValue(secrets, pluginId);
@@ -166,13 +171,21 @@ export async function writePluginSecrets(
     throw new TypeError(entryNotAnObject(pluginId));
   }
 
-  const kept = Object.entries(entry ?? {}).filter(([key]) => !remove.includes(key));
-  const patched = Object.entries(secrets).flatMap(([id, value]): (readonly [string, unknown])[] => {
-    if (id !== pluginId) {
-      return [[id, value]];
-    }
+  const texts = new Map(Object.entries(entry ?? {}));
+  for (const key of remove) {
+    texts.delete(key);
+  }
 
-    return kept.length === 0 ? [] : [[id, Object.fromEntries(kept)]];
-  });
-  await writePluginSecretsMember(user, content, Object.fromEntries(patched));
+  for (const [key, text] of set) {
+    texts.set(key, text);
+  }
+
+  const plugins = new Map(Object.entries(secrets));
+  if (texts.size === 0) {
+    plugins.delete(pluginId);
+  } else {
+    plugins.set(pluginId, Object.fromEntries(texts));
+  }
+
+  await writePluginSecretsMember(user, content, Object.fromEntries(plugins));
 }

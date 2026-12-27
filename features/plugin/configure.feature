@@ -1,8 +1,8 @@
 Feature: Plugin configure
 
-  The command saves option values of a plugin in the user's claude-plugins.json. It checks each
-  value, and it saves all of them or none. A hook that records each run shows the values that a
-  plugin reads.
+  The command saves option values of a plugin in the user's claude-plugins.json, and the value of a
+  sensitive option in the user's claude-plugins.secrets.json. It checks each value first, and one
+  refused value saves nothing. A hook that records each run shows the values that a plugin reads.
 
   Background:
     Given pi runs with the scripted model and saves its session
@@ -375,10 +375,14 @@ Feature: Plugin configure
       """
     Given the marketplace "fixtures" is added to the <scope> scope
     Given the user has run "/claude:plugin install demo@fixtures --scope <scope>"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-6" } } }
+      """
     Given the config bytes of the user scope are remembered
     Given the config bytes of the project scope are remembered
     Given another process holds the state lock of the user scope
-    When the user runs "/claude:plugin configure demo@fixtures mode=slow"
+    When the user runs "/claude:plugin configure demo@fixtures mode=slow token=dummy-value-7"
     Then the result has these fields:
       | kind         | cascade                        |
       | severity     | error                          |
@@ -389,6 +393,10 @@ Feature: Plugin configure
       | fixtures         | user              | demo@fixtures | demo | failed | lock held | user  | Another pi-claude-marketplace operation is in progress for user scope (.state-lock). Retry after it completes. | false           |       |                  |
     Then the config bytes of the user scope are unchanged
     Then the config bytes of the project scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@fixtures": { "token": "dummy-value-6" } } }
+      """
 
     Examples:
       | scope   |
@@ -569,7 +577,7 @@ Feature: Plugin configure
       | size=medium        | size must be one of: small, large                                                                                                       |
       | mode=              | mode must not be empty. To remove a saved value, delete its key from the entry of the plugin in "pluginConfigs" in claude-plugins.json. |
 
-  Scenario: Configure refuses a sensitive option (D-PO1-07)
+  Scenario: Configure saves a secret and another value in one command, each in its own file (D-PO4-03)
     Given a config in scope user and layer base, with this text:
       """
       {
@@ -578,17 +586,29 @@ Feature: Plugin configure
       """
     Given the marketplace "fixtures" is added to the user scope
     Given the user has run "/claude:plugin install demo@fixtures --scope user"
-    Given the config bytes of the user scope are remembered
     When the user runs "/claude:plugin configure demo@fixtures mode=slow token=dummy"
     Then the result has these fields:
-      | kind         | cascade                        |
-      | severity     | error                          |
-      | needs reload | false                          |
-      | summary      | A plugin operation has failed. |
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
     Then the result lists these plugins:
-      | marketplace name | marketplace scope | id            | name | status | reasons         | scope | cause chain                                                        | cause truncated | leaks | rollback partial |
-      | fixtures         | user              | demo@fixtures | demo | failed | invalid options | user  | token is sensitive, and claude-plugins.json cannot hold its value. | false           |       |                  |
-    Then the config bytes of the user scope are unchanged
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
+      """
+      { "demo@fixtures": { "options": { "region": "eu", "mode": "slow" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "token": "dummy"
+          }
+        }
+      }
+
+      """
 
   Scenario: Configure with only a plugin lists its options (D-PO3-05)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:

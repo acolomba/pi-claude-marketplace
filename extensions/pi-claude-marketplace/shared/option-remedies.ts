@@ -17,7 +17,7 @@ export function correctSavedOptions(file: OptionStoreFile): string {
 }
 
 /** Says why a sensitive option takes no value (D-PO1-02). */
-export function sensitiveOptionSentence(key: string): string {
+function sensitiveOptionSentence(key: string): string {
   return `${key} is sensitive, and claude-plugins.json cannot hold its value.`;
 }
 

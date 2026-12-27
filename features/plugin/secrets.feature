@@ -1,8 +1,8 @@
 Feature: Plugin secrets
 
-  The user's secrets stand in claude-plugins.secrets.json, which only the user can read. Commands
-  other than a save and an uninstall leave them as they are. The scenarios write the file by hand
-  and use a local marketplace in place of a published one.
+  The user's secrets stand in claude-plugins.secrets.json, which only the user can read. A save of a
+  sensitive option puts the value there, and commands other than a save and an uninstall leave the
+  file as it is. A local marketplace stands in for a published one.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -312,3 +312,91 @@ Feature: Plugin secrets
       }
 
       """
+
+  Scenario: Configure saves a secret that only the user can read, and a hook gets it after a reload (D-PO4-03, D-PO4-01)
+    Given pi runs with the scripted model and saves its session
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name        | event            | matcher | form | arguments |
+      | option-hook | UserPromptSubmit |         | exec | []        |
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope user"
+    Given the user has written the secrets file of the user scope by hand with the mode 644 and this text:
+      """
+      { "pluginSecrets": { "other@fixtures": { "token": "dummy-value-8" } } }
+      """
+    Given the config bytes of the user scope are remembered
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user runs "/claude:plugin configure demo@fixtures token=dummy-value-7"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "other@fixtures": {
+            "token": "dummy-value-8"
+          },
+          "demo@fixtures": {
+            "token": "dummy-value-7"
+          }
+        }
+      }
+
+      """
+    Then the config bytes of the user scope are unchanged
+    When the user reloads pi
+    When the user prompts "say done"
+    Then the hooks record these runs:
+      | event            | session | prompt   | cwd           | transcript path | arguments   | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                   | CLAUDE_PLUGIN_OPTION_MODE | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | UserPromptSubmit | first   | say done | {project dir} | {session file}  | option-hook | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {agent dir}/pi-claude-marketplace/data/fixtures/demo | slow                      | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text     |
+      | 1    | user | say done |
+
+  Scenario: Configure saves each kind of secret as a text (D-PO4-01)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "pin": { "type": "number", "title": "Pin", "description": "The pin.", "min": 1, "max": 9, "sensitive": true },
+          "strict": { "type": "boolean", "title": "Strict", "description": "A switch.", "sensitive": true },
+          "keys": { "type": "string", "title": "Keys", "description": "The keys.", "multiple": true, "sensitive": true }
+        }
+      }
+      """
+    Given the user has run "/claude:plugin reinstall demo@fixtures --scope user"
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@fixtures pin=7.0 strict=yes keys=dummy-value-7,dummy-value-6"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status     | reasons | version | scope |
+      | fixtures         | user              | demo@fixtures | demo | configured |         | 1.0.0   | user  |
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@fixtures": {
+            "token": "dummy-value-7",
+            "pin": "7",
+            "strict": "true",
+            "keys": "dummy-value-7,dummy-value-6"
+          },
+          "other@fixtures": {
+            "token": "dummy-value-8"
+          }
+        }
+      }
+
+      """
+    Then the config bytes of the user scope are unchanged
