@@ -35,11 +35,22 @@
  * (`orchestrators/option-sync.ts`). The variables of a disabled or uninstalled
  * plugin go at once, and so do those of a record whose options do not parse,
  * which names no option; its servers are held back (D-PG10-25).
+ *
+ * D-PO4-04: a secret never stands in a variable, and every apply removes the
+ * variable of an option that became one, also the apply after a command. An old
+ * value helps a server that is still in use, but one that became a secret must
+ * not stay in Pi's environment, where each child process and the model's bash
+ * tool can read it. A server that pi-mcp-adapter starts again before the next
+ * reload then gets the empty text.
  */
 import { homedir } from "node:os";
 
 import { ownedOptionVariables, withAdapterOptionValues } from "../bridges/mcp/adapter-escape.ts";
-import { mcpOptionBlock, serverOptionKeys } from "../domain/claude-mcp-variables.ts";
+import {
+  isServerSecret,
+  mcpOptionBlock,
+  serverOptionKeys,
+} from "../domain/claude-mcp-variables.ts";
 import {
   OWNED_VARIABLE_PREFIX,
   ownedOptionVariableName,
@@ -135,7 +146,8 @@ async function keptServerKeys(
 // One pair per option of the MCP value map of each enabled record, and one
 // name per option that is refused or required with no value (D-PO1-06), both
 // in marketplace then plugin order. While the entries are in use, a key that
-// `keptServerKeys` finds gives a name and no pair.
+// `keptServerKeys` finds gives a name and no pair. A secret gives neither, so
+// the ledger removes a variable that an earlier apply set (D-PO4-04).
 async function stateVariables(
   locations: ScopedLocations,
   state: ExtensionState,
@@ -164,9 +176,9 @@ async function stateVariables(
         variables: [...ownedOptionVariables(address, usable).values()].map(
           ({ name, value }) => [name, value] as const,
         ),
-        unusable: [...refusalsOf(options).keys(), ...options.unsetRequired, ...left].map((key) =>
-          ownedOptionVariableName({ ...address, key }),
-        ),
+        unusable: [...refusalsOf(options).keys(), ...options.unsetRequired, ...left]
+          .filter((key) => !isServerSecret(options, key))
+          .map((key) => ownedOptionVariableName({ ...address, key })),
       };
     }),
   );

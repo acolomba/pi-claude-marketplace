@@ -506,7 +506,7 @@ export interface McpOptionBlock {
  * declared default is no secret, because the plugin's manifest shows it, and
  * neither is the empty text of an option that nobody set.
  */
-function isServerSecret(
+export function isServerSecret(
   options: Pick<ResolvedOptions, "sensitive" | "mcpValues">,
   key: string,
 ): boolean {

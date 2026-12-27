@@ -14,7 +14,10 @@ import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
 
 import { marketplaceRecord, pluginRecord, seedState, stateFor } from "./scope-state-seeds.ts";
 
-import type { PluginOptionDeps } from "../../extensions/pi-claude-marketplace/orchestrators/plugin-options.ts";
+import type {
+  PluginOptionDeps,
+  PluginOptionVariables,
+} from "../../extensions/pi-claude-marketplace/orchestrators/plugin-options.ts";
 import type { PluginInstallRecord } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { TestContext } from "node:test";
 
@@ -808,3 +811,101 @@ test("D-PO1-05 / D-PO1-06: a value that is too long after its variable names are
     [undefined, undefined],
   );
 });
+
+/**
+ * `alpha`, whose server names `team`, and `beta` with one plain option. The
+ * install record of `alpha` declares `team` with these fields.
+ */
+async function seedSecretServer(
+  scope: OptionScope,
+  team: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  const source = path.join(scope.cwd, "catalog");
+  const pluginRoot = path.join(source, "alpha");
+  await mkdir(pluginRoot, { recursive: true });
+  await seedState(
+    scope.userRoot,
+    stateFor("user", source, {
+      alpha: {
+        ...optionsRecord(pluginRoot, true, { team: option(team) }),
+        mcpServerConfigs: [
+          { name: "tagged", config: { command: "srv", env: { TEAM: "${user_config.team}" } } },
+        ],
+      },
+      beta: optionsRecord("/plugins/beta", true, { team: option({}) }),
+    }),
+  );
+}
+
+for (const { label, apply } of [
+  {
+    label: "after a command",
+    apply: (variables: PluginOptionVariables) => variables.applyAgain(),
+  },
+  {
+    label: "for a load",
+    apply: (variables: PluginOptionVariables, cwd: string) => variables.applyForLoad(cwd, false),
+  },
+]) {
+  for (const { change, team, saved } of [
+    {
+      change: "that became sensitive",
+      team: { sensitive: true },
+      saved: { team: "dummy-value-7" },
+    },
+    {
+      change: "that became sensitive and required and lost its saved value",
+      team: { sensitive: true, required: true },
+      saved: {},
+    },
+  ]) {
+    test(`D-PO4-04: the apply ${label} deletes the variable of an option ${change} and leaves the other plugin's, although a server names the option`, async (t) => {
+      // arrange
+      const scope = await createOptionScope(t, "secret");
+      await seedSecretServer(scope, {});
+      await seedSavedOptions(scope, {
+        "alpha@catalog": { team: "dummy-value-7" },
+        "beta@catalog": { team: "blue" },
+      });
+      const variables = createPluginOptionVariables(scope.deps);
+      await variables.applyForLoad(scope.cwd, false);
+      const alpha = ownedName("user", "catalog", "alpha", "team");
+      const beta = ownedName("user", "catalog", "beta", "team");
+      const before = { ...scope.env };
+      await seedSecretServer(scope, team);
+      await seedSavedOptions(scope, { "alpha@catalog": saved, "beta@catalog": { team: "blue" } });
+
+      // act
+      await apply(variables, scope.cwd);
+
+      // assert
+      assert.deepStrictEqual(before, {
+        [alpha]: "dummy-value-7",
+        [beta]: "blue",
+        PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${alpha},user:${beta}`,
+      });
+      assert.deepStrictEqual(scope.env, {
+        [beta]: "blue",
+        PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${beta}`,
+      });
+    });
+  }
+
+  test(`D-PO4-04: the apply ${label} sets the variable of a sensitive option to its declared default`, async (t) => {
+    // arrange
+    const scope = await createOptionScope(t, "secret-default");
+    await seedSecretServer(scope, { sensitive: true, default: "public" });
+    const alpha = ownedName("user", "catalog", "alpha", "team");
+    const beta = ownedName("user", "catalog", "beta", "team");
+
+    // act
+    await apply(createPluginOptionVariables(scope.deps), scope.cwd);
+
+    // assert
+    assert.deepStrictEqual(scope.env, {
+      [alpha]: "public",
+      [beta]: "",
+      PI_CLAUDE_MARKETPLACE_OPTIONS: `user:${alpha},user:${beta}`,
+    });
+  });
+}
