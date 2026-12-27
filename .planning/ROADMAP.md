@@ -311,12 +311,12 @@ Plans:
   3. Uninstall previews the current consequences with Cancel focused, Prune checked and Keep data available when relevant. Confirming preserves required records, data and dependencies. A retry presents a fresh preview.
   4. A scoped Prune dry run identifies eligible orphans. Execution removes only those still eligible and protects explicit roots and dependencies of disabled plugins.
 
-**Plans**: 0/9 plans complete in 9 waves
+**Plans**: 1/9 plans executed in 9 waves
 **UI hint**: yes
 
 Plans:
 **Wave 1**
-- [ ] 05-01-PLAN.md — Finish Enable and Disable, and show who needs a plugin.
+- [x] 05-01-PLAN.md — Finish Enable and Disable, and show who needs a plugin.
 
 **Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 05-02-PLAN.md — Remove a plugin with full knowledge of what goes, who needs it and what happens to its data.
@@ -397,7 +397,7 @@ the same Inherit choice as the prototype’s Autoapply matrix.
 | 2. Search and Navigation | 9/9 | Complete    | 2026-12-24 |
 | 3. Fetch, Messages and Reload | 8/8 | Complete    | 2026-12-25 |
 | 4. Compatibility and Batch Installs | 8/8 | Complete    | 2026-12-26 |
-| 5. Installed Plugin Management | 0/9 | In Progress | - |
+| 5. Installed Plugin Management | 1/9 | In Progress | - |
 | 6. Marketplace Management | 0/TBD | Not started | - |
 | 7. Pending and Autoapply | 0/TBD | Not started | - |
 | 8. Import, Reset and Command Help | 0/TBD | Not started | - |
