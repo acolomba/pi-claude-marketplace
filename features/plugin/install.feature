@@ -35,9 +35,12 @@ Feature: Plugin install
       """
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the result has these fields:
-      | kind         | cascade |
-      | severity     | info    |
-      | needs reload | true    |
+      | kind                   | cascade                                                                                   |
+      | severity               | info                                                                                      |
+      | needs reload           | true                                                                                      |
+      | unset options count    | 2                                                                                         |
+      | unset options required | 0                                                                                         |
+      | advisories             | 2 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |

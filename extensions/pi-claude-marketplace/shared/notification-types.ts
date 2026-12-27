@@ -1151,6 +1151,12 @@ export interface RetainedWorkflowStaging {
   readonly envelopeCount?: number;
 }
 
+/** D-PO3-02: how many options of an installed plugin are not set, and how many of them are required. */
+export interface UnsetOptionCount {
+  readonly count: number;
+  readonly required: number;
+}
+
 /** Standard marketplace/plugin notification cascade. */
 export interface CascadeNotificationMessage {
   readonly kind?: "cascade";
@@ -1169,6 +1175,12 @@ export interface CascadeNotificationMessage {
    */
   readonly advisories?: readonly string[];
   readonly retainedWorkflows?: readonly RetainedWorkflowStaging[];
+  /**
+   * D-PO3-02: set only by an install that leaves options unset. The text form
+   * says it with the line in `advisories`, and the JSON form also carries the
+   * two numbers.
+   */
+  readonly unsetOptions?: UnsetOptionCount;
   /**
    * APL-04 / D-14: set only by the `pending` composer, when its list holds a
    * change `/claude:plugin apply` would make. It selects the apply trailer.

@@ -27,6 +27,7 @@ import type {
   PluginStatus,
   RenderedMcpConfigNotice,
   RetainedWorkflowStaging,
+  UnsetOptionCount,
   RevisionMoveFields,
   VersionCommits,
 } from "./notification-types.ts";
@@ -339,6 +340,7 @@ function wireCascade(
     ...needsApplyField(presentation.envelope.needsApply),
     marketplaces: toWireMarketplaces(presentation.marketplaces),
     ...wireAdvisories(presentation),
+    ...unsetOptionsField(presentation.unsetOptions),
   };
 }
 
@@ -407,6 +409,15 @@ function noOpField(noOp: boolean): { readonly noOp?: true } {
 /** APL-04 / D-14: `needsApply` is present only when a pending list holds a change. */
 function needsApplyField(needsApply: boolean): { readonly needsApply?: true } {
   return needsApply ? { needsApply: true } : {};
+}
+
+/** D-PO3-02: `unsetOptions` is present only when an install leaves options unset. */
+function unsetOptionsField(unset: UnsetOptionCount | undefined): {
+  readonly unsetOptions?: UnsetOptionCount;
+} {
+  return unset === undefined
+    ? {}
+    : { unsetOptions: { count: unset.count, required: unset.required } };
 }
 
 function wireTally(tally: ResolvedTally) {

@@ -121,6 +121,7 @@ function cascadePayloadWith(row: Record<string, unknown>): Record<string, unknow
     ],
     advisories: ["advice"],
     retainedWorkflows: [{ name: "wf", envelopeCount: 0 }],
+    unsetOptions: { count: 2, required: 1 },
   };
 }
 
@@ -151,6 +152,38 @@ test("accepts a cascade payload that carries every optional field", () => {
   // assert
   assert.strictEqual(valid, true, JSON.stringify([...validator.Errors(payload)]));
 });
+
+for (const { title, unsetOptions, errors } of [
+  {
+    title: "a third member",
+    unsetOptions: { count: 2, required: 1, optional: 1 },
+    errors: [
+      { keyword: "boolean", instancePath: "/unsetOptions/optional" },
+      { keyword: "additionalProperties", instancePath: "/unsetOptions" },
+    ],
+  },
+  {
+    title: "a negative number",
+    unsetOptions: { count: 2, required: -1 },
+    errors: [{ keyword: "minimum", instancePath: "/unsetOptions/required" }],
+  },
+  {
+    title: "one number only",
+    unsetOptions: { count: 2 },
+    errors: [{ keyword: "required", instancePath: "/unsetOptions" }],
+  },
+]) {
+  test(`D-PO3-02: rejects a count of unset options with ${title}`, () => {
+    // arrange
+    const payload = { ...cascadePayloadWith(failedRow()), unsetOptions };
+
+    // act
+    const found = leafErrors(CASCADE_MEMBER, payload);
+
+    // assert
+    assert.deepStrictEqual(found, errors);
+  });
+}
 
 for (const { note, url } of [
   { note: "via-ssh", url: "git@github.com:acme/ghp.git" },

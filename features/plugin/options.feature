@@ -30,9 +30,12 @@ Feature: Plugin options
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the result has these fields:
-      | kind         | cascade |
-      | severity     | info    |
-      | needs reload | true    |
+      | kind                   | cascade                                                                                  |
+      | severity               | info                                                                                     |
+      | needs reload           | true                                                                                     |
+      | unset options count    | 1                                                                                        |
+      | unset options required | 0                                                                                        |
+      | advisories             | 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
@@ -89,9 +92,12 @@ Feature: Plugin options
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the result has these fields:
-      | kind         | cascade |
-      | severity     | info    |
-      | needs reload | true    |
+      | kind                   | cascade                                                                                                |
+      | severity               | info                                                                                                   |
+      | needs reload           | true                                                                                                   |
+      | unset options count    | 2                                                                                                      |
+      | unset options required | 1                                                                                                      |
+      | advisories             | 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
@@ -118,9 +124,12 @@ Feature: Plugin options
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project --partial"
     Then the result has these fields:
-      | kind         | cascade |
-      | severity     | info    |
-      | needs reload | true    |
+      | kind                   | cascade                                                                                                |
+      | severity               | info                                                                                                   |
+      | needs reload           | true                                                                                                   |
+      | unset options count    | 2                                                                                                      |
+      | unset options required | 1                                                                                                      |
+      | advisories             | 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status              | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | partially-installed | unsupported component | project | 1.0.0   |
@@ -830,3 +839,134 @@ Feature: Plugin options
       | marketplace name | marketplace scope | id            | name | status  | reasons    | scope   |
       | fixtures         | project           | demo@fixtures | demo | skipped | up-to-date | project |
     Then the installation record bytes of the project scope are unchanged
+
+  Scenario: An install says how many options are not set and how many of them are required (D-PO3-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                |
+      | severity               | info                                                                                                   |
+      | needs reload           | true                                                                                                   |
+      | unset options count    | 2                                                                                                      |
+      | unset options required | 1                                                                                                      |
+      | advisories             | 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: An install names one optional option without the part on required options (D-PO3-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode." }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                  |
+      | severity               | info                                                                                     |
+      | needs reload           | true                                                                                     |
+      | unset options count    | 1                                                                                        |
+      | unset options required | 0                                                                                        |
+      | advisories             | 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
+
+  Scenario: An install counts a saved empty text and a saved value that does not fit as not set (D-PO3-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true },
+          "count": { "type": "number", "title": "Count", "description": "The count.", "min": 1, "max": 5, "default": 2 },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold these saved options of the plugin "demo@fixtures":
+      """
+      { "token": "", "count": 9, "mode": "slow" }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                                |
+      | severity               | info                                                                                                   |
+      | needs reload           | true                                                                                                   |
+      | unset options count    | 2                                                                                                      |
+      | unset options required | 1                                                                                                      |
+      | advisories             | 2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+
+  Scenario: An install says nothing about options that all have a saved value (D-PO3-02)
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true },
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the user scope
+    Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold these saved options of the plugin "demo@fixtures":
+      """
+      { "token": "dummy", "mode": "slow" }
+      """
+    When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
+      | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
+
+  Scenario: An install does not count the options of a dependency (D-PO3-02)
+    Given the marketplace "fixtures" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | demo | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the published plugin "lib" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "lib",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token.", "required": true }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name         | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo         | installed |         | project | 1.0.0   |
+      | fixtures         | project           | lib@fixtures  | lib@fixtures | installed |         | project | 1.0.0   |

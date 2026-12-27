@@ -2,7 +2,11 @@
 //
 // Typed install outcome, promotion, declaration, and warning projection.
 import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-need.ts";
+import { unsetOptionsOf } from "../../domain/option-state.ts";
+import { parseUserConfig } from "../../domain/user-config.ts";
 import { writePluginConfigEntry } from "../../persistence/config-write-back.ts";
+import { locationsFor } from "../../persistence/locations.ts";
+import { readSavedOptions } from "../../persistence/saved-options.ts";
 import { isRecordedButDisabled } from "../../persistence/state-io.ts";
 import { compareByNameThenScope } from "../../shared/compare-name-scope.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
@@ -33,6 +37,7 @@ import {
   composeInstallFailureMessage,
   composePromotedRow,
   formatOrchestratedCause,
+  unsetOptionsLine,
 } from "./install.messaging.ts";
 import { readRecordMcpDependency } from "./mcp-verdict-read.ts";
 import { mcpDependencyOf } from "./mcp-verdict.ts";
@@ -48,6 +53,7 @@ import {
 import { surfaceStagingDiagnostics } from "./staging-diagnostics.ts";
 
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
+import type { UserConfigSchema } from "../../domain/user-config.ts";
 import type { PluginConfigEntry, ScopeConfig } from "../../persistence/config-io.ts";
 import type { ScopedLocations } from "../../persistence/locations.ts";
 import type { ExtensionState, PluginInstallRecord } from "../../persistence/state-io.ts";
@@ -57,6 +63,7 @@ import type { McpDependency } from "../../shared/concerns/soft-dep.ts";
 import type { RemovalOps } from "../../shared/fs-utils.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type {
+  CascadeNotificationMessage,
   CloneTransportNote,
   ContentReason,
   McpConfigNotice,
@@ -298,6 +305,30 @@ export function failedRowOutcome(args: {
 }
 
 /**
+ * D-PO3-02: what the result of an install says about the options of the plugin
+ * that are not set: the line and the two numbers, or nothing when every option
+ * is set. `schema` holds the options that the plugin declares. It reads the
+ * saved values of the user scope once, for a plugin of either scope (D-PO1-01).
+ */
+export async function unsetOptionsReport(
+  cwd: string,
+  pluginId: string,
+  schema: UserConfigSchema | undefined,
+): Promise<Pick<CascadeNotificationMessage, "advisories" | "unsetOptions">> {
+  const saved = await readSavedOptions(locationsFor("user", cwd));
+  const unsetOptions = unsetOptionsOf(schema, saved.of(pluginId));
+  return unsetOptions === undefined
+    ? {}
+    : { advisories: [unsetOptionsLine(pluginId, unsetOptions)], unsetOptions };
+}
+
+/** The options that an install record holds, or none when they do not parse (D-PG10-25). */
+function recordedUserConfigOf(record: PluginInstallRecord): UserConfigSchema | undefined {
+  const parsed = parseUserConfig(record.userConfig ?? {});
+  return parsed.kind === "ok" ? parsed.schema : undefined;
+}
+
+/**
  * D-04-07: what the promotion arm hands the post-guard row -- the promoted
  * record's version and what it declares, and the plugin as this command
  * re-materialized it when the record was disabled (empty when its artifacts
@@ -310,6 +341,8 @@ export interface PromotionOutcome {
   /** D-P3-10: the promoted plugin's MCP dependency, or `false`. */
   readonly declaresMcp: McpDependency | false;
   readonly declaresWorkflows: boolean;
+  /** D-PO3-02: the options that the promoted plugin declares, for the count of the unset ones. */
+  readonly userConfig: UserConfigSchema | undefined;
   readonly materialized: readonly HydratableMember[];
   /** AFILE-04: the re-materialization's MCP config notices; empty otherwise. */
   readonly mcpConfigNotices: readonly McpConfigNotice[];
@@ -388,6 +421,7 @@ export async function promoteDependencyRecord(
         recordedServersSourceFor(args.locations, marketplaceRecord, plugin),
       ),
       declaresWorkflows: record.resources.workflows.length > 0,
+      userConfig: recordedUserConfigOf(record),
       materialized: [],
       mcpConfigNotices: [],
     };
@@ -406,6 +440,7 @@ export async function promoteDependencyRecord(
     ),
     declaresMcp: mcpDependencyOf(Object.values(summary.resolved.declaredMcpServers), summary),
     declaresWorkflows: summary.stagedWorkflowNames.length > 0,
+    userConfig: summary.resolved.declaredUserConfig,
     materialized: [
       {
         key: `${plugin}@${marketplace}`,
@@ -562,10 +597,12 @@ async function materializePromotedRecord(
  * declares-flags read the record's own inventory, so an orchestrated caller
  * describes the promoted plugin as it is rather than as empty. The row stamps
  * the reload hint on the same condition, as the enable verb's fresh row does.
+ * D-PO3-02: the row's notification also says how many options are not set.
  */
-export function promotedRowOutcome(args: {
+export async function promotedRowOutcome(args: {
   readonly ctx: NotificationContext;
   readonly run: NotificationRun;
+  readonly cwd: string;
   readonly marketplace: string;
   readonly scope: Scope;
   readonly plugin: string;
@@ -575,7 +612,7 @@ export function promotedRowOutcome(args: {
   readonly notes?: GitHubCloneNotes | undefined;
   /** D-MF-04: the marketplaces the install added to the target scope. */
   readonly addedMarketplaces?: readonly string[];
-}): InstallPluginOutcome {
+}): Promise<InstallPluginOutcome> {
   const { ctx, run, marketplace, scope, plugin, promotion, orchestrated } = args;
   const enabled = promotion.materialized.length > 0;
   const outcome: InstallPluginOutcome = {
@@ -611,6 +648,7 @@ export function promotedRowOutcome(args: {
       ],
       undefined,
       "single",
+      await unsetOptionsReport(args.cwd, `${plugin}@${marketplace}`, promotion.userConfig),
     );
   }
 

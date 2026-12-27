@@ -35,9 +35,9 @@ Feature: MCP server options
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                           |
-      | cascade            | info     | true         |                                                                                                                                                                   |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["token"],"reason":"unset"}] |
+      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                                            | notices                                                                                                                                                           |
+      | cascade            | info     | true         | 1                   | 1                      | 1 userConfig option not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                   |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                                       | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"keyed","marketplace":"fixtures","names":["token"],"reason":"unset"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -165,9 +165,9 @@ Feature: MCP server options
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                              |
-      | cascade            | info     | true         |                                                                                                                                                                      |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","marketplace":"fixtures","names":["tool"],"reason":"home-path"}] |
+      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                               | notices                                                                                                                                                              |
+      | cascade            | info     | true         | 1                   | 0                      | 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                      |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                          | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","marketplace":"fixtures","names":["tool"],"reason":"home-path"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -243,9 +243,9 @@ Feature: MCP server options
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                              |
-      | cascade            | info     | true         |                                                                                                                                                                      |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","marketplace":"fixtures","names":["tool"],"reason":"home-path"}] |
+      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                               | notices                                                                                                                                                              |
+      | cascade            | info     | true         | 1                   | 0                      | 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                      |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                          | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","marketplace":"fixtures","names":["tool"],"reason":"home-path"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -326,9 +326,9 @@ Feature: MCP server options
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                              |
-      | cascade            | info     | true         |                                                                                                                                                                      |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","marketplace":"fixtures","names":["tool"],"reason":"home-path"}] |
+      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                                | notices                                                                                                                                                              |
+      | cascade            | info     | true         | 2                   | 0                      | 2 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                      |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                           | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"homed","marketplace":"fixtures","names":["tool"],"reason":"home-path"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -360,10 +360,10 @@ Feature: MCP server options
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind               | severity | needs reload | notices                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-      | cascade            | info     | true         |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
-      | mcp-config-notices | warning  | false        | [{"kind":"variables-missing","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"plugin_demo_unset_","names":["PI_CM_NOTHING"]}]                                                                                                                                                                                                                                                                                                                                                                   |
-      | mcp-config-notices | warning  | false        | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"defaulted","marketplace":"fixtures","names":["tool"],"reason":"home-path"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"unset","marketplace":"fixtures","names":["tool"],"reason":"home-path"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"withheld","marketplace":"fixtures","names":["tool"],"reason":"home-path"}] |
+      | kind               | severity | needs reload | unset options count | unset options required | advisories                                                                               | notices                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+      | cascade            | info     | true         | 1                   | 0                      | 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                          | [{"kind":"variables-missing","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"plugin_demo_unset_","names":["PI_CM_NOTHING"]}]                                                                                                                                                                                                                                                                                                                                                                   |
+      | mcp-config-notices | warning  | false        |                     |                        |                                                                                          | [{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"defaulted","marketplace":"fixtures","names":["tool"],"reason":"home-path"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"unset","marketplace":"fixtures","names":["tool"],"reason":"home-path"},{"kind":"option-blocked","scope":"user","file":"mcp-adapter.json","plugin":"demo","server":"withheld","marketplace":"fixtures","names":["tool"],"reason":"home-path"}] |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -387,8 +387,8 @@ Feature: MCP server options
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
     Then the command reports these results:
-      | kind    | severity | needs reload |
-      | cascade | info     | true         |
+      | kind    | severity | needs reload | unset options count | unset options required | advisories                                                                               |
+      | cascade | info     | true         | 1                   | 0                      | 1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope | version |
       | fixtures         | user              | demo@fixtures | demo | installed |         | user  | 1.0.0   |
@@ -918,8 +918,8 @@ Feature: MCP server options
     Given the marketplace "fixtures" is added to the project scope
     When the user runs "/claude:plugin install demo@fixtures --scope project"
     Then the command reports these results:
-      | kind    | severity | needs reload |
-      | cascade | info     | true         |
+      | kind    | severity | needs reload | unset options count | unset options required | advisories                                                                                |
+      | cascade | info     | true         | 5                   | 0                      | 5 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
     Then the results list these marketplaces and plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
@@ -996,6 +996,13 @@ Feature: MCP server options
       """
     Given the marketplace "fixtures" is added to the user scope
     When the user runs "/claude:plugin install demo@fixtures --scope user"
+    Then the result has these fields:
+      | kind                   | cascade                                                                                   |
+      | severity               | info                                                                                      |
+      | needs reload           | true                                                                                      |
+      | unset options count    | 3                                                                                         |
+      | unset options required | 0                                                                                         |
+      | advisories             | 3 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons | version | scope |
       | fixtures         | user              | demo@fixtures | demo | installed |         | 1.0.0   | user  |

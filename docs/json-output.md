@@ -258,6 +258,7 @@ Command results or inventory, including an empty `marketplaces` array.
 | `needsApply`        | boolean `true`                            | optional | `pending` lists changes that `/claude:plugin apply` would make. |
 | `advisories`        | string[]                                  | optional | Advisory lines in caller order.                                 |
 | `retainedWorkflows` | [Retained workflow](#retained-workflow)[] | optional | Workflow staging retained for recovery.                         |
+| `unsetOptions`      | [Unset options](#unset-options)           | optional | Options of the installed plugin that are not set.               |
 
 <!-- /fields -->
 
@@ -1027,6 +1028,19 @@ All counts are nonnegative integers. The failure and warning counts are always p
 | ---------- | ------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `count`    | nonnegative integer | required | Successful rows. In a `plugin-search` payload, it counts every match that the search found, also the matches that `omitted` counts. |
 | `verb`     | string              | optional | Operation named by the successful count.                                                                                            |
+
+<!-- /fields -->
+
+### Unset options
+
+Only `plugin install` gives these numbers, for the plugin that the user named. An option is set when the user's `claude-plugins.json` holds a value for it that fits and is not empty. A default alone sets no option. The same result says the numbers as a line in `advisories`.
+
+<!-- fields: unset-options -->
+
+| Field path | Type                | Presence | Meaning                                                                      |
+| ---------- | ------------------- | -------- | ---------------------------------------------------------------------------- |
+| `count`    | nonnegative integer | required | Declared options that are not set.                                           |
+| `required` | nonnegative integer | required | Those of `count` that the plugin marks as required, also one with a default. |
 
 <!-- /fields -->
 

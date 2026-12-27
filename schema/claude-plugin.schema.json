@@ -401,6 +401,15 @@
             },
             "additionalProperties": false
           }
+        },
+        "unsetOptions": {
+          "type": "object",
+          "required": ["count", "required"],
+          "properties": {
+            "count": { "type": "integer", "minimum": 0 },
+            "required": { "type": "integer", "minimum": 0 }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

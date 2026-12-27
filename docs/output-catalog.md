@@ -898,6 +898,21 @@ Single-plugin command. The grammar uses the always-marketplace-header form: a ba
 
 Marketplace header is SUB-BRANCH A (bare label header, no details). Plugin row omits the scope bracket because `plugin.scope === marketplace.scope`. The `installed` row stamps `needsReload: true`, so the reload-hint fires (RLD-02).
 
+### Success with options that are not set (D-PO3-02)
+
+<!-- catalog-state: success-with-unset-options -->
+
+```text
+● official [user]
+  ● helper v1.0.0 (installed)
+
+2 userConfig options not yet set (1 required) -- run /claude:plugin configure helper@official KEY=VALUE.
+
+/reload to pick up changes
+```
+
+The line counts the options of the plugin that the user named, and not those of its dependencies. An option is set when the user's `claude-plugins.json` holds a value for it that fits and is not empty. A default alone sets no option. The part `(1 required)` is there only when a required option is not set, and one option reads `1 userConfig option not yet set`. The line also stands under a partially installed row, under a row that landed disabled, and under the row of a dependency that the user now installs by name. It changes no severity. The JSON form carries the two numbers in `unsetOptions`.
+
 ### Success with soft-dep markers
 
 <!-- catalog-state: success-with-soft-dep -->

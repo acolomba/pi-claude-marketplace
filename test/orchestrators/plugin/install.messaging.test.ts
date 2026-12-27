@@ -11,6 +11,7 @@ import {
   formatOrchestratedCause,
   narrowNotInstallableReasons,
   PROMOTED_ROW_REASONS,
+  unsetOptionsLine,
   withCloneNote,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/install.messaging.ts";
 import { WorkflowTargetOccupiedError } from "../../../extensions/pi-claude-marketplace/shared/errors-bridges.ts";
@@ -1688,6 +1689,47 @@ describe("narrowNotInstallableReasons", () => {
 
       // assert
       assert.deepStrictEqual(reasons, expected);
+    });
+  }
+});
+
+describe("unsetOptionsLine", () => {
+  for (const { count, required, line } of [
+    {
+      count: 1,
+      required: 0,
+      line: "1 userConfig option not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE.",
+    },
+    {
+      count: 1,
+      required: 1,
+      line: "1 userConfig option not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.",
+    },
+    {
+      count: 2,
+      required: 0,
+      line: "2 userConfig options not yet set -- run /claude:plugin configure demo@fixtures KEY=VALUE.",
+    },
+    {
+      count: 2,
+      required: 1,
+      line: "2 userConfig options not yet set (1 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.",
+    },
+    {
+      count: 2,
+      required: 2,
+      line: "2 userConfig options not yet set (2 required) -- run /claude:plugin configure demo@fixtures KEY=VALUE.",
+    },
+  ]) {
+    test(`D-PO3-02: names ${count} unset with ${required} required`, () => {
+      // arrange
+      const unset = { count, required };
+
+      // act
+      const actual = unsetOptionsLine("demo@fixtures", unset);
+
+      // assert
+      assert.strictEqual(actual, line);
     });
   }
 });

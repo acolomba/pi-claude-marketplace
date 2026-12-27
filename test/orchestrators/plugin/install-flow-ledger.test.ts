@@ -102,7 +102,9 @@ import type { ExtensionState } from "../../../extensions/pi-claude-marketplace/p
 import type { NotificationContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { CompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
+import type { CASCADE_PAYLOAD_SCHEMA } from "../../../extensions/pi-claude-marketplace/shared/notification-wire.ts";
 import type { Scope } from "../../../extensions/pi-claude-marketplace/shared/types.ts";
+import type { CapturedEntry } from "../../edge/json-capture.ts";
 import type {
   InstallOperation,
   InstallTestOwner,
@@ -110,6 +112,7 @@ import type {
   NotifyRecord,
 } from "./install-flow-fixture.ts";
 import type { TestContext } from "node:test";
+import type { Static } from "typebox";
 
 for (const orchestrated of [false, true]) {
   test(`keeps dependency MCP notices when the final config is invalid in ${orchestrated ? "an orchestrated" : "a standalone"} install`, async () => {
@@ -3186,6 +3189,200 @@ for (const { label, savedOptions, expected } of SAVED_OPTION_CASES) {
     });
   });
 }
+
+/** D-PO3-02: `app` declares two options that are not set and depends on `lib`, which declares one. */
+async function seedUnsetOptionPlugins(
+  owner: InstallTestOwner,
+  appFields: object = {},
+): Promise<string> {
+  const { cwd, marketplaceRoot } = await seedCatalogScope(owner.root, {
+    app: { version: "1.0.0" },
+    lib: { version: "1.0.0" },
+  });
+  const token = { type: "string", title: "Token", description: "The token.", required: true };
+  const plugins = {
+    app: {
+      dependencies: ["lib"],
+      userConfig: { token, mode: { ...token, required: false, default: "fast" } },
+      ...appFields,
+    },
+    lib: { userConfig: { token } },
+  };
+  for (const [name, fields] of Object.entries(plugins)) {
+    await writeFile(
+      path.join(marketplaceRoot, "plugins", name, ".claude-plugin", "plugin.json"),
+      JSON.stringify({ name, version: "1.0.0", ...fields }),
+    );
+  }
+
+  return cwd;
+}
+
+function jsonCommand(): {
+  readonly ctx: NotificationContext;
+  readonly run: NotificationRun;
+  readonly entries: readonly CapturedEntry[];
+} {
+  const capture = createJsonCapture();
+  const ctx: NotificationContext = {
+    mode: "json",
+    hasUI: false,
+    get ui() {
+      return capture.ui;
+    },
+  };
+  return {
+    ctx,
+    run: { ...runWithNothingLoaded(), entrySink: capture.entrySink },
+    entries: capture.entries,
+  };
+}
+
+/** What each result says about unset options, with its severity and the status of its first row. */
+function unsetOptionsOfResults(entries: readonly CapturedEntry[]): readonly unknown[] {
+  return entries.map(({ payload }) => {
+    const { advisories, unsetOptions, severity, marketplaces } = payload as Static<
+      typeof CASCADE_PAYLOAD_SCHEMA
+    >;
+    return { status: marketplaces[0]?.plugins[0]?.status, severity, advisories, unsetOptions };
+  });
+}
+
+const APP_UNSET = {
+  advisories: [
+    "2 userConfig options not yet set (1 required) -- run /claude:plugin configure app@mp KEY=VALUE.",
+  ],
+  unsetOptions: { count: 2, required: 1 },
+};
+const LIB_UNSET = {
+  advisories: [
+    "1 userConfig option not yet set (1 required) -- run /claude:plugin configure lib@mp KEY=VALUE.",
+  ],
+  unsetOptions: { count: 1, required: 1 },
+};
+
+for (const { label, appFields, flags, status } of [
+  { label: "an installed plugin", appFields: {}, flags: {}, status: "installed" },
+  {
+    label: "a partially installed plugin",
+    appFields: { experimental: { themes: "./themes" } },
+    flags: { partial: true },
+    status: "partially-installed",
+  },
+  {
+    label: "a plugin that landed disabled",
+    appFields: { defaultEnabled: false },
+    flags: { applyDefaultEnabled: true },
+    status: "disabled",
+  },
+]) {
+  test(`D-PO3-02: the result of ${label} says how many of its own options are not set`, async () => {
+    await withHermeticHome(async (owner) => {
+      // arrange
+      const cwd = await seedUnsetOptionPlugins(owner, appFields);
+      const { ctx, run, entries } = jsonCommand();
+      const target = { scope: "project", cwd, marketplace: "mp", plugin: "app" } as const;
+
+      // act
+      await owner.installPlugin({ ctx, run, ...target, ...flags });
+
+      // assert
+      assert.deepStrictEqual(unsetOptionsOfResults(entries), [
+        { status, severity: "info", ...APP_UNSET },
+      ]);
+    });
+  });
+}
+
+for (const wasDisabled of [false, true]) {
+  test(`D-PO3-02: the result of ${wasDisabled ? "a disabled" : "an enabled"} dependency installed by name says how many of its options are not set`, async () => {
+    await withHermeticHome(async (owner) => {
+      // arrange
+      const cwd = await seedUnsetOptionPlugins(owner);
+      const target = { scope: "project", cwd, marketplace: "mp" } as const;
+      await owner.installPlugin({ ...jsonCommand(), ...target, plugin: "app" });
+      const { extensionRoot } = locationsFor("project", cwd);
+      const state = await loadState(extensionRoot);
+      const lib = state.marketplaces["mp"]?.plugins["lib"];
+      assert.ok(lib !== undefined);
+      lib.enabled = !wasDisabled;
+      await saveState(extensionRoot, state);
+      const { ctx, run, entries } = jsonCommand();
+
+      // act
+      const outcome = await owner.installPlugin({ ctx, run, ...target, plugin: "lib" });
+
+      // assert
+      assert.partialDeepStrictEqual(outcome, { promoted: true, resourcesChanged: wasDisabled });
+      assert.deepStrictEqual(unsetOptionsOfResults(entries), [
+        { status: "installed", severity: "info", ...LIB_UNSET },
+      ]);
+    });
+  });
+}
+
+test("D-PO3-02: a refused install says nothing about unset options", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const cwd = await seedUnsetOptionPlugins(owner, { experimental: { themes: "./themes" } });
+    const { ctx, run, entries } = jsonCommand();
+    const target = { scope: "project", cwd, marketplace: "mp", plugin: "app" } as const;
+
+    // act
+    await owner.installPlugin({ ctx, run, ...target });
+
+    // assert
+    assert.deepStrictEqual(unsetOptionsOfResults(entries), [
+      {
+        status: "failed",
+        severity: "error",
+        advisories: undefined,
+        unsetOptions: undefined,
+      },
+    ]);
+  });
+});
+
+test("D-PO3-02: an install that only adds a declaration says nothing about unset options", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const cwd = await seedUnsetOptionPlugins(owner);
+    const target = { scope: "project", cwd, marketplace: "mp", plugin: "app" } as const;
+    await owner.installPlugin({ ...jsonCommand(), ...target });
+    const { ctx, run, entries } = jsonCommand();
+
+    // act
+    await owner.installPlugin({ ctx, run, ...target, local: true });
+
+    // assert
+    assert.deepStrictEqual(unsetOptionsOfResults(entries), [
+      { status: "skipped", severity: "info", advisories: undefined, unsetOptions: undefined },
+    ]);
+  });
+});
+
+test("D-PO3-02: an orchestrated install of a plugin with unset options sends nothing", async () => {
+  await withHermeticHome(async (owner) => {
+    // arrange
+    const cwd = await seedUnsetOptionPlugins(owner);
+    const { ctx, run, entries } = jsonCommand();
+
+    // act
+    const outcome = await owner.installPlugin({
+      ctx,
+      run,
+      scope: "project",
+      cwd,
+      marketplace: "mp",
+      plugin: "app",
+      notifications: { mode: "orchestrated" },
+    });
+
+    // assert
+    assert.strictEqual(outcome.status, "installed");
+    assert.deepStrictEqual(entries, []);
+  });
+});
 
 // ───────────────────────────────────────────────────────────────────────────
 // D-102-02 / NFR-3 -- the one failure window this composition creates: the

@@ -17,6 +17,7 @@ import {
   type PluginPartiallyInstalledMessage,
   type PluginUnavailableMessage,
   type StatusToken,
+  type UnsetOptionCount,
 } from "../../shared/notification-types.ts";
 import { PathContainmentError } from "../../shared/path-safety.ts";
 import {
@@ -755,6 +756,19 @@ export function narrowNotInstallableReasons(
   shape: Extract<PluginShapeErrorShape, { kind: "not-installable" | "no-longer-installable" }>,
 ): readonly ContentReason[] {
   return narrowResolverReasons(shape.reasons, shape.unsupportedKinds, shape.partialable);
+}
+
+/**
+ * D-PO3-02: the one line that says how many options of the plugin are not set,
+ * and which command sets them. It names no option and no value (D-PO1-09).
+ */
+export function unsetOptionsLine(pluginId: string, { count, required }: UnsetOptionCount): string {
+  const options = count === 1 ? "option" : "options";
+  const ofRequired = required > 0 ? ` (${required} required)` : "";
+  return (
+    `${count} userConfig ${options} not yet set${ofRequired} -- ` +
+    `run /claude:plugin configure ${pluginId} KEY=VALUE.`
+  );
 }
 
 export function classifyInstallFailure(
