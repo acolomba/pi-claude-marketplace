@@ -116,6 +116,8 @@ interface ContextSeed {
   readonly parentSession?: string;
   /** A session file without a header, as Pi gives for one that it cannot read. */
   readonly headless?: true;
+  /** The real model of the session's last answer. */
+  readonly answered?: ModelRef;
 }
 
 function contextOf(seed: ContextSeed): ModelsContext {
@@ -127,6 +129,19 @@ function contextOf(seed: ContextSeed): ModelsContext {
     modelRegistry: { getAvailable: () => [...available], getAll: () => [...all] },
     sessionManager: {
       getSessionFile: () => seed.file,
+      getBranch: () =>
+        seed.answered === undefined
+          ? []
+          : [
+              {
+                type: "message",
+                message: {
+                  role: "assistant",
+                  provider: seed.answered.provider,
+                  model: seed.answered.id,
+                },
+              } as ReturnType<ModelsContext["sessionManager"]["getBranch"]>[number],
+            ],
       getHeader: () =>
         seed.headless === true
           ? null
@@ -374,6 +389,34 @@ describe("the route of the main session", () => {
     assert.deepStrictEqual(route, { model: SCRIPTED, thinkingLevel: "high" });
     assert.strictEqual(startingModel(MAIN_FILE, slot), "faux/scripted");
   });
+
+  for (const { words, answered, model } of [
+    { words: "that answered last", answered: OPUS_4_8, model: OPUS_4_8 },
+    {
+      words: "that it runs on next, before its first answer",
+      answered: undefined,
+      model: OPUS_5_5,
+    },
+  ]) {
+    test(`D-CPL4-05: with the session on a virtual model, a workflow step of a family without a key runs on the real model ${words}`, async () => {
+      // arrange
+      const pi = mainSession({}, VIRTUAL_OPUS);
+
+      // act
+      const route = await routeOf(
+        pi,
+        contextOf({
+          model: VIRTUAL_OPUS,
+          file: MAIN_FILE,
+          ...(answered === undefined ? {} : { answered }),
+        }),
+        requestOf(VIRTUAL_HAIKU),
+      );
+
+      // assert
+      assert.deepStrictEqual(route, { model, thinkingLevel: "high" });
+    });
+  }
 
   test("D-CPL4-03: a main session on a virtual model runs on the newest version, also after an older one, and its children follow it", async () => {
     // arrange

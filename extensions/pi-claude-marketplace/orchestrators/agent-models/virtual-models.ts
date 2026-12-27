@@ -26,6 +26,7 @@ import {
   agentModelOf,
   agentModelValue,
   physicalModels,
+  realModel,
   resolveAgentModel,
 } from "../../domain/agent-model.ts";
 import { modelScopeOf } from "../../domain/model-scope.ts";
@@ -64,7 +65,10 @@ type RealModel = ModelRoute["model"];
 export interface ModelsContext extends Pick<ExtensionContext, "cwd" | "isProjectTrusted"> {
   readonly model: ModelRef | undefined;
   readonly modelRegistry: Pick<ExtensionContext["modelRegistry"], "getAll" | "getAvailable">;
-  readonly sessionManager: Pick<ExtensionContext["sessionManager"], "getHeader" | "getSessionFile">;
+  readonly sessionManager: Pick<
+    ExtensionContext["sessionManager"],
+    "getBranch" | "getHeader" | "getSessionFile"
+  >;
 }
 
 /** The tools whose call starts agents. */
@@ -98,20 +102,33 @@ function isAgentModel({ provider }: ModelRef): boolean {
   return provider === AGENT_MODEL_PROVIDER;
 }
 
+/** Whether the session of `ctx` runs on the model `asked`. */
+function runsOn({ model }: ModelsContext, asked: ModelRef): boolean {
+  return model !== undefined && modelName(model) === modelName(asked);
+}
+
 /**
- * D-CPL4-03: the `provider/id` of the session that starts the agent. A real
- * model of `ctx` is that of the main session, whose registry a step of the
- * workflow engine shares. A main session on a virtual model has no session
- * above it.
+ * D-CPL4-03: the `provider/id` of the session that starts the agent, for a
+ * request for `asked`. A real model of `ctx` is that of the main session, whose
+ * registry a step of the workflow engine shares. While the main session is on a
+ * virtual model, its own request has no session above it, and a step follows
+ * the real model behind that one.
  */
-function parentName(ctx: ModelsContext, { kind, process }: Registrant): string | undefined {
+function parentName(
+  ctx: ModelsContext,
+  asked: ModelRef,
+  { kind, process }: Registrant,
+): string | undefined {
   if (ctx.model !== undefined && !isAgentModel(ctx.model)) {
     return modelName(ctx.model);
   }
 
-  return kind === "main"
-    ? undefined
-    : startingModel(ctx.sessionManager.getHeader()?.parentSession, process.slot);
+  if (kind === "child") {
+    return startingModel(ctx.sessionManager.getHeader()?.parentSession, process.slot);
+  }
+
+  const behind = runsOn(ctx, asked) ? undefined : realModel<ModelRef>(ctx.model, ctx);
+  return behind === undefined ? undefined : modelName(behind);
 }
 
 // D-CPL4-09: the user's list of models for subagents. It governs a child of
@@ -204,7 +221,7 @@ function route(
   }
 
   const available = physicalModels(ctx.modelRegistry.getAvailable());
-  const starting = parentName(ctx, registrant);
+  const starting = parentName(ctx, asked, registrant);
   const parent = available.find((model) => modelName(model) === starting);
   const choice = resolveAgentModel(value, {
     snapshot: { all: physicalModels(ctx.modelRegistry.getAll()), available },
@@ -214,7 +231,7 @@ function route(
   const model = chosenModel(asked.id, choice);
   reportChoice(asked.id, choice);
   // A step of the workflow engine asks for a model that is not its session's.
-  if (ctx.model !== undefined && modelName(ctx.model) === modelName(asked)) {
+  if (runsOn(ctx, asked)) {
     rememberModel(ctx, model, registrant);
   }
 
