@@ -130,7 +130,7 @@ export function createEnableOperation(
  * runs no work of its own -- only invoking the returned operation does.
  *
  * Uninstall's binding is the one this module imports rather than builds: three
- * of its seven members are steps of the uninstall algorithm itself, private to
+ * of its six members are steps of the uninstall algorithm itself, private to
  * `uninstall.ts`, and exporting them to reassemble the binding here would leak
  * that module's internals to every importer (D-03).
  */

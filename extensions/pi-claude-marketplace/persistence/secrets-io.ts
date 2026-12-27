@@ -131,21 +131,6 @@ async function writePluginSecretsMember(
   await atomicWriteSecretJson(user.secretsJsonPath, Object.fromEntries(members));
 }
 
-/**
- * D-PO4-06: deletes every secret of the listed plugins in one write. Every
- * other plugin and every other member of `content` stays.
- */
-export async function deletePluginSecrets(
-  user: ScopedLocations,
-  content: Readonly<Record<string, unknown>>,
-  pluginIds: readonly string[],
-): Promise<void> {
-  const kept = Object.entries(pluginSecretsIn(content)).filter(
-    ([pluginId]) => !pluginIds.includes(pluginId),
-  );
-  await writePluginSecretsMember(user, content, Object.fromEntries(kept));
-}
-
 /** What one save changes in the secrets of one plugin. No key stands in both members. */
 export interface SecretsChange {
   readonly set: ReadonlyMap<string, string>;

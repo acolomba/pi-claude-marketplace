@@ -1,38 +1,7 @@
-import {
-  optionDeleteLines,
-  withOptionDeleteReason,
-} from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-delete.messaging.ts";
 import { piWithAllLoaded, piWithBothLoaded, piWithNothingLoaded } from "../mock-pi.ts";
 
-import type { OptionDeleteOutcome } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-delete.ts";
 import type { NotificationMessage } from "../../../../extensions/pi-claude-marketplace/shared/notification-types.ts";
-import type { CatalogFixture, FixtureMap } from "../fixture-types.ts";
-
-/** D-PO4-06: the result of an uninstall with this outcome for the saved options. */
-function optionDeleteFixture(
-  outcome: OptionDeleteOutcome,
-  expectedSeverity?: "warning",
-): CatalogFixture {
-  const row = withOptionDeleteReason(
-    {
-      status: "uninstalled",
-      name: "helper",
-      version: "1.0.0",
-      severity: "info",
-      needsReload: true,
-    },
-    "helper@official",
-    outcome,
-  );
-  return {
-    pi: piWithBothLoaded(),
-    ...(expectedSeverity !== undefined && { expectedSeverity }),
-    message: {
-      marketplaces: [{ name: "official", scope: outcome.scope, plugins: [row] }],
-      advisories: optionDeleteLines(outcome),
-    },
-  };
-}
+import type { FixtureMap } from "../fixture-types.ts";
 
 /** Catalog fixtures for the plugin uninstall command surface. */
 export const PLUGIN_UNINSTALL_FIXTURES: FixtureMap = {
@@ -81,37 +50,6 @@ export const PLUGIN_UNINSTALL_FIXTURES: FixtureMap = {
         ],
       },
     },
-
-    // D-PO4-06: only the project scope names the step for another project.
-    "success-options-deleted": optionDeleteFixture({
-      scope: "project",
-      deleted: ["helper@official"],
-    }),
-
-    // D-PO4-06: nobody knows whether the other scope still has the plugin.
-    "success-options-kept": optionDeleteFixture(
-      {
-        scope: "user",
-        deleted: [],
-        undecided: {
-          pluginIds: ["helper@official"],
-          scope: "project",
-          file: "state.json",
-          stores: ["options"],
-        },
-      },
-      "warning",
-    ),
-
-    // D-PO4-06: each file fails on its own, so the options are gone here.
-    "success-secrets-remain": optionDeleteFixture(
-      {
-        scope: "user",
-        deleted: ["helper@official"],
-        failed: [{ store: "secrets", pluginIds: ["helper@official"], reason: "unreadable" }],
-      },
-      "warning",
-    ),
 
     // WLIF-06: the removal took a workflow envelope off disk, so the command it
     // registered stays live until a reload. The `{stale workflow command}` token

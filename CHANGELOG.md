@@ -12,7 +12,7 @@
   - Values that are not sensitive are in the user scope's `claude-plugins.json`, also for a plugin that you installed in a project.
   - `configure` and `install --config` save a sensitive option in `claude-plugins.secrets.json` of the user scope, which only your user can read.
   - Only a plugin's hooks get a sensitive option. An MCP server that names one waits, also after you set it. A skill, command, or agent shows a fixed text in its place.
-  - The last uninstall of a plugin deletes its saved options and secrets, also with `--keep-data`. So do `prune` and `marketplace remove`. Every other command keeps them.
+  - An uninstall keeps a plugin's saved options and secrets, and a later install uses them again. To remove them, delete the plugin's entries in both files by hand.
   - A value that does not fit its option stops the hooks, MCP servers, skills, and commands that name it. `list` and `info` say why.
   - A value is plain text in skills, commands, and agents, so no command inside the value runs there.
   - A command that a skill's author wrote gets your value as shell text, as in Claude Code.

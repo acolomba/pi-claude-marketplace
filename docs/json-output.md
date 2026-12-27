@@ -244,8 +244,6 @@ Each section includes [Common fields](#common-fields). References to a body reus
 
 Command results or inventory, including an empty `marketplaces` array.
 
-After `uninstall`, `prune`, and `marketplace remove`, `advisories` also holds the lines on the saved options of the removed plugins: which ones are deleted, and which ones stayed or can still be there (D-PO4-06). A line names plugins, files, and entries, and never an option or a value. For the texts, see [`/claude:plugin uninstall`](output-catalog.md#claudeplugin-uninstall-pluginmarketplace).
-
 <!-- fields: kind:cascade -->
 
 <!-- use: common-fields -->

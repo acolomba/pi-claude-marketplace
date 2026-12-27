@@ -12,19 +12,12 @@ import { redactCauseChain } from "../../shared/redact-absolute-paths.ts";
 import { buildScopeDeclarationIndex } from "./dependency-index.ts";
 import { preparePruneRollback } from "./prune-rollback.ts";
 import { UNINSTALL_CONTEXT } from "./uninstall.messaging.ts";
-import {
-  finalizePrunedMembers,
-  memberOptionRow,
-  optionAdvisories,
-  removedKeys,
-  sweepOrphans,
-} from "./uninstall.ts";
+import { finalizePrunedMembers, sweepOrphans } from "./uninstall.ts";
 
 import type { NotificationContext } from "../../platform/pi-api.ts";
 import type { CompletionCache } from "../../shared/completion-cache.ts";
 import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { Scope } from "../../shared/types.ts";
-import type { OptionDeleteOutcome } from "./option-delete.ts";
 import type { PruneRestoreFailure, PruneRestoreOps, PruneRollback } from "./prune-rollback.ts";
 import type {
   ConfigLayerWrite,
@@ -170,31 +163,11 @@ async function finalizeCommittedMembers(
   return failures;
 }
 
-/**
- * D-PO4-06: deletes the saved options of each member that went. A member that
- * could not be removed is still installed, so it keeps its options.
- */
-async function deleteMemberOptions(
-  transaction: UninstallTransaction,
-  args: {
-    readonly cwd: string;
-    readonly scope: Scope;
-    readonly members: readonly PrunedMember[];
-  },
-): Promise<OptionDeleteOutcome> {
-  const { cwd, scope } = args;
-  const pluginIds = removedKeys(args.members);
-  return pluginIds.length === 0
-    ? { scope, deleted: [] }
-    : transaction.deleteSavedOptions({ cwd, scope, pluginIds });
-}
-
 function notifyCommitted(
   options: PrunePluginOptions,
   scope: Scope,
   members: Awaited<ReturnType<typeof sweepOrphans>>,
   cleanupFailures: readonly { readonly member: PrunedMember; readonly cause: unknown }[],
-  optionOutcome: OptionDeleteOutcome,
 ): void {
   if (members.length === 0) {
     notify(options.ctx, options.run, { kind: "prune-empty", scope });
@@ -207,32 +180,30 @@ function notifyCommitted(
     UNINSTALL_CONTEXT,
     members.map((member) => {
       const cleanupFailure = cleanupFailures.find((failure) => failure.member === member);
-      const row = memberOptionRow(member, optionOutcome);
       return {
         name: member.marketplace,
         scope,
         plugins: [
           cleanupFailure !== undefined
             ? {
-                ...row,
+                ...member.row,
                 severity: "warning" as const,
                 needsReload: true,
                 cause: redactCauseChain(
                   new Error(
-                    [row.cause, cleanupFailure.cause]
+                    [member.row.cause, cleanupFailure.cause]
                       .filter((cause) => cause !== undefined)
                       .map(errorMessage)
                       .join("; "),
                   ),
                 ),
               }
-            : row,
+            : member.row,
         ],
       };
     }),
     undefined,
     "single",
-    optionAdvisories(optionOutcome),
   );
 }
 
@@ -394,12 +365,7 @@ export function createPrunePlugin(
       keepData: false,
       transaction,
     });
-    const optionOutcome = await deleteMemberOptions(transaction, {
-      cwd: options.cwd,
-      scope,
-      members: outcome.members,
-    });
-    notifyCommitted(options, scope, outcome.members, cleanupFailures, optionOutcome);
+    notifyCommitted(options, scope, outcome.members, cleanupFailures);
     if (postCommitFailure !== undefined) {
       notify(options.ctx, options.run, {
         kind: "prune-committed-warning",

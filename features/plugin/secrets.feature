@@ -1,8 +1,8 @@
 Feature: Plugin secrets
 
   The user's secrets stand in claude-plugins.secrets.json, which only the user can read. A save of a
-  sensitive option puts the value there, and commands other than a save and an uninstall leave the
-  file as it is. A local marketplace stands in for a published one.
+  sensitive option puts the value there, and every command that saves no option leaves the file as
+  it is. A local marketplace stands in for a published one.
 
   Background:
     Given the marketplace "fixtures" is published as a dir source
@@ -769,5 +769,6 @@ Feature: Plugin secrets
       | marketplace name | marketplace scope | id             | name  | status      | reasons | scope | version |
       | fixtures         | user              | alpha@fixtures | alpha | uninstalled |         | user  | 1.0.0   |
     Then of all files below the home, the agent folder, and the project, these hold "dummy-value-7":
-      | file                           |
-      | {home}/harness/hook-runs.jsonl |
+      | file                                    |
+      | {agent dir}/claude-plugins.secrets.json |
+      | {home}/harness/hook-runs.jsonl          |

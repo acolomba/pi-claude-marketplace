@@ -1,4 +1,3 @@
-import { optionDeleteLines } from "../../../../extensions/pi-claude-marketplace/orchestrators/plugin/option-delete.messaging.ts";
 import { piWithBothLoaded } from "../mock-pi.ts";
 
 import type { FixtureMap } from "../fixture-types.ts";
@@ -26,30 +25,6 @@ export const PLUGIN_PRUNE_FIXTURES: FixtureMap = {
           },
         ],
         cardinality: "single",
-      },
-    },
-    // D-PO4-06: the options of a pruned dependency go too.
-    "actual-options-deleted": {
-      pi: piWithBothLoaded(),
-      message: {
-        marketplaces: [
-          {
-            name: "official",
-            scope: "project",
-            plugins: [
-              {
-                status: "uninstalled",
-                name: "shared-lib",
-                version: "2.0.0",
-                reasons: ["dependency pruned"],
-                severity: "info",
-                needsReload: true,
-              },
-            ],
-          },
-        ],
-        cardinality: "single",
-        advisories: optionDeleteLines({ scope: "project", deleted: ["shared-lib@official"] }),
       },
     },
     "committed-warning": {

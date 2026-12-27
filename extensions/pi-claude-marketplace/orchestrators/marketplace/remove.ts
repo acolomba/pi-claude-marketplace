@@ -59,10 +59,7 @@
 //        - marketplace data dir + clone dir (github/url sources; ONLY when the
 //          state record was deleted, so never after a failed plugin; MR-7)
 //        - cleanup failures are SWALLOWED silently per D-18-01.
-//   4. D-PO4-06 (standalone only): delete the saved options of the plugins
-//      that this remove uninstalled or whose declaration it took out of a
-//      config, under the user scope's own lock.
-//   5. Compose user-visible output via one `notify(opts.ctx, opts.run, ...)` call.
+//   4. Compose user-visible output via one `notify(opts.ctx, opts.run, ...)` call.
 //
 // D-02: hand-rolled try/catch loop (NOT the phase-ledger runner).
 // D-03 corollary: per-plugin order mirrors PU-1 (skills → commands → agents → MCP).
@@ -106,8 +103,6 @@ import {
 } from "../../transaction/with-state-guard.ts";
 import { collectPluginClonesLocked } from "../plugin/clone-gc.ts";
 import { buildScopeDeclarationIndex, withoutDisabledHolders } from "../plugin/dependency-index.ts";
-import { removalOptionLines, withOptionDeleteReason } from "../plugin/option-delete.messaging.ts";
-import { deleteSavedOptions } from "../plugin/option-delete.ts";
 import { applyPartialCascadeFold } from "../plugin/shared.ts";
 
 import { composeHeldRemovalCause, REMOVE_CONTEXT, type RemoveRowMsg } from "./remove.messaging.ts";
@@ -132,7 +127,6 @@ import type { NotificationRun } from "../../shared/notification-run.ts";
 import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ScopeDeclarationIndexResult } from "../plugin/dependency-index.ts";
-import type { OptionDeleteOutcome } from "../plugin/option-delete.ts";
 
 type RecordedSourceKind = "github" | "url" | "hosted" | "path" | "unknown";
 
@@ -365,27 +359,20 @@ function workflowKeptMember(plugins: readonly string[]): {
  * The standalone `(uninstalled)` child row of one unstaged plugin. D-SI-02 /
  * WISO-04: a plugin listed in `workflowKept` left a workflow file in place, so
  * its row says so. The row stays `info`, because the uninstall was carried out
- * in full. D-PO4-06: a plugin whose saved options are still there, or may be,
- * gets that reason too, and its row is a warning.
+ * in full.
  */
 function unstagedPluginRow(
   name: string,
-  marketplace: string,
   workflowKept: readonly string[],
-  optionOutcome: OptionDeleteOutcome,
 ): PluginUninstalledMessage {
-  return withOptionDeleteReason(
-    {
-      status: "uninstalled",
-      name,
-      ...(workflowKept.includes(name) && { reasons: ["workflow kept"] as const }),
-      // D-03/D-06: realized uninstall transition -> info, reloads.
-      severity: "info",
-      needsReload: true,
-    },
-    `${name}@${marketplace}`,
-    optionOutcome,
-  );
+  return {
+    status: "uninstalled",
+    name,
+    ...(workflowKept.includes(name) && { reasons: ["workflow kept"] as const }),
+    // D-03/D-06: realized uninstall transition -> info, reloads.
+    severity: "info",
+    needsReload: true,
+  };
 }
 
 /**
@@ -403,7 +390,6 @@ function emitPartialFailure(args: {
   workflowKept: readonly string[];
   failedPlugins: readonly FailedPluginCascade[];
   mcpConfigNotices: readonly McpConfigNotice[];
-  optionOutcome: OptionDeleteOutcome;
 }): RemoveMarketplaceOutcome {
   const {
     opts,
@@ -413,7 +399,6 @@ function emitPartialFailure(args: {
     workflowKept,
     failedPlugins,
     mcpConfigNotices,
-    optionOutcome,
   } = args;
   // I1 / PR #51: surface BOTH unstaged successes AND per-plugin failures
   // through the typed outcome. The apply cascade caller composes one row
@@ -449,9 +434,7 @@ function emitPartialFailure(args: {
         // carry the granular reasons).
         severity: "error",
         plugins: [
-          ...successfullyUnstaged.map((name) =>
-            unstagedPluginRow(name, opts.name, workflowKept, optionOutcome),
-          ),
+          ...successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept)),
           ...failedPlugins.map(({ name, cause }): PluginFailedMessage => ({
             status: "failed",
             name,
@@ -464,15 +447,7 @@ function emitPartialFailure(args: {
         ],
       },
     ];
-    notifyWithContext(
-      opts.ctx,
-      opts.run,
-      REMOVE_CONTEXT,
-      partialRows,
-      undefined,
-      "single",
-      optionAdvisories(optionOutcome),
-    );
+    notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, partialRows, undefined, "single");
     notifyMcpConfigNotices(opts.ctx, opts.run, mcpConfigNotices);
   }
 
@@ -557,36 +532,32 @@ type ExtensionPluginRow =
  * An `absent` or `invalid` layer is left untouched (never rewritten): the
  * other layer being invalid is NOT a CFG-03 abort (that is scoped to the
  * target layer in `runRemoveLockBody`).
- *
- * Answers the plugin keys that it took out of the layer.
  */
 async function cascadeRemoveFromLayer(
   configPath: string,
   scopeRoot: string,
   marketplace: string,
-): Promise<readonly string[]> {
+): Promise<void> {
   const cfg = await loadConfig(configPath);
   if (cfg.status !== "valid") {
-    return [];
+    return;
   }
 
   const suffix = `@${marketplace}`;
   const declaresMarketplace = ownValue(cfg.config.marketplaces, marketplace) !== undefined;
-  const declaredPluginIds = Object.keys(cfg.config.plugins ?? {}).filter((key) =>
+  const declaresPluginUnderIt = Object.keys(cfg.config.plugins ?? {}).some((key) =>
     key.endsWith(suffix),
   );
-  if (!declaresMarketplace && declaredPluginIds.length === 0) {
-    return [];
+  if (!declaresMarketplace && !declaresPluginUnderIt) {
+    return;
   }
 
   await deleteMarketplaceConfigEntryWithCascade(cfg.config, configPath, scopeRoot, marketplace);
-  return declaredPluginIds;
 }
 
 /**
  * Commit the full-remove success branch: delete the marketplace from state and
- * fire the cascade config write-back (skipped in orchestrated mode). Answers
- * the plugin keys that the write-back took out of the config.
+ * fire the cascade config write-back (skipped in orchestrated mode).
  */
 async function commitFullRemove(args: {
   readonly tx: { readonly state: { marketplaces: Record<string, unknown> } };
@@ -594,7 +565,7 @@ async function commitFullRemove(args: {
   readonly locations: ScopedLocations;
   readonly orchestrated: boolean;
   readonly deleteRecord: boolean;
-}): Promise<readonly string[]> {
+}): Promise<void> {
   const { tx, marketplace, locations, orchestrated } = args;
   if (args.deleteRecord) {
     // eslint-disable-next-line @typescript-eslint/no-dynamic-delete -- state.marketplaces is a dynamic-key Record<string, ...>.
@@ -610,7 +581,7 @@ async function commitFullRemove(args: {
   // may live only in claude-plugins.local.json, and a write-back would
   // clobber a per-machine override.
   if (orchestrated) {
-    return [];
+    return;
   }
 
   // Cross-layer sweep: both `claude-plugins.json` and
@@ -619,11 +590,8 @@ async function commitFullRemove(args: {
   // the other layer; cleaning only the target layer leaves it as a
   // perpetual dangling-reference. Each layer is loaded fresh and swept
   // independently (WR-02 no-op guard per file, NFR-1 atomic save per file).
-  const { baseConfigJsonPath, localConfigJsonPath, scopeRoot } = locations;
-  return [
-    ...(await cascadeRemoveFromLayer(baseConfigJsonPath, scopeRoot, marketplace)),
-    ...(await cascadeRemoveFromLayer(localConfigJsonPath, scopeRoot, marketplace)),
-  ];
+  await cascadeRemoveFromLayer(locations.baseConfigJsonPath, locations.scopeRoot, marketplace);
+  await cascadeRemoveFromLayer(locations.localConfigJsonPath, locations.scopeRoot, marketplace);
 }
 
 /** A layer gate verdict that stops a standalone remove before any change. */
@@ -752,8 +720,7 @@ function layerRemovalEntries(
  * kept dependency record remains under it. That record stays with its data
  * directory and clone while the config no longer declares the marketplace,
  * which the reconcile planner keeps while it holds a dependency record.
- * Answers whether the record was deleted, and the plugin keys that left the
- * config.
+ * Answers whether the record was deleted.
  */
 async function commitRemove(args: {
   readonly tx: { readonly state: { marketplaces: Record<string, unknown> } };
@@ -763,26 +730,16 @@ async function commitRemove(args: {
   readonly locations: ScopedLocations;
   readonly targetConfigPath: string;
   readonly orchestrated: boolean;
-}): Promise<Omit<RemoveLockResult, "sourceKind">> {
+}): Promise<boolean> {
   const { tx, marketplace, locations, orchestrated } = args;
   if (args.plan.layerOnly) {
-    const undeclaredPluginIds = await cascadeRemoveFromLayer(
-      args.targetConfigPath,
-      locations.scopeRoot,
-      marketplace,
-    );
-    return { recordDeleted: false, undeclaredPluginIds };
+    await cascadeRemoveFromLayer(args.targetConfigPath, locations.scopeRoot, marketplace);
+    return false;
   }
 
   const deleteRecord = Object.keys(args.record.plugins).length === 0;
-  const undeclaredPluginIds = await commitFullRemove({
-    tx,
-    marketplace,
-    locations,
-    orchestrated,
-    deleteRecord,
-  });
-  return { recordDeleted: deleteRecord, undeclaredPluginIds };
+  await commitFullRemove({ tx, marketplace, locations, orchestrated, deleteRecord });
+  return deleteRecord;
 }
 
 /**
@@ -922,13 +879,10 @@ async function cascadeDependencies(
 /**
  * What the lock body leaves for the post-guard cleanup: the recorded
  * `source.kind` (github clone retention) and whether the state record is gone.
- * D-PO4-06: `undeclaredPluginIds` are the `<plugin>@<marketplace>` keys that the
- * remove took out of the config, for the deletion of the saved options.
  */
 interface RemoveLockResult {
   readonly sourceKind: RecordedSourceKind | undefined;
   readonly recordDeleted: boolean;
-  readonly undeclaredPluginIds: readonly string[];
 }
 
 /**
@@ -983,7 +937,7 @@ async function runRemoveLockBody(args: {
     // save the (unchanged) state and let the post-guard arm emit the
     // header-only `(removed)` row.
     await tx.save();
-    return { sourceKind: undefined, recordDeleted: true, undeclaredPluginIds: [] };
+    return { sourceKind: undefined, recordDeleted: true };
   }
 
   const plan = orchestrated
@@ -1040,21 +994,20 @@ async function runRemoveLockBody(args: {
   }
 
   // MR-7: a failed plugin keeps the record and writes no config.
-  const committed =
-    failedPlugins.length === 0
-      ? await commitRemove({
-          tx,
-          record,
-          plan,
-          marketplace: opts.name,
-          locations,
-          targetConfigPath,
-          orchestrated,
-        })
-      : { recordDeleted: false, undeclaredPluginIds: [] };
+  const recordDeleted =
+    failedPlugins.length === 0 &&
+    (await commitRemove({
+      tx,
+      record,
+      plan,
+      marketplace: opts.name,
+      locations,
+      targetConfigPath,
+      orchestrated,
+    }));
 
   await tx.save();
-  return { sourceKind, ...committed };
+  return { sourceKind, recordDeleted };
 }
 
 /**
@@ -1385,40 +1338,6 @@ function dropRemovedHooks(
 }
 
 /**
- * D-PO4-06: deletes the saved options of the plugins that this remove
- * uninstalled or took out of the config. The second group holds a plugin that
- * an earlier remove uninstalled before it failed for another plugin: that
- * remove wrote no config (MR-7), so the options stayed for the declaration. The
- * deletion runs after the state is saved and the lock released, because it
- * takes the lock of the user scope, which the remove may have held. `apply` and a load reach the remove in orchestrated mode. There the
- * user edited a file and did not ask for an uninstall, so the options stay
- * (D-PO4-07).
- */
-async function deleteRemovedPluginOptions(
-  opts: RemoveMarketplaceOptions,
-  orchestrated: boolean,
-  scope: Scope,
-  successfullyUnstaged: readonly string[],
-  undeclaredPluginIds: readonly string[],
-): Promise<OptionDeleteOutcome> {
-  const unstagedIds = successfullyUnstaged.map((plugin) => `${plugin}@${opts.name}`);
-  const pluginIds = [...new Set([...unstagedIds, ...undeclaredPluginIds])];
-  if (orchestrated || pluginIds.length === 0) {
-    return { scope, deleted: [] };
-  }
-
-  return deleteSavedOptions({ cwd: opts.cwd, scope, pluginIds });
-}
-
-/** D-PO4-06: the `advisories` member, omitted when there is nothing to say. */
-function optionAdvisories(outcome: OptionDeleteOutcome): {
-  readonly advisories?: readonly string[];
-} {
-  const advisories = removalOptionLines(outcome);
-  return advisories.length === 0 ? {} : { advisories };
-}
-
-/**
  * RECON-03: returns `RemoveMarketplaceOutcome` in orchestrated mode and
  * `undefined` in standalone mode.
  *
@@ -1501,11 +1420,7 @@ async function runRemoveOutcome(
   const workflowKept: string[] = []; // the ones among them that left a workflow file in place
   const mcpConfigNotices: McpConfigNotice[] = [];
   const hooksDropped: string[] = [];
-  let removal: RemoveLockResult = {
-    sourceKind: undefined,
-    recordDeleted: false,
-    undeclaredPluginIds: [],
-  };
+  let removal: RemoveLockResult = { sourceKind: undefined, recordDeleted: false };
 
   // CFG-03 sentinel: a synthetic throw signaling the lock body aborted on an
   // invalid config. The catch arm BELOW maps it to the structured failed row.
@@ -1559,14 +1474,6 @@ async function runRemoveOutcome(
     sourceKindAtRecord: removal.sourceKind,
   });
 
-  const optionOutcome = await deleteRemovedPluginOptions(
-    opts,
-    orchestrated,
-    resolved.scope,
-    successfullyUnstaged,
-    removal.undeclaredPluginIds,
-  );
-
   // One MarketplaceNotificationMessage per outcome, emitted via one
   // notify(opts.ctx, opts.run, ...) call; `plugins[]` carries one
   // PluginUninstalledMessage per successfully unstaged plugin (D-22-02).
@@ -1587,12 +1494,11 @@ async function runRemoveOutcome(
       workflowKept,
       failedPlugins,
       mcpConfigNotices,
-      optionOutcome,
     });
   }
 
   if (!orchestrated) {
-    emitCleanRemoval(opts, resolved.scope, successfullyUnstaged, workflowKept, optionOutcome);
+    emitCleanRemoval(opts, resolved.scope, successfullyUnstaged, workflowKept);
     notifyMcpConfigNotices(opts.ctx, opts.run, mcpConfigNotices);
   }
 
@@ -1630,21 +1536,6 @@ function rethrowWithMcpConfigNotices(
 }
 
 /**
- * D-PO4-06: whether the options of a plugin that has no row in this result are
- * still there, or may be. An earlier remove uninstalled that plugin, so only
- * the row of the marketplace can carry the warning.
- */
-function keepsOptionsWithoutRow(
-  { undecided, failed }: OptionDeleteOutcome,
-  marketplace: string,
-  successfullyUnstaged: readonly string[],
-): boolean {
-  const withRow = new Set(successfullyUnstaged.map((plugin) => `${plugin}@${marketplace}`));
-  const kept = [undecided, ...(failed ?? [])].flatMap((entries) => entries?.pluginIds ?? []);
-  return kept.some((pluginId) => !withRow.has(pluginId));
-}
-
-/**
  * CMC-31 CLEAN (D-22-02): the standalone row for a removal whose whole plugin
  * cascade succeeded. mp.status="removed"; plugins[] carries one
  * PluginUninstalledMessage per successfullyUnstaged plugin (○ icon). The
@@ -1662,28 +1553,14 @@ function emitCleanRemoval(
   scope: Scope,
   successfullyUnstaged: readonly string[],
   workflowKept: readonly string[],
-  optionOutcome: OptionDeleteOutcome,
 ): void {
   const removedRows: Single<MarketplaceRows<RemoveRowMsg>> = [
     {
       name: opts.name,
       scope,
       status: "removed",
-      ...(keepsOptionsWithoutRow(optionOutcome, opts.name, successfullyUnstaged) && {
-        severity: "warning" as const,
-      }),
-      plugins: successfullyUnstaged.map((name) =>
-        unstagedPluginRow(name, opts.name, workflowKept, optionOutcome),
-      ),
+      plugins: successfullyUnstaged.map((name) => unstagedPluginRow(name, workflowKept)),
     },
   ];
-  notifyWithContext(
-    opts.ctx,
-    opts.run,
-    REMOVE_CONTEXT,
-    removedRows,
-    undefined,
-    "single",
-    optionAdvisories(optionOutcome),
-  );
+  notifyWithContext(opts.ctx, opts.run, REMOVE_CONTEXT, removedRows, undefined, "single");
 }

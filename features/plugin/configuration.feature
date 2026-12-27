@@ -416,11 +416,12 @@ Feature: Plugin configuration
       | install third@fixtures                    |
       | disable demo@fixtures                     |
       | enable other@fixtures                     |
-      | uninstall other@fixtures                  |
+      | uninstall demo@fixtures                   |
       | import                                    |
       | autoapply on                              |
       | reset                                     |
       | marketplace add {home}/marketplaces/tools |
+      | marketplace remove fixtures               |
       | marketplace autoupdate fixtures           |
 
   Scenario: Apply keeps the saved options in the user's config (D-PO1-01)

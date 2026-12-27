@@ -571,31 +571,20 @@ Both commands refuse a value of the last case too, because a text under its limi
 
 No message of this extension repeats a value that you typed or saved (D-PO1-09). The messages name the option and its rule. If you type a secret and forget the option name before it, the message says `This plugin has no option with a name that you typed.` and lists the names of the options (`features/plugin/configure.feature`). It repeats a name only when it is the name of an option in another letter case.
 
-#### When saved options go away
+#### Saved options after an uninstall
 
-`uninstall`, `uninstall --prune`, `prune`, and `marketplace remove` delete the saved options and the secrets of a plugin when they remove its last installation (D-PO4-06, `features/plugin/uninstall.feature`, `features/plugin/prune.feature`, `features/marketplace/remove.feature`). `--keep-data` keeps only the data folder. `marketplace remove` also deletes the options of a plugin that it takes out of the config and that was never installed (`test/orchestrators/marketplace/remove.test.ts`).
+An uninstall keeps the saved options and the secrets of the plugin (D-PO-05, `features/plugin/uninstall.feature`, `features/plugin/prune.feature`, `features/marketplace/remove.feature`). They stay in the user's `claude-plugins.json` and `claude-plugins.secrets.json`, because another project can still use them. This holds for `uninstall`, `prune`, and `marketplace remove` in both scopes, also when no installation of the plugin is left. The flags `--prune` and `--keep-data` change nothing here.
 
-The options stay while the other scope still has the plugin, enabled or disabled, or names it in its config. The result says nothing about them then. The options also stay when the `state.json`, the `claude-plugins.json`, or the `claude-plugins.local.json` of the other scope cannot be read. The row then says `{unreadable}`, and the result says how to delete the options by hand. If `marketplace remove` keeps the options of a plugin that has no row, the warning stands on the row of the marketplace.
+When you install the same `<plugin>@<marketplace>` again and run `/reload`, the plugin uses the saved values again. The result of an uninstall does not mention them.
 
-An uninstall looks at the user scope and at the project in which Pi runs. Pi has no list of your other projects, so an uninstall can delete values that another project still needs. After an uninstall from a project, the result says so:
+`update`, `reinstall`, `disable`, `enable`, `import`, `autoapply`, `apply`, and `reset` keep the options and the secrets too (D-PO4-07, `features/plugin/secrets.feature`). An update that drops an option keeps its value under the old key.
 
-```text
-Deleted the saved options of demo@fixtures. If another project uses demo@fixtures, save its options there again with /claude:plugin configure demo@fixtures KEY=VALUE.
-```
+No command deletes the saved values of a plugin, so a secret stays in its file as plain text until you remove it. To remove the values of `demo@fixtures` by hand, delete these two entries:
 
-After an uninstall from the user scope, the result does not say that the options are gone, as in Claude Code. `marketplace remove` names the plugins in both scopes.
+- `"demo@fixtures"` under `"pluginConfigs"` in the user's `claude-plugins.json`
+- `"demo@fixtures"` under `"pluginSecrets"` in the user's `claude-plugins.secrets.json`
 
-When a file with saved values cannot be read or written, the plugin is uninstalled all the same. The result is a warning that names the file and the entry, for example:
-
-```text
-Saved secrets for demo@fixtures may not have been deleted. To remove them, make sure that the user's claude-plugins.secrets.json is readable and valid JSON, and then delete the entry "demo@fixtures" under "pluginSecrets". You can also revoke the secrets with their provider.
-```
-
-While `claude-plugins.secrets.json` cannot be read, you get this warning for a plugin without secrets too, because the extension cannot know that it has none.
-
-`update`, `reinstall`, `disable`, `enable`, `import`, `autoapply`, `apply`, and `reset` keep the options and the secrets (D-PO4-07, `features/plugin/secrets.feature`). They also stay when you take a plugin out of the config and `apply` uninstalls it, and no later command deletes them unless you install the plugin again and then uninstall it. An update that drops an option keeps its value under the old key.
-
-To delete the options yourself, take the entry of the plugin out of both files.
+Keep the entries of the other plugins. Then run `/reload`.
 
 #### Differences from Claude Code
 
@@ -614,7 +603,7 @@ To delete the options yourself, take the entry of the plugin out of both files.
 - Claude Code repeats a typed secret in some of its refusals. This extension repeats none. Reason: a project decision (D-PO4-05).
 - Claude Code names each option that the plugin does not declare. This extension says only that there is one, because the name can be a part of a secret. Reason: a project decision (D-PO1-09).
 - Claude Code gives a secret to an MCP server in plain text. Here a server that names a secret is held back. Reason: a project decision for this release (D-PO4-04).
-- Claude Code keeps the saved options while another project has the plugin, because it has a list of the projects. Here an uninstall can delete them, and an uninstall from a project says so. Reason: a Pi capability gap, because Pi has no such list (D-PO4-06).
+- Claude Code deletes the saved options and the secrets of a plugin with its last installation. This extension keeps them. Reason: a project decision, because Pi has no list of the projects that have the plugin (D-PO-05).
 - A skill or a command that names a `required` option with no value does not start. Claude Code sends the reference to the model as text. Reason: a project decision (D-PO-03, D-PO3-04).
 - A hook that names only the variable of a `required` option with no value does not start. Claude Code runs the hook without the variable. Reason: a project decision (D-PO3-04).
 - The message about an option that is not set names `/claude:plugin configure`. Claude Code names `/plugin manage`. Reason: Pi has no such command (D-PO3-04).

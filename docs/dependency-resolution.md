@@ -250,7 +250,7 @@ Run `prune` to remove orphaned dependency installs without uninstalling a named 
 
 Only records installed as dependencies qualify. A record stays if any installed plugin in the same scope declares it, even when that plugin is disabled. A plugin installed by name also stays. The sweep repeats until no more records qualify. Each removed dependency has an `(uninstalled) {dependency pruned}` row under its marketplace.
 
-Like `uninstall`, `prune` and `uninstall --prune` also delete the saved options and the secrets of each plugin that they remove, unless the other scope still has the plugin (D-PO4-06, `features/plugin/prune.feature`). See [When saved options go away](env-vars.md#when-saved-options-go-away).
+Like `uninstall`, `prune` and `uninstall --prune` keep the saved options and the secrets of each plugin that they remove (D-PO-05, `features/plugin/prune.feature`). See [Saved options after an uninstall](env-vars.md#saved-options-after-an-uninstall).
 
 Like `uninstall --prune`, `prune` deletes the `enabled: false` entry of each dependency that it removes from the config files of the scope. If its state save then fails, `prune` puts both config files back. A file that another program changed in the meantime keeps that change, the failure row names it, and the recovery backup keeps the original.
 
@@ -267,7 +267,7 @@ If no dependency qualifies, both commands report `Nothing to prune in user scope
 
 `marketplace remove` uninstalls the plugins of the marketplace, and it treats their dependencies with the same care as `uninstall`. A dependency goes only when no plugin that stays declares it. This includes a plugin of another marketplace and a plugin that the other layer keeps. A dependency that stays keeps its marketplace recorded and listed, even when no layer declares that marketplace any more. A dependency that the remove takes shows a plain `(uninstalled)` row.
 
-The remove also deletes the saved options and the secrets of each plugin that it removes, unless the other scope still has the plugin (D-PO4-06, `features/marketplace/remove.feature`). The result names each plugin whose saved options it deleted. See [When saved options go away](env-vars.md#when-saved-options-go-away).
+The remove keeps the saved options and the secrets of each plugin that it removes (D-PO-05, `features/marketplace/remove.feature`). See [Saved options after an uninstall](env-vars.md#saved-options-after-an-uninstall).
 
 A remove from one layer takes only the plugins that layer declares, and only the dependencies that those plugins alone needed. The marketplace stays recorded while the other layer still declares it. A plugin installed as a dependency follows that rule even when the layer declares it.
 
