@@ -12,6 +12,7 @@
   - Before you remove this extension, uninstall or disable your plugins, because their agents now need it. After a downgrade, reinstall them.
   - `opus` and `best` now select Opus 5.6, and `sonnet` and `opusplan` select Sonnet 5.6, in skills, commands, and hooks.
   - If the session's provider lacks that version, its next older model of the same family runs. Before, the session's model ran.
+  - For a full id such as `claude-sonnet-4-5`, the nearest newer model of that provider runs if it has no older one. To keep one exact model, write `provider/id`.
   - If the provider of the conversation has no model of an agent's family, another provider with a key gets the agent's prompt. Set `subagents.modelScope` to prevent that.
   - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if the session's provider lacks their own version.
   - A call that starts an agent can now name `opus`, `sonnet`, `haiku`, or `fable`.

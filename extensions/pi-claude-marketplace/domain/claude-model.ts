@@ -11,8 +11,9 @@
 // D-CPL4-02: a value also gives the older versions of its family, newest
 // first. All of them are tried on the session's provider before the first one
 // is tried on another provider with a key, because Claude Code steps down
-// inside its one provider, and a prompt goes to another provider only when the
-// session's has no model of the family. The step never leaves the family.
+// inside its one provider. There a full id gives the newer versions too, nearest
+// first, after the older ones. So a prompt goes to another provider only when
+// the session's has no model of the family. The step never leaves the family.
 //
 // D-CPL4-09: Claude Code keeps an agent on the version of the session's model
 // when the agent names that model's family. The rule does not hold for a skill
@@ -165,25 +166,42 @@ function exactChoice<M extends ModelRef>(
   return snapshot.all.some((candidate) => isModel(candidate, provider, id)) ? NO_KEY : undefined;
 }
 
+/** The versions of one family that can stand in for a name, newest first. */
+interface OtherVersions {
+  readonly newer: readonly MappedName[];
+  readonly older: readonly MappedName[];
+}
+
 /**
- * The other versions of the family of `name` that can stand in for it, newest
- * first: the older ones, or with `anyVersion` the newer ones too. A name
- * without a version has no family, so nothing can stand in for it.
+ * The other versions of the family of `name`. A name without a version has no
+ * family, so nothing can stand in for it.
  */
-function otherVersions(name: string, anyVersion: boolean): readonly MappedName[] {
+function otherVersions(name: string): OtherVersions {
   const start = VERSIONS.findIndex((version) => version.name === name);
   const family = VERSIONS[start]?.family;
-  return VERSIONS.slice(anyVersion ? 0 : start + 1)
-    .filter((version) => version.family === family && version.name !== name)
-    .map((version) => ({ mapped: version.name, name: version.name, wanted: name }));
+  const inFamily = (versions: readonly ModelVersion[]): MappedName[] =>
+    versions
+      .filter((version) => version.family === family)
+      .map((version) => ({ mapped: version.name, name: version.name, wanted: name }));
+  return {
+    newer: inFamily(VERSIONS.slice(0, start)),
+    older: inFamily(VERSIONS.slice(start + 1)),
+  };
+}
+
+/** The names to try on the session's provider and those to try on the others. */
+interface NamesToTry {
+  readonly own: readonly MappedName[];
+  readonly others: readonly MappedName[];
 }
 
 /**
  * D-CPL4-02: the names to try for a word of the table or for a `claude-` id,
  * first choice first, with one `[1m]` left out. A value that is neither gives
- * none, and an id with no name of the table gives only itself.
+ * none, and an id with no name of the table gives only itself. The names for the
+ * session's provider also hold the newer versions of a full id.
  */
-function namesToTry(value: string, sessionProvider: string | undefined): readonly MappedName[] {
+function namesToTry(value: string, sessionProvider: string | undefined): NamesToTry {
   const plain = value.toLowerCase().endsWith(LONG_CONTEXT_SUFFIX)
     ? value.slice(0, -LONG_CONTEXT_SUFFIX.length)
     : value;
@@ -191,14 +209,26 @@ function namesToTry(value: string, sessionProvider: string | undefined): readonl
   const bedrockHaiku = alias === MODEL_MAP.get("haiku") && sessionProvider === BEDROCK_PROVIDER;
   const mapped = bedrockHaiku ? BEDROCK_HAIKU : (alias ?? fullModelId(plain));
   if (mapped === undefined) {
-    return [];
+    return { own: [], others: [] };
   }
 
   const name = canonicalModelName(mapped);
   const first = { mapped: foldedId(mapped), name };
-  return name === undefined
-    ? [first]
-    : [first, ...otherVersions(name, bedrockHaiku || RETIRED_NAMES.has(name))];
+  if (name === undefined) {
+    return { own: [first], others: [first] };
+  }
+
+  const { newer, older } = otherVersions(name);
+  if (bedrockHaiku || RETIRED_NAMES.has(name)) {
+    const newestFirst = [first, ...newer, ...older];
+    return { own: newestFirst, others: newestFirst };
+  }
+
+  const steppingDown = [first, ...older];
+  return {
+    own: alias === undefined ? [...steppingDown, ...[...newer].reverse()] : steppingDown,
+    others: steppingDown,
+  };
 }
 
 function namesModel(id: string, { mapped, name }: MappedName): boolean {
@@ -290,8 +320,8 @@ function firstVersion<M extends ModelRef>(
  * names. A value that is not a string, is empty, or is `inherit` gives no
  * model. The model returned is the object of `snapshot.available`.
  * D-CPL4-02: every version of the family is tried on the session's provider
- * before the first one on the others, so an older version there wins over a
- * newer one elsewhere.
+ * before the first one on the others, so another version there wins over the
+ * named one elsewhere.
  */
 export function resolveClaudeModel<M extends ModelRef>(
   raw: unknown,
@@ -313,11 +343,15 @@ export function resolveClaudeModel<M extends ModelRef>(
 
   const { session, all, available } = snapshot;
   const names = namesToTry(value, session?.provider);
-  const own = available.filter(({ provider }) => provider === session?.provider);
-  const others = available.filter(({ provider }) => provider !== session?.provider);
+  const isOwn = ({ provider }: M): boolean => provider === session?.provider;
+  const own = available.filter(isOwn);
+  const others = available.filter((model) => !isOwn(model));
+  const namedBy = (model: M): readonly MappedName[] => (isOwn(model) ? names.own : names.others);
   return (
-    firstVersion(names, own, snapshot) ??
-    firstVersion(names, others, snapshot) ??
-    (names.some((name) => all.some((model) => namesModel(model.id, name))) ? NO_KEY : UNKNOWN)
+    firstVersion(names.own, own, snapshot) ??
+    firstVersion(names.others, others, snapshot) ??
+    (all.some((model) => namedBy(model).some((name) => namesModel(model.id, name)))
+      ? NO_KEY
+      : UNKNOWN)
   );
 }

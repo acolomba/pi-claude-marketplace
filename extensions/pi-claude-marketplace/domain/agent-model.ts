@@ -14,7 +14,8 @@
 // long, gives no id.
 //
 // `-or-older` keeps the bare id of a real model free: pi-subagents refuses a
-// bare id that two providers offer.
+// bare id that two providers offer. The suffix is only a name: a newer version
+// can run too, when the session's provider has nothing else (D-CPL4-02).
 
 import { resolveClaudeModel } from "./claude-model.ts";
 import { canonicalModelName } from "./components/hooks/claude-model-names.ts";

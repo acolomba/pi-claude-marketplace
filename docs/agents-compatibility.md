@@ -13,7 +13,7 @@ An agent runs on the `model` of its file, as in Claude Code, and no flag is need
 | `model` in the agent file                              | Claude Code | Pi  | The model that runs                                                                                                                                                                                                                                        |
 | ------------------------------------------------------ | ----------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sonnet`, `opus`, `haiku`, `fable`, `best`, `opusplan` | `✓`         | `✓` | The newest model of the family that the provider of the conversation offers, chosen when the agent starts (D-CPL4-02, D-CPL4-03). If it offers none, [another provider](#which-provider-gets-the-prompt) runs the agent. One `[1m]` at the end is ignored. |
-| A full id, such as `claude-opus-4-8`                   | `✓`         | `✓` | That version, or the next older one of its family, chosen in the same order of providers. It never selects a newer one, except for Opus 4.0 and 4.1.                                                                                                       |
+| A full id, such as `claude-opus-4-8`                   | `✓`         | `✓` | That version, or [another one](#which-provider-gets-the-prompt) of its family that the provider of the conversation offers. If it offers none, another provider runs the agent on that version or an older one.                                            |
 | `provider/id`, such as `openai/gpt-5`                  | `✗`         | `✓` | Exactly that model of Pi. The id can hold a colon.                                                                                                                                                                                                         |
 | `inherit`, or no `model`                               | `✓`         | `✓` | The model of the conversation. For an agent with no `model`, steps 4 and 5 of [the order](#which-setting-wins) come first.                                                                                                                                 |
 | A model that you cannot run                            | `✗`         | `⚠` | The model of the conversation, with a warning. Claude Code ends the agent. Not decided yet (`frontmatter.agent.model`).                                                                                                                                    |
@@ -22,12 +22,11 @@ The page about skills lists [which model each name selects](skills-commands-comp
 
 ### Which provider gets the prompt
 
-A subagent stays on the provider of the conversation while that provider has a key and any model of the family that the agent may run. So an older version there wins over a newer one of another provider (D-CPL4-02).
+A subagent stays on the provider of the conversation while that provider has a key and any model of the family that the agent may run. So an older version there wins over a newer one of another provider (D-CPL4-02). For a full id, a newer version there also wins over the named one of another provider. Pi tries the named version first, then the older ones from the newest down, and then the newer ones from the nearest up. For Opus 4.0 and 4.1, which are retired, the newest Opus comes right after the named version. Claude Code steps to a newer version only for these two. A newer model can cost more. To keep one exact model, write `provider/id`.
 
-If the provider of the conversation has no such model, the agent runs on another provider for which Pi has a key. The prompt of the agent and the files that it reads then go to that provider, and Pi shows no notice. Two more cases send them to another provider:
+If the provider of the conversation has no such model, the agent runs on another provider for which Pi has a key. The prompt of the agent and the files that it reads then go to that provider, and Pi shows no notice. One more case sends them to another provider:
 
 - The agent file names a `provider/id`. Read the agent files of a plugin before you install it.
-- The agent file names a full id, and the provider of the conversation has only newer versions of that family.
 
 Pi also counts keys that you did not give to Pi itself. A variable of your shell, such as `OPENROUTER_API_KEY`, `HF_TOKEN`, or `AWS_PROFILE`, and the login file of the Google Cloud program each count as a key.
 
