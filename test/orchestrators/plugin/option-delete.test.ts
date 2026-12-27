@@ -2,10 +2,21 @@
 //
 // Each case states what the two scopes still hold after an uninstall in a
 // case-owned hermetic tree, runs the deletion, and compares its answer and the
-// bytes of the user's config file.
+// bytes of the user's config file and secrets file.
 
 import assert from "node:assert/strict";
-import { access, mkdir, readFile, readlink, symlink, writeFile } from "node:fs/promises";
+import fs from "node:fs";
+import {
+  access,
+  chmod,
+  mkdir,
+  readFile,
+  readlink,
+  stat,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -42,6 +53,17 @@ const WITHOUT_DEMO = {
   pluginConfigs: { "other@catalog": { options: { region: "eu" } } },
 };
 
+/** The secrets of the uninstalled plugin and of another one, with another member before them. */
+const SECRETS = {
+  note: "kept",
+  pluginSecrets: { "demo@catalog": { token: MARKED }, "other@catalog": { token: "dummy" } },
+};
+
+const SECRETS_WITHOUT_DEMO = {
+  note: "kept",
+  pluginSecrets: { "other@catalog": { token: "dummy" } },
+};
+
 interface Tree {
   readonly cwd: string;
   readonly user: ScopedLocations;
@@ -65,6 +87,13 @@ async function store(tree: Tree, config: unknown = STORED): Promise<string> {
   return text;
 }
 
+/** Writes the user's secrets file and gives its text. */
+async function storeSecrets(tree: Tree, secrets: unknown = SECRETS): Promise<string> {
+  const text = JSON.stringify(secrets);
+  await writeText(tree.user.secretsJsonPath, text);
+  return text;
+}
+
 async function record(loc: ScopedLocations, plugin: string, enabled = true): Promise<void> {
   const demo = pluginRecord("/sources/catalog/demo", enabled);
   await seedState(loc.extensionRoot, stateFor(loc.scope, "/sources/catalog", { [plugin]: demo }));
@@ -76,6 +105,10 @@ async function deleteDemo(tree: Tree, scope: Scope): Promise<OptionDeleteOutcome
 
 async function storedConfig(tree: Tree): Promise<unknown> {
   return JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+}
+
+async function storedSecrets(tree: Tree): Promise<unknown> {
+  return JSON.parse(await readFile(tree.user.secretsJsonPath, "utf8"));
 }
 
 function otherOf(scope: Scope): Scope {
@@ -163,7 +196,12 @@ for (const { scope, file, member } of [
   { scope: "project", file: "state.json", member: "stateJsonPath" },
   { scope: "project", file: "claude-plugins.local.json", member: "localConfigJsonPath" },
 ] as const) {
-  const undecided = { pluginIds: ["demo@catalog"], scope: otherOf(scope), file };
+  const undecided = {
+    pluginIds: ["demo@catalog"],
+    scope: otherOf(scope),
+    file,
+    stores: ["options"],
+  };
 
   test(`D-PO4-06: keeps the entry after an uninstall in ${scope} scope and names ${file} of the other scope that is no JSON`, async (t) => {
     // arrange
@@ -212,7 +250,12 @@ for (const { title, prepare } of [
     assert.deepStrictEqual(outcome, {
       scope: "project",
       deleted: [],
-      undecided: { pluginIds: ["demo@catalog"], scope: "user", file: "claude-plugins.json" },
+      undecided: {
+        pluginIds: ["demo@catalog"],
+        scope: "user",
+        file: "claude-plugins.json",
+        stores: ["options"],
+      },
     });
   });
 }
@@ -231,7 +274,12 @@ test("D-PO4-06: a folder of the other scope's record that is a link with no targ
   assert.deepStrictEqual(outcome, {
     scope: "user",
     deleted: [],
-    undecided: { pluginIds: ["demo@catalog"], scope: "project", file: "state.json" },
+    undecided: {
+      pluginIds: ["demo@catalog"],
+      scope: "project",
+      file: "state.json",
+      stores: ["options"],
+    },
   });
   assert.deepStrictEqual(await storedConfig(tree), STORED);
 });
@@ -408,7 +456,7 @@ for (const { title, text } of [
     assert.deepStrictEqual(outcome, {
       scope: "user",
       deleted: [],
-      failed: { pluginIds: ["demo@catalog"], reason: "unreadable" },
+      failed: [{ store: "options", pluginIds: ["demo@catalog"], reason: "unreadable" }],
     });
     assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), text);
   });
@@ -443,7 +491,7 @@ test("NFR-10: a user config that is a link fails the deletion as unreadable, and
   assert.deepStrictEqual(outcome, {
     scope: "project",
     deleted: [],
-    failed: { pluginIds: ["demo@catalog"], reason: "unreadable" },
+    failed: [{ store: "options", pluginIds: ["demo@catalog"], reason: "unreadable" }],
   });
   assert.strictEqual(await readFile(target, "utf8"), before);
   assert.strictEqual(await readlink(tree.user.baseConfigJsonPath), target);
@@ -469,7 +517,7 @@ test("D-PO4-06: a lock that another process holds fails the deletion as lock hel
   assert.deepStrictEqual(outcome, {
     scope: "project",
     deleted: [],
-    failed: { pluginIds: ["demo@catalog"], reason: "lock held" },
+    failed: [{ store: "options", pluginIds: ["demo@catalog"], reason: "lock held" }],
   });
   assert.deepStrictEqual(await storedConfig(tree), STORED);
 });
@@ -493,7 +541,481 @@ test("D-06: a lock that is lost before the write fails the deletion as unreadabl
   assert.deepStrictEqual(outcome, {
     scope: "project",
     deleted: [],
-    failed: { pluginIds: ["demo@catalog"], reason: "unreadable" },
+    failed: [{ store: "options", pluginIds: ["demo@catalog"], reason: "unreadable" }],
   });
   assert.deepStrictEqual(await storedConfig(tree), STORED);
+});
+
+for (const scope of ["user", "project"] as const) {
+  test(`D-PO4-06: deletes the secrets after an uninstall in ${scope} scope, makes no config, and keeps the rest of the file`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "secrets-only");
+    await storeSecrets(tree);
+
+    // act
+    const outcome = await deleteDemo(tree, scope);
+
+    // assert
+    assert.deepStrictEqual(outcome, { scope, deleted: ["demo@catalog"] });
+    assert.deepStrictEqual(await storedSecrets(tree), SECRETS_WITHOUT_DEMO);
+    await assert.rejects(access(tree.user.baseConfigJsonPath), { code: "ENOENT" });
+  });
+
+  for (const { title, enabled } of [
+    { title: "a record", enabled: true },
+    { title: "a disabled record", enabled: false },
+  ]) {
+    test(`D-PO4-06: keeps the secrets after an uninstall in ${scope} scope while the other scope has ${title}`, async (t) => {
+      // arrange
+      const tree = await createTree(t, "secrets-recorded");
+      await record(tree[otherOf(scope)], "demo", enabled);
+      const before = await storeSecrets(tree);
+
+      // act
+      const outcome = await deleteDemo(tree, scope);
+
+      // assert
+      assert.deepStrictEqual(outcome, { scope, deleted: [] });
+      assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), before);
+    });
+  }
+
+  test(`D-PO4-06: keeps the secrets after an uninstall in ${scope} scope while the other scope declares the plugin`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "secrets-declared");
+    await writeText(
+      tree[otherOf(scope)].localConfigJsonPath,
+      JSON.stringify({ plugins: { "demo@catalog": {} } }),
+    );
+    const before = await storeSecrets(tree);
+
+    // act
+    const outcome = await deleteDemo(tree, scope);
+
+    // assert
+    assert.deepStrictEqual(outcome, { scope, deleted: [] });
+    assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), before);
+  });
+}
+
+test("D-PO4-06: keeps the secrets of a plugin that its own scope records again", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-own-record");
+  await record(tree.project, "demo");
+  const before = await storeSecrets(tree);
+
+  // act
+  const outcome = await deleteDemo(tree, "project");
+
+  // assert
+  assert.deepStrictEqual(outcome, { scope: "project", deleted: [] });
+  assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), before);
+});
+
+test("D-PO4-06: keeps the secrets of a plugin that another process installs before the lock is taken", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-installed-meanwhile");
+  const before = await storeSecrets(tree);
+  const takeLock = lockfile.lock;
+  t.mock.method(lockfile, "lock", async (...args: Parameters<typeof takeLock>) => {
+    await record(tree.user, "demo");
+    return takeLock(...args);
+  });
+
+  // act
+  const outcome = await deleteDemo(tree, "project");
+
+  // assert
+  assert.deepStrictEqual(outcome, { scope: "project", deleted: [] });
+  assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), before);
+});
+
+test("D-PO4-06: keeps a secret that another process saves before the lock is taken", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-saved-meanwhile");
+  await storeSecrets(tree);
+  const saved = { "later@catalog": { token: "dummy" } };
+  const takeLock = lockfile.lock;
+  t.mock.method(lockfile, "lock", async (...args: Parameters<typeof takeLock>) => {
+    await storeSecrets(tree, {
+      ...SECRETS,
+      pluginSecrets: { ...SECRETS.pluginSecrets, ...saved },
+    });
+    return takeLock(...args);
+  });
+
+  // act
+  const outcome = await deleteDemo(tree, "project");
+
+  // assert
+  assert.deepStrictEqual(outcome, { scope: "project", deleted: ["demo@catalog"] });
+  assert.deepStrictEqual(await storedSecrets(tree), {
+    ...SECRETS_WITHOUT_DEMO,
+    pluginSecrets: { ...SECRETS_WITHOUT_DEMO.pluginSecrets, ...saved },
+  });
+});
+
+test("D-PO4-06: deletes the entries of several plugins from both files, each file in its own write", async (t) => {
+  // arrange
+  const tree = await createTree(t, "both-files");
+  await store(tree, { pluginConfigs: { "demo@catalog": {}, "lib@catalog": {} } });
+  await storeSecrets(tree, { pluginSecrets: { "demo@catalog": {}, "key@catalog": {} } });
+  const lockSpy = t.mock.method(lockfile, "lock");
+
+  // act
+  const outcome = await deleteSavedOptions({
+    cwd: tree.cwd,
+    scope: "user",
+    pluginIds: ["key@catalog", "lib@catalog", "none@catalog", "demo@catalog"],
+  });
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    scope: "user",
+    deleted: ["key@catalog", "lib@catalog", "demo@catalog"],
+  });
+  assert.deepStrictEqual(await storedConfig(tree), { schemaVersion: 1 });
+  assert.deepStrictEqual(await storedSecrets(tree), {});
+  assert.strictEqual(lockSpy.mock.callCount(), 1);
+});
+
+for (const { title, secrets } of [
+  { title: "no entry for the plugin", secrets: SECRETS_WITHOUT_DEMO },
+  { title: "no pluginSecrets", secrets: { note: "kept" } },
+]) {
+  test(`D-PO4-06: a secrets file with ${title} keeps its bytes while the saved options go`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "secrets-no-entry");
+    await store(tree);
+    const before = await storeSecrets(tree, secrets);
+
+    // act
+    const outcome = await deleteDemo(tree, "user");
+
+    // assert
+    assert.deepStrictEqual(outcome, { scope: "user", deleted: ["demo@catalog"] });
+    assert.deepStrictEqual(await storedConfig(tree), WITHOUT_DEMO);
+    assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), before);
+  });
+}
+
+test("D-PO4-06: a secrets file that is missing is not made", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-missing");
+  await store(tree);
+
+  // act
+  const outcome = await deleteDemo(tree, "user");
+
+  // assert
+  assert.deepStrictEqual(outcome, { scope: "user", deleted: ["demo@catalog"] });
+  await assert.rejects(access(tree.user.secretsJsonPath), { code: "ENOENT" });
+});
+
+const SECRETS_FAILED = {
+  store: "secrets",
+  pluginIds: ["demo@catalog"],
+  reason: "unreadable",
+} as const;
+
+for (const { title, text } of [
+  { title: "that is no JSON", text: `{ "pluginSecrets": ${MARKED}` },
+  { title: "that is a list", text: `["${MARKED}"]` },
+  { title: "whose pluginSecrets is a list", text: `{ "pluginSecrets": ["${MARKED}"] }` },
+  { title: "whose pluginSecrets is null", text: '{ "pluginSecrets": null }' },
+]) {
+  test(`D-PO4-06: a secrets file ${title} keeps its bytes, mode, and time while the saved options go`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "secrets-unreadable");
+    await store(tree);
+    await writeText(tree.user.secretsJsonPath, text);
+    await chmod(tree.user.secretsJsonPath, 0o644);
+    await utimes(tree.user.secretsJsonPath, 1_700_000_000, 1_700_000_000);
+    const { mode, mtimeMs, ctimeMs, ino } = await stat(tree.user.secretsJsonPath);
+    const debugLines = captureDebugLog(t);
+
+    // act
+    const outcome = await deleteDemo(tree, "user");
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      scope: "user",
+      deleted: ["demo@catalog"],
+      failed: [SECRETS_FAILED],
+    });
+    assert.deepStrictEqual(await storedConfig(tree), WITHOUT_DEMO);
+    const after = await stat(tree.user.secretsJsonPath);
+    assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), text);
+    assert.deepStrictEqual(
+      { mode: after.mode, mtimeMs: after.mtimeMs, ctimeMs: after.ctimeMs, ino: after.ino },
+      { mode, mtimeMs, ctimeMs, ino },
+    );
+    assert.deepStrictEqual(debugLines, []);
+  });
+}
+
+test("D-PO4-06: a secrets file that cannot be read fails for a plugin with no saved option, and no lock or folder is made", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-unreadable-only");
+  await writeText(tree.user.secretsJsonPath, "{");
+
+  // act
+  const outcome = await deleteDemo(tree, "user");
+
+  // assert
+  assert.deepStrictEqual(outcome, { scope: "user", deleted: [], failed: [SECRETS_FAILED] });
+  await assert.rejects(access(tree.user.extensionRoot), { code: "ENOENT" });
+});
+
+test("D-PO4-06: both files that cannot be read fail, the secrets first", async (t) => {
+  // arrange
+  const tree = await createTree(t, "both-unreadable");
+  await writeText(tree.user.baseConfigJsonPath, "{");
+  await writeText(tree.user.secretsJsonPath, "{");
+
+  // act
+  const outcome = await deleteDemo(tree, "user");
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    scope: "user",
+    deleted: [],
+    failed: [SECRETS_FAILED, { ...SECRETS_FAILED, store: "options" }],
+  });
+});
+
+test("D-PO4-06: a user config that cannot be read keeps its bytes while the secrets go", async (t) => {
+  // arrange
+  const tree = await createTree(t, "options-unreadable");
+  await writeText(tree.user.baseConfigJsonPath, "{");
+  await storeSecrets(tree);
+
+  // act
+  const outcome = await deleteDemo(tree, "user");
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    scope: "user",
+    deleted: ["demo@catalog"],
+    failed: [{ ...SECRETS_FAILED, store: "options" }],
+  });
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), "{");
+  assert.deepStrictEqual(await storedSecrets(tree), SECRETS_WITHOUT_DEMO);
+});
+
+test("D-PO4-06: files of the user that cannot be read give no answer while the project has the plugin", async (t) => {
+  // arrange
+  const tree = await createTree(t, "both-unreadable-held");
+  await record(tree.project, "demo");
+  await writeText(tree.user.baseConfigJsonPath, "{");
+  await writeText(tree.user.secretsJsonPath, "{");
+
+  // act
+  const outcome = await deleteDemo(tree, "user");
+
+  // assert
+  assert.deepStrictEqual(outcome, { scope: "user", deleted: [] });
+});
+
+test("NFR-10: a secrets file that is a link fails as unreadable, its target keeps its bytes, and the saved options go", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-link");
+  const target = path.join(tree.cwd, "synced.json");
+  const before = JSON.stringify(SECRETS);
+  await writeText(target, before);
+  await symlink(target, tree.user.secretsJsonPath);
+  await store(tree);
+  const debugLines = captureDebugLog(t);
+
+  // act
+  const outcome = await deleteDemo(tree, "user");
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    scope: "user",
+    deleted: ["demo@catalog"],
+    failed: [SECRETS_FAILED],
+  });
+  assert.deepStrictEqual(await storedConfig(tree), WITHOUT_DEMO);
+  assert.strictEqual(await readFile(target, "utf8"), before);
+  assert.strictEqual(await readlink(tree.user.secretsJsonPath), target);
+  assert.strictEqual(debugLines.length, 1);
+  assert.doesNotMatch(debugLines.join("\n"), /marked-value|token/);
+});
+
+test("NFR-10: a user config that is a link fails as unreadable while the secrets go", async (t) => {
+  // arrange
+  const tree = await createTree(t, "options-link");
+  const target = path.join(tree.cwd, "dotfiles.json");
+  await writeText(target, JSON.stringify(STORED));
+  await symlink(target, tree.user.baseConfigJsonPath);
+  await storeSecrets(tree);
+
+  // act
+  const outcome = await deleteDemo(tree, "user");
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    scope: "user",
+    deleted: ["demo@catalog"],
+    failed: [{ ...SECRETS_FAILED, store: "options" }],
+  });
+  assert.deepStrictEqual(await storedSecrets(tree), SECRETS_WITHOUT_DEMO);
+});
+
+for (const { title, secrets, stores } of [
+  { title: "the secrets file alone", secrets: JSON.stringify(SECRETS), stores: ["secrets"] },
+  { title: "a secrets file that cannot be read", secrets: "{", stores: ["secrets"] },
+] as const) {
+  test(`D-PO4-06: a file of the project that cannot be read keeps the entry of ${title}`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "secrets-undecided");
+    await writeText(tree.project.stateJsonPath, "{");
+    await writeText(tree.user.secretsJsonPath, secrets);
+
+    // act
+    const outcome = await deleteDemo(tree, "user");
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      scope: "user",
+      deleted: [],
+      undecided: { pluginIds: ["demo@catalog"], scope: "project", file: "state.json", stores },
+    });
+    assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), secrets);
+  });
+}
+
+test("D-PO4-06: a file of the project that cannot be read keeps the entries of both files, and names each plugin once", async (t) => {
+  // arrange
+  const tree = await createTree(t, "both-undecided");
+  await writeText(tree.project.stateJsonPath, "{");
+  const options = await store(tree, { pluginConfigs: { "demo@catalog": {}, "lib@catalog": {} } });
+  const secrets = await storeSecrets(tree, {
+    pluginSecrets: { "key@catalog": {}, "demo@catalog": {} },
+  });
+
+  // act
+  const outcome = await deleteSavedOptions({
+    cwd: tree.cwd,
+    scope: "user",
+    pluginIds: ["demo@catalog", "key@catalog", "lib@catalog", "none@catalog"],
+  });
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    scope: "user",
+    deleted: [],
+    undecided: {
+      pluginIds: ["demo@catalog", "key@catalog", "lib@catalog"],
+      scope: "project",
+      file: "state.json",
+      stores: ["secrets", "options"],
+    },
+  });
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), options);
+  assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), secrets);
+});
+
+for (const { title, prepareSecrets, reason } of [
+  {
+    title: "as lock held in both files",
+    prepareSecrets: (tree: Tree) => storeSecrets(tree),
+    reason: "lock held",
+  },
+  {
+    title: "as unreadable in a secrets file that cannot be read",
+    prepareSecrets: (tree: Tree) => writeText(tree.user.secretsJsonPath, "{"),
+    reason: "unreadable",
+  },
+] as const) {
+  test(`D-PO4-06: a lock that another process holds fails the deletion ${title}, and both files keep their bytes`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "secrets-lock-held");
+    const options = await store(tree);
+    await prepareSecrets(tree);
+    const secrets = await readFile(tree.user.secretsJsonPath, "utf8");
+    await mkdir(tree.user.extensionRoot, { recursive: true });
+    const release = await lockfile.lock(tree.user.extensionRoot, {
+      lockfilePath: tree.user.stateLockFile,
+      realpath: false,
+    });
+    t.after(() => release());
+
+    // act
+    const outcome = await deleteDemo(tree, "project");
+
+    // assert
+    assert.deepStrictEqual(outcome, {
+      scope: "project",
+      deleted: [],
+      failed: [
+        { ...SECRETS_FAILED, reason },
+        { store: "options", pluginIds: ["demo@catalog"], reason: "lock held" },
+      ],
+    });
+    assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), options);
+    assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), secrets);
+  });
+}
+
+test("D-06: a lock that is lost before the first write keeps both files", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-lock-lost");
+  const options = await store(tree);
+  const secrets = await storeSecrets(tree);
+  const takeLock = lockfile.lock;
+  t.mock.method(lockfile, "lock", async (...args: Parameters<typeof takeLock>) => {
+    const release = await takeLock(...args);
+    t.after(() => release());
+    args[1]?.onCompromised?.(new Error("the lock file is gone"));
+    return release;
+  });
+
+  // act
+  const outcome = await deleteDemo(tree, "project");
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    scope: "project",
+    deleted: [],
+    failed: [SECRETS_FAILED, { ...SECRETS_FAILED, store: "options" }],
+  });
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), options);
+  assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), secrets);
+});
+
+test("D-06: a lock that is lost during the write of the secrets keeps the user config", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-lock-lost-between");
+  const options = await store(tree);
+  await storeSecrets(tree);
+  const takeLock = lockfile.lock;
+  let loseLock = (): void => undefined;
+  t.mock.method(lockfile, "lock", async (...args: Parameters<typeof takeLock>) => {
+    const release = await takeLock(...args);
+    t.after(() => release());
+    loseLock = () => {
+      args[1]?.onCompromised?.(new Error("the lock file is gone"));
+    };
+
+    return release;
+  });
+  const rename = fs.rename;
+  t.mock.method(fs, "rename", (...args: Parameters<typeof rename>) => {
+    loseLock();
+    rename(...args);
+  });
+
+  // act
+  const outcome = await deleteDemo(tree, "project");
+
+  // assert
+  assert.deepStrictEqual(outcome, {
+    scope: "project",
+    deleted: [],
+    failed: [SECRETS_FAILED, { ...SECRETS_FAILED, store: "options" }],
+  });
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), options);
+  assert.deepStrictEqual(await storedSecrets(tree), SECRETS_WITHOUT_DEMO);
 });

@@ -2135,8 +2135,8 @@ test("D-PO4-06: each member's row says why its saved options are still there, be
       ...answeringDeletion([], {
         scope: "project",
         deleted: [],
-        undecided: { pluginIds: ["a@mp"], scope: "user", file: "state.json" },
-        failed: { pluginIds: ["b@mp"], reason: "lock held" },
+        undecided: { pluginIds: ["a@mp"], scope: "user", file: "state.json", stores: ["options"] },
+        failed: [{ store: "options", pluginIds: ["b@mp"], reason: "lock held" }],
       }),
       runPostCommitCleanup: ({ plugin }) =>
         plugin === "b" ? Promise.reject(new Error("the cleanup failed")) : Promise.resolve(),

@@ -4,7 +4,8 @@
 // states its answer and the bytes of the user's config file.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, readlink, symlink, writeFile } from "node:fs/promises";
+import fs from "node:fs";
+import { mkdir, readFile, readlink, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -935,3 +936,214 @@ for (const { label, scopes, pairs, scope, sentences } of [
     assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
   });
 }
+
+const SECRET = "dummy-value-7";
+
+/** Writes the user's secrets file with `secrets` for `demo@catalog`, and gives its bytes. */
+async function writeSecrets(tree: Tree, secrets: unknown): Promise<string> {
+  const bytes = JSON.stringify({ pluginSecrets: { "demo@catalog": secrets } });
+  await mkdir(path.dirname(tree.user.secretsJsonPath), { recursive: true });
+  await writeFile(tree.user.secretsJsonPath, bytes, { mode: 0o600 });
+  return bytes;
+}
+
+test("D-PO4-02: takes the old values of the saved keys out of the secrets file and keeps the rest", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-move");
+  await seedDemo(tree.user, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+  await writeSecrets(tree, { mode: SECRET, token: "dummy-value-8", count: "4" });
+
+  // act
+  const answer = await save(tree, [
+    { key: "mode", text: "slow" },
+    { key: "count", text: "3" },
+  ]);
+  const config: unknown = JSON.parse(await readFile(tree.user.baseConfigJsonPath, "utf8"));
+  const secrets: unknown = JSON.parse(await readFile(tree.user.secretsJsonPath, "utf8"));
+
+  // assert
+  assert.strictEqual(answer.kind, "saved");
+  assert.deepStrictEqual(config, {
+    ...DECLARED,
+    pluginConfigs: { "demo@catalog": { options: { mode: "slow", count: 3 } } },
+  });
+  assert.deepStrictEqual(secrets, {
+    pluginSecrets: { "demo@catalog": { token: "dummy-value-8" } },
+  });
+});
+
+test("D-PO4-02: does not write a secrets file that holds no saved key", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-untouched");
+  await seedDemo(tree.user, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+  const bytes = await writeSecrets(tree, { token: SECRET });
+  const before = await stat(tree.user.secretsJsonPath, { bigint: true });
+
+  // act
+  const { kind } = await save(tree, [{ key: "mode", text: "slow" }]);
+  const after = await stat(tree.user.secretsJsonPath, { bigint: true });
+
+  // assert
+  assert.strictEqual(kind, "saved");
+  assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), bytes);
+  assert.deepStrictEqual([after.ino, after.ctimeNs], [before.ino, before.ctimeNs]);
+});
+
+test("D-PO4-03: writes the secrets file before claude-plugins.json", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-order");
+  await seedDemo(tree.user, OPTIONS);
+  await writeUserConfig(tree, DECLARED);
+  await writeSecrets(tree, { mode: SECRET });
+  const renameSpy = t.mock.method(fs, "rename");
+
+  // act
+  await saveWith(tree, () => Promise.resolve([]));
+
+  // assert
+  assert.deepStrictEqual(
+    renameSpy.mock.calls.map(({ arguments: [, target] }) => target),
+    [tree.user.secretsJsonPath, tree.user.baseConfigJsonPath],
+  );
+});
+
+test("D-PO4-03: a removal that fails changes no file and gives only its error", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-link");
+  await seedDemo(tree.user, OPTIONS);
+  const before = await writeUserConfig(tree, DECLARED);
+  const target = path.join(tree.cwd, "synced.json");
+  const secrets = JSON.stringify({ pluginSecrets: { "demo@catalog": { mode: SECRET } } });
+  await writeFile(target, secrets);
+  await symlink(target, tree.user.secretsJsonPath);
+
+  // act
+  const answer = await save(tree, [{ key: "mode", text: MARKED }]);
+
+  // assert
+  assert.deepStrictEqual(answer, {
+    kind: "refused",
+    scope: "user",
+    reason: "unreadable",
+    sentences: [
+      "claude-plugins.secrets.json contains symlink claude-plugins.secrets.json -> synced.json " +
+        "(parent: agent, target: claude-plugins.secrets.json).",
+    ],
+  });
+  assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+  assert.strictEqual(await readFile(target, "utf8"), secrets);
+});
+
+test("D-PO4-03: a write that fails after the removal says which old values are gone", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-gone");
+  await seedDemo(tree.user, OPTIONS);
+  const target = path.join(tree.cwd, "synced.json");
+  const before = JSON.stringify(DECLARED);
+  await writeFile(target, before);
+  await symlink(target, tree.user.baseConfigJsonPath);
+  await writeSecrets(tree, { mode: SECRET });
+
+  // act
+  const answer = await save(tree, [
+    { key: "mode", text: MARKED },
+    { key: "count", text: "3" },
+  ]);
+
+  // assert
+  assert.deepStrictEqual(answer, {
+    kind: "refused",
+    scope: "user",
+    reason: "unreadable",
+    sentences: [
+      "The values of mode, count are not saved, and the old value of mode is gone from " +
+        "claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is writable, " +
+        "and then run the command again.",
+      "saveConfig contains symlink claude-plugins.json -> synced.json " +
+        "(parent: agent, target: claude-plugins.json).",
+    ],
+  });
+  assert.strictEqual(await readFile(target, "utf8"), before);
+  assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), "{}\n");
+});
+
+for (const { label, pluginConfigs, sentences } of [
+  {
+    label: "only the secrets",
+    pluginConfigs: {},
+    sentences: [],
+  },
+  {
+    label: "the saved options and the secrets",
+    pluginConfigs: [MARKED],
+    sentences: ['"pluginConfigs" in claude-plugins.json is not an object'],
+  },
+]) {
+  test(`D-PO4-01: changes no file while ${label} cannot be read, claude-plugins.json first`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "secrets-unreadable");
+    await seedDemo(tree.user, OPTIONS);
+    const before = await writeUserConfig(tree, { ...DECLARED, pluginConfigs });
+    const secrets = await writeSecrets(tree, SECRET);
+
+    // act
+    const answer = await save(tree, [{ key: "nokey", text: MARKED }]);
+
+    // assert
+    assert.deepStrictEqual(answer, {
+      kind: "refused",
+      scope: "user",
+      reason: "unreadable",
+      sentences: [
+        ...sentences,
+        'the entry "demo@catalog" of "pluginSecrets" in claude-plugins.secrets.json is not an object',
+      ],
+    });
+    assert.strictEqual(await readFile(tree.user.baseConfigJsonPath, "utf8"), before);
+    assert.strictEqual(await readFile(tree.user.secretsJsonPath, "utf8"), secrets);
+  });
+}
+
+test("D-PO4-02: the servers of the plugin follow a value that replaces a secret", async (t) => {
+  // arrange
+  const tree = await createTree(t, "secrets-servers");
+  const source = path.join(tree.cwd, "catalog");
+  await mkdir(path.join(source, "demo"), { recursive: true });
+  const record = {
+    ...pluginRecord(path.join(source, "demo"), true),
+    userConfig: OPTIONS,
+    mcpServerConfigs: [
+      { name: "keyed", config: { command: "srv", args: ["${user_config.count}"] } },
+    ],
+  };
+  await seedState(tree.user.extensionRoot, stateFor("user", source, { demo: record }));
+  await writeUserConfig(tree, DECLARED);
+  await writeSecrets(tree, { count: SECRET });
+  await writeFile(tree.user.mcpAdapterJsonPath, '{ "mcpServers": {} }');
+
+  // act
+  const beforeMove = await save(tree, [{ key: "mode", text: "slow" }]);
+  const afterMove = await save(tree, [{ key: "count", text: "3" }]);
+
+  // assert
+  assert.deepStrictEqual(
+    [beforeMove, afterMove].map((answer) => (answer.kind === "saved" ? answer.notices : answer)),
+    [
+      [
+        {
+          kind: "option-blocked",
+          scope: "user",
+          file: "mcp-adapter.json",
+          plugin: "demo",
+          marketplace: "catalog",
+          server: "keyed",
+          names: ["count"],
+          reason: "secret",
+        },
+      ],
+      [],
+    ],
+  );
+});

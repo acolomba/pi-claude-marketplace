@@ -1,11 +1,23 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import fs from "node:fs";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  stat,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
 import {
   atomicWriteJson,
+  atomicWriteSecretJson,
   atomicWriteText,
   writeCacheJson,
 } from "../../extensions/pi-claude-marketplace/shared/atomic-json.ts";
@@ -158,6 +170,87 @@ for (const { name, content, expectedJsonBytes } of [
     assert.strictEqual(jsonBytes, expectedJsonBytes);
   });
 }
+
+for (const { title, oldMode } of [
+  { title: "a new file", oldMode: undefined },
+  { title: "a file that everyone could read", oldMode: 0o644 },
+  { title: "a file that its owner could not write", oldMode: 0o400 },
+]) {
+  for (const { mask, umask } of [
+    { mask: "a wide umask", umask: 0o000 },
+    { mask: "a narrow umask", umask: 0o277 },
+  ]) {
+    test(`D-PO4-01: a secrets document ends with the mode 0600 for ${title} under ${mask}`, async (t) => {
+      // arrange
+      const directory = await mkdtemp(path.join(os.tmpdir(), "secret-json-mode-"));
+      t.after(() => rm(directory, { recursive: true, force: true }));
+      const filePath = path.join(directory, "secrets.json");
+      if (oldMode !== undefined) {
+        await writeFile(filePath, "old");
+        await chmod(filePath, oldMode);
+      }
+
+      const previousUmask = process.umask(umask);
+      t.after(() => process.umask(previousUmask));
+
+      // act
+      await atomicWriteSecretJson(filePath, { count: 7 });
+
+      // assert
+      const { mode } = await stat(filePath);
+      assert.strictEqual(mode & 0o777, 0o600);
+      assert.strictEqual(await readFile(filePath, "utf8"), '{\n  "count": 7\n}\n');
+      assert.deepStrictEqual(await readdir(directory), ["secrets.json"]);
+    });
+  }
+}
+
+test("D-PO4-01: opens the temporary file of a secrets document in the same folder with the mode 0600", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(os.tmpdir(), "secret-json-temporary-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, "secrets.json");
+  await writeFile(filePath, "old");
+  await chmod(filePath, 0o644);
+  const openSpy = t.mock.method(fs, "open");
+
+  // act
+  await atomicWriteSecretJson(filePath, {});
+
+  // assert
+  const opened = openSpy.mock.calls.map((call) => {
+    const [target, , mode]: readonly unknown[] = call.arguments;
+    return { folder: path.dirname(String(target)), isTarget: target === filePath, mode };
+  });
+  assert.deepStrictEqual(opened, [{ folder: directory, isTarget: false, mode: 0o600 }]);
+});
+
+test("D-PO4-01: a secrets document creates its missing parent tree", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(os.tmpdir(), "secret-json-parent-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, "new", "secrets.json");
+
+  // act
+  await atomicWriteSecretJson(filePath, {});
+
+  // assert
+  assert.strictEqual(await readFile(filePath, "utf8"), "{}\n");
+});
+
+test("D-PO4-01: leaves no temporary file of a secrets document when the rename fails", async (t) => {
+  // arrange
+  const directory = await mkdtemp(path.join(os.tmpdir(), "secret-json-rename-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const filePath = path.join(directory, "secrets.json");
+  await mkdir(filePath);
+
+  // act
+  await assert.rejects(() => atomicWriteSecretJson(filePath, {}), { code: "EISDIR" });
+
+  // assert
+  assert.deepStrictEqual(await readdir(directory), ["secrets.json"]);
+});
 
 test("NFR-1: writes the exact UTF-8 bytes of a text into a missing parent tree", async (t) => {
   // arrange

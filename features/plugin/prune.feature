@@ -666,7 +666,7 @@ Feature: Plugin prune
       | tools            | project           | mid@tools  | mid  | failed      | permission denied | project | 1.1.0   | {read-only skill directory removal error} | false           |       |                  |
     Then the prune has left no backup in the project scope
 
-  Scenario: Pruning deletes the saved options of each dependency that it removes and keeps those of the others (D-PO4-06)
+  Scenario: Pruning deletes the saved options and the secrets of each dependency that it removes and keeps those of the others (D-PO4-06)
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins with dependencies:
       | name | version | dependencies |
@@ -682,6 +682,10 @@ Feature: Plugin prune
       """
       { "pluginConfigs": { "lib@tools": { "options": { "mode": "dummy-value-7" } }, "held@tools": { "options": { "mode": "dummy-value-7" } }, "keep@tools": { "options": { "mode": "dummy-value-7" } } } }
       """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "lib@tools": { "token": "dummy-value-7" }, "held@tools": { "token": "dummy-value-8" } } }
+      """
     When the user runs "/claude:plugin prune --scope project"
     Then the result has these fields:
       | kind         | cascade                                                                                                                                                    |
@@ -694,4 +698,15 @@ Feature: Plugin prune
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "held@tools": { "options": { "mode": "dummy-value-7" } }, "keep@tools": { "options": { "mode": "dummy-value-7" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "held@tools": {
+            "token": "dummy-value-8"
+          }
+        }
+      }
+
       """

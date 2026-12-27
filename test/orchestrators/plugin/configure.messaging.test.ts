@@ -5,6 +5,7 @@ import {
   CONFIGURE_CONTEXT,
   configuredRow,
   configureFailedRow,
+  goneSecretsSentence,
   undeclaredKeysSentence,
   unsyncedRow,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
@@ -143,6 +144,46 @@ describe("undeclaredKeysSentence", () => {
     test(`names ${label} (D-PO1-07)`, () => {
       // act
       const text = undeclaredKeysSentence(undeclared, known);
+
+      // assert
+      assert.strictEqual(text, sentence);
+    });
+  }
+});
+
+describe("goneSecretsSentence", () => {
+  for (const { label, keys, gone, sentence } of [
+    {
+      label: "one key whose old value is gone",
+      keys: ["mode"],
+      gone: ["mode"],
+      sentence:
+        "The value of mode is not saved, and the old value of mode is gone from " +
+        "claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is writable, " +
+        "and then run the command again.",
+    },
+    {
+      label: "two keys, of which one had an old value",
+      keys: ["mode", "count"],
+      gone: ["mode"],
+      sentence:
+        "The values of mode, count are not saved, and the old value of mode is gone from " +
+        "claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is writable, " +
+        "and then run the command again.",
+    },
+    {
+      label: "two keys whose old values are gone",
+      keys: ["mode", "count"],
+      gone: ["mode", "count"],
+      sentence:
+        "The values of mode, count are not saved, and the old values of mode, count are gone from " +
+        "claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is writable, " +
+        "and then run the command again.",
+    },
+  ]) {
+    test(`names ${label} (D-PO4-03)`, () => {
+      // act
+      const text = goneSecretsSentence(keys, gone);
 
       // assert
       assert.strictEqual(text, sentence);

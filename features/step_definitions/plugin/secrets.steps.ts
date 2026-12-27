@@ -4,12 +4,13 @@
  * The setup step and the move step stand for a hand edit. The setup step writes
  * the whole text of the file with the mode that the user gave it, and the text
  * can be no JSON. The move step takes a value out of the user's
- * claude-plugins.json. The check step compares the whole text and the mode, so a
- * load that changes either one fails (D-PO4-01).
+ * claude-plugins.json. The link step leaves a link in the place of that file,
+ * which no write of the extension follows. The check step compares the whole
+ * text and the mode, so a load that changes either one fails (D-PO4-01).
  */
 
 import assert from "node:assert/strict";
-import { chmod, mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdir, readFile, rename, stat, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { Given, Then, When } from "@cucumber/cucumber";
@@ -38,6 +39,18 @@ Given(
   "the user has written the secrets file of the {word} scope by hand with the mode {word} and this text:",
   async function (this: ScenarioWorld, scope: string, mode: string, text: string) {
     await writeSecretsFile(secretsPath(this, scope), text, mode);
+  },
+);
+
+// NFR-10: a user who keeps the file in a synced folder leaves such a link, and it
+// makes the write of claude-plugins.json fail after the file was read.
+Given(
+  "the user has moved the claude-plugins.json of the {word} scope to {string} beside it and left a symbolic link in its place",
+  async function (this: ScenarioWorld, scope: string, name: string) {
+    const link = path.join(this.scopeRoot(scope), "claude-plugins.json");
+    await rename(link, path.join(path.dirname(link), name));
+    await symlink(name, link);
+    assert.strictEqual((await lstat(link)).isSymbolicLink(), true, `${link} is not a link`);
   },
 );
 

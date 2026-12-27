@@ -1,9 +1,20 @@
-// The sentences on the saved options of uninstalled plugins (D-PO4-06). They
-// stand below the rows of the uninstall, as `advisories`. No sentence holds an
-// option key or a value (D-PO1-09).
+// The sentences on the saved options and the secrets of uninstalled plugins
+// (D-PO4-06). They stand below the rows of the uninstall, as `advisories`. "The
+// saved options" stands for both, and a sentence names a file only when the user
+// has to open it. No sentence holds an option key or a value (D-PO1-09).
 
 import type { ContentReason, PluginUninstalledMessage } from "../../shared/notification-types.ts";
-import type { OptionDeleteOutcome } from "./option-delete.ts";
+import type { OptionDeleteOutcome, SavedStore } from "./option-delete.ts";
+
+/** Where each file of the user holds its entries, in the order that a sentence names them. */
+const PLACES: readonly {
+  readonly store: SavedStore;
+  readonly member: string;
+  readonly file: string;
+}[] = [
+  { store: "options", member: '"pluginConfigs"', file: "claude-plugins.json" },
+  { store: "secrets", member: '"pluginSecrets"', file: "claude-plugins.secrets.json" },
+];
 
 /** The one plugin of a sentence by its id, or "one of these plugins" for several. */
 function anyOf(pluginIds: readonly string[]): string {
@@ -15,10 +26,10 @@ function allOf(pluginIds: readonly string[]): string {
   return pluginIds.length === 1 ? pluginIds.join("") : "these plugins";
 }
 
-/** Names the entries under `pluginConfigs` that the user can remove. */
+/** Names the entries that the user can remove. */
 function entriesOf(pluginIds: readonly string[]): string {
   const ids = pluginIds.map((pluginId) => `"${pluginId}"`).join(", ");
-  return `the ${pluginIds.length === 1 ? "entry" : "entries"} ${ids} under "pluginConfigs"`;
+  return `the ${pluginIds.length === 1 ? "entry" : "entries"} ${ids}`;
 }
 
 /**
@@ -63,25 +74,35 @@ function undecidedLines({ undecided }: OptionDeleteOutcome): readonly string[] {
     return [];
   }
 
-  const { pluginIds, scope, file } = undecided;
+  const { pluginIds, scope, file, stores } = undecided;
+  const places = PLACES.filter(({ store }) => stores.includes(store)).map(
+    (place) => `under ${place.member} in the user's ${place.file}`,
+  );
   const verb = pluginIds.length === 1 ? "is" : "are";
   return [
     `The saved options of ${pluginIds.join(", ")} were kept, because ${file} of the ${scope} ` +
       `scope cannot be read, so it is not known whether ${allOf(pluginIds)} ${verb} still ` +
-      `installed there. To delete them, remove ${entriesOf(pluginIds)} in the user's ` +
-      `claude-plugins.json.`,
+      `installed there. To delete them, remove ${entriesOf(pluginIds)} ` +
+      `${places.join(" and ")}.`,
   ];
 }
 
-/** The deletion failed, so the user has to look at the file. */
-function failedLines({ failed }: OptionDeleteOutcome): readonly string[] {
-  return failed === undefined
-    ? []
-    : [
-        `Saved options for ${failed.pluginIds.join(", ")} may not have been deleted. To remove ` +
-          `them, make sure that the user's claude-plugins.json is valid and writable, and then ` +
-          `delete ${entriesOf(failed.pluginIds)}.`,
-      ];
+/** What to do about the entries of one file that may still be there. */
+function failedLine(store: SavedStore, pluginIds: readonly string[]): string {
+  const names = pluginIds.join(", ");
+  const entries = entriesOf(pluginIds);
+  return store === "secrets"
+    ? `Saved secrets for ${names} may not have been deleted. To remove them, make sure that the ` +
+        `user's claude-plugins.secrets.json is readable and valid JSON, and then delete ` +
+        `${entries} under "pluginSecrets". You can also revoke the secrets with their provider.`
+    : `Saved options for ${names} may not have been deleted. To remove them, make sure that the ` +
+        `user's claude-plugins.json is valid and writable, and then delete ${entries} under ` +
+        `"pluginConfigs".`;
+}
+
+/** The deletion failed, so the user has to look at each file that may still hold an entry. */
+function failedLines({ failed = [] }: OptionDeleteOutcome): readonly string[] {
+  return failed.map(({ store, pluginIds }) => failedLine(store, pluginIds));
 }
 
 /** What an uninstall or a prune says about the saved options of the plugins that it removed. */
@@ -94,20 +115,19 @@ export function removalOptionLines(outcome: OptionDeleteOutcome): readonly strin
   return [...removalDeletedLines(outcome), ...undecidedLines(outcome), ...failedLines(outcome)];
 }
 
-/** Why the saved options of the plugin are still there, or may be. */
-function keptReason(
+/** Why the saved options of the plugin are still there, or may be, each reason once. */
+function keptReasons(
   pluginId: string,
-  { undecided, failed }: OptionDeleteOutcome,
-): ContentReason | undefined {
-  if (undecided?.pluginIds.includes(pluginId) === true) {
-    return "unreadable";
-  }
-
-  return failed?.pluginIds.includes(pluginId) === true ? failed.reason : undefined;
+  { undecided, failed = [] }: OptionDeleteOutcome,
+): readonly ContentReason[] {
+  const reasons = failed
+    .filter(({ pluginIds }) => pluginIds.includes(pluginId))
+    .map(({ reason }) => reason);
+  return undecided?.pluginIds.includes(pluginId) === true ? ["unreadable"] : [...new Set(reasons)];
 }
 
 /**
- * The row of an uninstalled plugin with the reason why its saved options are
+ * The row of an uninstalled plugin with the reasons why its saved options are
  * still there, or may be, after its own reasons, as a warning. A plugin that
  * the outcome lists in neither way keeps its row.
  */
@@ -116,8 +136,8 @@ export function withOptionDeleteReason(
   pluginId: string,
   outcome: OptionDeleteOutcome,
 ): PluginUninstalledMessage {
-  const reason = keptReason(pluginId, outcome);
-  return reason === undefined
+  const reasons = keptReasons(pluginId, outcome);
+  return reasons.length === 0
     ? row
-    : { ...row, reasons: [...(row.reasons ?? []), reason], severity: "warning" };
+    : { ...row, reasons: [...(row.reasons ?? []), ...reasons], severity: "warning" };
 }

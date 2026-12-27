@@ -103,3 +103,19 @@ export function undeclaredKeysSentence(
   const refusal = `This plugin has no option${undeclared.length === 1 ? "" : "s"} ${names}.`;
   return known.length === 0 ? refusal : `${refusal} Known options: ${known.join(", ")}.`;
 }
+
+/**
+ * The sentence for a save that took the old values of the keys `gone` out of
+ * the secrets file and then could not write the new values of `keys` (D-PO4-03).
+ */
+export function goneSecretsSentence(keys: readonly string[], gone: readonly string[]): string {
+  const values = keys.length === 1 ? "The value of" : "The values of";
+  const isNotSaved = keys.length === 1 ? "is not saved" : "are not saved";
+  const oldValues = gone.length === 1 ? "the old value of" : "the old values of";
+  const isGone = gone.length === 1 ? "is gone" : "are gone";
+  return (
+    `${values} ${keys.join(", ")} ${isNotSaved}, and ${oldValues} ${gone.join(", ")} ${isGone} ` +
+    "from claude-plugins.secrets.json. Make sure that the user's claude-plugins.json is " +
+    "writable, and then run the command again."
+  );
+}

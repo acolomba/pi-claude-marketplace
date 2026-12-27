@@ -1072,7 +1072,7 @@ Feature: Marketplace remove
       | severity     | info                    |
       | needs reload | false                   |
 
-  Scenario: Removing a marketplace deletes the saved options of the plugins that it uninstalls and says so (D-PO4-06)
+  Scenario: Removing a marketplace deletes the saved options and the secrets of the plugins that it uninstalls and says so (D-PO4-06)
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name  | version |
@@ -1091,12 +1091,16 @@ Feature: Marketplace remove
         "elm@tools": { "options": { "mode": "dummy-value-7" } }
       }
       """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "amber@tools": { "token": "dummy-value-7" }, "sentinel@extras": { "token": "dummy-value-8" } } }
+      """
     When the user runs "/claude:plugin marketplace remove tools --scope user"
     Then the result has these fields:
-      | kind         | cascade                                                               |
-      | severity     | info                                                                  |
-      | needs reload | true                                                                  |
-      | advisories   | The removal also deleted the saved options of zebra@tools, elm@tools. |
+      | kind         | cascade                                                                            |
+      | severity     | info                                                                               |
+      | needs reload | true                                                                               |
+      | advisories   | The removal also deleted the saved options of zebra@tools, amber@tools, elm@tools. |
     Then the result lists these plugins:
       | marketplace name | marketplace scope | marketplace status | id          | name  | status      | reasons | scope |
       | tools            | user              | removed            | zebra@tools | zebra | uninstalled |         | user  |
@@ -1105,6 +1109,17 @@ Feature: Marketplace remove
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "sentinel@extras": { "options": { "region": "eu" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "sentinel@extras": {
+            "token": "dummy-value-8"
+          }
+        }
+      }
+
       """
 
   Scenario: Removing a marketplace from the project scope says that another project needs the saved options again (D-PO4-06)
@@ -1214,7 +1229,7 @@ Feature: Marketplace remove
       }
       """
 
-  Scenario: Removing a marketplace again after a removal that failed in part deletes the saved options of the plugin that the first removal uninstalled (D-PO4-06)
+  Scenario: Removing a marketplace again after a removal that failed in part deletes the saved options and the secrets of the plugin that the first removal uninstalled (D-PO4-06)
     Given the marketplace "tools" is published as a dir source
     Given the marketplace "tools" offers these plugins:
       | name  | version |
@@ -1232,6 +1247,10 @@ Feature: Marketplace remove
         "sentinel@extras": { "options": { "region": "eu" } }
       }
       """
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "alpha@tools": { "token": "dummy-value-7" }, "sentinel@extras": { "token": "dummy-value-8" } } }
+      """
     Given the installation record of the project scope is not valid json
     When the user runs "/claude:plugin marketplace remove tools --scope user"
     Then the result lists these plugins:
@@ -1248,6 +1267,10 @@ Feature: Marketplace remove
         "sentinel@extras": { "options": { "region": "eu" } }
       }
       """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      { "pluginSecrets": { "alpha@tools": { "token": "dummy-value-7" }, "sentinel@extras": { "token": "dummy-value-8" } } }
+      """
     When the user moves the installation record of the project scope aside
     When the user runs "/claude:plugin marketplace remove tools --scope user"
     Then the result has these fields:
@@ -1261,4 +1284,15 @@ Feature: Marketplace remove
     Then the "claude-plugins.json" file of the user scope holds this "pluginConfigs" member:
       """
       { "sentinel@extras": { "options": { "region": "eu" } } }
+      """
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "sentinel@extras": {
+            "token": "dummy-value-8"
+          }
+        }
+      }
+
       """
