@@ -22,6 +22,7 @@ The letters are those of the inventory: E for Enable and Disable, U for Update, 
 | [uninstall.feature](../../../features/plugin/tui/uninstall.feature) | N30 to N37, and the changed M3, M4 and R11-dependent |
 | [retry.feature](../../../features/plugin/tui/retry.feature) | Y33-again, and the changed Y4-remove |
 | [update.feature](../../../features/plugin/tui/update.feature) | U31 to U40 |
+| [reinstall.feature](../../../features/plugin/tui/reinstall.feature) | R31 to R34 |
 | [operations.feature](../../../features/plugin/tui/operations.feature) | X32-closed |
 | [install-scope.feature](../../../features/plugin/tui/install-scope.feature) | The changed H6-second, which now also runs on the pin |
 
@@ -39,6 +40,8 @@ When a decision gives Pi a row or a sentence that the pin lacks, `seed` in `scri
 | In the question of a removal: each unused dependency with ` (unused dependency)`, `Still needed by:` with its plugins, what becomes of them, and `, also of the unused dependencies` behind the sentence about the data | `wordRemoval` wraps `removalPlan`. The names come from the records of the fixture through the `pruneCandidates` of the pin | PBL-08. It replaces the sentence of the pin that is false, see "Reviewed differences" |
 | `Pruned: …`, `Still needed by …` and `Data kept.` after `Uninstalled app.` | `wordRemoval` wraps `notify`. Three names, and then `and N more` | The command says it, and the pin does not |
 | The versions on the form of an update, as its first row | `wordUpdate` wraps `items`. The words are those of Info on the pin | PBL-07. The user sees the versions before the command runs |
+| On the form of a reinstall: `[ ] Keep data` with the marker on it, `Without it, the plugin's saved data is deleted.`, and `The offered version leaves parts out: unsupported hooks.` | `wordReinstall` wraps `items` and `openOperation`. The box is the one that the pin has on the form of a removal. The omitted parts come from the record | PBL-07. A reinstall deletes the saved data and takes the offered version without another question |
+| ` Data kept.` after the result of a reinstall | `wordReinstall` wraps `notify`. The versions and `Unsupported content left out; see Info.` are the pin's own words | PBL-07 |
 | `: 1.0.0 → 2.0.0` after `Updated app`, and ` Omitted: unsupported hooks.` | `wordUpdate` wraps `notify`, with both versions and the lost parts of the record | PBL-07. The command says it, and the pin does not |
 
 A fixture can name plugins in `uninstalled`. Pi installs and uninstalls them before the browser opens, so a dependency of such a plugin is left over. The pin has only the result.
@@ -75,7 +78,7 @@ The result of an Enable adds `Also enabled: ` with the plugins whose row has `de
 | E36-unreadable | The catalog of `spare` is broken, and `other@spare` is installed beside `lib`. Info of `lib` says that the dependencies of `other@spare` cannot be read. Disable fails with `unreadable`, changes nothing, and its message names `other@spare` | `missing fact` |
 | D10 and "Info of a plugin that was not fetched says what is unknown" | As before. The pin now shows `Dependencies:` itself, so D10 matches without a rule, and the second scenario runs on the pin up to its last typed command | `missing fact` |
 
-| H6-second | `app` 1.0.0 is in Project, and the User marketplace now offers 2.0.0 with a command. The page says `upgradable`, and `Install in User scope` shows `Status: available · Version: 2.0.0` and `Commands · supported` on both sides. It was a case of Pi only, compared with the installed version. The plugin of the route has no description: while `plugin updates` is an entry, the pin has two more rows on the page, and at 61x21 a description then moves the blank rows. The scenario has the description on both sides. When the entry goes, the route can take it too | `stale offer` |
+| H6-second | `app` 1.0.0 is in Project, and the User marketplace now offers 2.0.0 with a command. The page says `upgradable`, and `Install in User scope` shows `Status: available · Version: 2.0.0` and `Commands · supported` on both sides. It was a case of Pi only, compared with the installed version. | `stale offer` |
 
 ## Uninstall
 
@@ -181,6 +184,37 @@ When the range of another plugin chooses an older version than the form showed, 
 | U40-locked (only Pi) | Another process holds the lock of the scope. No declaration, record or staged file changes | `newer version` |
 | X32-closed (only Pi) | The git host holds its answer. The row says `Updating app…` without `Cancel ^X`, a second `Enter` says what still runs, `Ctrl+X` does nothing, and Info opens. After `Ctrl+C` the record still has 1.0.0. The host answers, and the next browser has `Updated app: 1.0.0 → 2.0.0.` in Messages and the reload | `lost versions` |
 
+## Reinstall
+
+`Reinstall` stands below `Update now` on the page of an enabled plugin. The page of a disabled plugin lacks it, because the command would skip that plugin.
+
+The form always opens, on `Keep data`, and the box is off. `Without it, the plugin's saved data is deleted.` stands below the box. When Base and Local both declare the plugin, the choice of a configuration stands above them, and the marker still starts on `Keep data`. A reinstall takes the version that the marketplace offers and leaves out what Pi cannot run. It asks for no consent, so the form names the kinds of parts. When nobody can read the offer, that line is missing, and the action still runs.
+
+`reinstallOutcome` in `edge/browser/change-outcome.ts` reads the row of the command.
+
+| Typed row | Kind | What the browser says | Mark, Retry |
+| --- | --- | --- | --- |
+| `reinstalled`, the versions differ | `reinstalled` | `Reinstalled app: 1.0.0 → 2.0.0.` With a twin in the other scope: `Reinstalled app in Project scope: 1.0.0 → 2.0.0.` | ✓ |
+| `reinstalled`, the versions are equal | `reinstalled` | `Reinstalled app.` | ✓ |
+| `reinstalled` with the reason of a lost part | `reinstalled` | The same, and then ` Unsupported content left out; see Info.` For an option without a value: ` Some options are not set.` | ✓ |
+| `reinstalled {data kept}` | `reinstalled` | The same, and ` Data kept.` last | ✓ |
+| `skipped {already disabled}` | `disabled` | `app is disabled: nothing reinstalled.` | ✓, and no reload is due |
+| `skipped {dependents constrain}` | `held` | `app stays at 1.0.0: ` and the first cause of the row | ⊘, no Retry |
+| `skipped {not in manifest}` | `gone` | `app stays at 1.0.0. tools does not offer it any more.` | ⊘, no Retry |
+| `failed` or `manual recovery` | | `Reinstall failed for app: lock held.` The causes are in Messages | ⊘ |
+
+A skipped row has no version, so the browser reads the record for it, without the network. `targetRow` takes a failed row named `(reinstall)` as the failure of the plugin. The command never names a marketplace in such a row.
+
+A failed reinstall offers no Retry yet. The plan of Y30 adds it.
+
+| Case | Result and what must not happen | Fault |
+| --- | --- | --- |
+| R31-form | `app` is in Base alone, `both` in Base and Local, and the offered `lib` has a hook that Pi cannot run. The marker is on `Keep data` in all three forms. `Enter` checks the box and starts nothing: declarations and staged files stay as they were. The form of `lib` names `unsupported hooks` | `lost omission` |
+| R32-delete, R32-keep (only Pi) | The user deleted a staged file. `Reinstall` brings it back and deletes the data folder. With `Keep data` the file in that folder keeps its text, and the result says `Data kept.` | `lingering data`, `lost data` |
+| R32-failed (only Pi) | Another process holds the lock of the scope. The reinstall fails, and the saved data keeps its text although `Keep data` is off | `lost data` |
+| R33-moves | The result names both versions, the omission and `Data kept.` The page says `partially installed`, and the record has 2.0.0 | `lost versions` |
+| R34-offline (only Pi) | The git host answers 503. `Reinstall` brings the deleted skill back, and the host gets no request | `unexpected request` |
+
 ## Inventory rows
 
 The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype behavior". The third column names the one plan that owns the row. The numbers of the plans in the research are older.
@@ -205,11 +239,11 @@ The rows are those of [05-RESEARCH.md](05-RESEARCH.md), "Inventory of prototype 
 | U38 | Offer changed after consent: nothing changes, asked again | 05-04 | U38-moved, U38-grown, U38-fewer, U38-unknown, U38-disabled. `omitted-parts.test.ts` has each kind of part |
 | U39 | Disabled: version recorded, nothing installed | 05-04 | U39-disabled |
 | U40 | Held by a dependent's range | 05-04 | U40-held. U40-locked has the lock. `browse.test.ts` has a range that chose an older version, and the failed rows of the marketplace and of the command |
-| R30 | `Reinstall` on an enabled plugin only | 05-05 | |
-| R31 | The form, opens on Keep data (D) | 05-05 | |
-| R32 | Data folder with and without Keep data, and after a failure | 05-05 | |
-| R33 | Version change, omitted content, `Data kept.` | 05-05 | |
-| R34 | Works offline | 05-05 | |
+| R30 | `Reinstall` on an enabled plugin only | 05-05 | 67 blocks of rows in 16 features have it below `Update now`, and no page with `Enable plugin` has it |
+| R31 | The form, opens on Keep data (D) | 05-05 | R31-form. `plugin-browser.test.ts` has a new offer under an open form and a failed read. `update-form.test.ts` has each kind of offer |
+| R32 | Data folder with and without Keep data, and after a failure | 05-05 | R32-delete, R32-keep, R32-failed |
+| R33 | Version change, omitted content, `Data kept.` | 05-05 | R33-moves. `handlers/plugin/browse.test.ts` has each typed row |
+| R34 | Works offline | 05-05 | R34-offline |
 | N30 | Keep data off, Prune on, both absent while the other configuration declares it | 05-02 | N30-options. M4-cancel has the form of two configurations without the options |
 | N31 | The question: lists first, Cancel selected, scroll at 60×20 | 05-02 | N31-names in all 16 folders. `plugin-browser.test.ts` has the long question |
 | N32 | It names prune members and dependents (D) | 05-02 | N31-names, R11-dependent. `removal-text.test.ts` has hostile names and each mix of enabled and disabled plugins |
@@ -252,7 +286,7 @@ The pin says before a removal: `Any plugins that require this plugin will be dis
 
 The pin always offers `Uninstall`. Pi has only `Cancel` when the command would refuse: for a dependency that another plugin needs, and when nobody can read who needs the plugin.
 
-The reviewed differences of [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) still hold, up to the one that ends with this phase.
+The reviewed differences of [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md) still hold, but for its first one: `Update now` and `Reinstall` are there, so both sides now show the same page of an installed plugin at every size. The routes that ended before that page go on, see "Longer routes".
 
 The pin has no row with the versions on the form of an update, and its result names no version. Pi has both, and the table in "Rules of the comparison" gives them to the pin. The table with two rows that the research suggested is not there: one row in the words of Info says the same.
 
@@ -272,6 +306,8 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBL-08. A question must never promise what Pi does not do | N36-reload shows what a load does. `removal-text.ts` has every sentence |
 | PBL-07. The form must never present the offered version as the one that the update will install | `versionLine` in `update-form.ts` has every sentence of the form. The result takes both versions from the row of the command |
 | PBL-07. An update without Partial must never leave out a part without saying so | `--partial` comes from the box alone, and the command refuses without it (U36-partial, on the disk) |
+| PBL-07. A reinstall must never delete saved data without a sentence that says so | The form always opens, with the box and the sentence in R31-form. A double Enter only checks the box. R32-failed keeps the data after a failure. No question follows the form, so someone has to judge whether the sentence is enough |
+| PBL-07. A reinstall must never leave out a part without saying so | The form names the kinds of parts before the run, and the result says it again (R31-form, R33-moves). The offer can move between the form and the run, and then only the result says it |
 | PBL-07. A consent must never cover a part that the form did not name | U38-moved, U38-grown, U38-unknown and U38-disabled, on the disk. The limits of the check are above, in "Consent to what an update leaves out" |
 
 ## Flagged assumptions
@@ -295,6 +331,9 @@ No tool checks these sentences as a whole. Each row says where to look.
 | U32-unknown, U34-same, U38-moved, U38-grown, U38-fewer, U38-unknown, U38-disabled | The pin has no repository and no commit |
 | U40-held | The pin updates a plugin that another one holds back |
 | U40-locked | The message of the pin already has Retry for an update, so its row ends with `See Messages.` |
+| R32-delete, R32-keep | The pin has no data folders and no staged files |
+| R32-failed | The pin has no lock. Its message of a failed reinstall also has Retry |
+| R34-offline | The pin has no host that counts requests |
 | X32-closed | The pin ends each update at once |
 
 ## Where the two sides are not compared
@@ -312,14 +351,36 @@ No tool checks these sentences as a whole. Each row says where to look.
 | Y33-again | The failure and the question after Retry, while `other` still needs `lib` |
 | U32-unknown | The form and Info of a git plugin whose offer is known |
 | U34-same | The same update, without a new commit |
-| U37-omits | The form with Partial checked. At 60x20 and 61x21 the page after it has a blank row more, because Pi lacks `Reinstall`. The pin runs the shared scenario up to the result |
 | U38-moved, U38-grown, U38-fewer, U38-unknown, U38-disabled | The form of an update whose offer does not move |
 | U40-held, U40-locked | The form, up to `Update` |
+| R32-delete, R32-keep | The whole reinstall and its message, without a file in the data folder |
+| R32-failed | The form, up to `Reinstall` |
+| R34-offline | The same reinstall of a git plugin |
 | X32-closed | The whole update, and then `Ctrl+C` |
+
+### Longer routes
+
+These routes ended before the page of an installed plugin, because the pin had two rows more there. They now go on to the end of their scenario. The table in [04-CASES.md](../04-compatibility-and-batch-installs/04-CASES.md), "Where the two sides are not compared", is older.
+
+| Case | What the comparison has now |
+| --- | --- |
+| H1-partial | The install with Partial, the page of the partial plugin, both messages, and the way back |
+| H5-scope | The install in Project and its message. Only Pi compares the records of both scopes |
+| J1-remote | The install and its message. Only Pi counts the requests |
+| J2-omits | The install after the download, the page and both messages |
+| J3-unavailable | Info, the page and the list of messages. The message itself has a reason and `Open plugin` in Pi alone |
+| Q3-keep | `old` is disabled on Installed, and Browse still shows both boxes checked |
+| U37-omits | The update with its result |
+| Z5-journey | As before. It matches at 60x20 without a rule of its own |
+| H6-second | The route has the description of the plugin, as the scenario does. It showed at 61x21 that Pi put two facts on one row while there was still room for one each. That rule kept room for the two rows that only the pin had, and it is gone |
+
+Q1-box stays short. The page of a marketplace packs its rows on the pin until its actions are there.
 
 ## Weak proofs
 
 - The case where another Pi writes Local between the look and `Space` on the list has a unit test alone, in `plugin-browser.test.ts`: "Space on the list says so, and the next Space writes Local".
+- No scenario shows the browser with a reinstall that a dependent holds back, a plugin that the marketplace no longer offers, or a rollback that leaves work. `handlers/plugin/browse.test.ts` and `change-outcome.test.ts` have the rows of the command.
+- R32-failed and R34-offline passed the first time that `Reinstall` could run. Their proof is the fault run.
 - The new scenarios of N31 and N34 to N37 were written after the code of the question. Their proof that they can fail is the fault run, not a run against the old code.
 
 ## Evidence
@@ -388,3 +449,14 @@ Each folder is under `/var/tmp/pbt`, on the machine of the run.
 | All cases at the default size and at 60x20 | Five parts, 652 names asked, 654 of 654 folders matched. `shard-p4full-0.log` to `shard-p4full-4.log` |
 | W5-toggle and W6-away | Each failed in some runs since Info names who needs a plugin, with `Cannot inspect this plugin`. The scenarios hold the catalog of `tools` with a pipe, a second reader wanted the same catalog, and a pipe serves one reader. The other plugin now comes from `extras`, so only one reader is left. Five runs in a row passed, and `0504/t3c` has the new fault and clean runs |
 | Ledger | 358 rows. `--audit-cases`: adapter 338, builtin 20 |
+
+### Reinstall
+
+| Check | Result |
+| --- | --- |
+| Red in Pi before the change | R32-delete, R32-keep and R32-failed failed at the page or the form, which had no `Reinstall`. `0505/red1.log`. R31-form failed at the form of `lib`, which had no line about left-out parts, and R33-moves at the result `✓ Reinstalled lib. Data kept. unsupported hooks`. `0505/red2.log`. R34-offline could not run there, because one of its steps had a wrong name, and it passed with the change |
+| Faults and clean run | `0505/rec1`, `rec2` and `rec3`: each fault of a new scenario and of a page that gained the row failed at its step. `0505/inst` has the six other cases with a page of an installed plugin, one of them with the built-in MCP of Pi: six faults failed, six clean runs passed, and the ledger stayed the same |
+| Pin | `node scripts/tui-scenarios.mjs`: 216 passed |
+| All cases at the default size and at 60x20 | Seven parts, 664 names asked, 666 of 666 folders matched. `shard-p5fin-0.log` to `shard-p5fin-6.log` |
+| H6-second at 61x21 | It failed on the page of `app`, `shard-p5long-6.log`. After the change of the packed page, all cases at 60x20 and at 61x21: 666 of 666 folders matched, `shard-p5sm-0.log` to `shard-p5sm-6.log` |
+| Ledger | 364 rows. `--audit-cases`: adapter 344, builtin 20 |

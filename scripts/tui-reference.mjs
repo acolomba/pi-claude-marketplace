@@ -845,10 +845,6 @@ async function publishMarketplace(folder, home, name, plugins) {
   await writeMarketplace(folder, name, published, manifest);
   for (const plugin of published) {
     await publishComponents(folder, plugin);
-    if (plugin.isEmpty && !plugin.components.length) {
-      await rm(path.join(folder, "plugins", plugin.name, "skills"), { recursive: true });
-    }
-
     if (plugin.components?.some((component) => component.kind === "MCP servers")) {
       const { stubMcpFileText } = await import("../features/lib/mcp-server-files.ts");
       const { mcpServers } = plugin;

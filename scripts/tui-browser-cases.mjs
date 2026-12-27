@@ -241,8 +241,6 @@ const newerInPart = {
     { kind: "Skills", state: "supported" },
   ],
 };
-/** Its page looks the same with and without the row Reinstall, at every size. */
-const bareLib = { ...app, name: "lib", components: [], isEmpty: true };
 const withCommand = {
   ...newer,
   candidateComponents: ["Skills", "Commands"].map((kind) => ({ kind, state: "supported" })),
@@ -871,13 +869,11 @@ cases.push(
     "Only Pi holds the read and acknowledges Down.",
   ),
   route("D6", catalog([tools(project)], [appInPart]), "X Enter End Enter " + cancel),
-  // Beside `Reinstall` the pin has no room for the page of a partial
-  // plugin on a small screen, so it packs the facts. H1 and H5 end before that page.
   route(
     "H1-partial",
     catalog([tools(project)], [appInPart]),
-    form + " End Enter Up Up Space End Back Back Right Right Right Enter Back Exit",
-    "Only the shared scenario installs and compares the result.",
+    form +
+      " End Enter Up Up Space End Enter Back Right Right Right Enter Back Down Enter Back Exit",
   ),
   route(
     "H1-refused",
@@ -899,20 +895,15 @@ cases.push(
   route(
     "H5-scope",
     catalog([tools(user)], [withoutHooks(["ConfigChange"])]),
-    form + " End Up Space Up Space Home Left End " + cancel,
-    "Only the shared scenario installs, and only Pi compares the records of both scopes.",
+    form + " End Up Space Up Space Home Left End Enter Back Right Right Right Enter Back Exit",
+    "Only Pi compares the records of both scopes.",
   ),
   route(
     "H6-second",
     catalog(
       [tools(user)],
-      [app],
-      [
-        {
-          ...held(project),
-          ...withCommand,
-        },
-      ],
+      [{ ...app, description: "Project app." }],
+      [{ ...held(project), ...withCommand, description: "Project app." }],
     ),
     "X Right Enter End Up Enter " + cancel,
   ),
@@ -920,10 +911,10 @@ cases.push(
     "U31-form",
     catalog(
       [{ ...tools(project), layers: twoLayers }],
-      [app, bareLib, util],
+      [app, lib, util],
       [
         { ...held(project), layers: twoLayers },
-        { ...held(project, false, bareLib), ...newerInPart },
+        { ...held(project, false, lib), ...newerInPart },
         { ...held(project, false, util), ...withCommand },
       ],
     ),
@@ -937,7 +928,7 @@ cases.push(
   ),
   route(
     "U33-info",
-    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
     "X Right Enter End Enter Back Home Down Enter Down Down Enter Back Back Back Exit",
   ),
   route(
@@ -958,30 +949,29 @@ cases.push(
   ),
   route(
     "U36-partial",
-    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
     "X Right Enter Down Enter End Enter Up Enter Back Back Back Exit",
   ),
   route(
     "U37-omits",
-    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
-    "X Right Enter Down Enter Space End Back Back Exit",
-    "Only the shared scenario updates and compares the result.",
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
+    "X Right Enter Down Enter Space End Enter Back Exit",
   ),
   route(
     "U38-moved",
-    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
     "X Right Enter Down Enter Space Down Space End Back Back Exit",
     "Only Pi has a source that moves while the form is open. The comparison ends in the form.",
   ),
   route(
     "U38-grown",
-    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
     "X Right Enter Down Enter Space Space End Back Back Exit",
     "Only Pi has a source that moves while the form is open. The comparison ends in the form.",
   ),
   route(
     "U38-fewer",
-    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
     "X Right Enter Down Enter Space End Up Enter Back Back Back Exit",
     "Only Pi has a source that moves while the form is open. The comparison ends in the form.",
   ),
@@ -993,7 +983,7 @@ cases.push(
   ),
   route(
     "U38-disabled",
-    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib, false), ...newer }]),
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib, false), ...newer }]),
     "X Right Enter Down Enter Home Back Back Exit",
     "The page of the pin says that the update of a disabled plugin leaves parts out. Pi says it in " +
       "Info alone. The comparison has an offer that Pi can use whole.",
@@ -1023,10 +1013,10 @@ cases.push(
     "R31-form",
     catalog(
       [{ ...tools(project), layers: twoLayers }],
-      [app, bareLib, util],
+      [app, lib, util],
       [
         { ...held(project), layers: twoLayers },
-        { ...held(project, false, bareLib), ...newerInPart },
+        { ...held(project, false, lib), ...newerInPart },
         held(project, false, util),
       ],
     ),
@@ -1034,7 +1024,7 @@ cases.push(
   ),
   route(
     "R33-moves",
-    catalog([tools(project)], [bareLib], [{ ...held(project, false, bareLib), ...newerInPart }]),
+    catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
     openReinstall + "Space End Enter Back Exit",
   ),
   route(
@@ -1244,24 +1234,21 @@ cases.push(
     "X Enter Down Enter Up Enter Up Space End Back Back Exit",
     "The sources of the pin never move, so the comparison ends before the install.",
   ),
-  // Beside `Reinstall` the page of the installed plugin packs its rows on
-  // a small screen, so J1 and J2 end before it, as H1 does. Z5-journey shows that page.
   route(
     "J1-remote",
     catalog([gits(project)], [remotely(ghp)]),
-    form + " Home Right End " + cancel,
-    "Only the shared scenario installs and compares the result.",
+    form + " Enter Back Right Right Right Enter Back Exit",
+    "Only Pi has a host that counts its requests.",
   ),
   route(
     "J2-omits",
     catalog([gits(project)], [ghpInPart]),
-    form + " Enter Up Up Space End Back Back Right Right Right Enter Back Exit",
-    "Only the shared scenario installs and compares the result.",
+    form + " Enter Up Up Space End Enter Back Right Right Right Enter Back Down Enter Back Exit",
   ),
   route(
     "J3-unavailable",
     catalog([gits(project)], [ghpBroken]),
-    form + " Enter " + cancel,
+    form + " Enter Back Back Right Right Right Exit",
     "Only the message of Pi names the reason and offers the plugin.",
   ),
   route(
@@ -1307,12 +1294,11 @@ cases.push(
     "Back Right Right Enter Enter Space Back Back Exit",
   ]),
   // An empty list keeps the place of the marker in Pi (PBC-03), so the marker goes to the
-  // first row before the filter. The page of an installed plugin has more actions on the
-  // pin, so the comparison ends before the plugin is disabled there.
+  // first row before the filter.
   route("Q3-keep", catalog([tools(project)], [app, kit, old], [held(project, false, old)]), [
     "X Space Down Space",
     typed("kit"),
-    "Enter Back Up Ctrl+F Down Space Back Ctrl+F Down Space Back Right Left Exit",
+    "Enter Back Up Ctrl+F Down Space Back Ctrl+F Down Space Back Right Enter Enter Back Left Exit",
   ]),
   route("Q4-none", catalog([tools(project)], [app, kit]), [
     "X Space",
