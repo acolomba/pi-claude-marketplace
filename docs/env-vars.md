@@ -364,6 +364,7 @@ Only one value of an option counts (D-PO4-02, `features/hook/options.feature`):
 - The value in `claude-plugins.secrets.json` comes first, also when it does not fit the option.
 - A value of a sensitive option in `claude-plugins.json` is used too, and every part of the plugin treats it as a secret.
 - An option that the plugin does not mark as sensitive is a secret while its value stands in `claude-plugins.secrets.json`. You can write it there by hand. When you save that option later with `configure`, the new value goes into `claude-plugins.json`.
+- When only a project that Pi does not trust says that an option is not sensitive, `configure` and `install --config` save its value in `claude-plugins.secrets.json`.
 
 The next save of an option writes the right file and takes the key out of the other one (`features/plugin/secrets.feature`). No load moves a value.
 

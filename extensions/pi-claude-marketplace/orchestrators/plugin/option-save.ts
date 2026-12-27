@@ -21,7 +21,9 @@
 // the same command run again completes the save (D-PO4-03).
 //
 // The project scope's record is read without its lock, as `list` reads it,
-// because the save changes nothing of the project.
+// because the save changes nothing of the project. The record of a project that
+// Pi does not trust counts too, except that it never sends a value to
+// `claude-plugins.json` on its own (D-PO4-02).
 //
 // After the save, and with its lock released, the servers of each scope that
 // has the plugin enabled follow the values: the entries of `mcp-adapter.json`
@@ -168,6 +170,8 @@ export interface InstalledPlugin {
 /** An installation whose recorded options parse. */
 interface DeclaringPlugin extends InstalledPlugin {
   readonly options: UserConfigSchema;
+  /** False for the record of a project that Pi does not trust. */
+  readonly trusted: boolean;
 }
 
 function refusedIn(
@@ -226,12 +230,18 @@ function judgeText(
  * The file that a new value of an option goes into. Two installed versions can
  * disagree on whether an option is sensitive, and the mark of one is enough:
  * users copy and share `claude-plugins.json`, so a value that can be a secret
- * stays out of it (D-PO4-02).
+ * stays out of it. The record of a project that Pi does not trust can mark an
+ * option too, but it never decides alone that an option is not sensitive
+ * (D-PO4-02).
  */
 function fileOf(installed: readonly DeclaringPlugin[], key: string): OptionStoreFile {
-  return installed.some(({ options }) => ownValue(options, key)?.sensitive === true)
-    ? "claude-plugins.secrets.json"
-    : "claude-plugins.json";
+  const marks = installed.flatMap(({ options, trusted }) => {
+    const option = ownValue(options, key);
+    return option === undefined ? [] : [{ trusted, sensitive: option.sensitive === true }];
+  });
+  const isPlain =
+    marks.some(({ trusted }) => trusted) && marks.every(({ sensitive }) => !sensitive);
+  return isPlain ? "claude-plugins.json" : "claude-plugins.secrets.json";
 }
 
 /** Judges one pair against each record that declares its key. */
@@ -496,7 +506,8 @@ async function saveOptions(
       return refusedIn(scope, "unreadable", [cause.message]);
     }
 
-    declaring.push({ scope, record, options: declared.schema });
+    const trusted = scope === "user" || request.projectTrusted;
+    declaring.push({ scope, record, options: declared.schema, trusted });
   }
 
   const savedFiles = savedFilesOf(current, secretsFile, pluginId);

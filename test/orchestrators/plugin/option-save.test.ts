@@ -1248,6 +1248,87 @@ for (const { label, inUser, inProject, text, saved } of [
   });
 }
 
+for (const { label, inUser, inProject, projectTrusted, file } of [
+  {
+    label: "an untrusted project alone calls it not sensitive",
+    inUser: undefined,
+    inProject: { level: TEXT },
+    projectTrusted: false,
+    file: "secrets",
+  },
+  {
+    label: "an untrusted project alone declares it, beside a user plugin without it",
+    inUser: { other: TEXT },
+    inProject: { level: TEXT },
+    projectTrusted: false,
+    file: "secrets",
+  },
+  {
+    label: "an untrusted project alone marks it as sensitive",
+    inUser: { level: TEXT },
+    inProject: { level: { ...TEXT, sensitive: true } },
+    projectTrusted: false,
+    file: "secrets",
+  },
+  {
+    label: "the user scope marks it as sensitive and an untrusted project does not",
+    inUser: { level: { ...TEXT, sensitive: true } },
+    inProject: { level: TEXT },
+    projectTrusted: false,
+    file: "secrets",
+  },
+  {
+    label: "the user scope and an untrusted project call it not sensitive",
+    inUser: { level: TEXT },
+    inProject: { level: TEXT },
+    projectTrusted: false,
+    file: "config",
+  },
+  {
+    label: "a trusted project alone calls it not sensitive",
+    inUser: undefined,
+    inProject: { level: TEXT },
+    projectTrusted: true,
+    file: "config",
+  },
+] as const) {
+  test(`D-PO4-02: saves an option in the ${file} file alone when ${label}`, async (t) => {
+    // arrange
+    const tree = await createTree(t, "untrusted-mark");
+    if (inUser !== undefined) {
+      await seedDemo(tree.user, inUser);
+    }
+
+    await seedDemo(tree.project, inProject);
+    await writeUserConfig(tree, {
+      ...DECLARED,
+      pluginConfigs: { "demo@catalog": { options: { level: "dummy-value-5" } } },
+    });
+    await writeSecrets(tree, { level: "dummy-value-6" });
+
+    // act
+    const { kind } = await savePluginOptions(
+      requestFor(tree, [{ key: "level", text: SECRET }], { projectTrusted }),
+      () => Promise.resolve([]),
+    );
+
+    // assert
+    assert.strictEqual(kind, "saved");
+    assert.deepStrictEqual(
+      await storedValues(tree),
+      file === "secrets"
+        ? { config: DECLARED, secrets: { pluginSecrets: { "demo@catalog": { level: SECRET } } } }
+        : {
+            config: {
+              ...DECLARED,
+              pluginConfigs: { "demo@catalog": { options: { level: SECRET } } },
+            },
+            secrets: {},
+          },
+    );
+  });
+}
+
 test("D-PO4-03: writes each file once for a secret and other values, the secrets first", async (t) => {
   // arrange
   const tree = await createTree(t, "both-kinds");

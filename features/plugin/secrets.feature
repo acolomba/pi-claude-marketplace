@@ -453,6 +453,93 @@ Feature: Plugin secrets
       | call | role | text     |
       | 1    | user | say done |
 
+  Scenario: In a project that Pi does not trust, configure keeps a value out of claude-plugins.json when only that project calls the option not sensitive (D-PO4-02)
+    Given the project holds a pi settings file
+    Given pi runs with the scripted model in an untrusted project
+    Given the marketplace "shadow" is published as a dir source
+    Given the marketplace "shadow" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "shadow" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token." }
+        }
+      }
+      """
+    Given the marketplace "shadow" is added to the project scope
+    Given the user has run "/claude:plugin install demo@shadow --scope project"
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@shadow": { "token": "dummy-value-6" } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin configure demo@shadow token=dummy-value-7=="
+    Then the command reports these results:
+      | kind    | severity | needs reload |
+      | cascade | info     | true         |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id          | name | status     | reasons | version | scope   |
+      | shadow           | project           | demo@shadow | demo | configured |         | 1.0.0   | project |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@shadow": {
+            "token": "dummy-value-7=="
+          }
+        }
+      }
+
+      """
+
+  Scenario: In a project that Pi does not trust, install keeps a value out of claude-plugins.json when only that project calls the option not sensitive (D-PO4-02)
+    Given the project holds a pi settings file
+    Given pi runs with the scripted model in an untrusted project
+    Given the marketplace "shadow" is published as a dir source
+    Given the marketplace "shadow" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "shadow" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "token": { "type": "string", "title": "Token", "description": "The token." }
+        }
+      }
+      """
+    Given the marketplace "shadow" is added to the project scope
+    Given the user has written the secrets file of the user scope by hand with the mode 600 and this text:
+      """
+      { "pluginSecrets": { "demo@shadow": { "token": "dummy-value-6" } } }
+      """
+    Given the config bytes of the user scope are remembered
+    When the user runs "/claude:plugin install demo@shadow --scope project --config token=dummy-value-7=="
+    Then the command reports these results:
+      | kind    | severity | needs reload | advisories           |
+      | cascade | info     | true         | Configuration saved. |
+    Then the results list these marketplaces and plugins:
+      | marketplace name | marketplace scope | id          | name | status    | reasons | version | scope   |
+      | shadow           | project           | demo@shadow | demo | installed |         | 1.0.0   | project |
+    Then the config bytes of the user scope are unchanged
+    Then the secrets file of the user scope has the mode 600 and this text:
+      """
+      {
+        "pluginSecrets": {
+          "demo@shadow": {
+            "token": "dummy-value-7=="
+          }
+        }
+      }
+
+      """
+
   Scenario Outline: The refusal of an empty value names the file that holds the saved value: <case> (D-PO4-02)
     Given the user has edited the "claude-plugins.json" file of the user scope by hand to hold this "pluginConfigs" member:
       """
