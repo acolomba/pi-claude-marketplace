@@ -27,14 +27,16 @@
 //     itself stays inside edge/.
 //
 // Error contracts:
-//   - loadStateForScope: throws state-load errors verbatim. The completion
-//     data leaves a scope that throws out of the completions (TC-9, amended
-//     by NFR-2: a completion lookup that rejects ends the Pi process).
+//   - loadStateForScope and configurableOptions: throw state-load errors
+//     verbatim. The completion data leaves a scope that throws out of the
+//     completions (TC-9, amended by NFR-2: a completion lookup that rejects
+//     ends the Pi process).
 //   - pluginRows: never rejects. Any failure gives no rows for that one
 //     marketplace and one debug-log line (TC-8, NFR-2), and nothing keeps the
 //     failure, so the next lookup reads again (SCACHE-05).
 
 import { lookupDeclaredPlugin } from "../domain/manifest-lookup.ts";
+import { parseUserConfig, resolveOptions, unsavableOptionsOf } from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { scopeRootsRelation } from "../persistence/scope-roots.ts";
 import { loadState } from "../persistence/state-io.ts";
@@ -48,6 +50,7 @@ import { classifyPluginFact } from "./plugin/plugin-state-classifier.ts";
 
 import type { MarketplaceManifest } from "../domain/manifest.ts";
 import type { ActiveMcpImplementation } from "../domain/mcp-implementation.ts";
+import type { PluginInstallRecord } from "../persistence/state-io.ts";
 import type { CompletionCache } from "../shared/completion-cache.ts";
 import type { Scope } from "../shared/types.ts";
 import type {
@@ -126,6 +129,42 @@ export interface LocationsResolverLike {
     marketplace: string,
     completionCache: CompletionCache,
   ): Promise<readonly PluginIndexRow[]>;
+  /**
+   * D-PO3-07: maps each installed plugin that declares options, as
+   * `<plugin>@<marketplace>`, to its option keys. Rejects as
+   * `loadStateForScope` does.
+   */
+  configurableOptions(scope: Scope): Promise<ReadonlyMap<string, ConfigurableKeys>>;
+}
+
+/**
+ * The option keys of one install record in the order of the declaration, each
+ * with whether `configure` can save it for this record. A key that it cannot
+ * save stays in the map, because `configure` checks a pair against the records
+ * of both scopes.
+ */
+export type ConfigurableKeys = ReadonlyMap<string, boolean>;
+
+/**
+ * The option keys of one record, or `undefined` when the record declares no
+ * options or its options do not parse (D-PG10-25). The saved values play no
+ * part, so completion never reads one (D-PO1-09).
+ */
+function configurableKeysOf(
+  record: Pick<PluginInstallRecord, "userConfig">,
+): ConfigurableKeys | undefined {
+  const declared = parseUserConfig(record.userConfig ?? {});
+  if (declared.kind === "malformed") {
+    return undefined;
+  }
+
+  const keys = Object.keys(declared.schema);
+  if (keys.length === 0) {
+    return undefined;
+  }
+
+  const { sensitive } = unsavableOptionsOf(keys, resolveOptions(declared.schema));
+  return new Map(keys.map((key) => [key, !sensitive.includes(key)]));
 }
 
 /**
@@ -217,6 +256,25 @@ export function makeLocationsResolver(
       }
 
       return { marketplaces: projected };
+    },
+
+    async configurableOptions(scope) {
+      const configurable = new Map<string, ConfigurableKeys>();
+      if (await readsAsEmpty(scope)) {
+        return configurable;
+      }
+
+      const state = await loadState(locationsFor(scope, cwd).extensionRoot);
+      for (const [marketplace, { plugins }] of Object.entries(state.marketplaces)) {
+        for (const [plugin, record] of Object.entries(plugins)) {
+          const keys = configurableKeysOf(record);
+          if (keys !== undefined) {
+            configurable.set(`${plugin}@${marketplace}`, keys);
+          }
+        }
+      }
+
+      return configurable;
     },
 
     async pluginRows(scope, marketplace, completionCache) {

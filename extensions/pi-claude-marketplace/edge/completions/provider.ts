@@ -11,6 +11,9 @@
 //       marketplace / bootstrap / import). Pi asks for argument completions
 //      only in its terminal, which takes later commands, so `reload` is
 //      always offered (RELOADCMD-D1).
+//   1a. D-PO3-07 -- tokens[0] === "configure" -> the installed plugins that
+//      declare options, then the option keys of the typed plugin as `KEY=`.
+//      `configure` takes no flag, so it stands before the flag branches.
 //   2. TC-4 -- prevToken === "--scope" -> user / project.
 //   2a. SCMD-02 -- prevToken === "--limit" for a verb that parses it -> [].
 //   2b. TC-3 -- current.startsWith("-") -> --scope plus the verb's catalog
@@ -51,6 +54,7 @@ import {
   extractScope,
   getMarketplaceCompletions,
   getMarketplaceNamesAcrossScopes,
+  getOptionKeyCompletions,
   getPluginRefCompletions,
   splitCompletionInput,
 } from "./data.ts";
@@ -218,15 +222,7 @@ function marketplaceNameWanted(positionals: readonly string[]): boolean {
 }
 
 type PluginRefMode =
-  | "install"
-  | "uninstall"
-  | "update"
-  | "fetch"
-  | "reinstall"
-  | "info"
-  | "enable"
-  | "disable"
-  | "configure";
+  "install" | "uninstall" | "update" | "fetch" | "reinstall" | "info" | "enable" | "disable";
 
 interface PluginRefBranchConfig {
   readonly mode: PluginRefMode;
@@ -310,10 +306,6 @@ function pluginRefBranchConfig(
         allowMarketplaceOnly: false,
         ...(explicitScope !== undefined && { targetScope: explicitScope }),
       };
-    case "configure":
-      // D-PO1-07: configure targets the installed plugins of both scopes, a
-      // disabled one too. It has no `--scope`, so no scope narrows them.
-      return { mode: "configure", allowMarketplaceOnly: false };
     default:
       return null;
   }
@@ -351,6 +343,32 @@ function flagValueCompletions(
   return undefined;
 }
 
+/**
+ * D-PO3-07: after `configure`, the installed plugins of both scopes that declare
+ * options, a disabled one too, and after the plugin its option keys.
+ */
+async function configureCompletions(
+  args: readonly string[],
+  current: string,
+  argumentTextPrefix: string,
+  resolver: LocationsResolver,
+  completionCache: CompletionCache,
+): Promise<AutocompleteItem[]> {
+  const [ref] = args;
+  if (ref === undefined) {
+    return getPluginRefCompletions(
+      "configure",
+      current,
+      argumentTextPrefix,
+      resolver,
+      completionCache,
+      { allowMarketplaceOnly: false },
+    );
+  }
+
+  return getOptionKeyCompletions(ref, current, argumentTextPrefix, resolver);
+}
+
 /** The completions for `prefix`. */
 export async function getArgumentCompletions(
   prefix: string,
@@ -363,6 +381,12 @@ export async function getArgumentCompletions(
   // Branch 1 (TC-1): top-level subcommand keyword.
   if (tokens.length === 0) {
     return topLevelCompletions(current);
+  }
+
+  // Branch 1a (D-PO3-07): the plugin of `configure`, then its option keys.
+  const [head, ...args] = tokens;
+  if (head === "configure") {
+    return configureCompletions(args, current, argumentTextPrefix, resolver, completionCache);
   }
 
   // Resolve the complete command before stripping its accepted boolean flags.

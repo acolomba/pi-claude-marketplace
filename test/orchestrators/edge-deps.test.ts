@@ -31,6 +31,7 @@ import {
   STATE_SCHEMA_VERSION,
 } from "../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import { createCompletionCache } from "../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
+import { StateGenerationError } from "../../extensions/pi-claude-marketplace/shared/errors.ts";
 import { captureDebugLog } from "../platform/debug-log-capture.ts";
 import { gitTestCheckout, initGitTestCheckout } from "../platform/git-test-repository.ts";
 import { createHermeticEnvironment } from "../platform/hermetic-environment.ts";
@@ -71,6 +72,8 @@ interface InstalledFixture {
   /** GV-01: the commit a record at a release tag holds. */
   readonly resolvedSha?: string;
   readonly enabled?: boolean;
+  /** The options the record declares, when it declares any. */
+  readonly userConfig?: PluginRecord["userConfig"];
   readonly unsupported?: readonly string[];
   /** MREC-01: the servers the record holds, as an install writes them. */
   readonly mcpServerConfigs?: PluginRecord["mcpServerConfigs"];
@@ -156,7 +159,7 @@ function pluginRecord(resolvedSource: string, installed: InstalledFixture): Plug
     mcpServerConfigs: installed.mcpServerConfigs ?? [],
     mcpBundle: false,
     dependencyDisabled: false,
-    userConfig: null,
+    userConfig: installed.userConfig ?? null,
     compatibilityBasis: "neutral",
     hookEntries: [],
     compatibility: {
@@ -883,6 +886,78 @@ describe("pluginRows", () => {
   }
 });
 
+/** A declared text option, with `extra` fields. */
+function textOption(extra: Readonly<Record<string, unknown>> = {}): Record<string, unknown> {
+  return { type: "string", title: "Title", description: "Text.", ...extra };
+}
+
+describe("configurableOptions", () => {
+  test("D-PO3-07: maps each installed plugin with options to its keys, and says which of them configure can save", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "configurable");
+    const installedWith = (userConfig: PluginRecord["userConfig"], enabled = true): PluginRecord =>
+      pluginRecord(pluginRootIn(scope.cwd, "team-mp", "plug"), {
+        version: "1.0.0",
+        userConfig,
+        enabled,
+      });
+    await writeStateFile(scope.cwd, [
+      marketplaceRecord(scope.cwd, "team-mp", {
+        mixed: installedWith({
+          url: textOption({ required: true }),
+          token: textOption({ sensitive: true }),
+          depth: textOption({ default: "3" }),
+          area: textOption(),
+        }),
+        off: installedWith({ mode: textOption() }, false),
+        sealed: installedWith({ token: textOption({ sensitive: true, required: true }) }),
+        plain: installedWith(null),
+        empty: installedWith({}),
+        broken: installedWith({ mode: { type: "string" } }),
+      }),
+      marketplaceRecord(scope.cwd, "other-mp", { mixed: installedWith({ mode: textOption() }) }),
+    ]);
+    const resolver = makeLocationsResolver(scope.cwd, "adapter");
+
+    // act
+    const configurable = await resolver.configurableOptions("project");
+
+    // assert
+    assert.deepStrictEqual(
+      Array.from(configurable, ([ref, keys]) => [ref, [...keys]]),
+      [
+        [
+          "mixed@team-mp",
+          [
+            ["url", true],
+            ["token", false],
+            ["depth", true],
+            ["area", true],
+          ],
+        ],
+        ["off@team-mp", [["mode", true]]],
+        ["sealed@team-mp", [["token", false]]],
+        ["mixed@other-mp", [["mode", true]]],
+      ],
+    );
+  });
+
+  test("rejects when the state file of the scope does not load", async (t) => {
+    // arrange
+    const scope = await createHermeticScope(t, "configurable-broken-state");
+    await writeStateFile(scope.cwd, []);
+    await writeFile(
+      path.join(scope.cwd, ".pi", "pi-claude-marketplace", "state.json"),
+      JSON.stringify({ schemaVersion: STATE_SCHEMA_VERSION - 1, marketplaces: {} }),
+      "utf8",
+    );
+    const resolver = makeLocationsResolver(scope.cwd, "adapter");
+
+    // act & assert
+    await assert.rejects(() => resolver.configurableOptions("project"), StateGenerationError);
+  });
+});
+
 type Relate = NonNullable<Parameters<typeof makeLocationsResolver>[2]>;
 
 /** A relation that answers each call with the next of `kinds`, counting the calls. */
@@ -913,21 +988,24 @@ describe("ISO-01: completion reads the project scope as empty while the scope ro
       relate: (): Relate => () => Promise.reject(new Error("relation failed")),
     },
   ]) {
-    test(`reads no project marketplace and no project row while the roots are ${relation}`, async (t) => {
+    test(`reads no project marketplace, row, or option while the roots are ${relation}`, async (t) => {
       // arrange
       const scope = await createHermeticScope(t, `roots-${relation}`);
+      const userConfig = { mode: textOption() };
       await layoutMarketplace(scope.cwd, "team-mp", [
-        { name: "plug", manifestVersion: "1.0.0", installed: { version: "1.0.0" } },
+        { name: "plug", manifestVersion: "1.0.0", installed: { version: "1.0.0", userConfig } },
       ]);
       const resolver = makeLocationsResolver(scope.cwd, "adapter", relate());
 
       // act
       const scopeState = await resolver.loadStateForScope("project");
       const pluginRows = await resolver.pluginRows("project", "team-mp", createCompletionCache());
+      const configurable = await resolver.configurableOptions("project");
 
       // assert
       assert.deepStrictEqual(scopeState, { marketplaces: {} });
       assert.deepStrictEqual(pluginRows, []);
+      assert.deepStrictEqual([...configurable], []);
     });
   }
 

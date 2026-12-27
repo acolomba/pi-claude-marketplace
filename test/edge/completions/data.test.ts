@@ -1,13 +1,13 @@
 // Owner suite for `edge/completions/data.ts`, the completion data layer: five
-// pure token helpers plus three accessors that reach scoped state and the
-// plugin rows through the injected `LocationsResolver` seam.
+// pure token helpers plus four accessors that reach scoped state, the plugin
+// rows and the options of `configure` through the injected `LocationsResolver` seam.
 //
 // The resolver is a declared parameter, so every case builds a typed fake and
 // seeds it per case. This module touches no disk: it hands the completion cache
 // on to the resolver and never uses it itself.
 //
 // This surface is read-only and must never reach the network (NFR-5), and the
-// cases that reach a collaborator -- the three accessors -- own a
+// cases that reach a collaborator -- the four accessors -- own a
 // context-installed fail-fast replacement of `https.request`, Node's in-process
 // HTTPS client. NO CASE ASSERTS A CALL COUNT AGAINST IT, and the replacement
 // is NOT presented as an offline proof: `data.ts`'s import closure holds no HTTP
@@ -40,17 +40,20 @@ import {
   extractScope,
   getMarketplaceCompletions,
   getMarketplaceNamesAcrossScopes,
+  getOptionKeyCompletions,
   getPluginRefCompletions,
   splitCompletionInput,
 } from "../../../extensions/pi-claude-marketplace/edge/completions/data.ts";
 import { createCompletionCache } from "../../../extensions/pi-claude-marketplace/shared/completion-cache.ts";
 import { StateGenerationError } from "../../../extensions/pi-claude-marketplace/shared/errors.ts";
+import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
 import type {
   LocationsResolver,
   PluginRefCompletionMode,
 } from "../../../extensions/pi-claude-marketplace/edge/completions/data.ts";
 import type {
+  ConfigurableKeys,
   MarketplaceStateRecordLike,
   PluginIndexRow,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
@@ -63,6 +66,8 @@ type PluginMapOptions = Omit<Parameters<typeof getPluginRefCompletions>[5], "all
 interface ResolverSeed {
   readonly marketplaces?: Partial<Record<Scope, Record<string, MarketplaceStateRecordLike>>>;
   readonly manifests?: Partial<Record<Scope, Record<string, readonly PluginIndexRow[]>>>;
+  /** Per `<plugin>@<marketplace>`, each option key with whether `configure` can save it. */
+  readonly configurable?: Partial<Record<Scope, Record<string, Record<string, boolean>>>>;
   /** Scopes whose state read rejects, so a propagation case can seed one side. */
   readonly stateFailures?: Partial<Record<Scope, Error>>;
 }
@@ -124,6 +129,20 @@ function seedResolver(t: TestContext, seed: ResolverSeed): SeededResolver {
 
     pluginRows: (scope: Scope, marketplace: string): Promise<readonly PluginIndexRow[]> =>
       Promise.resolve(seed.manifests?.[scope]?.[marketplace] ?? []),
+
+    configurableOptions: (scope: Scope): Promise<ReadonlyMap<string, ConfigurableKeys>> => {
+      const failure = seed.stateFailures?.[scope];
+      return failure === undefined
+        ? Promise.resolve(
+            new Map(
+              Object.entries(seed.configurable?.[scope] ?? {}).map(([ref, keys]) => [
+                ref,
+                new Map(Object.entries(keys)),
+              ]),
+            ),
+          )
+        : Promise.reject(failure);
+    },
   } satisfies LocationsResolver;
 
   return { completionCache: createCompletionCache(), resolver };
@@ -151,7 +170,6 @@ const INSTALLED_INVENTORY_MODES: readonly PluginRefCompletionMode[] = [
   "reinstall",
   "enable",
   "disable",
-  "configure",
 ];
 
 for (const { argumentTextPrefix, currentPrefix, expectedItem } of [
@@ -925,6 +943,34 @@ describe("getPluginRefCompletions candidate policy", () => {
     assert.deepStrictEqual(candidates, [{ label: "held@official", value: "held@official " }]);
   });
 
+  test("configure offers the plugins with options of both scopes and reads no plugin row (D-PO3-07)", async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t, {
+      marketplaces: { user: { official: {} } },
+      manifests: { user: { official: everyStatusManifest() } },
+      configurable: {
+        project: { "shared@internal": { mode: true }, "both@official": { mode: true } },
+        user: {
+          "both@official": { depth: true },
+          "shared@official": { url: true },
+          "sealed@official": { token: false },
+        },
+      },
+    });
+
+    // act
+    const items = await getPluginRefCompletions("configure", "", "", resolver, completionCache, {
+      allowMarketplaceOnly: false,
+    });
+
+    // assert
+    assert.deepStrictEqual(items, [
+      { label: "shared@", value: "shared@" },
+      { label: "both@official", value: "both@official " },
+      { label: "sealed@official", value: "sealed@official " },
+    ]);
+  });
+
   test("a project install whose target state read fails offers the user marketplaces' installable rows (NFR-2)", async (t) => {
     // arrange
     const { completionCache, resolver } = seedResolver(t, {
@@ -1199,4 +1245,98 @@ describe("getPluginRefCompletions", () => {
       { label: "outdated-partly@official", value: "update outdated-partly@official " },
     ]);
   });
+});
+
+describe("getOptionKeyCompletions", () => {
+  for (const { situation, ref, currentPrefix, expected } of [
+    {
+      situation: "the keys of both scopes, the project's first and each key once",
+      ref: "both@official",
+      currentPrefix: "",
+      expected: [
+        { label: "url=", value: "configure both@official url=" },
+        { label: "mode=", value: "configure both@official mode=" },
+        { label: "depth=", value: "configure both@official depth=" },
+      ],
+    },
+    {
+      situation: "the keys that start with the typed word",
+      ref: "both@official",
+      currentPrefix: "mo",
+      expected: [{ label: "mode=", value: "configure both@official mode=" }],
+    },
+    {
+      situation: "no key in another letter case",
+      ref: "both@official",
+      currentPrefix: "MO",
+      expected: [],
+    },
+    {
+      situation: "no key for a plugin whose options are all sensitive",
+      ref: "sealed@official",
+      currentPrefix: "",
+      expected: [],
+    },
+    {
+      situation: "no key that is sensitive in the record of one of the two scopes",
+      ref: "mixed@official",
+      currentPrefix: "",
+      expected: [{ label: "area=", value: "configure mixed@official area=" }],
+    },
+    {
+      situation: "no key for a plugin without options, or that is not installed",
+      ref: "plain@official",
+      currentPrefix: "",
+      expected: [],
+    },
+  ]) {
+    test(`D-PO3-07 offers ${situation}`, async (t) => {
+      // arrange
+      const { resolver } = seedResolver(t, {
+        configurable: {
+          project: {
+            "both@official": { url: true, mode: true },
+            "mixed@official": { code: false, key: true },
+          },
+          user: {
+            "both@official": { mode: true, depth: true },
+            "mixed@official": { code: true, key: false, area: true },
+            "sealed@official": { token: false },
+          },
+        },
+      });
+
+      // act
+      const items = await getOptionKeyCompletions(ref, currentPrefix, `configure ${ref}`, resolver);
+
+      // assert
+      assert.deepStrictEqual(items, expected);
+    });
+  }
+
+  for (const { failingScope, expected } of [
+    { failingScope: "project", expected: [{ label: "depth=", value: "depth=" }] },
+    { failingScope: "user", expected: [{ label: "url=", value: "url=" }] },
+  ] satisfies readonly { failingScope: Scope; expected: readonly unknown[] }[]) {
+    test(`leaves out the ${failingScope} scope when its state does not load, and logs it once (NFR-2)`, async (t) => {
+      // arrange
+      const debugLines = captureDebugLog(t);
+      const { resolver } = seedResolver(t, {
+        configurable: {
+          project: { "both@official": { url: true } },
+          user: { "both@official": { depth: true } },
+        },
+        stateFailures: { [failingScope]: new Error("state is unreadable") },
+      });
+
+      // act
+      const items = await getOptionKeyCompletions("both@official", "", "", resolver);
+
+      // assert
+      assert.deepStrictEqual(items, expected);
+      assert.deepStrictEqual(debugLines, [
+        `[completions] ${failingScope} scope offers no completion: state is unreadable`,
+      ]);
+    });
+  }
 });
