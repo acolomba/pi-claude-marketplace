@@ -220,7 +220,36 @@ Plans:
   4. The uninstall of a plugin's last installation deletes its saved values and its secrets. They stay while the plugin is installed in the other scope or while an install record cannot be read. `update`, `reinstall`, `disable`, `enable`, `apply`, and `reset` keep them (OPTLIFE-01, OPTLIFE-02).
   5. Each of these behaviors has a cucumber scenario that fails without the change. One scenario looks for the secret in Pi's environment and in every file that the extension writes.
 
-**Plans**: TBD
+**Plans**: 9 plans
+
+Plans:
+
+**Wave 1**
+
+- [ ] 04-01-PLAN.md — An MCP server that names a secret says that it cannot get one yet, and no process variable holds a secret
+- [ ] 04-02-PLAN.md — `uninstall` and `prune` delete a plugin's saved options with its last installation
+
+**Wave 2** *(blocked on Wave 1 completion)*
+
+- [ ] 04-03-PLAN.md — A plugin's hooks read secrets from `claude-plugins.secrets.json`, and nothing else gets them
+- [ ] 04-04-PLAN.md — `marketplace remove` deletes the saved options of the plugins that it uninstalls, and says so
+
+**Wave 3** *(blocked on Wave 2 completion)*
+
+- [ ] 04-05-PLAN.md — A load, the option list, and `info` name the secrets file when it cannot be read
+- [ ] 04-06-PLAN.md — The secrets file is written with mode 0600, the last uninstall deletes a plugin's secrets, and every other command keeps them
+
+**Wave 4** *(blocked on Wave 3 completion)*
+
+- [ ] 04-07-PLAN.md — `configure` and `install --config` save a secret, and a search finds it in the secrets file only
+
+**Wave 5** *(blocked on Wave 4 completion)*
+
+- [ ] 04-08-PLAN.md — Tab and every message offer `configure` for a sensitive option
+
+**Wave 6** *(blocked on Wave 5 completion)*
+
+- [ ] 04-09-PLAN.md — The documents, the decision rows, the containment rule, and the changelog say where secrets are and when they go away
 
 #### Phase 5: Secrets in MCP Servers
 
