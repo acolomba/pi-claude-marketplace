@@ -9044,3 +9044,58 @@ test("D-PO4-06: an uninstall that the other config layer stops deletes no saved 
     }
   });
 });
+
+test("D-PO4-06: the rows of the named and of the pruned plugin say why their saved options are still there", async () => {
+  await withHermeticHome(async () => {
+    const cwd = await mkdtemp(path.join(tmpdir(), "uninstall-options-reasons-"));
+    try {
+      // arrange
+      const locations = locationsFor("project", cwd);
+      await seedDeclaringMarketplace(
+        locations,
+        "mp",
+        { x: { dependencies: ["d"] }, d: { provenance: "dependency" } },
+        cwd,
+      );
+      const { ctx, run, notifications } = makeCtx();
+      const uninstall = uninstallWithOptionAnswer([], {
+        scope: "project",
+        deleted: [],
+        undecided: { pluginIds: ["x@mp"], scope: "user", file: "state.json" },
+        failed: { pluginIds: ["d@mp"], reason: "lock held" },
+      });
+
+      // act
+      const outcome = await uninstall({
+        ctx,
+        run,
+        scope: "project",
+        cwd,
+        marketplace: "mp",
+        plugin: "x",
+        prune: true,
+      });
+
+      // assert
+      assert.strictEqual(outcome, undefined);
+      assert.deepStrictEqual(notifications, [
+        {
+          message:
+            "Some plugin operations need attention.\n\n● mp [project]\n" +
+            "  ○ x v0.0.1 (uninstalled) {unreadable}\n" +
+            "  ○ d v0.0.1 (uninstalled) {dependency pruned, lock held}\n\n" +
+            "The saved options of x@mp were kept, because state.json of the user scope cannot " +
+            "be read, so it is not known whether x@mp is still installed there. To delete " +
+            'them, remove the entry "x@mp" under "pluginConfigs" in the user\'s ' +
+            "claude-plugins.json.\n" +
+            "Saved options for d@mp may not have been deleted. To remove them, make sure that " +
+            "the user's claude-plugins.json is valid and writable, and then delete the entry " +
+            '"d@mp" under "pluginConfigs".\n\n/reload to pick up changes',
+          severity: "warning",
+        },
+      ]);
+    } finally {
+      await rm(cwd, { recursive: true, force: true });
+    }
+  });
+});

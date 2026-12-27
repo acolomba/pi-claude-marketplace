@@ -111,7 +111,7 @@ import {
 
 import { collectPluginClonesLocked } from "./clone-gc.ts";
 import { buildScopeDeclarationIndex, withoutDisabledHolders } from "./dependency-index.ts";
-import { optionDeleteLines } from "./option-delete.messaging.ts";
+import { optionDeleteLines, withOptionDeleteReason } from "./option-delete.messaging.ts";
 import { deleteSavedOptions } from "./option-delete.ts";
 import { DEFAULT_PACKAGE_INSTALL_OPS, removeInstalledPackages } from "./package-install.ts";
 import {
@@ -146,6 +146,7 @@ import type { McpConfigNotice } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { UnstageOutcome } from "../marketplace/shared.ts";
 import type { IndexedRecord, ScopeDeclarationIndexResult } from "./dependency-index.ts";
+import type { OptionDeleteOutcome } from "./option-delete.ts";
 
 /**
  * RECON-03: controls how `uninstallPlugin` surfaces
@@ -1436,25 +1437,23 @@ function emitKeptInstalled(args: {
 }
 
 /**
- * D-PO4-06: deletes the saved options of the named plugin and of each pruned
- * member that went, and gives the sentences for the result. An uninstall that
- * `apply` or a load runs never reaches it, because there the user edited a file
- * and did not ask for an uninstall (D-PO4-07).
+ * D-PO4-06: a member's row with the reason why its saved options are still
+ * there. The options of a member that the sweep could not remove stay with it,
+ * so its row gets no reason.
  */
-async function deleteOptionsOfRemoved(
-  transaction: UninstallTransaction,
-  args: {
-    readonly cwd: string;
-    readonly scope: Scope;
-    readonly primaryKey: string;
-    readonly members: readonly PrunedMember[];
-  },
-): Promise<{ readonly advisories?: readonly string[] }> {
-  const outcome = await transaction.deleteSavedOptions({
-    cwd: args.cwd,
-    scope: args.scope,
-    pluginIds: [args.primaryKey, ...removedKeys(args.members)],
-  });
+function memberOptionRow(
+  { plugin, marketplace, row }: PrunedMember,
+  outcome: OptionDeleteOutcome,
+): PrunedMember["row"] {
+  return row.status === "uninstalled"
+    ? withOptionDeleteReason(row, `${plugin}@${marketplace}`, outcome)
+    : row;
+}
+
+/** D-PO4-06: the `advisories` member, omitted when there is nothing to say. */
+function optionAdvisories(outcome: OptionDeleteOutcome): {
+  readonly advisories?: readonly string[];
+} {
   const advisories = optionDeleteLines(outcome);
   return advisories.length === 0 ? {} : { advisories };
 }
@@ -1871,11 +1870,14 @@ async function runUninstallOutcome(
     return outcome;
   }
 
-  const optionReport = await deleteOptionsOfRemoved(transaction, {
+  // D-PO4-06: the plugins are gone and the lock is released. An uninstall that
+  // `apply` or a load runs has returned above, because there the user edited a
+  // file and did not ask for an uninstall (D-PO4-07).
+  const primaryKey = `${plugin}@${marketplace}`;
+  const optionOutcome = await transaction.deleteSavedOptions({
     cwd,
     scope,
-    primaryKey: `${plugin}@${marketplace}`,
-    members: prunedMembers,
+    pluginIds: [primaryKey, ...removedKeys(prunedMembers)],
   });
 
   // PRUNE-04: the cardinality stays `single` with members present -- the user
@@ -1895,13 +1897,19 @@ async function runUninstallOutcome(
     run,
     UNINSTALL_CONTEXT,
     composeRemovalBlocks({
-      primary: { marketplace, row: uninstalledRow },
-      members: prunedMembers,
+      primary: {
+        marketplace,
+        row: withOptionDeleteReason(uninstalledRow, primaryKey, optionOutcome),
+      },
+      members: prunedMembers.map((member) => ({
+        marketplace: member.marketplace,
+        row: memberOptionRow(member, optionOutcome),
+      })),
       scope,
     }),
     undefined,
     "single",
-    optionReport,
+    optionAdvisories(optionOutcome),
   );
   notifyMcpConfigNotices(ctx, run, mcpConfigNotices);
   return outcome;
