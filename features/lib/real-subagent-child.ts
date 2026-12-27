@@ -53,6 +53,14 @@
  * The fixture appends a marker line to each fork skill's body, so the
  * provider knows the fork's child by its task.
  *
+ * `runRealStarts` has one main Pi make several starts, one after another. Each
+ * start is a line that the user types or tool calls of the model, and names the
+ * children that it must run, which every way to start a child reports in its
+ * own form. So the run reads the children from the provider's requests, and
+ * returns the model of each child. A start whose children do not come ends
+ * once nothing has happened for `STALL_MS`, so one run shows each start that
+ * does not work.
+ *
  * `runConcurrentRealSubagentChildren` starts one runner process of its own,
  * with pi-subagents' child marker, that builds the sessions of a generation
  * through pi-subagents' launch module and session factory, as its background
@@ -113,6 +121,10 @@ const READY_TIMEOUT_MS = 30_000;
 /** The bound of a child, from its launch to its end. */
 const CHILD_TIMEOUT_MS = 90_000;
 
+// How long a start of `runRealStarts` may show no provider request and no
+// record of the main Pi before its missing children count as not started.
+const STALL_MS = 15_000;
+
 /** The bound of a whole run, its fixture and its release included. */
 export const FIXTURE_TIMEOUT_MS = 180_000;
 
@@ -137,6 +149,10 @@ const PROVIDER = "pg3-loopback";
 const MODEL = "scripted";
 const EXTRA_MODEL = "claude-haiku-5-5";
 const DUMMY_KEY = "pg3-dummy-key";
+
+// A second provider, at a path of the same address, for `secondProviderModels`.
+const SECOND_PROVIDER = "pg3-second";
+const SECOND_PROVIDER_PATH = "/second";
 
 const MARKETPLACE = "fixtures";
 const PLUGIN = "demo";
@@ -251,6 +267,16 @@ export interface RealChildFixtureOptions {
   readonly models?: readonly string[];
   /** The model that the main session is switched to after the install. */
   readonly mainModel?: string;
+  /** The models of a second provider, `SECOND_PROVIDER`. */
+  readonly secondProviderModels?: readonly string[];
+  /** Installs the plugin with `--map-model`, which keeps the `model` of each agent. */
+  readonly mapModel?: true;
+  /** Only the main Pi loads this extension: the user's settings do not name it. */
+  readonly onlyMainLoadsExtension?: true;
+  /** Agent files of the user's own, as name and text, beside those of the plugin. */
+  readonly userAgents?: readonly (readonly [string, string])[];
+  /** Workflow scripts of the plugin, as name and text. The main Pi then loads the workflow engine. */
+  readonly workflows?: readonly (readonly [string, string])[];
 }
 
 /** A plugin skill that forks: its name, its whole skill file, and the tool calls of its child. */
@@ -258,6 +284,37 @@ export interface RealForkSkill {
   readonly name: string;
   readonly text: string;
   readonly calls: readonly ScriptedToolCall[];
+}
+
+/** One start of `runRealStarts`. */
+export interface RealStart {
+  /** The line that the user types. Without it, the model makes the `calls`. */
+  readonly typed?: string;
+  /** The tool calls of the main Pi's model. */
+  readonly calls?: readonly ScriptedToolCall[];
+  /** The model that the main session is switched to first. */
+  readonly mainModel?: string;
+  /** The key `subagents` of the user's settings from this start on. */
+  readonly subagentSettings?: object;
+  /** The tool calls of each child that the start must run, by the marker of its task. */
+  readonly children: Readonly<Record<string, readonly ScriptedToolCall[]>>;
+  /** A text of a record of the main Pi that ends a start which must run no child. */
+  readonly refusal?: string;
+}
+
+/** What one start of `runRealStarts` showed. */
+export interface RealStartObservation {
+  /** The `provider/model` of each request that each child sent, by its marker. */
+  readonly models: Readonly<Record<string, readonly string[]>>;
+  /** Every record that the main Pi printed, as text, where a refusal shows. */
+  readonly records: string;
+  /** Every tool result that a child sent to its model, where the refusal of a nested start shows. */
+  readonly childResults: readonly string[];
+}
+
+/** What `runRealStarts` installs, and its starts by name. */
+export interface RealStartsOptions extends RealChildOptions {
+  readonly starts: Readonly<Record<string, RealStart>>;
 }
 
 /** What `runRealSubagentChild` installs and launches. */
@@ -389,6 +446,8 @@ interface ProviderRequestBody {
 
 /** What the loopback provider records, without headers or system prompts. */
 export interface ProviderRequest {
+  /** The provider that the request went to. */
+  readonly provider: string;
   readonly model: string | undefined;
   /** A canary in the agent body detects a copied system prompt without retaining it. */
   readonly hasChildSystemText: boolean;
@@ -406,7 +465,8 @@ export interface ProviderRequest {
 }
 
 interface ScriptedProvider {
-  readonly baseUrl: string;
+  /** The address of the server, without a path. */
+  readonly origin: string;
   readonly requests: readonly ProviderRequest[];
   close(): Promise<void>;
 }
@@ -459,7 +519,7 @@ function markedUserIndex(messages: readonly ProviderMessage[]): number {
 }
 
 // What the provider keeps of a request body.
-function receivedRequest(body: ProviderRequestBody): ProviderRequest {
+function receivedRequest(body: ProviderRequestBody, url = ""): ProviderRequest {
   const messages = body.messages ?? [];
   const last = messages.at(-1);
   const text = last?.role === "user" ? messageText(last.content) : "";
@@ -467,6 +527,7 @@ function receivedRequest(body: ProviderRequestBody): ProviderRequest {
   const markedAt = condition === undefined ? markedUserIndex(messages) : -1;
   const toolResults = messages.slice(markedAt + 1).filter((message) => message.role === "tool");
   return {
+    provider: url.startsWith(SECOND_PROVIDER_PATH) ? SECOND_PROVIDER : PROVIDER,
     model: body.model,
     hasChildSystemText: messages.some((message) =>
       messageText(message.content).includes("Child system canary."),
@@ -552,7 +613,7 @@ async function startProvider(
     request.on("data", (part: Buffer) => parts.push(part));
     request.on("end", () => {
       const body = JSON.parse(Buffer.concat(parts).toString("utf8")) as ProviderRequestBody;
-      const received = receivedRequest(body);
+      const received = receivedRequest(body, request.url);
       requests.push(received);
       if (body.model === undefined || !models.includes(body.model)) {
         response.writeHead(400, { "content-type": "application/json" });
@@ -585,7 +646,7 @@ async function startProvider(
   const address = server.address();
   assert.ok(address !== null && typeof address === "object", "the provider bound no port");
   return {
-    baseUrl: `http://127.0.0.1:${address.port}/v1`,
+    origin: `http://127.0.0.1:${address.port}`,
     requests,
     close: async () => {
       server.closeAllConnections();
@@ -634,6 +695,22 @@ function launchingSkillText(name: string, limits: string): string {
     `disallowed-tools: ${limits}`,
   ];
   return `---\n${lines.join("\n")}\n---\n\nLaunch the agent the arguments name.\n`;
+}
+
+async function writeWorkflowsAndUserAgents(
+  plugin: string,
+  agentDir: string,
+  { workflows = [], userAgents = [] }: RealChildFixtureOptions,
+): Promise<void> {
+  for (const [name, text] of workflows) {
+    await mkdir(path.join(plugin, "workflows"), { recursive: true });
+    await writeFile(path.join(plugin, "workflows", `${name}.js`), text);
+  }
+
+  for (const [name, text] of userAgents) {
+    await mkdir(path.join(agentDir, "agents"), { recursive: true });
+    await writeFile(path.join(agentDir, "agents", `${name}.md`), text);
+  }
 }
 
 // Writes the fixture of one run: its directories, the trusted project, the
@@ -702,6 +779,8 @@ async function createFixture(
     }
   }
 
+  await writeWorkflowsAndUserAgents(path.join(marketplace, "plugins", PLUGIN), agentDir, options);
+
   for (const { name, text } of options.forkSkills ?? []) {
     const skill = path.join(marketplace, "plugins", PLUGIN, "skills", name);
     await mkdir(skill, { recursive: true });
@@ -744,23 +823,30 @@ function declaredModels(options: RealChildFixtureOptions): readonly string[] {
 // extensions every Pi of the user loads, a child session included.
 async function writePiConfiguration(
   agentDir: string,
-  baseUrl: string,
-  declared: readonly string[],
+  origin: string,
+  { declared, second = [] }: { declared: readonly string[]; second?: readonly string[] },
   ambient: readonly string[],
 ): Promise<void> {
-  const models = {
-    providers: {
-      [PROVIDER]: {
-        baseUrl,
-        api: "openai-completions",
-        apiKey: DUMMY_KEY,
-        models: declared.map((id) => ({ id })),
-      },
-    },
+  const providerAt = (prefix: string, ids: readonly string[]): object => ({
+    baseUrl: `${origin}${prefix}/v1`,
+    api: "openai-completions",
+    apiKey: DUMMY_KEY,
+    models: ids.map((id) => ({ id })),
+  });
+  const providers = {
+    [PROVIDER]: providerAt("", declared),
+    ...(second.length === 0 ? {} : { [SECOND_PROVIDER]: providerAt(SECOND_PROVIDER_PATH, second) }),
   };
   const settings = { defaultProvider: PROVIDER, defaultModel: MODEL, extensions: ambient };
-  await writeFile(path.join(agentDir, "models.json"), `${JSON.stringify(models)}\n`);
+  await writeFile(path.join(agentDir, "models.json"), `${JSON.stringify({ providers })}\n`);
   await writeFile(path.join(agentDir, "settings.json"), `${JSON.stringify(settings)}\n`);
+}
+
+// Gives the user's settings the key `subagents`, which pi-subagents reads at each start.
+async function writeSubagentSettings(agentDir: string, subagents: object): Promise<void> {
+  const file = path.join(agentDir, "settings.json");
+  const settings = JSON.parse(await readFile(file, "utf8")) as object;
+  await writeFile(file, `${JSON.stringify({ ...settings, subagents })}\n`);
 }
 
 async function expectSuccess(
@@ -917,6 +1003,7 @@ function childLaunches(agents: readonly RealChildAgent[]): PromptedLaunch[] {
   });
 }
 
+/** The task of the child of `agent`, or of another name that tells two children of one agent apart. */
 function taskText(agent: string): string {
   return `${taskMarker(agent)}: run the tools.`;
 }
@@ -984,6 +1071,8 @@ async function withMainRun<T>(
   const subagents = await resolveCompanion("pi-subagents");
   const adapter =
     options.mcpProfile === "adapter" ? await resolveCompanion("pi-mcp-adapter") : undefined;
+  const engine =
+    options.workflows === undefined ? undefined : await resolveCompanion("pi-dynamic-workflows");
   const root = await realpath(await mkdtemp(path.join(tmpdir(), "pi-cm-features-real-child-")));
   let provider: ScriptedProvider | undefined = undefined;
   let pi: PiProcess | undefined = undefined;
@@ -1015,20 +1104,30 @@ async function withMainRun<T>(
       ),
       options.hookReplies,
     );
-    await writePiConfiguration(fixture.sandbox.agentDir, provider.baseUrl, models, [
-      EXTENSION_ENTRY,
-      ...(adapter === undefined ? [] : [adapter.entry]),
-    ]);
+    await writePiConfiguration(
+      fixture.sandbox.agentDir,
+      provider.origin,
+      {
+        declared: models,
+        ...(options.secondProviderModels === undefined
+          ? {}
+          : { second: options.secondProviderModels }),
+      },
+      [
+        ...(options.onlyMainLoadsExtension === true ? [] : [EXTENSION_ENTRY]),
+        ...(adapter === undefined ? [] : [adapter.entry]),
+      ],
+    );
     if (adapter !== undefined) {
       await writeAdapterOnboardingSeed(fixture.sandbox.agentDir, adapter.version);
     }
 
     pi = await PiProcess.start(fixture.sandbox, fixture.git, {
-      extensions: [subagents.entry, ...(adapter === undefined ? [] : [adapter.entry])],
+      extensions: [subagents, adapter, engine].flatMap((companion) => companion?.entry ?? []),
       environment: { TMPDIR: fixture.temporaryDirectory },
       session: { kind: "saved" },
     });
-    const mainSession = await installPlugin(pi, fixture, agents, options.mainModel ?? MODEL);
+    const mainSession = await installPlugin(pi, fixture, agents, options);
     const result = await body({
       fixture,
       provider,
@@ -1089,13 +1188,13 @@ async function installPlugin(
   pi: PiProcess,
   fixture: Fixture,
   agents: readonly RealChildAgent[],
-  mainModel: string,
+  { mainModel = MODEL, mapModel }: RealChildFixtureOptions,
 ): Promise<MainSession> {
   await expectSuccess(pi, { type: "set_model", provider: PROVIDER, modelId: MODEL });
   const startup = await sessionOfPi(pi);
   for (const command of [
     `/claude:plugin marketplace add ${fixture.marketplace} --scope user`,
-    `/claude:plugin install ${PLUGIN}@${MARKETPLACE} --scope user`,
+    `/claude:plugin install ${PLUGIN}@${MARKETPLACE} --scope user${mapModel === true ? " --map-model" : ""}`,
   ]) {
     const severities = (await runCommandPayloads(pi, command)).map(({ severity }) => severity);
     assert.ok(!severities.includes("error"), `${command} failed: ${severities.join(", ")}`);
@@ -1316,6 +1415,129 @@ export async function runRealSubagentChild(
     return { ...(await observeMain(run)), children };
   });
 }
+
+/** The marker of the main Pi's prompt of the start at `index`. */
+function startMarker(index: number): string {
+  return `[pg3-start-${index}]`;
+}
+
+// Whether the child whose task holds `marker` sent `request`. A completion
+// notice repeats a child's task to the main session, whose first marker is that
+// of the control prompt.
+function sentByChild(request: ProviderRequest, marker: string): boolean {
+  const [first] = request.userTexts.flatMap((text) => MARKER_PATTERN.exec(text) ?? []);
+  return first === marker;
+}
+
+// Waits until each child of `start` sent the results of all its calls, until
+// the main Pi printed the refusal that `start` names, or until neither the provider nor the main Pi showed anything for `STALL_MS`.
+async function awaitChildren(
+  run: MainRun,
+  { children, refusal }: RealStart,
+  from: number,
+  records: number,
+): Promise<void> {
+  let seen = "";
+  let changedAt = Date.now();
+  await poll(
+    () => {
+      const requests = run.provider.requests.slice(from);
+      const now = `${requests.length} ${run.pi.recordCount()}`;
+      changedAt = now === seen ? changedAt : Date.now();
+      seen = now;
+      const ended =
+        refusal === undefined
+          ? Object.entries(children).every(([marker, calls]) =>
+              requests.some(
+                (request) => sentByChild(request, marker) && request.toolResults >= calls.length,
+              ),
+            )
+          : JSON.stringify(run.pi.recordsSince(records)).includes(refusal);
+      return Promise.resolve(ended || Date.now() - changedAt >= STALL_MS ? true : undefined);
+    },
+    CHILD_TIMEOUT_MS,
+    "the children of the start ended",
+  );
+}
+
+async function makeStart(
+  run: MainRun,
+  start: RealStart,
+  index: number,
+): Promise<RealStartObservation> {
+  if (start.mainModel !== undefined) {
+    await expectSuccess(run.pi, {
+      type: "set_model",
+      provider: PROVIDER,
+      modelId: start.mainModel,
+    });
+  }
+
+  if (start.subagentSettings !== undefined) {
+    await writeSubagentSettings(run.fixture.sandbox.agentDir, start.subagentSettings);
+  }
+
+  const from = run.provider.requests.length;
+  const records = run.pi.recordCount();
+  await expectSuccess(run.pi, { type: "prompt", message: start.typed ?? startMarker(index) });
+  await awaitChildren(run, start, from, records);
+  await settleMainPi(run, NOTICE_QUIET_MS);
+  const requests = run.provider.requests.slice(from);
+  return {
+    models: Object.fromEntries(
+      Object.keys(start.children).map((marker) => [
+        marker,
+        requests
+          .filter((request) => sentByChild(request, marker))
+          .map(({ provider, model }) => `${provider}/${String(model)}`),
+      ]),
+    ),
+    records: JSON.stringify(run.pi.recordsSince(records)),
+    childResults: requests
+      .filter((request) =>
+        Object.keys(start.children).some((marker) => sentByChild(request, marker)),
+      )
+      .flatMap(({ toolResultTexts }) => toolResultTexts),
+  };
+}
+
+/**
+ * Installs the agents of `options`, makes its starts one after another in one
+ * main Pi, and returns what each start showed, by its name.
+ */
+async function runRealStarts(
+  options: RealStartsOptions,
+): Promise<Readonly<Record<string, RealStartObservation>>> {
+  const starts = Object.entries(options.starts);
+  const script = new Map([
+    ...providerScript([]),
+    ...starts.flatMap(([, { calls = [], children }], index) => [
+      [startMarker(index), calls] as const,
+      ...Object.entries(children),
+    ]),
+  ]);
+  return withMainRun(options, options.agents, script, async (run) => {
+    await promptMain(run, MAIN_CONTROL_PROMPT, READY_TIMEOUT_MS);
+    await settleMainPi(run);
+    const observed: Record<string, RealStartObservation> = {};
+    for (const [index, [name, start]] of starts.entries()) {
+      observed[name] = await makeStart(run, start, index);
+    }
+
+    return observed;
+  });
+}
+
+/** `runRealStarts`, and the names by which a test writes its starts and reads their children. */
+// fallow-ignore-next-line unused-export -- only test/integration/agent-model-conformance.test.ts makes such starts, and fallow leaves tests out
+export const realStarts = {
+  run: runRealStarts,
+  provider: PROVIDER,
+  secondProvider: SECOND_PROVIDER,
+  taskMarker,
+  taskText,
+  forkMarker,
+} as const;
 
 // The session file of each workflow child, by its agent, from the rows of
 // the workflow call's live updates that name both. A failed workflow's result

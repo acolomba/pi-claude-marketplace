@@ -29,7 +29,7 @@ const AGENT_MODELS_KEY = Symbol.for("pi-claude-marketplace.agent-models.v1");
 const MAX_SESSIONS = 256;
 
 /** What the models of agents use of a session's Pi API. */
-export type AgentModelsPi = Pick<ExtensionAPI, "on" | "registerVirtualModel">;
+export type AgentModelsPi = Pick<ExtensionAPI, "getSettings" | "on" | "registerVirtualModel">;
 
 /** Registers the models of agents on the Pi API of a child. */
 export type RegisterAgentModels = (pi: AgentModelsPi) => void;
@@ -39,8 +39,14 @@ interface AgentModelState {
   readonly ids: Set<string>;
   /** The model of each session, as `provider/id`, by the session's file. */
   readonly sessions: Map<string, string>;
+  /** The model that this process inherited from the session that started it, as `provider/id`. */
+  inherited: string | undefined;
   /** The model of the main session, as `provider/id`. */
   main: string | undefined;
+}
+
+function isOptionalText(value: unknown): boolean {
+  return value === undefined || typeof value === "string";
 }
 
 function isState(value: unknown): value is AgentModelState {
@@ -48,14 +54,15 @@ function isState(value: unknown): value is AgentModelState {
     return false;
   }
 
-  const { register, ids, sessions, main } = value as Partial<
+  const { register, ids, sessions, inherited, main } = value as Partial<
     Record<keyof AgentModelState, unknown>
   >;
   return (
     (register === undefined || typeof register === "function") &&
     ids instanceof Set &&
     sessions instanceof Map &&
-    (main === undefined || typeof main === "string")
+    isOptionalText(inherited) &&
+    isOptionalText(main)
   );
 }
 
@@ -80,6 +87,7 @@ function sharedState(slot: object): AgentModelState {
     register: undefined,
     ids: new Set(),
     sessions: new Map(),
+    inherited: undefined,
     main: undefined,
   };
   try {
@@ -102,6 +110,11 @@ export function offerAgentModels(
   for (const id of ids) {
     state.ids.add(id);
   }
+}
+
+/** Whether `slot` holds the function that registers the models. */
+export function agentModelsOffered(slot: object = globalThis): boolean {
+  return standingState(slot)?.register !== undefined;
 }
 
 /** The ids that stand in `slot`. */
@@ -133,20 +146,33 @@ export function rememberSessionModel(file: string, model: string, slot: object =
   }
 }
 
+/** Keeps `model`, a `provider/id`, as the one that this process inherited. */
+export function rememberInheritedModel(model: string, slot: object = globalThis): void {
+  sharedState(slot).inherited = model;
+}
+
 /** Keeps `model`, a `provider/id` or none, as the model of the main session. */
 export function rememberMainModel(model: string | undefined, slot: object = globalThis): void {
   sharedState(slot).main = model;
 }
 
+/** The `provider/id` that the session with the file `file` runs on, when it is known. */
+export function sessionModel(
+  file: string | undefined,
+  slot: object = globalThis,
+): string | undefined {
+  return file === undefined ? undefined : standingState(slot)?.sessions.get(file);
+}
+
 /**
  * The `provider/id` of the session that started a child whose header names
- * `parentFile`: the model of that session's file, else of the main session.
+ * `parentFile`: the model of that session's file, else the one that this
+ * process inherited, else that of the main session.
  */
 export function startingModel(
   parentFile: string | undefined,
   slot: object = globalThis,
 ): string | undefined {
   const state = standingState(slot);
-  const recorded = parentFile === undefined ? undefined : state?.sessions.get(parentFile);
-  return recorded ?? state?.main;
+  return sessionModel(parentFile, slot) ?? state?.inherited ?? state?.main;
 }

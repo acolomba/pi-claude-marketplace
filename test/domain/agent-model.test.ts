@@ -11,6 +11,7 @@ import {
 
 import type { AgentModelChoice } from "../../extensions/pi-claude-marketplace/domain/agent-model.ts";
 import type { ModelRef } from "../../extensions/pi-claude-marketplace/domain/claude-model.ts";
+import type { ModelScope } from "../../extensions/pi-claude-marketplace/domain/model-scope.ts";
 
 const OPUS_4_8: ModelRef = { provider: "anthropic", id: "claude-opus-4-8" };
 const OPUS_5_5: ModelRef = { provider: "anthropic", id: "claude-opus-5-5" };
@@ -140,6 +141,14 @@ test("physicalModels leaves out the provider of the agent models", () => {
   assert.deepStrictEqual(models, [OPUS_5_5, SCRIPTED]);
 });
 
+/** A list of models that a strict setting also refuses. */
+function scopeWith(models: readonly ModelRef[], strict: boolean): ModelScope {
+  return {
+    allows: (model) => models.includes(model),
+    refuses: (model) => strict && !models.includes(model),
+  };
+}
+
 describe("resolveAgentModel", () => {
   const all = [OPUS_4_8, OPUS_5_5, SONNET_5, SCRIPTED];
   const rows: ReadonlyArray<{
@@ -147,6 +156,7 @@ describe("resolveAgentModel", () => {
     readonly value: string;
     readonly available: readonly ModelRef[];
     readonly parent?: ModelRef;
+    readonly scope?: ModelScope;
     readonly choice: AgentModelChoice<ModelRef>;
   }> = [
     {
@@ -232,11 +242,52 @@ describe("resolveAgentModel", () => {
       parent: OPUS_4_8,
       choice: { kind: "session", model: OPUS_4_8, reason: "unknown" },
     },
+    {
+      words: "T-04-34: a session's model outside the scope is not followed",
+      value: "opus",
+      available: all,
+      parent: OPUS_4_8,
+      scope: scopeWith([OPUS_5_5], false),
+      choice: { kind: "model", model: OPUS_5_5, wanted: "claude-opus-5-6" },
+    },
+    {
+      words:
+        "T-04-34: an older version that the scope allows wins over a newer one that it leaves out",
+      value: "claude-opus-5-5",
+      available: all,
+      parent: SCRIPTED,
+      scope: scopeWith([OPUS_4_8, SCRIPTED], true),
+      choice: { kind: "model", model: OPUS_4_8, wanted: "claude-opus-5-5" },
+    },
+    {
+      words: "T-04-34: the session's model stands in for one that the scope leaves out",
+      value: "sonnet",
+      available: all,
+      parent: SCRIPTED,
+      scope: scopeWith([OPUS_5_5], false),
+      choice: { kind: "session", model: SCRIPTED, reason: "scope" },
+    },
+    {
+      words: "T-04-34: a strict scope refuses a session's model that it leaves out",
+      value: "sonnet",
+      available: all,
+      parent: SCRIPTED,
+      scope: scopeWith([OPUS_5_5], true),
+      choice: { kind: "unavailable", reason: "scope" },
+    },
+    {
+      words: "T-04-34: a scope is no reason for a model without a key",
+      value: "sonnet",
+      available: [SCRIPTED],
+      parent: SCRIPTED,
+      scope: scopeWith([SCRIPTED], true),
+      choice: { kind: "session", model: SCRIPTED, reason: "no-key" },
+    },
   ];
-  for (const { words, value, available, parent, choice: expectedChoice } of rows) {
+  for (const { words, value, available, parent, scope, choice: expectedChoice } of rows) {
     test(words, () => {
       // act
-      const choice = resolveAgentModel(value, { snapshot: { all, available }, parent });
+      const choice = resolveAgentModel(value, { snapshot: { all, available }, parent, scope });
 
       // assert
       assert.deepStrictEqual(choice, expectedChoice);

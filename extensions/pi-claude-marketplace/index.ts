@@ -21,7 +21,12 @@ import { registerSkillAliases } from "./edge/skill-aliases.ts";
 import { registerSkillHookSession } from "./edge/skill-hooks.ts";
 import { defaultSkillReadPorts, registerSkillReadFill } from "./edge/skill-read.ts";
 import { registerTypedRefusal } from "./edge/typed-refusal.ts";
-import { createMainAgentModels } from "./orchestrators/agent-models/virtual-models.ts";
+import { installedModelValues } from "./orchestrators/agent-models/installed-models.ts";
+import {
+  createMainAgentModels,
+  registerBackgroundModels,
+  startsAgents,
+} from "./orchestrators/agent-models/virtual-models.ts";
 import { aggregateDiscoveredResources } from "./orchestrators/discover.ts";
 import {
   isForkChild,
@@ -229,24 +234,55 @@ function registerChildHooksOffering(pi: ExtensionAPI, childHooks: ChildHooksOffe
 /**
  * D-CPL4-09: gives Pi the models that the files of plugin agents name, once
  * the session has a model, and keeps the session's model for its agents. The
- * factory itself registers none, so Pi never starts on one of them. A failure
- * leaves one debug line (NFR-2).
+ * factory itself registers none, so Pi never starts on one of them. A call
+ * that starts agents reads the installed agents again, because an install after
+ * the start of the session can name another model. A failure leaves one debug
+ * line and never stops the call (NFR-2).
  */
 function registerAgentModels(pi: ExtensionAPI, models: MainAgentModels): void {
-  function follow(ctx: ExtensionContext, model: ExtensionContext["model"]): void {
+  async function follow(
+    ctx: ExtensionContext,
+    model: ExtensionContext["model"],
+    readValues: () => Promise<readonly string[]>,
+  ): Promise<void> {
     try {
-      models.follow(ctx, model);
+      models.follow(ctx, model, await readValues());
     } catch (error: unknown) {
       hookDebugLog(`the models of agents are not registered: ${errorMessage(error)}`, "models");
     }
   }
 
-  pi.on("session_start", (_event, ctx) => {
-    follow(ctx, ctx.model);
+  async function followInstalled(ctx: ExtensionContext): Promise<void> {
+    await follow(ctx, ctx.model, () => installedModelValues(ctx.cwd, ctx.isProjectTrusted()));
+  }
+
+  pi.on("session_start", async (_event, ctx) => {
+    await followInstalled(ctx);
   });
-  pi.on("model_select", (event, ctx) => {
-    follow(ctx, event.model);
+  pi.on("model_select", async (event, ctx) => {
+    await follow(ctx, event.model, () => Promise.resolve([]));
   });
+  pi.on("tool_call", async ({ toolName }, ctx) => {
+    if (startsAgents(toolName)) {
+      await followInstalled(ctx);
+    }
+  });
+  pi.on("session_shutdown", () => {
+    models.end();
+  });
+}
+
+/**
+ * D-CPL4-09: gives a background child the models of agents while it loads,
+ * because pi-subagents looks up its model right after that. A failure leaves
+ * one debug line, and the child starts without them.
+ */
+function registerInheritedAgentModels(pi: ExtensionAPI): void {
+  try {
+    registerBackgroundModels(pi);
+  } catch (error: unknown) {
+    hookDebugLog(`the models of agents are not registered: ${errorMessage(error)}`, "models");
+  }
 }
 
 /**
@@ -690,7 +726,9 @@ export default async function claudeMarketplaceExtension(
     }
   });
   // D-CPL4-09: after the MCP session steps, the models of agents.
-  if (!child) {
+  if (child) {
+    registerInheritedAgentModels(pi);
+  } else {
     registerAgentModels(pi, createMainAgentModels(pi));
   }
 

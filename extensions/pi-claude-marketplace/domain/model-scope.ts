@@ -1,0 +1,154 @@
+// domain/model-scope.ts
+//
+// D-CPL4-09: `subagents.modelScope` of Pi's settings lists the models that a
+// subagent may use. pi-subagents compares the name in the agent file or in the
+// call with the list, so it never sees which real model one of our models
+// selects. This module reads the setting by the rules of pi-subagents'
+// `src/runs/shared/model-scope.js`, so that the router can hold a choice to it.
+//
+// Pi gives an extension the settings of the user and of the project merged,
+// key by key, while pi-subagents takes the whole `modelScope` of the project
+// when the project has one. So a project that sets only a part of the list
+// keeps the user's other parts here.
+
+import type { ModelRef } from "./claude-model.ts";
+
+/** A model of the parent session, as `provider/id`. */
+const INHERIT_PATTERN = "inherit";
+
+/** The models that the parent session's own model list names. */
+const SCOPED_PATTERN = "scoped";
+
+/** The user's list of models, while the settings enforce one. */
+export interface ModelScope {
+  /** Whether the list holds `model`. */
+  readonly allows: (model: ModelRef) => boolean;
+  /** Whether the list leaves `model` out and `strict` refuses it for that. */
+  readonly refuses: (model: ModelRef) => boolean;
+}
+
+/** What the two reserved patterns stand for, and the agent whose own list also counts. */
+export interface ModelScopeSources {
+  /** The model of the session that starts the agent. */
+  readonly parent: ModelRef | undefined;
+  /** That session's `scopedModels`. An empty or a missing list stands for `parent`. */
+  readonly scoped?: readonly ModelRef[];
+  readonly agent?: string;
+}
+
+/** One list with its own switches. A part of another shape counts as absent. */
+interface ScopeRule {
+  readonly enforce: boolean | undefined;
+  readonly strict: boolean | undefined;
+  readonly allow: readonly string[];
+}
+
+type JsonObject = Readonly<Record<string, unknown>>;
+
+function objectMember(value: unknown, key: string): unknown {
+  return typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.hasOwn(value, key)
+    ? (value as JsonObject)[key]
+    : undefined;
+}
+
+function booleanMember(value: unknown, key: string): boolean | undefined {
+  const member = objectMember(value, key);
+  return typeof member === "boolean" ? member : undefined;
+}
+
+function ruleOf(value: unknown): ScopeRule {
+  const allow: unknown = objectMember(value, "allow");
+  const isList = Array.isArray(allow) && allow.every((entry) => typeof entry === "string");
+  return {
+    enforce: booleanMember(value, "enforce"),
+    strict: booleanMember(value, "strict"),
+    allow: isList ? allow.map((entry: string) => entry.trim()).filter((entry) => entry !== "") : [],
+  };
+}
+
+function modelName({ provider, id }: ModelRef): string {
+  return `${provider}/${id}`;
+}
+
+// A reserved pattern without a model stays as it is, so it allows nothing.
+function expandedPattern(pattern: string, { parent, scoped = [] }: ModelScopeSources): string[] {
+  if (pattern === SCOPED_PATTERN && scoped.length > 0) {
+    return scoped.map(modelName);
+  }
+
+  return (pattern === SCOPED_PATTERN || pattern === INHERIT_PATTERN) && parent !== undefined
+    ? [modelName(parent)]
+    : [pattern];
+}
+
+/**
+ * T-04-35: whether `name` has the form of `pattern`, in any letter case, where
+ * `*` stands for any text. It looks for the texts between the stars one after
+ * another and never goes back, so many stars take no long time.
+ */
+function matchesPattern(name: string, pattern: string): boolean {
+  const text = name.toLowerCase();
+  const [start = "", ...rest] = pattern.toLowerCase().split("*");
+  const end = rest.pop();
+  if (end === undefined) {
+    return text === start;
+  }
+
+  if (!text.startsWith(start)) {
+    return false;
+  }
+
+  let position = start.length;
+  for (const part of rest) {
+    const found = text.indexOf(part, position);
+    if (found === -1) {
+      return false;
+    }
+
+    position = found + part.length;
+  }
+
+  return text.length - end.length >= position && text.endsWith(end);
+}
+
+/**
+ * The list of models that `settings` enforces for a subagent, or `undefined`
+ * when it enforces none. The list for all agents and the one of
+ * `sources.agent` are two checks, and the second takes a missing `enforce` or
+ * `strict` from the first.
+ */
+export function modelScopeOf(
+  settings: unknown,
+  sources: ModelScopeSources,
+): ModelScope | undefined {
+  const value = objectMember(objectMember(settings, "subagents"), "modelScope");
+  const shared = ruleOf(value);
+  const own =
+    sources.agent === undefined
+      ? undefined
+      : ruleOf(objectMember(objectMember(value, "agents"), sources.agent));
+  const rules = [
+    shared,
+    ...(own === undefined
+      ? []
+      : [{ ...own, enforce: own.enforce ?? shared.enforce, strict: own.strict ?? shared.strict }]),
+  ]
+    .filter(({ enforce, allow }) => enforce === true && allow.length > 0)
+    .map(({ strict, allow }) => {
+      const patterns = allow.flatMap((pattern) => expandedPattern(pattern, sources));
+      return {
+        strict: strict === true,
+        allows: (model: ModelRef) =>
+          patterns.some((pattern) => matchesPattern(modelName(model), pattern)),
+      };
+    });
+  return rules.length === 0
+    ? undefined
+    : {
+        allows: (model) => rules.every((rule) => rule.allows(model)),
+        refuses: (model) => rules.some((rule) => rule.strict && !rule.allows(model)),
+      };
+}

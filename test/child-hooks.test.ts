@@ -5,10 +5,16 @@ import { setImmediate } from "node:timers/promises";
 import { mock } from "strong-mock";
 
 import childHooks from "../extensions/pi-claude-marketplace/child-hooks.ts";
-import { offerAgentModels } from "../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
+import {
+  agentModelsOffered,
+  offerAgentModels,
+} from "../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
 import { publishChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 
+import { captureDebugLog } from "./platform/debug-log-capture.ts";
+
 import type { ExtensionAPI } from "../extensions/pi-claude-marketplace/platform/pi-api.ts";
+import type { AgentModelsPi } from "../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
 import type { AttachChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 
 /** A slot in which an open session offers `attach`. */
@@ -24,6 +30,18 @@ function slotWith(attach: AttachChildHooks): object {
 /** The Pi API of a child on which the entry itself may register nothing. */
 function childPi(): ExtensionAPI {
   return mock<ExtensionAPI>({ exactParams: true, name: "extension API" });
+}
+
+/** The Pi API of a child whose registration of a model goes to `register`. */
+function modelPi(register: (id: string) => void): ExtensionAPI {
+  const pi: AgentModelsPi = {
+    getSettings: () => ({}),
+    on: () => () => undefined,
+    registerVirtualModel: ({ id }) => {
+      register(id);
+    },
+  };
+  return pi as ExtensionAPI;
 }
 
 test("D-FCH-02: the entry hands the child's Pi API to the main session's factory and waits for it", async () => {
@@ -77,7 +95,7 @@ test("FCH-07: the entry ends quietly when no session offers its hooks", async ()
 
 test("D-FCH-02: the entry asks for no hooks in a pi-subagents background child", async () => {
   // arrange
-  const pi = childPi();
+  const pi = modelPi(() => undefined);
   const asked: string[] = [];
   const slot = slotWith((_childApi, asker) => {
     asked.push(asker);
@@ -119,6 +137,61 @@ for (const { label, env, order } of [
     assert.deepStrictEqual(log, order);
   });
 }
+
+test("D-CPL4-09: with an empty slot, a background child registers the models that its process inherits", async () => {
+  // arrange
+  const registered: string[] = [];
+  const pi = modelPi((id) => registered.push(id));
+  const slot = {};
+  const env = {
+    PI_SUBAGENT_CHILD: "1",
+    PI_CLAUDE_MARKETPLACE_AGENT_MODELS: '{"ids":["claude-opus-5-5-or-older"]}',
+  };
+
+  // act
+  await childHooks(pi, slot, env);
+
+  // assert
+  assert.deepStrictEqual(registered, [
+    "opus",
+    "sonnet",
+    "haiku",
+    "fable",
+    "best",
+    "opusplan",
+    "claude-opus-5-5-or-older",
+  ]);
+  assert.strictEqual(agentModelsOffered(slot), true);
+});
+
+test("T-04-16: a background child starts when Pi refuses the models, with one debug line", async (t) => {
+  // arrange
+  const logged = captureDebugLog(t);
+  const pi = modelPi(() => {
+    throw new Error("no registry");
+  });
+
+  // act
+  const settled = await Promise.allSettled([childHooks(pi, {}, { PI_SUBAGENT_CHILD: "1" })]);
+
+  // assert
+  assert.deepStrictEqual(settled, [{ status: "fulfilled", value: undefined }]);
+  assert.deepStrictEqual(logged, [
+    "[models] a child starts without the models of agents: no registry",
+  ]);
+});
+
+test("D-CPL4-09: with an empty slot, a child in Pi's own process registers no model", async () => {
+  // arrange
+  const registered: string[] = [];
+  const pi = modelPi((id) => registered.push(id));
+
+  // act
+  await childHooks(pi, {}, {});
+
+  // assert
+  assert.deepStrictEqual(registered, []);
+});
 
 test("T-04-16: the entry goes on to the hooks when the models cannot be registered", async () => {
   // arrange

@@ -77,6 +77,7 @@ import {
   readForkLaunch,
   setForkLaunch,
 } from "../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
+import { locationsFor } from "../extensions/pi-claude-marketplace/persistence/locations.ts";
 import {
   loadState,
   STATE_SCHEMA_VERSION,
@@ -85,6 +86,7 @@ import { startingModel } from "../extensions/pi-claude-marketplace/shared/agent-
 import { publishChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 import { scopeRootsSharedText } from "../extensions/pi-claude-marketplace/shared/notification-grammar.ts";
 
+import { agentPath, storedRow, writeIndex } from "./bridges/agents/agent-grant-seeds.ts";
 import {
   buildInstalledPluginRecord,
   mergeMarketplaceIntoState,
@@ -257,6 +259,7 @@ const CWD_READS_PER_DISCOVER = 8;
 
 const CHILD_HOOKS_SLOT = Symbol.for("pi-claude-marketplace.child-hooks.v1");
 const AGENT_MODELS_SLOT = Symbol.for("pi-claude-marketplace.agent-models.v1");
+const AGENT_MODELS_VARIABLE = "PI_CLAUDE_MARKETPLACE_AGENT_MODELS";
 const REQUIRED_CHILD_EXTENSIONS = Symbol.for("pi-subagents.required-child-extensions.v1");
 
 /** The start of every option variable name the extension owns (D-PG10-23). */
@@ -404,6 +407,7 @@ async function createHermeticScope(t: TestContext, label: string): Promise<Herme
     // D-FCH-01, D-FCH-02, D-CPL4-09: what a load offers to its children outlives the case.
     Reflect.deleteProperty(globalThis, CHILD_HOOKS_SLOT);
     Reflect.deleteProperty(globalThis, AGENT_MODELS_SLOT);
+    Reflect.deleteProperty(process.env, AGENT_MODELS_VARIABLE);
     Reflect.deleteProperty(globalThis, REQUIRED_CHILD_EXTENSIONS);
 
     await rm(processRoot, { recursive: true, force: true });
@@ -424,11 +428,44 @@ function expectSkillHookReplay(pi: ExtensionAPI): void {
 }
 
 // D-CPL4-09: the listeners of the models of agents, which the factory
-// registers after the MCP session steps, and none in a pi-subagents child.
+// registers after the MCP session steps. A pi-subagents child also registers
+// the six words in the factory.
 function expectAgentModelListeners(pi: ExtensionAPI): void {
+  when(() => {
+    pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("agent models call"));
+  })
+    .thenReturn()
+    .times(1);
   if (process.env.PI_SUBAGENT_CHILD === "1") {
+    when(() => {
+      pi.registerVirtualModel(It.isAny() as ExtensionVirtualModel);
+    })
+      .thenReturn()
+      .times(6);
+    when(() => {
+      pi.on(
+        "before_agent_start",
+        It.willCapture<EventListener<BeforeAgentStartEvent>>("agent models own model"),
+      );
+    })
+      .thenReturn()
+      .times(1);
+    when(() => {
+      pi.on("tool_result", It.willCapture<EventListener<ToolResultEvent>>("agent models result"));
+    })
+      .thenReturn()
+      .times(1);
     return;
   }
+
+  when(() => {
+    pi.on(
+      "session_shutdown",
+      It.willCapture<EventListener<SessionShutdownEvent>>("agent models end"),
+    );
+  })
+    .thenReturn()
+    .times(1);
 
   when(() => {
     pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("agent models"));
@@ -4468,8 +4505,9 @@ test("D-FCH-02: a pi-subagents background child offers nothing and reads no repo
   assert.strictEqual(child.runtime.childReports, undefined);
 });
 
-/** A main session of the whole extension beside pi-subagents, and the models it registered. */
+/** A session of the whole extension beside pi-subagents, and the models it registered. */
 interface ModelSession {
+  readonly cwd: string;
   readonly models: ExtensionVirtualModel[];
   readonly fire: (payload: { readonly type: string }) => Promise<void>;
 }
@@ -4493,6 +4531,7 @@ async function modelSession(
     sessionManager: SessionManager.inMemory(cwd, { id: "main-session" }),
   });
   return {
+    cwd,
     models,
     fire: async (payload) => {
       for (const handler of events.get(payload.type) ?? []) {
@@ -4517,6 +4556,85 @@ test("D-CPL4-09: the factory registers no model, and the start of the session re
     ["opus", "sonnet", "haiku", "fable", "best", "opusplan"].map((id) => `claude-plugins/${id}`),
   );
   assert.strictEqual(startingModel(undefined), "faux/claude-opus-4-8");
+});
+
+test("D-CPL4-09: a call that starts agents registers the model of an agent that was installed after the session started", async (t) => {
+  // arrange
+  const session = await modelSession(t, () => [fauxModel("claude-opus-4-8")]);
+  await session.fire(Object.assign({ type: "session_start" }, { reason: "startup" }));
+  const user = locationsFor("user", session.cwd);
+  await writeIndex(user, [
+    { ...storedRow(agentPath(user), "adapter"), originalModel: "claude-opus-5-5" },
+  ]);
+  const counts: number[] = [];
+
+  // act
+  await session.fire(STATUS_TOOL_CALL);
+  counts.push(session.models.length);
+  await session.fire(SUBAGENT_TOOL_CALL);
+
+  // assert
+  assert.deepStrictEqual(counts, [6]);
+  assert.deepStrictEqual(
+    session.models.slice(6).map(({ id }) => id),
+    ["claude-opus-5-5-or-older"],
+  );
+  assert.strictEqual(
+    process.env[AGENT_MODELS_VARIABLE],
+    '{"parent":"faux/claude-opus-4-8","ids":["claude-opus-5-5-or-older"]}',
+  );
+});
+
+test("D-CPL4-09: the end of the session takes the variable for the background children back", async (t) => {
+  // arrange
+  const session = await modelSession(t, () => [fauxModel("claude-opus-4-8")]);
+  await session.fire(Object.assign({ type: "session_start" }, { reason: "startup" }));
+
+  // act
+  await session.fire({ type: "session_shutdown" });
+
+  // assert
+  assert.strictEqual(process.env[AGENT_MODELS_VARIABLE], undefined);
+});
+
+test("D-CPL4-09: a pi-subagents background child registers the models that it inherits in the factory", async (t) => {
+  // arrange
+  setEnvForCase(t, {
+    PI_SUBAGENT_CHILD: "1",
+    [AGENT_MODELS_VARIABLE]: '{"parent":"faux/claude-opus-4-8","ids":["faux/a"]}',
+  });
+
+  // act
+  const session = await modelSession(t, () => []);
+
+  // assert
+  assert.deepStrictEqual(
+    session.models.map(({ id }) => id),
+    ["opus", "sonnet", "haiku", "fable", "best", "opusplan", "faux/a"],
+  );
+  assert.strictEqual(startingModel(undefined), "faux/claude-opus-4-8");
+});
+
+test("NFR-2: a background child loads when Pi refuses the models, with one debug line", async (t) => {
+  // arrange
+  await createHermeticScope(t, "refused-models");
+  setEnvForCase(t, { PI_SUBAGENT_CHILD: "1" });
+  const logged = captureDebugLog(t);
+  const { pi } = makeMockPi([]);
+  Object.assign(pi, {
+    registerVirtualModel: () => {
+      throw new Error("no registry");
+    },
+  });
+
+  // act
+  await claudeMarketplaceExtension(pi);
+
+  // assert
+  assert.deepStrictEqual(
+    logged.filter((line) => line.startsWith("[models]")),
+    ["[models] the models of agents are not registered: no registry"],
+  );
 });
 
 test("D-CPL4-03: a switch of the model gives the next agent the new one", async (t) => {

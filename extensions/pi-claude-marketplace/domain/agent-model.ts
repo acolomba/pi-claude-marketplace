@@ -18,6 +18,7 @@ import { resolveClaudeModel } from "./claude-model.ts";
 import { canonicalModelName } from "./components/hooks/claude-model-names.ts";
 
 import type { ModelChoice, ModelRef, ModelSnapshot } from "./claude-model.ts";
+import type { ModelScope } from "./model-scope.ts";
 
 /** The provider that Pi lists the models of the agents under. */
 export const AGENT_MODEL_PROVIDER = "claude-plugins";
@@ -105,10 +106,16 @@ export function physicalModels<M extends ModelRef>(models: readonly M[]): readon
 export interface AgentModelSources<M> {
   readonly snapshot: Pick<ModelSnapshot<M>, "all" | "available">;
   readonly parent: M | undefined;
+  /** The user's list of models for subagents, while the settings enforce one. */
+  readonly scope?: ModelScope | undefined;
 }
 
-/** A value that selects no model, with the reason, in a session without a model either. */
-export type UnavailableModel = Extract<ModelChoice<ModelRef>, { readonly kind: "unavailable" }>;
+/**
+ * Why a value selects no model. `scope` says that the user's list of models
+ * for subagents leaves out the one that it would select.
+ */
+export type AgentModelReason =
+  Extract<ModelChoice<ModelRef>, { readonly kind: "unavailable" }>["reason"] | "scope";
 
 /**
  * What an agent runs on: the model that its value selects, the model of its
@@ -116,8 +123,8 @@ export type UnavailableModel = Extract<ModelChoice<ModelRef>, { readonly kind: "
  */
 export type AgentModelChoice<M> =
   | { readonly kind: "model"; readonly model: M; readonly wanted?: string }
-  | { readonly kind: "session"; readonly model: M; readonly reason: UnavailableModel["reason"] }
-  | UnavailableModel;
+  | { readonly kind: "session"; readonly model: M; readonly reason: AgentModelReason }
+  | { readonly kind: "unavailable"; readonly reason: AgentModelReason };
 
 /** Whether `value` names the family of `model`, by the model's canonical Claude name. */
 function namesFamilyOf(value: string, model: ModelRef): boolean {
@@ -126,26 +133,45 @@ function namesFamilyOf(value: string, model: ModelRef): boolean {
   return FAMILIES.has(word) && (name?.split("-").includes(word) ?? false);
 }
 
+// Why no allowed model fits, from the choice without the scope.
+function reasonOf(unscoped: ModelChoice<ModelRef>): AgentModelReason {
+  if (unscoped.kind === "model") {
+    return "scope";
+  }
+
+  return unscoped.kind === "none" ? "unknown" : unscoped.reason;
+}
+
 /**
  * The model that an agent with the `model` value `value` runs on.
  * D-CPL4-03: a family that the session runs on gives the session's model.
  * D-CPL4-02: else the value selects a model by the rule of a skill's model,
  * with its step down. D-CPL4-05: else the session's model stands in for it.
+ * T-04-34: the first two choose only among the models that the scope allows.
+ * The third asks only a strict one, as pi-subagents only warns about an agent
+ * without a model of its own.
  */
 export function resolveAgentModel<M extends ModelRef>(
   value: string,
-  { snapshot, parent }: AgentModelSources<M>,
+  { snapshot, parent, scope }: AgentModelSources<M>,
 ): AgentModelChoice<M> {
-  if (parent !== undefined && namesFamilyOf(value, parent)) {
+  const allows = (model: M): boolean => scope?.allows(model) ?? true;
+  if (parent !== undefined && namesFamilyOf(value, parent) && allows(parent)) {
     return { kind: "model", model: parent };
   }
 
-  const choice = resolveClaudeModel(value, { ...snapshot, session: parent });
+  const available = snapshot.available.filter(allows);
+  const choice = resolveClaudeModel(value, { ...snapshot, available, session: parent });
   if (choice.kind === "model") {
     return choice;
   }
 
-  const reason = choice.kind === "none" ? "unknown" : choice.reason;
+  if (parent !== undefined && scope?.refuses(parent) === true) {
+    return { kind: "unavailable", reason: "scope" };
+  }
+
+  const unscoped = resolveClaudeModel(value, { ...snapshot, session: parent });
+  const reason = reasonOf(unscoped);
   return parent === undefined
     ? { kind: "unavailable", reason }
     : { kind: "session", model: parent, reason };

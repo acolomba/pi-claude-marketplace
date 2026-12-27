@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { createMainAgentModels } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/virtual-models.ts";
+import {
+  createMainAgentModels,
+  registerBackgroundModels,
+  startsAgents,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/virtual-models.ts";
 import {
   registerOfferedModels,
   startingModel,
@@ -17,6 +21,8 @@ import type {
   PiInventory,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
 import type { AgentModelsPi } from "../../../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
+
+const VARIABLE = "PI_CLAUDE_MARKETPLACE_AGENT_MODELS";
 
 const SLOT_KEY = Symbol.for("pi-claude-marketplace.agent-models.v1");
 
@@ -45,20 +51,43 @@ interface RecordingPi extends AgentModelsPi, PiInventory {
   readonly events: string[];
   /** Runs the handlers of a child's first or later turn. */
   readonly startTurn: (ctx: ModelsContext) => void;
+  /** Runs the handlers around a call of the tool `toolName`, and `during` between them. */
+  readonly callTool: (toolName: string, ctx: ModelsContext, during: () => void) => void;
 }
 
-function recordingPi(tools: readonly string[] = ["subagent"]): RecordingPi {
+interface RecordingPiSeed {
+  readonly tools?: readonly string[];
+  /** Pi's settings, or a function that throws in their place. */
+  readonly settings?: () => object;
+}
+
+function recordingPi({
+  tools = ["subagent"],
+  settings = () => ({}),
+}: RecordingPiSeed = {}): RecordingPi {
   const models: ExtensionVirtualModel[] = [];
   const events: string[] = [];
   const handlers: ((event: unknown, ctx: unknown) => unknown)[] = [];
+  const fire = (event: { readonly type: string }, ctx: ModelsContext): void => {
+    for (const [index, handler] of handlers.entries()) {
+      if (events[index] === event.type) {
+        handler(event, ctx);
+      }
+    }
+  };
+
   return {
     models,
     events,
     startTurn: (ctx) => {
-      for (const handler of handlers) {
-        handler({ type: "before_agent_start" }, ctx);
-      }
+      fire({ type: "before_agent_start" }, ctx);
     },
+    callTool: (toolName, ctx, during) => {
+      fire(Object.assign({ type: "tool_call" }, { toolName }), ctx);
+      during();
+      fire(Object.assign({ type: "tool_result" }, { toolName }), ctx);
+    },
+    getSettings: settings,
     registerVirtualModel: (model) => {
       models.push(model);
     },
@@ -119,15 +148,15 @@ async function routeOf(
 }
 
 /** A main session on `model` that registered its models in `slot`. */
-function mainSession(slot: object, model: RealModel): RecordingPi {
+function mainSession(slot: object, model: RealModel, env: NodeJS.ProcessEnv = {}): RecordingPi {
   const pi = recordingPi();
-  createMainAgentModels(pi, slot).follow(contextOf({ model, file: MAIN_FILE }), model);
+  createMainAgentModels(pi, env, slot).follow(contextOf({ model, file: MAIN_FILE }), model);
   return pi;
 }
 
 /** A child of `slot` whose extensions have loaded. */
-function childSession(slot: object): RecordingPi {
-  const pi = recordingPi();
+function childSession(slot: object, settings?: () => object): RecordingPi {
+  const pi = recordingPi(settings === undefined ? {} : { settings });
   registerOfferedModels(pi, slot);
   return pi;
 }
@@ -136,8 +165,8 @@ describe("follow", () => {
   for (const tool of ["subagent", "workflow_control"]) {
     test(`D-CPL4-09: a session with the tool ${tool} registers the six words once`, () => {
       // arrange
-      const pi = recordingPi([tool]);
-      const models = createMainAgentModels(pi, {});
+      const pi = recordingPi({ tools: [tool] });
+      const models = createMainAgentModels(pi, {}, {});
       const ctx = contextOf({ model: SCRIPTED });
 
       // act
@@ -175,28 +204,31 @@ describe("follow", () => {
     test(`T-04-20: a session registers nothing while ${words}`, () => {
       // arrange
       const slot = {};
-      const pi = recordingPi(tools);
+      const env: NodeJS.ProcessEnv = {};
+      const pi = recordingPi({ tools });
 
       // act
-      createMainAgentModels(pi, slot).follow(contextOf({ available }), undefined);
+      createMainAgentModels(pi, env, slot).follow(contextOf({ available }), undefined);
 
       // assert
+      assert.deepStrictEqual(env, {});
       assert.deepStrictEqual(pi.models, []);
       assert.strictEqual(Reflect.get(slot, SLOT_KEY), undefined);
     });
   }
 
-  test("D-CPL4-09: a session registers the models of the values that name one", () => {
+  test("D-CPL4-09: a session also registers the models of the values that name one, each once", () => {
     // arrange
     const pi = recordingPi();
-    const values = ["inherit", "claude-opus-5-5", "gpt-5", "faux/helper:free"];
+    const models = createMainAgentModels(pi, {}, {});
+    models.follow(contextOf({}), SCRIPTED, ["inherit", "claude-opus-5-5", "gpt-5"]);
 
     // act
-    createMainAgentModels(pi, {}, values).follow(contextOf({}), SCRIPTED);
+    models.follow(contextOf({}), SCRIPTED, ["claude-opus-5-5", "faux/helper:free"]);
 
     // assert
     assert.deepStrictEqual(
-      pi.models.map(({ id, name }) => ({ id, name })),
+      pi.models.slice(WORDS.length).map(({ id, name }) => ({ id, name })),
       [
         { id: "claude-opus-5-5-or-older", name: "Agent model claude-opus-5-5" },
         { id: "faux/helper%3Afree", name: "Agent model faux/helper:free" },
@@ -204,11 +236,35 @@ describe("follow", () => {
     );
   });
 
+  test("D-CPL4-09: the variable for the background children follows the session and ends with it", () => {
+    // arrange
+    const env: NodeJS.ProcessEnv = {};
+    const models = createMainAgentModels(recordingPi(), env, {});
+    const texts: (string | undefined)[] = [];
+
+    // act
+    models.follow(contextOf({}), SCRIPTED, ["claude-opus-5-5"]);
+    texts.push(env[VARIABLE]);
+    models.follow(contextOf({}), OPUS_4_8);
+    texts.push(env[VARIABLE]);
+    models.follow(contextOf({}), VIRTUAL_OPUS);
+    texts.push(env[VARIABLE]);
+    models.end();
+
+    // assert
+    assert.deepStrictEqual(texts, [
+      '{"parent":"faux/scripted","ids":["claude-opus-5-5-or-older"]}',
+      '{"parent":"faux/claude-opus-4-8","ids":["claude-opus-5-5-or-older"]}',
+      '{"ids":["claude-opus-5-5-or-older"]}',
+    ]);
+    assert.deepStrictEqual(env, {});
+  });
+
   test("T-04-20: a session registers its models at the first model with a key", () => {
     // arrange
     const pi = recordingPi();
-    const models = createMainAgentModels(pi, {});
-    models.follow(contextOf({ available: [] }), undefined);
+    const models = createMainAgentModels(pi, {}, {});
+    models.follow(contextOf({ available: [] }), undefined, ["claude-opus-5-5"]);
 
     // act
     models.follow(contextOf({ available: [SCRIPTED] }), SCRIPTED);
@@ -216,14 +272,14 @@ describe("follow", () => {
     // assert
     assert.deepStrictEqual(
       pi.models.map(({ id }) => id),
-      WORDS,
+      [...WORDS, "claude-opus-5-5-or-older"],
     );
   });
 
   test("D-CPL4-03: the children follow the main session's model of the moment", () => {
     // arrange
     const slot = {};
-    const models = createMainAgentModels(recordingPi(), slot);
+    const models = createMainAgentModels(recordingPi(), {}, slot);
     models.follow(contextOf({ file: MAIN_FILE }), SCRIPTED);
 
     // act
@@ -241,7 +297,7 @@ describe("follow", () => {
     test(`D-CPL4-03: a main session ${words} gives its children no model until it chose one`, () => {
       // arrange
       const slot = {};
-      const models = createMainAgentModels(recordingPi(), slot);
+      const models = createMainAgentModels(recordingPi(), {}, slot);
       models.follow(contextOf({ file: MAIN_FILE }), SCRIPTED);
 
       // act
@@ -251,6 +307,16 @@ describe("follow", () => {
       assert.strictEqual(startingModel(MAIN_FILE, slot), undefined);
     });
   }
+});
+
+test("startsAgents names the tools of pi-subagents and of the workflow engine", () => {
+  // act
+  const starting = ["subagent", "subagent_workflow", "workflow", "subagent_status", "bash"].filter(
+    startsAgents,
+  );
+
+  // assert
+  assert.deepStrictEqual(starting, ["subagent", "subagent_workflow", "workflow"]);
 });
 
 describe("the route of the main session", () => {
@@ -309,6 +375,26 @@ describe("the route of the main session", () => {
     assert.deepStrictEqual(route, { model: OPUS_5_5, thinkingLevel: "high" });
     assert.strictEqual(startingModel(MAIN_FILE, slot), "faux/claude-opus-5-5");
     assert.strictEqual(startingModel(undefined, slot), "faux/claude-opus-5-5");
+  });
+
+  test("D-CPL4-03: a call that starts agents keeps the real model of a main session on a virtual one", async () => {
+    // arrange
+    const slot = {};
+    const env: NodeJS.ProcessEnv = {};
+    const pi = recordingPi();
+    const models = createMainAgentModels(pi, env, slot);
+    const ctx = contextOf({ model: VIRTUAL_OPUS });
+    models.follow(ctx, VIRTUAL_OPUS);
+    await routeOf(pi, ctx, requestOf(VIRTUAL_OPUS));
+
+    // act
+    models.follow(ctx, VIRTUAL_OPUS, ["faux/helper"]);
+
+    // assert
+    assert.strictEqual(startingModel(undefined, slot), "faux/claude-opus-5-5");
+    assert.deepStrictEqual(env, {
+      [VARIABLE]: '{"parent":"faux/claude-opus-5-5","ids":["faux/helper"]}',
+    });
   });
 
   test("T-04-18: a request that no model can run fails with a sentence that names the model", async () => {
@@ -419,6 +505,196 @@ describe("the route of a child", () => {
   }
 });
 
+/** Settings whose list of models for subagents holds `allow`. */
+function scopeSettings(allow: readonly string[], strict = false): () => object {
+  return () => ({ subagents: { modelScope: { enforce: true, strict, allow } } });
+}
+
+describe("the user's list of models for subagents", () => {
+  for (const { words, settings, model } of [
+    {
+      words: "a child runs on the older version that the list holds",
+      settings: scopeSettings(["faux/claude-opus-4-8"]),
+      model: OPUS_4_8,
+    },
+    {
+      words: "a child runs on its session's model when the list leaves the family out",
+      settings: scopeSettings(["faux/claude-haiku-5-5"]),
+      model: SCRIPTED,
+    },
+    {
+      words: "inherit stands for the model of the child's session",
+      settings: scopeSettings(["inherit"], true),
+      model: SCRIPTED,
+    },
+    {
+      words: "a child runs on the newest version when the settings cannot be read",
+      settings: () => {
+        throw new Error("no settings");
+      },
+      model: OPUS_5_5,
+    },
+  ]) {
+    test(`T-04-34: ${words}`, async () => {
+      // arrange
+      const slot = {};
+      mainSession(slot, SCRIPTED);
+      const ctx = contextOf({ model: VIRTUAL_OPUS });
+
+      // act
+      const route = await routeOf(childSession(slot, settings), ctx, requestOf(VIRTUAL_OPUS));
+
+      // assert
+      assert.deepStrictEqual(route, { model, thinkingLevel: "high" });
+    });
+  }
+
+  test("T-04-34: a strict list without the session's model fails with a sentence that names the setting", async () => {
+    // arrange
+    const slot = {};
+    mainSession(slot, SCRIPTED);
+    const pi = childSession(slot, scopeSettings(["faux/claude-haiku-5-5"], true));
+
+    // act & assert
+    await assert.rejects(
+      async () => routeOf(pi, contextOf({ model: VIRTUAL_OPUS }), requestOf(VIRTUAL_OPUS)),
+      new Error(
+        "The setting subagents.modelScope allows no model that can run claude-plugins/opus. Add one to its allow list.",
+      ),
+    );
+  });
+
+  test("D-CPL4-09: the list does not govern the main session and its workflow steps", async () => {
+    // arrange
+    const pi = recordingPi({ settings: scopeSettings(["faux/claude-opus-4-8"], true) });
+    createMainAgentModels(pi, {}, {}).follow(contextOf({}), SCRIPTED);
+
+    // act
+    const route = await routeOf(pi, contextOf({ model: SCRIPTED }), requestOf(VIRTUAL_OPUS));
+
+    // assert
+    assert.deepStrictEqual(route, { model: OPUS_5_5, thinkingLevel: "high" });
+  });
+});
+
+describe("registerBackgroundModels", () => {
+  test("D-CPL4-09: a background child registers the words and the ids that it inherits, and follows the session that started it", async () => {
+    // arrange
+    const pi = recordingPi();
+    const env = { [VARIABLE]: '{"parent":"faux/claude-opus-4-8","ids":["faux/a"]}' };
+
+    // act
+    registerBackgroundModels(pi, env, {});
+
+    // assert
+    const route = await routeOf(pi, contextOf({ model: VIRTUAL_OPUS }), requestOf(VIRTUAL_OPUS));
+    assert.deepStrictEqual(
+      pi.models.map(({ id }) => id),
+      [...WORDS, "faux/a"],
+    );
+    assert.deepStrictEqual(route, { model: OPUS_4_8, thinkingLevel: "high" });
+  });
+
+  test("D-CPL4-05: without a model of the session that started it, an id selects its newest version", async () => {
+    // arrange
+    const pi = recordingPi();
+
+    // act
+    registerBackgroundModels(pi, {}, {});
+
+    // assert
+    const route = await routeOf(pi, contextOf({ model: VIRTUAL_OPUS }), requestOf(VIRTUAL_OPUS));
+    assert.deepStrictEqual(route, { model: OPUS_5_5, thinkingLevel: "high" });
+  });
+
+  test("T-04-15: a model that the registry does not know counts as none", async () => {
+    // arrange
+    const pi = recordingPi();
+    const env = { [VARIABLE]: '{"parent":"evil/claude-opus-9","ids":[]}' };
+
+    // act
+    registerBackgroundModels(pi, env, {});
+
+    // assert
+    const route = await routeOf(pi, contextOf({ model: VIRTUAL_OPUS }), requestOf(VIRTUAL_OPUS));
+    assert.deepStrictEqual(route, { model: OPUS_5_5, thinkingLevel: "high" });
+  });
+
+  test("D-CPL4-09: a second child of the process does not read the variable again", () => {
+    // arrange
+    const slot = {};
+    registerBackgroundModels(
+      recordingPi(),
+      { [VARIABLE]: '{"parent":"p/m","ids":["faux/a"]}' },
+      slot,
+    );
+    const second = recordingPi();
+
+    // act
+    registerBackgroundModels(second, { [VARIABLE]: '{"parent":"p/x","ids":["faux/b"]}' }, slot);
+
+    // assert
+    assert.deepStrictEqual(
+      second.models.map(({ id }) => id),
+      [...WORDS, "faux/a"],
+    );
+    assert.strictEqual(startingModel(undefined, slot), "p/m");
+  });
+});
+
+describe("a child that starts agents", () => {
+  for (const { words, model, text } of [
+    {
+      words: "on a real model",
+      model: OPUS_5_5,
+      text: '{"parent":"faux/claude-opus-5-5","ids":[]}',
+    },
+    {
+      words: "on a virtual model whose real one is known",
+      model: VIRTUAL_OPUS,
+      text: '{"parent":"faux/claude-opus-4-8","ids":[]}',
+    },
+    {
+      words: "without a model",
+      model: undefined,
+      text: '{"parent":"faux/claude-opus-4-8","ids":[]}',
+    },
+  ]) {
+    test(`D-CPL4-03: during its call, a background child of a child ${words} inherits that child's model`, () => {
+      // arrange
+      const slot = {};
+      const env: NodeJS.ProcessEnv = {};
+      mainSession(slot, SCRIPTED, env);
+      childSession(slot).startTurn(contextOf({ model: OPUS_4_8, file: CHILD_FILE }));
+      const texts: (string | undefined)[] = [];
+      const ctx = contextOf({ file: CHILD_FILE, ...(model === undefined ? {} : { model }) });
+
+      // act
+      childSession(slot).callTool("subagent", ctx, () => texts.push(env[VARIABLE]));
+
+      // assert
+      assert.deepStrictEqual(texts, [text]);
+      assert.deepStrictEqual(env, { [VARIABLE]: '{"parent":"faux/scripted","ids":[]}' });
+    });
+  }
+
+  test("D-CPL4-03: another tool leaves the variable alone", () => {
+    // arrange
+    const slot = {};
+    const env: NodeJS.ProcessEnv = {};
+    mainSession(slot, SCRIPTED, env);
+    const texts: (string | undefined)[] = [];
+
+    // act
+    childSession(slot).callTool("bash", contextOf({ model: OPUS_4_8 }), () =>
+      texts.push(env[VARIABLE]),
+    );
+
+    // assert
+    assert.deepStrictEqual(texts, ['{"parent":"faux/scripted","ids":[]}']);
+  });
+});
+
 describe("a child's registration", () => {
   test("T-04-15: a text in the slot that is no id registers nothing", () => {
     // arrange
@@ -451,7 +727,7 @@ describe("a child's registration", () => {
     virtual.startTurn(contextOf({ file: "/sessions/virtual.jsonl" }));
 
     // assert
-    assert.deepStrictEqual(real.events, ["before_agent_start"]);
+    assert.deepStrictEqual(real.events, ["before_agent_start", "tool_call", "tool_result"]);
     assert.deepStrictEqual(
       [CHILD_FILE, "/sessions/virtual.jsonl"].map((file) => startingModel(file, slot)),
       ["faux/claude-opus-4-8", "faux/scripted"],
