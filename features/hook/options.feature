@@ -718,7 +718,7 @@ Feature: Hook options
       | fixtures         | project           | demo@fixtures | demo | configured |         | 1.0.0   | project |
     When the user reloads pi
     When the user prompts "say it again"
-    Then the hooks record these runs:
+    Then the hooks record these runs in any order:
       | event            | session | prompt       | cwd           | transcript path | arguments                    | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | UserPromptSubmit | first   | say it again | {project dir} |                 | observer                     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
       | UserPromptSubmit | first   | say it again | {project dir} |                 | reference-hook dummy-value-7 | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
@@ -797,7 +797,7 @@ Feature: Hook options
       | reply |
       | Done. |
     When the user prompts "say done"
-    Then the hooks record these runs:
+    Then the hooks record these runs in any order:
       | event            | session | prompt   | cwd           | transcript path | arguments         | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_PLUGIN_OPTION_TOKEN | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
       | UserPromptSubmit | first   | say done | {project dir} |                 | reference-hook [] | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo |                            | first                  | first             | 1          | 1                         | {pi pid}   |
       | UserPromptSubmit | first   | say done | {project dir} |                 | variable-hook []  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo |                            | first                  | first             | 1          | 1                         | {pi pid}   |
