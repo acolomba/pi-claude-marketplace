@@ -36,7 +36,10 @@ import {
   writeState,
 } from "./session-records.ts";
 
-import type { RuntimeServerInput } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/runtime-servers.ts";
+import type {
+  RuntimeServerInput,
+  RuntimeServers,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/runtime-servers.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
   ExtensionContext,
@@ -275,6 +278,38 @@ function formNames({ entry, definition }: ServerForms): string[] {
     ...(entry === undefined ? [] : [entry.disabled === true ? "held-back entry" : "enabled entry"]),
     ...(definition === undefined ? [] : ["registration"]),
   ];
+}
+
+/** What a load shows, and the input that lets it show something. */
+interface Recorder {
+  readonly shown: { readonly customType: string; readonly payload: unknown }[];
+  readonly input: (pi: MemoryAdapter, trusted: boolean) => RuntimeServerInput;
+}
+
+/** Records what a load in JSON mode shows, and adds `notice` to the adapter's steps. */
+function createRecorder(fixture: Session): Recorder {
+  const shown: { readonly customType: string; readonly payload: unknown }[] = [];
+  return {
+    shown,
+    input: (pi, trusted) => ({
+      pi,
+      ctx: {
+        cwd: fixture.environment.cwd,
+        isProjectTrusted: () => trusted,
+        mode: "json",
+      } as ExtensionContext,
+      snapshot: {
+        ...runOf("adapter"),
+        origin: { kind: "load" },
+        entrySink: {
+          appendEntry: (customType, payload) => {
+            shown.push({ customType, payload });
+            pi.steps.push("notice");
+          },
+        },
+      },
+    }),
+  };
 }
 
 /** Waits, turn by turn of the event loop, until `reached` holds. */
@@ -742,21 +777,23 @@ describe("atSessionStart", () => {
 });
 
 describe("afterLoad", () => {
-  /** A user session with `demo` registered at its start. */
+  /** A user session with `demo` registered at its start, in a Pi with `env`. */
   async function startedSession(
     t: TestContext,
     answers: AdapterAnswers = {},
+    env: NodeJS.ProcessEnv = {},
   ): Promise<{
     readonly fixture: Session;
     readonly keys: Set<string>;
     readonly adapter: MemoryAdapter;
+    readonly runtimeServers: RuntimeServers;
     readonly afterLoad: (trusted?: boolean) => Promise<void>;
   }> {
     const fixture = await secretSession(t, ["demo", "other"]);
     await writeState(fixture, "user", { demo: secretRecord(fixture) });
     const keys = new Set<string>();
     const adapter = createMemoryAdapter(answers);
-    const runtimeServers = createRuntimeServers({ keys, env: {} });
+    const runtimeServers = createRuntimeServers({ keys, env });
     const inputFor = (trusted: boolean): RuntimeServerInput => ({
       pi: adapter,
       ctx: sessionContext(fixture, trusted),
@@ -767,6 +804,7 @@ describe("afterLoad", () => {
       fixture,
       keys,
       adapter,
+      runtimeServers,
       afterLoad: (trusted = false) => runtimeServers.afterLoad(inputFor(trusted)),
     };
   }
@@ -926,13 +964,14 @@ describe("afterLoad", () => {
 
   test("logs a name that stays taken once, and does not call its server", async (t) => {
     // arrange
-    const { keys, adapter, afterLoad } = await startedSession(t, {
+    const { fixture, keys, adapter, runtimeServers } = await startedSession(t, {
       refusals: new Map([[KEY, takenText(KEY)]]),
     });
+    const { input } = createRecorder(fixture);
     const logged = captureDebugLog(t);
 
     // act
-    await afterLoad();
+    await runtimeServers.afterLoad(input(adapter, false));
 
     // assert
     assert.strictEqual(adapter.calls.length, 1);
@@ -1083,5 +1122,286 @@ describe("afterLoad", () => {
 
     // assert
     assert.deepStrictEqual(adapter.steps, [`register ${KEY}`, `call ${KEY}`]);
+  });
+
+  describe("a taken name (D-PO5-03)", () => {
+    const OTHER_KEY = "plugin_other_srv_";
+
+    /** The payload of the one message with `notices`. */
+    function messageOf(...notices: readonly object[]): unknown {
+      return {
+        customType: "claude-plugin",
+        payload: {
+          schemaVersion: 1,
+          origin: { kind: "load" },
+          kind: "mcp-config-notices",
+          severity: "warning",
+          needsReload: false,
+          notices,
+        },
+      };
+    }
+
+    function noticeOf(plugin: string, server: string, holder: object): object {
+      return { kind: "server-name-taken", scope: "user", plugin, server, ...holder };
+    }
+
+    test("shows no notice when the adapter gives the name at the second request", async (t) => {
+      // arrange
+      const refusals = new Map([[KEY, takenText(KEY)]]);
+      const { fixture, keys, adapter, runtimeServers } = await startedSession(t, {
+        refusals,
+        callAnswer: () => {
+          refusals.delete(KEY);
+          return callError("tool_not_found");
+        },
+      });
+      const { shown, input } = createRecorder(fixture);
+
+      // act
+      await runtimeServers.afterLoad(input(adapter, false));
+
+      // assert
+      assert.deepStrictEqual([keys, shown], [new Set([KEY]), []]);
+    });
+
+    test("shows one message with a notice for each server, in record order, before the wake calls", async (t) => {
+      // arrange
+      const { fixture, adapter, runtimeServers } = await startedSession(t, {
+        refusals: new Map([[OTHER_KEY, takenText(OTHER_KEY)]]),
+      });
+      await writeState(fixture, "user", {
+        first: secretRecord(fixture, [
+          { name: "held", config: TOKEN_SERVER },
+          { name: "free", config: TOKEN_SERVER },
+        ]),
+        other: secretRecord(fixture),
+        last: secretRecord(fixture, [{ name: "held", config: TOKEN_SERVER }]),
+      });
+      await writeSecret(fixture, SECRET, ["first", "other", "last"]);
+      await writeJson(adapterFile(fixture, "user"), {
+        mcpServers: {
+          plugin_first_held_: { command: "node" },
+          plugin_last_held_: { command: "node" },
+        },
+      });
+      const { shown, input } = createRecorder(fixture);
+      adapter.steps.length = 0;
+
+      // act
+      await runtimeServers.afterLoad(input(adapter, false));
+
+      // assert
+      const inFile = { file: "mcp-adapter.json", holder: "user-file" };
+      const [unused] = adapter.servers.get("plugin_first_free_")?.excludeTools as string[];
+      assert.deepStrictEqual(shown, [
+        messageOf(
+          noticeOf("first", "plugin_first_held_", inFile),
+          noticeOf("other", OTHER_KEY, { holder: "other" }),
+          noticeOf("last", "plugin_last_held_", inFile),
+        ),
+      ]);
+      assert.deepStrictEqual(adapter.steps, [
+        `ended ${KEY}`,
+        "register plugin_first_free_",
+        `register ${OTHER_KEY}`,
+        `call ${String(unused)}`,
+        `register ${OTHER_KEY}`,
+        "notice",
+        "call plugin_first_free_",
+      ]);
+    });
+
+    test("ANAME-03: leaves out and names a server whose name an entry has with another spelling", async (t) => {
+      // arrange
+      const { fixture, keys, adapter, runtimeServers } = await startedSession(t);
+      await writeJson(adapterFile(fixture, "user"), {
+        mcpServers: { "plugin-demo-srv-": { command: "node" } },
+      });
+      const { shown, input } = createRecorder(fixture);
+
+      // act
+      await runtimeServers.afterLoad(input(adapter, false));
+
+      // assert
+      assert.deepStrictEqual(
+        [keys, shown],
+        [
+          new Set(),
+          [messageOf(noticeOf("demo", KEY, { file: "mcp-adapter.json", holder: "user-file" }))],
+        ],
+      );
+    });
+
+    test("ANAME-03: names the second of two servers whose names differ in their spelling", async (t) => {
+      // arrange
+      const { fixture, keys, adapter, runtimeServers } = await startedSession(t);
+      await writeState(fixture, "user", {
+        demo: secretRecord(fixture, [{ name: "a-b", config: TOKEN_SERVER }]),
+        "demo-a": secretRecord(fixture, [{ name: "b", config: TOKEN_SERVER }]),
+      });
+      await writeSecret(fixture, SECRET, ["demo", "demo-a"]);
+      const { shown, input } = createRecorder(fixture);
+
+      // act
+      await runtimeServers.afterLoad(input(adapter, false));
+
+      // assert
+      assert.deepStrictEqual(
+        [keys, shown],
+        [
+          new Set(["plugin_demo_a-b_"]),
+          [messageOf(noticeOf("demo-a", "plugin_demo-a_b_", { holder: "installation" }))],
+        ],
+      );
+    });
+
+    test("shows no notice for a server that runs from its own entry beside a server with the same name in another spelling", async (t) => {
+      // arrange
+      const { fixture, keys, adapter, runtimeServers } = await startedSession(t);
+      const token = { type: "string", title: "Token", description: "The token." };
+      await writeState(fixture, "user", {
+        demo: secretRecord(fixture, [{ name: "a-b", config: TOKEN_SERVER }]),
+        "demo-a": {
+          ...secretRecord(fixture, [{ name: "b", config: TOKEN_SERVER }]),
+          userConfig: { token },
+        },
+      });
+      await writeJson(adapterFile(fixture, "user"), {
+        mcpServers: {
+          "plugin_demo-a_b_": {
+            command: "node",
+            [CLAUDE_MARKETPLACE_MARKER_KEY]: { plugin: "demo-a", marketplace: "mp" },
+          },
+        },
+      });
+      const { shown, input } = createRecorder(fixture);
+
+      // act
+      await runtimeServers.afterLoad(input(adapter, false));
+
+      // assert
+      assert.deepStrictEqual(
+        [keys, shown],
+        [new Set(), [messageOf(noticeOf("demo", "plugin_demo_a-b_", { holder: "installation" }))]],
+      );
+    });
+
+    test("names a project's server whose name a server of a scope that cannot be read keeps", async (t) => {
+      // arrange
+      const { fixture, keys, adapter, runtimeServers } = await startedSession(t);
+      await writeFile(adapterFile(fixture, "user"), "{");
+      await writeState(fixture, "project", { demo: secretRecord(fixture) });
+      const { shown, input } = createRecorder(fixture);
+
+      // act
+      await runtimeServers.afterLoad(input(adapter, true));
+
+      // assert
+      const notice = { ...noticeOf("demo", KEY, { holder: "installation" }), scope: "project" };
+      assert.deepStrictEqual([keys, shown], [new Set([KEY]), [messageOf(notice)]]);
+    });
+
+    test("shows nothing at the session start", async (t) => {
+      // arrange
+      const { fixture, adapter, runtimeServers } = await startedSession(t, {
+        refusals: new Map([[KEY, takenText(KEY)]]),
+      });
+      const { shown, input } = createRecorder(fixture);
+
+      // act
+      await runtimeServers.atSessionStart(input(adapter, false));
+
+      // assert
+      assert.deepStrictEqual(shown, []);
+    });
+
+    test("shows nothing in a pi-subagents background child, and logs the names", async (t) => {
+      // arrange
+      const refusals = new Map([[KEY, takenText(KEY)]]);
+      const { fixture, adapter, runtimeServers } = await startedSession(
+        t,
+        { refusals },
+        { PI_SUBAGENT_CHILD: "1" },
+      );
+      const { shown, input } = createRecorder(fixture);
+      const logged = captureDebugLog(t);
+
+      // act
+      await runtimeServers.afterLoad(input(adapter, false));
+
+      // assert
+      assert.deepStrictEqual(shown, []);
+      assert.deepStrictEqual(logged, [
+        `[mcp] MCP server ${KEY} not registered: another server has its name`,
+        `[mcp] MCP servers not registered, because their names are taken: ${KEY}`,
+      ]);
+    });
+
+    test("shows no notice for a server that the adapter refuses for another reason, and logs it", async (t) => {
+      // arrange
+      const { fixture, adapter, runtimeServers } = await startedSession(t, {
+        refusals: new Map([[KEY, `node ${SECRET} is no command`]]),
+      });
+      const { shown, input } = createRecorder(fixture);
+      const logged = captureDebugLog(t);
+
+      // act
+      await runtimeServers.afterLoad(input(adapter, false));
+
+      // assert
+      assert.deepStrictEqual(shown, []);
+      assert.deepStrictEqual(logged, [`[mcp] MCP server ${KEY} not registered: refused`]);
+    });
+
+    test("NFR-2: logs a notice that cannot be shown, and wakes the servers", async (t) => {
+      // arrange
+      const { fixture, adapter, runtimeServers } = await startedSession(t, {
+        refusals: new Map([[OTHER_KEY, takenText(OTHER_KEY)]]),
+      });
+      await writeState(fixture, "user", {
+        demo: secretRecord(fixture),
+        other: secretRecord(fixture),
+      });
+      const { input } = createRecorder(fixture);
+      const loaded = input(adapter, false);
+      const snapshot = {
+        ...loaded.snapshot,
+        entrySink: {
+          appendEntry: () => {
+            throw new Error("the session is gone");
+          },
+        },
+      };
+      const logged = captureDebugLog(t);
+
+      // act
+      await runtimeServers.afterLoad({ ...loaded, snapshot });
+
+      // assert
+      assert.strictEqual(adapter.steps.at(-1), `call ${KEY}`);
+      assert.deepStrictEqual(logged, [
+        `[mcp] MCP server ${OTHER_KEY} not registered: another server has its name`,
+        "[mcp] notice about taken MCP server names not shown: the session is gone",
+      ]);
+    });
+
+    test("names the server again at the next load, and no message or line holds the secret", async (t) => {
+      // arrange
+      const { fixture, adapter, runtimeServers } = await startedSession(t, {
+        refusals: new Map([[KEY, takenText(KEY)]]),
+      });
+      const { shown, input } = createRecorder(fixture);
+      const logged = captureDebugLog(t);
+
+      // act
+      await runtimeServers.afterLoad(input(adapter, false));
+      await runtimeServers.afterLoad(input(adapter, false));
+
+      // assert
+      const message = messageOf(noticeOf("demo", KEY, { holder: "other" }));
+      assert.deepStrictEqual(shown, [message, message]);
+      assert.strictEqual(JSON.stringify([shown, logged]).includes(SECRET), false);
+    });
   });
 });

@@ -809,7 +809,10 @@ const MCP_NOTICE_SUBJECT_FIELDS = {
   server: Type.String(),
 };
 
-/** D-PO5-03: a notice on a server that has no entry in the file has no `file`. */
+/**
+ * D-PO5-03: a notice has no `file` when its server has no entry there, and a
+ * `server-name-taken` notice has none when no entry there has the name.
+ */
 const MCP_SERVER_NOTICE_SUBJECT_FIELDS = {
   ...MCP_NOTICE_SUBJECT_FIELDS,
   file: Type.Optional(MCP_NOTICE_SUBJECT_FIELDS.file),
@@ -873,7 +876,7 @@ const MCP_CONFIG_NOTICE = Type.Union([
   Type.Object(
     {
       kind: Type.Literal("server-name-taken"),
-      ...MCP_NOTICE_SUBJECT_FIELDS,
+      ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
       holder: Type.Union([
         Type.Literal("installation"),
         Type.Literal("user-file"),

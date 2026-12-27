@@ -159,7 +159,6 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
     notice: {
       kind: "server-name-taken",
       scope: "project",
-      file: "mcp-adapter.json",
       plugin: "hello",
       server: "plugin_hello_srv_",
       holder: "installation",
@@ -170,7 +169,6 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
     notice: {
       kind: "server-name-taken",
       scope: "user",
-      file: "mcp-adapter.json",
       plugin: "hello",
       server: "plugin_hello_srv_",
       holder: "other",

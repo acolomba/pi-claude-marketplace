@@ -335,7 +335,7 @@ function wireNotice(notice: RenderedMcpConfigNotice) {
     case "ca-file-removed":
       return { kind: notice.kind, ...wireEntrySubject(notice), reason: notice.reason };
     case "server-name-taken":
-      return { kind: notice.kind, ...wireEntrySubject(notice), holder: notice.holder };
+      return { kind: notice.kind, ...wireNoticeSubject(notice), holder: notice.holder };
     case "agent-grant-left-out":
       return {
         kind: notice.kind,

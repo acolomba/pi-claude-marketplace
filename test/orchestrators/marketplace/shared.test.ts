@@ -975,7 +975,6 @@ test("D-PO5-03 / D-PO5-04: foldUnstageNotices drops the notices on a server with
     {
       kind: "server-name-taken",
       scope,
-      file: "mcp-adapter.json",
       plugin,
       server,
       holder: "installation",

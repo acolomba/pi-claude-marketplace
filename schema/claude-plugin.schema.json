@@ -3368,7 +3368,7 @@
               },
               {
                 "type": "object",
-                "required": ["kind", "scope", "file", "plugin", "server", "holder"],
+                "required": ["kind", "scope", "plugin", "server", "holder"],
                 "properties": {
                   "kind": { "type": "string", "const": "server-name-taken" },
                   "scope": { "enum": ["user", "project"] },

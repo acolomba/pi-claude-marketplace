@@ -142,8 +142,10 @@ function mcpEntryFieldsDroppedLine(notice: McpEntryFieldsDroppedNotice): string 
 function serverNameTakenCause(notice: McpServerNameTakenNotice): string {
   const causes = {
     installation: `another installed plugin, or ${printable(notice.plugin)} in the other scope, has a server with this name. Disable or uninstall one of the two, and then run /reload.`,
-    "user-file": `the user-scope ${notice.file} has an entry with this name. Remove the entry, and then run /reload.`,
-    "project-file": `the project-scope ${notice.file} has an entry with this name. Remove the entry, and then run /reload.`,
+    "user-file":
+      "the user-scope mcp-adapter.json has an entry with this name. Remove the entry, and then run /reload.",
+    "project-file":
+      "the project-scope mcp-adapter.json has an entry with this name. Remove the entry, and then run /reload.",
     other:
       "pi-mcp-adapter already has a server with this name. Run /reload. If you see this message again, another MCP configuration file or another extension uses the name. Remove or rename the server there.",
   } satisfies Record<McpServerNameHolder, string>;
