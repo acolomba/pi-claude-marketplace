@@ -133,7 +133,7 @@ gate passes on the final tree.
 **Coverage:**
 
 - Milestone requirements: 33 total
-- Mapped to phases: 32
+- Mapped to phases: 33
 - Unmapped: 0
 
 ---
