@@ -172,7 +172,7 @@ Only the last slice closes the milestone.
 
 - [x] **Phase 1: The Ledger and Its Gate** - One ledger with a rendered page for each area, and a check that refuses a row that is not true (completed 2026-12-26)
 - [x] **Phase 2: Every Row and the Corrected Documents** - Each researched capability has one state, and no document states a gap that does not exist (completed 2026-12-26)
-- [ ] **Phase 3: Release Check** - A scheduled run names what a new Claude Code release has and the ledger lacks
+- [x] **Phase 3: Release Check** - A scheduled run names what a new Claude Code release has and the ledger lacks (completed 2026-12-27)
 - [ ] **Phase 4: Current Models** - `opus`, `sonnet`, and the other names select the models that Claude Code 2.1.358 selects
 - [ ] **Phase 5: Plugin Names, Manifest, and Catalog** - The fields of `plugin.json` and `marketplace.json` have the effect that Claude Code gives them
 - [ ] **Phase 6: Hook Matching and Sources** - Matchers, `if` rules, tool names, and broken hook sources behave as in Claude Code
@@ -295,7 +295,7 @@ Plans:
   2. When a release has a capability that the ledger does not hold, or lacks one that the ledger holds, the run is red and its summary names it. A trial run with one known event taken out of the ledger shows this (PLDG-04).
   3. When an extraction returns nothing or loses its place in the source, the run is red and says so in other words than for a missing row (PLDG-04).
   4. Each capability that the first run finds and the ledger lacked has a row with a state before Phase 4 starts.
-**Plans**: 3/3 plans executed
+**Plans**: 3/3 plans complete
 
 Plans:
 **Wave 1**
@@ -311,14 +311,14 @@ Plans:
 **Depends on**: Phase 3
 **Requirements**: PMDL-01, PMDL-02, PMDL-03, PMDL-04
 **Decision first**: PMDL-04. An agent then runs on the model of its frontmatter with no `--map-model`. This amends AG-7 and D-PG7-11 and changes the model of agents that are installed today.
-**Trial first**: No. PMDL-01 has one route to try early: a virtual model that a child in Pi's own process also sees (AF-06).
+**Trial first**: No. PMDL-01 had one route to try early: a virtual model that a child in Pi's own process also sees (AF-06). It worked, and D-CPL-08 replaced it, because the extension must add no entries to `/model`.
 **Notes**: Plan the alias table and the matcher table first. They are small, and users of `opus` and `sonnet` get an older model until they land. Pin the order of `CLAUDE_CODE_SUBAGENT_MODEL`, the call, and the agent's own model against the documentation before the plan (AR-14).
 **Success Criteria** (what must be TRUE):
-  1. A skill, a command, or an agent with `model: opus` or `model: sonnet` runs on version 5.6 when the session's provider has that model, or when that provider has no model of the family and another one with a key has it (PMDL-01, D-CPL4-02).
-  2. An agent whose model names a family runs on a model of that family that is available when the run starts, without a new install (PMDL-01).
+  1. A skill or a command with `model: opus` or `model: sonnet` runs on version 5.6 when the session's provider has that model, or when that provider has no model of the family and another one with a key has it. An agent that a call of the tool `subagent` or a fork starts does the same, but it keeps the session's model when that is of the family. `subagents.defaultProvider` takes the place of the session's provider for an agent (PMDL-01, D-CPL4-02, D-CPL4-03, D-CPL4-04).
+  2. When a call of the tool `subagent` or a fork starts an agent whose model names a family, the agent runs on a model of that family that is available at that moment, without a new install. With no such model, it runs on the session's model, and one warning says so. An agent that a workflow, `/run`, or another extension starts gets no model from its file (PMDL-01, D-CPL-08, D-CPL-10).
   3. A `PostModelSwitch` hook that names `claude-opus-5-6` or `claude-sonnet-5-6` runs on a switch to that model, a hook for another model does not, and the install reports no matcher mismatch for these names (PMDL-02).
-  4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a subagent runs on that model wherever Claude Code lets the variable decide (PMDL-03).
-  5. An agent runs on the model of its frontmatter with no flag, or PMDL-04 is closed with the maintainer's decision ID (PMDL-04).
+  4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a fork, and an agent of a plugin that a call of the tool `subagent` starts, run on that model wherever Claude Code lets the variable decide. The variable does not reach an agent that a workflow, `/run`, or another extension starts, nor an agent that no plugin installed (PMDL-03, D-CPL-09).
+  5. An agent that a call of the tool `subagent` or a fork starts runs on the model of its frontmatter with no flag, when Pi has that model and a key for it (PMDL-04, D-CPL-08, D-CPL-10).
 **Plans**: 10/10 plans executed
 
 Plans:
@@ -817,7 +817,7 @@ Plans:
 | --- | --- | --- | --- |
 | 1. The Ledger and Its Gate | 3/3 | Complete    | 2026-12-26 |
 | 2. Every Row and the Corrected Documents | 22/22 | Complete    | 2026-12-26 |
-| 3. Release Check | 3/3 | Waits for the maintainer | - |
+| 3. Release Check | 3/3 | Complete - Waits for the maintainer | 2026-12-27 |
 | 4. Current Models | 10/10 | Verification | - |
 | 5. Plugin Names, Manifest, and Catalog | 0/TBD | Not started | - |
 | 6. Hook Matching and Sources | 0/TBD | Not started | - |

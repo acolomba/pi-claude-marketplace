@@ -29,7 +29,7 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 - [x] **PLDG-01**: A maintainer can read one ledger that has a row for each Claude Code plugin capability. A row holds a stable id (Claude Code's own name where it has one), one state, the evidence for the state, and the Claude Code version that was checked.
 - [x] **PLDG-02**: `npm run check` fails on a ledger row with no valid state, a shipped row whose scenario does not exist, a decision ID that PROJECT.md does not hold or that waits for review, a gap without the missing API, package and version, and a row that a table in the code contradicts.
 - [x] **PLDG-03**: The ledger holds every row of the three FEATURES files and of STACK.md. Where two of them disagree on a state, the row is checked in the code again and holds one state.
-- [ ] **PLDG-04**: A scheduled check reads each new Claude Code release and turns red when the release has a capability that the ledger does not hold, or lacks one that the ledger holds. It fails when an extraction returns nothing.
+- [x] **PLDG-04**: A scheduled check reads each new Claude Code release and turns red when the release has a capability that the ledger does not hold, or lacks one that the ledger holds. It fails when an extraction returns nothing.
 - [ ] **PLDG-05**: A user reads the state of a capability in one place: the pages under `docs/` take it from the ledger and do not state it a second time by hand.
 - [x] **PLDG-06**: Each claim in the project's documents that the research found wrong is corrected or removed, and a Pi or companion gap that a document names is one that the ledger holds.
 - [ ] **PLDG-07**: Each shipped row that has a limit says whether the limit can be closed. A limit that can be closed is closed or gets a row of its own.
@@ -39,10 +39,10 @@ A project rule (NFR-5, NFR-10, a rule-pack chokepoint, an earlier exclusion) is 
 
 ### Models (PMDL)
 
-- [ ] **PMDL-01**: The model aliases of a skill, a command, and an agent select the models that Claude Code 2.1.358 selects, `opus` and `sonnet` 5.6 included, and an agent's `model` that names a family selects a model of that family when the run starts. A call that starts an agent takes the aliases too. Rows: SK-15, AF-06.
+- [ ] **PMDL-01**: The model aliases of a skill, a command, and an agent select the models that Claude Code 2.1.358 selects, `opus` and `sonnet` 5.6 included. An agent's `model` that names a family selects a model of that family when a call of the tool `subagent` or a fork starts the agent. An agent that a workflow, `/run`, or another extension starts gets no model from its file (D-CPL-10). A call that starts an agent takes the aliases too. Rows: SK-15, AF-06.
 - [ ] **PMDL-02**: A hook matcher on a model name knows every model name of Claude Code 2.1.358. Rows: MA-16.
-- [ ] **PMDL-03**: `CLAUDE_CODE_SUBAGENT_MODEL` selects the model of subagents as in Claude Code. Rows: AR-14.
-- [ ] **PMDL-04**: An agent runs on the model that its frontmatter names, with no `--map-model`, when Pi has that model and a key for it. This amends AG-7 and D-PG7-11. **[decision]** Rows: AF-04.
+- [ ] **PMDL-03**: `CLAUDE_CODE_SUBAGENT_MODEL` selects the model of forks and of the agents of plugins as in Claude Code. It does not reach an agent that a workflow, `/run`, or another extension starts, nor an agent that no plugin installed (D-CPL-09). Rows: AR-14.
+- [ ] **PMDL-04**: An agent that a call of the tool `subagent` or a fork starts runs on the model that its frontmatter names, with no `--map-model`, when Pi has that model and a key for it (D-CPL-08, D-CPL-10). This amends AG-7 and D-PG7-11. **[decision]** Rows: AF-04.
 
 ### Hook events (PHEV)
 
@@ -214,7 +214,7 @@ The roadmap fills this table.
 | PLDG-01 | Phase 1 | Complete |
 | PLDG-02 | Phase 1 | Complete |
 | PLDG-03 | Phase 2 | Complete |
-| PLDG-04 | Phase 3 | Pending |
+| PLDG-04 | Phase 3 | Complete |
 | PLDG-05 | Phase 24 | Pending |
 | PLDG-06 | Phase 2 | Complete |
 | PLDG-07 | Phase 24 | Pending |

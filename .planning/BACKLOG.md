@@ -6349,3 +6349,13 @@ Noted 2026-12-27 (parity-ledger, Phase 4, review of the models of agents). Found
 The rule of `shared/child-hooks-slot.ts`, where the first open session holds the slot, only turns the fault around: the children of B then get the trust of A. A full fix keeps one function for each open session and lets the child find the session that launched it. The entry `child-hooks.ts` registers its handlers while the child loads, before it has a session, so the choice must wait for the first call.
 
 **When to pick up:** with the next change to one of the two slots.
+
+## AGENTSTARTMODEL-01: give an agent its own model when a workflow, `/run`, or another extension starts it
+
+Noted 2026-12-27 (parity-ledger, Phase 4, D-CPL-10). Trigger: a pi-subagents release that documents a way for an extension to set the model of a child that `/run`, a pi-subagents workflow, or another extension starts, or a release of `@quintinshaw/pi-dynamic-workflows` that documents one for the agent of a step. Either release is enough for its own starts. The maintainer accepted the limit until then and chose to wait, so no request goes to either project.
+
+Today only a call of the tool `subagent` and a fork give a plugin's agent the model of its file. `/run`, a workflow of pi-subagents, and another extension use the model of the conversation or `subagents.defaultModel`. A step of the workflow engine uses the engine's `medium` model, else Pi's default model. Checked against pi-subagents 0.91.0 and pi-dynamic-workflows 3.15.0: `subagent_launch` takes no other model from a handler, and a listener on Pi's event bus can set the model of `/run` only when it is registered before pi-subagents, and nothing documents that event.
+
+The work then: set the model there with the rule of D-CPL-08, take the limit out of `frontmatter.agent.model`, `agent.behavior.model-by-family`, `workflow.agent.model`, and `env.var.CLAUDE_CODE_SUBAGENT_MODEL` in the ledger, raise the floor of the companion, and correct `docs/agents-compatibility.md`, `docs/env-vars.md`, and `docs/workflows-compatibility.md`.
+
+**When to pick up:** when the release notes of either companion name such a way. The skill `analyze-dependency-releases` reads them at each raise of a floor.

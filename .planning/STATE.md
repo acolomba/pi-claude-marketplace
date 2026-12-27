@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
-current_phase: 03
-current_phase_name: Release Check
-status: planning
-stopped_at: Phase 02 complete, ready to plan Phase 03
-last_updated: "2026-12-26T20:16:34.502Z"
-last_activity: 2026-12-26
-last_activity_desc: Phase 02 complete, transitioned to Phase 03
-state_head: 383786026698e51f2c5c5ceb004244964f5545f8
+current_phase: 04
+current_phase_name: Current Models
+status: verifying
+stopped_at: Phase 03 complete, ready to verify Phase 04
+last_updated: "2026-12-27T17:14:52.063Z"
+last_activity: 2026-12-27
+last_activity_desc: Phase 03 complete, transitioned to Phase 04
+state_head: 2e58193c4ed6f6436b07fc69fe4fc291662b3b0b
 progress:
   total_phases: 24
-  completed_phases: 2
-  total_plans: 25
-  completed_plans: 25
-  percent: 8
+  completed_phases: 3
+  total_plans: 38
+  completed_plans: 38
+  percent: 13
 ---
 
 # Project State
@@ -27,14 +27,14 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** Phase 03 — Release Check
+**Current focus:** Phase 04 — Current Models
 
 ## Current Position
 
-Phase: 03 — Release Check
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-26 — Phase 02 complete, transitioned to Phase 03
+Phase: 04 — Current Models
+Plan: 10
+Status: Phase complete — ready for verification
+Last activity: 2026-12-27 — Phase 03 complete, transitioned to Phase 04
 
 
 ## Known Snags for the Next Close
@@ -146,5 +146,5 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 ## Session Continuity
 
 Last session: 2026-12-26T03:49:17.000Z
-Stopped at: Phase 02 complete, ready to plan Phase 03
+Stopped at: Phase 03 complete, ready to verify Phase 04
 Resume file: None
