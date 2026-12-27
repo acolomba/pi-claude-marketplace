@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { writeFile } from "node:fs/promises";
+import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, test } from "node:test";
+import { setImmediate } from "node:timers/promises";
 
 import { createEventBus } from "@earendil-works/pi-coding-agent";
 import { mock, verify } from "strong-mock";
 
+import { CLAUDE_MARKETPLACE_MARKER_KEY } from "../../../extensions/pi-claude-marketplace/bridges/mcp/marker.ts";
 import { createRuntimeServers } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/runtime-servers.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { savedKey } from "../scope-state-seeds.ts";
@@ -20,6 +23,7 @@ import {
   writeState,
 } from "./session-records.ts";
 
+import type { RuntimeServerInput } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/runtime-servers.ts";
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type {
   ExtensionContext,
@@ -29,38 +33,82 @@ import type { ScopeName, Session } from "./session-records.ts";
 import type { TestContext } from "node:test";
 
 const REGISTER_CHANNEL = "pi-mcp-adapter:runtime-register:v1";
+const CALL_CHANNEL = "pi-mcp-adapter:runtime-tool-call:v1";
 const SECRET = "dummy-value-7";
 const KEY = "plugin_demo_srv_";
 
 type Definition = Readonly<Record<string, unknown>>;
 
+/** One tool call that the adapter got. */
+interface ToolCall {
+  readonly server: string;
+  readonly tool: string;
+  readonly args: unknown;
+}
+
 /** pi-mcp-adapter's side of the bus: the servers in its memory, by name. */
 interface MemoryAdapter {
   readonly events: PiEventBus;
   readonly servers: Map<string, Definition>;
+  /** What the adapter was asked and what ended, in order. */
+  readonly steps: string[];
+  readonly calls: readonly ToolCall[];
 }
 
-/** An adapter that registers each server whose name `refusals` does not hold. */
-function createMemoryAdapter(refusals: Readonly<Record<string, string>> = {}): MemoryAdapter {
+/** How an adapter answers. */
+interface AdapterAnswers {
+  /** The error text of each name that the adapter refuses, asked at each request. */
+  readonly refusals?: ReadonlyMap<string, string>;
+  /** What a tool call settles with, `tool_not_found` unless a case names another. */
+  readonly callAnswer?: (call: ToolCall) => Promise<unknown>;
+  /** What the end of a registration waits for. */
+  readonly ending?: Promise<unknown>;
+}
+
+function callError(code: string): Promise<unknown> {
+  return Promise.resolve({ ok: false, error: new Error(`MCP tool call failed: ${code}`) });
+}
+
+function createMemoryAdapter({
+  refusals = new Map(),
+  callAnswer = () => callError("tool_not_found"),
+  ending = Promise.resolve(undefined),
+}: AdapterAnswers = {}): MemoryAdapter {
   const events = createEventBus();
   const servers = new Map<string, Definition>();
+  const steps: string[] = [];
+  const calls: ToolCall[] = [];
   events.on(REGISTER_CHANNEL, (sent) => {
     const request = sent as { name: string; definition: Definition; result?: unknown };
     const { name, definition } = request;
-    if (Object.hasOwn(refusals, name)) {
-      request.result = { ok: false, error: new Error(refusals[name]) };
+    steps.push(`register ${name}`);
+    const refusal = refusals.get(name);
+    if (refusal !== undefined) {
+      request.result = { ok: false, error: new Error(refusal) };
       return;
     }
 
     servers.set(name, structuredClone(definition));
-    const dispose = (): Promise<void> => {
+    const dispose = async (): Promise<void> => {
       servers.delete(name);
-      return Promise.resolve();
+      await ending;
+      steps.push(`ended ${name}`);
     };
 
     request.result = { ok: true, registration: { dispose } };
   });
-  return { events, servers };
+  events.on(CALL_CHANNEL, (sent) => {
+    const request = sent as ToolCall & { result?: unknown };
+    const { server, tool, args } = request;
+    calls.push({ server, tool, args });
+    steps.push(`call ${server}`);
+    request.result = callAnswer({ server, tool, args });
+  });
+  return { events, servers, steps, calls };
+}
+
+function takenText(name: string): string {
+  return `MCP server "${name}" is already registered`;
 }
 
 const TOKEN_SERVER = { command: "node", args: ["${user_config.token}"] };
@@ -106,6 +154,27 @@ async function writeSecret(
 function adapterFile(fixture: Session, scope: ScopeName): string {
   const { agentDir, cwd } = fixture.environment;
   return path.join(scope === "user" ? agentDir : path.join(cwd, ".pi"), "mcp-adapter.json");
+}
+
+/** Waits, turn by turn of the event loop, until `reached` holds. */
+async function waitFor(reached: () => boolean): Promise<void> {
+  for (let turn = 0; !reached(); turn += 1) {
+    assert.ok(turn < 10_000, "the pass did not come so far");
+    await setImmediate();
+  }
+}
+
+interface Deferred<T> {
+  readonly promise: Promise<T>;
+  readonly resolve: (value: T) => void;
+}
+
+function createDeferred<T>(): Deferred<T> {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
 }
 
 /** What each case hands to the holder: no option blocks a server. */
@@ -364,18 +433,25 @@ describe("atSessionStart", () => {
     assert.deepStrictEqual(keys, new Set(["plugin_other_srv_"]));
   });
 
-  for (const { answer, events } of [
+  for (const { answer, events, lines } of [
     {
-      answer: "taken",
-      events: createMemoryAdapter({ [KEY]: `MCP server "${KEY}" is already registered` }).events,
+      answer: "taken, which afterLoad asks for again",
+      events: createMemoryAdapter({ refusals: new Map([[KEY, takenText(KEY)]]) }).events,
+      lines: [],
     },
     {
       answer: "refused",
-      events: createMemoryAdapter({ [KEY]: `node ${SECRET} is no command` }).events,
+      events: createMemoryAdapter({ refusals: new Map([[KEY, `node ${SECRET} is no command`]]) })
+        .events,
+      lines: [`[mcp] MCP server ${KEY} not registered: refused`],
     },
-    { answer: "unanswered", events: createEventBus() },
+    {
+      answer: "unanswered",
+      events: createEventBus(),
+      lines: [`[mcp] MCP server ${KEY} not registered: unanswered`],
+    },
   ]) {
-    test(`leaves the set as it is after the answer ${answer}, and logs no text of the adapter`, async (t) => {
+    test(`leaves the set as it is after the answer ${answer}`, async (t) => {
       // arrange
       const fixture = await secretSession(t);
       const logged = captureDebugLog(t);
@@ -392,7 +468,352 @@ describe("atSessionStart", () => {
 
       // assert
       assert.deepStrictEqual(keys, new Set());
-      assert.deepStrictEqual(logged, [`[mcp] MCP server ${KEY} not registered: ${answer}`]);
+      assert.deepStrictEqual(logged, lines);
     });
   }
+});
+
+describe("afterLoad", () => {
+  /** A user session with `demo` registered at its start. */
+  async function startedSession(
+    t: TestContext,
+    answers: AdapterAnswers = {},
+  ): Promise<{
+    readonly fixture: Session;
+    readonly keys: Set<string>;
+    readonly adapter: MemoryAdapter;
+    readonly afterLoad: (trusted?: boolean) => Promise<void>;
+  }> {
+    const fixture = await secretSession(t, ["demo", "other"]);
+    await writeState(fixture, "user", { demo: secretRecord(fixture) });
+    const keys = new Set<string>();
+    const adapter = createMemoryAdapter(answers);
+    const runtimeServers = createRuntimeServers({ keys, ...NOTHING_BLOCKED });
+    const inputFor = (trusted: boolean): RuntimeServerInput => ({
+      pi: adapter,
+      ctx: sessionContext(fixture, trusted),
+      snapshot: runOf("adapter"),
+    });
+    await runtimeServers.atSessionStart(inputFor(false));
+    return {
+      fixture,
+      keys,
+      adapter,
+      afterLoad: (trusted = false) => runtimeServers.afterLoad(inputFor(trusted)),
+    };
+  }
+
+  test("reads and calls nothing under Pi's built-in MCP", async () => {
+    // arrange
+    const adapter = createMemoryAdapter();
+    const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
+    const runtimeServers = createRuntimeServers({ keys: new Set(), ...NOTHING_BLOCKED });
+
+    // act
+    await runtimeServers.afterLoad({ pi: adapter, ctx, snapshot: runOf("builtin") });
+
+    // assert
+    assert.deepStrictEqual(adapter.steps, []);
+    verify(ctx);
+  });
+
+  test("D-PO5-03: keeps an unchanged server and wakes it with one call of a tool that no server has", async (t) => {
+    // arrange
+    const { keys, adapter, afterLoad } = await startedSession(t);
+    const logged = captureDebugLog(t);
+
+    // act
+    await afterLoad();
+
+    // assert
+    const excluded = adapter.servers.get(KEY)?.excludeTools as readonly string[];
+    assert.deepStrictEqual(adapter.steps, [`register ${KEY}`, `call ${KEY}`]);
+    assert.deepStrictEqual(adapter.calls, [{ server: KEY, tool: excluded[0], args: {} }]);
+    assert.deepStrictEqual(keys, new Set([KEY]));
+    assert.deepStrictEqual(logged, []);
+  });
+
+  test("registers the server of a record that the load added, and ends that of one it removed", async (t) => {
+    // arrange
+    const { fixture, keys, adapter, afterLoad } = await startedSession(t);
+    await writeState(fixture, "user", { other: secretRecord(fixture) });
+
+    // act
+    await afterLoad();
+
+    // assert
+    assert.deepStrictEqual(adapter.steps, [
+      `register ${KEY}`,
+      `ended ${KEY}`,
+      "register plugin_other_srv_",
+      "call plugin_other_srv_",
+    ]);
+    assert.deepStrictEqual(
+      [keys, [...adapter.servers.keys()]],
+      [new Set(["plugin_other_srv_"]), ["plugin_other_srv_"]],
+    );
+  });
+
+  test("T-05-25: registers a changed definition only after the end of the old one", async (t) => {
+    // arrange
+    const { promise: ending, resolve: end } = createDeferred<undefined>();
+    const { fixture, keys, adapter, afterLoad } = await startedSession(t, { ending });
+    await writeSecret(fixture, "dummy-value-8");
+
+    // act
+    const loaded = afterLoad();
+    await waitFor(() => adapter.servers.size === 0);
+    await setImmediate();
+    const beforeTheEnd = { steps: [...adapter.steps], keys: new Set(keys) };
+    end(undefined);
+    await loaded;
+
+    // assert
+    assert.deepStrictEqual(beforeTheEnd, { steps: [`register ${KEY}`], keys: new Set() });
+    assert.deepStrictEqual(adapter.steps, [
+      `register ${KEY}`,
+      `ended ${KEY}`,
+      `register ${KEY}`,
+      `call ${KEY}`,
+    ]);
+    assert.deepStrictEqual(adapter.servers.get(KEY)?.args, ["dummy-value-8"]);
+    assert.deepStrictEqual(keys, new Set([KEY]));
+  });
+
+  for (const { what, breakIt } of [
+    {
+      what: "a scope whose records",
+      breakIt: (fixture: Session) =>
+        writeFile(
+          path.join(fixture.environment.agentDir, "pi-claude-marketplace", "state.json"),
+          "{",
+        ),
+    },
+    {
+      what: "a scope whose mcp-adapter.json",
+      breakIt: (fixture: Session) => writeFile(adapterFile(fixture, "user"), "{"),
+    },
+  ]) {
+    test(`NFR-2: keeps the servers of ${what} cannot be read, and gives no other server their namespace`, async (t) => {
+      // arrange
+      const { fixture, keys, adapter, afterLoad } = await startedSession(t);
+      await breakIt(fixture);
+      await writeState(fixture, "project", { demo: secretRecord(fixture) });
+
+      // act
+      await afterLoad(true);
+
+      // assert
+      assert.deepStrictEqual(adapter.steps, [`register ${KEY}`, `call ${KEY}`]);
+      assert.deepStrictEqual(keys, new Set([KEY]));
+    });
+  }
+
+  test("NFR-2: keeps the server of a record that cannot be read", async (t) => {
+    // arrange
+    const { fixture, keys, adapter, afterLoad } = await startedSession(t);
+    const data = path.dirname(dataDir(fixture, "user"));
+    await mkdir(path.dirname(data), { recursive: true });
+    await symlink(tmpdir(), data);
+
+    // act
+    await afterLoad();
+
+    // assert
+    assert.deepStrictEqual(adapter.steps, [`register ${KEY}`, `call ${KEY}`]);
+    assert.deepStrictEqual(keys, new Set([KEY]));
+  });
+
+  test("asks once more for a taken name after a call that makes the adapter read its files again", async (t) => {
+    // arrange
+    const refusals = new Map([[KEY, takenText(KEY)]]);
+    const { keys, adapter, afterLoad } = await startedSession(t, {
+      refusals,
+      callAnswer: () => {
+        refusals.delete(KEY);
+        return callError("server_not_found");
+      },
+    });
+    const logged = captureDebugLog(t);
+
+    // act
+    await afterLoad();
+
+    // assert
+    const excluded = adapter.servers.get(KEY)?.excludeTools as readonly string[];
+    const [unusedTool] = excluded;
+    assert.deepStrictEqual(adapter.steps, [
+      `register ${KEY}`,
+      `register ${KEY}`,
+      `call ${String(unusedTool)}`,
+      `register ${KEY}`,
+      `call ${KEY}`,
+    ]);
+    assert.deepStrictEqual(adapter.calls[0], { server: unusedTool, tool: unusedTool, args: {} });
+    assert.deepStrictEqual(keys, new Set([KEY]));
+    assert.deepStrictEqual(logged, [
+      `[mcp] MCP server ${KEY} is not connected after the load: server_not_found`,
+    ]);
+  });
+
+  test("logs a name that stays taken once, and does not call its server", async (t) => {
+    // arrange
+    const { keys, adapter, afterLoad } = await startedSession(t, {
+      refusals: new Map([[KEY, takenText(KEY)]]),
+    });
+    const logged = captureDebugLog(t);
+
+    // act
+    await afterLoad();
+
+    // assert
+    assert.strictEqual(adapter.calls.length, 1);
+    assert.deepStrictEqual(keys, new Set());
+    assert.deepStrictEqual(logged, [
+      `[mcp] MCP server ${KEY} not registered: another server has its name`,
+    ]);
+  });
+
+  test("calls each server that is not disabled before the first one answers", async (t) => {
+    // arrange
+    const { promise: answered, resolve: answer } = createDeferred<unknown>();
+    const { fixture, keys, adapter, afterLoad } = await startedSession(t, {
+      callAnswer: () => answered,
+    });
+    await writeState(fixture, "user", {
+      demo: secretRecord(fixture),
+      other: secretRecord(fixture, [
+        { name: "srv", config: TOKEN_SERVER },
+        { name: "off", config: TOKEN_SERVER },
+      ]),
+    });
+    await writeJson(adapterFile(fixture, "user"), {
+      [CLAUDE_MARKETPLACE_MARKER_KEY]: {
+        serverChoices: {
+          plugin_other_off_: { plugin: "other", marketplace: "mp", fields: { disabled: true } },
+        },
+      },
+    });
+
+    // act
+    const loaded = afterLoad();
+    await waitFor(() => adapter.calls.length === 2);
+    const called = adapter.calls.map(({ server }) => server);
+    answer({ ok: false, error: new Error("MCP tool call failed: tool_not_found") });
+    await loaded;
+
+    // assert
+    assert.deepStrictEqual(called, [KEY, "plugin_other_srv_"]);
+    assert.deepStrictEqual(keys, new Set([KEY, "plugin_other_srv_", "plugin_other_off_"]));
+  });
+
+  for (const { title, answer, code } of [
+    { title: "a code", answer: () => callError("server_backoff"), code: "server_backoff" },
+    {
+      title: "an error text of the server",
+      answer: () => Promise.resolve({ ok: false, error: new Error(`node ${SECRET} failed`) }),
+      code: "unrecognized_error",
+    },
+    {
+      title: "a result",
+      answer: () => Promise.resolve({ ok: true, result: { content: [] } }),
+      code: "result",
+    },
+  ]) {
+    test(`T-05-23: logs the key and only a code for ${title}`, async (t) => {
+      // arrange
+      const { afterLoad } = await startedSession(t, { callAnswer: answer });
+      const logged = captureDebugLog(t);
+
+      // act
+      await afterLoad();
+
+      // assert
+      assert.deepStrictEqual(logged, [
+        `[mcp] MCP server ${KEY} is not connected after the load: ${code}`,
+      ]);
+    });
+  }
+
+  test("T-05-24: goes on after 10 seconds with a call that never answers", async (t) => {
+    // arrange
+    const { adapter, afterLoad } = await startedSession(t, {
+      callAnswer: () => new Promise(() => undefined),
+    });
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    let returned = false;
+
+    // act
+    const loaded = afterLoad().then(() => {
+      returned = true;
+    });
+    await waitFor(() => adapter.calls.length === 1);
+    t.mock.timers.tick(9_999);
+    await setImmediate();
+    const beforeTheLimit = returned;
+    t.mock.timers.tick(1);
+    await loaded;
+
+    // assert
+    assert.deepStrictEqual([beforeTheLimit, returned], [false, true]);
+  });
+
+  for (const { point, answersOf, reached } of [
+    {
+      point: "the end of a server",
+      answersOf: (held: Promise<unknown>): AdapterAnswers => ({ ending: held }),
+      reached: ({ servers }: MemoryAdapter) => servers.size === 0,
+    },
+    {
+      point: "the call that makes the adapter read its files again",
+      answersOf: (held: Promise<unknown>): AdapterAnswers => ({
+        refusals: new Map([["plugin_other_srv_", takenText("plugin_other_srv_")]]),
+        callAnswer: () => held,
+      }),
+      reached: ({ calls }: MemoryAdapter) => calls.length === 1,
+    },
+  ]) {
+    test(`T-05-25: a pass that waits for ${point} changes nothing after a newer pass started`, async (t) => {
+      // arrange
+      const { promise: held, resolve: release } = createDeferred<undefined>();
+      const { fixture, adapter, afterLoad } = await startedSession(t, answersOf(held));
+      await writeState(fixture, "user", { other: secretRecord(fixture) });
+
+      // act
+      const older = afterLoad();
+      await waitFor(() => reached(adapter));
+      await writeState(fixture, "user", {});
+      const newer = afterLoad();
+      release(undefined);
+      await Promise.all([older, newer]);
+
+      // assert
+      const registered = adapter.steps.filter((step) => step === "register plugin_other_srv_");
+      assert.deepStrictEqual(adapter.servers, new Map());
+      assert.strictEqual(registered.length, answersOf(held).refusals === undefined ? 0 : 1);
+    });
+  }
+
+  test("T-05-25: of two passes that start together, only the newer one registers", async (t) => {
+    // arrange
+    const fixture = await secretSession(t);
+    await writeState(fixture, "user", { demo: secretRecord(fixture) });
+    const adapter = createMemoryAdapter();
+    const runtimeServers = createRuntimeServers({ keys: new Set(), ...NOTHING_BLOCKED });
+    const input = (): RuntimeServerInput => ({
+      pi: adapter,
+      ctx: sessionContext(fixture, false),
+      snapshot: runOf("adapter"),
+    });
+
+    // act
+    await Promise.all([
+      runtimeServers.atSessionStart(input()),
+      runtimeServers.afterLoad(input()),
+      runtimeServers.afterLoad(input()),
+    ]);
+
+    // assert
+    assert.deepStrictEqual(adapter.steps, [`register ${KEY}`, `call ${KEY}`]);
+  });
 });

@@ -629,6 +629,19 @@ export default async function claudeMarketplaceExtension(
       await contentOptions.load(cwd, projectLoads);
     });
 
+    // D-PO5-03: the servers in pi-mcp-adapter's memory follow the records the
+    // load left, and each one connects, so its tools are there in the first
+    // turn. It comes before the late hooks, whose MCP tool hooks can call such
+    // a server. NFR-2: a failure here skips only this stage.
+    try {
+      await runtimeServers.afterLoad({ pi, ctx, snapshot: run });
+    } catch (err) {
+      hookDebugLog(
+        `MCP registration in memory after the load skipped: ${errorMessage(err)}`,
+        "mcp",
+      );
+    }
+
     // HOOKLATESS-D1: the plugins that this load's autoapply activated run their
     // SessionStart hooks in print, json, and rpc mode, as Claude Code's headless
     // runner runs a plugin that loads after the session started. D-RG14-05:
@@ -715,7 +728,7 @@ export default async function claudeMarketplaceExtension(
   // pi-mcp-adapter reads them in its own `session_start`.
   //
   // D-MB-10 / MSEL-01: then the MCP session steps run, the built-in
-  // registration first and the agent grants second. Pi emits `session_start`
+  // registration first and the agent grants last. Pi emits `session_start`
   // only after every extension has loaded, so this is the first point where the
   // inventory the steps read is complete; the factory itself reads none of it.
   // A mode failure skips the steps, and a session id failure does not.

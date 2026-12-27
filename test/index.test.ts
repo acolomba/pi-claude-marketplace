@@ -3345,24 +3345,56 @@ test("D-PO1-06: session_start in a trusted project sets the project's option var
   verifyBoundary();
 });
 
+/** A plugin record's one server with a secret in an argument, and its option. */
+const SECRET_ARGUMENT_SERVER = {
+  userConfig: {
+    token: {
+      type: "string",
+      title: "Token",
+      description: "The token.",
+      sensitive: true,
+      required: true,
+    },
+  },
+  mcpServerConfigs: [{ name: "srv", config: { command: "node", args: ["${user_config.token}"] } }],
+};
+
+/** What the judge of the options says of that server, in the debug log. */
+const MEMORY_SERVER_LINE =
+  "[mcp] MCP server plugin_plug_srv_ does not run from memory: secret (token)";
+
+/** The tools of a Pi with pi-mcp-adapter. */
+const ADAPTER_TOOLS = [{ name: "mcp", sourceInfo: { source: "npm:pi-mcp-adapter" } }];
+
+const SESSION_START_BUCKET_LINE = "the SessionStart hooks were read";
+
+/** Builds a hooks runtime that writes a line for each read of the SessionStart hooks. */
+function runtimeLoggingSessionStart(logged: string[]): typeof createHooksRuntime {
+  return (...args) => {
+    const runtime = createHooksRuntime(...args);
+    return {
+      ...runtime,
+      getRoutingBucket: (event) => {
+        if (event === "SessionStart") {
+          logged.push(SESSION_START_BUCKET_LINE);
+        }
+
+        return runtime.getRoutingBucket(event);
+      },
+    };
+  };
+}
+
+/** The lines up to the first read of the SessionStart hooks. */
+function linesUntilSessionStart(logged: readonly string[]): readonly string[] {
+  return logged.slice(0, logged.indexOf(SESSION_START_BUCKET_LINE) + 1);
+}
+
 test("D-PO5-03: session_start under pi-mcp-adapter looks for the servers that run from its memory", async (t) => {
   // arrange
   const scope = await createHermeticScope(t, "memory-session-start");
   const pluginRoot = path.join(scope.cwd, "mp-src", "plugins", "plug");
-  await seedEnabledPlugin(scope.cwd, pluginRoot, {
-    userConfig: {
-      token: {
-        type: "string",
-        title: "Token",
-        description: "The token.",
-        sensitive: true,
-        required: true,
-      },
-    },
-    mcpServerConfigs: [
-      { name: "srv", config: { command: "node", args: ["${user_config.token}"] } },
-    ],
-  });
+  await seedEnabledPlugin(scope.cwd, pluginRoot, SECRET_ARGUMENT_SERVER);
   const logged = captureDebugLog(t);
   const { sessionEnv, ctx, verifyBoundary } = await loadExtension(
     0,
@@ -3372,7 +3404,7 @@ test("D-PO5-03: session_start under pi-mcp-adapter looks for the servers that ru
     undefined,
     TRUST_READS_PER_SESSION_START + 2,
     undefined,
-    [{ name: "mcp", sourceInfo: { source: "npm:pi-mcp-adapter" } }],
+    ADAPTER_TOOLS,
   );
 
   // act
@@ -3382,8 +3414,74 @@ test("D-PO5-03: session_start under pi-mcp-adapter looks for the servers that ru
   );
 
   // assert
-  assert.deepStrictEqual(logged, [
-    "[mcp] MCP server plugin_plug_srv_ does not run from memory: secret (token)",
+  assert.deepStrictEqual(logged, [MEMORY_SERVER_LINE]);
+  verifyBoundary();
+});
+
+test("D-PO5-03: a load looks for the servers in the adapter's memory after its option values and before the late SessionStart hooks", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "memory-after-load");
+  const pluginRoot = path.join(scope.cwd, "mp-src", "vendored-plugin");
+  await seedPluginBinDirectory(pluginRoot);
+  await seedEnabledPlugin(scope.cwd, pluginRoot, SECRET_ARGUMENT_SERVER);
+  const logged = captureDebugLog(t);
+  const { discover, ctx, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_DISCOVER,
+    { value: scope.cwd, reads: 1 },
+    undefined,
+    undefined,
+    TRUST_READS_PER_DISCOVER + 1,
+    runtimeLoggingSessionStart(logged),
+    ADAPTER_TOOLS,
+  );
+  const refusal = eventRefusingCwdRead(discoverEvent(scope.cwd), CWD_READ_PLUGIN_OPTIONS);
+
+  // act
+  const discovered = await discover(refusal.event, ctx);
+
+  // assert
+  assert.deepStrictEqual(discovered, EMPTY_DISCOVERY);
+  assert.deepStrictEqual(linesUntilSessionStart(logged), [
+    `[env] plugin option variables skipped: working directory read ${String(CWD_READ_PLUGIN_OPTIONS)} refused`,
+    MEMORY_SERVER_LINE,
+    SESSION_START_BUCKET_LINE,
+  ]);
+  verifyBoundary();
+});
+
+test("NFR-2: a load whose look for the servers in the adapter's memory fails still runs the late SessionStart hooks", async (t) => {
+  // arrange
+  const scope = await createHermeticScope(t, "memory-refused");
+  const logged = captureDebugLog(t);
+  const { discover, ctx, verifyBoundary } = await loadExtension(
+    0,
+    PROBES_PER_DISCOVER,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    runtimeLoggingSessionStart(logged),
+    ADAPTER_TOOLS,
+  );
+  const refusingCtx = new Proxy(ctx, {
+    get(target, property, receiver): unknown {
+      if (property === "cwd") {
+        throw new Error("no working directory");
+      }
+
+      return Reflect.get(target, property, receiver);
+    },
+  });
+
+  // act
+  const discovered = await discover(discoverEvent(scope.cwd), refusingCtx);
+
+  // assert
+  assert.deepStrictEqual(discovered, EMPTY_DISCOVERY);
+  assert.deepStrictEqual(linesUntilSessionStart(logged), [
+    "[mcp] MCP registration in memory after the load skipped: no working directory",
+    SESSION_START_BUCKET_LINE,
   ]);
   verifyBoundary();
 });

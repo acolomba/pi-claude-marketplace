@@ -71,7 +71,7 @@ import { errorMessage } from "../../shared/errors.ts";
 import { redactAbsolutePaths } from "../../shared/redact-absolute-paths.ts";
 import { projectScopeLoads } from "../scope-roots.ts";
 
-import { walkEnabledRecords } from "./enabled-records.ts";
+import { isInFailure, walkEnabledRecords } from "./enabled-records.ts";
 
 import type { McpSubstitutionContext } from "../../bridges/mcp/index.ts";
 import type { ClaudeEnv } from "../../domain/claude-mcp-variables.ts";
@@ -224,14 +224,6 @@ function onePerNamespace(registrations: readonly Registration[]): Decided {
   return { registrations: [...slots.values()].map(({ holder }) => holder), leftOutOwners };
 }
 
-function isOwnedByFailure(owner: BuiltinServerOwner, failure: ReadFailure): boolean {
-  return (
-    owner.scope === failure.scope &&
-    (failure.marketplace === undefined ||
-      (owner.marketplace === failure.marketplace && owner.plugin === failure.plugin))
-  );
-}
-
 /**
  * The listed servers whose last-noted owner a read failure covers: they keep
  * their registration and their owner on this pass.
@@ -247,7 +239,7 @@ function retainedOwners(
 
   for (const { name } of pi.getMcpServers()) {
     const owner = builtinServerOwner(name);
-    if (owner !== undefined && failures.some((failure) => isOwnedByFailure(owner, failure))) {
+    if (owner !== undefined && isInFailure(owner, failures)) {
       debugLog(`MCP server ${name} kept registered: its owner could not be read`);
       retained.set(name, owner);
     }

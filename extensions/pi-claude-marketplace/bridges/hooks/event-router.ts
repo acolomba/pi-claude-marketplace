@@ -78,6 +78,7 @@ import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
 import { requireNotificationMode } from "../../shared/notification-run.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
+import { settlesWithin } from "../../shared/settles-within.ts";
 import { SCOPES } from "../../shared/types.ts";
 
 import {
@@ -1708,21 +1709,6 @@ async function prepareSessionStartDataDirs(
   }
 
   return true;
-}
-
-/** Whether `promise` settles within `ms`. The timer never outlives the race. */
-export async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const elapsed = new Promise<boolean>((resolve) => {
-    timer = setTimeout(() => {
-      resolve(false);
-    }, ms);
-  });
-  try {
-    return await Promise.race([promise.then(() => true), elapsed]);
-  } finally {
-    clearTimeout(timer);
-  }
 }
 
 // D-RG14-05: the MCP tool hooks that a session start leaves out run after the

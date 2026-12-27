@@ -70,6 +70,19 @@ export interface ReadFailure {
   readonly plugin?: string;
 }
 
+/** Whether a failure covers the record that `owner` names, or its whole scope. */
+export function isInFailure(
+  owner: Readonly<Record<"marketplace" | "plugin", string>> & { readonly scope: Scope },
+  failures: readonly ReadFailure[],
+): boolean {
+  return failures.some(
+    (failure) =>
+      owner.scope === failure.scope &&
+      (failure.marketplace === undefined ||
+        (owner.marketplace === failure.marketplace && owner.plugin === failure.plugin)),
+  );
+}
+
 /** What the reader found in the records, in scope and record order, and what could not be read. */
 export interface RecordWalk<T> {
   readonly found: readonly T[];
