@@ -53,7 +53,6 @@ import type {
   PluginRefCompletionMode,
 } from "../../../extensions/pi-claude-marketplace/edge/completions/data.ts";
 import type {
-  ConfigurableKeys,
   MarketplaceStateRecordLike,
   PluginIndexRow,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
@@ -66,8 +65,8 @@ type PluginMapOptions = Omit<Parameters<typeof getPluginRefCompletions>[5], "all
 interface ResolverSeed {
   readonly marketplaces?: Partial<Record<Scope, Record<string, MarketplaceStateRecordLike>>>;
   readonly manifests?: Partial<Record<Scope, Record<string, readonly PluginIndexRow[]>>>;
-  /** Per `<plugin>@<marketplace>`, each option key with whether `configure` can save it. */
-  readonly configurable?: Partial<Record<Scope, Record<string, Record<string, boolean>>>>;
+  /** The option keys of each `<plugin>@<marketplace>`. */
+  readonly configurable?: Partial<Record<Scope, Record<string, readonly string[]>>>;
   /** Scopes whose state read rejects, so a propagation case can seed one side. */
   readonly stateFailures?: Partial<Record<Scope, Error>>;
 }
@@ -130,17 +129,10 @@ function seedResolver(t: TestContext, seed: ResolverSeed): SeededResolver {
     pluginRows: (scope: Scope, marketplace: string): Promise<readonly PluginIndexRow[]> =>
       Promise.resolve(seed.manifests?.[scope]?.[marketplace] ?? []),
 
-    configurableOptions: (scope: Scope): Promise<ReadonlyMap<string, ConfigurableKeys>> => {
+    configurableOptions: (scope: Scope): Promise<ReadonlyMap<string, readonly string[]>> => {
       const failure = seed.stateFailures?.[scope];
       return failure === undefined
-        ? Promise.resolve(
-            new Map(
-              Object.entries(seed.configurable?.[scope] ?? {}).map(([ref, keys]) => [
-                ref,
-                new Map(Object.entries(keys)),
-              ]),
-            ),
-          )
+        ? Promise.resolve(new Map(Object.entries(seed.configurable?.[scope] ?? {})))
         : Promise.reject(failure);
     },
   } satisfies LocationsResolver;
@@ -949,11 +941,11 @@ describe("getPluginRefCompletions candidate policy", () => {
       marketplaces: { user: { official: {} } },
       manifests: { user: { official: everyStatusManifest() } },
       configurable: {
-        project: { "shared@internal": { mode: true }, "both@official": { mode: true } },
+        project: { "shared@internal": ["mode"], "both@official": ["mode"] },
         user: {
-          "both@official": { depth: true },
-          "shared@official": { url: true },
-          "sealed@official": { token: false },
+          "both@official": ["depth"],
+          "shared@official": ["url"],
+          "sealed@official": ["token"],
         },
       },
     });
@@ -1285,18 +1277,18 @@ describe("getOptionKeyCompletions", () => {
       ],
     },
     {
-      situation: "no key for a plugin whose options are all sensitive",
-      ref: "sealed@official",
-      currentPrefix: "",
+      situation: "nothing after the equals sign of a key",
+      ref: "both@official",
+      currentPrefix: "mode=",
       typedKeys: [],
       expected: [],
     },
     {
-      situation: "no key that is sensitive in the record of one of the two scopes",
-      ref: "mixed@official",
-      currentPrefix: "",
+      situation: "nothing for a pair with a value",
+      ref: "both@official",
+      currentPrefix: "mode=dummy-value-7",
       typedKeys: [],
-      expected: [{ label: "area=", value: "area=" }],
+      expected: [],
     },
     {
       situation: "no key for a plugin without options, or that is not installed",
@@ -1311,13 +1303,10 @@ describe("getOptionKeyCompletions", () => {
       const { resolver } = seedResolver(t, {
         configurable: {
           project: {
-            "both@official": { url: true, mode: true },
-            "mixed@official": { code: false, key: true },
+            "both@official": ["url", "mode"],
           },
           user: {
-            "both@official": { mode: true, depth: true },
-            "mixed@official": { code: true, key: false, area: true },
-            "sealed@official": { token: false },
+            "both@official": ["mode", "depth"],
           },
         },
       });
@@ -1339,8 +1328,8 @@ describe("getOptionKeyCompletions", () => {
       const debugLines = captureDebugLog(t);
       const { resolver } = seedResolver(t, {
         configurable: {
-          project: { "both@official": { url: true } },
-          user: { "both@official": { depth: true } },
+          project: { "both@official": ["url"] },
+          user: { "both@official": ["depth"] },
         },
         stateFailures: { [failingScope]: new Error("state is unreadable") },
       });

@@ -43,7 +43,7 @@
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { recordedMarketplaceNameRefusal } from "../../domain/name.ts";
-import { refusalsOf, unsavableOptionsOf } from "../../domain/user-config.ts";
+import { refusalsOf, undeclaredKeysOf } from "../../domain/user-config.ts";
 import { recordedOptionsOf, unreadableUserConfigOf } from "../../persistence/state-io.ts";
 import { CauseListError } from "../../shared/errors.ts";
 import {
@@ -416,14 +416,14 @@ function optionFaultOf(
 
   const unfit = refusals.filter(({ cause }) => cause !== "store");
   const keys = unfit.map(({ key }) => key);
-  const { sensitive, undeclared } = unsavableOptionsOf(keys, options);
+  const undeclared = undeclaredKeysOf(keys, options);
   const savedRefused = unfit
     .filter(({ key, cause }) => cause === "value" || undeclared.includes(key))
     .map(({ key }) => key);
   const cause = new CauseListError([
     ...refusalSentences(refusals),
     ...unreadStoresOf(refusals).map(({ file }) => correctSavedOptions(file)),
-    ...optionRemedies({ id, keys, savedRefused, sensitive, undeclared }),
+    ...optionRemedies({ id, keys, savedRefused, undeclared }),
   ]);
   return { reason, cause };
 }

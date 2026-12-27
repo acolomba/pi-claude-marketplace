@@ -855,7 +855,7 @@ describe("reportRefusedOptions", () => {
     assert.deepStrictEqual(outcomes, []);
   });
 
-  test("D-PO1-08: names no value to remove for a sensitive option whose default is too long", () => {
+  test("D-PO4-03: names the command for a sensitive option whose default is too long", () => {
     // arrange
     const token = { ...DECLARED.token, default: "x".repeat(131_072) };
     const outcomes: PerEntryOutcome[] = [];
@@ -875,7 +875,7 @@ describe("reportRefusedOptions", () => {
         "invalid options",
         new CauseListError([
           "token is too long for an environment variable (over 128 KB).",
-          "token is sensitive, and claude-plugins.json cannot hold its value.",
+          CONFIGURE_DEMO,
         ]),
       ),
     ]);
@@ -909,7 +909,7 @@ describe("reportRefusedOptions", () => {
     ]);
   });
 
-  test("D-PO1-08: names both ways out for a sensitive option and one that configure can save", () => {
+  test("D-PO4-03: names the command once for a sensitive option and another one", () => {
     // arrange
     const saved = savedFor({ "demo@mp": savedValues({ token: "dummy-secret\n", count: 9 }) });
     const outcomes: PerEntryOutcome[] = [];
@@ -931,12 +931,45 @@ describe("reportRefusedOptions", () => {
           "count: It takes a number between 1 and 5.",
           "token must be a single line.",
           CONFIGURE_DEMO,
-          'Remove token from the entry of demo@mp in "pluginConfigs" in the user\'s ' +
-            "claude-plugins.json, and then run /reload.",
         ]),
       ),
     ]);
   });
+
+  for (const { file, saved, sentence } of [
+    {
+      file: "claude-plugins.json",
+      saved: savedValues({ token: "dummy-secret\n" }),
+      sentence: "token must be a single line.",
+    },
+    {
+      file: "claude-plugins.secrets.json",
+      saved: { kind: "none", secrets: { kind: "values", values: new Map([["token", 7]]) } },
+      sentence: "token must be a text in claude-plugins.secrets.json.",
+    },
+  ] as const satisfies readonly {
+    file: string;
+    saved: SavedPluginOptions;
+    sentence: string;
+  }[]) {
+    test(`D-PO4-03: names the command for a secret in ${file} that does not fit`, () => {
+      // arrange
+      const outcomes: PerEntryOutcome[] = [];
+
+      // act
+      reportRefusedOptions(
+        "project",
+        stateOf(marketplaceDeclaring({ demo: DECLARED })),
+        savedFor({ "demo@mp": saved }),
+        outcomes,
+      );
+
+      // assert
+      assert.deepStrictEqual(outcomes, [
+        optionRow("demo", "invalid options", new CauseListError([sentence, CONFIGURE_DEMO])),
+      ]);
+    });
+  }
 
   test("D-PO1-08: warns about each enabled plugin that declares an option while the saved values cannot be read", () => {
     // arrange

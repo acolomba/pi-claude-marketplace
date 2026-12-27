@@ -36,7 +36,7 @@
 //     failure, so the next lookup reads again (SCACHE-05).
 
 import { lookupDeclaredPlugin } from "../domain/manifest-lookup.ts";
-import { parseUserConfig, resolveOptions, unsavableOptionsOf } from "../domain/user-config.ts";
+import { parseUserConfig } from "../domain/user-config.ts";
 import { locationsFor } from "../persistence/locations.ts";
 import { scopeRootsRelation } from "../persistence/scope-roots.ts";
 import { loadState } from "../persistence/state-io.ts";
@@ -130,41 +130,22 @@ export interface LocationsResolverLike {
     completionCache: CompletionCache,
   ): Promise<readonly PluginIndexRow[]>;
   /**
-   * D-PO3-07: maps each installed plugin that declares options, as
-   * `<plugin>@<marketplace>`, to its option keys. Rejects as
-   * `loadStateForScope` does.
+   * D-PO3-07 / D-PO4-03: maps each installed plugin that declares options, as
+   * `<plugin>@<marketplace>`, to its option keys in the order of the
+   * declaration, the sensitive ones included. Rejects as `loadStateForScope`
+   * does.
    */
-  configurableOptions(scope: Scope): Promise<ReadonlyMap<string, ConfigurableKeys>>;
+  configurableOptions(scope: Scope): Promise<ReadonlyMap<string, readonly string[]>>;
 }
 
 /**
- * The option keys of one install record in the order of the declaration, each
- * with whether `configure` can save it for this record. A key that it cannot
- * save stays in the map, because `configure` checks a pair against the records
- * of both scopes.
+ * The option keys of one record, none when the record declares no options or its
+ * options do not parse (D-PG10-25). The saved values play no part, so
+ * completion never reads one (D-PO1-09, D-PO4-05).
  */
-export type ConfigurableKeys = ReadonlyMap<string, boolean>;
-
-/**
- * The option keys of one record, or `undefined` when the record declares no
- * options or its options do not parse (D-PG10-25). The saved values play no
- * part, so completion never reads one (D-PO1-09).
- */
-function configurableKeysOf(
-  record: Pick<PluginInstallRecord, "userConfig">,
-): ConfigurableKeys | undefined {
+function optionKeysOf(record: Pick<PluginInstallRecord, "userConfig">): readonly string[] {
   const declared = parseUserConfig(record.userConfig ?? {});
-  if (declared.kind === "malformed") {
-    return undefined;
-  }
-
-  const keys = Object.keys(declared.schema);
-  if (keys.length === 0) {
-    return undefined;
-  }
-
-  const { sensitive } = unsavableOptionsOf(keys, resolveOptions(declared.schema));
-  return new Map(keys.map((key) => [key, !sensitive.includes(key)]));
+  return declared.kind === "malformed" ? [] : Object.keys(declared.schema);
 }
 
 /**
@@ -259,7 +240,7 @@ export function makeLocationsResolver(
     },
 
     async configurableOptions(scope) {
-      const configurable = new Map<string, ConfigurableKeys>();
+      const configurable = new Map<string, readonly string[]>();
       if (await readsAsEmpty(scope)) {
         return configurable;
       }
@@ -267,8 +248,8 @@ export function makeLocationsResolver(
       const state = await loadState(locationsFor(scope, cwd).extensionRoot);
       for (const [marketplace, { plugins }] of Object.entries(state.marketplaces)) {
         for (const [plugin, record] of Object.entries(plugins)) {
-          const keys = configurableKeysOf(record);
-          if (keys !== undefined) {
+          const keys = optionKeysOf(record);
+          if (keys.length > 0) {
             configurable.set(`${plugin}@${marketplace}`, keys);
           }
         }

@@ -13,7 +13,7 @@ import {
   refusalsOf,
   replaceUserConfigReferences,
   resolveOptions,
-  unsavableOptionsOf,
+  undeclaredKeysOf,
   unsetHookVariables,
   unsetOptionError,
   withoutLongMcpValues,
@@ -1148,8 +1148,8 @@ describe("resolveOptions for a key of the secrets file that is not declared as s
   }
 });
 
-describe("unsavableOptionsOf", () => {
-  test("names the sensitive keys and the keys that the plugin does not declare, in the given order (D-PO1-07)", () => {
+describe("undeclaredKeysOf", () => {
+  test("names the keys that the plugin does not declare, in the given order (D-PO1-07)", () => {
     // arrange
     const text = { type: "string", title: "Text", description: "A text." } as const;
     const options = resolveOptions(
@@ -1167,27 +1167,49 @@ describe("unsavableOptionsOf", () => {
     );
 
     // act
-    const unsavable = unsavableOptionsOf(
+    const undeclared = undeclaredKeysOf(
       ["missing", "mode", "token", "note", "extra", "pick", "need"],
       options,
     );
 
     // assert
-    assert.deepStrictEqual(unsavable, { sensitive: ["token"], undeclared: ["missing", "extra"] });
+    assert.deepStrictEqual(undeclared, ["missing", "extra"]);
   });
 
-  test("takes a sensitive option with a secret as one that the plugin declares (D-PO4-02)", () => {
+  const secret = {
+    type: "number",
+    title: "Pin",
+    description: "The pin.",
+    sensitive: true,
+  } as const;
+
+  for (const { situation, saved } of [
+    { situation: "a value in the secrets file", saved: savedSecrets([["pin", "7"]]) },
+    { situation: "a value in claude-plugins.json", saved: savedValues([["pin", 7]]) },
+    { situation: "a refused value", saved: savedSecrets([["pin", "many"]]) },
+    { situation: "no value", saved: savedValues([]) },
+  ]) {
+    test(`names no sensitive option with ${situation} (D-PO4-03)`, () => {
+      // arrange
+      const options = resolveOptions({ pin: secret }, saved);
+
+      // act
+      const undeclared = undeclaredKeysOf(["pin"], options);
+
+      // assert
+      assert.deepStrictEqual(undeclared, []);
+    });
+  }
+
+  test("names a key of the secrets file that the plugin does not declare (D-PO4-02)", () => {
     // arrange
-    const options = resolveOptions(
-      { token: { type: "string", title: "Token", description: "D.", sensitive: true } },
-      savedSecrets([["token", "dummy-value-7"]]),
-    );
+    const options = resolveOptions({ pin: secret }, savedSecrets([["extra", "dummy-value-7"]]));
 
     // act
-    const unsavable = unsavableOptionsOf(["token"], options);
+    const undeclared = undeclaredKeysOf(["pin", "extra"], options);
 
     // assert
-    assert.deepStrictEqual(unsavable, { sensitive: ["token"], undeclared: [] });
+    assert.deepStrictEqual(undeclared, ["extra"]);
   });
 
   test("names no key while the options do not parse (D-PG10-25)", () => {
@@ -1195,10 +1217,10 @@ describe("unsavableOptionsOf", () => {
     const options: ResolvedOptions = { ...resolveOptions({}), unreadable: true };
 
     // act
-    const unsavable = unsavableOptionsOf(["mode"], options);
+    const undeclared = undeclaredKeysOf(["mode"], options);
 
     // assert
-    assert.deepStrictEqual(unsavable, { sensitive: [], undeclared: [] });
+    assert.deepStrictEqual(undeclared, []);
   });
 });
 
@@ -1379,9 +1401,10 @@ describe("unsetOptionError", () => {
         "Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload.",
     },
     {
-      name: "the reason and no command for a sensitive option",
+      name: "the command for a sensitive option",
       key: "token",
-      remedy: "token is sensitive, and claude-plugins.json cannot hold its value.",
+      remedy:
+        "Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload.",
     },
     {
       name: "the way by hand for a key that the plugin does not declare",
@@ -1392,6 +1415,14 @@ describe("unsetOptionError", () => {
         "the user's claude-plugins.json, and then run /reload.",
     },
     {
+      name: "the secrets file for a key that the plugin does not declare and that stands there",
+      key: "extra",
+      remedy:
+        "/claude:plugin configure cannot save extra, because the plugin does not declare it. You can " +
+        'write or correct the value by hand in the entry of demo@fixtures in "pluginSecrets" in ' +
+        "the user's claude-plugins.secrets.json, and then run /reload.",
+    },
+    {
       name: "no way out for a name that no option can have",
       key: "a-b",
       remedy: "The plugin does not declare a-b, and no saved option can have this name.",
@@ -1399,11 +1430,14 @@ describe("unsetOptionError", () => {
   ]) {
     test(`gives ${name} (D-PO3-04)`, () => {
       // arrange
-      const options = resolveOptions({
-        url: { ...text, required: true },
-        note: text,
-        token: { ...text, required: true, sensitive: true },
-      });
+      const options = resolveOptions(
+        {
+          url: { ...text, required: true },
+          note: text,
+          token: { ...text, required: true, sensitive: true },
+        },
+        savedSecrets([["extra", ["dummy-value-7"]]]),
+      );
 
       // act
       const error = unsetOptionError("demo@fixtures", key, options);

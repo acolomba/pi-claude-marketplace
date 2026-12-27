@@ -725,7 +725,7 @@ Feature: Hook options
       | UserPromptSubmit | first   | say it again | {project dir} |                 | variable-hook dummy-value-7  | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | dummy-value-7              | first                  | first             | 1          | 1                         | {pi pid}   |
     Then the hooks show the user no messages
 
-  Scenario: A hook that needs a sensitive option that is not set says why it gets no value (D-PO3-04)
+  Scenario: A hook that needs a sensitive option that is not set names the command that saves it (D-PO4-03, D-PO3-04)
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -760,9 +760,9 @@ Feature: Hook options
       | call | role | text     |
       | 1    | user | say done |
     Then the hooks show the user these messages:
-      | severity | text                                                                                                                                            |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. token is sensitive, and claude-plugins.json cannot hold its value. |
-      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. token is sensitive, and claude-plugins.json cannot hold its value. |
+      | severity | text                                                                                                                                                                         |
+      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
+      | info     | UserPromptSubmit hook error: Failed to run: Plugin option "token" isn't set. Run /claude:plugin configure demo@fixtures KEY=VALUE to save a new value, and then run /reload. |
 
   Scenario: A hook gets a saved empty text (D-PO3-04)
     Given pi runs with the scripted model

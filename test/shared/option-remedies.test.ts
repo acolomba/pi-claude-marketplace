@@ -9,7 +9,7 @@ import {
 } from "../../extensions/pi-claude-marketplace/shared/option-remedies.ts";
 
 // @ts-expect-error The sentences name the plugin with its marketplace.
-void ({ keys: [], savedRefused: [], sensitive: [], undeclared: [] } satisfies UnusableOptions);
+void ({ keys: [], savedRefused: [], undeclared: [] } satisfies UnusableOptions);
 
 const CONFIGURE =
   "Run /claude:plugin configure demo@mp KEY=VALUE to save a new value, and then run /reload.";
@@ -44,21 +44,9 @@ for (const { file, sentence } of [
 for (const { label, options, sentences } of [
   { label: "no key", options: { keys: [] }, sentences: [] },
   {
-    label: "keys that configure can save",
+    label: "declared keys, with and without a saved value",
     options: { keys: ["count", "mode"], savedRefused: ["count"] },
     sentences: [CONFIGURE],
-  },
-  {
-    label: "sensitive keys whose value the file holds",
-    options: { keys: ["a", "b"], savedRefused: ["a", "b"], sensitive: ["a", "b", "other"] },
-    sentences: [
-      'Remove a, b from the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
-    ],
-  },
-  {
-    label: "a sensitive key with no saved value",
-    options: { keys: ["token"], sensitive: ["token"] },
-    sentences: ["token is sensitive, and claude-plugins.json cannot hold its value."],
   },
   {
     label: "keys that the plugin does not declare, with and without a saved value",
@@ -66,6 +54,20 @@ for (const { label, options, sentences } of [
     sentences: [
       '/claude:plugin configure cannot save x, because the plugin does not declare it. You can write or correct the value by hand in the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
       '/claude:plugin configure cannot save y, because the plugin does not declare it. Change or remove the value by hand in the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
+    ],
+  },
+  {
+    label: "undeclared keys of which two stand in the secrets file",
+    options: {
+      keys: ["x", "y", "z"],
+      savedRefused: ["y"],
+      undeclared: ["x", "y", "z"],
+      undeclaredSecrets: ["x", "y"],
+    },
+    sentences: [
+      '/claude:plugin configure cannot save x, because the plugin does not declare it. You can write or correct the value by hand in the entry of demo@mp in "pluginSecrets" in the user\'s claude-plugins.secrets.json, and then run /reload.',
+      '/claude:plugin configure cannot save y, because the plugin does not declare it. Change or remove the value by hand in the entry of demo@mp in "pluginSecrets" in the user\'s claude-plugins.secrets.json, and then run /reload.',
+      '/claude:plugin configure cannot save z, because the plugin does not declare it. You can write or correct the value by hand in the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
     ],
   },
   {
@@ -77,17 +79,10 @@ for (const { label, options, sentences } of [
     ],
   },
   {
-    label: "one key of each kind",
-    options: {
-      keys: ["x", "token", "secret", "count"],
-      savedRefused: ["secret", "count"],
-      sensitive: ["secret", "token"],
-      undeclared: ["x"],
-    },
+    label: "an undeclared key before a declared one",
+    options: { keys: ["x", "count"], savedRefused: ["count"], undeclared: ["x"] },
     sentences: [
       CONFIGURE,
-      'Remove secret from the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
-      "token is sensitive, and claude-plugins.json cannot hold its value.",
       '/claude:plugin configure cannot save x, because the plugin does not declare it. You can write or correct the value by hand in the entry of demo@mp in "pluginConfigs" in the user\'s claude-plugins.json, and then run /reload.',
     ],
   },
@@ -101,7 +96,6 @@ for (const { label, options, sentences } of [
     const remedies = optionRemedies({
       id: "demo@mp",
       savedRefused: [],
-      sensitive: [],
       undeclared: [],
       ...options,
     });

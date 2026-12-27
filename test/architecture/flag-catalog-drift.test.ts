@@ -70,10 +70,7 @@ import { createCompletionCache } from "../../extensions/pi-claude-marketplace/sh
 
 import type { LocationsResolver } from "../../extensions/pi-claude-marketplace/edge/completions/data.ts";
 import type { CatalogVerb } from "../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
-import type {
-  ConfigurableKeys,
-  MarketplaceStateRecordLike,
-} from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
+import type { MarketplaceStateRecordLike } from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
 
 // The flag-completion branch never consults the resolver (it returns before any
 // state/manifest load), and `configure`, which has no flag, matches nothing in an
@@ -85,7 +82,7 @@ const EMPTY_RESOLVER: LocationsResolver = {
   pluginRows(): Promise<readonly never[]> {
     return Promise.resolve([]);
   },
-  configurableOptions(): Promise<ReadonlyMap<string, ConfigurableKeys>> {
+  configurableOptions(): Promise<ReadonlyMap<string, readonly string[]>> {
     return Promise.resolve(new Map());
   },
 };

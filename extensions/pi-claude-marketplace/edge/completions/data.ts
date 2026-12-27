@@ -47,7 +47,6 @@ import { ownValue } from "../../shared/own-key.ts";
 import { SCOPES } from "../../shared/types.ts";
 
 import type {
-  ConfigurableKeys,
   LocationsResolverLike,
   MarketplaceStateRecordLike,
   PluginIndexRow,
@@ -285,15 +284,13 @@ function logScopeWithoutCompletion(scope: Scope, err: unknown): void {
 /**
  * D-PO3-07: the installed plugins that declare options, as
  * `<plugin>@<marketplace>`, with their option keys. The project's plugins and
- * keys come first. `configure` refuses a pair that the record of one scope
- * refuses, so it can save a key only when every record that declares the key
- * allows it. A scope whose `state.json` does not load is left out, as in
+ * keys come first. A scope whose `state.json` does not load is left out, as in
  * `scopeMarketplaces`.
  */
 async function configurableOptions(
   resolver: LocationsResolver,
-): Promise<ReadonlyMap<string, ConfigurableKeys>> {
-  const readScope = async (scope: Scope): Promise<ReadonlyMap<string, ConfigurableKeys>> => {
+): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+  const readScope = async (scope: Scope): Promise<ReadonlyMap<string, readonly string[]>> => {
     try {
       return await resolver.configurableOptions(scope);
     } catch (err) {
@@ -302,15 +299,10 @@ async function configurableOptions(
     }
   };
 
-  const configurable = new Map<string, Map<string, boolean>>();
+  const configurable = new Map<string, Set<string>>();
   for (const plugins of await Promise.all([readScope("project"), readScope("user")])) {
     for (const [ref, keys] of plugins) {
-      const merged = configurable.get(ref) ?? new Map<string, boolean>();
-      for (const [key, savable] of keys) {
-        merged.set(key, savable && merged.get(key) !== false);
-      }
-
-      configurable.set(ref, merged);
+      configurable.set(ref, new Set([...(configurable.get(ref) ?? []), ...keys]));
     }
   }
 
@@ -682,10 +674,11 @@ export async function getPluginRefCompletions(
 }
 
 /**
- * D-PO3-07: the options of the installed plugin `ref` that `configure` can save,
- * as `KEY=`, without the keys in `typedKeys`, which are compared letter for
- * letter. No space follows, because the user types the value there. The value
- * of an item is the word alone, and the caller puts the typed text before it.
+ * D-PO3-07 / D-PO4-03: the options of the installed plugin `ref`, the sensitive
+ * ones included, as `KEY=`, without the keys in `typedKeys`, which are compared
+ * letter for letter. No space follows, because the user types the value there.
+ * The value of an item is the word alone, and the caller puts the typed text
+ * before it.
  */
 export async function getOptionKeyCompletions(
   ref: string,
@@ -695,6 +688,6 @@ export async function getOptionKeyCompletions(
 ): Promise<AutocompleteItem[]> {
   const keys = (await configurableOptions(resolver)).get(ref) ?? [];
   return [...keys]
-    .filter(([key, savable]) => savable && !typedKeys.has(key) && key.startsWith(currentPrefix))
-    .map(([key]) => buildItem("", `${key}=`, false));
+    .filter((key) => !typedKeys.has(key) && key.startsWith(currentPrefix))
+    .map((key) => buildItem("", `${key}=`, false));
 }

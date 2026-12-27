@@ -413,8 +413,7 @@ function takeUndeclared(draft: OptionDraft, key: string, value: unknown): void {
 /**
  * Takes a key of the secrets file that the plugin does not declare. Only hooks
  * read its text. A text that is too long for a variable is left out with no
- * refusal, because the remedy of such a refusal names an entry of
- * `claude-plugins.json`, where the key does not stand.
+ * refusal, so only a hook that names the key says where the user corrects it.
  */
 function takeUndeclaredSecret(draft: OptionDraft, key: string, value: unknown): void {
   const saved = savedSecretText(key, UNDECLARED_OPTION, value);
@@ -577,25 +576,19 @@ export function unsetHookVariables(options: ResolvedOptions): readonly string[] 
   return options.unsetRequired.filter((key) => !filled.has(hookOptionVariableName(key)));
 }
 
-/** The keys that `/claude:plugin configure` cannot save, by the reason (D-PO1-07). */
-export interface UnsavableOptions {
-  readonly sensitive: readonly string[];
-  readonly undeclared: readonly string[];
-}
-
 /**
- * Which of `keys` the user cannot save with `configure`. A key with no value
- * that is neither refused nor required is one that the plugin does not
- * declare, because every other option has at least the empty text for MCP
- * fields, or a secret for hooks. Options
- * that do not parse say nothing about a key (D-PG10-25).
+ * The keys of `keys` that the plugin does not declare, which `configure` cannot
+ * save (D-PO1-07). A key with no value that is neither refused nor required is
+ * one of them, because every declared option has at least the empty text for MCP
+ * fields, or a secret for hooks. Options that do not parse say nothing about a
+ * key (D-PG10-25).
  */
-export function unsavableOptionsOf(
+export function undeclaredKeysOf(
   keys: readonly string[],
   options: ResolvedOptions,
-): UnsavableOptions {
+): readonly string[] {
   if (options.unreadable === true) {
-    return { sensitive: [], undeclared: [] };
+    return [];
   }
 
   const isDeclared = (key: string): boolean =>
@@ -604,10 +597,7 @@ export function unsavableOptionsOf(
       options.mcpValues.has(key) ||
       options.refused?.has(key) === true ||
       options.unsetRequired.includes(key));
-  return {
-    sensitive: keys.filter((key) => options.sensitive.has(key)),
-    undeclared: keys.filter((key) => !isDeclared(key)),
-  };
+  return keys.filter((key) => !isDeclared(key));
 }
 
 /**
@@ -620,13 +610,16 @@ export function unsetOptionError(
   key: string,
   options: ResolvedOptions,
 ): UnsetPluginOptionError {
+  const undeclared = undeclaredKeysOf([key], options);
   return new UnsetPluginOptionError(
     key,
     optionRemedies({
       id: plugin,
       keys: [key],
       savedRefused: [],
-      ...unsavableOptionsOf([key], options),
+      undeclared,
+      // The secrets file can hold a value for it that no hook can get.
+      undeclaredSecrets: undeclared.filter((name) => options.sensitive.has(name)),
     }),
   );
 }

@@ -1555,8 +1555,8 @@ function pluginOptionBlock(subject: string, options: readonly PluginOptionState[
 /**
  * What the user does next, if anything. `configure` can refuse to save while one
  * of the user's files cannot be read, so the user first corrects each file that
- * an option waits for (D-PO4-01, D-PO4-02). It always refuses a sensitive option
- * (D-PO1-07).
+ * an option waits for (D-PO4-01, D-PO4-02). Otherwise it saves each of the
+ * options, a sensitive one too (D-PO4-03).
  */
 function pluginOptionStep(plugin: string, options: readonly PluginOptionState[]): string[] {
   const unread = OPTION_STORE_FILES.filter((file) =>
@@ -1566,7 +1566,7 @@ function pluginOptionStep(plugin: string, options: readonly PluginOptionState[])
     return [unread.map(correctSavedOptions).join("\n")];
   }
 
-  return options.some(({ sensitive }) => !sensitive)
+  return options.length > 0
     ? [`Set values with /claude:plugin configure ${plugin} KEY=VALUE.`]
     : [];
 }
