@@ -7,6 +7,7 @@ import { isInstallable } from "./install-form.ts";
 import type { PluginInfoRow, Reason } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { ConfirmedOffer, Message, Selection } from "./browser-session.ts";
+import type { ChangeOutcome } from "./change-outcome.ts";
 import type { BulkInstall, MarketplaceEntry, PluginEntry } from "./plugin-browser.ts";
 
 type PluginChange = Extract<Selection, { readonly plugin: string }>;
@@ -145,6 +146,43 @@ function canInstall(markets: readonly MarketplaceEntry[], selection: PluginChang
   );
 }
 
+/**
+ * Whether the same operation can still end in another way. An end with words of its own
+ * says what the user has to do first, unless another change can end it or its question
+ * reads the facts again.
+ */
+const canEndOtherwise: Readonly<Record<ChangeOutcome["kind"], boolean>> = {
+  needed: true,
+  changed: true,
+  overridden: false,
+  updated: false,
+  reinstalled: false,
+  current: false,
+  "needs-partial": false,
+  "offer-changed": false,
+  recorded: false,
+  held: false,
+  gone: false,
+  disabled: false,
+};
+
+/** Whether a change that ended so can be tried again as it was (PBO-05). */
+export function canRepeat(change: ChangeOutcome | undefined): boolean {
+  return change === undefined || canEndOtherwise[change.kind];
+}
+
+/** Whether an action still has something to do for an installed plugin that its layer declares. */
+const isOpenFor: Readonly<
+  Record<Exclude<PluginChange["action"], "install" | "fetch">, (entry: PluginEntry) => boolean>
+> = {
+  uninstall: () => true,
+  enable: ({ status }) => status === "disabled",
+  disable: ({ status }) => status !== "disabled",
+  // An update also moves the record of a disabled plugin. A reinstall leaves it alone.
+  update: () => true,
+  reinstall: ({ status }) => status !== "disabled",
+};
+
 /** Whether the operation would still change its plugin in the scope and configuration it names. */
 function isPending(markets: readonly MarketplaceEntry[], selection: PluginChange): boolean {
   const { action, plugin, marketplace, scope, local } = selection;
@@ -157,13 +195,15 @@ function isPending(markets: readonly MarketplaceEntry[], selection: PluginChange
     return entry?.fetchable === true;
   }
 
-  // Nothing declares an installed dependency. Base takes a change of it, as on its page.
-  const isUndeclared = entry?.layer === "none" && !local && action !== "enable";
-  if (!entry?.installed || !(isDeclared(entry, local) || isUndeclared)) {
+  if (!entry?.installed) {
     return false;
   }
 
-  return action === "uninstall" || (action === "enable") === (entry.status === "disabled");
+  // Nothing declares an installed dependency. Base takes a change of it, as on its page.
+  const isMove = action === "update" || action === "reinstall";
+  const isUndeclared =
+    entry.layer === "none" && !local && action !== "enable" && (!isMove || entry.isDependency);
+  return (isDeclared(entry, local) || isUndeclared) && isOpenFor[action](entry);
 }
 
 const isUnread = (market: MarketplaceEntry | undefined) => market?.pluginCount === undefined;
@@ -218,11 +258,6 @@ export function retrySelection(
 
   if (isBatch(selection)) {
     return remainingInstalls(selection, unfinished, markets);
-  }
-
-  // Nobody can tell yet what a new attempt of an update or a reinstall would find.
-  if (selection.action === "update" || selection.action === "reinstall") {
-    return undefined;
   }
 
   if (selection.plugin !== undefined) {

@@ -1,6 +1,7 @@
 /** @fileoverview What the browsers of one extension load share, also after one of them closes. */
 
 import type { FetchedSource } from "../../orchestrators/plugin/fetch.ts";
+import type { ShownOffer } from "../../orchestrators/plugin/omitted-parts.ts";
 import type { PluginInfoRow } from "../../shared/notification-types.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { Work } from "./operation.ts";
@@ -54,6 +55,11 @@ export interface Message {
   readonly needing?: readonly PluginName[] | undefined;
   /** Only an install has one. */
   readonly confirmed?: ConfirmedOffer | undefined;
+  /**
+   * PBL-07: what the form of an update of one plugin showed. A new attempt may leave out no
+   * more than that. Nothing after an end that asks the user again.
+   */
+  readonly shownOffer?: ShownOffer | undefined;
   /** The only plugin that an install of several ones installed. */
   readonly installed?: PluginName | undefined;
 }

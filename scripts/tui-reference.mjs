@@ -273,7 +273,8 @@ function keepRecorded(app, id) {
     }
   }
 
-  const { plugin } = app.detail;
+  // A retry ends on the list of messages, which has no plugin.
+  const { plugin } = app.detail ?? {};
   if (plugin) {
     plugin.components = recordedComponents(plugin.components);
   }

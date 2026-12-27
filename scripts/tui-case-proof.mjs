@@ -357,6 +357,12 @@ const rowFaults = {
     assert.ok(row >= 0, "no message offers Retry");
     return lines.toSpliced(row, 1);
   },
+  "lost option": (lines) => {
+    const option = / --(?:local|partial|map-model|keep-data|dry-run)(?= |$)/u;
+    const row = lines.findIndex((line) => line.includes("/claude:plugin ") && option.test(line));
+    assert.ok(row >= 0, "no command has an option");
+    return lines.with(row, lines[row].replace(option, ""));
+  },
   "unquoted name": (lines) => {
     const row = lines.findIndex((line) => line.trimStart().startsWith("│ ❯"));
     assert.ok(row >= 0, "no quoted name");

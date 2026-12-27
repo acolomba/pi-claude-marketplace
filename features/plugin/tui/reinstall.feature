@@ -165,7 +165,7 @@ Feature: Plugin TUI reinstall
       ❯ Reinstall
       Uninstall
       Info
-      ⊘ Reinstall failed for app: lock held.
+      ⊘ Reinstall failed for app: lock held. See Messages.
       """
     Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
     Then both scopes' declarations and staged files are unchanged

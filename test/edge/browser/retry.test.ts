@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
 import {
+  canRepeat,
   confirmedOffer,
   installScopes,
   isDependencyIn,
@@ -15,6 +16,7 @@ import type {
   Message,
   Selection,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/browser-session.ts";
+import type { ChangeOutcome } from "../../../extensions/pi-claude-marketplace/edge/browser/change-outcome.ts";
 import type {
   MarketplaceEntry,
   MemberInstall,
@@ -184,6 +186,33 @@ describe("isSameOffer", () => {
   }
 });
 
+describe("canRepeat", () => {
+  const texts = { target: "app", text: "A sentence." };
+  for (const [change, expected] of [
+    [undefined, true],
+    ["needed", true],
+    ["changed", true],
+    ["overridden", false],
+    ["updated", false],
+    ["reinstalled", false],
+    ["current", false],
+    ["needs-partial", false],
+    ["offer-changed", false],
+    ["recorded", false],
+    ["held", false],
+    ["gone", false],
+    ["disabled", false],
+  ] as const) {
+    test("PBO-05: tells whether an end can be repeated: " + (change ?? "a failure"), () => {
+      // act
+      const isRepeatable = canRepeat(change && ({ kind: change, ...texts } as ChangeOutcome));
+
+      // assert
+      assert.equal(isRepeatable, expected);
+    });
+  }
+});
+
 describe("isDependencyIn", () => {
   for (const [title, entry, scope, expected] of [
     ["what nothing declares", installed({ layer: "none", isDependency: true }), "project", true],
@@ -267,6 +296,35 @@ describe("retrySelection", () => {
     ],
     ["a removal in User", change("uninstall", "user"), [market([plugin()]), inUser([installed()])]],
     ["a change while the catalog cannot be read", change("enable"), [unread]],
+    ["an update of an installed plugin", change("update"), [market([installed()])]],
+    ["an update of a disabled plugin", change("update"), [market([disabled()])]],
+    [
+      "an update in Local, with its options",
+      { ...change("update", "project", true), partial: true, mapModel: true },
+      [market([installed({ layer: "override" })])],
+    ],
+    [
+      "an update of an installed dependency that nothing declares",
+      change("update"),
+      [market([installed({ layer: "none", isDependency: true })])],
+    ],
+    ["an update while the catalog cannot be read", change("update"), [unread]],
+    [
+      "a reinstall that keeps the data",
+      { ...change("reinstall"), keepData: true },
+      [market([installed()])],
+    ],
+    [
+      "a reinstall in Local",
+      change("reinstall", "project", true),
+      [market([installed({ layer: "both" })])],
+    ],
+    [
+      "a reinstall of an installed dependency that nothing declares",
+      change("reinstall"),
+      [market([installed({ layer: "none", isDependency: true })])],
+    ],
+    ["a reinstall while the catalog cannot be read", change("reinstall"), [unread]],
     [
       "an install while the catalog of User cannot be read",
       change("install"),
@@ -354,11 +412,35 @@ describe("retrySelection", () => {
     ],
     ["a removal that only the other scope can run", change("uninstall"), [inUser([installed()])]],
     ["a removal without its marketplace", change("uninstall"), []],
-    ["an update of an installed plugin", change("update"), [market([installed()])]],
-    ["an update of a disabled plugin", change("update"), [market([disabled()])]],
-    ["an update while the catalog cannot be read", change("update"), [unread]],
-    ["a reinstall of an installed plugin", change("reinstall"), [market([installed()])]],
-    ["a reinstall while the catalog cannot be read", change("reinstall"), [unread]],
+    ["an update of a plugin that is gone", change("update"), [market([plugin()])]],
+    ["an update that only the other scope can run", change("update"), [inUser([installed()])]],
+    [
+      "an update in Local without its declaration",
+      change("update", "project", true),
+      [market([installed()])],
+    ],
+    [
+      "an update in Local of what nothing declares any more",
+      change("update", "project", true),
+      [market([installed({ layer: "none", isDependency: true })])],
+    ],
+    [
+      "an update of what nothing declares or needs",
+      change("update"),
+      [market([installed({ layer: "none" })])],
+    ],
+    ["a reinstall of a plugin that is gone", change("reinstall"), [market([plugin()])]],
+    ["a reinstall of a disabled plugin", change("reinstall"), [market([disabled()])]],
+    [
+      "a reinstall in Base without its declaration",
+      change("reinstall"),
+      [market([installed({ layer: "local" })])],
+    ],
+    [
+      "a reinstall of what nothing declares or needs",
+      change("reinstall"),
+      [market([installed({ layer: "none" })])],
+    ],
     ["a reinstall of several plugins", { action: "reinstall" }, [market([installed()])]],
     ["a prune", { action: "prune", scope: "user" }, [market([installed()])]],
     ["a prune that only names", { action: "prune", scope: "user", dryRun: true }, []],

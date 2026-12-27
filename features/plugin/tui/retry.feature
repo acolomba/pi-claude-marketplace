@@ -1566,3 +1566,177 @@ Feature: Plugin TUI retry
     Then the installation record of the project scope holds these plugins:
       | id        | version | enabled |
       | app@tools | 1.0.0   | true    |
+
+  Scenario: Retry of an update repeats its scope, configuration and options
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project --local"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 2.0.0   |
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter Up Up Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ app
+      Status:       ● upgradable
+      Marketplace:  tools
+      Scope:        project (Local)
+      Version:      1.0.0
+      Installed components: Skills
+      Disable plugin
+      ❯ Update now
+      Reinstall
+      Uninstall
+      Info
+      ⊘ Update failed for app: lock held. See Messages.
+      """
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Update failed for app: lock held.
+      Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it
+      completes.
+      Lock file is already being held
+      Scope: [project]
+      /claude:plugin update app@tools --scope project --local --map-model
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    When the other process releases the state lock of the project scope
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Updated app: 1.0.0 → 2.0.0.  [project]
+      /claude:plugin update app@tools --scope project --local --map-model
+      ⊘ Update failed for app: lock held.  [project]
+      /claude:plugin update app@tools --scope project --local --map-model
+      ✓ Updated app: 1.0.0 → 2.0.0.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | app@tools | 2.0.0   | true    |
+    Then the "claude-plugins.local.json" file of the project scope declares these plugins:
+      | id        |
+      | app@tools |
+    Then the "claude-plugins.json" file of the project scope declares no plugins
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Retry of a reinstall keeps the choice about saved data
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the plugin "app@tools" has written the file "notes.txt" with the text "Notes of app" to its data directory in the project scope
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Down Enter Space End Enter" in the plugin browser
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Reinstall failed for app: lock held.
+      Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it
+      completes.
+      Lock file is already being held
+      Scope: [project]
+      /claude:plugin reinstall app@tools --scope project --keep-data
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    When the other process releases the state lock of the project scope
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Reinstalled app. Data kept.  [project]
+      /claude:plugin reinstall app@tools --scope project --keep-data
+      ⊘ Reinstall failed for app: lock held.  [project]
+      /claude:plugin reinstall app@tools --scope project --keep-data
+      ✓ Reinstalled app. Data kept.
+      1\u20132 of 2   Changes applied. Reload now ^R
+      """
+    Then the reinstall has kept the file "notes.txt" with the text "Notes of app" of "app@tools" in the project scope
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Retry of an update asks again when it would leave out more
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib@tools --scope project"
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | lib  | 2.0.0   |
+    Given the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+    Given another process holds the state lock of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Enter Down Enter Space End Enter" in the plugin browser
+    When the user presses "Escape Right Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Update failed for lib: lock held.
+      Another pi-claude-marketplace operation is in progress for project scope (.state-lock). Retry after it
+      completes.
+      Lock file is already being held
+      Scope: [project]
+      /claude:plugin update lib@tools --scope project --partial
+      ❯ Open plugin
+      Retry
+      Dismiss message
+      """
+    When the user notes both scopes' declarations and staged files
+    When the published plugin "lib" of the marketplace "tools" has these hooks, each recording its runs:
+      | name   | event        | matcher |
+      | notice | ConfigChange |         |
+      | setup  | Setup        |         |
+    When the other process releases the state lock of the project scope
+    When the user presses "Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Update · lib
+      Update available: 1.0.0 → 2.0.0
+      Scope: Project (this repository)
+      Configuration: Base
+      ❯ [ ] Partial (omit unsupported components)
+      [ ] Map model (Claude to Pi)
+      Info
+      Update
+      ⊘ The offer changed. Check it again.
+      """
+    Then both scopes' declarations and staged files are unchanged
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | true    |
+    When the user presses "Space End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Updated lib: 1.0.0 → 2.0.0. Omitted: unsupported hooks.  [project]
+      /claude:plugin update lib@tools --scope project --partial
+      ⊘ The offer changed. Check it again.  [project]
+      /claude:plugin update lib@tools --scope project --partial
+      ⊘ Update failed for lib: lock held.  [project]
+      /claude:plugin update lib@tools --scope project --partial
+      ✓ Updated lib: 1.0.0 → 2.0.0. Omitted: unsupported hooks.
+      1\u20133 of 3   Changes applied. Reload now ^R
+      """
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 2.0.0   | true    |
+    When the user presses "Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice

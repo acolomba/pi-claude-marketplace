@@ -1053,9 +1053,11 @@ cases.push(
   ),
   route(
     "U40-locked",
-    catalog([tools(user)], [app], [{ ...held(user), ...newer }]),
-    "X Right Enter Down Enter Home End Back Back Exit",
-    "The message of the pin has a Retry that Pi does not have yet. The comparison ends in the form.",
+    {
+      ...catalog([tools(user)], [app], [{ ...held(user), ...newer }]),
+      failure: lockHeld("Update", user),
+    },
+    ["X Right Enter Down Enter Home End", fails, "Back Right Right Enter Back Exit"],
   ),
   route(
     "R31-form",
@@ -1094,9 +1096,12 @@ cases.push(
   ),
   route(
     "R32-failed",
-    catalog([tools(project)], [app], [held(project)]),
-    openReinstall + "End Back Back Exit",
-    "The message of the pin has a Retry that Pi does not have yet. The comparison ends in the form.",
+    {
+      ...catalog([tools(project)], [app], [held(project)]),
+      failure: lockHeld("Reinstall", project),
+    },
+    [openReinstall + "End", fails, "Back Right Right Enter Back Exit"],
+    "Only Pi has data on the disk.",
   ),
   route("B1-actions", repository, [
     "X Right",
@@ -1923,6 +1928,36 @@ cases.push(
       fails,
       "Back Right Right Enter Down Enter Enter Enter Down Enter Right Enter Exit",
     ],
+  ),
+  route(
+    "Y30-update",
+    {
+      ...catalog([tools(project)], [app], [{ ...held(project, true), ...newer }]),
+      failure: lockHeld("Update", project),
+    },
+    [
+      "X Right Enter Down Enter Up Up Space End",
+      fails,
+      "Back Right Right Enter Down Enter Down Enter Back Exit",
+    ],
+  ),
+  route(
+    "Y30-reinstall",
+    {
+      ...catalog([tools(project)], [app], [held(project)]),
+      failure: lockHeld("Reinstall", project),
+    },
+    [openReinstall + "Space End", fails, "Back Right Right Enter Down Enter Down Enter Back Exit"],
+    "Only Pi has data on the disk.",
+  ),
+  route(
+    "Y34-changed",
+    {
+      ...catalog([tools(project)], [lib], [{ ...held(project, false, lib), ...newerInPart }]),
+      failure: lockHeld("Update", project),
+    },
+    ["X Right Enter Down Enter Space End", fails, "Back Right Right Enter Back Exit"],
+    "Only Pi has a source that moves before Retry. The comparison ends with the message.",
   ),
   route(
     "Y33-again",
@@ -4324,6 +4359,21 @@ const branches = [
     "retry",
     "Retry of a removal keeps the choices and names what goes now",
     [["Y33-again", [], 18, "unnamed removal"]],
+  ],
+  [
+    "retry",
+    "Retry of an update repeats its scope, configuration and options",
+    [["Y30-update", [], 14, "lost option"]],
+  ],
+  [
+    "retry",
+    "Retry of a reinstall keeps the choice about saved data",
+    [["Y30-reinstall", [], 14, "lost data"]],
+  ],
+  [
+    "retry",
+    "Retry of an update asks again when it would leave out more",
+    [["Y34-changed", [], 18, "newer version"]],
   ],
   ["retry", "Retry of a removal asks again", [["Y4-remove", [], 14, "lost focus"]]],
   [

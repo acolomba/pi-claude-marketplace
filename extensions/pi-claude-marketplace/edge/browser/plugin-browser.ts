@@ -80,6 +80,7 @@ import {
   type RemovalOptions,
 } from "./removal-text.ts";
 import {
+  canRepeat,
   confirmedOffer,
   installScopes,
   isBatch,
@@ -322,7 +323,7 @@ export interface OfferCheck {
  */
 export interface UpdateCheck {
   readonly kind: "update";
-  readonly shownOffer?: ShownOffer;
+  readonly shownOffer?: ShownOffer | undefined;
 }
 
 /** What a change of several plugins does while it runs. Nothing can stop it. */
@@ -361,7 +362,7 @@ type Subject = Pick<Work, "target" | "place" | "from">;
 export interface Outcome
   extends
     Omit<BrowserResult, "info" | "dependents" | "offer">,
-    Partial<Pick<Message, "unfinished" | "needing" | "confirmed">> {
+    Partial<Pick<Message, "unfinished" | "needing" | "confirmed" | "shownOffer">> {
   /** What a failed read printed, for the page of the message. No command ran after it. */
   readonly details?: readonly string[];
   /** The command that ran, when it is not the one that the user submitted. */
@@ -694,6 +695,18 @@ function selectionOf(command: Command): Selection {
     ...chosenRemoval({ keepData, prune, retainedBy: null }),
   };
   return { action, plugin, marketplace, scope, local, ...chosen };
+}
+
+/** Whether the same command can still do what it failed to do (PBO-05). */
+function isRepeatable(command: Command, outcome: Outcome): boolean {
+  return (
+    !isBarred(outcome) &&
+    !lacksConsent(outcome) &&
+    canRepeat(outcome.change) &&
+    outcome.declaration !== "removed" &&
+    (!outcome.end || !!outcome.unfinished?.length) &&
+    isTypable(command)
+  );
 }
 
 /** The scopes that have a source to fetch (PBC-05). */
@@ -2050,7 +2063,8 @@ export class PluginBrowser {
     this.notice = { text, isError, pointer: false, waits: false, presented: false };
   }
   /** Starts an operation from the list of messages, on the plugin that the lists have now. */
-  private startAgain(selection: Selection, { confirmed, needing = [] }: Message): void {
+  private startAgain(selection: Selection, message: Message): void {
+    const { confirmed, shownOffer, needing = [] } = message;
     if (isBatch(selection)) {
       void this.installRest(selection, needing);
       return;
@@ -2071,15 +2085,72 @@ export class PluginBrowser {
 
     const plugin = this.find({ name, marketplace }, scope);
     assert.ok(plugin);
-    if (action === "uninstall") {
-      this.askAgain(selection, plugin);
-    } else if (action === "fetch" || action === "update") {
-      this.begin(selection, this.subject(selection, plugin), (work) =>
-        this.execute(selection, work),
-      );
-    } else if (action === "enable" || action === "disable") {
+    const change = () => {
       this.change(selection, plugin);
-    }
+    };
+
+    // Each action has its own way, and one without a way does not compile.
+    const ways: Readonly<Record<Exclude<PluginChange["action"], "install">, () => void>> = {
+      enable: change,
+      disable: change,
+      uninstall: () => {
+        this.askAgain(selection, plugin);
+      },
+      fetch: () => {
+        this.begin(selection, this.subject(selection, plugin), (work) =>
+          this.execute(selection, work),
+        );
+      },
+      update: () => {
+        this.moveAgain(selection, "update", plugin, { kind: "update", shownOffer });
+      },
+      reinstall: () => {
+        this.moveAgain(selection, "reinstall", plugin);
+      },
+    };
+    ways[action]();
+  }
+  /**
+   * PBL-07: repeats an update or a reinstall from its form, which has the choices of the first
+   * attempt. The form is where the user answers when the command asks again. Until the command
+   * starts, only the plugin is read, so leaving the browser starts nothing. A failed read
+   * stops no command, because the command reads the marketplace again anyway.
+   */
+  private moveAgain(
+    selection: PluginChange,
+    operation: "update" | "reinstall",
+    plugin: PluginEntry,
+    check?: UpdateCheck,
+  ): void {
+    const { scope, local = false, partial = false, mapModel = false, keepData = false } = selection;
+    const run = () => {
+      this.begin(selection, this.subject(selection, plugin), (work) =>
+        this.execute(selection, work, check),
+      );
+    };
+
+    this.push({ kind: "document", lines: [] });
+    void this.inspect(
+      plugin,
+      (detail) => {
+        const choices = { ...removalDefaults, partial, mapModel, keepData, scope, local };
+        this.position = newPosition({
+          ...choices,
+          kind: "form",
+          operation,
+          scopes: [scope],
+          detail,
+        });
+        this.markAction(this.position, caption(operation));
+        run();
+      },
+      updateCheck,
+      () => {
+        this.back();
+        run();
+        this.redraw();
+      },
+    );
   }
   /**
    * Installs what is left of several plugins. The last one installs as a single plugin
@@ -2640,17 +2711,18 @@ export class PluginBrowser {
         }
       },
     };
-    const confirmed =
-      check?.kind === undefined && check?.confirmed
-        ? confirmedOffer(check.confirmed, check.source)
-        : undefined;
+    // Each consent belongs to the one operation that had it.
+    const seen =
+      check?.kind === "update"
+        ? { shownOffer: check.shownOffer }
+        : { confirmed: check?.confirmed && confirmedOffer(check.confirmed, check.source) };
     try {
       const follower = isBulkChange(command) ? this.followerOf(work) : check;
       const outcome = await this.options.perform(command, follower, control);
-      return { ...outcome, unfinished, confirmed };
+      return { ...outcome, unfinished, ...seen };
     } catch {
       const text = "Command failed unexpectedly.";
-      return { text, success: false, reload: false, unfinished, confirmed };
+      return { text, success: false, reload: false, unfinished, ...seen };
     }
   }
   /** The end of the text of a success. It tells the installation or its layer from another one. */
@@ -2850,18 +2922,12 @@ export class PluginBrowser {
       commands: shownCommands(command).map(shownText),
       selection: selectionOf(command),
       from,
-      mayRetry:
-        isError &&
-        !isBarred(outcome) &&
-        !lacksConsent(outcome) &&
-        !isOverridden(outcome) &&
-        !isUnshown(outcome) &&
-        outcome.declaration !== "removed" &&
-        (!outcome.end || !!outcome.unfinished?.length) &&
-        isTypable(command),
+      mayRetry: isError && isRepeatable(command, outcome),
       unfinished: outcome.unfinished,
       needing: outcome.needing,
       confirmed: outcome.confirmed,
+      // PBL-07: after an end that asks again, only a new answer is a consent.
+      ...(outcome.shownOffer && canRepeat(outcome.change) && { shownOffer: outcome.shownOffer }),
       ...(only && !others.length && { installed: only }),
     };
     return { ...message, id: session.add(message) };

@@ -882,6 +882,6 @@ Feature: Plugin TUI update
       Reinstall
       Uninstall
       Info
-      ⊘ Update failed for app: lock held.
+      ⊘ Update failed for app: lock held. See Messages.
       """
     Then both scopes' declarations and staged files are unchanged

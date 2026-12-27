@@ -947,7 +947,7 @@ const failureRule = "03-CASES.md#a-failure-on-both-sides";
 // The pin keeps the form or the question of an operation that failed. Pi leaves it, except
 // the form of an install of several plugins.
 const isForm = ({ rows }) =>
-  /^ {2}‹ (?!Install · \d+ plugins?$)(?:(?:Install|Fetch(?: plugins)?|Uninstall|Enable|Disable|Update) · .+|Uninstall .+\?)$/u.test(
+  /^ {2}‹ (?!Install · \d+ plugins?$)(?:(?:Install|Fetch(?: plugins)?|Uninstall|Enable|Disable|Update|Reinstall) · .+|Uninstall .+\?)$/u.test(
     rowText(rows[3]),
   );
 
@@ -1209,13 +1209,13 @@ const lengths = {
   "U38-disabled": 9,
   "U39-disabled": 8,
   "U40-held": 8,
-  "U40-locked": 10,
+  "U40-locked": 14,
   "R31-form": 24,
   "R33-moves": 11,
   "R34-offline": 10,
   "R32-delete": 12,
   "R32-keep": 13,
-  "R32-failed": 10,
+  "R32-failed": 14,
   "X32-closed": 7,
   "H7-offer": 13,
   "H8-options": 6,
@@ -1446,6 +1446,9 @@ const lengths = {
   "Y2-install": 19,
   "Y3-gone": 10,
   "Y4-remove": 23,
+  "Y30-update": 20,
+  "Y30-reinstall": 19,
+  "Y34-changed": 14,
   "Y33-again": 19,
   "Y5-canceled": 12,
   "Y6-market": 15,

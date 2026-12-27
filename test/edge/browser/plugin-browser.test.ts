@@ -10680,6 +10680,244 @@ describe("Retry of a change", () => {
   });
 });
 
+describe("Retry of an update or a reinstall", () => {
+  type Read = Partial<Pick<PluginInfoRow, "status" | "version">>;
+  const facts = {
+    name: "fmt",
+    status: "installed",
+    version: "1.0.0",
+    componentsResolved: true,
+    components: {},
+  } as const;
+  const offered = (changes: Read): PluginInfoRow => ({ ...facts, status: "available", ...changes });
+  const inPart = offered({ status: "partially-available", version: "2.0.0" });
+  const failure = { reason: "lock held", causes: [] };
+  const locked = { success: false, reload: false, failure } as const;
+  const newer = { kind: "updated", from: "1.0.0", to: "2.0.0" } as const;
+  const key = { plugin: "fmt", marketplace: "tools", scope: "project" } as const;
+  const both = installed({ status: "upgradable", layer: "both" });
+  const toMessage = [escape, right, right, enter];
+
+  /** A browser whose commands end as `ends` say, in order. Each read has the offer of now. */
+  function mover(offer: PluginInfoRow | undefined, ...ends: Partial<BrowserResult>[]) {
+    const ran: (readonly unknown[])[] = [];
+    const state: { read: () => Promise<BrowserResult> } = {
+      read: () => Promise.resolve(outcome({ info: facts, offer })),
+    };
+    const view = setup([market([both])], {
+      perform(selection, check) {
+        if (selection.action === "info") {
+          return state.read();
+        }
+
+        ran.push([selection, check]);
+        const result = ends[ran.length - 1];
+        assert(result);
+        return Promise.resolve(outcome(result));
+      },
+    });
+    return { view, ran, state };
+  }
+
+  for (const { title, offer, first, selection, check } of [
+    {
+      title: "an update of Local with both options",
+      offer: inPart,
+      first: [right, enter, down, enter, home, right, down, " ", down, " ", end, enter],
+      selection: { action: "update", ...key, local: true, partial: true, mapModel: true },
+      check: { kind: "update", shownOffer: { row: inPart } },
+    },
+    {
+      title: "an update of Base without an option",
+      offer: inPart,
+      first: [right, enter, down, enter, end, enter],
+      selection: { action: "update", ...key, local: false },
+      check: { kind: "update", shownOffer: { row: inPart } },
+    },
+    {
+      title: "an update whose form knew no offer",
+      offer: undefined,
+      first: [right, enter, down, enter, enter],
+      selection: { action: "update", ...key, local: false },
+      check: { kind: "update", shownOffer: {} },
+    },
+    {
+      title: "a reinstall of Local that keeps the data",
+      offer: undefined,
+      first: [...toReinstall, " ", up, right, end, enter],
+      selection: { action: "reinstall", ...key, local: true, keepData: true },
+      check: undefined,
+    },
+    {
+      title: "a reinstall that deletes the data",
+      offer: undefined,
+      first: [...toReinstall, end, enter],
+      selection: { action: "reinstall", ...key, local: false },
+      check: undefined,
+    },
+  ]) {
+    test("PBL-07: repeats " + title + ", also a second time", async () => {
+      // arrange
+      const { view, ran } = mover(offer, locked, locked, {});
+      await view.press(...first, ...toMessage);
+
+      // act
+      const again = await view.press(down, enter);
+      const last = await view.press(enter, down, enter);
+
+      // assert
+      const attempt = [selection, check];
+      assert.deepStrictEqual(ran, [attempt, attempt, attempt]);
+      assert.match(again, /❯ ⊘ \w+ failed for fmt: lock held\.[\s\S]*\n1\u20132 of 2/u);
+      assert.match(last, /❯ ✓ [\s\S]*\n1\u20133 of 3/u);
+      assert.equal(new Set(view.session.messages.map(({ commands }) => commands[0])).size, 1);
+    });
+  }
+
+  test("PBL-07: Retry gives the consent of the first form, and not to an offer it reads itself", async () => {
+    // arrange
+    const { view, ran, state } = mover(inPart, locked, { change: newer });
+    await view.press(right, enter, down, enter, end, enter, ...toMessage);
+    const third = offered({ status: "partially-available", version: "3.0.0" });
+    state.read = () => Promise.resolve(outcome({ info: facts, offer: third }));
+
+    // act
+    await view.press(down, enter);
+
+    // assert
+    assert.deepStrictEqual(
+      ran.map(([, check]) => check),
+      [
+        { kind: "update", shownOffer: { row: inPart } },
+        { kind: "update", shownOffer: { row: inPart } },
+      ],
+    );
+  });
+
+  test("PBL-07: two messages of one plugin keep their own consents", async () => {
+    // arrange
+    const { view, ran, state } = mover(inPart, locked, locked, locked);
+    const second = offered({ status: "partially-available", version: "3.0.0" });
+    await view.press(right, enter, down, enter, end, enter);
+    state.read = () => Promise.resolve(outcome({ info: facts, offer: second }));
+    await view.press(enter, end, enter, escape, right, right);
+
+    // act
+    await view.press(down, enter, down, enter);
+
+    // assert
+    const [older, newerConsent, again] = ran.map(([, check]) => check);
+    assert.deepStrictEqual(older, { kind: "update", shownOffer: { row: inPart } });
+    assert.deepStrictEqual(newerConsent, { kind: "update", shownOffer: { row: second } });
+    assert.deepStrictEqual(again, older);
+  });
+
+  test("PBL-07: a retried update whose offer changed asks in its form, and only the answer runs", async () => {
+    // arrange
+    const text = "The offer changed. Check it again.";
+    const unshown = { change: { kind: "offer-changed" }, text, success: false } as const;
+    const { view, ran, state } = mover(
+      inPart,
+      locked,
+      { ...unshown, reload: false },
+      { change: newer },
+    );
+    await view.press(right, enter, down, enter, " ", down, " ", end, enter, ...toMessage);
+    const third = offered({ status: "partially-available", version: "3.0.0" });
+    state.read = () => Promise.resolve(outcome({ info: facts, offer: third }));
+
+    // act
+    const form = await view.press(down, enter);
+    const before = ran.length;
+    const [asked] = view.session.messages;
+    await view.press(end, enter);
+
+    // assert
+    assert.match(form, /‹ Update · fmt\nUpdate available: 1\.0\.0 → 3\.0\.0\n/u);
+    assert.match(form, /\n❯ \[ \] Partial [^\n]*\n\[x\] Map model /u);
+    assert.ok(form.includes("\n⊘ " + text + "\n"), form);
+    assert.equal(before, 2);
+    assert.equal(asked?.mayRetry, false);
+    assert.equal(asked.shownOffer, undefined);
+    assert.deepStrictEqual(ran[2], [
+      { action: "update", ...key, local: false, mapModel: true },
+      { kind: "update", shownOffer: { row: third } },
+    ]);
+  });
+
+  for (const [title, keys] of [
+    ["goes back to the list", [escape]],
+    ["closes", [escape, escape]],
+  ] as const) {
+    test("PBL-07: a user who " + title + " while Retry reads starts no command", async () => {
+      // arrange
+      const { view, ran, state } = mover(inPart, locked);
+      const slow = delayedCommand();
+      await view.press(right, enter, down, enter, end, enter, ...toMessage);
+      state.read = () => slow.promise;
+      await view.press(down, enter);
+
+      // act
+      await view.press(...keys);
+      slow.resolve(outcome({ info: facts, offer: inPart }));
+      await setImmediate();
+
+      // assert
+      assert.equal(ran.length, 1);
+      assert.equal(view.session.work, undefined);
+    });
+  }
+
+  for (const [title, read] of [
+    ["ends without an answer", () => Promise.reject(new Error("broken"))],
+    [
+      "fails",
+      () =>
+        Promise.resolve(
+          outcome({ info: { name: "fmt", status: "failed", componentsResolved: false } }),
+        ),
+    ],
+  ] as const) {
+    test("PBL-07: Retry runs with the first consent when its own read " + title, async () => {
+      // arrange
+      const { view, ran, state } = mover(inPart, locked, { change: newer });
+      await view.press(right, enter, down, enter, end, enter, ...toMessage);
+      state.read = read;
+
+      // act
+      const list = await view.press(down, enter);
+
+      // assert
+      assert.deepStrictEqual(ran[1], ran[0]);
+      assert.match(list, /❯ ✓ Updated fmt: 1\.0\.0 → 2\.0\.0\.[\s\S]*\n1\u20132 of 2/u);
+    });
+  }
+
+  for (const [title, change] of [
+    ["needs Partial", { kind: "needs-partial" }],
+    ["finds another offer", { kind: "offer-changed" }],
+    ["is held", { kind: "held" }],
+    ["recorded part of its work", { kind: "recorded" }],
+    ["finds its plugin gone", { kind: "gone" }],
+    ["finds its plugin disabled", { kind: "disabled" }],
+    ["is overridden by Local", { kind: "overridden", isEnabled: true }],
+  ] as const) {
+    test("PBO-05: a change that " + title + " offers no Retry and points nowhere", async () => {
+      // arrange
+      const text = "It says why.";
+      const { view } = mover(inPart, { success: false, reload: false, text, change });
+
+      // act
+      const page = await view.press(right, enter, down, enter, end, enter);
+
+      // assert
+      assert.ok(page.includes(text + "\n"), page);
+      assert.equal(view.session.messages[0]?.mayRetry, false);
+      assert.equal(view.session.messages[0].shownOffer, undefined);
+    });
+  }
+});
+
 describe("Retry of several plugins", () => {
   type Command = MemberInstall["command"];
   const command = (name: string, changes: Partial<Command> = {}): Command => ({
@@ -14227,7 +14465,7 @@ describe("Update now", () => {
       title: "a failure that changed the record shows the version on the disk",
       after: [installed({ version: "2.0.0" })],
       expected:
-        /‹ fmt\n[\s\S]*\nVersion: +2\.0\.0\n[\s\S]*\n⊘ Update failed for fmt: not installed\.\n/u,
+        /‹ fmt\n[\s\S]*\nVersion: +2\.0\.0\n[\s\S]*\n⊘ Update failed for fmt: not installed\. See Messages\.\n/u,
     },
   ]) {
     test("PBL-07: " + title, async () => {
@@ -14418,7 +14656,7 @@ describe("Reinstall", () => {
     });
   }
 
-  test("D-RG17-17: a failed reinstall offers no Retry", async () => {
+  test("D-RG17-17: a failed reinstall keeps the marker, and its message offers Retry", async () => {
     // arrange
     const failure = { reason: "lock held", causes: [] };
     const view = reinstaller(installed(), { success: false, reload: false, failure });
@@ -14429,9 +14667,9 @@ describe("Reinstall", () => {
 
     // assert
     assert.equal(focusedRow(page), "❯ Reinstall");
-    assert.match(page, /\n⊘ Reinstall failed for fmt: lock held\.\n/u);
-    assert.doesNotMatch(page, /Retry|Reload now/u);
-    assert.match(message, /\n❯ Open plugin\nDismiss message\n/u);
+    assert.match(page, /\n⊘ Reinstall failed for fmt: lock held\. See Messages\.\n/u);
+    assert.doesNotMatch(page, /Reload now/u);
+    assert.match(message, /\n❯ Open plugin\nRetry\nDismiss message\n/u);
   });
 
   test("ENBL-05: only an enabled plugin has Reinstall on its page", async () => {
