@@ -79,6 +79,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
+import { existsSync } from "node:fs";
 import {
   mkdir,
   mkdtemp,
@@ -296,6 +297,8 @@ export interface RealStart {
   readonly mainModel?: string;
   /** The key `subagents` of the user's settings from this start on. */
   readonly subagentSettings?: object;
+  /** The key `subagents` of the project's settings from this start on. */
+  readonly projectSubagentSettings?: object;
   /** The tool calls of each child that the start must run, by the marker of its task. */
   readonly children: Readonly<Record<string, readonly ScriptedToolCall[]>>;
   /** A text of a record of the main Pi that ends a start which must run no child. */
@@ -842,10 +845,12 @@ async function writePiConfiguration(
   await writeFile(path.join(agentDir, "settings.json"), `${JSON.stringify(settings)}\n`);
 }
 
-// Gives the user's settings the key `subagents`, which pi-subagents reads at each start.
-async function writeSubagentSettings(agentDir: string, subagents: object): Promise<void> {
-  const file = path.join(agentDir, "settings.json");
-  const settings = JSON.parse(await readFile(file, "utf8")) as object;
+// Gives the settings in `directory` the key `subagents`, which pi-subagents
+// reads at each start. A project can have no settings yet.
+async function writeSubagentSettings(directory: string, subagents: object): Promise<void> {
+  const file = path.join(directory, "settings.json");
+  await mkdir(directory, { recursive: true });
+  const settings = existsSync(file) ? (JSON.parse(await readFile(file, "utf8")) as object) : {};
   await writeFile(file, `${JSON.stringify({ ...settings, subagents })}\n`);
 }
 
@@ -1475,6 +1480,11 @@ async function makeStart(
 
   if (start.subagentSettings !== undefined) {
     await writeSubagentSettings(run.fixture.sandbox.agentDir, start.subagentSettings);
+  }
+
+  if (start.projectSubagentSettings !== undefined) {
+    const project = path.join(run.fixture.sandbox.cwd, ".pi");
+    await writeSubagentSettings(project, start.projectSubagentSettings);
   }
 
   const from = run.provider.requests.length;

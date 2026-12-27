@@ -20,7 +20,6 @@ import type { AgentModelsPi } from "../../extensions/pi-claude-marketplace/share
 const KEY = Symbol.for("pi-claude-marketplace.agent-models.v1");
 
 const childPi: AgentModelsPi = {
-  getSettings: () => ({}),
   on: () => () => undefined,
   registerVirtualModel: () => undefined,
 };

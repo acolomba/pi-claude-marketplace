@@ -13,6 +13,7 @@ import {
 import { piModel } from "../../platform/pi-model-seed.ts";
 
 import type { ModelRef } from "../../../extensions/pi-claude-marketplace/domain/claude-model.ts";
+import type { ReadScopeSettings } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/scope-settings.ts";
 import type { ModelsContext } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/virtual-models.ts";
 import type {
   ExtensionVirtualModel,
@@ -57,14 +58,9 @@ interface RecordingPi extends AgentModelsPi, PiInventory {
 
 interface RecordingPiSeed {
   readonly tools?: readonly string[];
-  /** Pi's settings, or a function that throws in their place. */
-  readonly settings?: () => object;
 }
 
-function recordingPi({
-  tools = ["subagent"],
-  settings = () => ({}),
-}: RecordingPiSeed = {}): RecordingPi {
+function recordingPi({ tools = ["subagent"] }: RecordingPiSeed = {}): RecordingPi {
   const models: ExtensionVirtualModel[] = [];
   const events: string[] = [];
   const handlers: ((event: unknown, ctx: unknown) => unknown)[] = [];
@@ -87,7 +83,6 @@ function recordingPi({
       during();
       fire(Object.assign({ type: "tool_result" }, { toolName }), ctx);
     },
-    getSettings: settings,
     registerVirtualModel: (model) => {
       models.push(model);
     },
@@ -114,6 +109,8 @@ interface ContextSeed {
 function contextOf(seed: ContextSeed): ModelsContext {
   const { model, available = [SCRIPTED, OPUS_4_8, OPUS_5_5], all = available } = seed;
   return {
+    cwd: "/project",
+    isProjectTrusted: () => true,
     model,
     modelRegistry: { getAvailable: () => [...available], getAll: () => [...all] },
     sessionManager: {
@@ -147,16 +144,25 @@ async function routeOf(
   return model.route(request, ctx as Parameters<typeof model.route>[1]);
 }
 
+/** The settings of a user and a project that hold no list of models. */
+const noScope: ReadScopeSettings = () => ({ user: undefined });
+
 /** A main session on `model` that registered its models in `slot`. */
-function mainSession(slot: object, model: RealModel, env: NodeJS.ProcessEnv = {}): RecordingPi {
+function mainSession(
+  slot: object,
+  model: RealModel,
+  env: NodeJS.ProcessEnv = {},
+  readSettings = noScope,
+): RecordingPi {
   const pi = recordingPi();
-  createMainAgentModels(pi, env, slot).follow(contextOf({ model, file: MAIN_FILE }), model);
+  const models = createMainAgentModels(pi, env, slot, readSettings);
+  models.follow(contextOf({ model, file: MAIN_FILE }), model);
   return pi;
 }
 
 /** A child of `slot` whose extensions have loaded. */
-function childSession(slot: object, settings?: () => object): RecordingPi {
-  const pi = recordingPi(settings === undefined ? {} : { settings });
+function childSession(slot: object): RecordingPi {
+  const pi = recordingPi();
   registerOfferedModels(pi, slot);
   return pi;
 }
@@ -505,9 +511,9 @@ describe("the route of a child", () => {
   }
 });
 
-/** Settings whose list of models for subagents holds `allow`. */
-function scopeSettings(allow: readonly string[], strict = false): () => object {
-  return () => ({ subagents: { modelScope: { enforce: true, strict, allow } } });
+/** The user's settings with a list of models for subagents that holds `allow`. */
+function scopeSettings(allow: readonly string[], strict = false): ReadScopeSettings {
+  return () => ({ user: { subagents: { modelScope: { enforce: true, strict, allow } } } });
 }
 
 describe("the user's list of models for subagents", () => {
@@ -538,11 +544,11 @@ describe("the user's list of models for subagents", () => {
     test(`T-04-34: ${words}`, async () => {
       // arrange
       const slot = {};
-      mainSession(slot, SCRIPTED);
+      mainSession(slot, SCRIPTED, {}, settings);
       const ctx = contextOf({ model: VIRTUAL_OPUS });
 
       // act
-      const route = await routeOf(childSession(slot, settings), ctx, requestOf(VIRTUAL_OPUS));
+      const route = await routeOf(childSession(slot), ctx, requestOf(VIRTUAL_OPUS));
 
       // assert
       assert.deepStrictEqual(route, { model, thinkingLevel: "high" });
@@ -552,8 +558,8 @@ describe("the user's list of models for subagents", () => {
   test("T-04-34: a strict list without the session's model fails with a sentence that names the setting", async () => {
     // arrange
     const slot = {};
-    mainSession(slot, SCRIPTED);
-    const pi = childSession(slot, scopeSettings(["faux/claude-haiku-5-5"], true));
+    mainSession(slot, SCRIPTED, {}, scopeSettings(["faux/claude-haiku-5-5"], true));
+    const pi = childSession(slot);
 
     // act & assert
     await assert.rejects(
@@ -566,8 +572,9 @@ describe("the user's list of models for subagents", () => {
 
   test("D-CPL4-09: the list does not govern the main session and its workflow steps", async () => {
     // arrange
-    const pi = recordingPi({ settings: scopeSettings(["faux/claude-opus-4-8"], true) });
-    createMainAgentModels(pi, {}, {}).follow(contextOf({}), SCRIPTED);
+    const pi = recordingPi();
+    const settings = scopeSettings(["faux/claude-opus-4-8"], true);
+    createMainAgentModels(pi, {}, {}, settings).follow(contextOf({}), SCRIPTED);
 
     // act
     const route = await routeOf(pi, contextOf({ model: SCRIPTED }), requestOf(VIRTUAL_OPUS));
@@ -578,6 +585,25 @@ describe("the user's list of models for subagents", () => {
 });
 
 describe("registerBackgroundModels", () => {
+  test("T-04-34: a background child reads the settings of its folder, with Pi's trust in it", async () => {
+    // arrange
+    const pi = recordingPi();
+    const reads: unknown[] = [];
+    const settings: ReadScopeSettings = (cwd, projectTrusted) => {
+      reads.push({ cwd, projectTrusted });
+      return scopeSettings(["faux/claude-opus-4-8"])(cwd, projectTrusted);
+    };
+
+    registerBackgroundModels(pi, {}, {}, settings);
+
+    // act
+    const route = await routeOf(pi, contextOf({ model: VIRTUAL_OPUS }), requestOf(VIRTUAL_OPUS));
+
+    // assert
+    assert.deepStrictEqual(route, { model: OPUS_4_8, thinkingLevel: "high" });
+    assert.deepStrictEqual(reads, [{ cwd: "/project", projectTrusted: true }]);
+  });
+
   test("D-CPL4-09: a background child registers the words and the ids that it inherits, and follows the session that started it", async () => {
     // arrange
     const pi = recordingPi();

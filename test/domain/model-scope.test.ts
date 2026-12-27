@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { modelScopeOf } from "../../extensions/pi-claude-marketplace/domain/model-scope.ts";
+import {
+  modelScopeOf,
+  projectRootPolicyOf,
+} from "../../extensions/pi-claude-marketplace/domain/model-scope.ts";
 
 import type { ModelRef } from "../../extensions/pi-claude-marketplace/domain/claude-model.ts";
 import type { ModelScopeSources } from "../../extensions/pi-claude-marketplace/domain/model-scope.ts";
@@ -22,7 +25,7 @@ function verdictOf(
   settings: unknown,
   sources: ModelScopeSources,
 ): { readonly allowed: string[]; readonly refused: string[] } | undefined {
-  const scope = modelScopeOf(settings, sources);
+  const scope = modelScopeOf({ user: settings }, sources);
   return (
     scope && {
       allowed: MODELS.filter(scope.allows).map(({ id }) => id),
@@ -55,7 +58,10 @@ for (const { words, settings, agent } of [
 ]) {
   test(`D-CPL4-09: ${words}: no scope`, () => {
     // act
-    const scope = modelScopeOf(settings, { ...PARENT, ...(agent === undefined ? {} : { agent }) });
+    const scope = modelScopeOf(
+      { user: settings },
+      { ...PARENT, ...(agent === undefined ? {} : { agent }) },
+    );
 
     // assert
     assert.strictEqual(scope, undefined);
@@ -185,13 +191,66 @@ for (const { words, modelScope, allowed, refused } of [
   });
 }
 
+const USER_LIST = settingsWith({ enforce: true, strict: true, ...HAIKU_ONLY });
+
+for (const { words, project, allowed } of [
+  {
+    words: "a list of the project replaces the user's",
+    project: settingsWith({ enforce: true, ...ANTHROPIC_ONLY }),
+    allowed: ["claude-opus-5-5", "claude-haiku-5-5"],
+  },
+  {
+    words: "a list of the project without enforce ends the user's",
+    project: settingsWith(ANTHROPIC_ONLY),
+    allowed: undefined,
+  },
+  {
+    words: "a project that only turns enforce off ends the user's list",
+    project: settingsWith({ enforce: false }),
+    allowed: undefined,
+  },
+  {
+    words: "a project with an empty modelScope keeps the user's list",
+    project: settingsWith({}),
+    allowed: ["claude-haiku-5-5"],
+  },
+  {
+    words: "a project with other settings keeps the user's list",
+    project: { subagents: { projectRootResolution: "nearest" } },
+    allowed: ["claude-haiku-5-5"],
+  },
+]) {
+  test(`D-CPL4-09: ${words}`, () => {
+    // act
+    const scope = modelScopeOf({ user: USER_LIST, project }, PARENT);
+
+    // assert
+    assert.deepStrictEqual(scope && MODELS.filter(scope.allows).map(({ id }) => id), allowed);
+  });
+}
+
+for (const { value, policy } of [
+  { value: "nearest", policy: "nearest" },
+  { value: "git-root", policy: "git-root" },
+  { value: "other", policy: undefined },
+  { value: undefined, policy: undefined },
+]) {
+  test(`D-CPL4-09: projectRootResolution ${String(value)} gives ${String(policy)}`, () => {
+    // act
+    const named = projectRootPolicyOf({ subagents: { projectRootResolution: value } });
+
+    // assert
+    assert.strictEqual(named, policy);
+  });
+}
+
 test("T-04-35: a pattern with 200 stars answers at once for a long id", { timeout: 1_000 }, () => {
   // arrange
   const pattern = `${"*a".repeat(200)}*b`;
   const long: ModelRef = { provider: "faux", id: "a".repeat(20_000) };
 
   // act
-  const scope = modelScopeOf(settingsWith({ enforce: true, allow: [pattern] }), PARENT);
+  const scope = modelScopeOf({ user: settingsWith({ enforce: true, allow: [pattern] }) }, PARENT);
 
   // assert
   assert.strictEqual(scope?.allows(long), false);

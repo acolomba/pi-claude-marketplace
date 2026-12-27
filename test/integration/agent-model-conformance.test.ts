@@ -563,6 +563,29 @@ function scopedRun(agent: string, task: string, modelScope: object): RealStart {
 }
 
 test(
+  "D-CPL4-09: the subagents.modelScope of the project replaces the user's for our models too",
+  { timeout: FIXTURE_TIMEOUT_MS },
+  async () => {
+    // act
+    const models = await modelsOfStarts({
+      ...TABLE,
+      agents: AGENTS,
+      starts: {
+        "a project's list without enforce": {
+          ...scopedRun("demo:pinned", "project-pinned", { enforce: true, allow: [HAIKU] }),
+          projectSubagentSettings: { modelScope: { allow: [OPUS_4_8] } },
+        },
+      },
+    });
+
+    // assert
+    assert.deepStrictEqual(models, {
+      "a project's list without enforce": { [taskMarker("project-pinned")]: [OPUS_5_5] },
+    });
+  },
+);
+
+test(
   "T-04-34: a subagent on one of our models stays inside the user's subagents.modelScope",
   { timeout: 2 * FIXTURE_TIMEOUT_MS },
   async () => {

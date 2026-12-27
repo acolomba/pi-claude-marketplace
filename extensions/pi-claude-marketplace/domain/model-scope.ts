@@ -6,10 +6,8 @@
 // selects. This module reads the setting by the rules of pi-subagents'
 // `src/runs/shared/model-scope.js`, so that the router can hold a choice to it.
 //
-// Pi gives an extension the settings of the user and of the project merged,
-// key by key, while pi-subagents takes the whole `modelScope` of the project
-// when the project has one. So a project that sets only a part of the list
-// keeps the user's other parts here.
+// The `modelScope` of the project replaces the whole one of the user, as in
+// pi-subagents: a project that sets only a part of it takes over no other part.
 
 import type { ModelRef } from "./claude-model.ts";
 
@@ -18,6 +16,13 @@ const INHERIT_PATTERN = "inherit";
 
 /** The models that the parent session's own model list names. */
 const SCOPED_PATTERN = "scoped";
+
+/** The two settings files that can hold a list, each as parsed JSON, or `undefined` without a file. */
+export interface ModelScopeSettings {
+  readonly user: unknown;
+  /** The settings of the project, which count only while Pi trusts it. */
+  readonly project?: unknown;
+}
 
 /** The user's list of models, while the settings enforce one. */
 export interface ModelScope {
@@ -114,6 +119,30 @@ function matchesPattern(name: string, pattern: string): boolean {
   return text.length - end.length >= position && text.endsWith(end);
 }
 
+function subagentsMember(settings: unknown, key: string): unknown {
+  return objectMember(objectMember(settings, "subagents"), key);
+}
+
+/**
+ * The folder that the settings of a project name as the root of a project, or
+ * `undefined` when they name none.
+ */
+export function projectRootPolicyOf(settings: unknown): "nearest" | "git-root" | undefined {
+  const policy = subagentsMember(settings, "projectRootResolution");
+  return policy === "nearest" || policy === "git-root" ? policy : undefined;
+}
+
+// The `modelScope` that counts. pi-subagents counts one of the project only
+// when it has a key that it knows.
+function modelScopeValue({ user, project }: ModelScopeSettings): unknown {
+  const own = subagentsMember(project, "modelScope");
+  return ["enforce", "strict", "allow", "agents"].some(
+    (key) => objectMember(own, key) !== undefined,
+  )
+    ? own
+    : subagentsMember(user, "modelScope");
+}
+
 /**
  * The list of models that `settings` enforces for a subagent, or `undefined`
  * when it enforces none. The list for all agents and the one of
@@ -121,10 +150,10 @@ function matchesPattern(name: string, pattern: string): boolean {
  * `strict` from the first.
  */
 export function modelScopeOf(
-  settings: unknown,
+  settings: ModelScopeSettings,
   sources: ModelScopeSources,
 ): ModelScope | undefined {
-  const value = objectMember(objectMember(settings, "subagents"), "modelScope");
+  const value = modelScopeValue(settings);
   const shared = ruleOf(value);
   const own =
     sources.agent === undefined
