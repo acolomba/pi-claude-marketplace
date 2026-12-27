@@ -735,37 +735,46 @@ On Windows the names of variables ignore letter case, so compare the upper-case 
 | A5 | The list of removed variables is complete for secrets | Q7c | One more name can be added later |
 | A6 | A background child inherits the variable with the parent's model through pi-subagents' own copy of the environment. The trial proved it for one background call and for `tasks` | Pattern 3 | The child uses the newest version instead of the session's |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **How far must the variable reach?**
    - What we know: the `tool_call` lane covers single calls and `tasks`, and the fork runner covers forks. Workflow children, `/run`, RPC, and the engine stay out.
    - What's unclear: whether criterion 4 accepts the limit. The alternative writes `claude-plugins/default` into each agent file that has no `model`. It reaches every start. But it takes `subagents.defaultModel` of the user out of play, and a strict `modelScope` then stops every plugin agent.
    - Recommendation: the `tool_call` lane, with the limit in the row. An agent with no model should not depend on our extension to start.
+   - RESOLVED: D-CPL4-09 takes the `tool_call` lane, `options.chain` included, and names the limits, those of 2026-12-27 too.
 
 2. **A warning when an older version of the family runs?**
    - What we know: Claude Code shows `This agent switched to Opus 5.5 because its earlier model could not be used.` to the model that started the agent.
    - Recommendation: one debug line and no notice. On Bedrock or Copilot the notice would come in each session, and the user can do nothing.
+   - RESOLVED: D-CPL4-09 ("Step down"): one debug line, no notice.
 
 3. **An id that names no model at all.** Claude Code fails the agent. D-CPL4-05 says that the session's model runs with a warning, and also that Claude Code's behavior wins where Pi allows it.
    - Recommendation: the session's model with the warning. The skill rule D-RG7-03 already does this, and one rule for both is easier to learn. Record it as a decision with that reason, because AGENTS.md asks for one.
+   - RESOLVED: D-CPL4-09 ("Step down") and D-CPL4-05: the session's model, with one warning.
 
 4. **`ANTHROPIC_DEFAULT_OPUS_MODEL` and its siblings.** They change what each alias means, and no row of this phase names them.
    - Recommendation: leave them out. Check that a ledger row exists, and add an open one if not.
+   - RESOLVED: D-CPL4-09: out of scope, and the plan adds the missing rows.
 
 5. **Should an `if` rule fire only on the tool that it names?** Today `Edit(src/**)` also fires on Write, and `Read(…)` on grep, find, and ls. The rows of `hook.if.Edit` and `hook.if.Read` list this as a limit under PLDG-07. The backlog entry does not.
    - Recommendation: include it. The two modes separate `if` from `disallowed-tools` anyway, so it is a second table of tools per mode. It makes a hook run less often, so it needs its own line in the CHANGELOG. If the plan leaves it out, the limits stay as they are.
+   - RESOLVED: D-CPL4-09 includes it, with a line of its own in the CHANGELOG.
 
 6. **`Write(<path>)` in `disallowed-tools`.** Claude Code ignores it.
    - Recommendation: keep it working, as written in Q7b, with a decision row.
+   - RESOLVED: D-CPL4-09 keeps it.
 
 7. **Remove the token from Pi's Bash tool?** Claude Code does so.
    - Recommendation: no. It would need a change of `process.env` or of the command text. Record the limit, and leave the scrub to Phase 7.
+   - RESOLVED: D-CPL4-09 ("Pi's Bash tool"): the limit stands in the row, and Phase 7 decides with PENF-03.
 
 8. **Pi's own `ANTHROPIC_OAUTH_TOKEN`.** It is the counterpart of `CLAUDE_CODE_OAUTH_TOKEN` on Pi, and Claude Code does not know it, so it stays in the environment of a hook.
    - Recommendation: leave it, and name it for Phase 7, where the user can choose what to scrub.
+   - RESOLVED: D-CPL4-09 leaves it to Phase 7, and D-CPL4-08 names it as what stays.
 
 9. **The removal of `--map-model`.** CONTEXT.md leaves it to the maintainer.
    - Recommendation: accept and ignore it now, with no notice, and remove it in a later release.
+   - RESOLVED: D-CPL4-01 accepts and ignores it. The removal stays a question for the maintainer.
 
 ## Proposed split into plans
 

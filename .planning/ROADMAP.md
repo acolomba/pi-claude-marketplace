@@ -317,7 +317,7 @@ Plans:
   3. A `PostModelSwitch` hook that names `claude-opus-5-6` or `claude-sonnet-5-6` runs on a switch to that model, a hook for another model does not, and the install reports no matcher mismatch for these names (PMDL-02).
   4. With `CLAUDE_CODE_SUBAGENT_MODEL` set, a subagent runs on that model wherever Claude Code lets the variable decide (PMDL-03).
   5. An agent runs on the model of its frontmatter with no flag, or PMDL-04 is closed with the maintainer's decision ID (PMDL-04).
-**Plans**: 0/7 plans executed
+**Plans**: 0/9 plans executed
 
 Plans:
 **Wave 1**
@@ -326,14 +326,20 @@ Plans:
 - [ ] 04-03-PLAN.md — Match the paths of an `if` rule and of `disallowed-tools` as Claude Code does, and run a hook only for the tool that its rule names.
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 04-04-PLAN.md — Choose the real model when a subagent starts, with virtual models of Pi, and prove it with real subagents for each way to start one.
+- [ ] 04-04-PLAN.md — Choose the real model when a subagent starts, with virtual models of Pi that keep to the user's model scope, and prove it with real subagents for each way to start one.
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 04-05-PLAN.md — Run every plugin agent on the model of its file with no flag, forks included, with one warning when that model cannot run.
+- [ ] 04-05-PLAN.md — Keep the new models out of hook inputs, skills, and prompt hooks, which need a real one, and record the route with its limits.
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 04-06-PLAN.md — Accept `--map-model` without any effect, in every layer, in both README files, and in the requirements document.
-- [ ] 04-07-PLAN.md — Let `CLAUDE_CODE_SUBAGENT_MODEL` select the model of plugin agents and forks where neither the call nor a file names one.
+- [ ] 04-06-PLAN.md — Run every plugin agent on the model of its file with no flag, as a fork and as a step of a workflow too.
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 04-07-PLAN.md — Warn once when the model of an agent cannot run, and put the real model into a call under a capability ceiling and under the user's model scope.
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 04-08-PLAN.md — Accept `--map-model` without any effect, in every layer, in both README files, and in the requirements document.
+- [ ] 04-09-PLAN.md — Let `CLAUDE_CODE_SUBAGENT_MODEL` select the model of plugin agents and forks where neither the call nor a file names one.
 
 #### Phase 5: Plugin Names, Manifest, and Catalog
 
