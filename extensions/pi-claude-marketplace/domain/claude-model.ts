@@ -8,10 +8,21 @@
 // Pi model exactly as `provider/id` is that model. The rule reads the snapshot
 // that the caller takes of Pi's registry, which is in memory (NFR-5).
 //
+// D-CPL4-02: when no provider with a key offers the version that a value
+// names, the next older version of its family is tried, across all providers.
+// The step never leaves the family.
+//
+// D-CPL4-09: Claude Code keeps an agent on the version of the session's model
+// when the agent names that model's family. The rule does not hold for a skill
+// or a hook, so it is not here.
+//
 // D-RG7-03: a value that names no Pi model, `default` included, gives
 // `unknown`, and one that only models without a key match gives `no-key`.
 
-import { canonicalModelName } from "./components/hooks/claude-model-names.ts";
+import {
+  CLAUDE_MODEL_NAME_LIST,
+  canonicalModelName,
+} from "./components/hooks/claude-model-names.ts";
 
 /**
  * AG-7 / D-CF4-07 as amended by D-PG1-15: Claude Code's model aliases,
@@ -25,13 +36,44 @@ import { canonicalModelName } from "./components/hooks/claude-model-names.ts";
  * preferred.
  */
 const MODEL_MAP: ReadonlyMap<string, string> = new Map([
-  ["sonnet", "claude-sonnet-5-5"],
-  ["opusplan", "claude-sonnet-5-5"],
-  ["opus", "claude-opus-5-5"],
+  ["sonnet", "claude-sonnet-5-6"],
+  ["opusplan", "claude-sonnet-5-6"],
+  ["opus", "claude-opus-5-6"],
   ["haiku", "claude-haiku-5-5"],
   ["fable", "claude-fable-5-2"],
-  ["best", "claude-opus-5-5"],
+  ["best", "claude-opus-5-6"],
 ]);
+
+/** The word `haiku` selects this model when the session runs on Bedrock (D-CPL4-02). */
+const BEDROCK_HAIKU = "claude-haiku-4-5";
+const BEDROCK_PROVIDER = "amazon-bedrock";
+
+/** The versions whose ids Claude Code moves to the model that `opus` selects (D-CPL4-02). */
+const RETIRED_NAMES: ReadonlySet<string> = new Set(["claude-opus-4-0", "claude-opus-4-1"]);
+
+/** A name of the table with its family and its version, such as `opus` and 5.5. */
+interface ModelVersion {
+  readonly name: string;
+  readonly family: string;
+  readonly major: number;
+  readonly minor: number;
+}
+
+/**
+ * The version that a name of the table states, wherever its numbers stand, or
+ * nothing for a name without a number, which is no step of its family.
+ */
+function versionOf(name: string): readonly ModelVersion[] {
+  const parts = name.split("-").slice(1);
+  const [major, minor = 0] = parts.filter((part) => /^\d+$/.test(part)).map(Number);
+  const family = parts.filter((part) => !/^\d+$/.test(part)).join("-");
+  return major === undefined ? [] : [{ name, family, major, minor }];
+}
+
+/** Each version of each family, newest first. The table's own order is not by number. */
+const VERSIONS: readonly ModelVersion[] = CLAUDE_MODEL_NAME_LIST.flatMap((name) =>
+  versionOf(name),
+).sort((a, b) => b.major - a.major || b.minor - a.minor);
 
 /** The suffix of Claude Code's one-million-token context aliases. */
 const LONG_CONTEXT_SUFFIX = "[1m]";
@@ -66,10 +108,14 @@ export interface ModelSnapshot<M> {
   readonly available: readonly M[];
 }
 
-/** What a `model` value gives a run: no model, a model, or why no model can run. */
+/**
+ * What a `model` value gives a run: no model, a model, or why no model can run.
+ * `wanted` is the name that the value asked for, and it is there only when the
+ * model has another version. Callers write it to the debug log (D-CPL4-09).
+ */
 export type ModelChoice<M> =
   | { readonly kind: "none" }
-  | { readonly kind: "model"; readonly model: M }
+  | { readonly kind: "model"; readonly model: M; readonly wanted?: string }
   | { readonly kind: "unavailable"; readonly reason: "unknown" | "no-key" };
 
 /** A Pi model as its provider and id name it. */
@@ -82,6 +128,8 @@ export interface ModelRef {
 interface MappedName {
   readonly mapped: string;
   readonly name: string | undefined;
+  /** The name that the value asked for, when this one is another version of its family. */
+  readonly wanted?: string;
 }
 
 const NO_MODEL = { kind: "none" } as const;
@@ -120,15 +168,40 @@ function exactChoice<M extends ModelRef>(
   return snapshot.all.some((candidate) => isModel(candidate, provider, id)) ? NO_KEY : undefined;
 }
 
-/** The mapped id of a word of the table or of a `claude-` id, with one `[1m]` left out. */
-function mappedName(value: string): MappedName | undefined {
+/**
+ * The other versions of the family of `name` that can stand in for it, newest
+ * first: the older ones, or with `anyVersion` the newer ones too. A name
+ * without a version has no family, so nothing can stand in for it.
+ */
+function otherVersions(name: string, anyVersion: boolean): readonly MappedName[] {
+  const start = VERSIONS.findIndex((version) => version.name === name);
+  const family = VERSIONS[start]?.family;
+  return VERSIONS.slice(anyVersion ? 0 : start + 1)
+    .filter((version) => version.family === family && version.name !== name)
+    .map((version) => ({ mapped: version.name, name: version.name, wanted: name }));
+}
+
+/**
+ * D-CPL4-02: the names to try for a word of the table or for a `claude-` id,
+ * first choice first, with one `[1m]` left out. A value that is neither gives
+ * none, and an id with no name of the table gives only itself.
+ */
+function namesToTry(value: string, sessionProvider: string | undefined): readonly MappedName[] {
   const plain = value.toLowerCase().endsWith(LONG_CONTEXT_SUFFIX)
     ? value.slice(0, -LONG_CONTEXT_SUFFIX.length)
     : value;
-  const mapped = aliasModel(value) ?? fullModelId(plain);
-  return mapped === undefined
-    ? undefined
-    : { mapped: foldedId(mapped), name: canonicalModelName(mapped) };
+  const alias = aliasModel(value);
+  const bedrockHaiku = alias === MODEL_MAP.get("haiku") && sessionProvider === BEDROCK_PROVIDER;
+  const mapped = bedrockHaiku ? BEDROCK_HAIKU : (alias ?? fullModelId(plain));
+  if (mapped === undefined) {
+    return [];
+  }
+
+  const name = canonicalModelName(mapped);
+  const first = { mapped: foldedId(mapped), name };
+  return name === undefined
+    ? [first]
+    : [first, ...otherVersions(name, bedrockHaiku || RETIRED_NAMES.has(name))];
 }
 
 function namesModel(id: string, { mapped, name }: MappedName): boolean {
@@ -200,6 +273,9 @@ function bestCandidate<M extends ModelRef>(
  * D-RG7-02: the Pi model of the snapshot that a frontmatter `model` value
  * names. A value that is not a string, is empty, or is `inherit` gives no
  * model. The model returned is the object of `snapshot.available`.
+ * D-CPL4-02: one version is tried across all providers with a key before the
+ * next version of the family, so a newer version of another provider wins over
+ * an older one of the session's provider.
  */
 export function resolveClaudeModel<M extends ModelRef>(
   raw: unknown,
@@ -219,15 +295,21 @@ export function resolveClaudeModel<M extends ModelRef>(
     return exact;
   }
 
-  const name = mappedName(value);
-  if (name === undefined || !snapshot.all.some((model) => namesModel(model.id, name))) {
-    return UNKNOWN;
+  const names = namesToTry(value, snapshot.session?.provider);
+  for (const name of names) {
+    const model = bestCandidate(
+      snapshot.available.filter((candidate) => namesModel(candidate.id, name)),
+      name,
+      snapshot,
+    );
+    if (model !== undefined) {
+      return name.wanted === undefined
+        ? { kind: "model", model }
+        : { kind: "model", model, wanted: name.wanted };
+    }
   }
 
-  const model = bestCandidate(
-    snapshot.available.filter((candidate) => namesModel(candidate.id, name)),
-    name,
-    snapshot,
-  );
-  return model === undefined ? NO_KEY : { kind: "model", model };
+  return names.some((name) => snapshot.all.some((model) => namesModel(model.id, name)))
+    ? NO_KEY
+    : UNKNOWN;
 }

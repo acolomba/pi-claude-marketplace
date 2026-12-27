@@ -74,6 +74,60 @@ Feature: Hook model switch
       | call | role | text  |
       | 1    | user | hello |
 
+  Scenario: A PostModelSwitch regular expression runs its hook on a switch to a model whose name it matches
+    Given pi runs with the scripted model and the extra model "claude-opus-4-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name   | event           | matcher    |
+      | opus   | PostModelSwitch | .*opus.*   |
+      | sonnet | PostModelSwitch | .*sonnet.* |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "claude-opus-4-6" and prompts "hello"
+    Then the hooks record these runs:
+      | event           | session | from model | to model        | requested model | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | faux-1     | claude-opus-4-6 | claude-opus-4-6 | sdk    | 0              | {project dir} |                 | opus      | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |
+
+  Scenario Outline: A PostModelSwitch hook that names a 5.6 model runs on a switch to that model and one that names the 5.5 model does not
+    Given pi runs with the scripted model and the extra model "<model>"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these hooks, each recording its runs:
+      | name  | event           | matcher         |
+      | named | PostModelSwitch | <matcher>       |
+      | other | PostModelSwitch | <other matcher> |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user switches the model to "<model>" and prompts "hello"
+    Then the hooks record these runs:
+      | event           | session | from model | to model | requested model | source | context tokens | cwd           | transcript path | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID |
+      | PostModelSwitch | first   | faux-1     | <model>  | <model>         | sdk    | 0              | {project dir} |                 | named     | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   |
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |
+
+    Examples:
+      | model                        | matcher           | other matcher     |
+      | claude-opus-5-6              | claude-opus-5-6   | claude-opus-5-5   |
+      | claude-sonnet-5-6            | claude-sonnet-5-6 | claude-sonnet-5-5 |
+      | us.anthropic.claude-opus-5-6 | claude-opus-5-6   | claude-opus-5-5   |
+
   Scenario: Continuing a saved session on another model runs the PostModelSwitch hook with source resume after the SessionStart hook
     Given the user's pi settings name "faux-1" as the default model
     Given pi runs with the scripted model and the extra model "claude-opus-4-6" and saves its session
@@ -714,6 +768,25 @@ Feature: Hook model switch
     Then the result lists these plugins:
       | marketplace name | marketplace scope | id            | name | status    | reasons               | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed | hook matcher mismatch | project | 1.0.0   |
+
+  Scenario: A plugin whose PostModelSwitch matchers name the 5.6 models installs with no hook matcher mismatch
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file "hooks/hooks.json" with this text:
+      """
+      { "hooks": { "PostModelSwitch": [{ "matcher": "claude-opus-5-6", "hooks": [{ "type": "command", "command": "true" }] }, { "matcher": "claude-sonnet-5-6", "hooks": [{ "type": "command", "command": "true" }] }] } }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    When the user runs "/claude:plugin install demo@fixtures --scope project"
+    Then the result has these fields:
+      | kind         | cascade |
+      | severity     | info    |
+      | needs reload | true    |
+    Then the result lists these plugins:
+      | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
+      | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
 
   Scenario: A plugin whose PostModelSwitch regular expression matches no Claude Code model name reports a hook matcher mismatch
     Given the marketplace "fixtures" is published as a dir source

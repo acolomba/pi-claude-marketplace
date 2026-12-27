@@ -175,7 +175,7 @@ describe("convertAgent", () => {
       sourceFields: {
         model: "sonnet",
       },
-      expectedMapping: "model: claude-sonnet-5-5\ntools: read\n",
+      expectedMapping: "model: claude-sonnet-5-6\ntools: read\n",
       expectedModelProvenance: "  originalModel: sonnet\n",
       expectedOriginalModel: {
         originalModel: "sonnet",
@@ -186,7 +186,7 @@ describe("convertAgent", () => {
       sourceFields: {
         model: "opus",
       },
-      expectedMapping: "model: claude-opus-5-5\ntools: read\n",
+      expectedMapping: "model: claude-opus-5-6\ntools: read\n",
       expectedModelProvenance: "  originalModel: opus\n",
       expectedOriginalModel: {
         originalModel: "opus",
@@ -386,7 +386,7 @@ Review files.
 name: spec-tree:changes-reviewer
 description: Reviews changes
 aliases: pi-claude-marketplace-spec-tree-changes-reviewer
-model: claude-sonnet-5-5
+model: claude-sonnet-5-6
 tools: bash,read
 thinking: high
 skills: spec-tree-review-changes
@@ -567,43 +567,43 @@ Review files.
     },
     {
       sourceModel: "sonnet",
-      expectedModelLine: "model: claude-sonnet-5-5",
+      expectedModelLine: "model: claude-sonnet-5-6",
       expectedOriginalModel: "sonnet",
       expectedWarnings: [],
     },
     {
       sourceModel: "SONNET",
-      expectedModelLine: "model: claude-sonnet-5-5",
+      expectedModelLine: "model: claude-sonnet-5-6",
       expectedOriginalModel: "SONNET",
       expectedWarnings: [],
     },
     {
       sourceModel: "opusplan",
-      expectedModelLine: "model: claude-sonnet-5-5",
+      expectedModelLine: "model: claude-sonnet-5-6",
       expectedOriginalModel: "opusplan",
       expectedWarnings: [],
     },
     {
       sourceModel: "sonnet[1m]",
-      expectedModelLine: "model: claude-sonnet-5-5",
+      expectedModelLine: "model: claude-sonnet-5-6",
       expectedOriginalModel: "sonnet[1m]",
       expectedWarnings: [],
     },
     {
       sourceModel: "Sonnet[1M]",
-      expectedModelLine: "model: claude-sonnet-5-5",
+      expectedModelLine: "model: claude-sonnet-5-6",
       expectedOriginalModel: "Sonnet[1M]",
       expectedWarnings: [],
     },
     {
       sourceModel: "opus",
-      expectedModelLine: "model: claude-opus-5-5",
+      expectedModelLine: "model: claude-opus-5-6",
       expectedOriginalModel: "opus",
       expectedWarnings: [],
     },
     {
       sourceModel: "opus[1m]",
-      expectedModelLine: "model: claude-opus-5-5",
+      expectedModelLine: "model: claude-opus-5-6",
       expectedOriginalModel: "opus[1m]",
       expectedWarnings: [],
     },
@@ -627,7 +627,7 @@ Review files.
     },
     {
       sourceModel: "best",
-      expectedModelLine: "model: claude-opus-5-5",
+      expectedModelLine: "model: claude-opus-5-6",
       expectedOriginalModel: "best",
       expectedWarnings: [],
     },

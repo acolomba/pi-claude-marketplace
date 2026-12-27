@@ -6,6 +6,8 @@
 //
 // D-RG7-03: a value that this user cannot run leaves the start on the
 // session's model, and one warning diagnostic names the start and the value.
+// D-CPL4-09: a value that gives another version of its family writes one debug
+// line and shows no notice.
 // IL-2: the warning goes through the notify chokepoint, in the command-origin
 // run that a fork's notice uses.
 
@@ -38,7 +40,8 @@ function unavailableLine(reason: UnavailableReason, raw: string): string {
  * registry. D-RG7-03: a value that names no model this user can run also
  * sends one warning diagnostic about `subject`. NFR-2: the function never
  * throws, because its callers have already run the body's `!` commands; a
- * registry read or a warning that throws writes one debug line.
+ * registry read or a warning that throws writes one debug line, and so does a
+ * model of another version than the value asks for (D-CPL4-09).
  */
 export function resolveRunModel(
   pi: ExtensionAPI,
@@ -80,5 +83,17 @@ export function resolveRunModel(
     }
   }
 
-  return choice.kind === "model" ? choice.model : undefined;
+  if (choice.kind !== "model") {
+    return undefined;
+  }
+
+  const { model, wanted } = choice;
+  if (wanted !== undefined) {
+    hookDebugLog(
+      `model ${shownValue(raw)}: no provider with a key offers ${wanted}, so ${model.provider}/${model.id} runs`,
+      "run-settings",
+    );
+  }
+
+  return model;
 }

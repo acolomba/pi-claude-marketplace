@@ -669,10 +669,15 @@
     },
     {
       "id": "skill.behavior.model-alias-selects-the-current-model",
-      "capability": "Runs a skill or command on the current model of a family when its `model` is an alias such as `opus` or `sonnet`.",
-      "state": "open",
-      "requirement": "PMDL-01",
-      "note": "Today `opus` and `sonnet` select Opus 5.5 and Sonnet 5.5. Claude Code selects 5.6 of both.",
+      "capability": "Runs a skill or command on the current model of a family when its `model` is an alias such as `opus` or `sonnet`, and on the current Opus when it is an id of Opus 4.0 or 4.1.",
+      "state": "shipped",
+      "scenarios": [
+        "features/skill/run-model.feature :: A typed skill whose model is an alias runs on the newest model of the family",
+        "features/skill/run-model.feature :: A typed skill runs on the next older model of the family when pi lacks the one that its model names",
+        "features/skill/run-model.feature :: A typed skill that names a retired Opus runs on the newest Opus",
+        "features/slash-command/manifest-forms.feature :: A command map entry's model runs the command on that model"
+      ],
+      "note": "An id of Opus 4.0 or 4.1 keeps its own version when a provider with a key still offers it.",
       "claudeCode": "2.1.358",
       "source": "https://code.claude.com/docs/en/model-config#model-aliases"
     },

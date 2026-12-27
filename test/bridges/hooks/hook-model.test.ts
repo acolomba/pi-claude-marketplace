@@ -10,13 +10,13 @@ import { createPromptRegistry } from "./prompt-registry.ts";
 const SESSION = piModel(false);
 const HAIKU = { ...SESSION, id: "claude-haiku-5-5" };
 const REMOTE = { ...HAIKU, provider: "other" };
-const SONNET = { ...SESSION, id: "claude-sonnet-5-5", provider: "other" };
+const SONNET = { ...SESSION, id: "claude-sonnet-5-6", provider: "other" };
 const VIRTUAL = { ...SESSION, id: "router", provider: "virtual", api: "pi-virtual" };
 
 for (const [label, raw, expected] of [
   ["the default", undefined, HAIKU],
   ["an explicit alias", "sonnet", SONNET],
-  ["a full id", "claude-sonnet-5-5", SONNET],
+  ["a full id", "claude-sonnet-5-6", SONNET],
   ["an exact provider and model", "other/claude-haiku-5-5", REMOTE],
   ["a virtual route", "virtual/router", VIRTUAL],
 ] as const) {
@@ -37,7 +37,7 @@ for (const [label, raw, expected] of [
   });
 }
 
-for (const raw of ["secret/route", 42, "other/claude-sonnet-5-5"]) {
+for (const raw of ["secret/route", 42, "other/claude-sonnet-5-6"]) {
   test(`reports one safe fallback for ${raw}`, (t) => {
     // arrange
     const { ctx } = createPromptRegistry(
@@ -68,7 +68,7 @@ test("reports an unavailable agent model without revealing the request", (t) => 
   const diagnostics = captureDebugLog(t);
 
   // act
-  const selected = selectPromptModel("other/claude-sonnet-5-5", ctx, "agent");
+  const selected = selectPromptModel("other/claude-sonnet-5-6", ctx, "agent");
 
   // assert
   assert.strictEqual(selected, HAIKU);
@@ -90,6 +90,61 @@ test("keeps the session model when only another provider offers a keyed Haiku", 
   // assert
   assert.strictEqual(selected, SESSION);
   assert.strictEqual(agent, SESSION);
+});
+
+test("D-CPL4-02: the default is an older Haiku of the session provider, with one debug line per check", (t) => {
+  // arrange
+  const older = { ...SESSION, id: "claude-haiku-4-5" };
+  const { ctx } = createPromptRegistry(SESSION, [SESSION, REMOTE, older]);
+  const diagnostics = captureDebugLog(t);
+
+  // act
+  const selected = selectPromptModel(undefined, ctx);
+  const agent = selectPromptModel(undefined, ctx, "agent");
+
+  // assert
+  assert.strictEqual(selected, older);
+  assert.strictEqual(agent, older);
+  assert.deepStrictEqual(diagnostics, [
+    `[hooks] prompt: default model: the session provider lacks claude-haiku-5-5, so ${SESSION.provider}/claude-haiku-4-5 runs`,
+    `[hooks] agent: default model: the session provider lacks claude-haiku-5-5, so ${SESSION.provider}/claude-haiku-4-5 runs`,
+  ]);
+});
+
+test("D-CPL4-02: the default of a session on Bedrock is Haiku 4.5, with no debug line", (t) => {
+  // arrange
+  const session = {
+    ...SESSION,
+    id: "us.anthropic.claude-opus-4-6-v1",
+    provider: "amazon-bedrock",
+  };
+  const newer = { ...session, id: "us.anthropic.claude-haiku-5-5" };
+  const older = { ...session, id: "us.anthropic.claude-haiku-4-5-20251001-v1:0" };
+  const { ctx } = createPromptRegistry(session, [session, newer, older]);
+  const diagnostics = captureDebugLog(t);
+
+  // act
+  const selected = selectPromptModel(undefined, ctx);
+
+  // assert
+  assert.strictEqual(selected, older);
+  assert.deepStrictEqual(diagnostics, []);
+});
+
+test("D-CPL4-09: a requested model that gives an older version writes one debug line", (t) => {
+  // arrange
+  const older = { ...SONNET, id: "claude-sonnet-5-5" };
+  const { ctx } = createPromptRegistry(SESSION, [SESSION, HAIKU, older]);
+  const diagnostics = captureDebugLog(t);
+
+  // act
+  const selected = selectPromptModel("\tsonnet", ctx, "agent");
+
+  // assert
+  assert.strictEqual(selected, older);
+  assert.deepStrictEqual(diagnostics, [
+    '[hooks] agent: requested model "\\tsonnet": no provider with a key offers claude-sonnet-5-6, so other/claude-sonnet-5-5 runs',
+  ]);
 });
 
 test("uses no default when the session provider is unavailable", () => {

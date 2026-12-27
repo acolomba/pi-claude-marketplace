@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+- Claude model names, path rules, and plugin sources now work as in Claude Code.
+
+  - `opus` and `best` now select Opus 5.6, and `sonnet` and `opusplan` select Sonnet 5.6, in skills, commands, and hooks.
+  - If no provider with a key offers that version, the next older version of the same family runs. Before, the session's model ran.
+  - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if no provider with a key offers their own version.
+  - A `PostModelSwitch` hook can now name `claude-opus-5-6` or `claude-sonnet-5-6` in its matcher.
+  - A `prompt` or `agent` hook without a model now uses an older Haiku if the session's provider lacks the newest one.
+
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 
 - Pi's `/` menu now suggests plugin skill and command aliases before you type a colon. Skill aliases replace the matching `/skill:` rows. Thanks to @rakesh-vs, who reported #389. (#392)
