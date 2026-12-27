@@ -240,7 +240,6 @@ export interface ThreePhaseArgsBase {
   readonly completionCache: CompletionCache;
   /** D-08-06: the environment the update stages MCP servers with. */
   readonly env: ClaudeEnv;
-  readonly mapModel?: boolean;
   readonly local?: boolean;
   readonly partial?: boolean;
   /**

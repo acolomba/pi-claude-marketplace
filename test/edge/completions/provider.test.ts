@@ -565,7 +565,7 @@ test("TC-3 prepends the global scope flag before a verb's own completable flags"
     {
       label: "--map-model",
       value: "install --map-model ",
-      description: "Enable model field mapping in generated agents (default: omit)",
+      description: "Accepted, but has no effect: an agent runs on the model of its file",
     },
     {
       label: "--partial",
@@ -761,7 +761,7 @@ test("TC-3 narrows the flag entries by the typed long-flag prefix", async (t) =>
     {
       label: "--map-model",
       value: "install --map-model ",
-      description: "Enable model field mapping in generated agents (default: omit)",
+      description: "Accepted, but has no effect: an agent runs on the model of its file",
     },
   ]);
 });

@@ -118,7 +118,6 @@ export interface UpdatePluginsOptions {
   /** SG-SSH-02: the ssh probe the marketplace sync plans with; the user's own by default. */
   readonly gitHubSsh?: GitHubSshOps;
   readonly cloneCacheSeam?: UpdateCloneCacheSeam;
-  readonly mapModel?: boolean;
   readonly local?: boolean;
   readonly partial?: boolean;
   /**

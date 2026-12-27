@@ -179,15 +179,18 @@ const LIMIT_FLAG_ENTRY: FlagEntry = {
   complete: true,
 };
 
+// D-CPL4-01: the handlers accept the flag, so that a script that passes it still
+// runs, and read nothing from it. Whether the flag goes is open.
+const MAP_MODEL_FLAG_ENTRY: FlagEntry = {
+  name: "--map-model",
+  description: "Accepted, but has no effect: an agent runs on the model of its file",
+  parse: true,
+  complete: true,
+};
+
 const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
   install: [
-    // AG-7 opt-in: `--map-model` surfaces as a completion suggestion.
-    {
-      name: "--map-model",
-      description: "Enable model field mapping in generated agents (default: omit)",
-      parse: true,
-      complete: true,
-    },
+    MAP_MODEL_FLAG_ENTRY,
     // LIST-02 / D-67-02: `--partial` widens the install candidate set (available +
     // partially-available); FORCE-05 excludes unavailable.
     {
@@ -199,12 +202,7 @@ const CATALOG: Record<CatalogVerb, readonly FlagEntry[]> = {
     WRITE_TARGET_FLAG_ENTRY,
   ],
   update: [
-    {
-      name: "--map-model",
-      description: "Enable model field mapping in generated agents (default: omit)",
-      parse: true,
-      complete: true,
-    },
+    MAP_MODEL_FLAG_ENTRY,
     {
       name: "--partial",
       description: "Install over collisions and unsupported components (not unavailable)",

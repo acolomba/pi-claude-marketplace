@@ -21,6 +21,15 @@ Feature: Plugin install
       | marketplace name | marketplace scope | id            | name | status    | reasons | scope   | version |
       | fixtures         | project           | demo@fixtures | demo | installed |         | project | 1.0.0   |
 
+  Scenario: Install completes its flags
+    When the user requests plugin completions for "install -"
+    Then the plugin completion set for "install -" contains these suggestions:
+      | label       | value                  | description                                                                                      |
+      | --scope     | "install --scope "     | Scope: user or project                                                                           |
+      | --map-model | "install --map-model " | Accepted, but has no effect: an agent runs on the model of its file                              |
+      | --partial   | "install --partial "   | Install over collisions and unsupported components (not unavailable)                             |
+      | --local     | "install --local "     | Write to the local config (claude-plugins.local.json), not the base config (claude-plugins.json) |
+
   Scenario: An install records the options a plugin declares (D-PG10-23)
     Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
       """

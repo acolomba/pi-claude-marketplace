@@ -15285,7 +15285,7 @@ test("orchestrated install reports when the state write does not retain its fres
   });
 });
 
-test("install forwards explicit map-model and version-pin entrypoint options", async () => {
+test("install forwards an explicit version pin from the entrypoint options", async () => {
   await withHermeticHome(async ({ installPlugin }) => {
     const cwd = await mkdtemp(path.join(tmpdir(), "install-explicit-options-"));
     try {
@@ -15303,7 +15303,6 @@ test("install forwards explicit map-model and version-pin entrypoint options", a
       const outcome = await installPlugin({
         ctx,
         cwd,
-        mapModel: false,
         marketplace: "mp",
         notifications: { mode: "orchestrated" },
         run,

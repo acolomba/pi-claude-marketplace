@@ -145,17 +145,6 @@ export interface InstallPluginOptions {
   readonly plugin: string;
   readonly notifications?: InstallPluginNotifications;
   /**
-   * AG-7 opt-in flag. Default false: generated agents omit `model:` and
-   * Pi picks its own default. The edge handler sets this to `true` only
-   * when the user supplies `--map-model` on `/claude:plugin install`.
-   *
-   * RESV-01: applies CASCADE-WIDE. It states how the user wants generated
-   * agents written, and a cascade that wrote the requesting plugin's agents
-   * one way and its dependencies' another would produce one install under two
-   * policies.
-   */
-  readonly mapModel?: boolean;
-  /**
    * D-65-03: when true, the install preflight selects `requirePartialInstallable`
    * instead of `requireInstallable`, widening the gate to admit the
    * `partially-available` arm so its supported components materialize (the unsupported
