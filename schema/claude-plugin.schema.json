@@ -3373,10 +3373,10 @@
                   "server": { "type": "string" },
                   "marketplace": { "type": "string" },
                   "names": { "type": "array", "items": { "type": "string" } },
-                  "sensitive": { "type": "array", "items": { "type": "string" } },
                   "undeclared": { "type": "array", "items": { "type": "string" } },
                   "reason": {
                     "anyOf": [
+                      { "type": "string", "const": "secret" },
                       { "type": "string", "const": "unreadable" },
                       { "type": "string", "const": "refused" },
                       { "type": "string", "const": "too-long" },

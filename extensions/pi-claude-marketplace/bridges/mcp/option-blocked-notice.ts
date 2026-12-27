@@ -2,8 +2,9 @@
 //
 // D-PO1-05: the notice of a plugin server that its options hold back. The
 // stage and `/claude:plugin configure` both build it here. It says which of
-// its keys are sensitive and which the plugin does not declare, because the
-// user cannot save those with `configure` (D-PO1-07).
+// its keys the plugin does not declare, because the user cannot save those with
+// `configure` (D-PO1-07). It does not say which are sensitive: they have the
+// reason `secret`, which names no other key (D-PO4-04).
 
 import { unsavableOptionsOf } from "../../domain/user-config.ts";
 
@@ -23,7 +24,7 @@ export function optionBlockedNotice(
   block: McpOptionBlock,
   options: ResolvedOptions,
 ): McpOptionBlockedNotice {
-  const { sensitive, undeclared } = unsavableOptionsOf(block.keys, options);
+  const { undeclared } = unsavableOptionsOf(block.keys, options);
   return {
     kind: "option-blocked",
     scope,
@@ -33,7 +34,6 @@ export function optionBlockedNotice(
     server,
     names: block.keys,
     reason: block.reason,
-    ...(sensitive.length === 0 ? {} : { sensitive }),
     ...(undeclared.length === 0 ? {} : { undeclared }),
   };
 }

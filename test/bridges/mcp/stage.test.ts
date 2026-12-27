@@ -3328,6 +3328,69 @@ describe("prepareStageMcpServers", () => {
     );
   });
 
+  for (const { title, saved } of [
+    { title: "a saved secret", saved: { token: "dummy-value-7" } },
+    { title: "a missing secret", saved: {} },
+  ]) {
+    test(`D-PO4-04: holds back a server that names ${title}, with the variable in its entry and no value`, async (t) => {
+      // arrange
+      const { cwd, locations } = await createProjectScope(t, "mcp-stage-secret-");
+      const options = resolveOptions(
+        {
+          token: {
+            type: "string",
+            title: "Token",
+            description: "The token.",
+            required: true,
+            sensitive: true,
+          },
+        },
+        { kind: "values", values: new Map(Object.entries(saved)) },
+      );
+
+      // act
+      const prepared = await prepareStageMcpServers({
+        locations,
+        cwd,
+        marketplaceName: "catalog",
+        pluginName: "acme",
+        pluginRoot: path.join(cwd, "plugins", "acme"),
+        pluginData: path.join(cwd, "data", "acme"),
+        env: {},
+        options,
+        servers: { keyed: { command: "node", args: ["--token", "${user_config.token}"] } },
+      });
+
+      // assert
+      assert.ok(prepared.kind === "staged");
+      assert.deepStrictEqual(
+        { doc: prepared._nextDoc, notices: prepared.result.notices },
+        {
+          doc: {
+            mcpServers: {
+              plugin_acme_keyed_: heldBackEntry(cwd, {
+                command: "node",
+                args: ["--token", `\${${OWNED_TOKEN}}`],
+              }),
+            },
+          },
+          notices: [
+            {
+              kind: "option-blocked",
+              scope: "project",
+              file: "mcp-adapter.json",
+              plugin: "acme",
+              server: "keyed",
+              marketplace: "catalog",
+              names: ["token"],
+              reason: "secret",
+            },
+          ],
+        },
+      );
+    });
+  }
+
   test("D-PO1-05: a restage of a server whose option lost its value replaces its running entry with a held-back one", async (t) => {
     // arrange
     const { cwd, locations } = await createProjectScope(t, "mcp-stage-option-blocked-lost-");

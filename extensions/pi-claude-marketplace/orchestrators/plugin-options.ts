@@ -126,7 +126,7 @@ async function keptServerKeys(
       const mcpValues = new Map([...named.map((key) => [key, ""] as const), ...values]);
       return [
         ...named.filter((key) => !values.has(key)),
-        ...(mcpOptionBlock(config, { mcpValues }, env)?.keys ?? []),
+        ...(mcpOptionBlock(config, { mcpValues, sensitive: new Set() }, env)?.keys ?? []),
       ];
     }),
   );

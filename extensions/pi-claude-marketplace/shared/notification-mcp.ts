@@ -107,6 +107,7 @@ function mcpCaFileRemovedLine(notice: McpCaFileRemovedNotice): string {
 // D-PO1-05 / D-PG10-11: why the line says that the server is held back, for
 // each reason.
 const OPTION_BLOCKED_CAUSES = {
+  secret: "it names secret plugin options, and this server cannot get a secret yet",
   unreadable: "the saved option values in claude-plugins.json cannot be read",
   refused: "the saved values of these plugin options cannot be used",
   "too-long":
@@ -116,34 +117,39 @@ const OPTION_BLOCKED_CAUSES = {
 } as const satisfies Record<McpOptionBlockedNotice["reason"], string>;
 
 /**
- * The keys of a notice whose saved value is the fault. A key that the plugin
- * does not declare has no default, so its value is always a saved one.
+ * What the user does about the keys of a notice. No step of the user starts a
+ * server that names a secret yet (D-PO4-04).
  */
-function savedFaultsOf({
-  names,
-  reason,
-  undeclared = [],
-}: McpOptionBlockedNotice): readonly string[] {
-  if (reason === "refused") {
-    return names;
+function optionBlockedRemedies(
+  notice: McpOptionBlockedNotice,
+  keys: readonly string[],
+): readonly string[] {
+  switch (notice.reason) {
+    case "secret":
+      return [];
+    case "unreadable":
+      return [CORRECT_SAVED_OPTIONS];
+    case "refused":
+    case "too-long":
+    case "unset":
+    case "home-path": {
+      const undeclared = (notice.undeclared ?? []).map(printable);
+      return optionRemedies({
+        id: printable(`${notice.plugin}@${notice.marketplace}`),
+        keys,
+        // A key that the plugin does not declare has no default, so its value is a saved one.
+        savedRefused: notice.reason === "unset" ? [] : undeclared,
+        sensitive: [],
+        undeclared,
+      });
+    }
   }
-
-  return reason === "unset" ? [] : undeclared;
 }
 
 function mcpOptionBlockedLine(notice: McpOptionBlockedNotice): string {
   const keys = notice.names.map(printable);
-  const remedies =
-    notice.reason === "unreadable"
-      ? [CORRECT_SAVED_OPTIONS]
-      : optionRemedies({
-          id: printable(`${notice.plugin}@${notice.marketplace}`),
-          keys,
-          savedRefused: savedFaultsOf(notice).map(printable),
-          sensitive: (notice.sensitive ?? []).map(printable),
-          undeclared: (notice.undeclared ?? []).map(printable),
-        });
-  return `Server "${printable(notice.server)}" from ${printable(notice.plugin)} is held back in the ${notice.scope}-scope ${notice.file}, because ${OPTION_BLOCKED_CAUSES[notice.reason]}: ${keys.join(", ")}. ${remedies.join(" ")}`;
+  const fact = `Server "${printable(notice.server)}" from ${printable(notice.plugin)} is held back in the ${notice.scope}-scope ${notice.file}, because ${OPTION_BLOCKED_CAUSES[notice.reason]}: ${keys.join(", ")}.`;
+  return [fact, ...optionBlockedRemedies(notice, keys)].join(" ");
 }
 
 /**

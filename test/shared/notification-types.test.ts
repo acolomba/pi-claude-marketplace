@@ -18,6 +18,7 @@ import {
   type LoadSurface,
   type MarketplaceNotificationMessage,
   type MarketplaceStatus,
+  type McpOptionBlockedNotice,
   type NotificationMessage,
   type PluginAvailableMessage,
   type PluginConfiguredMessage,
@@ -542,6 +543,28 @@ void ({ kind: "usage-info", usage: "Usage: x" } satisfies UsageInfoSurface);
 void ({ kind: "usage-error", message: "Unknown plugin" } satisfies UsageErrorSurface);
 // @ts-expect-error D-01: a usage surface is not a NotificationMessage
 void ({ kind: "usage-info", usage: "Usage: x" } satisfies NotificationMessage);
+const blockedServer = {
+  kind: "option-blocked",
+  scope: "user",
+  file: "mcp-adapter.json",
+  plugin: "demo",
+  marketplace: "tools",
+  server: "srv",
+  names: ["token"],
+} as const;
+void ({ ...blockedServer, reason: "secret" } satisfies McpOptionBlockedNotice);
+void ({
+  ...blockedServer,
+  reason: "secret",
+  // @ts-expect-error D-PO4-04: the reason secret says it for each key, so no member lists them
+  sensitive: ["token"],
+} satisfies McpOptionBlockedNotice);
+void ({
+  ...blockedServer,
+  reason: "secret",
+  // @ts-expect-error D-PO4-05: a notice has no member for a value
+  values: ["marked"],
+} satisfies McpOptionBlockedNotice);
 const optionIdentity = { key: "url", title: "Server URL", required: true, sensitive: false };
 void ({ ...optionIdentity, state: "not-set" } satisfies PluginOptionState);
 void ({ ...optionIdentity, state: "not-usable", reason: "url" } satisfies PluginOptionState);

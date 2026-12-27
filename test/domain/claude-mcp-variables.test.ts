@@ -1148,7 +1148,88 @@ const LONG_UNDECLARED = resolveOptions(REFUSABLE_SCHEMA, {
 
 const UNSET_TOKEN: McpOptionBlock = { reason: "unset", keys: ["token"] };
 
+// D-PO4-04: `token` and `key` are secrets once they are needed or saved, and
+// `pin` has a declared default. The other options have a fault of their own.
+const SECRET_SCHEMA = {
+  token: {
+    type: "string",
+    title: "Token",
+    description: "The token.",
+    required: true,
+    sensitive: true,
+  },
+  key: { type: "string", title: "Key", description: "The key.", sensitive: true },
+  pin: {
+    type: "string",
+    title: "Pin",
+    description: "The pin.",
+    sensitive: true,
+    default: "public",
+  },
+  count: { type: "number", title: "Count", description: "The count.", default: 3 },
+  region: { type: "string", title: "Region", description: "The region.", required: true },
+  tool: { type: "string", title: "Tool", description: "The tool.", default: "~/bin/tool" },
+} as const;
+
+const SECRETS = resolveOptions(SECRET_SCHEMA, {
+  kind: "values",
+  values: new Map([
+    ["key", "dummy-value-7"],
+    ["count", "many"],
+  ]),
+});
+
 const OPTION_BLOCK_ROWS: readonly OptionBlockRow[] = [
+  {
+    title: "D-PO4-04: a sensitive option with a saved value blocks the server as a secret",
+    server: { command: "node", args: ["${user_config.key}"] },
+    options: SECRETS,
+    block: { reason: "secret", keys: ["key"] },
+  },
+  {
+    title: "D-PO4-04: a required sensitive option with no value blocks the server as a secret",
+    server: { command: "node", env: { TOKEN: "${user_config.token}" } },
+    options: SECRETS,
+    block: { reason: "secret", keys: ["token"] },
+  },
+  {
+    title:
+      "D-PO4-04: a secret stands before a refused option, one with no value, and one with a home path",
+    server: {
+      command: "${user_config.tool}",
+      args: ["${user_config.count}", "${user_config.region}", "${user_config.key}"],
+    },
+    options: SECRETS,
+    block: { reason: "secret", keys: ["key"] },
+  },
+  {
+    title: "D-PO4-04: lists each secret once, in first-seen field order",
+    server: {
+      command: "node",
+      args: ["${user_config.token}", "${user_config.key}", "${user_config.token}"],
+    },
+    options: SECRETS,
+    block: { reason: "secret", keys: ["token", "key"] },
+  },
+  {
+    title:
+      "D-PO4-04: saved values that cannot be read block a server that names a sensitive option as a secret",
+    server: { command: "node", args: ["${user_config.count}", "${user_config.pin}"] },
+    options: resolveOptions(SECRET_SCHEMA, { kind: "unreadable", reason: "it is not an object" }),
+    block: { reason: "secret", keys: ["pin"] },
+  },
+  {
+    title: "D-PO4-04: a sensitive option with a declared default blocks nothing",
+    server: { command: "node", args: ["${user_config.pin}"] },
+    options: SECRETS,
+    block: undefined,
+  },
+  {
+    title: "D-PO4-04: a sensitive option that is not required and has no value blocks nothing",
+    server: { command: "node", args: ["${user_config.key}"] },
+    options: resolveOptions(SECRET_SCHEMA),
+    block: undefined,
+  },
   {
     title: "D-PG10-21: a required option with no default in command blocks the server",
     server: { command: "${user_config.token}" },

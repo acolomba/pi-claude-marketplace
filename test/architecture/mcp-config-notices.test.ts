@@ -181,7 +181,7 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
     },
   },
   {
-    state: "mcp-option-blocked-sensitive-saved",
+    state: "mcp-option-blocked-secret",
     notice: {
       kind: "option-blocked",
       scope: "user",
@@ -190,22 +190,7 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
       marketplace: "mp",
       server: "srv",
       names: ["token"],
-      reason: "refused",
-      sensitive: ["token"],
-    },
-  },
-  {
-    state: "mcp-option-blocked-sensitive-unset",
-    notice: {
-      kind: "option-blocked",
-      scope: "user",
-      file: "mcp-adapter.json",
-      plugin: "hello",
-      marketplace: "mp",
-      server: "srv",
-      names: ["token"],
-      reason: "unset",
-      sensitive: ["token"],
+      reason: "secret",
     },
   },
   {
