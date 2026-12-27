@@ -9,9 +9,10 @@
  * `STUB_TAG`. When its environment sets `STUB_RESOURCE` to a name, it also
  * declares the `resources` capability and offers one static text resource,
  * `stub://<name>` with the text `stub <name>`, through `resources/list` and
- * `resources/read` (D-PG9-10). Any other request gets an empty result,
- * and a notification gets no reply. It appends every message
- * it receives to `<harness dir>/mcp-stub-requests.jsonl`, with the plugin and
+ * `resources/read` (D-PG9-10). When its environment sets
+ * `STUB_DELAY_SECONDS`, it waits that many seconds before it answers a
+ * `tools/call`. Any other request gets an empty result, and a notification
+ * gets no reply. It appends every message it receives to `<harness dir>/mcp-stub-requests.jsonl`, with the plugin and
  * server names it was started for and the name of the tool it lists, writes
  * its pid to `<harness dir>/mcp-stub-<pid>.pid`, and exits when its stdin
  * closes. The harness directory lies in the sandbox home, which the adapter
@@ -202,6 +203,16 @@ function callResult(params: unknown, tool: string): unknown {
   return { content: [{ type: "text", text: echoed }] };
 }
 
+// How long `STUB_DELAY_SECONDS` holds back the answer to a `tools/call`.
+function callDelaySeconds(): number {
+  const seconds = Number(process.env.STUB_DELAY_SECONDS ?? "0");
+  if (!Number.isFinite(seconds)) {
+    throw new Error("STUB_DELAY_SECONDS is not a number");
+  }
+
+  return seconds;
+}
+
 function resultFor(method: unknown, params: unknown, tool: string): unknown {
   switch (method) {
     case "initialize":
@@ -250,7 +261,13 @@ function serve(plugin: string, server: string, tool: string): void {
     appendFileSync(log, `${JSON.stringify(record)}\n`);
     if (!notification) {
       const result = resultFor(message.method, message.params, tool);
-      process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: message.id, result })}\n`);
+      const reply = `${JSON.stringify({ jsonrpc: "2.0", id: message.id, result })}\n`;
+      const delaySeconds = message.method === "tools/call" ? callDelaySeconds() : 0;
+      if (delaySeconds === 0) {
+        process.stdout.write(reply);
+      } else {
+        setTimeout(() => process.stdout.write(reply), delaySeconds * 1000);
+      }
     }
   });
   lines.on("close", () => {

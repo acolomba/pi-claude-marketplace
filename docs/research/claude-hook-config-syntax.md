@@ -1,5 +1,7 @@
 # Claude Code hook config syntax -- bridge reference
 
+This report is from 2026-06-13, with an update of 2026-12-23. The parity ledger under `docs/parity/` holds the current state.
+
 **Audited:** 2026-06-13 **Confidence:** HIGH on standard fields and per-event contracts (primary source is the live Claude Code Hooks reference at `code.claude.com/docs/en/hooks` plus the hooks guide); HIGH on the `if` field's standard-vs-extension status and per-event applicability (Anthropic-documented since Claude Code v2.1.85); HIGH on `asyncRewake` / `rewakeMessage` / `rewakeSummary` semantics post-2026-06-13 deep-dive (documented in the Claude Code Hooks reference Command-hook-fields table since v2.1.72; cross-verified against the live `security-guidance` handler source, Anthropic-published Issue #44881, third-party reproductions, and the buildingbetter.tech source-code deep-dive); HIGH on per-plugin audit (verified by fetching each `hooks.json` from `anthropics/claude-code` at the audit commit).
 
 Authority for v1.13 implementability decisions is this project's `.planning/REQUIREMENTS.md` and the upstream ecosystem audit at `docs/research/claude-hooks-vs-pi-events.md`. This document is a contract reference, not a roadmap.

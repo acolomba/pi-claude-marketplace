@@ -123,7 +123,7 @@ import {
   resolutionFor,
   resolveStrict,
 } from "../../domain/plugin-resolver.ts";
-import { parsePluginSource, type ParsedSource, type PathSource } from "../../domain/source.ts";
+import { parseEntrySource, type ParsedSource, type PathSource } from "../../domain/source.ts";
 import { declaredOptions, resolveOptions } from "../../domain/user-config.ts";
 import { mcpServerConfigsOf, userConfigFieldsOf } from "../../persistence/state-io.ts";
 import {
@@ -242,7 +242,6 @@ export interface InstallLedgerOptions {
   readonly cwd: string;
   readonly marketplace: string;
   readonly plugin: string;
-  readonly mapModel?: boolean;
   readonly partial?: boolean;
   /**
    * D-P3-11 / D-P3-13: the MCP implementation whose view of the resolution the
@@ -527,7 +526,7 @@ interface InstallLedgerContext {
   // materialize (a duplicate generated name, an unreadable subdirectory, a
   // source path that produces no valid name), or -- WGATE-01 -- one it DID
   // materialize with a caveat, such as a workflow script the host engine will
-  // refuse to load. The second half is why the rendered header claims no
+  // refuse to run. The second half is why the rendered header claims no
   // disposal. D-19-01 as amended surfaces these in standalone mode.
   discoveryWarnings: DiscoveryWarning[];
   // Bridge-side per-record AG-5 foreign-content rows -- surfaced as a `postCommitWarnings` entry in orchestrated mode.
@@ -600,7 +599,7 @@ async function deriveInstallVersion(args: {
     );
   }
 
-  const kind = parsePluginSource(args.entry.source).kind;
+  const kind = parseEntrySource(args.entry.source).kind;
   const isGitSource = kind === "url" || kind === "git-subdir" || kind === "github";
   return resolvePluginVersion(
     args.entry,
@@ -1539,11 +1538,6 @@ async function runInstallLedgerBody(
         knownSkills: installCtx.stagedSkillNames,
         skillSources: installCtx.stagedSkillRecords,
         referenceNames: generatedNames,
-        // AG-7 opt-in: `--map-model` on /claude:plugin install threads
-        // the flag down to here. When the user did not pass the flag
-        // we explicitly default to false so generated agents omit
-        // `model:` (the default behavior).
-        mapModel: opts.mapModel ?? false,
         // MGRT-01: the file gets the active implementation's grant form, and
         // the row stores both forms so a later switch can swap them. The run
         // snapshot is the only source of the active implementation (D-05).
@@ -1706,7 +1700,7 @@ async function runInstallLedgerBody(
       // D-141-03 / WGATE-01: the workflows bridge tags every warning
       // discovery (D-PL1-02). Each one describes the plugin's DECLARED
       // scripts -- which ones were not installed, which were installed but the
-      // engine will refuse to load -- a fact a standalone user needs.
+      // engine will refuse to run -- a fact a standalone user needs.
       //
       // Collected at the prepare, as `agentsPhase` does: both bridges' warnings
       // come off the prepare rather than off the commit's return. (`mcpPhase`

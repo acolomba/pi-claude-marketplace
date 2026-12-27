@@ -13,7 +13,7 @@ import { needsPiSubagents } from "../../domain/components/hooks/pi-subagents-nee
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { asAbsolutePluginRoot } from "../../domain/plugin-root.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import { locationsFor } from "../../persistence/locations.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 import { errorMessage } from "../../shared/errors.ts";
@@ -144,17 +144,6 @@ export interface InstallPluginOptions {
   readonly marketplace: string;
   readonly plugin: string;
   readonly notifications?: InstallPluginNotifications;
-  /**
-   * AG-7 opt-in flag. Default false: generated agents omit `model:` and
-   * Pi picks its own default. The edge handler sets this to `true` only
-   * when the user supplies `--map-model` on `/claude:plugin install`.
-   *
-   * RESV-01: applies CASCADE-WIDE. It states how the user wants generated
-   * agents written, and a cascade that wrote the requesting plugin's agents
-   * one way and its dependencies' another would produce one install under two
-   * policies.
-   */
-  readonly mapModel?: boolean;
   /**
    * D-65-03: when true, the install preflight selects `requirePartialInstallable`
    * instead of `requireInstallable`, widening the gate to admit the
@@ -325,7 +314,7 @@ async function needsRootDeclarationPreview(
     return false;
   }
 
-  const source = parsePluginSource(declared.entry.source);
+  const source = parseEntrySource(declared.entry.source);
   if (source.kind !== "url" && source.kind !== "git-subdir" && source.kind !== "github") {
     return false;
   }

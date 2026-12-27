@@ -167,7 +167,7 @@ const INSTALL_OUTCOMES: Record<WorkflowOutcomeSite, string> = {
   read: "could not be read and was skipped",
   inspect: "could not be inspected and was skipped",
   oversize: "was not installed",
-  gate: "was installed but the engine will refuse to load it",
+  gate: "was installed but the engine will refuse to run it",
 };
 
 /**
@@ -185,7 +185,7 @@ const PREVIEW_OUTCOMES: Record<WorkflowOutcomeSite, string> = {
   read: "could not be read",
   inspect: "could not be inspected",
   oversize: "will not be installed",
-  gate: "would be installed but the engine will refuse to load it",
+  gate: "would be installed but the engine will refuse to run it",
 };
 
 /**

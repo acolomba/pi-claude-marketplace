@@ -5,6 +5,7 @@ import { setImmediate } from "node:timers/promises";
 import { mock } from "strong-mock";
 
 import childHooks from "../extensions/pi-claude-marketplace/child-hooks.ts";
+import { offerAgentStarts } from "../extensions/pi-claude-marketplace/shared/agent-model-slot.ts";
 import { publishChildHooks } from "../extensions/pi-claude-marketplace/shared/child-hooks-slot.ts";
 
 import type { ExtensionAPI } from "../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -74,23 +75,64 @@ test("FCH-07: the entry ends quietly when no session offers its hooks", async ()
   assert.deepStrictEqual(settled, [{ status: "fulfilled", value: undefined }]);
 });
 
-test("D-FCH-02: the entry reads no slot in a pi-subagents background child", async () => {
+test("D-FCH-02: the entry asks for no hooks in a pi-subagents background child", async () => {
   // arrange
   const pi = childPi();
-  const reads: PropertyKey[] = [];
-  const slot = new Proxy(
-    {},
-    {
-      get: (_target, key) => {
-        reads.push(key);
-        return undefined;
-      },
-    },
-  );
+  const asked: string[] = [];
+  const slot = slotWith((_childApi, asker) => {
+    asked.push(asker);
+    return Promise.resolve();
+  });
 
   // act
   await childHooks(pi, slot, { PI_SUBAGENT_CHILD: "1" });
 
   // assert
-  assert.deepStrictEqual(reads, []);
+  assert.deepStrictEqual(asked, []);
+});
+
+for (const { label, env, order } of [
+  { label: "in Pi's own process, around the hooks", env: {}, order: ["starts", "hooks", "last"] },
+  { label: "in the background, not at all", env: { PI_SUBAGENT_CHILD: "1" }, order: [] },
+]) {
+  test(`D-CPL4-04: the entry registers the handlers of the calls that start agents on a child ${label}`, async () => {
+    // arrange
+    const pi = childPi();
+    const log: string[] = [];
+    const slot = slotWith(() => {
+      log.push("hooks");
+      return Promise.resolve();
+    });
+    offerAgentStarts((childApi) => {
+      assert.strictEqual(childApi, pi);
+      log.push("starts");
+      return () => log.push("last");
+    }, slot);
+
+    // act
+    await childHooks(pi, slot, env);
+
+    // assert
+    assert.deepStrictEqual(log, order);
+  });
+}
+
+test("T-04-16: the entry goes on to the hooks when the handlers cannot be registered", async () => {
+  // arrange
+  const pi = childPi();
+  const asked: string[] = [];
+  const slot = slotWith((_childApi, asker) => {
+    asked.push(asker);
+    return Promise.resolve();
+  });
+  offerAgentStarts(() => {
+    throw new Error("no registry");
+  }, slot);
+
+  // act
+  const settled = await Promise.allSettled([childHooks(pi, slot, {})]);
+
+  // assert
+  assert.deepStrictEqual(settled, [{ status: "fulfilled", value: undefined }]);
+  assert.deepStrictEqual(asked, ["child"]);
 });

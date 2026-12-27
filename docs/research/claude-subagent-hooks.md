@@ -1,5 +1,7 @@
 # Claude Code subagent hooks -- evidence
 
+This report is from 2026-12-15, with an update of 2026-12-24. The parity ledger under `docs/parity/` holds the current state.
+
 This file records what Claude Code does when a subagent starts and ends: the input and the response of the `Agent` tool, the names `Agent` and `Task` in a matcher and in `if`, the input and the output of the `SubagentStart` and `SubagentStop` hooks, and their order and count. It also records how pi-subagents 0.89.2 runs a child, and what a parent extension can see of each child in Pi 1.9.1. The hooks bridge follows it in `extensions/pi-claude-marketplace/bridges/hooks/` (HMAT-01 to HMAT-03, HEVT-05 to HEVT-08, D-RG4-01 to D-RG4-05). The compatibility rules are in [`docs/hooks-compatibility.md`](../hooks-compatibility.md#subagent-hooks). On 2026-12-24 the children in Pi's own process got their own hooks (D-FCH-01 to D-FCH-05), and [Extensions and the end of a child](#extensions-and-the-end-of-a-child) holds the evidence for that.
 
 ## Source

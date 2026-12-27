@@ -25,7 +25,7 @@ import { PLUGIN_ENTRY_VALIDATOR } from "../../domain/components/plugin.ts";
 import { lookupDeclaredPlugin } from "../../domain/manifest-lookup.ts";
 import { loadMarketplaceManifest } from "../../domain/manifest.ts";
 import { resolutionFor } from "../../domain/plugin-resolver.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import {
   declaredVersionWithPin,
   holdsListedDirectoryPin,
@@ -312,7 +312,7 @@ function supportedSetGrew(recorded: readonly string[], resolved: readonly string
 
 /** The git source `source` names (url / git-subdir / github), or `undefined`. */
 function gitSourceOf(source: unknown): GitBackedSource | undefined {
-  const parsed = parsePluginSource(source);
+  const parsed = parseEntrySource(source);
   return parsed.kind === "url" || parsed.kind === "git-subdir" || parsed.kind === "github"
     ? parsed
     : undefined;

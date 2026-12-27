@@ -1,5 +1,7 @@
 # Product Requirements Document: Claude Code parity gaps
 
+This report is from 2026-11-11, with an update of 2026-11-16. The parity ledger under `docs/parity/` holds the current state.
+
 **Document version:** 1.2
 
 **Date:** 2026-11-11

@@ -4,7 +4,7 @@ Feature: Skill run model
   that the skill's frontmatter names, and the next prompt uses the session's model and level again.
   A local marketplace and a scripted model stand in for published and real ones.
 
-  Scenario: A typed skill with a model runs each model call of its run on that model
+  Scenario Outline: A typed skill with a model runs each model call of its run on that model
     Given pi runs with the scripted model and the extra model "claude-haiku-5-5"
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
@@ -15,7 +15,7 @@ Feature: Skill run model
       ---
       name: review
       description: Reviews the change.
-      model: haiku
+      model: <model value>
       ---
 
       Review the change.
@@ -30,8 +30,140 @@ Feature: Skill run model
     When the user prompts "/skill:demo-review"
     Then the model calls run on these models:
       | call | model                 |
-      | 1    | faux/claude-haiku-5-5 |
-      | 2    | faux/claude-haiku-5-5 |
+      | 1    | <model>               |
+      | 2    | <model>               |
+
+    Examples:
+      | model value      | model                 |
+      | haiku            | faux/claude-haiku-5-5 |
+      | claude-haiku-5-5 | faux/claude-haiku-5-5 |
+      | inherit          | faux/faux-1           |
+
+  Scenario Outline: A typed skill whose model is an alias runs on the newest model of the family
+    Given pi runs with the scripted model and the extra models "<older model>" and "<newer model>"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: <model value>
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review"
+    Then the model calls run on these models:
+      | call | model   |
+      | 1    | <model> |
+
+    Examples:
+      | model value | older model       | newer model       | model                  |
+      | opus        | claude-opus-5-5   | claude-opus-5-6   | faux/claude-opus-5-6   |
+      | best        | claude-opus-5-5   | claude-opus-5-6   | faux/claude-opus-5-6   |
+      | " OPUS "    | claude-opus-5-5   | claude-opus-5-6   | faux/claude-opus-5-6   |
+      | sonnet      | claude-sonnet-5-5 | claude-sonnet-5-6 | faux/claude-sonnet-5-6 |
+      | opusplan    | claude-sonnet-5-5 | claude-sonnet-5-6 | faux/claude-sonnet-5-6 |
+
+  Scenario Outline: A typed skill runs on the next older model of the family when pi lacks the one that its model names
+    Given pi runs with the scripted model and the extra models "<first model>" and "<second model>"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: <model value>
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review"
+    Then the turn reports no diagnostic
+    Then the model calls run on these models:
+      | call | model   |
+      | 1    | <model> |
+
+    Examples:
+      | model value     | first model       | second model    | model                |
+      | opus            | claude-opus-4-7   | claude-opus-4-8 | faux/claude-opus-4-8 |
+      | claude-opus-5-5 | claude-opus-4-8   | claude-opus-5   | faux/claude-opus-5   |
+      | sonnet          | claude-sonnet-4-6 | claude-sonnet-5 | faux/claude-sonnet-5 |
+      | claude-opus-4-7 | claude-opus-4-6   | claude-opus-4-8 | faux/claude-opus-4-6 |
+
+  Scenario: A typed skill runs on an older model of the session's provider when another provider with a key has a newer one
+    Given pi runs with the scripted model, the extra model "claude-opus-5-5", and a provider "other" with a key that offers the model "claude-opus-5-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: opus
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review"
+    Then the turn reports no diagnostic
+    Then the model calls run on these models:
+      | call | model                |
+      | 1    | faux/claude-opus-5-5 |
+
+  Scenario: A typed skill that names a retired Opus runs on the newest Opus
+    Given pi runs with the scripted model and the extra models "claude-opus-4-8" and "claude-opus-5-6"
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "review" with this skill file:
+      """
+      ---
+      name: review
+      description: Reviews the change.
+      model: claude-opus-4-1
+      ---
+
+      Review the change.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project", which did not fail
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply     |
+      | Reviewed. |
+    When the user prompts "/skill:demo-review"
+    Then the turn reports no diagnostic
+    Then the model calls run on these models:
+      | call | model                |
+      | 1    | faux/claude-opus-5-6 |
 
   Scenario: The prompt after a typed skill with a model runs on the session's model
     Given pi runs with the scripted model and the extra model "claude-haiku-5-5"

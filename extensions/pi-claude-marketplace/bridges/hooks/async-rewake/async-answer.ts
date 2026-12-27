@@ -3,7 +3,7 @@
 // The answer of a plain `async: true` hook, read as Claude Code reads
 // it when the background process ends: one JSON object from stdout, whose
 // `systemMessage` and `hookSpecificOutput.additionalContext` reach the model
-// on its next call (D-BG-205). Plain text is never an answer, and the exit
+// with the user's next prompt (D-BG-205). Plain text is never an answer, and the exit
 // code and any decision field decide nothing. Each text comes with the field
 // it came from, which names its saved file when the text passes the
 // 10,000-character cap (D-PG5-14). A pure leaf over untrusted hook output.

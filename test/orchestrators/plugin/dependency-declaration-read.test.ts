@@ -293,7 +293,7 @@ for (const { label, source, files, expectedOpened } of [
   },
   {
     label: "a containment-refused root",
-    source: "../outside",
+    source: "./../outside",
     files: {
       [candidatesUnder(path.resolve(MARKETPLACE_ROOT, "../outside")).wrapped]:
         '{"dependencies":["escaped@mp"]}',
@@ -367,7 +367,9 @@ test("D-01-32: a warm git clone's own manifest answers", async () => {
   });
 
   // act
-  const entry = entryWith("https://example.com/alpha.git", ["from-entry@mp"]);
+  const entry = entryWith({ source: "url", url: "https://example.com/alpha.git" }, [
+    "from-entry@mp",
+  ]);
   const declaration = await readDeclaration(entry, reader);
 
   // assert
@@ -398,7 +400,10 @@ test("NFR-5: a github source whose presence probe throws is answered by the entr
   const reader = buildReader({ presence: () => Promise.reject(new Error("corrupt mirror HEAD")) });
 
   // act
-  const declaration = await readDeclaration(entryWith("owner/repo", ["from-entry@mp"]), reader);
+  const declaration = await readDeclaration(
+    entryWith({ source: "github", repo: "owner/repo" }, ["from-entry@mp"]),
+    reader,
+  );
 
   // assert
   assert.deepStrictEqual(declaration, dependsOn("from-entry"));
@@ -408,7 +413,8 @@ test("NFR-5: a github source whose presence probe throws is answered by the entr
 for (const { label, source } of [
   { label: "an npm", source: { kind: "npm", package: "@scope/alpha" } },
   { label: "a hosted", source: { kind: "hosted", raw: "https://h.example/alpha.json" } },
-  { label: "an unrecognized", source: "ftp://example.com/alpha" },
+  { label: "an unrecognized", source: { source: "url", url: "ftp://example.com/alpha" } },
+  { label: "a bare-text", source: "owner/repo" },
 ]) {
   test(`NFR-5: ${label} source has no readable tree, so the entry answers`, async () => {
     // arrange
@@ -428,7 +434,9 @@ test("NFR-5: a git source with no materialized clone materializes nothing", asyn
   // arrange -- the PRODUCTION seam, against an empty scope root.
   const scopeRoot = await freshRoot(testContext, "ddr-scope-");
   const locations = locationsFor("project", scopeRoot);
-  const entry = entryWith("https://example.com/alpha.git", ["from-entry@mp"]);
+  const entry = entryWith({ source: "url", url: "https://example.com/alpha.git" }, [
+    "from-entry@mp",
+  ]);
 
   // act
   const declaration = await readDependencyDeclaration({

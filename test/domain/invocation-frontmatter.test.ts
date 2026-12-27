@@ -201,6 +201,9 @@ test("D-CF1-05: ignores an unhonored field that only the prototype carries", () 
 
 const LONG_EFFORT = "abcdefghij".repeat(7);
 
+// The form of an Anthropic key, which is longer than the shown part.
+const KEY_FORM = ["sk-ant", "api03", `${"x".repeat(93)}AA`].join("-");
+
 for (const { label, effort, shown } of [
   { label: "a word", effort: "turbo", shown: '"turbo"' },
   { label: "off", effort: "off", shown: '"off"' },
@@ -212,6 +215,12 @@ for (const { label, effort, shown } of [
     label: "a string longer than 64 characters",
     effort: LONG_EFFORT,
     shown: '"abcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcdefghijabcd..."',
+  },
+  { label: "a credential longer than 64 characters", effort: KEY_FORM, shown: '"***"' },
+  {
+    label: "a credential across the cut",
+    effort: `${"y".repeat(50)} ${KEY_FORM}`,
+    shown: `"${"y".repeat(50)} ***"`,
   },
   {
     label: "a string of exactly 64 characters",

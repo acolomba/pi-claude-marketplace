@@ -32,6 +32,8 @@ import { statSync } from "node:fs";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 
+import { withoutRemovedVariables } from "../shared/subprocess-env.ts";
+
 /** The shell that runs a command. */
 export type PromptShell = "bash" | "powershell";
 
@@ -101,7 +103,10 @@ export interface PromptShellRequest {
   /** The shell `selectPromptShell` chose. */
   readonly shell: PromptShell;
   readonly cwd: string;
-  /** The child's whole environment. */
+  /**
+   * The child's environment. The runner leaves out the token and telemetry
+   * variables that Claude Code keeps from a `!` command (D-CPL4-08, PENF-03).
+   */
   readonly env: NodeJS.ProcessEnv;
   /** Stops the run when the owning operation is cancelled. */
   readonly signal?: AbortSignal;
@@ -382,7 +387,7 @@ function runPromptShell(
       // A detached Windows process would open a console window of its own.
       child = options.spawn(file, args, {
         cwd: request.cwd,
-        env: request.env,
+        env: withoutRemovedVariables(request.env, options.host.platform),
         shell: false,
         stdio: ["ignore", "pipe", "pipe"],
         detached: options.host.platform !== "win32",

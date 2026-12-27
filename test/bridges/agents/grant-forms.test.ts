@@ -33,7 +33,6 @@ function agentInput(raw: RawAgentFrontmatter): GrantFormInput {
       body: "Body content.\n",
     },
     sourceHash: "abc",
-    mapModel: false,
     options: undefined,
   };
 }
@@ -48,10 +47,13 @@ function expectedFrontmatter(expected: {
   readonly inheritSkills: boolean;
   readonly async?: true;
   readonly memoryLines?: string;
+  readonly originalModel?: string;
   readonly droppedTools: readonly string[];
   readonly warnings: readonly string[];
 }): string {
   const toolsLine = expected.toolsLine === undefined ? "" : `${expected.toolsLine}\n`;
+  const originalModel =
+    expected.originalModel === undefined ? "" : `  originalModel: ${expected.originalModel}\n`;
   return `---
 name: acme:bot
 description: d
@@ -59,13 +61,12 @@ aliases: pi-claude-marketplace-acme-bot
 ${toolsLine}systemPromptMode: replace
 inheritProjectContext: true
 inheritSkills: ${expected.inheritSkills}
-advertise: true
 ${expected.async === true ? "async: true\n" : ""}${expected.memoryLines ?? ""}provenance:
   generatedBy: pi-claude-marketplace
   sourcePlugin: acme
   sourceAgent: bot
   sourcePath: /abs/path/source.md
-  droppedFields: []
+${originalModel}  droppedFields: []
   droppedTools:${yamlList(expected.droppedTools)}
   warnings:${yamlList(expected.warnings)}
 ---
@@ -122,6 +123,46 @@ test("MGRT-01: a built-in run writes the built-in form and records both forms on
       },
     },
   });
+});
+
+test("D-CPL4-01: both stored forms of an agent with a model leave the line out and record the value", () => {
+  // arrange
+  const input = agentInput({
+    description: "d",
+    model: "opus",
+    tools: "Read, mcp__plugin_acme_db__query",
+  });
+  const model = { originalModel: "opus" };
+
+  // act
+  const { agent, recorded } = convertAgentGrantForms(input, {
+    active: "adapter",
+    declaredMcpServers: { db: { command: "node" } },
+  });
+
+  // assert
+  assert.strictEqual(agent.originalModel, "opus");
+  assert.deepStrictEqual(
+    [recorded.mcpForms.adapter?.frontmatter, recorded.mcpForms.builtin?.frontmatter],
+    [
+      expectedFrontmatter({
+        ...model,
+        toolsLine: "tools: read,mcp:plugin_acme_db_/query",
+        inheritSkills: false,
+        async: true,
+        droppedTools: [],
+        warnings: [ADAPTER_ASYNC_WARNING_ITEM],
+      }),
+      expectedFrontmatter({
+        ...model,
+        toolsLine: "tools: read,mcp:plugin_acme_db/query",
+        inheritSkills: false,
+        async: true,
+        droppedTools: [],
+        warnings: [BUILTIN_ASYNC_WARNING_ITEM],
+      }),
+    ],
+  );
 });
 
 for (const active of ["adapter", "none"] as const) {
@@ -418,7 +459,7 @@ test("AG-11: a built-in run fails when the built-in form maps an explicit tools 
         declaredMcpServers: { web: { type: "sse", url: "https://web.example/sse" } },
       }),
     new Error(
-      'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty (pi-subagents has no safe representation of "no tools"). Source tools: mcp__plugin_acme_web__get; disallowedTools: (none).',
+      'Cannot convert agent "bot" in plugin "acme": the mapped tool list is empty, and this extension does not install an agent with no tools. Source tools: mcp__plugin_acme_web__get; disallowedTools: (none).',
     ),
   );
 });

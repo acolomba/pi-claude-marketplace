@@ -72,6 +72,31 @@ Feature: Skill invocation
       | call | role | text                                                                                                                                                                                                                                          |
       | 1    | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nStatus: ok\n</skill> |
 
+  Scenario: A context command in a skill does not get the telemetry and token variables that Claude Code removes
+    Given pi runs with a scripted model that reasons and inherits these variables:
+      | name                       | value              |
+      | OTEL_EXPORTER_OTLP_HEADERS | header-of-the-user |
+      | CLAUDE_CODE_OAUTH_TOKEN    | login-of-the-user  |
+      | REVIEW_LANGUAGE            | french             |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "status" described as "Reports the status." with this body:
+      """
+      Status: !`echo "[$OTEL_EXPORTER_OTLP_HEADERS] [$CLAUDE_CODE_OAUTH_TOKEN] [$REVIEW_LANGUAGE]"`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply |
+      | Done. |
+    When the user prompts "/skill:demo-status"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                                      |
+      | 1    | user | <skill name="demo-status" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-status.\n\nStatus: [] [] [french]\n</skill> |
+
   Scenario: A failing context command stops the skill and reports Claude Code's message
     Given pi runs with the scripted model
     Given the marketplace "fixtures" is published as a dir source
@@ -283,8 +308,8 @@ Feature: Skill invocation
       """
       Build:
       ```!
-      echo one
-      echo two
+      word=one
+      echo "$word"
       ```
       Done.
       """
@@ -297,7 +322,7 @@ Feature: Skill invocation
     When the user prompts "/skill:demo-fenced"
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                                       |
-      | 1    | user | <skill name="demo-fenced" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fenced/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fenced.\n\nBuild:\none\ntwo\nDone.\n</skill> |
+      | 1    | user | <skill name="demo-fenced" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fenced/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-fenced.\n\nBuild:\none\nDone.\n</skill> |
 
   Scenario: A failing context command in a skill reports what it wrote to stderr
     Given pi runs with the scripted model
@@ -396,3 +421,104 @@ Feature: Skill invocation
     Then the model receives these calls:
       | call | role | text                                                                                                                                                                                                                                                                                                |
       | 1    | user | <skill name="demo-review" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-review.\n\nReview @{home}/marketplaces/fixtures/plugins/demo/templates/x.md\n</skill> |
+
+  Scenario Outline: A backslash before a skill's <placeholder> placeholder keeps the placeholder as text
+    Given pi runs with the scripted model
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "price" with this skill file:
+      """
+      ---
+      name: price
+      description: Names a price.
+      arguments: [name, place]
+      ---
+
+      <body>
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-price Ada Grace"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                       |
+      | 1    | user | <skill name="demo-price" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-price/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-price.\n\n<received>\n</skill> |
+
+    Examples:
+      | placeholder | body                   | received              |
+      | position    | $0 pays \\$1.00.       | Ada pays $1.00.       |
+      | named       | $0 types \\$name.      | Ada types $name.      |
+      | ARGUMENTS   | $0 types \\$ARGUMENTS. | Ada types $ARGUMENTS. |
+
+  Scenario: A skill that declares shell powershell runs its context command through PowerShell when the user turns that tool on
+    Given pi runs with a scripted model that reasons and inherits these variables:
+      | name                            | value |
+      | CLAUDE_CODE_USE_POWERSHELL_TOOL | 1     |
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the executable file "bin/pwsh" with this text:
+      """
+      #!/bin/bash
+      Write-Output() { echo "$*"; }
+      eval "$3"
+      """
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "pwsh" with this skill file:
+      """
+      ---
+      name: pwsh
+      description: Reports.
+      shell: powershell
+      ---
+
+      Shell: !`Write-Output ran`
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-pwsh"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                    |
+      | 1    | user | <skill name="demo-pwsh" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-pwsh/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-pwsh.\n\nShell: ran\n</skill> |
+
+  Scenario Outline: The effort variable of a skill holds the session's level <session level>
+    Given pi runs with a scripted model that reasons
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the skill "level" with this skill file:
+      """
+      ---
+      name: level
+      description: Reports the level.
+      ---
+
+      Level ${CLAUDE_EFFORT}.
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the user has set the thinking level "<session level>"
+    Given the scripted model plays these steps:
+      | reply  |
+      | Noted. |
+    When the user prompts "/skill:demo-level"
+    Then the model receives these calls:
+      | call | role | text                                                                                                                                                                                                                                              |
+      | 1    | user | <skill name="demo-level" location="{project dir}/.pi/pi-claude-marketplace/resources/skills/demo-level/SKILL.md">\nReferences are relative to {project dir}/.pi/pi-claude-marketplace/resources/skills/demo-level.\n\nLevel <value>.\n</skill> |
+
+    Examples:
+      | session level | value  |
+      | low           | low    |
+      | medium        | medium |
+      | high          | high   |

@@ -1,5 +1,7 @@
 # Claude Code idle notification -- evidence
 
+This report is from 2026-12-16, with an update of 2026-12-19. The parity ledger under `docs/parity/` holds the current state.
+
 This file records what Claude Code does when a session stays idle after a turn, and what Pi 1.9.1 gives an extension to do the same. About 60 seconds after a turn ends, Claude Code runs the `Notification` hooks whose matcher fires on the type `idle_prompt`, once, unless you typed or a background agent still runs. Pi raises no idle event and no notification of its own. So the extension times the idle itself, from the end of a run (`agent_settled`), and cancels the wait on your first key. The extension follows it in `extensions/pi-claude-marketplace/bridges/hooks/idle-clock.ts` (the clock), `extensions/pi-claude-marketplace/bridges/hooks/terminal-key.ts` (what counts as a key), `extensions/pi-claude-marketplace/bridges/hooks/idle-notification.ts` (the Pi events, the delay, and the run of the hooks), and `extensions/pi-claude-marketplace/platform/subagent-bus.ts` (the background runs of pi-subagents) (HEVT-09, D-RG9-01 to D-RG9-04). The compatibility rules are in [`docs/hooks-compatibility.md`](../hooks-compatibility.md#notification).
 
 ## Source

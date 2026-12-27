@@ -70,8 +70,8 @@ import { rowArrays } from "../lib/result-rows.ts";
 import { latestSessionFile, sessionsFolder } from "../lib/saved-sessions.ts";
 import {
   extraModelsPath,
-  keylessProviderPath,
   reasoningModelPath,
+  secondProviderPath,
 } from "../lib/scripted-model/extension.ts";
 import { readModelCalls, readModelScript } from "../lib/scripted-model/script.ts";
 import { SILENT_MCP_ADAPTER_EXTENSION } from "../lib/silent-mcp-adapter.ts";
@@ -100,7 +100,7 @@ import type { PiTuiOptions } from "../lib/pi-tui.ts";
 import type { PluginCompletion } from "../lib/plugin-completions.ts";
 import type { PublicationSites, PublishedMarketplace } from "../lib/published-marketplace.ts";
 import type { RunTokens } from "../lib/run-tokens.ts";
-import type { KeylessProvider, ScriptedExtraModel } from "../lib/scripted-model/extension.ts";
+import type { ScriptedExtraModel, SecondProvider } from "../lib/scripted-model/extension.ts";
 import type { ScriptStep } from "../lib/scripted-model/script.ts";
 import type { SshGitHost } from "../lib/ssh-git-host/host.ts";
 import type { SshLaunchRecord } from "../lib/ssh-git-host/launch.ts";
@@ -289,14 +289,15 @@ export interface PiProfile {
    */
   readonly models?: readonly ScriptedExtraModel[];
   /**
-   * A provider that the scripted model registers beside `faux` with a key
-   * that names a variable the sandbox never sets, and the one model it
-   * offers, so Pi lists that model and counts its provider as one without a
-   * key (D-RG7-03). The profile writes the scripted model's file into the
+   * A provider that the scripted model registers beside `faux`, and the
+   * models it offers. One with a key plays the same script (D-CPL4-02). The
+   * key of one without a key names a variable the sandbox never sets, so Pi
+   * lists its models and counts it as a provider without a key (D-RG7-03).
+   * The profile writes the scripted model's file into the
    * harness directory before Pi starts, and the scenario's release removes
    * it.
    */
-  readonly keylessProvider?: KeylessProvider;
+  readonly secondProvider?: SecondProvider;
   /**
    * A directory under the sandbox project that the profile Pi runs in, so its
    * working directory has a name the scenario chooses. It is one path
@@ -1335,9 +1336,9 @@ export class ScenarioWorld extends World {
       this.onRelease(() => rm(file, { force: true }));
     }
 
-    if (profile.keylessProvider !== undefined) {
-      const file = keylessProviderPath(harness);
-      await writeFile(file, JSON.stringify(profile.keylessProvider));
+    if (profile.secondProvider !== undefined) {
+      const file = secondProviderPath(harness);
+      await writeFile(file, JSON.stringify(profile.secondProvider));
       this.onRelease(() => rm(file, { force: true }));
     }
 

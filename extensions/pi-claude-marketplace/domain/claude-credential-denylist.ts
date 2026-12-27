@@ -284,13 +284,18 @@ export const PLAIN_DENIED_NAMES: ReadonlySet<string> = new Set([
   ...upperCased(withInputVariants(CLAUDE_SECRET_NAMES)),
 ]);
 
+/** The login token of Pi for the Anthropic API, a name that Claude Code does not know. */
+const PI_LOGIN_TOKEN_NAME = "ANTHROPIC_OAUTH_TOKEN";
+
 /**
  * AVAR-05: the names Claude blanks in a remote server's `url` and `headers`
  * (`U4().remoteSink`), uppercase: the plain names plus cloud, CI, registry,
  * proxy and package-index credentials with their `INPUT_` variants. A name
  * matching {@link matchesRemoteSinkNamePattern} is blanked too.
+ * D-CPL4-08: Pi's own login token stands beside Claude's names.
  */
 export const REMOTE_SINK_DENIED_NAMES: ReadonlySet<string> = new Set([
+  PI_LOGIN_TOKEN_NAME,
   ...PLAIN_DENIED_NAMES,
   ...upperCased([
     ...withInputVariants(REMOTE_CREDENTIAL_NAMES).filter(

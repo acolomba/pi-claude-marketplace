@@ -85,7 +85,6 @@ export async function prepareStagePluginAgents(
     pluginRoot,
     pluginDataDir,
     knownSkills,
-    mapModel,
     cwd,
     options,
   } = input;
@@ -125,10 +124,8 @@ export async function prepareStagePluginAgents(
   });
 
   // Step 2: convert (AG-7 + AG-11). AG-11 throws here if the file's form maps
-  // an explicit tools list to nothing. `mapModel` defaults to false: the
-  // omit-by-default behavior is the contract; only explicit `--map-model` on
-  // install/update flips it on. MGRT-01: each agent renders in the grant form
-  // of the active MCP implementation, and its row records both forms
+  // an explicit tools list to nothing. MGRT-01: each agent renders in the grant
+  // form of the active MCP implementation, and its row records both forms
   // (RMV-05).
   const conversions = discovered.map((d) =>
     convertAgentGrantForms(
@@ -140,7 +137,6 @@ export async function prepareStagePluginAgents(
         referenceNames: input.referenceNames,
         discovered: d,
         sourceHash: d.sourceHash,
-        mapModel: mapModel ?? false,
         projectDir,
         options,
         skillPreloads,

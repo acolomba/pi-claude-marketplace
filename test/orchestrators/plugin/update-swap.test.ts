@@ -249,7 +249,7 @@ async function assertAgentsMigrated(params: {
     const agentSourcePath = path.join(pluginRoot, "agents", agent.sourceName + ".md");
     const targetPath = path.join(locations.agentsDir, agent.generatedName + ".md");
     const sourceBytes = `---\nname: ${agent.sourceName}\ndescription: ${agent.description}\ntools: Read,Grep\n---\n\n${agent.body}`;
-    const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${agentSourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+    const frontmatter = `---\nname: hello:${agent.sourceName}\ndescription: ${agent.description}\naliases: ${agent.generatedName}\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: ${agent.sourceName}\n  sourcePath: ${agentSourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
     expectedEntries.push({
       plugin: "hello",
       marketplace: "mp",
@@ -1744,7 +1744,7 @@ test("D-18-15: an overwrite policy commits over a previous agent file a user edi
       },
     ],
   });
-  const frontmatter = `---\nname: hello:bot\ndescription: Agent from hello plugin\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - source description was missing or empty -- using fallback\n---\n`;
+  const frontmatter = `---\nname: hello:bot\ndescription: Agent from hello plugin\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings:\n    - source description was missing or empty -- using fallback\n---\n`;
   assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(args.locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,
@@ -2166,7 +2166,7 @@ test("PG-SEC-01: a swap to a version whose workflow runs a tool-restricted agent
         SHADOWED_COMMANDS_WARNING,
         {
           kind: "discovery",
-          message: `workflow script "scan.js" in "workflows" runs agent type "hello:reader", which restricts its tools; unless the workflow engine's providerMiddlewareExtensions setting lists builtin:codemode, the engine does not keep that restriction, so the agent may use bash, edit, and write`,
+          message: `workflow script "scan.js" in "workflows" runs agent type "hello:reader", which restricts its tools; the workflow engine may not keep that restriction, so the agent may use bash, edit, and write`,
         },
         helperDuplicateWarning(agentsDir),
       ],
@@ -3998,7 +3998,7 @@ async function assertOrdinaryAgentRegenerated(
   fixture: Awaited<ReturnType<typeof seedEarlierOrdinaryAgentUpdate>>,
 ): Promise<void> {
   const { args, sourcePath, target } = fixture;
-  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nadvertise: true\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
+  const frontmatter = `---\nname: hello:bot\ndescription: Bot\naliases: pi-claude-marketplace-hello-bot\ntools: read,grep\nsystemPromptMode: replace\ninheritProjectContext: true\ninheritSkills: false\nprovenance:\n  generatedBy: pi-claude-marketplace\n  sourcePlugin: hello\n  sourceAgent: bot\n  sourcePath: ${sourcePath}\n  droppedFields: []\n  droppedTools: []\n  warnings: []\n---\n`;
   assert.strictEqual(await readFile(target, "utf8"), `${frontmatter}\nBody.\n`);
   assert.deepStrictEqual(JSON.parse(await readFile(args.locations.agentsIndexPath, "utf8")), {
     schemaVersion: 1,

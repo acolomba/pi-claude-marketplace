@@ -4,8 +4,8 @@
 // non-previous target. A dependency plan and an update's WR-C check run it, so
 // they find an occupied agent target before any move lands, not in a later
 // swap. Pi agents share one `<scope>/agents/` directory, while Claude Code
-// loads plugin agents from each plugin's own cache directory. So this check
-// covers a Pi capability gap; it is not a divergence from upstream.
+// loads plugin agents from each plugin's own cache directory. So in Pi,
+// unlike in Claude Code, two plugins can want the same file.
 
 import path from "node:path";
 

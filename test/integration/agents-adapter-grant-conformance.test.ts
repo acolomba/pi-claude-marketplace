@@ -3,8 +3,8 @@
 // Peer conformance (ITSCOPE-01) against pi-subagents' own grant resolver and
 // pi-mcp-adapter's own tool names. PG-MCP-02: compare a grant selector from
 // the agents bridge with pi-subagents' adapter resolver and
-// pi-mcp-adapter's registered tool name. The case pins a pi-subagents
-// capability gap (AGTLONGNAME-01): for a granted tool over 64 characters,
+// pi-mcp-adapter's registered tool name. The case pins a difference between
+// the two (AGTLONGNAME-01): for a granted tool over 64 characters,
 // pi-subagents wants the uncut name, and the adapter registers the cut one.
 // `features/mcp-server/agent-grants.feature` shows only the exclude side of a
 // long name.
@@ -48,7 +48,6 @@ function grantSelector(): string[] {
       body: "Body.\n",
     },
     sourceHash: "abc",
-    mapModel: false,
     options: undefined,
     mcpServerNames: ["warehouse"],
     mcpImplementation: "adapter",
@@ -74,7 +73,7 @@ async function loadAllowlist(t: TestContext): Promise<McpDirectToolAllowlistModu
   );
 }
 
-test("PG-MCP-02: pi-subagents names a granted adapter tool over 64 characters without pi-mcp-adapter's cut, a pi-subagents capability gap", async (t) => {
+test("PG-MCP-02: pi-subagents names a granted adapter tool over 64 characters without pi-mcp-adapter's cut", async (t) => {
   const allowlist = await loadAllowlist(t);
   await withHermeticEnvironment("agent-adapter-grant-", async ({ agentDir, cwd }) => {
     // arrange

@@ -12,6 +12,11 @@ import {
   readHooksJson,
   startUnrefIdleTimer,
 } from "./bridges/hooks/index.ts";
+import {
+  createAgentModelNotice,
+  registerAgentStarts,
+  registerBackgroundAgentStarts,
+} from "./edge/agent-model.ts";
 import { registerCommandInvocation } from "./edge/command-invocation.ts";
 import { registerCommandTool } from "./edge/command-tool.ts";
 import { registerForkOutput } from "./edge/fork-output.ts";
@@ -375,6 +380,8 @@ export default async function claudeMarketplaceExtension(
   // so the hooks bridge stands aside for a workflow child that runs its own
   // events in a runner.
   const subagentBus = createSubagentBus(pi.events);
+  // D-CPL4-05: one memory of the warnings about the models of agents.
+  const agentModelNotice = createAgentModelNotice(pi);
   // FMRUN-04: one runner of the typed forks per extension load. Creating it
   // emits nothing and subscribes to nothing. A waiting fork's child judges
   // the tool limits of the skill and of the run open at the fork's start
@@ -386,6 +393,7 @@ export default async function claudeMarketplaceExtension(
     hooks: createForkHookObserver(hooksRuntime, pi),
     binding,
     offersHooks: childHooks?.stands,
+    warnFallback: agentModelNotice.warn,
   });
   const forks: ForkRunner =
     childHooks === undefined
@@ -405,6 +413,13 @@ export default async function claudeMarketplaceExtension(
   // bridge, so no PreToolUse hook runs for a limited MCP call.
   const toolLimitJudge = createToolLimitJudge(pi, pluginNames, inheritedLimits);
   registerRunSettingsEarly(pi, runRecord, toolLimitJudge);
+  // D-CPL4-04, D-CPL-08: the hooks see a call that starts agents as the model
+  // wrote it, so one part of its handlers comes before the bridge and one after
+  // the hooks and the tool limits. A background child shows no warning, because
+  // no user reads its notices.
+  const registerLastOfAgentCalls = child
+    ? registerBackgroundAgentStarts(pi)
+    : registerAgentStarts(pi, agentModelNotice);
   const pluginUpdateOperations = createUpdateOperations(hooksRouting, completionCache);
   const hooksHydration = createHooksHydration(hooksRuntime, HOOKS_HYDRATION);
   // RECON-01..05: one reconcile apply operation and one load reconcile step
@@ -752,6 +767,8 @@ export default async function claudeMarketplaceExtension(
   if (childHooks !== undefined) {
     registerChildHooksOffering(pi, childHooks);
   }
+
+  registerLastOfAgentCalls();
 
   // D-RG6-04: in a pi-subagents child, the child entry of a limited fork
   // refuses every tool call until this mark says that the whole extension

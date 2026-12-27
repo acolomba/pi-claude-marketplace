@@ -9,7 +9,10 @@
  * reduces it, so a row states only the facts this extension owns.
  *
  * A profile Pi can start with more scripted models than `faux-1`, and a
- * scenario can switch to one of them over RPC (HEVT-01). A scenario can give
+ * scenario can switch to one of them over RPC (HEVT-01). It can also add a
+ * second provider, change the extra models that the scripted model's provider
+ * offers, and read the models that Pi offers (D-CPL4-02, D-CPL4-03). A
+ * scenario can give
  * an extra model a prompt cache, with a lifetime in seconds for each
  * retention, and prices in US dollars per million tokens, so a switch to it
  * has cost fields (D-RG3-03). Pi runs the
@@ -30,7 +33,7 @@
  */
 
 import assert from "node:assert/strict";
-import { access, readFile, realpath, rm } from "node:fs/promises";
+import { access, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 import { type DataTable, Given, Then, When } from "@cucumber/cucumber";
@@ -46,6 +49,7 @@ import {
 import { listedCommands, promptDisposition } from "../lib/pi-rpc.ts";
 import { expandTokens, projectTokens } from "../lib/run-tokens.ts";
 import { promptUntilToolMarker } from "../lib/running-tool-marker.ts";
+import { extraModelsPath } from "../lib/scripted-model/extension.ts";
 import { finishPromptTurn, readTurnStart, runPromptTurn } from "../lib/scripted-model/rpc-turn.ts";
 import {
   callMessageRows,
@@ -188,7 +192,23 @@ Given(
   "pi runs with the scripted model and a provider {string} without a key that offers the model {string}",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
   async function (this: ScenarioWorld, provider: string, model: string) {
-    await this.usePiWithProfile({ companions: [], keylessProvider: { provider, model } });
+    await this.usePiWithProfile({
+      companions: [],
+      secondProvider: { provider, hasKey: false, models: [model] },
+    });
+  },
+);
+
+// D-CPL4-02: both providers have a key, so the choice between them decides.
+Given(
+  "pi runs with the scripted model, the extra model {string}, and a provider {string} with a key that offers the model {string}",
+  { timeout: PROFILE_PI_START_TIMEOUT_MS },
+  async function (this: ScenarioWorld, model: string, provider: string, other: string) {
+    await this.usePiWithProfile({
+      companions: [],
+      models: [model],
+      secondProvider: { provider, hasKey: true, models: [other] },
+    });
   },
 );
 
@@ -278,6 +298,19 @@ Given(
   },
 );
 
+// D-CPL4-03: the provider reads its list when Pi loads its extensions, so a
+// reload brings the new models, as a provider that adds one does for its users.
+Given(
+  "the provider of the scripted model now offers these extra models:",
+  async function (this: ScenarioWorld, table: DataTable) {
+    const [header, ...rows] = table.raw();
+    assert.deepStrictEqual(header, ["model"]);
+    const file = extraModelsPath(this.profileHarness());
+    await access(file);
+    await writeFile(file, JSON.stringify(rows.map(([model]) => model)));
+  },
+);
+
 Given(
   "pi runs with a scripted model that reasons and the extra models {string} and {string}",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },
@@ -304,7 +337,9 @@ Given(
   async function (this: ScenarioWorld, table: DataTable) {
     const [header, ...rows] = table.raw();
     assert.deepStrictEqual(header, ["name", "value"]);
-    const variables = Object.fromEntries(rows.map(([name = "", value = ""]) => [name, value]));
+    const variables = Object.fromEntries(
+      rows.map(([name = "", value = ""]) => [name, expandTokens(value, this.tokens)]),
+    );
     assert.strictEqual(Object.keys(variables).length, rows.length, "a variable appears twice");
     await writeLaunchEnvironment(this.tokens.home, variables);
     await this.usePiWithProfile({
@@ -783,6 +818,19 @@ Then("pi's model is {string}", async function (this: ScenarioWorld, model: strin
       model: held === undefined ? undefined : `${held.provider}/${held.id}`,
     },
     { success: true, model },
+  );
+});
+
+// Every model that Pi offers in `/model` and cycles through, in its order.
+Then("pi offers these models:", async function (this: ScenarioWorld, table: DataTable) {
+  const { response } = await this.pi.request({ type: "get_available_models" });
+  assert.strictEqual(response.success, true, JSON.stringify(response));
+  const { models } = response.data as {
+    readonly models: readonly { readonly provider: string; readonly id: string }[];
+  };
+  assert.deepStrictEqual(
+    [["model"], ...models.map(({ provider, id }) => [`${provider}/${id}`])],
+    table.raw(),
   );
 });
 

@@ -216,6 +216,18 @@ async function writeUserFile(
   assert.equal(await readFile(file, "utf8"), text);
 }
 
+// Writes the user's file `name` holding `text` into the scope's agents directory.
+async function writeOwnAgent(
+  world: ScenarioWorld,
+  scope: string,
+  name: string,
+  text: string,
+): Promise<void> {
+  const directory = agentsDirectory(world, scope);
+  await mkdir(directory, { recursive: true });
+  await writeUserFile(world, directory, name, text);
+}
+
 // The `| file | text |` rows of every entry under `directory`, which must
 // exist, sorted by the entry's `/`-separated path inside it. A directory's
 // name ends in `/`; a symlink's text is its target prefixed by `-> `.
@@ -276,9 +288,16 @@ Given(
 Given(
   "the agents directory of the {word} scope holds the file {string} with the text {string}",
   async function (this: ScenarioWorld, scope: string, name: string, text: string) {
-    const directory = agentsDirectory(this, scope);
-    await mkdir(directory, { recursive: true });
-    await writeUserFile(this, directory, name, text);
+    await writeOwnAgent(this, scope, name, text);
+  },
+);
+
+// An agent that the user wrote. pi-subagents reads it beside the installed ones.
+// The doc string holds the text without the line feed that ends the file.
+Given(
+  "the agents directory of the {word} scope holds the user's own agent file {string} with this text:",
+  async function (this: ScenarioWorld, scope: string, name: string, text: string) {
+    await writeOwnAgent(this, scope, name, `${text}\n`);
   },
 );
 

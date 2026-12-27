@@ -17,7 +17,7 @@ import type { ScenarioWorld } from "../../support/world.ts";
 // A note the bridge reports on a workflow script: the script, then what the
 // install did with it, then why.
 const WORKFLOW_NOTE =
-  /^workflow script "([^"]+)" in "workflows" (was refused|was not installed|was installed but the engine will refuse to load it): /u;
+  /^workflow script "([^"]+)" in "workflows" (was refused|was not installed|was installed but the engine will refuse to run it): /u;
 
 // One `script | disposition` row per line of a diagnostic, in its order. A
 // line that is no note on a workflow script keeps its whole text in the

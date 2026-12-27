@@ -18,7 +18,7 @@
 //
 // `parsePositionalsWithFlags` is module-private and stays that way: the pair
 // rule forbids exporting a symbol to reach it, so both of its rejection and
-// recognition arms are driven through `parseMapModelArgs`.
+// recognition arms are driven through `parseInstallOrUpdateArgs`.
 //
 // No exhaustiveness claim: the module holds no switch and no closed-union
 // dispatch, so a missing-arm plant has no target here. No case asserts the
@@ -33,7 +33,7 @@ import { describe, test } from "node:test";
 import { mock, verify, when } from "strong-mock";
 
 import {
-  parseMapModelArgs,
+  parseInstallOrUpdateArgs,
   parsePluginRef,
   parsePluginTarget,
   parseRequiredPluginMarketplaceRef,
@@ -42,7 +42,7 @@ import {
   statusFilterOptions,
   withParsedArgs,
   withScopeOnlyArgs,
-  type ParsedMapModelArgs,
+  type ParsedInstallOrUpdateArgs,
   type ParsedPluginMarketplaceRef,
   type PluginCommandTarget,
   type PluginMarketplaceRef,
@@ -53,7 +53,7 @@ import { createNotificationBoundary } from "../../notification-boundary.ts";
 
 type PreludeOperation<P> = Parameters<typeof withParsedArgs<P>>[2];
 type ScopeOnlyOperation = Parameters<typeof withScopeOnlyArgs>[1];
-type Scope = NonNullable<ParsedMapModelArgs["scope"]>;
+type Scope = NonNullable<ParsedInstallOrUpdateArgs["scope"]>;
 
 const INSTALL_USAGE =
   "Usage: /claude:plugin install <plugin>@<marketplace> [--scope user|project] [--map-model] [--partial] [--local]";
@@ -219,20 +219,24 @@ describe("rejectArguments", () => {
   });
 });
 
-describe("parseMapModelArgs", () => {
-  test("reports both downstream flags off and omits the scope member when none is supplied", () => {
+describe("parseInstallOrUpdateArgs", () => {
+  test("reports the partial flag off and omits the scope member when none is supplied", () => {
     // arrange
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
 
     // act
-    const parsed = parseMapModelArgs("alpha@official", ctx, runWithNothingLoaded(), INSTALL_USAGE);
+    const parsed = parseInstallOrUpdateArgs(
+      "alpha@official",
+      ctx,
+      runWithNothingLoaded(),
+      INSTALL_USAGE,
+    );
 
     // assert
     assert.deepStrictEqual(parsed, {
-      mapModel: false,
       nonFlagPositionals: ["alpha@official"],
       partial: false,
-    } satisfies ParsedMapModelArgs);
+    } satisfies ParsedInstallOrUpdateArgs);
     assert.deepStrictEqual(notifications, []);
     verifyBoundary();
   });
@@ -240,26 +244,26 @@ describe("parseMapModelArgs", () => {
   for (const { args, expectedArgs, supplied } of [
     {
       args: "alpha@official --map-model",
-      expectedArgs: { mapModel: true, nonFlagPositionals: ["alpha@official"], partial: false },
-      supplied: "the model-mapping flag on its own",
+      expectedArgs: { nonFlagPositionals: ["alpha@official"], partial: false },
+      supplied: "the map-model flag on its own as no member (D-CPL4-01)",
     },
     {
       args: "alpha@official --partial",
-      expectedArgs: { mapModel: false, nonFlagPositionals: ["alpha@official"], partial: true },
-      supplied: "the partial flag on its own",
+      expectedArgs: { nonFlagPositionals: ["alpha@official"], partial: true },
+      supplied: "the partial flag on its own as partial",
     },
     {
       args: "alpha@official --map-model --partial",
-      expectedArgs: { mapModel: true, nonFlagPositionals: ["alpha@official"], partial: true },
-      supplied: "both downstream flags together",
+      expectedArgs: { nonFlagPositionals: ["alpha@official"], partial: true },
+      supplied: "both boolean flags together as partial only",
     },
   ]) {
-    test(`sets only the members named by ${supplied}`, () => {
+    test(`parses ${supplied}`, () => {
       // arrange
       const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
 
       // act
-      const parsed = parseMapModelArgs(args, ctx, runWithNothingLoaded(), INSTALL_USAGE);
+      const parsed = parseInstallOrUpdateArgs(args, ctx, runWithNothingLoaded(), INSTALL_USAGE);
 
       // assert
       assert.deepStrictEqual(parsed, expectedArgs);
@@ -269,23 +273,22 @@ describe("parseMapModelArgs", () => {
   }
 
   for (const { args, placement } of [
-    { args: "--map-model alpha@official beta@official", placement: "before" },
-    { args: "alpha@official --map-model beta@official", placement: "between" },
-    { args: "alpha@official beta@official --map-model", placement: "after" },
+    { args: "--map-model --partial alpha@official beta@official", placement: "before" },
+    { args: "alpha@official --map-model --partial beta@official", placement: "between" },
+    { args: "alpha@official beta@official --map-model --partial", placement: "after" },
   ]) {
-    test(`parses the same value with a downstream flag ${placement} the positionals`, () => {
+    test(`parses the same value with the boolean flags ${placement} the positionals`, () => {
       // arrange
       const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
 
       // act
-      const parsed = parseMapModelArgs(args, ctx, runWithNothingLoaded(), INSTALL_USAGE);
+      const parsed = parseInstallOrUpdateArgs(args, ctx, runWithNothingLoaded(), INSTALL_USAGE);
 
       // assert
       assert.deepStrictEqual(parsed, {
-        mapModel: true,
         nonFlagPositionals: ["alpha@official", "beta@official"],
-        partial: false,
-      } satisfies ParsedMapModelArgs);
+        partial: true,
+      } satisfies ParsedInstallOrUpdateArgs);
       assert.deepStrictEqual(notifications, []);
       verifyBoundary();
     });
@@ -297,7 +300,7 @@ describe("parseMapModelArgs", () => {
       const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
 
       // act
-      const parsed = parseMapModelArgs(
+      const parsed = parseInstallOrUpdateArgs(
         `alpha@official --scope ${scope}`,
         ctx,
         runWithNothingLoaded(),
@@ -306,11 +309,10 @@ describe("parseMapModelArgs", () => {
 
       // assert
       assert.deepStrictEqual(parsed, {
-        mapModel: false,
         nonFlagPositionals: ["alpha@official"],
         partial: false,
         scope,
-      } satisfies ParsedMapModelArgs);
+      } satisfies ParsedInstallOrUpdateArgs);
       assert.deepStrictEqual(notifications, []);
       verifyBoundary();
     });
@@ -321,14 +323,13 @@ describe("parseMapModelArgs", () => {
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(0);
 
     // act
-    const parsed = parseMapModelArgs("", ctx, runWithNothingLoaded(), INSTALL_USAGE);
+    const parsed = parseInstallOrUpdateArgs("", ctx, runWithNothingLoaded(), INSTALL_USAGE);
 
     // assert
     assert.deepStrictEqual(parsed, {
-      mapModel: false,
       nonFlagPositionals: [],
       partial: false,
-    } satisfies ParsedMapModelArgs);
+    } satisfies ParsedInstallOrUpdateArgs);
     assert.deepStrictEqual(notifications, []);
     verifyBoundary();
   });
@@ -338,7 +339,7 @@ describe("parseMapModelArgs", () => {
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
 
     // act
-    const parsed = parseMapModelArgs(
+    const parsed = parseInstallOrUpdateArgs(
       "alpha@official --bogus",
       ctx,
       runWithNothingLoaded(),
@@ -362,7 +363,7 @@ describe("parseMapModelArgs", () => {
     const { ctx, notifications, verifyBoundary } = createNotificationBoundary(1);
 
     // act
-    const parsed = parseMapModelArgs(
+    const parsed = parseInstallOrUpdateArgs(
       "--bogus alpha@official --scope global",
       ctx,
       runWithNothingLoaded(),
@@ -923,12 +924,12 @@ for (const mode of ["json", "rpc"] as const) {
     { args: "--scope bad", message: 'Invalid --scope value: "bad". Must be "user" or "project".' },
     { args: "--bogus", message: 'Unknown flag: "--bogus".' },
   ]) {
-    test(`appends map-model parse rejection for ${args} in ${mode}`, () => {
+    test(`appends install and update parse rejection for ${args} in ${mode}`, () => {
       // arrange
       const { ctx, run, capture, verifyBoundary } = createMachineNotificationBoundary(mode);
 
       // act
-      const parsed = parseMapModelArgs(args, ctx, run, INSTALL_USAGE);
+      const parsed = parseInstallOrUpdateArgs(args, ctx, run, INSTALL_USAGE);
 
       // assert
       assert.strictEqual(parsed, undefined);

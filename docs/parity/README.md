@@ -1,0 +1,41 @@
+<!-- Generated from the ledger files under parity/ by `npm run parity:render`. Do not edit. -->
+
+# Parity with Claude Code
+
+This page is generated from the ledger files under `parity/`. To change it, edit the ledger and run `npm run parity:render`.
+
+## States
+
+| State | Meaning |
+| --- | --- |
+| Open | This is not built, or nothing proves it, or it waits for a decision. The row names the requirement that will close it. |
+| Works, with a limit | It works, but not in every case. Each limit has a reason: a gap, a decision, or a requirement that will close it. |
+| Not possible today | No public API of Pi or of a companion extension lets the extension carry this or build it. |
+| Deferred | The maintainer put this off. It does not count as closed. |
+| Declined | The maintainer decided against this. |
+| Not applicable | This has no meaning for a plugin on Pi, and the maintainer approved that answer. |
+| Works | It works, and the behavioral scenarios of the row run it. |
+
+## Rows in each state
+
+| Area | Open | Works, with a limit | Not possible today | Deferred | Declined | Not applicable | Works |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| [Agents](agents.md) | 28 | 11 | 0 | 4 | 0 | 11 | 22 |
+| [Commands](commands.md) | 38 | 17 | 0 | 0 | 1 | 9 | 11 |
+| [Hook events](hook-events.md) | 16 | 15 | 0 | 10 | 0 | 0 | 0 |
+| [Hook handlers](hook-handlers.md) | 28 | 24 | 0 | 1 | 0 | 7 | 45 |
+| [Hook input of the other events](hook-input-other-events.md) | 70 | 0 | 0 | 27 | 0 | 0 | 0 |
+| [Hook input of prompt and stop events](hook-input-prompts.md) | 8 | 4 | 0 | 0 | 0 | 0 | 23 |
+| [Hook input](hook-input.md) | 14 | 27 | 0 | 0 | 1 | 1 | 22 |
+| [Hook matchers and conditions](hook-matchers.md) | 24 | 17 | 0 | 5 | 0 | 0 | 15 |
+| [Hook output](hook-output.md) | 47 | 25 | 0 | 4 | 0 | 3 | 16 |
+| [How hooks run](hook-running.md) | 34 | 5 | 0 | 6 | 1 | 1 | 29 |
+| [Tool names and notification types in hooks](hook-tool-names.md) | 19 | 2 | 0 | 35 | 2 | 20 | 9 |
+| [The plugin manifest](manifest.md) | 22 | 5 | 0 | 0 | 2 | 11 | 20 |
+| [Marketplaces](marketplaces.md) | 38 | 12 | 0 | 0 | 1 | 13 | 30 |
+| [MCP servers](mcp-servers.md) | 33 | 12 | 0 | 1 | 1 | 1 | 15 |
+| [Components and options of a plugin](plugin-components.md) | 16 | 18 | 0 | 0 | 5 | 1 | 9 |
+| [Settings and environment variables](settings-and-variables.md) | 61 | 7 | 0 | 1 | 16 | 26 | 7 |
+| [Fields of skills and commands](skill-and-command-fields.md) | 12 | 12 | 0 | 0 | 0 | 11 | 31 |
+| [Skills](skills.md) | 25 | 8 | 0 | 2 | 1 | 3 | 23 |
+| [Workflows](workflows.md) | 30 | 13 | 0 | 0 | 0 | 1 | 14 |

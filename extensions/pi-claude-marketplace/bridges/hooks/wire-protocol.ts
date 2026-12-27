@@ -38,8 +38,8 @@
 // Whatever the decision, a JSON object's top-level `systemMessage` and its
 // `hookSpecificOutput.additionalContext` ride the arm it gives (D-CF5-13,
 // D-CF5-14), a block carries `hookSpecificOutput.suppressOriginalPrompt:
-// true` (D-PG6-20), and `permissionDecision: "defer"` is ignored (Pi has no
-// deferred-permission flow; D-CF5-11).
+// true` (D-PG6-20), and `permissionDecision: "defer"` is ignored, so the call
+// runs (D-CF5-11).
 
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
@@ -218,7 +218,8 @@ export function normalizeClaudeStdout(parsed: object, claudeEvent: BucketAEvent)
 // D-PG6-20: Claude Code leaves the original prompt out of a JSON
 // block's notice when `hookSpecificOutput.suppressOriginalPrompt` is true and
 // its `hookEventName` names the event the hook ran for, one of the two prompt
-// events that read the field. An exit 2 reads no such field from stdout.
+// events that read the field. Claude Code also reads the field on an exit 2.
+// Here an exit 2 reads no such field from stdout.
 function suppressesOriginalPrompt(parsed: object, claudeEvent: BucketAEvent): boolean {
   const hso = (parsed as Record<string, unknown>).hookSpecificOutput;
   if (hso === null || typeof hso !== "object") {
@@ -316,8 +317,8 @@ function matchTopLevelStopOrBlock(obj: Record<string, unknown>): HookExecResult 
  */
 function matchHookSpecificOutput(hso: Record<string, unknown>): HookExecResult | null {
   if (hso.permissionDecision === "defer") {
-    // D-CF5-11: Pi has no deferred-permission flow, so the decision is ignored.
-    hookDebugLog("wire-protocol: permissionDecision defer ignored (no deferred permission in Pi)");
+    // D-CF5-11: the bridge does not put a call off, so the decision is ignored.
+    hookDebugLog("wire-protocol: permissionDecision defer ignored (the call is not put off)");
   }
 
   if (hso.permissionDecision === "deny") {

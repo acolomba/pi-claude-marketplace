@@ -1,11 +1,11 @@
 // Owner for edge/handlers/plugin/install.ts (MOD-09).
 //
 // This shim carries the largest flag matrix in the handler tier: one plugin
-// reference, two catalog-derived downstream booleans (`--map-model`,
-// `--partial`), the scope-target flag, and the global scope flag. It runs TWO
-// long-flag scanners in sequence -- the shared `extractLocalFlag`, then
-// `parseMapModelArgs`'s own positional scan -- and each has its own rejection
-// channel.
+// reference, two catalog-derived booleans (`--map-model`, `--partial`), the
+// scope-target flag, and the global scope flag. It runs TWO long-flag scanners
+// in sequence -- the shared `extractLocalFlag`, then
+// `parseInstallOrUpdateArgs`'s own positional scan -- and each has its own
+// rejection channel.
 //
 // Which parser a module calls decides its arity and flag answers, so the following holds:
 //   * the handler's own `nonFlagPositionals.length !== 1` guard rejects ZERO,
@@ -26,9 +26,8 @@
 // Coverage cannot see a data field, so every flag is classified by what it
 // changes and each VALUE-carrying member is pinned against a hand-authored
 // expectation rather than left to a branch count:
-//   * `--map-model` -> `mapModel: true`, observed as the `model:` line the
-//     generated agent frontmatter carries (AG-7 is opt-in: absent means the
-//     field is omitted entirely);
+//   * `--map-model` -> accepted, and the generated agent file is the same with
+//     and without it (D-CPL4-01);
 //   * `--partial` -> `partial: true`, observed as whether a partially-available
 //     plugin materialises at all (D-65-03);
 //   * the scope-target flag -> `local: true`, observed as which of the scope's
@@ -84,13 +83,13 @@
 // contains no `switch` and no closed-union dispatch, so a missing-arm plant has
 // no target here. No case asserts the absence of direct process output (ESLint
 // and fallow own that), none re-proves the shared flag scan owned by
-// test/edge/handlers/shared.test.ts, none re-proves the map-model parse owned
+// test/edge/handlers/shared.test.ts, none re-proves the argument parse owned
 // by test/edge/handlers/plugin/shared.test.ts, none restates the tokenizer
 // diagnostics owned by test/edge/args.test.ts, and none re-pins the catalog's
 // per-verb flag sets owned by test/edge/flag-catalog.test.ts.
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import https from "node:https";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
@@ -117,13 +116,13 @@ import type { ScopeConfig } from "../../../../extensions/pi-claude-marketplace/p
 import type { Scope } from "../../../../extensions/pi-claude-marketplace/shared/types.ts";
 
 /**
- * The two downstream booleans as a user types them. Written out rather than
- * taken positionally off the catalog's pass-through derivation: the two names
- * are NOT interchangeable here (one selects the install gate, the other the
- * generated agent's model field), so a positional read would silently swap the
- * matrix's two behavior columns if the catalog order changed, and a read by name
- * is the literal with extra steps. The scope-target flag has no such hazard --
- * the catalog exports it as a single named constant, so it is taken from there.
+ * The two booleans as a user types them. Written out rather than taken
+ * positionally off the catalog's pass-through derivation: the two names are NOT
+ * interchangeable here (one selects the install gate, the other has no effect),
+ * so a positional read would silently swap the matrix's two behavior columns if
+ * the catalog order changed, and a read by name is the literal with extra
+ * steps. The scope-target flag has no such hazard -- the catalog exports it as
+ * a single named constant, so it is taken from there.
  */
 const MAP_MODEL_FLAG = "--map-model";
 const PARTIAL_FLAG = "--partial";
@@ -135,14 +134,14 @@ function makeInstallHandler(): ReturnType<typeof makeRuntimeInstallHandler> {
   );
 }
 
-/** The frontmatter field the AG-7 mapping emits, and the prefix that finds it. */
-const MODEL_FIELD_PREFIX = "model: ";
+/** The prefix that finds the `originalModel` field of a generated agent (AG-7). */
+const MODEL_FIELD_PREFIX = "  originalModel: ";
 
 const SKILL_SOURCE = "---\nname: tool\ndescription: A tool skill.\n---\n\nBody.\n";
 
 /**
- * One agent per plugin, declaring a source model the AG-7 table maps. The
- * mapping is opt-in, so this file is what makes `--map-model` observable.
+ * One agent per plugin, declaring a source model, which its generated file
+ * records whether or not `--map-model` is given (D-CPL4-01).
  */
 const AGENT_SOURCE =
   "---\nname: scout\ndescription: A scout agent.\nmodel: sonnet\ntools: Read\n---\n\nScout body.\n";
@@ -258,7 +257,7 @@ interface InstallRecordProjection {
   readonly agents: readonly string[];
 }
 
-/** One generated agent file, carrying its mapped model only when one was emitted. */
+/** One generated agent file, with the model that its plugin gave the agent. */
 interface GeneratedAgentProjection {
   readonly file: string;
   readonly model?: string;
@@ -345,7 +344,7 @@ const NOTHING_MATERIALIZED: Footprint = { project: EMPTY_SCOPE, user: EMPTY_SCOP
 
 const ALPHA_AGENT_FILE = "pi-claude-marketplace-alpha-scout.md";
 const DEGRADED_AGENT_FILE = "pi-claude-marketplace-degraded-scout.md";
-const MAPPED_MODEL = "claude-sonnet-5-5";
+const AGENT_MODEL = "sonnet";
 
 const ALPHA_USER_RECORD: InstallRecordProjection = {
   plugin: "alpha",
@@ -388,20 +387,20 @@ const DEGRADED_USER_DECLARATION: ScopeConfig = {
 };
 
 // ---------------------------------------------------------------------------
-// The flag matrix: all four combinations of the two downstream booleans.
+// The flag matrix: all four combinations of the two booleans.
 // ---------------------------------------------------------------------------
 
 for (const { args, expectedFootprint, label, summary } of [
   {
     args: "degraded@mp",
     label: "matrix-neither",
-    summary: "neither downstream flag",
+    summary: "neither boolean flag",
     expectedFootprint: NOTHING_MATERIALIZED,
   },
   {
     args: `degraded@mp ${MAP_MODEL_FLAG}`,
     label: "matrix-map-model",
-    summary: "the model-mapping flag alone",
+    summary: "the map-model flag alone",
     expectedFootprint: NOTHING_MATERIALIZED,
   },
   {
@@ -414,21 +413,21 @@ for (const { args, expectedFootprint, label, summary } of [
         records: [DEGRADED_USER_RECORD],
         base: DEGRADED_USER_DECLARATION,
         local: undefined,
-        agents: [{ file: DEGRADED_AGENT_FILE }],
+        agents: [{ file: DEGRADED_AGENT_FILE, model: AGENT_MODEL }],
       },
     },
   },
   {
     args: `degraded@mp ${PARTIAL_FLAG} ${MAP_MODEL_FLAG}`,
     label: "matrix-both",
-    summary: "both downstream flags",
+    summary: "both boolean flags",
     expectedFootprint: {
       project: EMPTY_SCOPE,
       user: {
         records: [DEGRADED_USER_RECORD],
         base: DEGRADED_USER_DECLARATION,
         local: undefined,
-        agents: [{ file: DEGRADED_AGENT_FILE, model: MAPPED_MODEL }],
+        agents: [{ file: DEGRADED_AGENT_FILE, model: AGENT_MODEL }],
       },
     },
   },
@@ -459,6 +458,31 @@ for (const { args, expectedFootprint, label, summary } of [
   });
 }
 
+test("writes the same agent file with and without the map-model flag (D-CPL4-01)", async (t) => {
+  // arrange
+  const workspace = await createHermeticWorkspace(t, "map-model-file");
+  const agentFile = path.join(workspace.userRoot, "agents", ALPHA_AGENT_FILE);
+  const installFresh = async (args: string): Promise<string> => {
+    await rm(workspace.userRoot, { force: true, recursive: true });
+    await seedBothScopes(workspace);
+    const { ctx, verifyBoundary } = createNotificationBoundary(1, {
+      value: workspace.cwd,
+      reads: 1,
+    });
+    await makeInstallHandler()(args, ctx, runWithNothingLoaded());
+    verifyBoundary();
+    return readFile(agentFile, "utf8");
+  };
+
+  const withoutFlag = await installFresh("alpha@mp");
+
+  // act
+  const withFlag = await installFresh(`alpha@mp ${MAP_MODEL_FLAG}`);
+
+  // assert
+  assert.strictEqual(withFlag, withoutFlag);
+});
+
 // ---------------------------------------------------------------------------
 // The scope member, and the default an omitted scope flag reaches the workflow
 // with.
@@ -475,7 +499,7 @@ for (const { args, expectedFootprint, label, summary } of [
         records: [ALPHA_USER_RECORD],
         base: ALPHA_USER_DECLARATION,
         local: undefined,
-        agents: [{ file: ALPHA_AGENT_FILE }],
+        agents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
       },
     },
   },
@@ -489,7 +513,7 @@ for (const { args, expectedFootprint, label, summary } of [
         records: [ALPHA_USER_RECORD],
         base: ALPHA_USER_DECLARATION,
         local: undefined,
-        agents: [{ file: ALPHA_AGENT_FILE }],
+        agents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
       },
     },
   },
@@ -502,7 +526,7 @@ for (const { args, expectedFootprint, label, summary } of [
         records: [ALPHA_PROJECT_RECORD],
         base: ALPHA_PROJECT_DECLARATION,
         local: undefined,
-        agents: [{ file: ALPHA_AGENT_FILE }],
+        agents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
       },
       user: EMPTY_SCOPE,
     },
@@ -541,19 +565,19 @@ for (const { args, expectedAgents, label, position } of [
     args: `${SCOPE_TARGET_FLAG} alpha@mp`,
     label: "target-before",
     position: "before the reference",
-    expectedAgents: [{ file: ALPHA_AGENT_FILE }],
+    expectedAgents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
   },
   {
     args: `alpha@mp ${SCOPE_TARGET_FLAG}`,
     label: "target-after",
     position: "after the reference",
-    expectedAgents: [{ file: ALPHA_AGENT_FILE }],
+    expectedAgents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
   },
   {
     args: `alpha@mp ${MAP_MODEL_FLAG} ${SCOPE_TARGET_FLAG} ${PARTIAL_FLAG}`,
     label: "target-between",
-    position: "between the two downstream flags",
-    expectedAgents: [{ file: ALPHA_AGENT_FILE, model: MAPPED_MODEL }],
+    position: "between the two boolean flags",
+    expectedAgents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
   },
 ] satisfies readonly {
   args: string;
@@ -611,7 +635,7 @@ test("honors a scope flag and the scope-target flag supplied together, narrowing
       records: [ALPHA_PROJECT_RECORD],
       base: undefined,
       local: ALPHA_PROJECT_DECLARATION,
-      agents: [{ file: ALPHA_AGENT_FILE }],
+      agents: [{ file: ALPHA_AGENT_FILE, model: AGENT_MODEL }],
     },
     user: EMPTY_SCOPE,
   } satisfies Footprint);
@@ -673,7 +697,7 @@ for (const { args, label, summary, sentence = MISSING_REFERENCE } of [
   {
     args: `${MAP_MODEL_FLAG} ${PARTIAL_FLAG}`,
     label: "arity-flags-only",
-    summary: "both downstream flags with no reference",
+    summary: "both boolean flags with no reference",
   },
   {
     args: "alpha@mp degraded@mp",

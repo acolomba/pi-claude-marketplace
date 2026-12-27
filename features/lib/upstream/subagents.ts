@@ -256,6 +256,20 @@ export const SUBAGENT_NOTICE_CUSTOM_TYPE = "subagent-notify";
 // The notice's first line: `Background task <status>: **<agent>**`.
 const NOTICE_HEADER_PATTERN = /^Background task \S+: \*\*([^*\n]+)\*\*/u;
 
+// The opening line of the wrapper around a notice that the model receives as a
+// user message.
+const NOTICE_WRAPPER_PATTERN = /^<pi_subagents_notice [^\n]*>\n/u;
+
+/** The agent whose end the notice of pi-subagents in the user message `text` reports. */
+export function projectSubagentNoticeAgent(text: string): string {
+  const agent = NOTICE_HEADER_PATTERN.exec(text.replace(NOTICE_WRAPPER_PATTERN, ""))?.[1];
+  if (agent === undefined) {
+    throw unreadable("completion notice", text);
+  }
+
+  return agent;
+}
+
 /**
  * D-RG6-02: pi-subagents' completion notice of one background run, reduced to
  * the child's final text: the lines between the header's blank line and the

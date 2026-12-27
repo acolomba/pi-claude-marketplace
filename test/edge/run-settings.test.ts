@@ -491,7 +491,7 @@ test("NFR-2: a session start whose record rejects resolves with one debug line",
 
 /**
  * The lookup that a session start passes to the record, over a registry that
- * finds `found` for the provider `faux` and the id `faux-1`, and that has a
+ * finds `found` for the provider and the id of `FAUX`, and that has a
  * key for it when `keyed` holds. The registry is read only through the lookup.
  */
 async function sessionLookup(
@@ -503,7 +503,7 @@ async function sessionLookup(
     exactParams: true,
     name: "model registry",
   });
-  when(() => registry.find("faux", "faux-1"))
+  when(() => registry.find(FAUX.provider, FAUX.id))
     .thenReturn(found)
     .times(1);
   if (found !== undefined && keyed !== undefined) {

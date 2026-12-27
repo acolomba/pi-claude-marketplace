@@ -138,7 +138,6 @@ describe("dependencyMoveContext", () => {
       ctx: CTX,
       run,
       partial: true,
-      mapModel: false,
       transportContext: commandTransport,
       readWorkflowClaims: () => Promise.resolve({ kind: "unreadable" }),
     };
@@ -161,7 +160,6 @@ describe("dependencyMoveContext", () => {
       policy: INSTALL_MOVE_MATERIALIZATION,
       softDeps: run.softDeps,
       partial: true,
-      mapModel: false,
       transportContext: commandTransport,
       readWorkflowClaims: caller.readWorkflowClaims,
       ...memos,
@@ -287,7 +285,6 @@ describe("updateCaller", () => {
         env: {},
         cleanupClones: () => Promise.resolve(),
         mcpImplementation: "none",
-        mapModel: true,
         partial: true,
         transportContext: commandTransport,
         cascade: false,
@@ -303,7 +300,6 @@ describe("updateCaller", () => {
     assert.deepStrictEqual(caller, {
       ctx: CTX,
       run,
-      mapModel: true,
       partial: true,
       transportContext: commandTransport,
     });
@@ -314,10 +310,10 @@ describe("updateCaller", () => {
     const run = runWithNothingLoaded();
 
     // act
-    const caller = updateCaller(updateArgs({ partial: true, mapModel: false }), { ctx: CTX, run });
+    const caller = updateCaller(updateArgs({ partial: true }), { ctx: CTX, run });
 
     // assert
-    assert.deepStrictEqual(caller, { ctx: CTX, run, mapModel: false });
+    assert.deepStrictEqual(caller, { ctx: CTX, run });
   });
 
   test("carries only the notification when the update sets no caller field", () => {

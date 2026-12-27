@@ -517,7 +517,7 @@ Update one installed plugin, every installed plugin from one marketplace, or all
 ```
 
 > [!NOTE]
-> Agent definitions in plugins can name a preferred model for the agent, for example "sonnet" or "opus". This extension discards these models by default. To map them to Pi models as a best effort, use the `--map-model` option with `install` and `update`. It maps `sonnet`, `opus`, `haiku`, `fable`, `best`, and `opusplan`, with or without `[1m]`, to the models that Claude Code 2.1.328 selects on the Anthropic API, for example `claude-sonnet-5-5`. It keeps full `claude-` model IDs. An agent with `model: inherit` always gets `model: ""`, with or without `--map-model`. So it runs on the session's model, also in a workflow step. A `tools` entry `Agent` or `Task` lets an agent start any subagent, even if the entry names agent types, as in `Agent(helper)`. For more information, see [Customizing generated agents](docs/mcp-compatibility.md#customizing-generated-agents).
+> An agent definition in a plugin can name a model, and the agent then runs on it. A family word such as `opus` means the newest model of that family from the provider of the conversation. If that provider has none, another provider for which you have a key gets the agent's prompt. If the conversation already runs on a model of that family, the agent uses the same one. When the model cannot run, the agent runs on the session's model, with a warning. An agent that `/run`, a workflow, or another extension starts does not get its own model. The option `--map-model` of `install` and `update` has no effect. The section [Model](docs/agents-compatibility.md#model) gives the details. A `tools` entry `Agent` or `Task` lets an agent start any subagent, even if the entry names agent types, as in `Agent(helper)`. For more information, see [Customizing generated agents](docs/mcp-compatibility.md#customizing-generated-agents).
 
 #### plugin reinstall
 
@@ -636,7 +636,7 @@ Bootstrap is a one-step setup. It adds the official Anthropic marketplace, `clau
 
 ### Import
 
-The `import` command adds marketplaces and plugins already defined in Claude Code settings.
+The `import` command adds the marketplaces and enabled plugins from your Claude Code settings.
 
 ```text
 /claude:plugin import

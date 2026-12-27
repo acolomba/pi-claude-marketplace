@@ -762,7 +762,11 @@ test("VER-01: a git plugin at its warm tree's plugin.json version lists as insta
     name: "warm-plugin",
     version: "1.0.0",
   });
-  const entry: ManifestPluginEntry = { name: "warm-plugin", source: WARM_URL, version: "0.9.0" };
+  const entry: ManifestPluginEntry = {
+    name: "warm-plugin",
+    source: { source: "url", url: WARM_URL },
+    version: "0.9.0",
+  };
 
   // act
   const row = await composeInstalledListRow({
@@ -798,7 +802,10 @@ test("VER-01: an undeclared git plugin whose warm mirror moved to a new commit l
     { name: "warm-plugin" },
   );
   await advanceWarmMirror(mirrorDirectory);
-  const entry: ManifestPluginEntry = { name: "warm-plugin", source: WARM_URL };
+  const entry: ManifestPluginEntry = {
+    name: "warm-plugin",
+    source: { source: "url", url: WARM_URL },
+  };
   const recordedVersion = head.slice(0, 12);
 
   // act
@@ -827,7 +834,10 @@ test("a git plugin with no mirror and no entry version lists as installed", asyn
   // arrange
   const composeInstalledListRow = await loadComposeInstalledListRow();
   const environment = await installedEnvironment(testContext);
-  const entry: ManifestPluginEntry = { name: "cold-plugin", source: WARM_URL };
+  const entry: ManifestPluginEntry = {
+    name: "cold-plugin",
+    source: { source: "url", url: WARM_URL },
+  };
 
   // act
   const row = await composeInstalledListRow({
@@ -962,7 +972,11 @@ test("GV-01: a git plugin recorded at a release tag's commit is upgradable to it
   const composeInstalledListRow = await loadComposeInstalledListRow();
   const environment = await installedEnvironment(testContext);
   const tagCommit = "0123456789abcdef0123456789abcdef01234567";
-  const entry: ManifestPluginEntry = { name: "cold-plugin", source: WARM_URL, version: "2.0.0" };
+  const entry: ManifestPluginEntry = {
+    name: "cold-plugin",
+    source: { source: "url", url: WARM_URL },
+    version: "2.0.0",
+  };
 
   // act
   const row = await composeInstalledListRow({
@@ -994,7 +1008,11 @@ test("a git plugin with no mirror falls back to the entry version and lists as u
   // arrange
   const composeInstalledListRow = await loadComposeInstalledListRow();
   const environment = await installedEnvironment(testContext);
-  const entry: ManifestPluginEntry = { name: "cold-plugin", source: WARM_URL, version: "2.0.0" };
+  const entry: ManifestPluginEntry = {
+    name: "cold-plugin",
+    source: { source: "url", url: WARM_URL },
+    version: "2.0.0",
+  };
 
   // act
   const row = await composeInstalledListRow({

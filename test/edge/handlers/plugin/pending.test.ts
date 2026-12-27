@@ -286,7 +286,7 @@ test("previews a planned install of a cold git source without opening a connecti
     name: "mp",
     owner: { name: "seed-owner" },
     plugins: [
-      { name: "far", source: "https://127.0.0.1:9/far.git" },
+      { name: "far", source: { source: "url", url: "https://127.0.0.1:9/far.git" } },
       { name: "near", source: "./near" },
     ],
   });

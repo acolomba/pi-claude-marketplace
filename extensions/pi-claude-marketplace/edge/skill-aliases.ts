@@ -145,7 +145,7 @@ function aliasProvider(
 
       // A table that cannot be loaded adds no suggestion, so Pi's stay.
       // D-RG8-04: the alias of an item that the user may not type is left
-      // out; Pi's own row of the item stays, because Pi cannot hide it.
+      // out; Pi's own row of the item stays.
       // ISO-04: a shared store's aliases are the user scope's.
       try {
         const cwd = ctx.cwd;

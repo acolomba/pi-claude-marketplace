@@ -46,6 +46,32 @@ Given(
   },
 );
 
+// D-RG10-03: the hook for the first tool shows whether the skill registered its
+// hooks. The others only add to the number of hooks, because no scenario calls
+// their tool.
+Given(
+  "the published plugin {string} of the marketplace {string} has the skill {string} with a recording {string} hook for {string} and {int} more for {string}",
+  async function (
+    this: ScenarioWorld,
+    plugin: string,
+    name: string,
+    skill: string,
+    event: string,
+    tool: string,
+    more: number,
+    otherTool: string,
+  ) {
+    await publishSkillRecordingHooks(this.requirePublished(name), plugin, skill, [
+      { name: skill, event, matcher: tool },
+      ...Array.from({ length: more }, (_, index) => ({
+        name: `${skill}-${index + 1}`,
+        event,
+        matcher: otherTool,
+      })),
+    ]);
+  },
+);
+
 Given(
   "the published plugin {string} of the marketplace {string} has the skill {string} with a recording {string} hook whose {int}-character matcher matches {string}",
   async function (

@@ -41,6 +41,9 @@
 // `PreToolUse` hooks. A child with no binding, or one with no rule, gets no
 // handler, and the whole extension runs the hooks of a background child.
 //
+// D-CPL4-04: the handlers of the calls that start agents stand around the
+// hooks here, too, so the hooks see such a call as the model wrote it.
+//
 // The entry imports nothing of the hooks runtime. The hooks come from the main
 // session's factory.
 
@@ -55,6 +58,7 @@ import {
 import { createToolLimitJudge } from "./orchestrators/run-settings/tool-limits.ts";
 import { createPluginNamesCache, loadPluginNames } from "./orchestrators/skill-alias-state.ts";
 import { activeAgentName, isSubagentChild } from "./platform/subagent-child.ts";
+import { registerOfferedStarts } from "./shared/agent-model-slot.ts";
 import { attachChildHooks } from "./shared/child-hooks-slot.ts";
 
 import type { ForkLaunch } from "./orchestrators/fork/fork-launch.ts";
@@ -128,6 +132,8 @@ export default async function forkChild(
       markForkLaunchLoaded(agent, slot);
     }
   });
+  const registerLastOfStarts = registerOfferedStarts(pi, slot);
   await attachChildHooks(pi, "fork", slot);
   registerJudge((event, ctx, rules) => judge.late(event, ctx, rules, /* agentLimitLost= */ false));
+  registerLastOfStarts();
 }

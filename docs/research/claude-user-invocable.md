@@ -1,5 +1,7 @@
 # Claude Code user-invocable -- evidence
 
+This report is from 2026-12-16. The parity ledger under `docs/parity/` holds the current state.
+
 This file records what Claude Code does when you type a skill or command whose frontmatter sets `user-invocable` to a value that is not true, and what Pi 1.9.1 gives an extension to do the same. Claude Code refuses the typed call with a fixed text, starts no model turn, and keeps the refusal for the next model request. The model can still start the skill or command. The extension follows it in `extensions/pi-claude-marketplace/domain/user-invocable.ts` (the value rule and the text), `extensions/pi-claude-marketplace/orchestrators/typed-expansion.ts` (what a typed line names), `extensions/pi-claude-marketplace/orchestrators/skill-alias-state.ts` (the table of the items that you may not type), and `extensions/pi-claude-marketplace/edge/typed-refusal.ts` (the refusal), with the alias menu in `extensions/pi-claude-marketplace/edge/skill-aliases.ts` (FMRUN-07, D-RG8-01 to D-RG8-05). The compatibility rules are in [`docs/skills-commands-compatibility.md`](../skills-commands-compatibility.md#skills-and-commands-that-you-may-not-type).
 
 ## Source

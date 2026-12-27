@@ -4,7 +4,7 @@
 // (D-BG-205). Spawns each hook child as the leader of its own process group
 // (`detached` off Windows, ../process-group.ts), holds them in an in-memory
 // Map keyed by a UUID dispatchId, and watches each child. A plain async child gives its JSON
-// answer to the model on its next call; an asyncRewake child that exits 2
+// answer to the model with the user's next prompt; an asyncRewake child that exits 2
 // wakes the model with Claude Code's rewake text through pi.sendMessage with
 // `display: false` matching Claude Code's <system-reminder> semantic: an idle
 // Pi starts a turn with it, and a running turn reads it at its next turn
@@ -166,8 +166,8 @@ interface RewakeExit {
 
 /**
  * The two background lanes: an `asyncRewake` hook wakes the model on exit 2
- * (D-BG-201); a plain `async` hook gives its answer to the model's next call
- * (D-BG-205). `asyncRewake` implies async, as upstream.
+ * (D-BG-201); a plain `async` hook gives its answer to the model with the
+ * user's next prompt (D-BG-205). `asyncRewake` implies async, as upstream.
  */
 type BackgroundLane = "rewake" | "plain";
 
@@ -703,9 +703,10 @@ async function removeCapturedChildRow(
 
 /**
  * D-BG-205: a plain async hook that ended, whatever its code, gives the model
- * its answer's texts on the model's next call, never waking it; the user sees
- * nothing. Each text passes the 10,000-character cap alone, and the texts keep
- * their order, `systemMessage` first (D-PG5-14, D-PG5-16). In production a
+ * its answer's texts with the user's next prompt, never waking it; the user sees
+ * nothing. Claude Code can also give them while a turn runs. Each text passes
+ * the 10,000-character cap alone, and the texts keep their order,
+ * `systemMessage` first (D-PG5-14, D-PG5-16). In production a
  * reload during a save makes the old `pi` stale, so its `sendMessage` throws
  * and the answer is dropped; the generation check after the save covers a
  * runtime that is registered twice. A file the save wrote stays until the

@@ -1256,7 +1256,6 @@ describe("createUpdateDependencyResolver", () => {
       const settlement = await settle(
         {
           ...updateArgs(owner, cwd, "widget"),
-          mapModel: true,
           partial: true,
         },
         await preparedUpdate(cwd, "widget"),

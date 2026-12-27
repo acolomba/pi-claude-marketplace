@@ -16,9 +16,11 @@ import {
 import { createForkRunner } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import { piModel } from "../../platform/pi-model-seed.ts";
 import { createSubagentBusFake } from "../../platform/subagent-bus-fake.ts";
 
 import type { ForkHookObserver } from "../../../extensions/pi-claude-marketplace/bridges/hooks/observed-subagent.ts";
+import type { AgentModelFallback } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-start.ts";
 import type { ForkBinding } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/fork-launch.ts";
 import type { ForkStart } from "../../../extensions/pi-claude-marketplace/orchestrators/fork/run-fork.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
@@ -130,6 +132,7 @@ function runnerOn(
     defer,
     requestIds = [REQUEST_ID],
     offersHooks,
+    warnFallback,
   }: {
     env?: NodeJS.ProcessEnv;
     openLimits?: readonly string[];
@@ -141,6 +144,7 @@ function runnerOn(
     defer?: (task: () => void) => void;
     requestIds?: readonly string[];
     offersHooks?: () => boolean;
+    warnFallback?: (ctx: ExtensionContext, fallback: AgentModelFallback) => void;
   } = {},
 ): { bus: ReturnType<typeof createSubagentBusFake>; runner: ReturnType<typeof createForkRunner> } {
   const bus = createSubagentBusFake(options);
@@ -159,6 +163,7 @@ function runnerOn(
     binding,
     ...(defer === undefined ? {} : { defer }),
     ...(offersHooks === undefined ? {} : { offersHooks }),
+    warnFallback,
   });
   return { bus, runner };
 }
@@ -896,7 +901,7 @@ test("D-RG6-03: a fork that names an unknown agent registers the general-purpose
 // A plugin agent `demo:reviewer` in the user scope of a temporary agent
 // directory, whose generated file sets the thinking level `low` and the
 // frontmatter lines `extra`.
-async function reviewerScope(t: TestContext, extra = ""): Promise<string> {
+async function reviewerScope(t: TestContext, extra = "", originalModel?: string): Promise<string> {
   const environment = await createHermeticEnvironment(t, "fork-run-");
   const root = environment.agentDir;
   const file = path.join(root, "agents", "pi-claude-marketplace-demo-reviewer.md");
@@ -918,6 +923,7 @@ async function reviewerScope(t: TestContext, extra = ""): Promise<string> {
           droppedFields: [],
           droppedTools: [],
           warnings: [],
+          ...(originalModel === undefined ? {} : { originalModel }),
           mcpImplementation: "adapter",
           mcpForms: { adapter: { frontmatter: "---\n---\n", warnings: [], droppedTools: [] } },
         },
@@ -1043,6 +1049,219 @@ test("D-RG7-06: a start with no model keeps the model of the plugin agent's own 
     definition: { ...REVIEWER, model: "claude-opus-5-5", thinking: "low", ...CHILD_ENTRY },
   });
 });
+
+const SCRIPTED_MODEL = { ...piModel(true), id: "scripted" };
+
+// The context of a session on faux/scripted that also has a key for Haiku.
+function modelsContext(cwd: string): ExtensionContext {
+  const models = [SCRIPTED_MODEL, { ...piModel(true), id: HAIKU.id }];
+  return {
+    mode: "rpc",
+    cwd,
+    isProjectTrusted: () => true,
+    model: SCRIPTED_MODEL,
+    modelRegistry: { getAll: () => models, getAvailable: () => models },
+    scopedModels: [],
+  } as unknown as ExtensionContext;
+}
+
+for (const { line, originalModel, model, fallback } of [
+  {
+    line: "",
+    originalModel: "haiku",
+    model: "faux/claude-haiku-5-5",
+    fallback: undefined,
+  },
+  { line: "model:\n", originalModel: "inherit", model: "faux/scripted", fallback: undefined },
+  {
+    line: "",
+    originalModel: "gpt-5",
+    model: "faux/scripted",
+    fallback: { agent: "demo:reviewer", written: "gpt-5", reason: "unknown" },
+  },
+  { line: "", originalModel: undefined, model: undefined, fallback: undefined },
+]) {
+  test(`D-CPL4-05: a fork of an agent whose plugin wrote ${originalModel ?? "no model"} names ${model ?? "no model"}`, async (t) => {
+    // arrange
+    const cwd = await reviewerScope(t, line, originalModel);
+    const warned: AgentModelFallback[] = [];
+    const { bus, runner } = runnerOn(
+      { owner: "registered", answer: "terminal", terminal: DONE },
+      {
+        warnFallback: (_ctx, warnedFallback) => {
+          warned.push(warnedFallback);
+        },
+      },
+    );
+
+    // act
+    await runner.run(
+      { ...START, cwd, fork: { agent: "demo:reviewer", waits: true } },
+      modelsContext(cwd),
+    );
+
+    // assert
+    const { model: named } = registeredAgent(bus).definition as { model?: string };
+    assert.strictEqual(named, model);
+    assert.deepStrictEqual(warned, fallback === undefined ? [] : [fallback]);
+  });
+}
+
+test("D-CPL4-05: a runner without a warning runs a fork whose model Pi does not know", async (t) => {
+  // arrange
+  const cwd = await reviewerScope(t, "", "gpt-5");
+  const { runner } = runnerOn({ owner: "registered", answer: "terminal", terminal: DONE });
+
+  // act
+  const end = await runner.run(
+    { ...START, cwd, fork: { agent: "demo:reviewer", waits: true } },
+    modelsContext(cwd),
+  );
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "result", status: "completed", text: "Done." });
+});
+
+const ON_HAIKU = "faux/claude-haiku-5-5";
+
+for (const { words, fork, line, originalModel, start, model } of [
+  { words: "no agent", fork: {}, model: ON_HAIKU },
+  { words: "an agent that does not exist", fork: { agent: "demo:absent" }, model: ON_HAIKU },
+  { words: "a plugin agent without a model", fork: { agent: "demo:reviewer" }, model: ON_HAIKU },
+  {
+    words: "a plugin agent with inherit",
+    fork: { agent: "demo:reviewer" },
+    line: "model:\n",
+    originalModel: "inherit",
+    model: "faux/scripted",
+  },
+  {
+    words: "a plugin agent of an earlier release with a model",
+    fork: { agent: "demo:reviewer" },
+    line: "model: claude-haiku-4-5\n",
+    originalModel: "claude-haiku-5-5",
+    model: ON_HAIKU,
+  },
+  { words: "Explore", fork: { agent: "Explore" }, model: undefined },
+  { words: "Plan", fork: { agent: "Plan" }, model: undefined },
+  {
+    words: "a skill whose model is inherit or empty",
+    fork: { namesModel: true },
+    model: undefined,
+  },
+  {
+    words: "a skill with a model",
+    fork: { namesModel: true },
+    start: { model: SCRIPTED_MODEL },
+    model: "faux/scripted",
+  },
+] satisfies readonly {
+  words: string;
+  fork: Partial<ForkStart["fork"]>;
+  line?: string;
+  originalModel?: string;
+  start?: Partial<ForkStart>;
+  model: string | undefined;
+}[]) {
+  test(`D-CPL4-04: with the variable haiku, a fork of ${words} names ${model ?? "no model"}`, async (t) => {
+    // arrange
+    const cwd = await reviewerScope(t, line, originalModel);
+    const { bus, runner } = runnerOn(
+      { owner: "registered", answer: "terminal", terminal: DONE },
+      { env: { CLAUDE_CODE_SUBAGENT_MODEL: "haiku" } },
+    );
+
+    // act
+    await runner.run(
+      { ...START, ...start, cwd, fork: { ...START.fork, ...fork } },
+      modelsContext(cwd),
+    );
+
+    // assert
+    const { model: named } = registeredAgent(bus).definition as { model?: string };
+    assert.strictEqual(named, model);
+  });
+}
+
+test("D-CPL4-04: a background fork takes the model of the variable", async (t) => {
+  // arrange
+  const cwd = await reviewerScope(t);
+  const { bus, runner } = runnerOn(
+    { owner: "registered", spawn: "launched", asyncId: "run-7" },
+    { env: { CLAUDE_CODE_SUBAGENT_MODEL: "haiku" } },
+  );
+
+  // act
+  const end = await runner.run({ ...BACKGROUND_START, cwd }, modelsContext(cwd));
+
+  // assert
+  assert.deepStrictEqual(end, { kind: "launched", asyncId: "run-7" });
+  assert.strictEqual((registeredAgent(bus).definition as { model?: string }).model, ON_HAIKU);
+});
+
+test("D-CPL4-04: a fork that cannot run on the value of the variable names the session's model and warns", async (t) => {
+  // arrange
+  const cwd = await reviewerScope(t);
+  const warned: AgentModelFallback[] = [];
+  const { bus, runner } = runnerOn(
+    { owner: "registered", answer: "terminal", terminal: DONE },
+    {
+      env: { CLAUDE_CODE_SUBAGENT_MODEL: "gpt-5" },
+      warnFallback: (_ctx, fallback) => {
+        warned.push(fallback);
+      },
+    },
+  );
+
+  // act
+  await runner.run({ ...START, cwd }, modelsContext(cwd));
+
+  // assert
+  assert.strictEqual(
+    (registeredAgent(bus).definition as { model?: string }).model,
+    "faux/scripted",
+  );
+  assert.deepStrictEqual(warned, [
+    { agent: "general-purpose", written: "gpt-5", reason: "unknown", source: "variable" },
+  ]);
+});
+
+for (const { words, options, env, start, reason } of [
+  {
+    words: "in a pi-subagents child",
+    options: { owner: "registered" as const },
+    env: { PI_SUBAGENT_CHILD: "1" },
+    start: START,
+    reason: "child",
+  },
+  { words: "without pi-subagents", options: {}, env: {}, start: START, reason: "not-loaded" },
+  {
+    words: "without pi-subagents, in the background",
+    options: {},
+    env: {},
+    start: BACKGROUND_START,
+    reason: "not-loaded",
+  },
+]) {
+  test(`D-CPL4-04: a fork that runs in the session ${words} shows no warning about the variable`, async (t) => {
+    // arrange
+    const cwd = await reviewerScope(t);
+    const warned: AgentModelFallback[] = [];
+    const { runner } = runnerOn(options, {
+      env: { ...env, CLAUDE_CODE_SUBAGENT_MODEL: "gpt-5" },
+      warnFallback: (_ctx, fallback) => {
+        warned.push(fallback);
+      },
+    });
+
+    // act
+    const end = await runner.run({ ...start, cwd }, modelsContext(cwd));
+
+    // assert
+    assert.deepStrictEqual(end, { kind: "inline", reason });
+    assert.deepStrictEqual(warned, []);
+  });
+}
 
 test("FMRUN-04: a fork with no registration owner runs inline as not loaded", async () => {
   // arrange

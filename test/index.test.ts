@@ -12,9 +12,10 @@
 // handler.
 //
 // The mock consumes session_start expectations in declaration order. The session
-// environment capture is fourth in the main session, after run settings,
-// the hooks bridge and skill hook replay. In a child it is third because
-// the child skips replay.
+// environment capture is sixth in the main session, after run settings, the
+// two of the calls that start agents, the hooks bridge and skill hook replay.
+// In a child it is fourth because the child offers no handlers for those calls
+// and skips replay.
 //
 // The same holds for the background update's two listeners: its `input`
 // listener is the SEVENTH `input` expectation and its `session_shutdown`
@@ -253,6 +254,7 @@ const CWD_READ_PLUGIN_OPTIONS = 7;
 const CWD_READS_PER_DISCOVER = 8;
 
 const CHILD_HOOKS_SLOT = Symbol.for("pi-claude-marketplace.child-hooks.v1");
+const AGENT_STARTS_SLOT = Symbol.for("pi-claude-marketplace.agent-starts.v1");
 const REQUIRED_CHILD_EXTENSIONS = Symbol.for("pi-subagents.required-child-extensions.v1");
 
 /** The start of every option variable name the extension owns (D-PG10-23). */
@@ -397,8 +399,9 @@ async function createHermeticScope(t: TestContext, label: string): Promise<Herme
       restoreEnv(key, previous);
     }
 
-    // D-FCH-01, D-FCH-02: what a load offers to its children outlives the case.
+    // D-FCH-01, D-FCH-02, D-CPL4-04: what a load offers to its children outlives the case.
     Reflect.deleteProperty(globalThis, CHILD_HOOKS_SLOT);
+    Reflect.deleteProperty(globalThis, AGENT_STARTS_SLOT);
     Reflect.deleteProperty(globalThis, REQUIRED_CHILD_EXTENSIONS);
 
     await rm(processRoot, { recursive: true, force: true });
@@ -469,6 +472,36 @@ function expectChildHooksListeners(
     .times(1);
   when(() => {
     pi.on("session_shutdown", shutdown);
+  })
+    .thenReturn()
+    .times(1);
+}
+
+// D-CPL4-04: the handlers of the calls that start agents that come before the
+// hooks bridge. A main session also offers handlers to its children.
+function expectAgentStartListeners(pi: ExtensionAPI): void {
+  when(() => {
+    pi.on("session_start", It.willCapture<EventListener<SessionStartEvent>>("agent starts"));
+  })
+    .thenReturn()
+    .times(process.env.PI_SUBAGENT_CHILD === "1" ? 1 : 2);
+  when(() => {
+    pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("agent starts launch"));
+  })
+    .thenReturn()
+    .times(1);
+  when(() => {
+    pi.on("tool_result", It.willCapture<EventListener<ToolResultEvent>>("agent starts result"));
+  })
+    .thenReturn()
+    .times(1);
+}
+
+// D-CPL4-05, D-CPL-08: the handler of the calls that start agents, which the
+// factory registers after the offer.
+function expectLastAgentStartListener(pi: ExtensionAPI): void {
+  when(() => {
+    pi.on("tool_call", It.willCapture<EventListener<ToolCallEvent>>("agent starts call"));
   })
     .thenReturn()
     .times(1);
@@ -604,6 +637,7 @@ async function loadExtension(
   })
     .thenReturn()
     .times(1);
+  expectAgentStartListeners(pi);
   const bridgeSessionStartListener =
     It.willCapture<BridgeSessionStartListener>("bridge session start");
   when(() => {
@@ -846,6 +880,7 @@ async function loadExtension(
   const childHooksShutdown =
     It.willCapture<EventListener<SessionShutdownEvent>>("child hooks shutdown");
   expectChildHooksListeners(pi, childHooksToolCall, childHooksShutdown);
+  expectLastAgentStartListener(pi);
 
   await claudeMarketplaceExtension(pi, buildRuntime);
 
@@ -4442,3 +4477,31 @@ test("D-FCH-02: a pi-subagents background child offers nothing and reads no repo
   assert.strictEqual(requiredEntries(), undefined);
   assert.strictEqual(child.runtime.childReports, undefined);
 });
+
+for (const { words, env, offers } of [
+  { words: "a main session offers", env: {}, offers: "function" },
+  {
+    words: "a pi-subagents background child does not offer",
+    env: { PI_SUBAGENT_CHILD: "1" },
+    offers: "undefined",
+  },
+]) {
+  test(`D-CPL4-04: ${words} the handlers of the calls that start agents to its children`, async (t) => {
+    // arrange
+    const { cwd } = await createHermeticScope(t, "agent-starts");
+    setEnvForCase(t, env);
+    const { pi, events } = makeMockPi([{ name: "subagent" }]);
+    await claudeMarketplaceExtension(pi);
+    const ctx = Object.assign(makeCtx(cwd).ctx, {
+      sessionManager: SessionManager.inMemory(cwd, { id: "main-session" }),
+    });
+
+    // act
+    for (const handler of events.get("session_start") ?? []) {
+      await handler({ type: "session_start", reason: "startup" }, ctx);
+    }
+
+    // assert
+    assert.strictEqual(typeof Reflect.get(globalThis, AGENT_STARTS_SLOT), offers);
+  });
+}

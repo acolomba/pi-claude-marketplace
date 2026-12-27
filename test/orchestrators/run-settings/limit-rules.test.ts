@@ -13,8 +13,20 @@ import { captureDebugLog } from "../../platform/debug-log-capture.ts";
 
 import { projectContext, quietContext } from "./tool-call-doubles.ts";
 
-import type { ToolLimit } from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts";
+import type {
+  PathLimit,
+  ToolLimit,
+} from "../../../extensions/pi-claude-marketplace/orchestrators/run-settings/limit-rules.ts";
 import type { ExtensionContext } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
+
+/** The Pi tools that a path limit covers. */
+function pathTools({ predicate }: PathLimit): string[] {
+  if (predicate.kind !== "path-tool") {
+    throw new Error(`a path limit holds the predicate ${predicate.kind}`);
+  }
+
+  return [...predicate.piEvents];
+}
 
 /** The data of a limit, with a Skill limit's matcher read as whether it limits the whole tool. */
 function shapeOf(limit: ToolLimit): Record<string, unknown> {
@@ -24,7 +36,7 @@ function shapeOf(limit: ToolLimit): Record<string, unknown> {
     case "command":
       return { kind: limit.kind, claudeName: limit.claudeName, piName: limit.piName };
     case "path":
-      return { kind: limit.kind };
+      return { kind: limit.kind, claudeName: limit.claudeName, tools: pathTools(limit) };
     case "tool":
     case "agent":
     case "mcp":
@@ -94,6 +106,8 @@ test("D-RG5-04: reads each rule as the limit that its Claude Code name gives it"
     "Write",
     "Bash(rm *)",
     "Read(./a.txt)",
+    "Edit(./a.txt)",
+    "Write(./a.txt)",
   ];
 
   // act
@@ -131,7 +145,13 @@ test("D-RG5-04: reads each rule as the limit that its Claude Code name gives it"
     { kind: "workflow" },
     { kind: "tool", claudeName: "Write", piName: "write" },
     { kind: "command", claudeName: "Bash", piName: "bash" },
-    { kind: "path" },
+    {
+      kind: "path",
+      claudeName: "Read",
+      tools: ["read", "grep", "find", "ls", "edit", "write"],
+    },
+    { kind: "path", claudeName: "Edit", tools: ["edit", "write"] },
+    { kind: "path", claudeName: "Write", tools: ["write"] },
   ]);
   verify(ctx);
 });

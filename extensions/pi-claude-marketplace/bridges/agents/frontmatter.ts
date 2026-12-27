@@ -251,12 +251,12 @@ function normalizeBody(body: string): string {
  * #179: the tool grant of a generated agent -- an allowlist, an exclude
  * list, or both.
  *
- * `tools` present is an explicit, non-empty allowlist: pi-subagents reads
- * an empty `tools:` as "no tools", which has no safe representation, and
- * the non-empty tuple encodes that invariant (AG-11 -- convertAgent throws
- * before reaching here on an empty explicit list). `tools` absent means
- * the source agent omitted `tools:` -- the generated frontmatter omits the
- * allowlist so pi-subagents grants its default builtin tools.
+ * `tools` present is an explicit, non-empty allowlist: this extension
+ * installs no agent with an empty one, and the non-empty tuple encodes that
+ * invariant (AG-11 -- convertAgent throws before reaching here on an empty
+ * explicit list). `tools` absent means the source agent omitted `tools:` --
+ * the generated frontmatter omits the allowlist so pi-subagents grants its
+ * default builtin tools.
  * `excludeTools` (the Pi mapping of source `disallowedTools:`, non-empty
  * when present) narrows either one: pi-subagents applies it after it
  * resolves an explicit list, so beside `tools` it removes one tool of a
@@ -355,16 +355,12 @@ export interface GeneratedProvenanceFields {
  * Task, D-PG7-09), thinking,
  * skills, skillPath (only when skills is
  * non-empty), systemPromptMode, inheritProjectContext, inheritSkills,
- * advertise, async (only when set; the converter sets only `true`, D-PG3-01,
+ * async (only when set; the converter sets only `true`, D-PG3-01,
  * D-CF6-10), memory (only when set, with its scope and path, D-RG15-01), then
  * the `provenance` mapping (generatedBy, sourcePlugin, sourceAgent,
  * sourcePath, originalModel [only when defined], droppedFields,
  * droppedTools, warnings -- each list field inline `[]` when empty or a
  * `    - item` block when non-empty).
- *
- * D-CF4-14: `advertise: true` is fixed, so every bridged agent enters
- * pi-subagents' catalog in the parent model's system prompt, as Claude Code
- * lists plugin agents to its model.
  */
 export function emitGeneratedAgentFile(input: {
   frontmatter: GeneratedFrontmatterFields;
@@ -448,7 +444,6 @@ export function emitGeneratedAgentFrontmatter(input: {
     "systemPromptMode: replace",
     "inheritProjectContext: true",
     `inheritSkills: ${frontmatter.inheritSkills ? "true" : "false"}`,
-    "advertise: true",
   );
   if (frontmatter.async !== undefined) {
     lines.push(`async: ${frontmatter.async ? "true" : "false"}`);
@@ -463,7 +458,7 @@ export function emitGeneratedAgentFrontmatter(input: {
   }
 
   // T-d8i-01: provenance folded under a single `provenance` mapping,
-  // appended after advertise, async, and memory, inside the frontmatter -- so pi-subagents'
+  // appended after async and memory, inside the frontmatter -- so pi-subagents'
   // parser stores-and-ignores it and the child subagent's system prompt (the
   // body, verbatim) never sees it. The nested keys and list items carry
   // leading whitespace, so pi-subagents' `^([\w-]+):` key regex skips them

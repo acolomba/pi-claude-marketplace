@@ -2,6 +2,36 @@
 
 ## [Unreleased]
 
+- Claude model names, path rules, and plugin sources now work as in Claude Code, and an agent runs on its own model. After you upgrade, run `/claude:plugin reinstall --keep-data` once, then `/reload`. (#398)
+
+  - An agent now runs on the `model` of its file. This can cost more or less than the model of the conversation. `--map-model` has no effect any more.
+  - An agent that you installed earlier changes with `reinstall` or with the next update of its plugin, also an automatic one.
+  - An agent that you installed earlier with `--map-model` and that names a Claude model changes at once, with its next call.
+  - If you cannot run an agent's model, the agent runs on the model of the conversation, and a warning says so.
+  - If the extension's record of your agents is damaged, a warning says so and names the command that repairs it.
+  - An agent that `/run` or another extension starts keeps the model of the conversation or your `subagents.defaultModel`.
+  - An agent step of a plugin's workflow runs on Pi's default model, or on the `medium` model of the workflow engine if you set one.
+  - `opus` and `best` now select Opus 5.6, and `sonnet` and `opusplan` select Sonnet 5.6, in skills, commands, and hooks.
+  - If the session's provider lacks that version, its next older model of the same family runs. Before, the session's model ran.
+  - For a full id such as `claude-sonnet-4-5`, the nearest newer model of that provider runs if it has no older one. To keep one exact model, write `provider/id`.
+  - If the provider of the conversation has no model of an agent's family, another provider with a key gets the agent's prompt. Set `subagents.modelScope` to prevent that.
+  - `claude-opus-4-0` and `claude-opus-4-1` now select the newest Opus if the session's provider lacks their own version.
+  - The pages under `docs/parity/` now list the Claude Code plugin features and say which ones work here.
+  - A call that starts an agent can now name `opus`, `sonnet`, `haiku`, or `fable`.
+  - `CLAUDE_CODE_SUBAGENT_MODEL` now sets the model of plugin agents and forked skills that name none. It does not change your own agents.
+  - A `PostModelSwitch` hook can now name `claude-opus-5-6` or `claude-sonnet-5-6` in its matcher.
+  - A `prompt` or `agent` hook without a model now uses an older Haiku if the session's provider lacks the newest one.
+  - Path rules in a hook's `if` and in `disallowed-tools` now also select files in the project folder and below a named folder, such as `server.key` for `**/*.key`.
+  - `disallowed-tools: Read(<path>)` now also refuses edits and writes of the file.
+  - `disallowed-tools: Read(secrets/**)` now also refuses a search of the folder `secrets` itself.
+  - On Windows, a path rule that starts with `//`, such as `//c/**/.env`, now matches files.
+  - A hook with `if: Edit(...)` no longer runs on a write, and one with `Read(...)` no longer on a search. Add a hook with `Write(...)`, or one for searches without `if`.
+  - A plugin source such as `plugins/formatter` no longer installs the GitHub repository of that name. Marketplace authors must write `./plugins/formatter`.
+  - A plugin that you installed through such a source keeps the files of that repository. `/claude:plugin update` shows it as `{no longer installable}`. Read its files, and uninstall it if you do not trust them.
+  - A plugin whose source is `"."` now installs from the root of its marketplace.
+  - Hooks and `!` commands no longer get the login token and the telemetry variables of Claude Code.
+  - The headers of HTTP hooks and of remote MCP servers no longer get Pi's login token `ANTHROPIC_OAUTH_TOKEN`.
+
 - Enter in Pi's terminal now runs a complete `/claude:plugin` command, such as `update` or `list`, exactly as you typed it. Press Tab to choose an argument from the menu. (#394)
 
 - Pi's `/` menu now suggests plugin skill and command aliases before you type a colon. Skill aliases replace the matching `/skill:` rows. Thanks to @rakesh-vs, who reported #389. (#392)

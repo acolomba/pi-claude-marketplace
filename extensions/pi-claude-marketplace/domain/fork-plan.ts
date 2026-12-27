@@ -15,6 +15,8 @@ export interface ForkFrontmatter {
   readonly agent: string | undefined;
   /** Whether the typed line waits for the child's result. */
   readonly waits: boolean;
+  /** Set when the frontmatter has a `model`, also `inherit` or an empty one (D-CPL4-04). */
+  readonly namesModel?: true;
 }
 
 /** The fork of one filled invocation: the frontmatter and the child's task. */
@@ -42,6 +44,7 @@ export function forkFrontmatterOf(
   return {
     agent: typeof agent === "string" && agent !== "" ? agent : undefined,
     waits: WAITING_BACKGROUND_VALUES.has(background),
+    ...(Object.hasOwn(frontmatter, "model") ? { namesModel: true } : {}),
   };
 }
 

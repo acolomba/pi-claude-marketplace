@@ -31,8 +31,8 @@ describe("canonicalModelName", () => {
   }
 });
 
-// Every model id whose name Claude Code 2.1.346 reported, with that name or
-// none, grouped by name.
+// Model ids with the name that Claude Code reports for each, or none, grouped
+// by name.
 const OBSERVED_NAMES: readonly (readonly [string, string | undefined])[] = [
   ["claude-3-5-haiku-20241022", "claude-3-5-haiku"],
   ["claude-3.5-haiku", "claude-3-5-haiku"],
@@ -224,6 +224,14 @@ const OBSERVED_NAMES: readonly (readonly [string, string | undefined])[] = [
   ["global.anthropic.claude-opus-5-5", "claude-opus-5-5"],
   ["jp.anthropic.claude-opus-5-5", "claude-opus-5-5"],
   ["us.anthropic.claude-opus-5-5", "claude-opus-5-5"],
+  ["anthropic.claude-opus-5-6", "claude-opus-5-6"],
+  ["anthropic/claude-opus-5.6", "claude-opus-5-6"],
+  ["anthropic/claude-opus-5.6-fast", "claude-opus-5-6"],
+  ["claude-opus-5-5-claude-opus-5-6", "claude-opus-5-6"],
+  ["claude-opus-5-6-20261101", "claude-opus-5-6"],
+  ["claude-opus-5-6[1m]", "claude-opus-5-6"],
+  ["claude-opus-5-6", "claude-opus-5-6"],
+  ["us.anthropic.claude-opus-5-6", "claude-opus-5-6"],
   ["anthropic/claude-opus-5-batch", "claude-opus-5"],
   ["anthropic/claude-opus-5:batch", "claude-opus-5"],
   ["anthropic/claude-opus-5", "claude-opus-5"],
@@ -278,6 +286,12 @@ const OBSERVED_NAMES: readonly (readonly [string, string | undefined])[] = [
   ["global.anthropic.claude-sonnet-5-5", "claude-sonnet-5-5"],
   ["jp.anthropic.claude-sonnet-5-5", "claude-sonnet-5-5"],
   ["us.anthropic.claude-sonnet-5-5", "claude-sonnet-5-5"],
+  ["anthropic.claude-sonnet-5-6", "claude-sonnet-5-6"],
+  ["anthropic/claude-sonnet-5.6", "claude-sonnet-5-6"],
+  ["claude-sonnet-5-6-20261101", "claude-sonnet-5-6"],
+  ["claude-sonnet-5-6[1m]", "claude-sonnet-5-6"],
+  ["claude-sonnet-5-6", "claude-sonnet-5-6"],
+  ["us.anthropic.claude-sonnet-5-6", "claude-sonnet-5-6"],
   ["anthropic/claude-sonnet-5-batch", "claude-sonnet-5"],
   ["anthropic/claude-sonnet-5:batch", "claude-sonnet-5"],
   ["anthropic.claude-sonnet-5", "claude-sonnet-5"],
@@ -316,13 +330,14 @@ const OBSERVED_NAMES: readonly (readonly [string, string | undefined])[] = [
   ["claude-opus-4-9", undefined],
   ["claude-opus-5-1", undefined],
   ["claude-opus-5-55", undefined],
+  ["claude-opus-5-60", undefined],
   ["claude-opus-5-9", undefined],
   ["claude-opus-9-9", undefined],
   ["claude-sonnet-3-7", undefined],
   ["claude-sonnet-4-9", undefined],
   ["claude-sonnet-5-1", undefined],
   ["claude-sonnet-5-55", undefined],
-  ["claude-sonnet-5-6", undefined],
+  ["claude-sonnet-5-60", undefined],
   ["gpt-5", undefined],
   ["my-gateway-model", undefined],
   ["opus-4-6", undefined],
@@ -337,7 +352,7 @@ describe("canonicalModelName against the names Claude Code reports", () => {
     const distinct = new Set(ids).size;
 
     // assert
-    assert.deepStrictEqual({ rows: ids.length, distinct }, { rows: 289, distinct: 289 });
+    assert.deepStrictEqual({ rows: ids.length, distinct }, { rows: 304, distinct: 304 });
   });
 
   for (const [modelId, expected] of OBSERVED_NAMES) {
@@ -361,12 +376,14 @@ describe("CLAUDE_MODEL_NAME_LIST", () => {
       "claude-fable-5-1",
       "claude-mythos-5-2",
       "claude-mythos-5-1",
+      "claude-opus-5-6",
       "claude-opus-5-5",
       "claude-opus-4-8",
       "claude-opus-4-7",
       "claude-opus-4-6",
       "claude-opus-4-5",
       "claude-opus-4-1",
+      "claude-sonnet-5-6",
       "claude-sonnet-5-5",
       "claude-sonnet-4-6",
       "claude-sonnet-4-5",

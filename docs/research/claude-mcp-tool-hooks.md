@@ -1,5 +1,7 @@
 # Claude Code MCP tool hooks
 
+This report is from 2026-12-16, with an update of 2026-12-23. The parity ledger under `docs/parity/` holds the current state.
+
 A hook of the type `mcp_tool` calls one tool of a connected MCP server and reads the tool's answer as a hook's output. In Claude Code the call uses the session's own connection, starts no tool hook and skips the permission rules. In Pi, an extension can make the same call through pi-mcp-adapter. It cannot make it through Pi's built-in MCP.
 
 ## Evidence and method

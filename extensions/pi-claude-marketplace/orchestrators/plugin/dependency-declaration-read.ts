@@ -57,7 +57,7 @@ import {
   sourceManifestBoundary,
 } from "../../domain/manifest-containment.ts";
 import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
-import { parsePluginSource } from "../../domain/source.ts";
+import { parseEntrySource } from "../../domain/source.ts";
 import { isErrnoException } from "../../shared/errors.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 
@@ -210,7 +210,7 @@ async function resolvePluginRootFsOnly(
   reader: DependencyDeclarationReader,
   options: DependencyDeclarationReadOptions,
 ): Promise<ManifestBoundary | undefined> {
-  const source = parsePluginSource(options.entry.source);
+  const source = parseEntrySource(options.entry.source);
   switch (source.kind) {
     case "path":
       return derivePathPluginRoot(options.marketplaceRoot, source);

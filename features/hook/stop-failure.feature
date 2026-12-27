@@ -295,3 +295,28 @@ Feature: Hook stop failure
     Then the hooks record these runs:
       | event       | session | error                 | last assistant message      | cwd           | transcript path | effort           | arguments | CLAUDE_PROJECT_DIR | CLAUDE_PLUGIN_ROOT                        | CLAUDE_PLUGIN_DATA                                         | CLAUDE_CODE_SESSION_ID | CLAUDE_SESSION_ID | CLAUDECODE | CLAUDE_CODE_CHILD_SESSION | CLAUDE_PID | CLAUDE_EFFORT |
       | StopFailure | first   | authentication_failed | Authentication failed (401) | {project dir} |                 | {"level":"high"} | failure   | {project dir}      | {home}/marketplaces/fixtures/plugins/demo | {project dir}/.pi/pi-claude-marketplace/data/fixtures/demo | first                  | first             | 1          | 1                         | {pi pid}   | high          |
+
+  Scenario: A StopFailure HTTP hook receives its event in hook_event_name, the error type, and the error text
+    Given pi runs with the scripted model
+    Given the http hook server listens for requests
+    Given the http hook server answers at "/failure" with status 200 and "application/json" containing ""
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has these http hooks:
+      | name    | event       | matcher | type | url                        |
+      | failure | StopFailure | *       | http | {http hook server}/failure |
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    Given the user has reloaded pi
+    Given the scripted model plays these steps:
+      | reply | error                    |
+      |       | Rate limit reached (429) |
+    When the user prompts "hello"
+    Then the http hook server has received these requests:
+      | method | path and query | headers                                                                                                                                                                   | body                                                                                                                                                                              |
+      | POST   | /failure       | {"accept":["application/json, text/plain, */*"],"content-type":["application/json"],"content-length":["{body bytes}"],"host":["{http hook host}"],"connection":["close"]} | {"session_id":"{session id}","transcript_path":"","cwd":"{project dir}","hook_event_name":"StopFailure","error":"rate_limit","last_assistant_message":"Rate limit reached (429)"} |
+    Then the model receives these calls:
+      | call | role | text  |
+      | 1    | user | hello |

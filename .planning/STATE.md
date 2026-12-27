@@ -1,21 +1,21 @@
 ---
 gsd_state_version: "1.0"
-milestone: foreground-child-hooks
-milestone_name: Foreground Child Hooks
-status: completed
-stopped_at: Milestone foreground-child-hooks complete — PR #391 merged 2026-12-25
-last_updated: "2026-12-26T02:23:19.000Z"
-last_activity: 2026-12-26
-last_activity_desc: Recorded the decisions of PRs 392 to 394 and archived closed milestone records
-state_head: 79954da0b6ef796adbb1a679ed7adffdce3b38e4
+milestone: parity-ledger
+milestone_name: Claude Code Parity Ledger
+current_phase: 5
+current_phase_name: Plugin Names, Manifest, and Catalog
+status: planning
+stopped_at: Phase 04 complete, ready to plan Phase 5
+last_updated: "2026-12-27T17:48:56.121Z"
+last_activity: 2026-12-27
+last_activity_desc: Phase 04 complete, transitioned to Phase 5
+state_head: 047b525f1e07336fd331641b5250631132a121c0
 progress:
-  total_phases: 1
-  completed_phases: 1
-  total_plans: 9
-  completed_plans: 9
-  percent: 100
-current_phase: 01
-current_phase_name: hooks-in-foreground-children
+  total_phases: 24
+  completed_phases: 4
+  total_plans: 38
+  completed_plans: 38
+  percent: 17
 ---
 
 # Project State
@@ -27,14 +27,15 @@ See: `.planning/PROJECT.md` (updated 2026-12-26 with the decisions of PRs #392 t
 **Core value:** A Pi user can install a Claude plugin and load each supported
 component as a working Pi artifact.
 
-**Current focus:** None. PR #391 merged on 2026-12-25, and no milestone is active.
+**Current focus:** Phase 5 — Plugin Names, Manifest, and Catalog
 
 ## Current Position
 
-Phase: Milestone foreground-child-hooks complete
-Plan: —
-Status: Awaiting next milestone
-Last activity: 2026-12-26 — Recorded the decisions of PRs #392 to #394 and archived closed milestone records
+Phase: 5 — Plugin Names, Manifest, and Catalog
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-27 — Phase 04 complete, transitioned to Phase 5
+
 
 ## Known Snags for the Next Close
 
@@ -71,7 +72,6 @@ Last activity: 2026-12-26 — Recorded the decisions of PRs #392 to #394 and arc
 
 | Phase | State | Resume |
 |-------|-------|--------|
-| - | none | - |
 
 ## Known Risk Worth Revisiting
 
@@ -107,7 +107,10 @@ Earlier quick tasks are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
   still say "pending the maintainer's review" or "the maintainer has not
   confirmed it". The merge of PR #391 did not change their status.
 - Check the published package at the next release (BACKLOG PKGWIN-01).
-- Start the next milestone with /new-gsd-milestone <name>
+- Before the first pull request of parity-ledger, review the questionable
+  decisions of Phases 1 to 4. They are in the untracked file
+  `tmp/parity-ledger-questionable-decisions.md` of the session that ran them,
+  and each one also stands in the CONTEXT.md of its phase.
 
 ## Performance Metrics
 
@@ -124,10 +127,15 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ### Roadmap Evolution
 
-None.
+- 2026-12-26: the roadmap of parity-ledger has 24 phases and maps 103 of 103
+  requirements. Phases 1 to 3 build the ledger, Phase 4 fixes the model
+  names, Phases 5 to 23 close the gaps, and Phase 24 closes the milestone.
 
 ### Blockers/Concerns
 
+- [parity-ledger] The gate accepts an `open` row only while its requirement
+  stands in the active REQUIREMENTS.md, so no other milestone starts before
+  this one closes.
 - [runtime-gaps `01/`] Open for the maintainer: the reinstall row and
   import's install row carry no `{hook type mismatch}` (IN-01); no scenario
   pins `CLAUDE_PID` in a pi-subagents child (IN-06); threat T-01-22 (low) is
@@ -137,6 +145,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-12-26T02:23:19.000Z
-Stopped at: No active milestone; planning records are in line with main at 79954da0
+Last session: 2026-12-26T03:49:17.000Z
+Stopped at: Phase 04 complete, ready to plan Phase 5
 Resume file: None
