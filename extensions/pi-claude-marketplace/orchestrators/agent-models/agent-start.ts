@@ -391,10 +391,23 @@ function variableStart(
     return { model: modelName(given.model), fallback: undefined };
   }
 
-  const { choice } = select(SESSION, agent, scope, ctx);
-  const { written, reason } = given;
+  const selection = selectSession(given, agent, scope, ctx);
   return {
-    model: sessionModelText("", choice, scope, ctx),
+    model: sessionModelText("", selection.choice, scope, ctx),
+    fallback: selection.fallback,
+  };
+}
+
+// D-CPL4-04: the model of the session for an agent whose variable cannot run.
+function selectSession(
+  { written, reason }: Extract<SubagentDefault<PiModel>, { readonly kind: "unusable" }>,
+  agent: string,
+  scope: ModelScope | undefined,
+  ctx: AgentStartContext,
+): Selection {
+  const { choice } = select(SESSION, agent, scope, ctx);
+  return {
+    choice,
     fallback:
       choice.kind === "session" ? { agent, written, reason, source: "variable" } : undefined,
   };
@@ -434,7 +447,7 @@ async function startOf(
   const agents = [requested, agent, installed?.generatedName ?? agent];
   if (takesModel && installed !== undefined && isOpen(entry, installed, settings, ctx)) {
     const scope = scopeFor(settings(), ctx, agent);
-    const given = subagentDefaultOf(env, realModels(ctx), scope);
+    const given = subagentDefaultOf(env, () => ({ snapshot: realModels(ctx), scope }));
     if (given.kind !== "none") {
       return { fields, index, agents, asked, ...variableStart(given, agent, scope, ctx) };
     }
@@ -519,33 +532,74 @@ export interface ForkAgentModel {
 
 const AS_THE_FILE: ForkAgentModel = { model: undefined, fallback: undefined };
 
-/**
- * D-CPL4-05: the model of a fork that runs the agent `agent`, whose file has
- * the model `model`. A definition cannot hold an empty model, so an agent that
- * follows the session names the session's real model, and `inherit` lets
- * pi-subagents say why no model can run. Only the user's list for all agents
- * counts, because the agent of a fork has a new name for each run. A failure
- * leaves the definition as it is and writes one debug line.
- */
-export function forkAgentModel(
-  agent: string,
-  model: AgentFileModel,
-  ctx: AgentStartContext,
-  readSettings: ReadScopeSettings = readScopeSettings,
-): ForkAgentModel {
-  if (model.kind === "none" || model.kind === "real") {
-    return AS_THE_FILE;
-  }
+// The model that a definition names for `selection`. A definition cannot hold an
+// empty model, so an agent that follows the session names the session's real
+// model, and `inherit` lets pi-subagents say why no model can run.
+function forkModelOf({ choice, fallback }: Selection): ForkAgentModel {
+  return {
+    model: choice.kind === "unavailable" ? "inherit" : modelName(choice.model),
+    fallback,
+  };
+}
 
+// The model of a fork by `work`. A failure leaves the definition as it is and
+// writes one debug line.
+function guardedForkModel(work: () => ForkAgentModel): ForkAgentModel {
   try {
-    const settings = readSettings(ctx.cwd, ctx.isProjectTrusted());
-    const { choice, fallback } = select(model, agent, scopeFor(settings, ctx), ctx);
-    return {
-      model: choice.kind === "unavailable" ? "inherit" : modelName(choice.model),
-      fallback,
-    };
+    return work();
   } catch (error: unknown) {
     hookDebugLog(`the model of a fork is not known: ${errorMessage(error)}`, "models");
     return AS_THE_FILE;
   }
+}
+
+// Only the user's list for all agents counts for a fork, because its agent has a
+// new name for each run.
+function forkScope(
+  ctx: AgentStartContext,
+  readSettings: ReadScopeSettings,
+): ModelScope | undefined {
+  return scopeFor(readSettings(ctx.cwd, ctx.isProjectTrusted()), ctx);
+}
+
+/**
+ * D-CPL4-05: the model of a fork that runs the agent `agent`, whose file has
+ * the model `model`, or none for an agent of Claude Code.
+ */
+export function forkAgentModel(
+  agent: string,
+  model: AgentFileModel | undefined,
+  ctx: AgentStartContext,
+  readSettings: ReadScopeSettings = readScopeSettings,
+): ForkAgentModel {
+  if (model === undefined || model.kind === "none" || model.kind === "real") {
+    return AS_THE_FILE;
+  }
+
+  return guardedForkModel(() =>
+    forkModelOf(select(model, agent, forkScope(ctx, readSettings), ctx)),
+  );
+}
+
+/**
+ * D-CPL4-04: the model of a fork whose skill and whose agent `agent` name none,
+ * by the variable of `env`.
+ */
+export function forkVariableModel(
+  agent: string,
+  ctx: AgentStartContext,
+  env: NodeJS.ProcessEnv,
+  readSettings: ReadScopeSettings = readScopeSettings,
+): ForkAgentModel {
+  return guardedForkModel(() => {
+    const scope = (): ModelScope | undefined => forkScope(ctx, readSettings);
+    const given = subagentDefaultOf(env, () => ({ snapshot: realModels(ctx), scope: scope() }));
+    if (given.kind === "none") {
+      return AS_THE_FILE;
+    }
+
+    return given.kind === "model"
+      ? { model: modelName(given.model), fallback: undefined }
+      : forkModelOf(selectSession(given, agent, scope(), ctx));
+  });
 }

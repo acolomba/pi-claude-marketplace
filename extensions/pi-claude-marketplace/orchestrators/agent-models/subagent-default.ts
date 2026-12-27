@@ -30,16 +30,22 @@ export type SubagentDefault<M> =
       readonly reason: AgentModelReason;
     };
 
+/** What the variable selects from. */
+export interface SubagentDefaultSources<M> {
+  /** The real models of Pi. */
+  readonly snapshot: ModelSnapshot<M>;
+  /** The user's list for the agent. */
+  readonly scope: ModelScope | undefined;
+}
+
 /**
- * What the variable of `env` gives now. `snapshot` holds the real models of
- * Pi, and `scope` the user's list for the agent. No value, only spaces, and
- * `inherit` in any letter case give none. A model of another version than the
- * value names leaves one debug line.
+ * What the variable of `env` gives now. No value, only spaces, and `inherit`
+ * in any letter case give none, and then nothing asks for the `sources`. A
+ * model of another version than the value names leaves one debug line.
  */
 export function subagentDefaultOf<M extends ModelRef>(
   env: NodeJS.ProcessEnv,
-  snapshot: ModelSnapshot<M>,
-  scope: ModelScope | undefined,
+  sources: () => SubagentDefaultSources<M>,
 ): SubagentDefault<M> {
   const written = env[SUBAGENT_MODEL_VARIABLE]?.trim() ?? "";
   const { kind } = agentModelOf(written);
@@ -47,10 +53,12 @@ export function subagentDefaultOf<M extends ModelRef>(
     return { kind: "none" };
   }
 
-  const choice =
-    kind === "unusable"
-      ? ({ kind: "unavailable", reason: "unknown" } as const)
-      : allowedModel(written, snapshot, scope);
+  if (kind === "unusable") {
+    return { kind: "unusable", written, reason: "unknown" };
+  }
+
+  const { snapshot, scope } = sources();
+  const choice = allowedModel(written, snapshot, scope);
   if (choice.kind === "unavailable") {
     return { kind: "unusable", written, reason: choice.reason };
   }

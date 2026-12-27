@@ -67,6 +67,26 @@ test("D-RG6-01: an inherited background key does not make a fork wait", () => {
   assert.deepStrictEqual(fork, { agent: undefined, waits: false });
 });
 
+for (const { label, frontmatter, namesModel } of [
+  { label: "no model", frontmatter: { context: "fork" }, namesModel: undefined },
+  { label: "a model", frontmatter: { context: "fork", model: "opus" }, namesModel: true },
+  { label: "inherit", frontmatter: { context: "fork", model: "inherit" }, namesModel: true },
+  { label: "an empty model", frontmatter: { context: "fork", model: "" }, namesModel: true },
+  {
+    label: "a model without a value",
+    frontmatter: { context: "fork", model: null },
+    namesModel: true,
+  },
+]) {
+  test(`D-CPL4-04: a fork with ${label} ${namesModel === true ? "names" : "does not name"} a model`, () => {
+    // act
+    const fork = forkFrontmatterOf(frontmatter);
+
+    // assert
+    assert.strictEqual(fork?.namesModel, namesModel);
+  });
+}
+
 for (const { label, agent, kept } of [
   { label: "a name", agent: "Explore", kept: "Explore" },
   { label: "a name with blanks, as written", agent: " Plan ", kept: " Plan " },

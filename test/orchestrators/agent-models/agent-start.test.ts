@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import {
   createAgentStarts,
   forkAgentModel,
+  forkVariableModel,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/agent-models/agent-start.ts";
 import { locationsFor } from "../../../extensions/pi-claude-marketplace/persistence/locations.ts";
 import { plainRow, sameGrantForms, writeIndex } from "../../bridges/agents/agent-grant-seeds.ts";
@@ -947,6 +948,7 @@ describe("forkAgentModel", () => {
   const settings = () => ({ user: undefined });
 
   for (const { words, model, expected } of [
+    { words: "no file", model: undefined, expected: undefined },
     { words: "no model", model: { kind: "none" }, expected: undefined },
     { words: "an id of an earlier release", model: { kind: "real" }, expected: undefined },
     { words: "an empty model", model: { kind: "session" }, expected: "faux/scripted" },
@@ -955,7 +957,11 @@ describe("forkAgentModel", () => {
       model: { kind: "virtual", value: "haiku", written: "haiku" },
       expected: "faux/claude-haiku-5-5",
     },
-  ] satisfies readonly { words: string; model: AgentFileModel; expected: string | undefined }[]) {
+  ] satisfies readonly {
+    words: string;
+    model: AgentFileModel | undefined;
+    expected: string | undefined;
+  }[]) {
     test(`D-CPL4-05: a fork of an agent with ${words} names ${expected ?? "no model"}`, () => {
       // act
       const answer = forkAgentModel("demo:reviewer", model, contextOf(), settings);
@@ -1005,5 +1011,75 @@ describe("forkAgentModel", () => {
     assert.deepStrictEqual(answer, { model: undefined, fallback: undefined });
     assert.strictEqual(logged.length, 1);
     assert.match(logged[0] ?? "", /the model of a fork is not known/);
+  });
+});
+
+describe("forkVariableModel", () => {
+  for (const { words, variable, seed, user, expected } of [
+    {
+      words: "a word gives its model",
+      variable: "haiku",
+      expected: { model: ON_HAIKU, fallback: undefined },
+    },
+    {
+      words: "a value that pi does not know gives the session's model",
+      variable: "openai/gpt-5",
+      expected: { model: "faux/scripted", fallback: { ...UNKNOWN, source: "variable" } },
+    },
+    {
+      words: "the user's list for all agents leaves the model out",
+      variable: "haiku",
+      user: scopeOf({ allow: ["faux/scripted"] }),
+      expected: {
+        model: "faux/scripted",
+        fallback: { agent: "demo:reviewer", written: "haiku", reason: "scope", source: "variable" },
+      },
+    },
+    {
+      words: "a session without a model asks for the session's",
+      variable: "opus",
+      seed: { model: undefined },
+      expected: { model: "inherit", fallback: undefined },
+    },
+  ] satisfies readonly {
+    words: string;
+    variable: string;
+    seed?: ContextSeed;
+    user?: unknown;
+    expected: object;
+  }[]) {
+    test(`D-CPL4-04: ${words}`, () => {
+      // act
+      const answer = forkVariableModel("demo:reviewer", contextOf(seed), envOf(variable), () => ({
+        user,
+      }));
+
+      // assert
+      assert.deepStrictEqual(answer, expected);
+    });
+  }
+
+  test("D-CPL4-04: without the variable the definition stays, and nothing is read", () => {
+    // act
+    const answer = forkVariableModel("demo:reviewer", {} as AgentStartContext, {}, () => {
+      throw new Error("read");
+    });
+
+    // assert
+    assert.deepStrictEqual(answer, { model: undefined, fallback: undefined });
+  });
+
+  test("T-04-32: settings that cannot be read keep the definition and leave one debug line", (t) => {
+    // arrange
+    const logged = captureDebugLog(t);
+
+    // act
+    const answer = forkVariableModel("demo:reviewer", contextOf(), envOf("haiku"), () => {
+      throw new SyntaxError("settings");
+    });
+
+    // assert
+    assert.deepStrictEqual(answer, { model: undefined, fallback: undefined });
+    assert.deepStrictEqual(logged, ["[models] the model of a fork is not known: settings"]);
   });
 });

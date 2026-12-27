@@ -17,7 +17,11 @@ import type { ForkAgentReads } from "../../../extensions/pi-claude-marketplace/o
 import type { HermeticEnvironment } from "../../platform/hermetic-environment.ts";
 import type { TestContext } from "node:test";
 
-const GENERAL_PURPOSE = { claudeName: "general-purpose", definition: generalPurposeAgent() };
+const GENERAL_PURPOSE = {
+  claudeName: "general-purpose",
+  definition: generalPurposeAgent(),
+  takesVariable: true,
+};
 
 /** One generated agent of a scope: its index row's names and its file's frontmatter lines. */
 interface GeneratedAgent {
@@ -26,6 +30,7 @@ interface GeneratedAgent {
   readonly generatedName: string;
   readonly lines: readonly string[];
   readonly targetPath?: string;
+  readonly originalModel?: string;
 }
 
 function scopeRoot(environment: HermeticEnvironment, scope: "user" | "project"): string {
@@ -44,6 +49,7 @@ function indexRow(root: string, agent: GeneratedAgent): Record<string, unknown> 
     droppedFields: [],
     droppedTools: [],
     warnings: [],
+    ...(agent.originalModel === undefined ? {} : { originalModel: agent.originalModel }),
     mcpImplementation: "adapter",
     mcpForms: { adapter: { frontmatter: "---\n---\n", warnings: [], droppedTools: [] } },
   };
@@ -134,6 +140,58 @@ for (const { agent, definition } of [
   });
 }
 
+for (const { words, agent, line, originalModel, takes } of [
+  { words: "no agent", agent: undefined, takes: true },
+  { words: "general-purpose", agent: "general-purpose", takes: true },
+  { words: "a name that does not exist", agent: "demo:absent", takes: true },
+  { words: "a plugin agent without a model", agent: "demo:reviewer", takes: true },
+  {
+    words: "a plugin agent with inherit",
+    agent: "demo:reviewer",
+    line: "model:",
+    originalModel: "inherit",
+    takes: undefined,
+  },
+  {
+    words: "a plugin agent with one of our models",
+    agent: "demo:reviewer",
+    line: "model: claude-plugins/sonnet",
+    originalModel: "sonnet",
+    takes: undefined,
+  },
+  {
+    words: "a plugin agent whose file lost the model that its plugin wrote",
+    agent: "demo:reviewer",
+    originalModel: "sonnet",
+    takes: undefined,
+  },
+  { words: "Explore", agent: "Explore", takes: undefined },
+  { words: "Plan", agent: "Plan", takes: undefined },
+]) {
+  test(`D-CPL4-04: ${words} ${takes === true ? "takes" : "does not take"} the model of the variable`, async (t) => {
+    // arrange
+    const environment = await environmentOf(t);
+    const { lines, ...names } = reviewer("user");
+    await installAgents(scopeRoot(environment, "user"), [
+      {
+        ...names,
+        lines: [...lines, ...(line === undefined ? [] : [line])],
+        ...(originalModel === undefined ? {} : { originalModel }),
+      },
+    ]);
+
+    // act
+    const resolved = await resolveForkAgent("demo-fork", agent, {
+      cwd: environment.cwd,
+      projectTrusted: true,
+    });
+
+    // assert
+    assert.ok(resolved !== "unreadable");
+    assert.strictEqual(resolved.takesVariable, takes);
+  });
+}
+
 test("D-RG6-03: a plugin agent's name runs a copy of the project scope's generated file in a trusted project", async (t) => {
   // arrange
   const environment = await environmentOf(t);
@@ -151,6 +209,7 @@ test("D-RG6-03: a plugin agent's name runs a copy of the project scope's generat
     claudeName: "demo:reviewer",
     definition: reviewerCopy("project"),
     model: { kind: "none" },
+    takesVariable: true,
   });
 });
 
@@ -171,6 +230,7 @@ test("D-RG6-03: a plugin agent's name runs the user scope's copy in an untrusted
     claudeName: "demo:reviewer",
     definition: reviewerCopy("user"),
     model: { kind: "none" },
+    takesVariable: true,
   });
 });
 
@@ -190,6 +250,7 @@ test("D-RG6-03: a plugin agent the project scope lacks runs the user scope's cop
     claudeName: "demo:reviewer",
     definition: reviewerCopy("user"),
     model: { kind: "none" },
+    takesVariable: true,
   });
 });
 
@@ -251,6 +312,7 @@ test("D-CF4-01: a nested plugin agent's name runs the copy of its own row", asyn
       inheritSkills: false,
     },
     model: { kind: "none" },
+    takesVariable: true,
   });
 });
 
@@ -477,6 +539,7 @@ test("D-RG6-03: a project agent runs although the user agents index does not rea
     claudeName: "demo:reviewer",
     definition: reviewerCopy("project"),
     model: { kind: "none" },
+    takesVariable: true,
   });
 });
 
