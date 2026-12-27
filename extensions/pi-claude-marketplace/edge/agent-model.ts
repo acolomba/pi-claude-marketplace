@@ -161,6 +161,22 @@ function registerAround(
   };
 }
 
+// The child of a waiting fork gets the handlers twice, from each of its two
+// entries. Pi gives one event to all handlers of a call, and the call stays as
+// the first set left it, so the second set reads nothing.
+function readOnce(starts: AgentStarts, calls: WeakSet<object>): AgentStarts {
+  return {
+    read: async (event, ctx) => {
+      if (calls.has(event)) {
+        return [];
+      }
+
+      calls.add(event);
+      return starts.read(event, ctx);
+    },
+  };
+}
+
 /**
  * Registers the handlers of the main session that come before the hooks, and
  * answers the function that registers the one after them. `childrenKnow` says
@@ -176,6 +192,7 @@ export function registerAgentStarts(
   slot: object = globalThis,
   createStarts: typeof createAgentStarts = createAgentStarts,
 ): () => void {
+  const calls = new WeakSet();
   pi.on("session_start", (_event, ctx) => {
     notice.forget();
     const projectTrusted = ctx.isProjectTrusted();
@@ -183,7 +200,7 @@ export function registerAgentStarts(
       (childPi) =>
         registerAround(
           childPi,
-          createStarts(childPi, { childrenKnow: () => true, projectTrusted }),
+          readOnce(createStarts(childPi, { childrenKnow: () => true, projectTrusted }), calls),
         ),
       slot,
     );
