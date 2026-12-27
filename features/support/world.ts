@@ -1483,6 +1483,15 @@ export class ScenarioWorld extends World {
   }
 
   /**
+   * Saves the user's trust in the sandbox project, as Pi's trust prompt does.
+   * Pi reads it when it starts, so it counts after the next `restartPi()`.
+   * Fails when a decision is saved already.
+   */
+  async trustProject(): Promise<void> {
+    await this.saveTrust(this.sandbox.agentDir, true);
+  }
+
+  /**
    * Stops this scenario's profile Pi, asserts that its stand-ins stopped, and
    * starts another with the launch that `restart` changes, in the same
    * sandbox, so the trust entry, the script, and the installed plugins stay.

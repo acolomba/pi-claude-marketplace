@@ -1045,6 +1045,23 @@ for (const { title, notices, expectedValid } of [
     expectedValid: true,
   },
   {
+    title: "accepts an option-blocked notice with the keys that a new save helps (D-PO4-02)",
+    notices: [
+      {
+        kind: "option-blocked",
+        scope: "user",
+        file: "mcp-adapter.json",
+        plugin: "p",
+        server: "s",
+        marketplace: "mp",
+        names: ["token", "mode"],
+        reason: "secret",
+        resavable: ["mode"],
+      },
+    ],
+    expectedValid: true,
+  },
+  {
     title: "rejects an option-blocked notice with a member that tells sensitive keys (D-PO4-04)",
     notices: [
       {

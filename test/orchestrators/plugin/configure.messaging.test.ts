@@ -8,6 +8,7 @@ import {
   partialSaveSentence,
   undeclaredKeysSentence,
   unsyncedRow,
+  untrustedSaveSentences,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/plugin/configure.messaging.ts";
 
 test("states the label and the reason policy of each configure status", () => {
@@ -177,6 +178,36 @@ describe("undeclaredKeysSentence", () => {
 
       // assert
       assert.strictEqual(text, sentence);
+    });
+  }
+});
+
+describe("untrustedSaveSentences", () => {
+  for (const { label, keys, sentences } of [
+    { label: "nothing without a key", keys: [], sentences: [] },
+    {
+      label: "one key",
+      keys: ["mode"],
+      sentences: [
+        "The value of mode is saved in claude-plugins.secrets.json as a secret, because Pi does " +
+          "not trust this project.",
+      ],
+    },
+    {
+      label: "two keys",
+      keys: ["mode", "count"],
+      sentences: [
+        "The values of mode, count are saved in claude-plugins.secrets.json as secrets, because " +
+          "Pi does not trust this project.",
+      ],
+    },
+  ]) {
+    test(`gives the reason why a value became a secret for ${label} (D-PO4-02)`, () => {
+      // act
+      const actual = untrustedSaveSentences(keys);
+
+      // assert
+      assert.deepStrictEqual(actual, sentences);
     });
   }
 });

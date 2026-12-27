@@ -1500,6 +1500,38 @@ test("D-PG10-21: a swap holds back a server that names an option the new version
   });
 });
 
+test("D-PO4-02: a swap names an option that is a secret only through the secrets file", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-file-secret-");
+  await writeFile(
+    locationsFor("user", cwd).secretsJsonPath,
+    JSON.stringify({ pluginSecrets: { "hello@mp": { region: "dummy-value-7" } } }),
+    { mode: 0o600 },
+  );
+
+  // act
+  const swapped = await swapOptionServers(cwd, { region: MODE_OPTION });
+
+  // assert
+  assert.deepStrictEqual(swapped, {
+    staged: ["keyed", "plain"],
+    notices: [
+      {
+        kind: "option-blocked",
+        scope: "project",
+        file: "mcp-adapter.json",
+        plugin: "hello",
+        server: "keyed",
+        marketplace: "mp",
+        names: ["region"],
+        reason: "secret",
+        resavable: ["region"],
+      },
+    ],
+    entries: ["plugin_hello_keyed_", "plugin_hello_plain_"],
+  });
+});
+
 test("D-PG10-21: a swap to a version that declares no options stages a server that names an option", async (t) => {
   // arrange
   const { cwd } = await createHermeticEnvironment(t, "update-swap-mcp-no-options-");

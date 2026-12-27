@@ -78,6 +78,11 @@ Given("the project holds a pi settings file", async function (this: ScenarioWorl
   assert.strictEqual(await readFile(file, "utf8"), "{}\n");
 });
 
+// D-CF1-07: the running Pi keeps its own decision, so a restart follows.
+Given("the user has chosen to trust the project", async function (this: ScenarioWorld) {
+  await this.trustProject();
+});
+
 Given(
   "pi runs with the scripted model and these companions:",
   { timeout: PROFILE_PI_START_TIMEOUT_MS },

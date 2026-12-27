@@ -855,6 +855,7 @@ const MCP_CONFIG_NOTICE = Type.Union([
       marketplace: Type.String(),
       names: STRINGS,
       undeclared: Type.Optional(STRINGS),
+      resavable: Type.Optional(STRINGS),
       reason: Type.Union([
         Type.Literal("secret"),
         Type.Literal("unreadable"),

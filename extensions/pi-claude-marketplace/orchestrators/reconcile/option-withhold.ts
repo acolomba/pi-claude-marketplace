@@ -42,6 +42,7 @@ import { McpConfigFileError } from "../../shared/errors-bridges.ts";
 import { pathExists } from "../../shared/fs-utils.ts";
 import { ownValue } from "../../shared/own-key.ts";
 import { withLockedStateTransaction } from "../../transaction/with-state-guard.ts";
+import { withMovableFileSecrets } from "../file-secrets.ts";
 import { recordedMcpServers, recordedServersSourceFor } from "../mcp/recorded-servers.ts";
 import { otherGenerationScopes } from "../state-generation.ts";
 
@@ -189,7 +190,8 @@ export async function syncPluginOptionServers(
     return synced.notices;
   }
 
-  const options = declaredOptions(withAdapterOptionValues(facts.options, env));
+  const recorded = await withMovableFileSecrets(facts.options, { scope, cwd, plugin, marketplace });
+  const options = declaredOptions(withAdapterOptionValues(recorded, env));
   if (options === undefined) {
     return synced.notices;
   }

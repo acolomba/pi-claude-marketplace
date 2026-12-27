@@ -402,6 +402,50 @@ describe("syncPluginOptionServers", () => {
     );
   });
 
+  for (const { label, sensitive, resavable } of [
+    { label: "calls it not sensitive", sensitive: false, resavable: { resavable: ["token"] } },
+    { label: "marks it as sensitive", sensitive: true, resavable: {} },
+  ]) {
+    test(`D-PO4-02: names an option of the secrets file as one that a save can move only when the user's record does not mark it, here one that ${label}`, async (t) => {
+      // arrange
+      const { cwd, adapterPath, extensionRoot } = await projectScope(t);
+      const user = locationsFor("user", cwd);
+      await saveState(extensionRoot, stateWith(cwd, { demo: pluginRecord(cwd, TOKEN) }));
+      await saveState(
+        user.extensionRoot,
+        stateWith(cwd, {
+          demo: pluginRecord(cwd, {
+            token: { type: "string", title: "Token", description: "The token.", sensitive },
+          }),
+        }),
+      );
+      await writeFile(
+        user.secretsJsonPath,
+        JSON.stringify({ pluginSecrets: { "demo@mp": { token: "dummy-value-7" } } }),
+        { mode: 0o600 },
+      );
+      await writeFile(adapterPath, configText({ plugin_demo_keyed_: entry() }));
+
+      // act
+      const notices = await syncPluginOptionServers({ ...TARGET, cwd });
+
+      // assert
+      assert.deepStrictEqual(notices, [
+        {
+          kind: "option-blocked",
+          scope: "project",
+          file: "mcp-adapter.json",
+          plugin: "demo",
+          marketplace: "mp",
+          server: "keyed",
+          names: ["token"],
+          reason: "secret",
+          ...resavable,
+        },
+      ]);
+    });
+  }
+
   test("AFILE-02: gives the left-unchanged notice alone for a file that pi-mcp-adapter cannot read", async (t) => {
     // arrange
     const { cwd, adapterPath, extensionRoot } = await projectScope(t);

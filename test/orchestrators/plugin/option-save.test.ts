@@ -1146,6 +1146,7 @@ test("D-PO4-02: the servers of the plugin follow a value that replaces a secret"
           server: "keyed",
           names: ["count"],
           reason: "secret",
+          resavable: ["count"],
         },
       ],
       [],
@@ -1248,13 +1249,27 @@ for (const { label, inUser, inProject, text, saved } of [
   });
 }
 
-for (const { label, inUser, inProject, projectTrusted, file } of [
+const RETRY =
+  "Make sure that the user's claude-plugins.json is writable, and then run the command again.";
+const TOKEN_SAVED =
+  "The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json " +
+  "could not be written.";
+const LINK_ERROR =
+  "saveConfig contains symlink claude-plugins.json -> synced.json " +
+  "(parent: agent, target: claude-plugins.json).";
+
+const LEVEL_UNTRUSTED =
+  "The value of level is saved in claude-plugins.secrets.json as a secret, because Pi does not " +
+  "trust this project.";
+
+for (const { label, inUser, inProject, projectTrusted, file, advisories } of [
   {
     label: "an untrusted project alone calls it not sensitive",
     inUser: undefined,
     inProject: { level: TEXT },
     projectTrusted: false,
     file: "secrets",
+    advisories: [LEVEL_UNTRUSTED],
   },
   {
     label: "an untrusted project alone declares it, beside a user plugin without it",
@@ -1262,6 +1277,7 @@ for (const { label, inUser, inProject, projectTrusted, file } of [
     inProject: { level: TEXT },
     projectTrusted: false,
     file: "secrets",
+    advisories: [LEVEL_UNTRUSTED],
   },
   {
     label: "an untrusted project alone marks it as sensitive",
@@ -1269,6 +1285,7 @@ for (const { label, inUser, inProject, projectTrusted, file } of [
     inProject: { level: { ...TEXT, sensitive: true } },
     projectTrusted: false,
     file: "secrets",
+    advisories: undefined,
   },
   {
     label: "the user scope marks it as sensitive and an untrusted project does not",
@@ -1276,6 +1293,7 @@ for (const { label, inUser, inProject, projectTrusted, file } of [
     inProject: { level: TEXT },
     projectTrusted: false,
     file: "secrets",
+    advisories: undefined,
   },
   {
     label: "the user scope and an untrusted project call it not sensitive",
@@ -1283,6 +1301,7 @@ for (const { label, inUser, inProject, projectTrusted, file } of [
     inProject: { level: TEXT },
     projectTrusted: false,
     file: "config",
+    advisories: undefined,
   },
   {
     label: "a trusted project alone calls it not sensitive",
@@ -1290,9 +1309,10 @@ for (const { label, inUser, inProject, projectTrusted, file } of [
     inProject: { level: TEXT },
     projectTrusted: true,
     file: "config",
+    advisories: undefined,
   },
 ] as const) {
-  test(`D-PO4-02: saves an option in the ${file} file alone when ${label}`, async (t) => {
+  test(`D-PO4-02: saves an option in the ${file} file alone, and says so only for a missing trust, when ${label}`, async (t) => {
     // arrange
     const tree = await createTree(t, "untrusted-mark");
     if (inUser !== undefined) {
@@ -1307,13 +1327,14 @@ for (const { label, inUser, inProject, projectTrusted, file } of [
     await writeSecrets(tree, { level: "dummy-value-6" });
 
     // act
-    const { kind } = await savePluginOptions(
+    const answer = await savePluginOptions(
       requestFor(tree, [{ key: "level", text: SECRET }], { projectTrusted }),
       () => Promise.resolve([]),
     );
 
     // assert
-    assert.strictEqual(kind, "saved");
+    assert.ok(answer.kind === "saved");
+    assert.deepStrictEqual(answer.advisories, advisories);
     assert.deepStrictEqual(
       await storedValues(tree),
       file === "secrets"
@@ -1328,6 +1349,42 @@ for (const { label, inUser, inProject, projectTrusted, file } of [
     );
   });
 }
+
+test("D-PO4-02: a save that stops halfway says that the missing trust made a value a secret", async (t) => {
+  // arrange
+  const tree = await createTree(t, "untrusted-second-write-fails");
+  await seedDemo(tree.project, { level: TEXT });
+  const target = path.join(tree.cwd, "synced.json");
+  await writeFile(
+    target,
+    JSON.stringify({
+      ...DECLARED,
+      pluginConfigs: { "demo@catalog": { options: { level: "dummy-value-5" } } },
+    }),
+  );
+  await mkdir(path.dirname(tree.user.baseConfigJsonPath), { recursive: true });
+  await symlink(target, tree.user.baseConfigJsonPath);
+
+  // act
+  const answer = await savePluginOptions(
+    requestFor(tree, [{ key: "level", text: SECRET }], { projectTrusted: false }),
+    () => Promise.resolve([]),
+  );
+
+  // assert
+  assert.deepStrictEqual(answer, {
+    kind: "partial",
+    scope: "project",
+    reason: "unreadable",
+    sentences: [
+      "The value of level is saved in claude-plugins.secrets.json, but claude-plugins.json " +
+        "could not be written. The old value of level is still in claude-plugins.json. " +
+        RETRY,
+      LEVEL_UNTRUSTED,
+      LINK_ERROR,
+    ],
+  });
+});
 
 test("D-PO4-03: writes each file once for a secret and other values, the secrets first", async (t) => {
   // arrange
@@ -1672,15 +1729,6 @@ test("D-PO4-02: a secret alone takes its old value out of claude-plugins.json", 
     secrets: { pluginSecrets: { "demo@catalog": { token: SECRET } } },
   });
 });
-
-const RETRY =
-  "Make sure that the user's claude-plugins.json is writable, and then run the command again.";
-const TOKEN_SAVED =
-  "The value of token is saved in claude-plugins.secrets.json, but claude-plugins.json " +
-  "could not be written.";
-const LINK_ERROR =
-  "saveConfig contains symlink claude-plugins.json -> synced.json " +
-  "(parent: agent, target: claude-plugins.json).";
 
 for (const { label, options, oldSecrets, pairs, kind, sentence, secrets } of [
   {

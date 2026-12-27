@@ -125,6 +125,20 @@ export function undeclaredKeysSentence(
   );
 }
 
+/**
+ * Says which values a save put into the secrets file only because Pi does not
+ * trust the project, although the plugin does not mark the options as sensitive
+ * (D-PO4-02). One sentence, or none without such a key.
+ */
+export function untrustedSaveSentences(keys: readonly string[]): readonly string[] {
+  return keys.length === 0
+    ? []
+    : [
+        `The ${valuesOf(keys)} saved in claude-plugins.secrets.json as ` +
+          `${keys.length === 1 ? "a secret" : "secrets"}, because Pi does not trust this project.`,
+      ];
+}
+
 /** The keys of a save that changed the secrets file and could not write claude-plugins.json. */
 export interface PartialSave {
   /** The secrets that are saved. */

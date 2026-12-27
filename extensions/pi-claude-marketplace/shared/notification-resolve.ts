@@ -907,6 +907,7 @@ function redactNotice(notice: RenderedMcpConfigNotice): RenderedMcpConfigNotice 
         server: redactCredentials(notice.server),
         names: redactedAll(notice.names),
         ...(notice.undeclared === undefined ? {} : { undeclared: redactedAll(notice.undeclared) }),
+        ...(notice.resavable === undefined ? {} : { resavable: redactedAll(notice.resavable) }),
       };
     case "ca-file-removed":
       return {

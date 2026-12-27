@@ -1582,12 +1582,12 @@ export interface McpCaFileRemovedNotice {
 
 /**
  * D-PG10-21 / D-PO1-05: why a stage held back the entry of a plugin server in
- * `mcp-adapter.json`. `secret` (D-PO4-04): a field names a sensitive plugin
- * option, and no MCP server can get a secret yet. `unreadable`: a field names
- * a plugin option while the saved option values cannot be read. `refused`: a
- * field names a plugin option whose saved value does not fit. `too-long`: a
- * field names a plugin option whose text is too long for an environment
- * variable. `unset`: a field names a plugin option that has no value.
+ * `mcp-adapter.json`. `secret` (D-PO4-04): a field names a plugin option that
+ * is a secret, and no MCP server can get a secret yet. `unreadable`: a field
+ * names a plugin option while the saved option values cannot be read.
+ * `refused`: a field names a plugin option whose saved value does not fit.
+ * `too-long`: a field names a plugin option whose text is too long for an
+ * environment variable. `unset`: a field names a plugin option that has no value.
  * `home-path` (D-PG10-11): `command` or an `args` element starts with a plugin
  * option whose value would be expanded to a path under the user's home.
  */
@@ -1600,9 +1600,12 @@ export type McpOptionBlockedReason =
  * `server` is the declared name, not the entry's key. `names` lists the option
  * keys once each, in first-seen order. It names keys, never values.
  * `undeclared` lists the keys of `names` that the plugin does not declare, which
- * `configure` cannot save (D-PO1-07). `unread` lists the files of the user that
- * cannot be read, so `configure` cannot save yet (D-PO4-02). Each of the two is
- * absent when it would be empty.
+ * `configure` cannot save (D-PO1-07). `resavable` lists the keys of `names`
+ * that are a secret only because their value stands in the secrets file: when
+ * the user saves such a value again, it moves out of that file (D-PO4-02). In a
+ * project, this needs a project that Pi trusts. `unread` lists the files of the
+ * user that cannot be read, so `configure` cannot save yet (D-PO4-02). Each of
+ * the three is absent when it would be empty.
  */
 export interface McpOptionBlockedNotice {
   readonly kind: "option-blocked";
@@ -1614,6 +1617,7 @@ export interface McpOptionBlockedNotice {
   readonly names: readonly string[];
   readonly reason: McpOptionBlockedReason;
   readonly undeclared?: readonly string[];
+  readonly resavable?: readonly string[];
   readonly unread?: readonly OptionStoreFile[] | undefined;
 }
 
