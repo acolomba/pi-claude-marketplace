@@ -62,10 +62,13 @@ export type {
   ExtensionAPI,
   ExtensionCommandContext,
   ExtensionContext,
+  ExtensionVirtualModel,
   InputEvent,
   InputEventResult,
   McpServerConfig,
   MessageStartEvent,
+  ModelRoute,
+  ModelRouteRequest,
   ModelSelectEvent,
   RegisteredMcpServer,
   SessionBeforeCompactEvent,
@@ -107,7 +110,7 @@ export type PiSimpleResult = Awaited<
 >;
 
 /** Pi's thinking levels, lowest first, as pi-ai orders them. */
-const THINKING_LEVELS: readonly ThinkingLevel[] = [
+export const THINKING_LEVELS: readonly ThinkingLevel[] = [
   "off",
   "minimal",
   "low",

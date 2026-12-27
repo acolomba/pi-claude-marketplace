@@ -1,0 +1,198 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+
+import { modelScopeOf } from "../../extensions/pi-claude-marketplace/domain/model-scope.ts";
+
+import type { ModelRef } from "../../extensions/pi-claude-marketplace/domain/claude-model.ts";
+import type { ModelScopeSources } from "../../extensions/pi-claude-marketplace/domain/model-scope.ts";
+
+const OPUS: ModelRef = { provider: "anthropic", id: "claude-opus-5-5" };
+const HAIKU: ModelRef = { provider: "anthropic", id: "claude-haiku-5-5" };
+const SCRIPTED: ModelRef = { provider: "faux", id: "scripted" };
+const MODELS = [OPUS, HAIKU, SCRIPTED];
+
+const PARENT: ModelScopeSources = { parent: SCRIPTED };
+
+function settingsWith(modelScope: unknown): unknown {
+  return { subagents: { modelScope } };
+}
+
+/** The ids of the models that `settings` allows and refuses, or `undefined` without a scope. */
+function verdictOf(
+  settings: unknown,
+  sources: ModelScopeSources,
+): { readonly allowed: string[]; readonly refused: string[] } | undefined {
+  const scope = modelScopeOf(settings, sources);
+  return (
+    scope && {
+      allowed: MODELS.filter(scope.allows).map(({ id }) => id),
+      refused: MODELS.filter(scope.refuses).map(({ id }) => id),
+    }
+  );
+}
+
+for (const { words, settings, agent } of [
+  { words: "settings that are no object", settings: undefined },
+  { words: "no key subagents", settings: {} },
+  { words: "subagents that is a list", settings: { subagents: [] } },
+  { words: "no modelScope", settings: { subagents: {} } },
+  { words: "a modelScope that is null", settings: settingsWith(null) },
+  { words: "a list without enforce", settings: settingsWith({ allow: ["faux/*"] }) },
+  { words: "enforce that is a text", settings: settingsWith({ enforce: "true", allow: ["a/b"] }) },
+  { words: "enforce without a list", settings: settingsWith({ enforce: true }) },
+  { words: "a list that is a text", settings: settingsWith({ enforce: true, allow: "faux/*" }) },
+  { words: "a list with a number", settings: settingsWith({ enforce: true, allow: ["a/b", 5] }) },
+  { words: "a list of spaces", settings: settingsWith({ enforce: true, allow: ["  "] }) },
+  {
+    words: "a list of another agent",
+    settings: settingsWith({ enforce: true, agents: { "demo:other": { allow: ["faux/*"] } } }),
+    agent: "demo:reader",
+  },
+  {
+    words: "a list of one agent and no name of an agent",
+    settings: settingsWith({ enforce: true, agents: { "demo:reader": { allow: ["faux/*"] } } }),
+  },
+]) {
+  test(`D-CPL4-09: ${words}: no scope`, () => {
+    // act
+    const scope = modelScopeOf(settings, { ...PARENT, ...(agent === undefined ? {} : { agent }) });
+
+    // assert
+    assert.strictEqual(scope, undefined);
+  });
+}
+
+const RULES: ReadonlyArray<{
+  readonly words: string;
+  readonly allow: readonly string[];
+  readonly sources?: ModelScopeSources;
+  readonly allowed: readonly string[];
+}> = [
+  { words: "a whole name", allow: ["faux/scripted"], allowed: ["scripted"] },
+  {
+    words: "a name in another letter case, with spaces around it",
+    allow: [" Anthropic/Claude-Opus-5-5 "],
+    allowed: ["claude-opus-5-5"],
+  },
+  { words: "an id without its provider", allow: ["claude-opus-5-5"], allowed: [] },
+  { words: "a part of a name", allow: ["faux/script"], allowed: [] },
+  {
+    words: "a star at the end",
+    allow: ["anthropic/*"],
+    allowed: ["claude-opus-5-5", "claude-haiku-5-5"],
+  },
+  {
+    words: "a star at the start",
+    allow: ["*-5-5"],
+    allowed: ["claude-opus-5-5", "claude-haiku-5-5"],
+  },
+  { words: "stars around a text", allow: ["*haiku*"], allowed: ["claude-haiku-5-5"] },
+  { words: "a text that a star may not share", allow: ["faux/scripted*ed"], allowed: [] },
+  { words: "texts in another order", allow: ["*haiku*anthropic*"], allowed: [] },
+  { words: "another character of a pattern", allow: ["faux/s.ripted", "faux/[s]*"], allowed: [] },
+  { words: "the word inherit", allow: ["inherit"], allowed: ["scripted"] },
+  {
+    words: "the word inherit without a parent",
+    allow: ["inherit"],
+    sources: { parent: undefined },
+    allowed: [],
+  },
+  {
+    words: "the word scoped",
+    allow: ["scoped"],
+    sources: { parent: SCRIPTED, scoped: [OPUS, HAIKU] },
+    allowed: ["claude-opus-5-5", "claude-haiku-5-5"],
+  },
+  {
+    words: "the word scoped with an empty list",
+    allow: ["scoped"],
+    sources: { parent: SCRIPTED, scoped: [] },
+    allowed: ["scripted"],
+  },
+  {
+    words: "the word scoped without a list and without a parent",
+    allow: ["scoped"],
+    sources: { parent: undefined },
+    allowed: [],
+  },
+];
+for (const { words, allow, sources = PARENT, allowed } of RULES) {
+  test(`D-CPL4-09: ${words} allows [${allowed.join(", ")}]`, () => {
+    // act
+    const verdict = verdictOf(settingsWith({ enforce: true, allow }), sources);
+
+    // assert
+    assert.deepStrictEqual(verdict, { allowed, refused: [] });
+  });
+}
+
+const HAIKU_ONLY = { allow: ["*haiku*"] };
+const ANTHROPIC_ONLY = { allow: ["anthropic/*"] };
+
+for (const { words, modelScope, allowed, refused } of [
+  {
+    words: "a strict list refuses what it leaves out",
+    modelScope: { enforce: true, strict: true, ...ANTHROPIC_ONLY },
+    allowed: ["claude-opus-5-5", "claude-haiku-5-5"],
+    refused: ["scripted"],
+  },
+  {
+    words: "strict that is a text refuses nothing",
+    modelScope: { enforce: true, strict: "true", ...ANTHROPIC_ONLY },
+    allowed: ["claude-opus-5-5", "claude-haiku-5-5"],
+    refused: [],
+  },
+  {
+    words: "a model must stand in the list for all agents and in that of the agent",
+    modelScope: { enforce: true, ...ANTHROPIC_ONLY, agents: { "demo:reader": HAIKU_ONLY } },
+    allowed: ["claude-haiku-5-5"],
+    refused: [],
+  },
+  {
+    words: "the list of the agent takes enforce and strict from the other",
+    modelScope: { enforce: true, strict: true, agents: { "demo:reader": HAIKU_ONLY } },
+    allowed: ["claude-haiku-5-5"],
+    refused: ["claude-opus-5-5", "scripted"],
+  },
+  {
+    words: "the list of the agent has its own strict",
+    modelScope: {
+      enforce: true,
+      strict: true,
+      ...ANTHROPIC_ONLY,
+      agents: { "demo:reader": { strict: false, ...HAIKU_ONLY } },
+    },
+    allowed: ["claude-haiku-5-5"],
+    refused: ["scripted"],
+  },
+  {
+    words: "the list of the agent has its own enforce",
+    modelScope: {
+      enforce: true,
+      ...ANTHROPIC_ONLY,
+      agents: { "demo:reader": { enforce: false, ...HAIKU_ONLY } },
+    },
+    allowed: ["claude-opus-5-5", "claude-haiku-5-5"],
+    refused: [],
+  },
+]) {
+  test(`D-CPL4-09: ${words}`, () => {
+    // act
+    const verdict = verdictOf(settingsWith(modelScope), { ...PARENT, agent: "demo:reader" });
+
+    // assert
+    assert.deepStrictEqual(verdict, { allowed, refused });
+  });
+}
+
+test("T-04-35: a pattern with 200 stars answers at once for a long id", { timeout: 1_000 }, () => {
+  // arrange
+  const pattern = `${"*a".repeat(200)}*b`;
+  const long: ModelRef = { provider: "faux", id: "a".repeat(20_000) };
+
+  // act
+  const scope = modelScopeOf(settingsWith({ enforce: true, allow: [pattern] }), PARENT);
+
+  // assert
+  assert.strictEqual(scope?.allows(long), false);
+});

@@ -12,26 +12,60 @@
 // factory can be read. Every child compiles this file and its imports again,
 // so it imports nothing of the hooks bridge.
 //
+// D-CPL4-09: the entry also registers the models that the files of plugin
+// agents name. It does so first and in every process, because pi-subagents
+// looks up the child's model as soon as the extensions are loaded.
+//
 // A background child loads the entry too. It loads the whole extension as
-// well, which runs its hooks, so the entry does nothing there.
+// well, which runs its hooks, so the entry adds no hooks there. It does not
+// load the extension when the user gave it to Pi with `--extension` only, and
+// its process starts with an empty slot, so there the entry itself registers
+// the models that the process inherits.
 
 import { isSubagentChild } from "./platform/subagent-child.ts";
+import { agentModelsOffered, registerOfferedModels } from "./shared/agent-model-slot.ts";
 import { attachChildHooks } from "./shared/child-hooks-slot.ts";
+import { hookDebugLog } from "./shared/debug-log.ts";
+import { errorMessage } from "./shared/errors.ts";
 
 import type { ExtensionAPI } from "./platform/pi-api.ts";
 
+// The router is loaded here and by no static import. In a checkout, each child
+// compiles every import of this file again, and a child in Pi's own process
+// needs none of the router's code.
+async function registerInheritedModels(
+  pi: ExtensionAPI,
+  slot: object,
+  env: NodeJS.ProcessEnv,
+): Promise<void> {
+  try {
+    const { registerBackgroundModels } =
+      await import("./orchestrators/agent-models/virtual-models.ts");
+    registerBackgroundModels(pi, env, slot);
+  } catch (error: unknown) {
+    hookDebugLog(`a child starts without the models of agents: ${errorMessage(error)}`, "models");
+  }
+}
+
 /**
- * Registers the plugin hooks of a child on `pi` through the main session's
- * factory. `slot` holds the factory, and `env` is the child's environment.
- * Pi's loader passes only `pi`, so production reads `globalThis` and
- * `process.env`.
+ * Registers the models of agents and the plugin hooks of a child on `pi`
+ * through the main session's functions. `slot` holds the functions, and `env`
+ * is the child's environment. Pi's loader passes only `pi`, so production reads
+ * `globalThis` and `process.env`.
  */
 export default async function childHooks(
   pi: ExtensionAPI,
   slot: object = globalThis,
   env: NodeJS.ProcessEnv = process.env,
 ): Promise<void> {
-  if (!isSubagentChild(env)) {
+  const background = isSubagentChild(env);
+  if (background && !agentModelsOffered(slot)) {
+    await registerInheritedModels(pi, slot, env);
+  } else {
+    registerOfferedModels(pi, slot);
+  }
+
+  if (!background) {
     await attachChildHooks(pi, "child", slot);
   }
 }

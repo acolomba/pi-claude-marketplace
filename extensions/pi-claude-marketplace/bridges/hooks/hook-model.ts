@@ -3,7 +3,10 @@ import { shownValue } from "../../domain/invocation-frontmatter.ts";
 import { hookDebugLog } from "../../shared/debug-log.ts";
 
 import type { ModelChoice } from "../../domain/claude-model.ts";
-import type { ExtensionContext, PiModel } from "../../platform/pi-api.ts";
+import type { ExtensionContext } from "../../platform/pi-api.ts";
+
+/** A model of Pi's registry. The model of a session has a wider type, which no request takes. */
+export type RegistryModel = ReturnType<ExtensionContext["modelRegistry"]["getAll"]>[number];
 
 /**
  * The model of a choice, with one debug line when it has another version than
@@ -11,9 +14,9 @@ import type { ExtensionContext, PiModel } from "../../platform/pi-api.ts";
  * line puts its name right after it.
  */
 function chosenModel(
-  choice: Extract<ModelChoice<PiModel>, { kind: "model" }>,
+  choice: Extract<ModelChoice<RegistryModel>, { kind: "model" }>,
   cause: string,
-): PiModel {
+): RegistryModel {
   const { model, wanted } = choice;
   if (wanted !== undefined) {
     hookDebugLog(`${cause} ${wanted}, so ${model.provider}/${model.id} runs`);
@@ -30,7 +33,7 @@ export function selectPromptModel(
   raw: unknown,
   ctx: ExtensionContext,
   handlerType: "prompt" | "agent" = "prompt",
-): PiModel | undefined {
+): RegistryModel | undefined {
   const { model: session, modelRegistry } = ctx;
   if (!session) {
     return undefined;

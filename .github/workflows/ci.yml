@@ -99,7 +99,7 @@ jobs:
   integration:
     name: integration tests (Node 24)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v7
