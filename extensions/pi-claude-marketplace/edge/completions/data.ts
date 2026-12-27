@@ -9,7 +9,8 @@
 //
 //   2. Accessors that read scoped state and plugin rows on every lookup:
 //      `getMarketplaceNamesAcrossScopes`, `getPluginToMarketplacesMap`,
-//      `getPluginRefCompletions` (status-aware per D-03 corollary).
+//      `getPluginRefCompletions` (status-aware per D-03 corollary),
+//      `getOptionKeyCompletions`.
 //
 // Architecture seam: data.ts MUST NOT import from `persistence/` (ESLint
 // BLOCK C: edge/ -> persistence/ forbidden). The `LocationsResolver`
@@ -34,6 +35,8 @@
 //                             partial-upgrade candidates).
 //   - uninstall/reinstall/enable/disable -> keep the full installed inventory
 //                             (these never carry `--partial`).
+//   - configure -> the installed plugins that declare options (D-PO3-07),
+//                  whatever their status.
 //   - info      -> union of every plugin row across BOTH scopes, NO
 //                  install-state exclusion. The info surface accepts any
 //                  known plugin.
@@ -44,6 +47,7 @@ import { ownValue } from "../../shared/own-key.ts";
 import { SCOPES } from "../../shared/types.ts";
 
 import type {
+  ConfigurableKeys,
   LocationsResolverLike,
   MarketplaceStateRecordLike,
   PluginIndexRow,
@@ -269,9 +273,48 @@ async function scopeMarketplaces(
   try {
     return (await resolver.loadStateForScope(scope)).marketplaces;
   } catch (err) {
-    hookDebugLog(`${scope} scope offers no completion: ${errorMessage(err)}`, "completions");
+    logScopeWithoutCompletion(scope, err);
     return {};
   }
+}
+
+function logScopeWithoutCompletion(scope: Scope, err: unknown): void {
+  hookDebugLog(`${scope} scope offers no completion: ${errorMessage(err)}`, "completions");
+}
+
+/**
+ * D-PO3-07: the installed plugins that declare options, as
+ * `<plugin>@<marketplace>`, with their option keys. The project's plugins and
+ * keys come first. `configure` refuses a pair that the record of one scope
+ * refuses, so it can save a key only when every record that declares the key
+ * allows it. A scope whose `state.json` does not load is left out, as in
+ * `scopeMarketplaces`.
+ */
+async function configurableOptions(
+  resolver: LocationsResolver,
+): Promise<ReadonlyMap<string, ConfigurableKeys>> {
+  const readScope = async (scope: Scope): Promise<ReadonlyMap<string, ConfigurableKeys>> => {
+    try {
+      return await resolver.configurableOptions(scope);
+    } catch (err) {
+      logScopeWithoutCompletion(scope, err);
+      return new Map();
+    }
+  };
+
+  const configurable = new Map<string, Map<string, boolean>>();
+  for (const plugins of await Promise.all([readScope("project"), readScope("user")])) {
+    for (const [ref, keys] of plugins) {
+      const merged = configurable.get(ref) ?? new Map<string, boolean>();
+      for (const [key, savable] of keys) {
+        merged.set(key, savable && merged.get(key) !== false);
+      }
+
+      configurable.set(ref, merged);
+    }
+  }
+
+  return configurable;
 }
 
 async function rebuildNamesForScope(
@@ -380,7 +423,7 @@ async function getInstallPluginToMarketplacesMap(
 }
 
 async function getInstalledPluginToMarketplacesMap(
-  _mode: Exclude<PluginRefCompletionMode, "install" | "info">,
+  _mode: Exclude<PluginRefCompletionMode, "install" | "info" | "configure">,
   resolver: LocationsResolver,
   completionCache: CompletionCache,
   explicitScope: Scope | undefined,
@@ -476,11 +519,25 @@ async function getInfoPluginToMarketplacesMap(
   return result;
 }
 
+/** D-PO3-07: the installed plugins of both scopes that `configure` has options for. */
+async function getConfigurePluginToMarketplacesMap(
+  resolver: LocationsResolver,
+): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>();
+  for (const ref of (await configurableOptions(resolver)).keys()) {
+    const at = ref.indexOf("@");
+    addMapping(result, ref.slice(0, at), ref.slice(at + 1));
+  }
+
+  return result;
+}
+
 /**
  * Map plugin name -> [marketplaces] that carry the plugin under the
  * given mode's target-scope rules. Install completion is available-only;
  * reinstall flows through the installed-only path; info is the union
- * of every status across both scopes.
+ * of every status across both scopes; configure reads the install records
+ * and no catalog.
  */
 async function getPluginToMarketplacesMap(
   mode: PluginRefCompletionMode,
@@ -490,6 +547,10 @@ async function getPluginToMarketplacesMap(
 ): Promise<Map<string, string[]>> {
   if (mode === "info") {
     return getInfoPluginToMarketplacesMap(resolver, completionCache);
+  }
+
+  if (mode === "configure") {
+    return getConfigurePluginToMarketplacesMap(resolver);
   }
 
   if (mode === "fetch") {
@@ -618,4 +679,22 @@ export async function getPluginRefCompletions(
   return mps
     .filter((m) => m.startsWith(marketplacePart))
     .map((m) => buildItem(argumentTextPrefix, `${pluginPart}@${m}`, true));
+}
+
+/**
+ * D-PO3-07: the options of the installed plugin `ref` that `configure` can save,
+ * as `KEY=`, without the keys in `typedKeys`, which are compared letter for
+ * letter. No space follows, because the user types the value there. The value
+ * of an item is the word alone, and the caller puts the typed text before it.
+ */
+export async function getOptionKeyCompletions(
+  ref: string,
+  currentPrefix: string,
+  typedKeys: ReadonlySet<string>,
+  resolver: LocationsResolver,
+): Promise<AutocompleteItem[]> {
+  const keys = (await configurableOptions(resolver)).get(ref) ?? [];
+  return [...keys]
+    .filter(([key, savable]) => savable && !typedKeys.has(key) && key.startsWith(currentPrefix))
+    .map(([key]) => buildItem("", `${key}=`, false));
 }

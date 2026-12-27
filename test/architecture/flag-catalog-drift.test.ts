@@ -70,16 +70,23 @@ import { createCompletionCache } from "../../extensions/pi-claude-marketplace/sh
 
 import type { LocationsResolver } from "../../extensions/pi-claude-marketplace/edge/completions/data.ts";
 import type { CatalogVerb } from "../../extensions/pi-claude-marketplace/edge/flag-catalog.ts";
-import type { MarketplaceStateRecordLike } from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
+import type {
+  ConfigurableKeys,
+  MarketplaceStateRecordLike,
+} from "../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
 
 // The flag-completion branch never consults the resolver (it returns before any
-// state/manifest load), so an empty stub resolver is sufficient.
+// state/manifest load), and `configure`, which has no flag, matches nothing in an
+// empty one (D-PO3-07), so an empty stub resolver is sufficient.
 const EMPTY_RESOLVER: LocationsResolver = {
   loadStateForScope(): Promise<{ marketplaces: Record<string, MarketplaceStateRecordLike> }> {
     return Promise.resolve({ marketplaces: {} });
   },
   pluginRows(): Promise<readonly never[]> {
     return Promise.resolve([]);
+  },
+  configurableOptions(): Promise<ReadonlyMap<string, ConfigurableKeys>> {
+    return Promise.resolve(new Map());
   },
 };
 

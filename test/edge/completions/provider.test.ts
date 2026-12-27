@@ -39,16 +39,16 @@
 // surface acquires later fails the case where it happens. See
 // `installNetworkTrap`.
 //
-// Six heads -- uninstall, update, reinstall, enable, disable and configure --
-// map to modes that share ONE candidate map in the data layer, so their lists are
+// Five heads -- uninstall, update, reinstall, enable and disable -- map to
+// modes that share ONE candidate map in the data layer, so their lists are
 // identical by construction. Each row's claim is the head-to-mode mapping, and
 // it discriminates because install, fetch and info reach different maps: a head
 // rerouted to any of those three changes its list. Each head is driven twice
-// more, at an `@` cursor and with an explicit scope (`configure`, which takes no
-// scope, only at the `@` cursor), because the rest of its
+// more, at an `@` cursor and with an explicit scope, because the rest of its
 // branch configuration -- whether the bare `@<marketplace>` form is accepted,
 // and whether an explicit scope reaches the candidate map -- is invisible at a
-// plain plugin cursor.
+// plain plugin cursor. `configure` takes no scope and has a branch and a
+// candidate map of its own (D-PO3-07).
 //
 // `pluginRefBranchConfig` switches on an open `string` peeled from raw user
 // input and ends with a `default` arm, so this pair carries NO exhaustiveness
@@ -70,6 +70,7 @@ import { createCompletionCache } from "../../../extensions/pi-claude-marketplace
 
 import type { LocationsResolver } from "../../../extensions/pi-claude-marketplace/edge/completions/data.ts";
 import type {
+  ConfigurableKeys,
   MarketplaceStateRecordLike,
   PluginIndexRow,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/edge-deps.ts";
@@ -147,6 +148,24 @@ function manifestFor(scope: Scope, marketplace: string): readonly PluginIndexRow
 }
 
 /**
+ * What `configure` can save per scope. `held@hub` is in both scopes with other
+ * options, and every option of `sealed@hub` is sensitive.
+ */
+function configurableOptionsFor(scope: Scope): ReadonlyMap<string, ConfigurableKeys> {
+  return scope === "user"
+    ? new Map([
+        ["held@hub", optionKeys({ mode: true, model: true, depth: true })],
+        ["sealed@hub", optionKeys({ token: false })],
+      ])
+    : new Map([["held@hub", optionKeys({ url: true, mode: true })]]);
+}
+
+/** Option keys, each with whether `configure` can save it. */
+function optionKeys(keys: Readonly<Record<string, boolean>>): ConfigurableKeys {
+  return new Map(Object.entries(keys));
+}
+
+/**
  * Replace `https.request`, Node's in-process HTTPS client, with a fail-fast
  * throw owned by the test context, which restores it after the case.
  *
@@ -192,6 +211,9 @@ function seedResolver(t: TestContext): SeededResolver {
 
     pluginRows: (scope: Scope, marketplace: string): Promise<readonly PluginIndexRow[]> =>
       Promise.resolve(manifestFor(scope, marketplace)),
+
+    configurableOptions: (scope: Scope): Promise<ReadonlyMap<string, ConfigurableKeys>> =>
+      Promise.resolve(configurableOptionsFor(scope)),
   } satisfies LocationsResolver;
 
   return { completionCache: createCompletionCache(), resolver };
@@ -901,9 +923,8 @@ for (const { prefix, mode, expected } of [
     prefix: "configure ",
     mode: "configure",
     expected: [
-      { label: "lab-held@lab", value: "configure lab-held@lab " },
       { label: "held@hub", value: "configure held@hub " },
-      { label: "outdated@hub", value: "configure outdated@hub " },
+      { label: "sealed@hub", value: "configure sealed@hub " },
     ],
   },
 ] satisfies readonly { prefix: string; mode: string; expected: readonly Suggestion[] }[]) {
@@ -1108,9 +1129,6 @@ for (const prefix of [
   "bootstrap ",
   "frobnicate ",
   "install alpha extra ",
-  "configure held@hub ",
-  "configure held@hub mode=slow",
-  "configure held@hub mode=slow ",
 ]) {
   test(`offers nothing at the argument after ${JSON.stringify(prefix)}`, async (t) => {
     // arrange
@@ -1150,6 +1168,137 @@ test("TC-6 / SCACHE-01: plugin references reach the resolver with the cache of t
   assert.strictEqual(receivedCaches.length, 1);
   assert.strictEqual(receivedCaches[0], completionCache);
 });
+
+// ---------------------------------------------------------------------------
+// D-PO3-07: `configure` completes a plugin with options, then its option keys.
+// ---------------------------------------------------------------------------
+
+for (const { situation, prefix, expected } of [
+  {
+    situation: "the plugins with options right after the command name",
+    prefix: "configure",
+    expected: [
+      { label: "held@hub", value: "configure held@hub " },
+      { label: "sealed@hub", value: "configure sealed@hub " },
+    ],
+  },
+  {
+    situation: "the plugin that starts with the typed word",
+    prefix: "configure he",
+    expected: [{ label: "held@hub", value: "configure held@hub " }],
+  },
+  {
+    situation: "nothing for an installed plugin without options",
+    prefix: "configure outdated",
+    expected: [],
+  },
+  {
+    situation: "the option keys of both scopes after the plugin",
+    prefix: "configure held@hub ",
+    expected: [
+      { label: "url=", value: "configure held@hub url=" },
+      { label: "mode=", value: "configure held@hub mode=" },
+      { label: "model=", value: "configure held@hub model=" },
+      { label: "depth=", value: "configure held@hub depth=" },
+    ],
+  },
+  {
+    situation: "the option key that starts with the typed word",
+    prefix: "configure held@hub d",
+    expected: [{ label: "depth=", value: "configure held@hub depth=" }],
+  },
+  {
+    situation: "nothing for a key in another letter case",
+    prefix: "configure held@hub D",
+    expected: [],
+  },
+  {
+    situation: "nothing for a word that holds an equals sign",
+    prefix: "configure held@hub mode=dummy-value-7",
+    expected: [],
+  },
+  {
+    situation: "a key behind a quoted value whose two spaces stay",
+    prefix: 'configure held@hub mode="a  b" mo',
+    expected: [{ label: "model=", value: 'configure held@hub mode="a  b" model=' }],
+  },
+  {
+    situation: "the one key that no pair on the line sets, a quoted pair and empty values included",
+    prefix: 'configure  held@hub  "url=a  b"  mode= depth= ',
+    expected: [{ label: "model=", value: 'configure  held@hub  "url=a  b"  mode= depth= model=' }],
+  },
+  {
+    situation: "a key that stands on the line in another letter case",
+    prefix: "configure held@hub MODE=dummy-value-7 mod",
+    expected: [
+      { label: "mode=", value: "configure held@hub MODE=dummy-value-7 mode=" },
+      { label: "model=", value: "configure held@hub MODE=dummy-value-7 model=" },
+    ],
+  },
+  {
+    situation: "a key that stands on the line only inside a value",
+    prefix: "configure held@hub url=a=mode mode",
+    expected: [
+      { label: "mode=", value: "configure held@hub url=a=mode mode=" },
+      { label: "model=", value: "configure held@hub url=a=mode model=" },
+    ],
+  },
+  {
+    situation: "nothing inside an open quote of a pair",
+    prefix: 'configure held@hub mode="a  mo',
+    expected: [],
+  },
+  {
+    situation: "nothing after the text of a flag inside an open quote",
+    prefix: 'configure held@hub url="a --scope ',
+    expected: [],
+  },
+  {
+    situation: "nothing for a word that starts with an open quote",
+    prefix: "configure held@hub 'mo",
+    expected: [],
+  },
+  {
+    situation: "the plugins behind leading spaces that stay",
+    prefix: "  configure",
+    expected: [
+      { label: "held@hub", value: "  configure held@hub " },
+      { label: "sealed@hub", value: "  configure sealed@hub " },
+    ],
+  },
+  {
+    situation: "a plugin behind two spaces that stay",
+    prefix: "configure  se",
+    expected: [{ label: "sealed@hub", value: "configure  sealed@hub " }],
+  },
+  {
+    situation: "nothing for a plugin whose options are all sensitive",
+    prefix: "configure sealed@hub ",
+    expected: [],
+  },
+  {
+    situation: "nothing after a plugin without options",
+    prefix: "configure outdated@hub ",
+    expected: [],
+  },
+  {
+    situation: "nothing after a reference without a marketplace",
+    prefix: "configure held ",
+    expected: [],
+  },
+  { situation: "nothing after a flag", prefix: "configure --scope ", expected: [] },
+] satisfies readonly { situation: string; prefix: string; expected: readonly Suggestion[] }[]) {
+  test(`D-PO3-07 offers ${situation}`, async (t) => {
+    // arrange
+    const { completionCache, resolver } = seedResolver(t);
+
+    // act
+    const suggestions = await getArgumentCompletions(prefix, resolver, completionCache);
+
+    // assert
+    assert.deepStrictEqual(suggestions, expected);
+  });
+}
 
 // ---------------------------------------------------------------------------
 // D-PL5-11: a leading `market` completes as `marketplace`, and every value
@@ -1337,7 +1486,9 @@ for (const { typed, labels, runs } of [
   { typed: "enable", labels: ["held@hub"], runs: false },
   { typed: "disable", labels: ["held@hub"], runs: false },
   { typed: "configure", labels: ["held@hub"], runs: false },
-  { typed: "configure demo@fixtures", labels: ["demo@fixtures"], runs: false },
+  { typed: "configure demo@fixtures", labels: ["demo@fixtures"], runs: true },
+  { typed: "configure demo@fixtures ", labels: ["mode="], runs: false },
+  { typed: "configure demo@fixtures mode", labels: ["mode=", "model="], runs: false },
   { typed: "configure demo@fixtures mode=slow", labels: ["mode=slow"], runs: true },
   { typed: "search --installed", labels: ["--installed"], runs: false },
   { typed: "search review --installed", labels: ["--installed"], runs: true },

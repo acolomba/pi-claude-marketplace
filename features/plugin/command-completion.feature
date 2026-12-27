@@ -71,18 +71,30 @@ Feature: Plugin command completion
     When the user types "" in pi's terminal and presses "Tab"
     Then pi's terminal waits with "/claude:plugin list fixtures" typed and no menu
 
-  Scenario: Tab inserts the only installed plugin after configure (D-PO1-07)
+  Scenario: Tab offers only the installed plugins with options after configure (D-PO3-07)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name  | version |
       | demo  | 1.0.0   |
       | other | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" }
+        }
+      }
+      """
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
-    When the user types "/claude:plugin configure" in pi's terminal and presses "Tab"
+    Given the user has run "/claude:plugin install other@fixtures --scope project"
+    When the user types "/claude:plugin configure" in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
     Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and no menu
 
-  Scenario: Enter after the plugin of configure does not run the command (D-PO1-07)
+  Scenario: Enter after the plugin of configure lists its options (D-PO3-07)
     Given the marketplace "fixtures" is published as a dir source
     Given the marketplace "fixtures" offers these plugins:
       | name | version |
@@ -100,8 +112,14 @@ Feature: Plugin command completion
     Given the marketplace "fixtures" is added to the project scope
     Given the user has run "/claude:plugin install demo@fixtures --scope project"
     When the user types "/claude:plugin configure demo@fixtures" in pi's terminal and presses "Enter"
-    Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and no menu
-    When the user types "mode=slow" in pi's terminal and presses "Enter"
+    Then pi's terminal shows this result of the command:
+      """
+      Options for demo@fixtures:
+        mode -- Mode (optional, not set)
+
+      Set values with /claude:plugin configure demo@fixtures KEY=VALUE.
+      """
+    When the user types "/claude:plugin configure demo@fixtures mode=slow" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """
       ● fixtures [project]
@@ -193,3 +211,51 @@ Feature: Plugin command completion
 
       /reload to pick up changes
       """
+
+  Scenario: Tab offers the option keys of a plugin and leaves out sensitive ones (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "url": { "type": "string", "title": "Server URL", "description": "The URL.", "required": true },
+          "token": { "type": "string", "title": "API token", "description": "The token.", "sensitive": true },
+          "depth": { "type": "number", "title": "Depth", "description": "The depth.", "default": 3 }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types "/claude:plugin configure demo@fixtures " in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with "/claude:plugin configure demo@fixtures" typed and a menu of these arguments:
+      | argument |
+      | url=     |
+      | depth=   |
+
+  Scenario: Tab leaves out a key that stands on the line and keeps the typed value (D-PO3-07)
+    Given the marketplace "fixtures" is published as a dir source
+    Given the marketplace "fixtures" offers these plugins:
+      | name | version |
+      | demo | 1.0.0   |
+    Given the published plugin "demo" of the marketplace "fixtures" has the file ".claude-plugin/plugin.json" with this text:
+      """
+      {
+        "name": "demo",
+        "version": "1.0.0",
+        "userConfig": {
+          "mode": { "type": "string", "title": "Mode", "description": "The mode.", "default": "fast" },
+          "model": { "type": "string", "title": "Model", "description": "The model.", "default": "small" }
+        }
+      }
+      """
+    Given the marketplace "fixtures" is added to the project scope
+    Given the user has run "/claude:plugin install demo@fixtures --scope project"
+    When the user types '/claude:plugin configure demo@fixtures mode="a  b" mo' in pi's terminal and presses "Escape"
+    When the user types "" in pi's terminal and presses "Tab"
+    Then pi's terminal waits with '/claude:plugin configure demo@fixtures mode="a  b" model=' typed and no menu
