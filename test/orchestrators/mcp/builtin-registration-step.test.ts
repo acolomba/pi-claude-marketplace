@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdir, symlink, writeFile } from "node:fs/promises";
+import { mkdir, symlink } from "node:fs/promises";
 import path from "node:path";
-import { describe, test, type TestContext } from "node:test";
+import { describe, test } from "node:test";
 
 import { mock, verify, when } from "strong-mock";
 
@@ -9,7 +9,6 @@ import {
   builtinRegistrationStep,
   resyncBuiltinRegistrations,
 } from "../../../extensions/pi-claude-marketplace/orchestrators/mcp/builtin-registration-step.ts";
-import { STATE_SCHEMA_VERSION } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import {
   builtinRegistrationRefused,
   builtinServerOwner,
@@ -18,137 +17,36 @@ import {
   noteRefusedBuiltinRegistration,
 } from "../../../extensions/pi-claude-marketplace/platform/mcp-builtin-status.ts";
 import { captureDebugLog } from "../../platform/debug-log-capture.ts";
-import { createHermeticEnvironment } from "../../platform/hermetic-environment.ts";
-import { runWithSoftDeps } from "../../shared/notification-run-seeds.ts";
 import { savedKey } from "../scope-state-seeds.ts";
+
+import {
+  STUB_SERVER,
+  dataDir,
+  installRecord,
+  runOf,
+  session,
+  sessionContext,
+  writeJson,
+  writeManifest,
+  writeState,
+} from "./session-records.ts";
 
 import type { PluginInstallRecord } from "../../../extensions/pi-claude-marketplace/persistence/state-io.ts";
 import type { BuiltinServerOwner } from "../../../extensions/pi-claude-marketplace/platform/mcp-builtin-status.ts";
 import type {
-  ActiveMcpImplementation,
   ExtensionContext,
   McpServerConfig,
   PiMcpRegistry,
   RegisteredMcpServer,
 } from "../../../extensions/pi-claude-marketplace/platform/pi-api.ts";
-import type { NotificationRun } from "../../../extensions/pi-claude-marketplace/shared/notification-run.ts";
-import type { HermeticEnvironment } from "../../platform/hermetic-environment.ts";
+import type { ScopeName, Session } from "./session-records.ts";
 
 type Step = typeof builtinRegistrationStep;
-type ScopeName = "user" | "project";
 
 const STEPS: readonly { readonly name: string; readonly step: Step }[] = [
   { name: "builtinRegistrationStep", step: builtinRegistrationStep },
   { name: "resyncBuiltinRegistrations", step: resyncBuiltinRegistrations },
 ];
-
-const STUB_SERVER = {
-  command: "node",
-  args: ["${CLAUDE_PLUGIN_ROOT}/server.js"],
-  env: { TOKEN: "${PI_CM_STEP_TOKEN}" },
-};
-
-function runOf(mcpImplementation: ActiveMcpImplementation): NotificationRun {
-  return runWithSoftDeps({
-    piSubagentsLoaded: false,
-    mcpImplementation,
-    workflowEngineLoaded: false,
-  });
-}
-
-function installRecord(
-  resolvedSource: string,
-  servers: PluginInstallRecord["mcpServerConfigs"] = [{ name: "stub", config: STUB_SERVER }],
-): PluginInstallRecord {
-  return {
-    version: "1.0.0",
-    resolvedSource,
-    compatibility: { installable: true, notes: [], supported: ["mcpServers"], unsupported: [] },
-    resources: { skills: [], prompts: [], agents: [], mcpServers: [], hooks: [], workflows: [] },
-    enabled: true,
-    provenance: "explicit",
-    installedAt: "2026-11-04T00:00:00.000Z",
-    updatedAt: "2026-11-04T00:00:00.000Z",
-    hookEntries: [],
-    mcpServerConfigs: servers,
-    mcpBundle: false,
-    dependencyDisabled: false,
-    userConfig: null,
-    compatibilityBasis: "neutral",
-  };
-}
-
-/** A session with the local marketplace `mp` under `{root}/marketplaces/mp`, holding `demo`. */
-interface Session {
-  readonly environment: HermeticEnvironment;
-  readonly marketplaceRoot: string;
-  readonly pluginRoot: string;
-  readonly roots: Readonly<Record<ScopeName, string>>;
-}
-
-async function session(t: TestContext): Promise<Session> {
-  const environment = await createHermeticEnvironment(t, "builtin-registration-step-");
-  const hadToken = Object.hasOwn(process.env, "PI_CM_STEP_TOKEN");
-  const previousToken = process.env.PI_CM_STEP_TOKEN;
-  t.after(() => {
-    if (hadToken) {
-      process.env.PI_CM_STEP_TOKEN = previousToken;
-    } else {
-      delete process.env.PI_CM_STEP_TOKEN;
-    }
-  });
-  process.env.PI_CM_STEP_TOKEN = "t$1";
-  const marketplaceRoot = path.join(environment.root, "marketplaces", "mp");
-  const pluginRoot = path.join(marketplaceRoot, "plugins", "demo");
-  await mkdir(pluginRoot, { recursive: true });
-  return {
-    environment,
-    marketplaceRoot,
-    pluginRoot,
-    roots: {
-      user: path.join(environment.agentDir, "pi-claude-marketplace"),
-      project: path.join(environment.cwd, ".pi", "pi-claude-marketplace"),
-    },
-  };
-}
-
-async function writeJson(filePath: string, document: unknown): Promise<void> {
-  await mkdir(path.dirname(filePath), { recursive: true });
-  await writeFile(filePath, JSON.stringify(document));
-}
-
-/** The marketplace record of `mp`: the local marketplace unless a test names another. */
-interface MarketplaceShape {
-  readonly source: unknown;
-  readonly marketplaceRoot: string;
-}
-
-async function writeState(
-  fixture: Session,
-  scope: ScopeName,
-  plugins: Readonly<Record<string, PluginInstallRecord>>,
-  shape: MarketplaceShape = {
-    source: { kind: "path", raw: fixture.marketplaceRoot },
-    marketplaceRoot: fixture.marketplaceRoot,
-  },
-): Promise<void> {
-  const { marketplaceRoot } = shape;
-  await writeJson(path.join(fixture.roots[scope], "state.json"), {
-    schemaVersion: STATE_SCHEMA_VERSION,
-    marketplaces: {
-      mp: {
-        name: "mp",
-        scope,
-        source: shape.source,
-        addedFromCwd: fixture.environment.cwd,
-        manifestPath: path.join(marketplaceRoot, ".claude-plugin", "marketplace.json"),
-        marketplaceRoot,
-        lastSuccessfulManifest: JSON.stringify({ name: "mp", plugins: [] }),
-        plugins,
-      },
-    },
-  });
-}
 
 /** A record installed from a git source at a commit: `resolvedSha` is set. */
 function gitRecord(resolvedSource: string): PluginInstallRecord {
@@ -156,21 +54,6 @@ function gitRecord(resolvedSource: string): PluginInstallRecord {
 }
 
 const GITHUB_MARKETPLACE = { kind: "github", raw: "owner/mp" } as const;
-
-/** Writes the marketplace manifest of `mp`, listing `plugins`. */
-async function writeManifest(
-  fixture: Session,
-  plugins: readonly Readonly<Record<string, unknown>>[],
-): Promise<void> {
-  await writeJson(path.join(fixture.marketplaceRoot, ".claude-plugin", "marketplace.json"), {
-    name: "mp",
-    plugins,
-  });
-}
-
-function dataDir(fixture: Session, scope: ScopeName): string {
-  return path.join(fixture.roots[scope], "data", "mp", "demo");
-}
 
 /** The config the stub server of `demo` registers with in `scope`, rooted at `pluginRoot`. */
 function stubConfig(fixture: Session, scope: ScopeName, pluginRoot: string): McpServerConfig {
@@ -226,13 +109,6 @@ async function writeSavedTool(fixture: Session, value: unknown): Promise<void> {
   await writeJson(path.join(fixture.environment.agentDir, "claude-plugins.json"), {
     pluginConfigs: { [savedKey("demo@mp", fixture.marketplaceRoot)]: { options: { tool: value } } },
   });
-}
-
-function sessionContext(fixture: Session, trusted: boolean): ExtensionContext {
-  const ctx = mock<ExtensionContext>({ exactParams: true, name: "extension context" });
-  when(() => ctx.cwd).thenReturn(fixture.environment.cwd);
-  when(() => ctx.isProjectTrusted()).thenReturn(trusted);
-  return ctx;
 }
 
 function emptyRegistry(): PiMcpRegistry {

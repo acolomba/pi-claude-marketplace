@@ -1,8 +1,9 @@
 // bridges/mcp/builtin-description.ts
 //
-// ANAME-06: the plugin description Pi's built-in MCP shows for each of the
-// plugin's servers, read at registration time because no record field holds
-// it. The rule is the resolver's: the `description` of the plugin's own
+// ANAME-06: the plugin description that an MCP implementation shows for each of
+// the plugin's servers. It is read at registration time, for Pi's built-in MCP
+// and for a server in pi-mcp-adapter's memory (D-PO5-03), because no record
+// field holds it. The rule is the resolver's: the `description` of the plugin's own
 // manifest, else the marketplace entry's, an empty string counting as absent
 // at either site.
 //
@@ -46,7 +47,7 @@ import type { ManifestBoundary } from "../../domain/manifest-containment.ts";
 import type { ManifestPluginEntry } from "../../domain/manifest-lookup.ts";
 
 /** Where one installed plugin's description is read from. */
-export interface BuiltinDescriptionSource {
+export interface ServerDescriptionSource {
   /** The cached `marketplace.json` of the marketplace that lists the plugin. */
   readonly manifestPath: string;
   readonly marketplaceRoot: string;
@@ -108,7 +109,7 @@ function nonEmpty(value: unknown): string | undefined {
 }
 
 async function declaredEntry(
-  source: BuiltinDescriptionSource,
+  source: ServerDescriptionSource,
 ): Promise<ManifestPluginEntry | undefined> {
   try {
     const lookup = lookupDeclaredPlugin(
@@ -195,12 +196,12 @@ async function manifestDescription(
 }
 
 /**
- * ANAME-06: the description for one installed plugin's built-in MCP servers,
+ * ANAME-06: the description for one installed plugin's registered MCP servers,
  * or `undefined` when neither the plugin manifest nor the marketplace entry
  * gives a non-empty one. Never throws.
  */
-export async function readBuiltinServerDescription(
-  source: BuiltinDescriptionSource,
+export async function readServerDescription(
+  source: ServerDescriptionSource,
 ): Promise<string | undefined> {
   const entry = await declaredEntry(source);
   // A plugin the manifest no longer lists has no source to read, so its
