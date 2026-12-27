@@ -180,12 +180,15 @@ No tool checks these sentences as a whole. Each row says where to look.
 | PBL-06. The browser must never show a state that another configuration overrides as the effective one | The mark and the status of a plugin come from the merged configuration and the record, through the rows of `list`. `pluginLayer` in `handlers/plugin/browse.ts` adds which configuration decides. E32-base picks Base under a Local that decides, and the page keeps the state of Local |
 | PBL-06. The browser must never offer a change without naming the plugins that it affects, as far as they can be read | Info has them (E33, E36). A blocked Disable names them (E34), and Enable names what came back (E35). The order of the state is that of the command: `readDependents` uses `withoutDisabledHolders`, as Disable does |
 | PBL-08. The browser must never remove a plugin or its data that the question did not name | The command compares the names under the lock (N34-more), so an old question cannot remove more. The sentence about the data covers the dependencies (N33-delete, N33-keep). Someone has to judge whether the sentences say it plainly enough |
+| PBL-08. Saved data must never be deleted when the user chose Keep data, or without a sentence of the question that says so | N33-keep and Y33-again read the files after the removal. The sentence stands above the names in every question that removes the plugin |
+| PBL-08. A failed read of the dependents must never look like a plugin that nothing needs | N37-unreadable. In `plugin-browser.test.ts`, a read that throws gives the same question, with `Cancel` alone |
 | PBL-08. A question must never promise what Pi does not do | N36-reload shows what a load does. `removal-text.ts` has every sentence |
 
 ## Flagged assumptions
 
 - PBL-06: two configurations that declare the same state show no override. `browse.test.ts` has the pairs of values, and nobody asked a user whether the row should say more.
 - PBL-06: a scope whose records cannot be read offers no change of its plugins. The browser does not open then, and it keeps the lists that it has when a later read fails.
+- PBL-08: when the plugin is gone but its data folder cannot be deleted, only the debug log knows. So the result says when data was kept, and never that it was deleted.
 - PBL-08: a plugin that needs the removed one and that came after the question does not refuse the removal. The result names it. Only one more plugin that goes refuses.
 
 ## Pi only
