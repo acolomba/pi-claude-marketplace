@@ -847,7 +847,7 @@ The gap does not concern a secret, which has no such variable. For a secret in `
 
 Some effects show before the reload:
 
-- A server that pi-mcp-adapter did not start yet can take the new value at its first start, before `/reload`. A server that reads a secret through the command in its entry takes the new value each time it connects again.
+- A server that pi-mcp-adapter did not start yet can take the new value at its first start, before `/reload`. A server that reads a secret through the command in its entry takes the new value each time it connects again. If you edit the secrets file by hand, a reconnect before `/reload` can use the new text without checking the type, choices, or range declared by the plugin. Use `configure` to validate the value when you save it.
 - When you run `configure` with a value that a server cannot use, such as a home path at the start of its command, a server that did not start yet is not available until you correct the option. A server that already runs keeps the old value until `/reload`.
 - If you set `lifecycle` to `eager` or `keep-alive` on a user-scope entry and pi-mcp-adapter loads first, the server can start one time with the old value, or an empty one, at a fresh start of Pi. It then starts again with the right value.
 

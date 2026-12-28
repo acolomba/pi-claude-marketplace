@@ -1,4 +1,4 @@
-/** Whether `promise` settles within `ms`. The timer never outlives the race. */
+/** Returns true on fulfillment before the timeout, false on timeout, and propagates an earlier rejection. */
 export async function settlesWithin(promise: Promise<unknown>, ms: number): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const elapsed = new Promise<boolean>((resolve) => {
