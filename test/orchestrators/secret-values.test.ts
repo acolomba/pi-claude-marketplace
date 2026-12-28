@@ -342,6 +342,31 @@ test("D-PO5-06 / D-PO5-02: knows the secrets that the entries of a scope name wh
   ]);
 });
 
+test("D-PO5-06 / D-PO5-02: knows the secret that an entry names when the options of its record are broken", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticEnvironment(t, "secret-values-");
+  const mcpServers = { local: { command: "srv", env: { TOKEN: commandFor("token") } } };
+  await writeFile(locationsFor("user", cwd).mcpAdapterJsonPath, JSON.stringify({ mcpServers }));
+  const record: PluginInstallRecord = {
+    ...secretRecord(),
+    userConfig: "broken",
+  };
+  const state = stateFor("user", FIRST, { demo: record });
+  const secretValues = createSecretValues({
+    ...readsOf({
+      states: {},
+      saved: { [savedKey("demo@catalog", FIRST)]: configValues({ token: "of-the-config" }) },
+    }),
+    loadState: () => Promise.resolve(state),
+  });
+
+  // act
+  const known = await secretValues.known(cwd, false);
+
+  // assert
+  assert.deepStrictEqual(known, { kind: "known", secrets: new Set(["of-the-config"]) });
+});
+
 test("NFR-2 / D-PO5-06: knows the secrets file when neither the records nor the entries of a scope can be read", async (t) => {
   // arrange
   const logged = captureDebugLog(t);
@@ -386,13 +411,19 @@ test("NFR-2 / D-PO1-09: gives the secrets of the scope that can be read, with on
   ]);
 });
 
-test("NFR-2 / D-PO5-06: gives the user's secrets when it can't tell whether the project loads", async (t) => {
+test("NFR-2 / D-PO5-06: counts the project when it can't tell whether the project loads", async (t) => {
   // arrange
   const logged = captureDebugLog(t);
   const secretValues = createSecretValues({
     ...readsOf({
-      states: { user: stateFor("user", FIRST, { demo: secretRecord() }) },
-      saved: { [savedKey("demo@catalog", FIRST)]: secrets({ token: "of-the-first" }) },
+      states: {
+        user: stateFor("user", FIRST, { demo: secretRecord() }),
+        project: stateFor("project", SECOND, { demo: secretRecord() }),
+      },
+      saved: {
+        [savedKey("demo@catalog", FIRST)]: configValues({ token: "of-the-first" }),
+        [savedKey("demo@catalog", SECOND)]: configValues({ token: "of-the-second" }),
+      },
     }),
     projectScopeLoads: () => Promise.reject(new RangeError("no folder")),
   });
@@ -401,9 +432,12 @@ test("NFR-2 / D-PO5-06: gives the user's secrets when it can't tell whether the 
   const known = await secretValues.known(CWD, true);
 
   // assert
-  assert.deepStrictEqual(known, { kind: "known", secrets: new Set(["of-the-first"]) });
+  assert.deepStrictEqual(known, {
+    kind: "known",
+    secrets: new Set(["of-the-first", "of-the-second"]),
+  });
   assert.deepStrictEqual(logged, [
-    "[mcp] secrets of tool results: the project scope can't be read: RangeError",
+    "[mcp] secrets of tool results: whether the project loads can't be read: RangeError",
   ]);
 });
 

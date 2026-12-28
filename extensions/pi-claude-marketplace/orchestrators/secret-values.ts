@@ -14,8 +14,9 @@
 // (D-PO4-02), and there the record of its plugin says which value is one, by the
 // rule of `isServerSecret`. A disabled plugin counts too. Whose saved values a
 // plugin gets is the rule of `optionOwnerOf` (D-PO-06). When the records of a scope
-// cannot be read, pi-mcp-adapter still starts the entries of its file. The command
-// in such an entry names the secret that the server gets (D-PO5-02).
+// cannot be read, or one of them is broken, pi-mcp-adapter still starts the entries
+// of its file. The command in such an entry names the secret that the server gets
+// (D-PO5-02), so these commands count beside the records.
 //
 // While the secrets file cannot be read, nobody knows what a server got from it
 // before, so the answer says that. A user without the file has no secret in it.
@@ -109,43 +110,56 @@ function logUnread(what: string, error: unknown): void {
 export function createSecretValues(deps: SecretValuesDependencies): SecretValues {
   const seen = new Set<string>();
 
+  /** The secrets that `read` gives, or none and a debug line when it fails. */
+  async function readable(
+    what: string,
+    read: () => Promise<readonly string[]>,
+  ): Promise<readonly string[]> {
+    try {
+      return await read();
+    } catch (error) {
+      logUnread(what, error);
+      return [];
+    }
+  }
+
+  /** The scopes that count. A project that nobody can judge counts, because it only adds secrets. */
+  async function countedScopes(cwd: string, projectTrusted: boolean): Promise<readonly Scope[]> {
+    try {
+      return (await deps.projectScopeLoads(cwd, projectTrusted)) ? SCOPES : ["user"];
+    } catch (error) {
+      logUnread("whether the project loads", error);
+      return SCOPES;
+    }
+  }
+
   async function secretsOfScope(
     scope: Scope,
     cwd: string,
-    projectTrusted: boolean,
     saved: SavedOptions,
   ): Promise<readonly string[]> {
     const { extensionRoot, mcpAdapterJsonPath } = locationsFor(scope, cwd);
-    try {
-      if (scope === "project" && !(await deps.projectScopeLoads(cwd, projectTrusted))) {
-        return [];
-      }
-
-      return secretsOfRecords(await deps.loadState(extensionRoot), saved);
-    } catch (error) {
-      logUnread(`the ${scope} scope`, error);
-    }
-
-    try {
-      const file = await readMcpConfigDoc(mcpAdapterJsonPath, ADAPTER_SERVER_KEYS);
-      return secretsOfEntries(file, saved);
-    } catch (error) {
-      // pi-mcp-adapter cannot start a server from this file either.
-      logUnread(`the mcp-adapter.json of the ${scope} scope`, error);
-      return [];
-    }
+    const sources = await Promise.all([
+      readable(`the ${scope} scope`, async () =>
+        secretsOfRecords(await deps.loadState(extensionRoot), saved),
+      ),
+      // pi-mcp-adapter cannot start a server from a file that fails here either.
+      readable(`the mcp-adapter.json of the ${scope} scope`, async () =>
+        secretsOfEntries(await readMcpConfigDoc(mcpAdapterJsonPath, ADAPTER_SERVER_KEYS), saved),
+      ),
+    ]);
+    return sources.flat();
   }
 
   return {
     known: async (cwd, projectTrusted) => {
       const user = locationsFor("user", cwd);
-      const [saved, secretsFile] = await Promise.all([
+      const [scopes, saved, secretsFile] = await Promise.all([
+        countedScopes(cwd, projectTrusted),
         deps.readSavedOptions(user),
         deps.loadSecretsFile(user),
       ]);
-      const ofScopes = await Promise.all(
-        SCOPES.map((scope) => secretsOfScope(scope, cwd, projectTrusted, saved)),
-      );
+      const ofScopes = await Promise.all(scopes.map((scope) => secretsOfScope(scope, cwd, saved)));
       const ofFile = secretTextsIn(secretsFile);
       for (const secret of [...ofScopes.flat(), ...(ofFile ?? [])]) {
         seen.add(secret);
