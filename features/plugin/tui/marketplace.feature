@@ -338,3 +338,26 @@ Feature: Plugin TUI marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: A resize keeps the action under a marketplace form and safely leaves Info
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project --local"
+    Given the marketplace "tools" has the stored url source "https://example.test/teams/marketplaces/development-tools/marketplace.json" in the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Right Right Enter End Up Enter" in the plugin browser
+    When the user resizes pi's terminal to 100 columns and 20 rows
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "Enable autoupdate"
+    When the user presses "Enter" in the plugin browser
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "Enable autoupdate"
+    When the user presses "Home Down Enter" in the plugin browser
+    When the user resizes pi's terminal to 100 columns and 20 rows
+    When the user presses "Escape" in the plugin browser
+    Then the plugin browser marks the row "Browse plugins (1)"

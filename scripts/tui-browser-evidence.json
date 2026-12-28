@@ -239,6 +239,7 @@
   ["MV1-none","adapter","1b36d5ad4dee0345136e96e0d494e90eca388110539ee24b8f10da4ed10a2654",7,"the plugin browser shows these rows:","lost marketplace warning","plugin/picker.steps.ts:352",13],
   ["MJ1","adapter","e7f6f17bcefd2dad3cfea02ffed288f59adbb88fe320dd1e1ff7408afa3ff9da",45,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",56],
   ["MV4","adapter","f16f68fb1926251bfb09cc4c10887e2c01ba9bfd8e73bf5e2048af030aca3438",13,"the plugin browser shows these rows:","lost focus","plugin/picker.steps.ts:352",21],
+  ["MV4-hidden","adapter","96c11186d80bd80abb7df39038307ca511906eff0000ab76d64262b7a8c04ec9",11,"the plugin browser marks the row \"Enable autoupdate\"","lost focus","plugin/picker-input.steps.ts:170",19],
   ["G1-empty","adapter","b6f4fc6393e8b835b360d96857955df6a93518252dbbb5e41d5ebbbd824cf431",8,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",9],
   ["G2-list","adapter","9b43c7b0bd0dee1a1fd37735b91ba076f2dc5bc23855a68873c9b0d0be0e1888",15,"the tab strip names \"Messages (2)\"","wrong total","plugin/messages.steps.ts:47",20],
   ["G3-scope","adapter","824077e37589aea1c230d86044e349c276eee79ab04aa68c62c1a998ab17c0ed",21,"the plugin browser shows these rows:","wrong scope","plugin/picker.steps.ts:352",21],

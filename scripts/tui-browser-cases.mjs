@@ -800,6 +800,15 @@ cases.push(
     ],
     "Only Pi can update the plugin, reload, call its MCP server and remove it.",
   ),
+  route("MV4-hidden", catalog([{ ...storedTools, layers: twoLayers, autoLayers: {} }], [app]), [
+    "X Right Right Enter",
+    { name: "Compact page", columns: 60, rows: 20 },
+    "End Up Enter",
+    { name: "Widen behind form", columns: 100, rows: 20 },
+    "Back Enter",
+    { name: "Narrow behind form", columns: 60, rows: 20 },
+    "Back Back Exit",
+  ]),
   route("MV4", catalog([storedTools], [app, zed], installedApp), [
     "X Right Right Enter End Up",
     { name: "Compact page", columns: 60, rows: 20 },
@@ -3764,6 +3773,11 @@ const branches = [
     "marketplace",
     "One session fills an empty browser and empties it again",
     [["MJ1", [], 45, "lost row"]],
+  ],
+  [
+    "marketplace",
+    "A resize keeps the action under a marketplace form and safely leaves Info",
+    [["MV4-hidden", [], 11, "lost focus"]],
   ],
   [
     "marketplace",

@@ -12494,6 +12494,45 @@ describe("Every end of a change has a message", () => {
     assert.deepStrictEqual(view.session.messages[0]?.lines, [text]);
   });
 
+  for (const [from, to] of [
+    [60, 100],
+    [100, 60],
+  ] as const) {
+    test("PBM-01: the hidden marketplace keeps Enable on resize from " + String(from), async () => {
+      // arrange
+      const view = setup([
+        market([plugin()], { layer: "both", source: "/tools/" + "a".repeat(48) }),
+      ]);
+      view.terminal.columns = from;
+      await view.press(...toMarket, end, up, enter);
+
+      // act
+      view.terminal.columns = to;
+      view.screen();
+      const page = await view.press(escape);
+
+      // assert
+      assert.match(page, /❯ Enable autoupdate\nRemove marketplace/u);
+      assert.deepStrictEqual(view.calls, []);
+    });
+  }
+
+  test("PBM-01: leaving Info after widening marks Browse instead of Update", async () => {
+    // arrange
+    const view = setup([market([plugin()], { layer: "both", source: "/tools/" + "a".repeat(48) })]);
+    view.terminal.columns = 60;
+    await view.press(...toMarket, down, enter);
+
+    // act
+    view.terminal.columns = 100;
+    view.screen();
+    const page = await view.press(escape);
+
+    // assert
+    assert.match(page, /❯ Browse plugins.*\nUpdate marketplace/u);
+    assert.deepStrictEqual(view.calls, []);
+  });
+
   test("PBM-01: the marked action survives a resize below the minimum width", async () => {
     // arrange
     const view = setup([market([], { source: "/tools/" + "a".repeat(48) })]);

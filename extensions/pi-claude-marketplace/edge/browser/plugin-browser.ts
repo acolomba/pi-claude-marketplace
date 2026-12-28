@@ -5103,13 +5103,12 @@ export class PluginBrowser {
     }
 
     // A frame below the minimum size remaps the cursor but draws no items.
-    const marketMark =
-      width !== this.width && this.page.kind === "market"
-        ? idOf(this.actions(this.page)[this.position.cursor])
-        : undefined;
+    const markets =
+      width === this.width ? [] : this.positions().filter(({ page }) => page.kind === "market");
+    const marks = markets.map(({ page, cursor }) => idOf(this.actions(page)[cursor]));
     this.width = width;
-    if (marketMark) {
-      this.markAction(this.position, marketMark);
+    for (const [index, mark] of marks.entries()) {
+      this.markAction(at(markets, index), mark);
     }
 
     this.height = height;

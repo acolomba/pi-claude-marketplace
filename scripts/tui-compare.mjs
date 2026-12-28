@@ -1363,6 +1363,7 @@ const lengths = {
   "AU3-already": 12,
   MV3: 6,
   MJ1: 18,
+  "MV4-hidden": 15,
   MV4: 13,
   "MV1-none": 6,
   MV1: 9,
@@ -1777,7 +1778,7 @@ const shrinks = ({ id }) => id === "L6" || id.startsWith("K4-");
 function droppedResizes({ id, columns }) {
   return columns === 120
     ? 0
-    : ({ E5: 1, I1: 1, MV4: 4, N14: 2, "U5-list": 1, "U10-names": 1 }[id] ?? 0);
+    : ({ E5: 1, I1: 1, MV4: 4, "MV4-hidden": 3, N14: 2, "U5-list": 1, "U10-names": 1 }[id] ?? 0);
 }
 
 function checkMatrix(inventory, matrix) {
