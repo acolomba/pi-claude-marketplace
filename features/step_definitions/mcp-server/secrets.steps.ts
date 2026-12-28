@@ -1,14 +1,16 @@
 /**
  * @fileoverview Steps about the secrets of a plugin's MCP servers: the command
  * in an mcp-adapter.json entry that prints a secret, the state of an entry
- * after the user's Node moved (D-PO5-02), what other processes hold while a
- * server uses a secret (OPTSEC-02), an entry of the user that has the name of a
- * server without an entry, pi-mcp-adapter's own command that turns a server off
- * and on, and every start of a stub server (D-PO5-03).
+ * after the user's Node moved (D-PO5-02), the servers that the file names, what
+ * other processes hold while a server uses a secret (OPTSEC-02), an entry of
+ * the user that has the name of a server without an entry, pi-mcp-adapter's own
+ * command that turns a server off and on, every start of a stub server
+ * (D-PO5-03), and Pi's own tool search, which gives the model such a server's
+ * tools (D-PO5-04).
  */
 
 import assert from "node:assert/strict";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,6 +21,7 @@ import { mcpImplementationLaunch } from "../../lib/mcp-implementation.ts";
 import { MCP_STUB_SERVER, readStubRequests } from "../../lib/mcp-stub-server.ts";
 import { projectTokens } from "../../lib/run-tokens.ts";
 import { readModelScript, writeModelScript } from "../../lib/scripted-model/script.ts";
+import { readTextIfPresent } from "../../lib/turn-records.ts";
 import { PROFILE_PI_START_TIMEOUT_MS } from "../../support/world.ts";
 
 import type { ScenarioWorld } from "../../support/world.ts";
@@ -71,6 +74,29 @@ async function adapterEntry(
   return entry ?? assert.fail(`${file} holds no entry "${name}"`);
 }
 
+// D-PO5-01: which servers have an entry. An entry can hold a value, so a
+// failure shows the keys only.
+async function adapterServerNames(world: ScenarioWorld, scope: string): Promise<string[]> {
+  const text = await readTextIfPresent(path.join(world.scopeRoot(scope), "mcp-adapter.json"));
+  const { mcpServers } = JSON.parse(text ?? '{"mcpServers":{}}') as { mcpServers: object };
+  return Object.keys(mcpServers);
+}
+
+Then(
+  "the mcp-adapter.json file of the {word} scope names these mcp servers:",
+  async function (this: ScenarioWorld, scope: string, table: DataTable) {
+    const names = await adapterServerNames(this, scope);
+    assert.deepStrictEqual([["name"], ...names.map((name) => [name])], table.raw());
+  },
+);
+
+Then(
+  "the mcp-adapter.json file of the {word} scope names no mcp server",
+  async function (this: ScenarioWorld, scope: string) {
+    assert.deepStrictEqual(await adapterServerNames(this, scope), []);
+  },
+);
+
 // D-PO5-02: an update of Node can move its executable, so an entry from before
 // the update names a file that is gone. Every other byte of the file stays.
 Given(
@@ -103,6 +129,20 @@ When(
     await writeFile(file, `${JSON.stringify({ ...doc, mcpServers }, null, 2)}\n`);
   },
 );
+
+// D-PO5-04: pi-mcp-adapter leaves Pi's own tool search off, and a tool of a
+// server without an entry reaches the model under its name in Pi only through
+// that search. Every other member of the user's Pi settings stays. Pi reads
+// them when it starts.
+Given("the user has turned on pi's tool search", async function (this: ScenarioWorld) {
+  const file = path.join(this.tokens.agentDir, "settings.json");
+  const before = await readTextIfPresent(file);
+  this.onRelease(() => (before === undefined ? rm(file) : writeFile(file, before)));
+  const { defaultTools, ...others } = JSON.parse(before ?? "{}") as Record<string, unknown>;
+  assert.strictEqual(defaultTools, undefined, `${file} names default tools`);
+  const after = JSON.stringify({ ...others, defaultTools: ["+tool_search"] });
+  await writeFile(file, `${after}\n`);
+});
 
 // Pi loads every extension twice in a project that needs a trust decision, so
 // this start gets two starts' budget.
