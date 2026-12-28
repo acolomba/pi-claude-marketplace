@@ -786,7 +786,7 @@ If the replacement itself fails, nobody knows whether the result holds a secret.
 - A header cannot carry a character outside Latin-1. The server then does not connect, and no message of this extension says why.
 - If Pi runs on Bun, for example as one binary, the command needs `node` on `PATH`.
 - A field in `env` or `headers` with more than about 95 KB of its own text does not reach the server. Linux takes 128 KB at most for one argument, and the encoded text is longer. The number was calculated and not measured. For the same reason, a secret over 128 KB in one argument of a server cannot start the server.
-- On Windows without Git Bash, the command does not start when the path of Node or of this extension holds `$` or a backquote. The commands were not run on Windows or macOS.
+- On Windows, pi-mcp-adapter runs the command in Git Bash, or in `cmd.exe` when there is no Git Bash. No text means the same to both shells when a path holds a backquote, a name such as `$NAME`, or two `%`. For such a path of this extension, the entry holds the path in base64, and the command works in both shells. For such a path of Node, the command needs `node` on `PATH`. The commands were not run on Windows or macOS.
 - An entry under the key in the `.pi/mcp-adapter.json` of a project that Pi does not trust keeps the server of a user plugin from running in that folder. No message says so, because this extension does not read that file.
 - A secret that would turn `command` or an argument into a path in your home directory holds the server back. See [Servers that wait for an option](#servers-that-wait-for-an-option).
 
