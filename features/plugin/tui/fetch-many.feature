@@ -32,6 +32,7 @@ Feature: Plugin TUI fetch many
       ❯ Browse plugins (3)
       Update marketplace
       Fetch plugins
+      Enable autoupdate
       """
     Then the git host receives no request
     When the user presses "Down Down Enter" in the plugin browser
@@ -45,6 +46,7 @@ Feature: Plugin TUI fetch many
       Browse plugins (3)
       Update marketplace
       ❯ Fetch plugins
+      Enable autoupdate
       ✓ Fetched 2 plugins of gits.
       """
     Then the git host receives these requests:
@@ -85,6 +87,7 @@ Feature: Plugin TUI fetch many
       ❯ Browse plugins (3)
       Update marketplace
       Fetch plugins
+      Enable autoupdate
       """
 
   Scenario: Canceling a fetch says what was fetched and what was not
@@ -131,6 +134,7 @@ Feature: Plugin TUI fetch many
       Browse plugins (3)
       Update marketplace
       ❯ Fetch plugins
+      Enable autoupdate
       ⊘ Fetch canceled: 1 fetched, 1 canceled, 1 not started. See Messages.
       """
     When the user presses "Home Enter" in the plugin browser
@@ -327,6 +331,7 @@ Feature: Plugin TUI fetch many
       Browse plugins (3)
       Update marketplace
       ❯ Fetch plugins
+      Enable autoupdate
       ✓ Fetched 3 plugins of gits.
       """
     Then the project scope holds these git clones:

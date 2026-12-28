@@ -379,9 +379,9 @@ const rowFaults = {
     return lines.with(row, lines[row].replace(/ +Actions \^A$/u, ""));
   },
   "wrong value": (lines) => {
-    const row = lines.findIndex((line) => line.trim() === "Autoupdate:  on");
+    const row = lines.findIndex((line) => line.trim() === "Autoupdate:  on (set in Base)");
     assert.ok(row >= 0, "autoupdate is not on");
-    return lines.with(row, lines[row].replace(/on$/u, "off"));
+    return lines.with(row, lines[row].replace("on (set in Base)", "off (set in Base)"));
   },
   "lost control": (lines) => {
     const row = lines.findIndex((line) => line.endsWith("   Bootstrap ^B"));

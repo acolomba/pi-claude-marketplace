@@ -6,6 +6,7 @@ import { parsePluginSource } from "../../domain/source.ts";
 
 import { caption } from "./browser-text.ts";
 import { isInstallable } from "./install-form.ts";
+import { autoupdateOf } from "./market-autoupdate.ts";
 import {
   isMarketCommand,
   type MarketCommand,
@@ -320,7 +321,7 @@ function remainingFetch(
 
 function addedMarket(
   markets: readonly MarketplaceEntry[],
-  command: Exclude<MarketCommand, { action: "marketplace update" }>,
+  command: Extract<MarketCommand, { action: "bootstrap" | "marketplace add" }>,
 ): MarketplaceEntry | undefined {
   if (command.action === "bootstrap") {
     return markets.find(({ name }) => name === command.marketplace);
@@ -333,7 +334,7 @@ function addedMarket(
 
 /** What a fresh read found when another command finished the same work. */
 export function retryNotice(selection: Selection, markets: readonly MarketplaceEntry[]): string {
-  if (isMarketCommand(selection) && selection.action !== "marketplace update") {
+  if (selection.action === "bootstrap" || selection.action === "marketplace add") {
     const record = addedMarket(markets, selection);
     if (record) {
       const where =
@@ -351,9 +352,25 @@ export function retryNotice(selection: Selection, markets: readonly MarketplaceE
  */
 export function isAdded(
   markets: readonly MarketplaceEntry[],
-  command: Exclude<MarketCommand, { action: "marketplace update" }>,
+  command: Extract<MarketCommand, { action: "bootstrap" | "marketplace add" }>,
 ): boolean {
   return addedMarket(markets, command) !== undefined;
+}
+
+function retryMarket(
+  selection: Exclude<MarketCommand, MarketUpdate>,
+  markets: readonly MarketplaceEntry[],
+): MarketCommand | undefined {
+  if (selection.action === "bootstrap" || selection.action === "marketplace add") {
+    return isAdded(markets, selection) ? undefined : selection;
+  }
+
+  const { marketplace, scope, local, action } = selection;
+  const market = markets.find((m) => m.name === marketplace && m.scope === scope);
+  const on = action === "marketplace autoupdate";
+  return market && isDeclared(market, local) && autoupdateOf(market, !local) !== on
+    ? selection
+    : undefined;
 }
 
 /**
@@ -377,7 +394,7 @@ export function retrySelection(
   }
 
   if (isMarketCommand(selection)) {
-    return isAdded(markets, selection) ? undefined : selection;
+    return retryMarket(selection, markets);
   }
 
   if (isBatch(selection)) {

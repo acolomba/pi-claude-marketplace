@@ -5,7 +5,6 @@
 import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
-import { effectiveMarketplaceAutoupdate } from "../../../domain/official-marketplaces.ts";
 import { parsePluginSource, type ParsedSource } from "../../../domain/source.ts";
 import {
   invalidStoredSourceScope,
@@ -49,7 +48,7 @@ import {
   unavailableText,
 } from "../../browser/install-outcome.ts";
 import { isMarketCommand, type MarketCommand, sourceKey } from "../../browser/market-command.ts";
-import { addEnd, bootstrapEnd, updateEnd } from "../../browser/market-outcome.ts";
+import { addEnd, bootstrapEnd, flipEnd, updateEnd } from "../../browser/market-outcome.ts";
 import { marketplaceSource } from "../../browser/marketplace-source.ts";
 import { fetchReport, type UnreadCatalog } from "../../browser/operation.ts";
 import {
@@ -180,11 +179,10 @@ async function readScope(
         name,
         scope,
         pluginCount,
-        autoupdate: effectiveMarketplaceAutoupdate(
-          name,
-          ownValue(layers.other.marketplaces, name)?.autoupdate ??
-            ownValue(layers.current.marketplaces, name)?.autoupdate,
-        ),
+        autoupdateIn: {
+          base: ownValue(layers.current.marketplaces, name)?.autoupdate,
+          local: ownValue(layers.other.marketplaces, name)?.autoupdate,
+        },
         source: marketplaceSource(source),
         sourceKey: sourceKey(source),
         installedCount: Object.keys(record.plugins).length,
@@ -805,6 +803,11 @@ function marketResult(
   let market;
   if (command.action === "marketplace update") {
     market = updateEnd(items, command, before, markets);
+  } else if (
+    command.action === "marketplace autoupdate" ||
+    command.action === "marketplace noautoupdate"
+  ) {
+    market = flipEnd(items, command, markets);
   } else {
     market = isAdd ? addEnd(items, command, markets, fact) : bootstrapEnd(items, fact);
   }

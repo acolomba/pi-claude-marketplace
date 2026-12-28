@@ -50,6 +50,8 @@ test("the key of a source tells sources apart and shows no credential", () => {
 for (const { action, expected } of [
   { action: "bootstrap", expected: true },
   { action: "marketplace update", expected: true },
+  { action: "marketplace autoupdate", expected: true },
+  { action: "marketplace noautoupdate", expected: true },
   { action: "marketplace add", expected: true },
   { action: "fetch", expected: false },
   { action: "update", expected: false },

@@ -34,6 +34,7 @@ Feature: Plugin TUI catalog text
       Autoupdate:  off
       ❯ Browse plugins (1)
       Update marketplace
+      Enable autoupdate
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the terminal has exposed no source credentials
@@ -80,6 +81,7 @@ Feature: Plugin TUI catalog text
       ❯ Browse plugins (1)
       Info
       Update marketplace
+      Enable autoupdate
       """
     When the user presses "Down Enter" in the plugin browser
     Then the terminal has exposed no source credentials
@@ -98,26 +100,26 @@ Feature: Plugin TUI catalog text
       anifest/catalog-11/regional/2026/manifest/catalog-1 │
       2/regional/2026/manifest/catalog-13/regional/2026/m │
       anifest/catalog-14/regional/2026/manifest/catalog-1 ↓
-      1\u201312 of 19
+      1\u201312 of 20
       """
     When the user presses "End" in the plugin browser
     Then the terminal has exposed no source credentials
     Then the plugin browser shows these rows:
       """
       ‹ Info
-      anifest/catalog-08/regional/2026/manifest/catalog-0 ↑
-      9/regional/2026/manifest/catalog-10/regional/2026/m │
+      9/regional/2026/manifest/catalog-10/regional/2026/m ↑
       anifest/catalog-11/regional/2026/manifest/catalog-1 │
       2/regional/2026/manifest/catalog-13/regional/2026/m │
       anifest/catalog-14/regional/2026/manifest/catalog-1 │
-      5/regional/2026/manifest/catalog-16/regional/2026/m ┃
+      5/regional/2026/manifest/catalog-16/regional/2026/m │
       anifest/catalog-17/regional/2026/manifest/catalog-1 ┃
       8/regional/2026/manifest/catalog-19/regional/2026/m ┃
       anifest/catalog-20/regional/2026/manifest/catalog-2 ┃
       1/regional/2026/manifest/catalog-22/regional/2026/m ┃
       <penultimate line>
       <last line>
-      8\u201319 of 19
+      Autoupdate:  off                                    ↓
+      9\u201320 of 20
       """
     When the user presses "Escape" in the plugin browser
     Then the terminal has exposed no source credentials
@@ -131,6 +133,7 @@ Feature: Plugin TUI catalog text
       Browse plugins (1)
       ❯ Info
       Update marketplace
+      Enable autoupdate
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the terminal has exposed no source credentials
@@ -140,9 +143,9 @@ Feature: Plugin TUI catalog text
 
     Examples:
       | source tail | penultimate line | last line |
-      | end?token=DEMO42&key=HIDDEN71#ref=PRIVATE8 | anifest/catalog-23/regional/2026/manifest/end?token ┃ | =***&key=***#ref=***                                ↓ |
-      | org's/catalog.json?token=demo&token=HIDDEN71#ref=PRIVATE8 | anifest/catalog-23/regional/2026/manifest/org's/cat ┃ | alog.json?token=***&token=***#ref=***               ↓ |
-      | m?token=demo?private&token=HIDDEN71#ref=PRIVATE8 | anifest/catalog-23/regional/2026/manifest/m?token=* ┃ | **&token=***#ref=***                                ↓ |
+      | end?token=DEMO42&key=HIDDEN71#ref=PRIVATE8 | anifest/catalog-23/regional/2026/manifest/end?token ┃ | =***&key=***#ref=***                                ┃ |
+      | org's/catalog.json?token=demo&token=HIDDEN71#ref=PRIVATE8 | anifest/catalog-23/regional/2026/manifest/org's/cat ┃ | alog.json?token=***&token=***#ref=***               ┃ |
+      | m?token=demo?private&token=HIDDEN71#ref=PRIVATE8 | anifest/catalog-23/regional/2026/manifest/m?token=* ┃ | **&token=***#ref=***                                ┃ |
 
   Scenario: A hidden source change invalidates the selected offer
     Given the marketplace "tools" is published as a dir source

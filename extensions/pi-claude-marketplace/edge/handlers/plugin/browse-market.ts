@@ -62,16 +62,26 @@ export async function runMarketCommand(
   };
 
   const handler: SubcommandHandler = (args, context, derived, view) => {
-    if (command.action === "marketplace update") {
+    if (command.action !== "bootstrap" && command.action !== "marketplace add") {
+      const verbs = {
+        "marketplace update": "update",
+        "marketplace autoupdate": "autoupdate",
+        "marketplace noautoupdate": "noautoupdate",
+      } as const;
       if (!isTypable(command) || command.marketplace?.startsWith("-")) {
         notifyUsageError(context, derived, {
           message: "Invalid marketplace name.",
-          usage: marketplaceUsage("update"),
+          usage: marketplaceUsage(verbs[command.action]),
         });
         return Promise.resolve();
       }
 
-      return handlers.marketplaceUpdate(args, context, derived, view);
+      const actions = {
+        "marketplace update": handlers.marketplaceUpdate,
+        "marketplace autoupdate": handlers.marketplaceAutoupdate,
+        "marketplace noautoupdate": handlers.marketplaceNoautoupdate,
+      };
+      return actions[command.action](args, context, derived, view);
     }
 
     return command.action === "bootstrap"

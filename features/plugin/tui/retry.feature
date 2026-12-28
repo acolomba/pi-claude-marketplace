@@ -90,6 +90,7 @@ Feature: Plugin TUI retry
       Browse plugins (2)
       Update marketplace
       ❯ Fetch plugins
+      Enable autoupdate
       ⊘ Fetch failed for gits: source missing. See Messages.
       """
     When the user presses "Escape Right Enter" in the plugin browser

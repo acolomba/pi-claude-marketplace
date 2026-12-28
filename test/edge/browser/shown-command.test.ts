@@ -292,3 +292,18 @@ test("a retry shows each named marketplace command in order", () => {
     "/claude:plugin marketplace update dev --scope project",
   ]);
 });
+
+test("PBM-05: the command names the declaration of Local", () => {
+  // act
+  const commands = shownCommands({
+    action: "marketplace noautoupdate",
+    scope: "user",
+    marketplace: "tools",
+    local: true,
+  });
+
+  // assert
+  assert.deepStrictEqual(commands, [
+    "/claude:plugin marketplace noautoupdate tools --scope user --local",
+  ]);
+});

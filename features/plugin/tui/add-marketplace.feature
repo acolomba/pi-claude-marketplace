@@ -448,9 +448,10 @@ Feature: Plugin TUI add marketplace
       Source:      ../home/marketplaces/tools
       Available:   1 plugin
       Installed:   none
-      Autoupdate:  off
+      Autoupdate:  off (default)
       ❯ Browse plugins (1)
       Update marketplace
+      Enable autoupdate
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
@@ -581,6 +582,7 @@ Feature: Plugin TUI add marketplace
       Autoupdate:  off
       ❯ Browse plugins (1)
       Update marketplace
+      Enable autoupdate
       """
     When the user resizes pi's terminal to 62 columns and 20 rows
     When the user presses "Down Enter" in the plugin browser
@@ -590,6 +592,7 @@ Feature: Plugin TUI add marketplace
       tools [user]
       Source:
       https://***@{git host}/acme/tools.git?token=***
+      Autoupdate:  off
       """
     When the user presses "Escape Escape Escape Left Left Left" in the plugin browser
     Then the plugin browser shows these rows:

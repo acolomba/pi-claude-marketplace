@@ -64,6 +64,7 @@ import {
   selectedRows,
 } from "./install-form.ts";
 import { type InstallOutcome, unavailableText } from "./install-outcome.ts";
+import { autoupdateText, decidedBy, flipAction, flipLabel } from "./market-autoupdate.ts";
 import { bootstrap, isMarketCommand, type MarketCommand } from "./market-command.ts";
 import { addCommand, type AddForm, addFormOf, newAddForm, scopeForm } from "./market-forms.ts";
 import { clearQuestion, messagePage, messageRows, messagesIn, perWidth } from "./message-rows.ts";
@@ -288,9 +289,15 @@ export interface MarketplaceEntry {
   readonly sourceKey: string;
   readonly pluginCount: number | undefined;
   readonly installedCount: number;
-  readonly autoupdate?: boolean;
+  readonly autoupdateIn?: {
+    readonly base?: boolean | undefined;
+    readonly local?: boolean | undefined;
+  };
   readonly plugins: readonly PluginEntry[];
 }
+/** The declarations that decide which autoupdate setting applies. */
+export type RecordSettings = Pick<MarketplaceEntry, "name" | "layer" | "autoupdateIn">;
+
 export interface BrowserResult {
   /** The records a marketplace command read for its result, also used to renew the browser. */
   readonly refreshed?: readonly MarketplaceEntry[] | undefined;
@@ -917,7 +924,11 @@ function marketTitle({ name, scope, layer }: MarketplaceEntry): string {
 function infoLines({ of }: InfoPage): DocumentLine[] {
   return of.kind === "detail"
     ? infoRows(of, "info")
-    : [marketTitle(of.market), "Source: " + of.market.source];
+    : [
+        marketTitle(of.market),
+        "Source: " + of.market.source,
+        "Autoupdate:  " + autoupdateText(of.market),
+      ];
 }
 
 /** The keys of a question. One answer alone leaves nothing to choose. */
@@ -1599,6 +1610,22 @@ export class PluginBrowser {
 
     if (hasInstalled) {
       items.push(this.changeItem("reinstall", market));
+    }
+
+    if (market.layer !== "none") {
+      const action = flipAction(market);
+      items.push({
+        id: "autoupdate",
+        label: flipLabel(action),
+        run: () => {
+          this.runMarket({
+            action,
+            marketplace: market.name,
+            scope: market.scope,
+            local: decidedBy(market) === "Local",
+          });
+        },
+      });
     }
 
     return items;
@@ -2717,7 +2744,13 @@ export class PluginBrowser {
     const prefix = command.action === "marketplace update" ? "marketplace " : "";
     const name = command.marketplace ? prefix + command.marketplace : "marketplaces";
     const target = command.action === "marketplace add" ? shownSource(command.source) : name;
-    const subject = { target, place: "", from: undefined };
+    const isFlip =
+      command.action === "marketplace autoupdate" || command.action === "marketplace noautoupdate";
+    const subject = {
+      target: isFlip ? "autoupdate for " + name : target,
+      place: "",
+      from: undefined,
+    };
     this.begin(command, subject, (work) => this.execute(command, work));
   }
   /** The scopes to choose from. One without a source is no item, so the marker passes it. */
@@ -3327,7 +3360,7 @@ export class PluginBrowser {
 
     const { marketplace, scope } = command;
     const added = this.markets.find((m) => m.name === marketplace && m.scope === scope);
-    if (command.action === "marketplace update") {
+    if (command.action !== "bootstrap" && command.action !== "marketplace add") {
       if (!added && this.page.kind === "market") {
         this.back();
       }
@@ -4256,7 +4289,7 @@ export class PluginBrowser {
         ["Source", market.source],
         ["Available", count === undefined ? "unknown" : String(count) + noun],
         ["Installed", installed.join(", ") || "none"],
-        ["Autoupdate", market.autoupdate ? "on" : "off"],
+        ["Autoupdate", autoupdateText(market)],
       ]),
       "",
       ...this.buttons(),

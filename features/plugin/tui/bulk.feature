@@ -172,6 +172,7 @@ Feature: Plugin TUI bulk
       Update marketplace
       ❯ Update plugins
       Reinstall plugins
+      Enable autoupdate
       ✓ Updated 2 plugins of tools. Content left out: lib.
       Changes applied. Reload now ^R
       """
@@ -316,6 +317,7 @@ Feature: Plugin TUI bulk
       Update marketplace
       ❯ Update plugins
       Reinstall plugins
+      Enable autoupdate
       ✓ The plugins of tools are already up to date.
       """
     Then the config and installation record bytes of the user scope are unchanged
@@ -617,6 +619,7 @@ Feature: Plugin TUI bulk
       Update marketplace
       Update plugins
       ❯ Reinstall plugins
+      Enable autoupdate
       ✓ Reinstalled 2 plugins of tools.
       Changes applied. Reload now ^R
       """

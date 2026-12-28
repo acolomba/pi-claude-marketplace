@@ -297,6 +297,7 @@ Feature: Plugin TUI browse
       Update marketplace
       Update plugins
       Reinstall plugins
+      Enable autoupdate
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -318,6 +319,7 @@ Feature: Plugin TUI browse
       Update marketplace
       Update plugins
       Reinstall plugins
+      Enable autoupdate
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:

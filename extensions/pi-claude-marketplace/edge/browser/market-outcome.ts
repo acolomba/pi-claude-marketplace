@@ -7,6 +7,7 @@ import { caption } from "./browser-text.ts";
 import { marketMembers } from "./bulk-outcome.ts";
 import { failureOf } from "./change-outcome.ts";
 import { omissionNotes } from "./install-outcome.ts";
+import { flipLabel } from "./market-autoupdate.ts";
 import { shownSource, shownText } from "./shown-command.ts";
 
 import type { AddFact } from "../../orchestrators/marketplace/add.ts";
@@ -14,7 +15,7 @@ import type { TuiPresentation } from "../../shared/notification-dispatch.ts";
 import type { ResolvedMarketplace } from "../../shared/notification-resolve.ts";
 import type { Scope } from "../../shared/types.ts";
 import type { BulkMember } from "./bulk-outcome.ts";
-import type { AddCommand, MarketTarget, MarketUpdate } from "./market-command.ts";
+import type { AddCommand, MarketFlip, MarketTarget, MarketUpdate } from "./market-command.ts";
 import type { FetchEnd } from "./operation.ts";
 import type { MarketplaceEntry } from "./plugin-browser.ts";
 
@@ -235,6 +236,47 @@ function withPlugins(end: MarketEnd, members: readonly BulkMember[], named: bool
     isError: end.isError || held.length > 0 || failed.length > 0,
     mayRetry: end.mayRetry || failed.length > 0,
   };
+}
+
+/** The result of setting autoupdate. The typed handler names a failed scope in its row. */
+export function flipEnd(
+  items: readonly TuiPresentation[],
+  command: MarketFlip,
+  markets: readonly Pick<MarketplaceEntry, "name" | "scope">[],
+): MarketEnd {
+  const { action, marketplace, scope } = command;
+  const name = shownText(marketplace);
+  const row = blocksOf(items)[0];
+  if (items.some(({ presentation }) => presentation.kind === "marketplace-not-added")) {
+    return {
+      text: "Marketplace " + name + " is no longer added.",
+      causes: [],
+      isError: true,
+      mayRetry: false,
+    };
+  }
+
+  if (!row) {
+    const [text = "The command reported no outcome.", ...causes] = linesOf(items);
+    return { text, causes, isError: true, mayRetry: true };
+  }
+
+  if (row.status === "failed") {
+    const { reason, causes } = reasonOf(row);
+    const text = flipLabel(action) + " failed for " + name + (reason && ": " + reason) + ".";
+    return { text, causes, isError: true, mayRetry: true };
+  }
+
+  const enable = action === "marketplace autoupdate";
+  const twin = markets.some((m) => m.name === marketplace && m.scope !== scope);
+  const where = twin ? " in " + caption(scope) + " scope" : "";
+  const value = enable ? "on" : "off";
+  const verb = enable ? "Enabled" : "Disabled";
+  const words =
+    row.status === "skipped"
+      ? "Autoupdate for " + name + " is already " + value
+      : verb + " autoupdate for " + name;
+  return { text: words + where + ".", causes: [], isError: false, mayRetry: false };
 }
 
 /** A record replaced under the same name no longer owns the result. */

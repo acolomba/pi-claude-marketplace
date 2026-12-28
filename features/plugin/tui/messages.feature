@@ -703,6 +703,7 @@ Feature: Plugin TUI messages
       Update marketplace
       ❯ Update plugins
       Reinstall plugins
+      Enable autoupdate
       ✓ Updated 1 plugin of extras.
       Changes applied. Reload now ^R
       """

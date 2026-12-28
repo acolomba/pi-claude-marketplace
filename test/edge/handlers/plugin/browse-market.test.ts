@@ -244,3 +244,40 @@ test("a failed marketplace handler does not stop the next retry", async (t) => {
   assert.equal(items[0]?.presentation.kind, "internal-error");
   assert.equal(items[0]?.target, only[0]);
 });
+
+test("PBM-05: both switches call their typed handlers behind the gates", async (t) => {
+  // arrange
+  const { ctx } = await arrange(t);
+  const calls: string[] = [];
+  const handlers = marketHandlers({
+    marketplaceAutoupdate: async (args) => {
+      await Promise.resolve();
+      calls.push("enable " + args);
+    },
+    marketplaceNoautoupdate: async (args) => {
+      await Promise.resolve();
+      calls.push("disable " + args);
+    },
+  });
+  const target = { marketplace: "tools", scope: "user" } as const;
+
+  // act
+  await runMarketCommand(
+    handlers,
+    { action: "marketplace autoupdate", ...target },
+    ctx,
+    runWithNothingLoaded(),
+  );
+  await runMarketCommand(
+    handlers,
+    { action: "marketplace noautoupdate", ...target, local: true },
+    ctx,
+    runWithNothingLoaded(),
+  );
+
+  // assert
+  assert.deepStrictEqual(calls, [
+    "enable tools --scope user",
+    "disable tools --scope user --local",
+  ]);
+});

@@ -1109,6 +1109,42 @@ for (const local of [true, false]) {
   );
 }
 
+test("PBM-05: a named flip shows the value from the new configuration", async (t) => {
+  // arrange
+  const { cwd } = await createHermeticScope(t, "flip-market");
+  await seedMarketplace(cwd, "official");
+  const { baseConfigJsonPath } = locationsFor("project", cwd);
+  const source = path.join(cwd, "marketplaces", "official");
+  const set = (autoupdate: boolean) =>
+    writeFile(
+      baseConfigJsonPath,
+      JSON.stringify({ marketplaces: { official: { source, autoupdate } } }),
+    );
+  await set(false);
+  const browser = await mount(cwd, {
+    async marketplaceAutoupdate(args, ctx, run) {
+      assert.equal(args, "official --scope project");
+      await set(true);
+      notify(ctx, run, {
+        marketplaces: [
+          { name: "official", scope: "project", status: "autoupdate enabled", plugins: [] },
+        ],
+      });
+    },
+  });
+  browser.press(right, right, enter, down, down);
+
+  // act
+  const page = await browser.choose();
+
+  // assert
+  assert.deepStrictEqual(page.slice(-2), [
+    "❯ Disable autoupdate",
+    "✓ Enabled autoupdate for official.",
+  ]);
+  await browser.close();
+});
+
 test("PBM-04: the page reads its new offers and the result of the same update", async (t) => {
   // arrange
   const { cwd } = await createHermeticScope(t, "update-market");
@@ -3988,6 +4024,7 @@ test("shows the active autoupdate setting on the marketplace page", async (t) =>
     "Autoupdate:  on",
     "❯ Browse plugins (2)",
     "Update marketplace",
+    "Disable autoupdate",
   ]);
   await browser.close();
 });
@@ -4039,6 +4076,9 @@ for (const { base, local, value } of [
 
       const declared = { base: base !== "absent", local: local !== "absent" };
       const both = declared.base ? " (Base, Local)" : " (Local)";
+      const origin = local === "unset" ? base : local;
+      const sourceLabel = local === "unset" ? "Base" : "Local";
+      const suffix = origin === "unset" ? " (default)" : " (set in " + sourceLabel + ")";
       const browser = await mount(cwd);
 
       // act
@@ -4049,7 +4089,9 @@ for (const { base, local, value } of [
         [rows[0], rows[4]],
         [
           "\u2039 " + name + " [project]" + (declared.local ? both : ""),
-          "Autoupdate:  " + (value === "default" ? byDefault : value),
+          "Autoupdate:  " +
+            (value === "default" ? byDefault : value) +
+            (declared.local && declared.base ? suffix : ""),
         ],
       );
       await browser.close();

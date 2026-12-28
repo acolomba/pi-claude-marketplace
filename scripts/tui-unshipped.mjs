@@ -16,12 +16,7 @@ export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messa
  */
 export const unshipped = {
   "marketplace actions": {
-    rows: [
-      "    Enable autoupdate",
-      "    Disable autoupdate",
-      "    Remove marketplace",
-      "    Autoupdate",
-    ],
+    rows: ["    Remove marketplace", "    Autoupdate"],
   },
   pending: { tab: "Pending" },
   autoapply: { on: "Settings", rows: ["    Autoapply", /^ {6}Effective: /u] },

@@ -51,8 +51,16 @@ export interface MarketUpdate extends Omit<BootstrapCommand, "action" | "marketp
   readonly only?: readonly MarketTarget[];
 }
 
+/** Changes one declaration, or all declarations within the chosen scopes. */
+export interface MarketFlip extends Omit<MarketUpdate, "action" | "only" | "local"> {
+  readonly action: "marketplace autoupdate" | "marketplace noautoupdate";
+  readonly marketplace: string;
+  readonly scope: Scope;
+  readonly local?: boolean;
+}
+
 /** A command about a marketplace. Its action is what a user types. */
-export type MarketCommand = AddCommand | BootstrapCommand | MarketUpdate;
+export type MarketCommand = AddCommand | BootstrapCommand | MarketUpdate | MarketFlip;
 
 export const bootstrap: BootstrapCommand = {
   action: "bootstrap",
@@ -64,7 +72,9 @@ export function isMarketCommand(command: { readonly action: string }): command i
   return (
     command.action === "bootstrap" ||
     command.action === "marketplace add" ||
-    command.action === "marketplace update"
+    command.action === "marketplace update" ||
+    command.action === "marketplace autoupdate" ||
+    command.action === "marketplace noautoupdate"
   );
 }
 
@@ -77,13 +87,13 @@ export function marketArgs(command: MarketCommand): string {
     return "";
   }
 
-  if (!command.scope) {
-    return "";
-  }
-
-  const target =
-    command.action === "marketplace update" && command.marketplace ? command.marketplace + " " : "";
-  return target + "--scope " + command.scope + (command.local ? " --local" : "");
+  return [
+    command.action === "marketplace add" ? undefined : command.marketplace,
+    command.scope && "--scope " + command.scope,
+    command.local && "--local",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 /** A hash, because a source can hold a credential and the browser keeps this for Retry. */

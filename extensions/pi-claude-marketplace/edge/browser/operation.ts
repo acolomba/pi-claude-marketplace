@@ -20,6 +20,8 @@ export const words = {
   prune: { now: "Pruning", done: "Pruned" },
   bootstrap: { now: "Adding", done: "Added" },
   "marketplace update": { now: "Updating", done: "Updated" },
+  "marketplace autoupdate": { now: "Enabling", done: "Enabled" },
+  "marketplace noautoupdate": { now: "Disabling", done: "Disabled" },
   "marketplace add": { now: "Adding", done: "Added" },
 } as const;
 

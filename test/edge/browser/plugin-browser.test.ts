@@ -588,8 +588,8 @@ test("shows the scroll range and the end of a clipped source", async () => {
   const last = view.key(end);
 
   // assert
-  assert.match(first, /tools \[project\] +↑[\s\S]*1\u201312 of 17/u);
-  assert.match(last, /\?token=\*\*\* +↓\n6\u201317 of 17/u);
+  assert.match(first, /tools \[project\] +↑[\s\S]*1\u201312 of 18/u);
+  assert.match(last, /\?token=\*\*\* +┃\nAutoupdate: {2}off +↓\n7\u201318 of 18/u);
 });
 
 test("paginates long Info without displacing the install warning or buttons", async () => {
@@ -2881,7 +2881,7 @@ test("scrolls the removal warning while Cancel remains selected", async () => {
 test("names the only plugin and shows the complete source in Info", async () => {
   // arrange
   const source = "/catalog/" + "a".repeat(86);
-  const view = setup([market([plugin()], { autoupdate: true, source })]);
+  const view = setup([market([plugin()], { autoupdateIn: { base: true }, source })]);
 
   // act
   const details = await view.press(right, right, enter);
@@ -4282,9 +4282,15 @@ const pointerTargets = [
   { title: "action of Installed", text: "Fetch plugins", route: toActions, keys: [down] },
   { title: "Reinstall plugins row", text: "Reinstall plugins", route: toActions, keys: [end, up] },
   {
+    title: "marked autoupdate row of a marketplace",
+    text: "❯ Enable autoupdate",
+    route: [...toMarket, end],
+    keys: [enter],
+  },
+  {
     title: "marked Reinstall plugins row of a marketplace",
     text: "❯ Reinstall plugins",
-    route: [...toMarket, end],
+    route: [...toMarket, end, up],
     keys: [enter],
   },
   { title: "scope of a reinstall", text: "User\n", route: toReinstallAll, keys: [up, up] },
@@ -7668,7 +7674,7 @@ describe("Fetch", () => {
     });
 
     // act
-    const page = await view.press(right, right, down, enter, end, enter);
+    const page = await view.press(right, right, down, enter, end, up, enter);
 
     // assert
     assert.ok(page.includes("✓ Fetched 1 plugin of tools in User scope."), page);
@@ -7683,7 +7689,7 @@ describe("Fetch", () => {
     });
 
     // act
-    const message = await view.press(...toMarketMessage);
+    const message = await view.press(...toMarket, down, down, enter, escape, right, enter);
 
     // assert
     assert.match(message, /fetch @tools --scope project\n❯ Dismiss message\n/u);
@@ -8102,7 +8108,7 @@ describe("Reinstall of several plugins", () => {
   const held = installed({ name: "held" });
   const inUser = (entry: PluginEntry) => market([{ ...entry, scope: "user" }], { scope: "user" });
   const twice = [market([held]), inUser(held)];
-  const toMarketReinstall = [...toMarket, end, enter];
+  const toMarketReinstall = [...toMarket, end, up, enter];
   const configurations = "Configurations: (x) All  ( ) Local only";
   const warning = "Without it, the plugins' saved data is deleted.";
   const member = (kind: BulkMember["kind"], ...reasons: string[]): BulkMember => ({
@@ -12038,6 +12044,26 @@ describe("Every end of a change has a message", () => {
     ]);
   });
 
+  test("PBM-05: the same action switches to the other verb and keeps the marker", async () => {
+    // arrange
+    const text = "Enabled autoupdate for tools.";
+    const facts = { text, isError: false, mayRetry: false, causes: [] };
+    const view = setup([market([])], {
+      perform: () => Promise.resolve(outcome({ text, market: facts, reload: false })),
+      refresh: () => Promise.resolve([market([], { autoupdateIn: { base: true } })]),
+    });
+
+    // act
+    const page = await view.press(...toMarket, down, down, enter);
+
+    // assert
+    assert.match(page, /❯ Disable autoupdate\n✓ Enabled autoupdate for tools\./u);
+    assert.deepStrictEqual(view.calls, [
+      { action: "marketplace autoupdate", marketplace: "tools", scope: "project", local: false },
+    ]);
+    assert.deepStrictEqual(view.session.messages[0]?.lines, [text]);
+  });
+
   test("PBM-04: a failed marketplace update retries that scope and keeps its marker across resizes", async () => {
     // arrange
     const place = market([], { source: "/tools/" + "a".repeat(48) });
@@ -12056,7 +12082,7 @@ describe("Every end of a change has a message", () => {
     await view.press(escape, right, enter, enter);
 
     // assert
-    assert.match(page, /❯ Update marketplace\n⊘ Update marketplace failed/u);
+    assert.match(page, /❯ Update marketplace\nEnable autoupdate\n⊘ Update marketplace failed/u);
     assert.match(narrow, /Info\n❯ Update marketplace/u);
     const update = { action: "marketplace update", marketplace: "tools", scope: "project" };
     assert.deepStrictEqual(view.calls, [update, update]);
@@ -14080,7 +14106,7 @@ describe("pages that are open when an operation ends", () => {
       refresh: () => Promise.resolve([market([after], { source: source + "/new" })]),
       perform: () => go.promise,
     });
-    const held = await view.press(right, right, enter, end, enter, up, up, enter);
+    const held = await view.press(right, right, enter, end, up, enter, up, up, enter);
 
     // act
     go.resolve(outcome({ reload: false }));

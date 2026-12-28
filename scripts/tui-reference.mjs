@@ -186,6 +186,7 @@ function offerPublished(app, published) {
 export function seed(app, fixture) {
   app.markets = fixture.markets.map(({ stored, autoLayers, ...market }) => ({
     ...market,
+    autoLayers: structuredClone(autoLayers),
     source: sourceOf(market.name, stored, fixture.marketRoot),
     // A value of Local wins over that of Base. Without one the name decides.
     auto: autoLayers?.local ?? autoLayers?.base ?? market.name === officialName,
@@ -245,6 +246,7 @@ export function seed(app, fixture) {
     notify(text, error, command, isRefused ? refusal : intent, scope);
   };
 
+  nameAutoupdate(app);
   nameComponents(app);
   nameNeeds(app);
   wordRemoval(app);
@@ -279,6 +281,43 @@ export function seed(app, fixture) {
       }
     }
   }
+}
+
+/** D-PBT-08: Info has the same value, and the page names the deciding configuration. */
+function nameAutoupdate(app) {
+  const suffix = (market) => {
+    if (app.layers(market).length !== 2) {
+      return "";
+    }
+
+    const { base, local } = market.autoLayers ?? {};
+    if (local !== undefined) {
+      return " (set in Local)";
+    }
+
+    return base === undefined ? " (default)" : " (set in Base)";
+  };
+
+  const go = app.go.bind(app);
+  app.go = (page, detail, ...args) => {
+    if (app.page === "market" && page === "document" && detail.title === "Info") {
+      const { market } = app.detail;
+      const value = market.auto ? "on" : "off";
+      detail.paragraphs.push("Autoupdate:  " + value + suffix(market));
+    }
+
+    return go(page, detail, ...args);
+  };
+
+  const render = app.render.bind(app);
+  app.render = (...args) => {
+    const lines = render(...args);
+    return app.page === "market"
+      ? lines.map((line) =>
+          line.includes("Autoupdate:") ? line + suffix(app.detail.market) : line,
+        )
+      : lines;
+  };
 }
 
 /**
@@ -1325,7 +1364,6 @@ async function setup({ tui, sandbox }, fixture) {
  * replaces its last status row, so no command here has the result of the one before it.
  */
 async function setupAutoupdate(command, folder, { name, scope, layers, autoLayers }) {
-  assert.deepEqual(layers, ["base", "local"]);
   const change = async (value, flags) => {
     if (value !== undefined) {
       const verb = value ? "autoupdate" : "noautoupdate";
@@ -1336,6 +1374,11 @@ async function setupAutoupdate(command, folder, { name, scope, layers, autoLayer
 
   const base = " --scope " + scope;
   await change(autoLayers.base, base);
+  if (!layers) {
+    return;
+  }
+
+  assert.deepEqual(layers, ["base", "local"]);
   await command("marketplace add " + folder + base + " --local", "(added)", name, scope);
   await change(autoLayers.local, base + " --local");
 }

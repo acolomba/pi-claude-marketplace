@@ -1092,3 +1092,26 @@ describe("same", () => {
     });
   }
 });
+
+test("PBM-05: Retry only changes the configuration that still needs the value", () => {
+  // arrange
+  const command = {
+    action: "marketplace autoupdate",
+    marketplace: "tools",
+    scope: "project",
+  } as const;
+  const message = failed(command);
+  const done = market([], { layer: "both", autoupdateIn: { base: true, local: false } });
+
+  // act
+  const pending = retrySelection(message, [market([])]);
+  const already = retrySelection(message, [done]);
+  const other = retrySelection(message, [inUser([])]);
+  const absent = retrySelection(message, [market([], { layer: "local" })]);
+
+  // assert
+  assert.deepStrictEqual(pending, command);
+  assert.equal(already, undefined);
+  assert.equal(other, undefined);
+  assert.equal(absent, undefined);
+});

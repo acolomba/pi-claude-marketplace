@@ -20,9 +20,10 @@ Feature: Plugin TUI marketplace
       Source:      {home}/marketplaces/tools
       Available:   1 plugin
       Installed:   none
-      Autoupdate:  on
+      Autoupdate:  on (set in Base)
       ❯ Browse plugins (1)
       Update marketplace
+      Disable autoupdate
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice

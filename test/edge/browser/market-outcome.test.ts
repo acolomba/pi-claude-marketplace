@@ -6,6 +6,7 @@ import { mock, when } from "strong-mock";
 import {
   addEnd,
   bootstrapEnd,
+  flipEnd,
   updateEnd,
 } from "../../../extensions/pi-claude-marketplace/edge/browser/market-outcome.ts";
 import {
@@ -828,5 +829,84 @@ describe("PBM-04: updating a set of marketplaces", () => {
       "Updated 2 marketplaces: tools [project], tools [user]. Plugins updated: app [project], app [user]. Plugins failed: lib.",
     );
     assert.deepStrictEqual(result.retry, [target]);
+  });
+});
+
+describe("PBM-05: changing one marketplace", () => {
+  const record = { name: "tools", scope: "user" } as const;
+  const command = {
+    action: "marketplace autoupdate",
+    marketplace: "tools",
+    scope: "user",
+  } as const;
+
+  for (const { action, status, result, already } of [
+    {
+      action: "marketplace autoupdate",
+      status: "autoupdate enabled",
+      result: "Enabled autoupdate for tools",
+      already: "Autoupdate for tools is already on",
+    },
+    {
+      action: "marketplace noautoupdate",
+      status: "autoupdate disabled",
+      result: "Disabled autoupdate for tools",
+      already: "Autoupdate for tools is already off",
+    },
+  ] as const) {
+    test("reports the scope of a twin for " + action, async () => {
+      // arrange
+      const items = await saying([{ ...official, ...record, status }]);
+      const same = await saying([{ ...skipped, ...record }]);
+      const selection = { ...command, action };
+
+      // act
+      const changed = flipEnd(items, selection, [record, { ...record, scope: "project" }]);
+      const unchanged = flipEnd(same, selection, [record]);
+
+      // assert
+      const success = { causes: [], isError: false, mayRetry: false };
+      assert.deepStrictEqual(changed, { ...success, text: result + " in User scope." });
+      assert.deepStrictEqual(unchanged, { ...success, text: already + "." });
+    });
+  }
+
+  test("a missing marketplace offers no new attempt", async () => {
+    // arrange
+    const items = await captured((ctx, run) => {
+      notify(ctx, run, { kind: "marketplace-not-added", ...record });
+    });
+
+    // act
+    const result = flipEnd(items, command, []);
+
+    // assert
+    assert.deepStrictEqual(result, {
+      text: "Marketplace tools is no longer added.",
+      isError: true,
+      mayRetry: false,
+      causes: [],
+    });
+  });
+
+  test("names the record and any cause of a failure", async () => {
+    // arrange
+    const items = await saying([{ ...failedWith(["lock held"], new Error("Busy.")), ...record }]);
+    const unknown = await saying([{ ...failed, ...record }]);
+
+    // act
+    const locked = flipEnd(items, command, [record]);
+    const error = flipEnd(unknown, command, [record]);
+    const missing = flipEnd([], command, [record]);
+
+    // assert
+    const failure = { causes: [], isError: true, mayRetry: true };
+    assert.deepStrictEqual(locked, {
+      ...failure,
+      causes: ["Busy."],
+      text: "Enable autoupdate failed for tools: lock held.",
+    });
+    assert.deepStrictEqual(error, { ...failure, text: "Enable autoupdate failed for tools." });
+    assert.deepStrictEqual(missing, { ...failure, text: "The command reported no outcome." });
   });
 });

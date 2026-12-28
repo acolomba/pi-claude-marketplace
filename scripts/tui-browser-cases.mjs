@@ -909,6 +909,16 @@ cases.push(
     },
     ["X", ignored("Ctrl+B"), "Right Right", ignored("Ctrl+B"), "Exit"],
   ),
+  route("AU1", catalog([tools(user)]), [
+    "X Right Right Enter",
+    ...click("Enable autoupdate"),
+    "Enter Enter Back Right Enter Back Exit",
+  ]),
+  route(
+    "MV1",
+    catalog([{ ...tools(project), autoLayers: { base: true } }, tools(user)], [app], [held(user)]),
+    "X Right Right Enter Back Down Enter Back Exit",
+  ),
   route(
     "MV1-value",
     catalog([{ ...tools(user), layers: twoLayers, autoLayers: { base: true } }]),
@@ -3602,6 +3612,16 @@ const branches = [
     [["BS3-project", [], 8, "needless control"]],
   ],
   [
+    "marketplace-autoupdate",
+    "Autoupdate turns on and off from the page of a marketplace",
+    [["AU1", [], 8, "lost row"]],
+  ],
+  [
+    "marketplace",
+    "Each record of a marketplace has a page of its own",
+    [["MV1", [], 11, "lost row"]],
+  ],
+  [
     "marketplace",
     "The page of a marketplace shows the autoupdate value that applies",
     [["MV1-value", [], 8, "wrong value"]],
@@ -3671,7 +3691,7 @@ const branches = [
         [
           "end?token=DEMO42&key=HIDDEN71#ref=PRIVATE8",
           "anifest/catalog-23/regional/2026/manifest/end?token ┃",
-          "=***&key=***#ref=***".padEnd(52) + "↓",
+          "=***&key=***#ref=***".padEnd(52) + "┃",
         ],
         19,
         "wrapped source leak",
@@ -3681,7 +3701,7 @@ const branches = [
         [
           "org's/catalog.json?token=demo&token=HIDDEN71#ref=PRIVATE8",
           "anifest/catalog-23/regional/2026/manifest/org's/cat ┃",
-          "alog.json?token=***&token=***#ref=***".padEnd(52) + "↓",
+          "alog.json?token=***&token=***#ref=***".padEnd(52) + "┃",
         ],
         19,
         "wrapped token leak",
@@ -3691,7 +3711,7 @@ const branches = [
         [
           "m?token=demo?private&token=HIDDEN71#ref=PRIVATE8",
           "anifest/catalog-23/regional/2026/manifest/m?token=* ┃",
-          "**&token=***#ref=***".padEnd(52) + "↓",
+          "**&token=***#ref=***".padEnd(52) + "┃",
         ],
         19,
         "wrapped query leak",

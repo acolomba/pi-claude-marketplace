@@ -625,6 +625,7 @@ Feature: Plugin TUI install results
       Autoupdate:  off
       ❯ Browse plugins (1)
       Update marketplace
+      Enable autoupdate
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -698,6 +699,7 @@ Feature: Plugin TUI install results
       Update marketplace
       Update plugins
       Reinstall plugins
+      Enable autoupdate
       Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
@@ -805,6 +807,7 @@ Feature: Plugin TUI install results
       Autoupdate:  off
       ❯ Browse plugins (1)
       Update marketplace
+      Enable autoupdate
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -878,6 +881,7 @@ Feature: Plugin TUI install results
       Update marketplace
       Update plugins
       Reinstall plugins
+      Enable autoupdate
       Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
@@ -1018,6 +1022,7 @@ Feature: Plugin TUI install results
       Update marketplace
       Update plugins
       Reinstall plugins
+      Enable autoupdate
       """
     When the user presses "Enter" in the plugin browser
     Then the plugin browser shows these rows:
@@ -1133,6 +1138,7 @@ Feature: Plugin TUI install results
       Update marketplace
       Update plugins
       Reinstall plugins
+      Enable autoupdate
       Changes applied. Reload now ^R
       """
     When the user presses "Escape" in the plugin browser
