@@ -449,8 +449,8 @@ export function notifyDiagnostic(
  * (comments-dropped, left-unchanged, override-kept, variables-missing,
  * credentials-blanked, tool-rules-unenforced, ca-file-removed,
  * entry-fields-dropped, server-name-taken, agent-grant-left-out,
- * option-blocked), at `"warning"` severity. An empty list emits nothing. The origin is the caller's run: a command, or the load
- * pass.
+ * agent-not-updated, option-blocked), at `"warning"` severity. An empty list
+ * emits nothing. The origin is the caller's run: a command, or the load pass.
  */
 export function notifyMcpConfigNotices(
   ctx: NotificationContext,

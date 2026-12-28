@@ -901,6 +901,15 @@ const MCP_CONFIG_NOTICE = Type.Union([
   ),
   Type.Object(
     {
+      kind: Type.Literal("agent-not-updated"),
+      scope: SCOPE,
+      plugin: Type.String(),
+      agent: Type.String(),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
       kind: Type.Literal("option-blocked"),
       ...MCP_SERVER_NOTICE_SUBJECT_FIELDS,
       marketplace: Type.String(),

@@ -990,12 +990,20 @@ test("D-PO5-03 / D-PO5-04: foldUnstageNotices drops the notices on a server with
       starts: true,
     },
   ];
+  // This notice names no server, so it stays.
+  const notUpdated = {
+    kind: "agent-not-updated",
+    scope: "project",
+    plugin: "a",
+    agent: "a:runner",
+  } as const;
   // `plugin_a_b_c_` is the key of the server `b_c` of `a` and of the server `c` of `a_b`.
   const notices: McpConfigNotice[] = [
     ...noticesOf("project", "a", "plugin_a_b_c_"),
     ...noticesOf("project", "a", "plugin_a_other_"),
     ...noticesOf("user", "a", "plugin_a_b_c_"),
     ...noticesOf("project", "a_b", "plugin_a_b_c_"),
+    notUpdated,
   ];
 
   // act
@@ -1011,6 +1019,7 @@ test("D-PO5-03 / D-PO5-04: foldUnstageNotices drops the notices on a server with
     ...noticesOf("project", "a", "plugin_a_other_"),
     ...noticesOf("user", "a", "plugin_a_b_c_"),
     ...noticesOf("project", "a_b", "plugin_a_b_c_"),
+    notUpdated,
   ]);
 });
 

@@ -8,7 +8,8 @@
 // `mcp-override-kept`, `mcp-variables-missing`, `mcp-credentials-blanked`,
 // `mcp-tool-rules-unenforced`, the four `mcp-ca-file-removed`,
 // `mcp-entry-fields-dropped`, the three `mcp-server-name-taken`, the three
-// `mcp-agent-grant-left-out` and the eight `mcp-option-blocked` blocks from
+// `mcp-agent-grant-left-out`, `mcp-agent-not-updated`, and the eight
+// `mcp-option-blocked` blocks from
 // docs/output-catalog.md and asserts that the tui text strategy emits each one
 // byte for byte, in one warning-severity call, with a non-empty summary line
 // followed by a blank line (AFILE-06, AVAR-04, AVAR-05, ANAME-07, D-PG9-14,
@@ -211,6 +212,15 @@ const CATALOG_NOTICE_ROWS: readonly CatalogNoticeRow[] = [
       serverTool: "mcp__plugin_demo_stub_",
       tools: ["echo"],
       starts: false,
+    },
+  },
+  {
+    state: "mcp-agent-not-updated",
+    notice: {
+      kind: "agent-not-updated",
+      scope: "user",
+      plugin: "demo",
+      agent: "demo:runner",
     },
   },
   {

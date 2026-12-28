@@ -7544,6 +7544,12 @@ test("AFILE-04: notices of every kind send one warning per kind in section order
       reason: "unset",
     },
     {
+      kind: "agent-not-updated",
+      scope: "user",
+      plugin: "hello",
+      agent: "hello:runner",
+    },
+    {
       kind: "agent-grant-left-out",
       scope: "user",
       plugin: "hello",
@@ -7655,6 +7661,10 @@ test("AFILE-04: notices of every kind send one warning per kind in section order
       ],
       [
         'MCP tools of an agent left out.\n\nAgent "hello:runner" from hello in the user scope does not get these tools of the server "plugin_hello_srv_": echo. The command, arguments, or address of the server hold a secret, so the server runs without an entry, and pi-subagents can give an agent only all tools of such a server. To give the agent all of them, name mcp__plugin_hello_srv_ in the tools of a pi-subagents agent override.',
+        "warning",
+      ],
+      [
+        'Agent not updated.\n\nAgent "hello:runner" from hello in the user scope was not brought up to date, because another Pi process or command was changing the same scope. Until then, pi-subagents can refuse to start it, or it can use an earlier option value. Run /reload.',
         "warning",
       ],
       [

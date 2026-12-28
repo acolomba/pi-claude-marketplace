@@ -5,6 +5,7 @@ import { listedToolNames as definingListedToolNames } from "../../../extensions/
 import { discoverPluginAgents as definingDiscoverPluginAgents } from "../../../extensions/pi-claude-marketplace/bridges/agents/discover.ts";
 import {
   needsAgentRewrite as definingNeedsAgentRewrite,
+  outdatedAgents as definingOutdatedAgents,
   rewriteAgents as definingRewriteAgents,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import {
@@ -17,6 +18,7 @@ import {
   listedToolNames,
   leftOutNotices,
   needsAgentRewrite,
+  outdatedAgents,
   prepareStagePluginAgents,
   rewriteAgents,
   unstagePluginAgents,
@@ -36,11 +38,13 @@ import { unstagePluginAgents as definingUnstagePluginAgents } from "../../../ext
 
 import type {
   AgentOptionsLookup as DefiningAgentOptionsLookup,
+  AgentRewriteInput as DefiningAgentRewriteInput,
   MemoryServersLookup as DefiningMemoryServersLookup,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/grant-rewrite.ts";
 import type * as AgentsBarrel from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
 import type {
   AgentOptionsLookup as BarrelAgentOptionsLookup,
+  AgentRewriteInput as BarrelAgentRewriteInput,
   MemoryServersLookup as BarrelMemoryServersLookup,
   PreparedAgentsStaging as BarrelPreparedAgentsStaging,
 } from "../../../extensions/pi-claude-marketplace/bridges/agents/index.ts";
@@ -51,6 +55,7 @@ type PreparedAgentsNoop = Extract<BarrelPreparedAgentsStaging, { kind: "noop" }>
 type PreparedAgentsStaged = Extract<BarrelPreparedAgentsStaging, { kind: "staged" }>;
 
 void (true satisfies Same<BarrelAgentOptionsLookup, DefiningAgentOptionsLookup>);
+void (true satisfies Same<BarrelAgentRewriteInput, DefiningAgentRewriteInput>);
 void (true satisfies Same<BarrelMemoryServersLookup, DefiningMemoryServersLookup>);
 void (true satisfies Same<BarrelPreparedAgentsStaging, DefiningPreparedAgentsStaging>);
 void (true satisfies Same<PreparedAgentsNoop["kind"], "noop">);
@@ -172,6 +177,19 @@ describe("needsAgentRewrite", () => {
 
     // assert
     assert.strictEqual(agentsNeedsAgentRewrite, expectedNeedsAgentRewrite);
+  });
+});
+
+describe("outdatedAgents", () => {
+  test("re-exports the defining binding", () => {
+    // arrange
+    const expectedOutdatedAgents = definingOutdatedAgents;
+
+    // act
+    const agentsOutdatedAgents = outdatedAgents;
+
+    // assert
+    assert.strictEqual(agentsOutdatedAgents, expectedOutdatedAgents);
   });
 });
 

@@ -70,8 +70,9 @@
 //   7. Silent: the locked pass debug-logs every candidate it leaves with a
 //      reason, and `needsAgentRewrite` debug-logs a candidate whose target
 //      fails containment or whose file it cannot read. Both write on the `mcp`
-//      channel, name the agent and never a value (D-PO1-09), and nothing
-//      reaches the user (RECON-05).
+//      channel, name the agent and never a value (D-PO1-09), and nothing here
+//      reaches the user (RECON-05). `outdatedAgents` gives a caller that did not
+//      get the lock the names for a notice of its own.
 
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
@@ -87,6 +88,7 @@ import { errorMessage, StateLockCompromisedError } from "../../shared/errors.ts"
 import { cleanupStaging } from "../../shared/fs-utils.ts";
 import { assertPathInside } from "../../shared/path-safety.ts";
 
+import { readGeneratedAgentGrants } from "./frontmatter.ts";
 import { GENERATED_AGENT_MARKER } from "./marker.ts";
 import { memoryGrantForm } from "./memory-grants.ts";
 import { nextOptionBody } from "./option-body.ts";
@@ -385,6 +387,23 @@ async function isRewritable(
   }
 }
 
+/** The rows of the scope's agents index that the locked pass would change; read without the lock. */
+async function rowsToRewrite(
+  locations: ScopedLocations,
+  input: AgentRewriteInput,
+): Promise<readonly AgentsIndexRow[]> {
+  const index = await loadAgentsIndex(locations);
+  if (hasCorruptRow(locations, index.corruptions)) {
+    return [];
+  }
+
+  const optionsOf = await optionsLookupFor(index.agents, input);
+  const rewritable = await Promise.all(
+    index.agents.map((row) => isRewritable(locations, row, { ...input, optionsOf })),
+  );
+  return index.agents.filter((_row, i) => rewritable[i]);
+}
+
 /**
  * MGRT-01 / D-PO2-05: true when the locked pass would change some row of the
  * scope's agents index: a row whose file needs the active grant form or a
@@ -395,16 +414,29 @@ export async function needsAgentRewrite(
   locations: ScopedLocations,
   input: AgentRewriteInput,
 ): Promise<boolean> {
-  const index = await loadAgentsIndex(locations);
-  if (hasCorruptRow(locations, index.corruptions)) {
-    return false;
-  }
+  return (await rowsToRewrite(locations, input)).length > 0;
+}
 
-  const optionsOf = await optionsLookupFor(index.agents, input);
-  const rewritable = await Promise.all(
-    index.agents.map((row) => isRewritable(locations, row, { ...input, optionsOf })),
-  );
-  return rewritable.includes(true);
+/** An agent, by its plugin and the name that its file declares, such as `demo:runner`. */
+export interface OutdatedAgent {
+  readonly plugin: string;
+  readonly agent: string;
+}
+
+/**
+ * D-PO5-04: the agents whose files the locked pass would change now, for a
+ * caller that did not get the lock. Reads without the lock, as
+ * `needsAgentRewrite` does.
+ */
+export async function outdatedAgents(
+  locations: ScopedLocations,
+  input: AgentRewriteInput,
+): Promise<readonly OutdatedAgent[]> {
+  const rows = await rowsToRewrite(locations, input);
+  return rows.map((row) => ({
+    plugin: row.plugin,
+    agent: readGeneratedAgentGrants(recordedForm(row).frontmatter).name,
+  }));
 }
 
 /** The change of a row and its file. */

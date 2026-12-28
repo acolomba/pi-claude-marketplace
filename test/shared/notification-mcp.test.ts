@@ -546,6 +546,24 @@ describe("composeMcpConfigNoticesText", () => {
     });
   }
 
+  test("D-PO5-04: an agent-not-updated line names the agent and the way out, with control characters escaped", () => {
+    // act
+    const text = composeMcpConfigNoticesText("agent-not-updated", [
+      {
+        kind: "agent-not-updated",
+        scope: "project",
+        plugin: "de\u202emo",
+        agent: "demo:run\u0007ner",
+      },
+    ]);
+
+    // assert
+    assert.strictEqual(
+      text,
+      'Agent not updated.\n\nAgent "demo:run\\u0007ner" from de\\u202emo in the project scope was not brought up to date, because another Pi process or command was changing the same scope. Until then, pi-subagents can refuse to start it, or it can use an earlier option value. Run /reload.',
+    );
+  });
+
   for (const scope of ["user", "project"] as const) {
     test(`D-PO5-03: the lines on a server's own text name the ${scope} scope and no file when the server has no entry`, () => {
       // arrange

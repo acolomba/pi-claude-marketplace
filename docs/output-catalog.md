@@ -6746,6 +6746,18 @@ Agent "demo:runner" from demo in the user scope does not get these tools of the 
 
 This notice goes through `notifyMcpConfigNotices`. It tells that an agent of a plugin does not get tools of a server that runs without an entry. pi-subagents reads the tools of a server from its entry, so without an entry it can give an agent all tools of the server or none, and this extension leaves the server out of the agent's list instead of giving it more than the plugin's author allowed. The first block stands for an agent whose `tools` names single tools of the server, and the notice's `tools` holds their names. The second stands for an agent whose `tools` grants the whole server while the agent denies one or more of its tools, and then the notice's `tools` is empty. When the notice's `starts` is false, the line has one more sentence (the third block), because pi-subagents refuses an agent whose list names no tool that it has. One line per agent and server. The line names the agent, the plugin, the scope, the adapter key, the tools, and the tool name that stands for all tools of the server, and it escapes control characters in the names. It names no file and shows no value. The notice follows the one on a taken server name. Every command that stages the agents of a plugin shows it: `install`, `update`, `reinstall`, and `enable`, run directly or inside `import`, `apply`, `reset`, a marketplace update, or a load with `autoapply`. `configure` and an `install` with `--config` show it too when the saved value takes the entry of a server away, and the agent's file then follows at the next `/reload`. A later save that leaves the agent's list as it is shows nothing more. The start of a session shows nothing. `info` repeats the sentence for as long as the agent's file holds the shorter list (see [info](#claudeplugin-info-pluginmarketplace)). Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
 
+### Agent not updated (D-PO5-04)
+
+<!-- catalog-state: mcp-agent-not-updated -->
+
+```text
+Agent not updated.
+
+Agent "demo:runner" from demo in the user scope was not brought up to date, because another Pi process or command was changing the same scope. Until then, pi-subagents can refuse to start it, or it can use an earlier option value. Run /reload.
+```
+
+This notice goes through `notifyMcpConfigNotices`. It tells that the generated file of an agent should change and could not, because another process or command held the lock of the scope. The file can still name an MCP server by an entry that is gone, or by the name that the other MCP implementation uses, and it can hold an earlier option value. A load sends the notice at its end, after a first try at the start of the session. No command sends it. A load that brings the files up to date shows nothing, and an agent file that you edited gets no line. When the load needed the lock too, its own row with `{lock held}` comes first. One line per agent. The line names the agent, the plugin, and the scope, and it escapes control characters in the names. It names no file and shows no value. The notice follows the one on MCP tools that an agent does not get. Severity: `warning`. The byte form is locked by `test/architecture/mcp-config-notices.test.ts` (NOT `test/architecture/catalog-uat/catalog-contract.test.ts`).
+
 ### MCP server left out (D-PG10-21, D-PG10-11)
 
 <!-- catalog-state: mcp-option-blocked-unreadable -->
