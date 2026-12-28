@@ -307,6 +307,7 @@ export interface MarketplaceEntry {
   readonly source: string;
   /** Tells one source from another. Nothing shows it. */
   readonly sourceKey: string;
+  readonly missingDownload?: boolean;
   readonly pluginCount: number | undefined;
   readonly unreadable?: ReturnType<typeof narrowProbeError>;
   readonly installedCount: number;

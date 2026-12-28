@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { isDeepStrictEqual } from "node:util";
 
 import { parsePluginSource, type ParsedSource } from "../../../domain/source.ts";
+import { missingMarketplaceDownload } from "../../../orchestrators/marketplace/add.ts";
 import { previewMarketplaceRemoval } from "../../../orchestrators/marketplace/removal-plan.ts";
 import {
   invalidStoredSourceScope,
@@ -194,7 +195,10 @@ async function readScope(
         source: marketplaceSource(source),
         sourceKey: sourceKey(source),
         installedCount: installedNames.length,
-        ...(catalog.pluginCount === undefined && { installedNames }),
+        ...(catalog.pluginCount === undefined && {
+          installedNames,
+          missingDownload: !!(await missingMarketplaceDownload(record)),
+        }),
         layer: layer(layers.current.marketplaces, layers.other.marketplaces, name),
         plugins: rows.map((row) => {
           const offer = offers.get(JSON.stringify([scope, name, row.name]));

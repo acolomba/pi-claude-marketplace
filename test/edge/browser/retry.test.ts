@@ -581,8 +581,12 @@ describe("retrySelection", () => {
           local: layer === "local",
         } as const;
         const markets = [market([], { scope, layer, ...ownKey, name: "tools" })];
+        const missing = [
+          market([], { scope, layer, ...ownKey, name: "tools", missingDownload: true }),
+        ];
 
         // act & assert
+        assert.equal(retrySelection(failed(add), missing), add);
         assert.equal(retrySelection(failed(add), markets), undefined);
         assert.equal(
           retryNotice(add, markets),

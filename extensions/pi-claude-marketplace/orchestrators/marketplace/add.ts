@@ -720,6 +720,19 @@ type RecordedSourceAction<U> =
       readonly declare: boolean;
     };
 
+/** The browser checks the same repair condition before retrying an Add. */
+export async function missingMarketplaceDownload(
+  record: ExtensionState["marketplaces"][string],
+): Promise<GitHubSource | UrlSource | HostedManifestSource | undefined> {
+  // ST-6 revalidated the stored source when the state loaded.
+  const source = record.source as ParsedSource;
+  if (source.kind === "github" || source.kind === "url" || source.kind === "hosted") {
+    return (await pathExists(record.marketplaceRoot)) ? undefined : source;
+  }
+
+  return undefined;
+}
+
 /**
  * D-PL5-17: Claude Code re-fetches a registered marketplace whose cache is
  * gone. A github, url, or hosted record whose checkout under `sources/<name>/`
@@ -731,12 +744,7 @@ type RecordedSourceAction<U> =
 async function repairableSource(
   record: MarketplaceRecord,
 ): Promise<GitHubSource | UrlSource | HostedManifestSource | undefined> {
-  // ST-6 revalidated the stored source when the state loaded.
   const source = record.source as ParsedSource;
-  if (source.kind === "github" || source.kind === "url" || source.kind === "hosted") {
-    return (await pathExists(record.marketplaceRoot)) ? undefined : source;
-  }
-
   const manifestPath = recordedManifestPath(record);
   if (source.kind === "path" && !(await pathExists(manifestPath))) {
     const missing: NodeJS.ErrnoException = new Error(
@@ -746,7 +754,7 @@ async function repairableSource(
     throw missing;
   }
 
-  return undefined;
+  return missingMarketplaceDownload(record);
 }
 
 /** The marketplace an add recorded, or declared in the target layer. */

@@ -1076,6 +1076,12 @@ cases.push(
     "Only Pi can retain an installed plugin after both declaration files stop naming it.",
   ),
   route(
+    "AD8-repair",
+    catalog([tools(user)], [app]),
+    "X Right Right Ctrl+N Back Exit",
+    "Only Pi can lose a registered download and retry its repair after a temporary host failure.",
+  ),
+  route(
     "RM3",
     needed([
       ["app", ["lib"]],
@@ -4016,6 +4022,11 @@ const branches = [
     "remove-marketplace",
     "A plugin declared in neither configuration stays without a Local declaration",
     [["RM4-neither", [], 10, "stale acceptance"]],
+  ],
+  [
+    "add-marketplace",
+    "Retry repairs the missing checkout of a declared marketplace",
+    [["AD8-repair", [], 15, "stale acceptance"]],
   ],
   [
     "remove-marketplace",

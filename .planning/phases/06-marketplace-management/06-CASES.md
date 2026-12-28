@@ -9,7 +9,7 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | Feature | Cases |
 | --- | --- |
 | [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project, BS4-action, BS4-retry |
-| [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-needed, AD12-closed, AD12-left |
+| [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-needed, AD12-closed, AD12-left, AD8-repair |
 | [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value, MV1, MV1-none, MV3, MV4, MJ1 |
 | [remove-marketplace.feature](../../../features/plugin/tui/remove-marketplace.feature) | RM1, RM1-data, RM2, RM3, RM4, RM5-warns, RM5-refused, RM6, RM6-config, RM7-refused, RM7-goes, RM8, RM8-twin, RM8-left, RM9, RM10, RM10-closed, RM10-part, RM4-neither |
 | [marketplace-autoupdate.feature](../../../features/plugin/tui/marketplace-autoupdate.feature) | AU1, AU1-left, AU2, AU3-now, AU3-already, AU4-scope, AU4-local, AU5, AU5-empty, AU6, AU6-partial, AU4-base, AU3-refresh |
@@ -111,7 +111,7 @@ BS2-left and BS2-closed run only in Pi, because an operation of the pin ends at 
 
 A record counts as the source when its hash is the same, whatever its name is. A source that only the other configuration of the scope declares keeps Retry. The row of the work is `Adding ../home/marketplaces/tools…`. The row, the message and the shown command hide a password or a token.
 
-Each dependency list names three plugins at most, followed by `and N more`. The same rules apply to Bootstrap. After a fresh read finds the requested source in the chosen configuration, Retry reports the marketplace is already added in that scope. For Bootstrap any scope suffices and the result omits the scope. Neither runs a second command.
+Each dependency list names three plugins at most, followed by `and N more`. The same rules apply to Bootstrap. After a fresh read finds the requested source in the chosen configuration and any required download is present, Retry reports the marketplace is already added in that scope. For Bootstrap any scope suffices and the result omits the scope. Neither runs a second command.
 
 Retry opens the form with the source and the choices of the first attempt and runs at once. A success leads to the list of messages, and a new failure keeps the form.
 
@@ -176,9 +176,9 @@ A field of Local wins over the same field of Base (LAYER-09). So the page takes 
 
 `MarketplaceEntry.layer` is one of `none`, `base`, `local` and `both`. The page and Info show the same name, scope, configurations, source and autoupdate value. Info keeps the full source. A missing declaration gets its own warning. A failed read gives only one of the five reasons from `narrowProbeError`. Available reads `unknown` while the installed names still come from that scope. A broken catalog keeps its actions.
 
-The form for two declarations opens on the configuration that decides the current value, or Base for the default. The verb stays when the choice changes. A missing declaration closes the form. In the bulk form, each scope counts once per declared marketplace, by its effective value. Local only counts records with a Local declaration. The typed command for All also brings a differing Base into line when Local already has the requested value. That write leaves the effective count unchanged.
+The form for two declarations opens on the configuration that decides the current value, or Base for the default. The verb stays when the choice changes. A missing declaration closes the form. In the bulk form, each scope counts once per declared marketplace, by its effective value. Local only counts records with a Local declaration. The typed command for All also brings a differing Base into line when Local already has the requested value. The note names the additional Base writes without changing the effective count.
 
-The result names the file for a choice and the scope for a twin with one declaration. When Local overrides a Base change or skip, the result ends with `Local keeps it off.` or `Local keeps it on.` A bulk change names one scope or both, with `(Local)` for Local only. An idempotent result says `already on` or `already off`. A failed Project stops User. A failed User follows the Project result. Retry repeats the command while a target still needs the requested value. A missing record or declaration has no Retry. No switch requires a reload.
+The result names the file for a choice and the scope for a twin with one declaration. When the new read shows an explicit Local override after a Base change or skip, the result ends with `Local keeps it off.` or `Local keeps it on.` A bulk change names one scope or both, with `(Local)` for Local only. An idempotent result says `already on` or `already off`. An empty bulk result succeeds without Retry. A partial failure lists completed changes in the failing scope. A failed Project stops User. A failed User follows the Project result. Retry repeats the command while a target still needs the requested value. A missing record or declaration has no Retry. No switch requires a reload.
 
 | Case | What the user sees and what changes | Fault |
 | --- | --- | --- |
@@ -234,7 +234,7 @@ The changed routes that show marketplace actions also check the new last row. En
 
 ### What the command compares
 
-The browser passes the set of plugin keys it showed and whether the question covered just one declaration. The typed command passes no expectation. Under the state lock, after checking the command's own refusals and before touching any plugin, the command refuses an additional key or a change from one declaration to the whole record. A narrower removal, fewer keys, a different order or different holders can proceed. The browser reads a fresh question on a changed preview.
+The browser passes the source identity, the physical declarations and plugin keys it showed, and whether the question covered just one declaration. The typed command passes no expectation. Under the state lock, after checking the command's own refusals and before touching any plugin, the command refuses a replacement source, an additional declaration or key, a change from a layer removal to a full removal, or deletion of the whole data directory when the preview retained records. A narrower removal, fewer keys, a different order or different holders can proceed. The browser reads a fresh question on a changed preview.
 
 ### Ends and reference words
 
@@ -485,6 +485,8 @@ The following cases have an injected assertion failure and a clean rerun. They l
 
 ## Review cases
 
+The fault runs for the new review cases replace the decisive message with a false success (`stale acceptance`). RM1-data and RM6-config instead drop the data warning and extra declaration respectively. AD11 keeps its `leaked source` fault. The clean runs keep those rows intact.
+
 - RM1-data runs only in Pi. It cancels, checks the file saved by an earlier uninstall with `--keep-data`, then removes the marketplace and checks that its data directory is gone. For full removals the reference supplies the warning about all saved data because the prototype has no such directory.
 - RM6-config runs only in Pi. Another terminal declares the marketplace and then adds an unapplied Local plugin key while the question is open.
 - AD11 now includes a second question mark in the token. Retry must still reach the exact mapped address, and raw terminal events must hide the suffix everywhere outside the Source field.
@@ -492,9 +494,10 @@ The following cases have an injected assertion failure and a clean rerun. They l
 - MU5-refused runs only in Pi. It checks the state generation again when the user submits a bulk update.
 - The dependency installer throwing after an update is an internal fault. The marketplace result tests use the captured command error after both kinds of successful row, with and without a retry target. The typed update tests cover the throw itself.
 - AU5-empty runs only in Pi. The fixture removes the last Local declaration while the bulk autoupdate form is open.
-- AU6-partial runs only in Pi. Pi can refuse to replace a linked Local file after writing the Base configuration.
-- The linked Local file makes the second write fail after the Base change. The typed and browser tests both check that the command keeps its first write.
-- AU4-base runs only in Pi. Pi writes Base for another marketplace while its Local value stays on.
-- AU3-refresh runs only in Pi. Pi can lose the User configuration while applying a Project setting.
+- AU6-partial runs only in Pi. A linked Local file makes the second write fail after the Base change. The typed and browser tests both check that the command keeps its first write.
+- AU4-base runs only in Pi. The scenario checks the extra Base write while the Local value stays on.
+- AU3-refresh runs only in Pi. The scenario makes User unreadable while applying a Project setting.
 - A handler fixture makes Local unreadable after a Base write and before the browser reads the new settings. The result keeps the refresh warning and makes no claim about Local.
-- RM4-neither runs only in Pi. Pi can retain an installed plugin after both declaration files stop naming it.
+- RM4-neither runs only in Pi. It checks the reason for keeping an installation after both files stop naming it.
+- AD8-repair runs only in Pi. It removes a registered checkout, makes the host unavailable and retries the download after the host recovers.
+- RM10-part keeps its `missing failed plugin` fault. On Retry the question lists the remaining installation and the Base declaration left behind by the successful uninstall.

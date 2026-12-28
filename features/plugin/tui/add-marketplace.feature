@@ -779,3 +779,28 @@ Feature: Plugin TUI add marketplace
       """
     When the user presses "Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
+
+  Scenario: Retry repairs the missing checkout of a declared marketplace
+    Given the marketplace "tools" is published as a url source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user scope has lost the checkout of the marketplace "tools"
+    Given the git host answers 404 for the marketplace "tools"
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Ctrl+N" in the plugin browser
+    When the user pastes "https://{git host}/acme/tools.git" in the plugin browser
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "⊘ Add marketplace failed: source missing." and "‹ Add marketplace" without reload
+    When the user presses "Escape Right Enter" in the plugin browser
+    Then the message offers these actions:
+      """
+      ❯ Retry
+      Dismiss message
+      """
+    When the git host serves the marketplace "tools" again
+    When the user presses "Enter" in the plugin browser
+    Then the browser reports "❯ ✓ Marketplace tools was already added. Downloaded it again." and "Add marketplace failed: source missing." without reload
+    When the user presses "Enter Enter" in the plugin browser
+    Then the browser reports "Available:   1 plugin" and "❯ Browse plugins (1)" without reload

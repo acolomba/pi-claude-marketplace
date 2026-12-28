@@ -330,7 +330,9 @@ function addedMarket(
 
   const { scope, local } = command;
   const key = sourceKey(parsePluginSource(command.source));
-  return markets.find((m) => m.scope === scope && m.sourceKey === key && isDeclared(m, local));
+  return markets.find(
+    (m) => m.scope === scope && m.sourceKey === key && isDeclared(m, local) && !m.missingDownload,
+  );
 }
 
 /** What a fresh read found when another command finished the same work. */
@@ -349,7 +351,7 @@ export function retryNotice(selection: Selection, markets: readonly MarketplaceE
 
 /**
  * Whether nobody needs a command again that adds a marketplace. Any scope can have the one of
- * Bootstrap. An Add is done when the configuration that it names declares its source.
+ * Bootstrap. An Add also needs the download that its declaration names.
  */
 export function isAdded(
   markets: readonly MarketplaceEntry[],

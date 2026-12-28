@@ -957,6 +957,7 @@ Feature: Plugin TUI remove marketplace
       Remove the final marketplace declaration and its plugin declarations from both Base and Local.
       Will uninstall:
       lib@tools
+      Remove plugin declaration from Base: app@tools.
       Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
       Reload after removal to update the active session.
       Cancel    Remove
