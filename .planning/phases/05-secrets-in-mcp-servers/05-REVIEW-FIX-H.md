@@ -53,6 +53,39 @@ Reproduced in real Pi with pi-subagents: without the fix, the launch of `demo:ru
 2. **The notice also covers earlier option values and a switch of the MCP implementation**, because the same step writes them. Its text therefore names both effects. Alternative: a notice only for a lost entry. Cost: low.
 3. **The notice does not repeat for a lock that is free again at the end of the load.** The second run repairs the file then, so there is nothing to say.
 
+## After the review
+
+A review of `ef6d78f4` found that the notice `agent-not-updated` also showed when nothing was wrong. Commit `fbcdf8fc` corrects that. Its base is `de85fbd2`.
+
+### Findings and changes
+
+1. **A right file was named.** With a held lock, the run at the end of the load named an agent whose file was right and whose index row alone was behind. In two loads at once, the loser named an agent that the winner repaired a moment later (30 of 30 runs).
+   - `outdatedAgents` now names only an agent whose file text would change. `needsAgentRewrite` still counts the index rows, so a later pass repairs them.
+   - The run at the end of the load tries a held lock three times, 100 ms apart, before it names an agent. It tries only when a file or a row must change. The lock keeps `retries: 0`. The wait is a parameter, so no unit test sleeps.
+2. **The run at `session_start` collected the names and dropped them.** Now only the run at the end of a load collects them.
+3. **The notice also showed without pi-subagents.** Now that run neither waits nor names an agent when pi-subagents is not loaded.
+4. **`docs/output-catalog.md` said that an edited agent file gets no line.** An agent with an edited text is named when its grant must change, and it keeps the text. An agent with an edited frontmatter gets no line. The text now says both.
+5. **`.planning/codebase/ARCHITECTURE.md`** named only `session_start` for the step in the MCP session steps and in the first paragraph of the load flow. Both now name the end of the load too.
+
+### Evidence
+
+- Two new scenarios in `features/mcp-server/agent-grants.feature`: a right file with an index row that is behind, and a load without pi-subagents. Each failed without its change.
+- Six new unit tests, and one with a more exact title. With the filter of `outdatedAgents`, the waits, or the check for pi-subagents switched off, the tests of that part failed. A new test also pins that an edited text is named only when the grant must change; it describes behavior that did not change.
+- The two cases of the reviewer show no notice: no message for the right file, and 0 of 30 runs with two loads at once.
+- `agent-grants.feature` and `features/agent/options.feature`: 41 scenarios passed under the `adapter` profile. `agent-grants.feature` alone: 12 passed under `builtin`.
+- The commit hook (`check:commit`) passed.
+- Not run: `npm run check:merge`, `npm run test:integration`, and the rest of the cucumber suite.
+
+### Deviations
+
+- The end of the load can take up to 200 ms longer for each scope while another process holds its lock and something must change.
+- Files outside the findings: `docs/agents-compatibility.md`, `docs/mcp-compatibility.md`, and the row D-MB-03 in `PROJECT.md`, because they describe the tries.
+
+### Questionable decisions
+
+1. **Without pi-subagents, the run also does not wait.** The file then follows at the next load. Alternative: wait and stay silent. That delays a load for a file that nothing reads. Cost to change: low.
+2. **A lock that is held for more than 200 ms still gives the notice, also when its holder repairs the file later.** A longer wait would delay each such load. Cost to change: low, one constant.
+
 ## Threat Flags
 
 None -- no security-relevant surface outside the plan's `<threat_model>` was introduced. The new notice holds the names of the agent and the plugin only, goes through the credential redaction, and never holds an option value (D-PO1-09).
