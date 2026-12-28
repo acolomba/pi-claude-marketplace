@@ -3356,6 +3356,13 @@ test("PBM-06: refuses a new plugin under the lock before deleting any data", asy
     plugins: { app: pluginRecord(), extra: pluginRecord() },
   });
   const before = await readFile(locations.stateJsonPath);
+  const preview = await previewMarketplaceRemoval({
+    name: "tools",
+    scope: "project",
+    local: false,
+    cwd,
+  });
+  assert.equal(preview.kind, "known");
   const notification = notificationBoundary(1);
   const facts: unknown[] = [];
   const args = {
@@ -3366,7 +3373,7 @@ test("PBM-06: refuses a new plugin under the lock before deleting any data", asy
     cwd,
     name: "tools",
     scope: "project",
-    expected: { layerOnly: false, removed: ["app@tools"] },
+    expected: { ...preview, removed: ["app@tools"] },
     onOutcome(fact: unknown) {
       facts.push(fact);
     },

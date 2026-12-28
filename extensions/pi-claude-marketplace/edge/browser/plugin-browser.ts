@@ -1732,7 +1732,13 @@ export class PluginBrowser {
       this.reading = false;
       const expected =
         preview.kind === "known"
-          ? { layerOnly: preview.layerOnly, removed: preview.removed }
+          ? {
+              layerOnly: preview.layerOnly,
+              removed: preview.removed,
+              kept: preview.kept,
+              sourceKey: preview.sourceKey,
+              declarations: preview.declarations,
+            }
           : undefined;
       const page: RemoveQuestion = {
         kind: "market-remove",

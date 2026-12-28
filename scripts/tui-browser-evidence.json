@@ -325,6 +325,7 @@
   ["RM10-closed","adapter","5306c5512c610e9f821261e89457137470da0494fdb7a031b233d48b338b9e66",26,"the plugin browser shows these rows:","lost notice","plugin/picker.steps.ts:352",26],
   ["RM10-part","adapter","ca4e28ea3bcc07bb84f4787cec98c772e9da2ac445504f907bacd20f6200c1ff",13,"the browser reports \"⊘ Remove marketplace failed for tools. Uninstalled: app. Failed: lib. See Messages.\" and \"Installed:   lib\" with reload","missing failed plugin","plugin/picker.steps.ts:681",30],
   ["RM1-data","adapter","011f47a778d1c9d0947504742bd4867aa2b0759deac0a2764da1e4f7232b4467",9,"the plugin browser shows these rows:","missing saved data warning","plugin/picker.steps.ts:352",15],
+  ["RM6-config","adapter","12fcffb8bd4db37b41adc4d250d3835f27ad07e2107b6e70af298073ae2bd33d",19,"the plugin browser shows these rows:","missing extra","plugin/picker.steps.ts:352",19],
   ["Y1-fetch","adapter","e062923411711a58640ded540c9b441c4be8a57de13c37cf8322bfc455f8ef0b",10,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",17],
   ["Y6-market","adapter","08dc04bfe477e740dff3ae68b163360ace59cfcedf995a752ed5af744161ec5c",12,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",20],
   ["J4-fail","adapter","5f6449e776acfe67e49c636564f53425539d60c79f78c607c91ed8d0b7e727ab",12,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",19],

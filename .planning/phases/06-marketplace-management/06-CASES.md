@@ -485,3 +485,4 @@ The following cases have an injected assertion failure and a clean rerun. They l
 ## Review cases
 
 - RM1-data runs only in Pi. It cancels, checks the file saved by an earlier uninstall with `--keep-data`, then removes the marketplace and checks that its data directory is gone. For full removals the reference supplies the warning about all saved data because the prototype has no such directory.
+- RM6-config runs only in Pi. Another terminal declares the marketplace and then adds an unapplied Local plugin key while the question is open.

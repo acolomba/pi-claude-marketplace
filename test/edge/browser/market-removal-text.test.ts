@@ -14,6 +14,8 @@ const command = {
 } as const;
 const known = {
   kind: "known",
+  sourceKey: "tools",
+  declarations: [],
   layerOnly: false,
   removed: [],
   held: [],
@@ -118,6 +120,30 @@ test("the question marks disabled holders and warns only about enabled ones", ()
     "Plugins that still need them keep loading. The next /claude:plugin apply disables them while tools is missing.",
     "Reload after removal to update the active session.",
   ]);
+});
+
+test("the question names each unapplied declaration in the layer that loses it", () => {
+  // arrange
+  const declarations = [
+    { layer: "Local", sourceKey: undefined, plugins: ["extra@tools", "app@tools", "lib@tools"] },
+  ] as const;
+  const preview = {
+    ...known,
+    declarations,
+    removed: ["app@tools"],
+    kept: [{ key: "lib@tools", neededBy: ["top@spare"] }],
+  };
+
+  // act
+  const question = marketRemovalQuestion(preview, command);
+
+  // assert
+  assert.deepEqual(
+    question.lines.filter(
+      (line) => typeof line === "string" && line.startsWith("Remove plugin declaration"),
+    ),
+    ["Remove plugin declaration from Local: extra@tools."],
+  );
 });
 
 test("a record without a declaration can still have an installation or be empty", () => {

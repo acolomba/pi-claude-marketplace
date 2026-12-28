@@ -1011,6 +1011,12 @@ cases.push(
     "Only Pi keeps files from an earlier uninstall.",
   ),
   route(
+    "RM6-config",
+    catalog([tools(project)], [app]),
+    "X Right Right Enter End Enter Back Back Exit",
+    "Another terminal declares the marketplace and then adds an unapplied Local plugin key while the question is open.",
+  ),
+  route(
     "RM3",
     needed([
       ["app", ["lib"]],
@@ -3911,6 +3917,11 @@ const branches = [
     "remove-marketplace",
     "Removal warns about data saved by a previous uninstall",
     [["RM1-data", [], 9, "missing saved data warning"]],
+  ],
+  [
+    "remove-marketplace",
+    "A removal asks again for a new declaration and an unapplied plugin",
+    [["RM6-config", [], 19, "missing extra"]],
   ],
   [
     "remove-marketplace",

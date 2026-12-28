@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, test, type TestContext } from "node:test";
 
+import { pathSource } from "../../../extensions/pi-claude-marketplace/domain/source.ts";
 import {
   checkMarketplaceRemoval,
   RemovalChangedError,
@@ -35,7 +37,10 @@ async function fixture(t: TestContext, plugins: Record<string, Seed> = {}) {
       return [plugin, value.dependency ? { ...row, provenance: "dependency" as const } : row];
     }),
   );
-  const record = marketplaceRecord("tools", "project", cwd, records);
+  const record = {
+    ...marketplaceRecord("tools", "project", cwd, records),
+    source: pathSource(cwd),
+  };
   const manifest = {
     name: "tools",
     plugins: Object.entries(plugins).map(([name, value]) => ({
@@ -67,6 +72,12 @@ function config(...plugins: string[]) {
   } as const;
 }
 
+function sourceDigest(source: unknown): string {
+  return createHash("sha256").update(JSON.stringify(source)).digest("hex");
+}
+
+const declarationKey = createHash("sha256").update("./tools").digest("hex");
+
 describe("readMarketplaceRemoval", () => {
   test("an undeclared record and a reconcile both take every explicit plugin", async (t) => {
     const args = await fixture(t, { app: {} });
@@ -85,6 +96,22 @@ describe("readMarketplaceRemoval", () => {
     await writeFile(args.locations.baseConfigJsonPath, JSON.stringify(config()));
     await assert.rejects(readMarketplaceRemoval({ ...args, targetIsLocal: true }), LayerGateStop);
   });
+  test("a full removal includes unapplied keys from a layer without the marketplace", async (t) => {
+    // arrange
+    const args = await fixture(t);
+    const plugins = { "extra@tools": { enabled: true }, "app@spare": { enabled: false } };
+    await writeFile(args.locations.localConfigJsonPath, JSON.stringify({ plugins }));
+
+    // act
+    const plan = await readMarketplaceRemoval({ ...args, target: config() });
+
+    // assert
+    assert.deepStrictEqual(plan.declarations, [
+      { layer: "Base", sourceKey: declarationKey, plugins: [] },
+      { layer: "Local", sourceKey: undefined, plugins: ["extra@tools"] },
+    ]);
+  });
+
   test("an invalid second configuration stops the calculation", async (t) => {
     const args = await fixture(t);
     await writeFile(args.locations.localConfigJsonPath, "{");
@@ -176,6 +203,8 @@ describe("previewMarketplaceRemoval", () => {
     } as const;
     assert.deepEqual(await previewMarketplaceRemoval(query), {
       kind: "known",
+      sourceKey: sourceDigest([record.source, record.marketplaceRoot]),
+      declarations: [{ layer: "Local", sourceKey: declarationKey, plugins: ["app@tools"] }],
       layerOnly: false,
       removed: ["app@tools", "lib@tools"],
       unused: ["lib@tools"],
@@ -202,6 +231,8 @@ describe("previewMarketplaceRemoval", () => {
     } as const;
     assert.deepEqual(await previewMarketplaceRemoval(query), {
       kind: "known",
+      sourceKey: sourceDigest([record.source, record.marketplaceRoot]),
+      declarations: [{ layer: "Base", sourceKey: undefined, plugins: [] }],
       layerOnly: false,
       removed: ["app@tools"],
       undeclared: true,
@@ -215,6 +246,48 @@ describe("previewMarketplaceRemoval", () => {
 });
 
 describe("checkMarketplaceRemoval", () => {
+  test("only the same source and a subset of the accepted physical declarations may go", () => {
+    // arrange
+    const base = {
+      layer: "Base",
+      sourceKey: "original",
+      plugins: ["app@tools", "lib@tools"],
+    } as const;
+    const accepted = {
+      layerOnly: false,
+      sourceKey: "record",
+      declarations: [base],
+      removed: [],
+      kept: [],
+    };
+    const retained = { ...accepted, kept: [{ key: "lib@tools", neededBy: ["app@spare"] }] };
+
+    // act & assert
+    assert.doesNotThrow(() => {
+      checkMarketplaceRemoval(
+        { ...accepted, declarations: [{ ...base, sourceKey: undefined, plugins: ["lib@tools"] }] },
+        accepted,
+      );
+    });
+    assert.throws(() => {
+      checkMarketplaceRemoval({ ...accepted, sourceKey: "other" }, accepted);
+    }, RemovalChangedError);
+    assert.throws(() => {
+      checkMarketplaceRemoval(
+        { ...accepted, declarations: [{ ...base, sourceKey: "other" }] },
+        accepted,
+      );
+    }, RemovalChangedError);
+    assert.throws(() => {
+      checkMarketplaceRemoval(
+        { ...accepted, declarations: [{ ...base, layer: "Local", sourceKey: undefined }] },
+        accepted,
+      );
+    }, RemovalChangedError);
+    assert.throws(() => {
+      checkMarketplaceRemoval(accepted, retained);
+    }, RemovalChangedError);
+  });
   for (const [reason, layerOnly, removed, expectedLayer, accepted] of [
     ["a new plugin", false, ["extra@tools"], false, false],
     ["an extra dependency in a layer", true, ["app@tools", "extra@tools"], true, false],
@@ -225,9 +298,15 @@ describe("checkMarketplaceRemoval", () => {
   ] as const) {
     test((accepted ? "allows " : "refuses ") + reason, () => {
       // arrange
-      const expected = { layerOnly: expectedLayer, removed: ["app@tools", "lib@tools"] };
+      const expected = {
+        sourceKey: "tools",
+        declarations: [],
+        kept: [],
+        layerOnly: expectedLayer,
+        removed: ["app@tools", "lib@tools"],
+      };
       const check = () => {
-        checkMarketplaceRemoval({ layerOnly, removed, kept: [] }, expected);
+        checkMarketplaceRemoval({ ...expected, layerOnly, removed }, expected);
       };
 
       // act & assert
@@ -298,6 +377,8 @@ describe("readNeeders", () => {
     // assert
     assert.deepStrictEqual(preview, {
       kind: "known",
+      sourceKey: sourceDigest([record.source, record.marketplaceRoot]),
+      declarations: [{ layer: "Base", sourceKey: undefined, plugins: [] }],
       layerOnly: false,
       undeclared: true,
       held: [],
@@ -331,6 +412,8 @@ describe("readNeeders", () => {
         // assert
         assert.deepStrictEqual(preview, {
           kind: "known",
+          sourceKey: sourceDigest([record.source, record.marketplaceRoot]),
+          declarations: [{ layer: "Base", sourceKey: declarationKey, plugins: ["lib@tools"] }],
           held: disabled ? [] : [{ plugin: "lib", dependents: ["off@tools"] }],
           layerOnly: true,
           removed: ["lib@tools"],

@@ -150,6 +150,8 @@ function setup(
         kept: [],
         held: [],
         unused: [],
+        sourceKey: "tools",
+        declarations: [],
         layerOnly: false,
       }),
     ...overrides,
@@ -12184,6 +12186,8 @@ describe("Every end of a change has a message", () => {
           kept: [],
           held: [],
           unused: [],
+          sourceKey: "tools",
+          declarations: [],
           layerOnly: false,
         }),
       perform: () =>
@@ -12225,6 +12229,8 @@ describe("Every end of a change has a message", () => {
               kept: [],
               held: [],
               unused: [],
+              sourceKey: "tools",
+              declarations: [],
               layerOnly: true,
             }
           : { kind: "blocked", declarer: "lib@tools" };
@@ -12332,6 +12338,8 @@ describe("Every end of a change has a message", () => {
             Promise.resolve({
               kind: "known",
               removed,
+              sourceKey: "tools",
+              declarations: [],
               layerOnly: false,
               held: [],
               unused: [],

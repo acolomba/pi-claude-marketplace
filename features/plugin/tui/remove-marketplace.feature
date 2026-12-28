@@ -998,3 +998,48 @@ Feature: Plugin TUI remove marketplace
     When the user presses "Enter Right Enter" in the plugin browser
     Then the browser reports "✓ Removed marketplace tools." and "No marketplaces. Add one or run Bootstrap." without reload
     Then the project scope holds no data directory for the marketplace "tools"
+
+  Scenario: A removal asks again for a new declaration and an unapplied plugin
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name  | version |
+      | extra | 1.0.0   |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has deleted the config files of the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Enter" in the plugin browser
+    Then the browser reports "No configuration declares this marketplace. This removes what is left of it." and "Cancel    Remove" without reload
+    When the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope project"
+    When both scopes' declarations and staged files are remembered
+    When the user presses "Right Enter" in the plugin browser
+    Then both scopes' declarations and staged files are unchanged
+    Then the removal question highlights "Cancel"
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      No plugin of this marketplace is installed in this scope.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
+      Cancel    Remove
+      ⊘ Removal preview changed. Review it again. See Messages.
+      """
+    When a config in scope project and layer local, with this text:
+      """
+      {"schemaVersion":1,"plugins":{"extra@tools":{"enabled":true}}}
+      """
+    When both scopes' declarations and staged files are remembered
+    When the user presses "Right Enter" in the plugin browser
+    Then both scopes' declarations and staged files are unchanged
+    Then the removal question highlights "Cancel"
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      No plugin of this marketplace is installed in this scope.
+      Remove plugin declaration from Local: extra@tools.
+      Delete all marketplace data, including plugin data kept with --keep-data. No Keep data option.
+      Cancel    Remove
+      ⊘ Removal preview changed. Review it again. See Messages.
+      """

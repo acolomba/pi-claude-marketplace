@@ -319,7 +319,13 @@ for (const broken of [false, true]) {
         one: pluginRecord(path.join(cwd, "one"), true),
         off: pluginRecord(path.join(cwd, "off"), false),
       });
-      const expected = { layerOnly: false, removed: ["lib@tools"] };
+      const expected = {
+        sourceKey: "tools",
+        declarations: [],
+        kept: [],
+        layerOnly: false,
+        removed: ["lib@tools"],
+      };
       const command = {
         action: "marketplace remove",
         marketplace: "tools",

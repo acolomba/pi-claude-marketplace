@@ -1150,7 +1150,16 @@ for (const local of [true, false]) {
       scope: "project",
       local,
     } as const;
-    const message = failed({ ...command, expected: { layerOnly: false, removed: ["app@tools"] } });
+    const message = failed({
+      ...command,
+      expected: {
+        sourceKey: "tools",
+        declarations: [],
+        kept: [],
+        layerOnly: false,
+        removed: ["app@tools"],
+      },
+    });
     const replacement = market([], { sourceKey: "replacement", layer: local ? "local" : "base" });
     const other = market([], { layer: local ? "base" : "local" });
     const orphan = market([], { layer: "none" });

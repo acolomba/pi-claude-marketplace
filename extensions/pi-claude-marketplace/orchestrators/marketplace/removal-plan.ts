@@ -1,4 +1,5 @@
 /** @fileoverview The offline decisions shared by a marketplace removal and its preview. */
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 import {
@@ -51,6 +52,11 @@ export class LayerGateStop extends Error {
  * record. `entries` are the plugin records to unstage.
  */
 export interface ExplicitRemoval {
+  readonly declarations: readonly {
+    readonly layer: "Base" | "Local";
+    readonly sourceKey: string | undefined;
+    readonly plugins: readonly string[];
+  }[];
   readonly layerOnly: boolean;
   readonly entries: readonly (readonly [string, PluginInstallRecord])[];
 }
@@ -59,8 +65,12 @@ export interface ExplicitRemoval {
  * The full remove unstages every explicit record; the dependency records under
  * the marketplace follow the retention rule in `planMarketplaceRemoval`.
  */
-function fullRemovePlan(record: MarketplaceStateRecord): ExplicitRemoval {
+function fullRemovePlan(
+  record: MarketplaceStateRecord,
+  declarations: readonly DeclarationRemoval[] = [],
+): ExplicitRemoval {
   return {
+    declarations,
     layerOnly: false,
     entries: Object.entries(record.plugins).filter(([, plugin]) => !isDependencyRecord(plugin)),
   };
@@ -68,6 +78,26 @@ function fullRemovePlan(record: MarketplaceStateRecord): ExplicitRemoval {
 
 function isDependencyRecord(plugin: PluginInstallRecord): boolean {
   return plugin.provenance === "dependency";
+}
+
+type DeclarationRemoval = ExplicitRemoval["declarations"][number];
+
+// Only a digest of the source reaches the confirmation and Messages.
+function identity(source: string): string {
+  return createHash("sha256").update(source).digest("hex");
+}
+
+function declarationsIn(
+  config: ScopeConfig,
+  marketplace: string,
+  local: boolean,
+): DeclarationRemoval {
+  const entry = ownValue(config.marketplaces, marketplace);
+  return {
+    layer: local ? "Local" : "Base",
+    sourceKey: entry && identity(entry.source),
+    plugins: Object.keys(config.plugins ?? {}).filter((key) => key.endsWith("@" + marketplace)),
+  };
 }
 
 /**
@@ -112,11 +142,18 @@ async function planStandaloneRemove(args: {
     });
   }
 
+  const target = declarationsIn(args.target, args.marketplace, targetIsLocal);
   if (verdict.kind !== "declared" || other.status !== "valid" || verdict.other === "silent") {
-    return fullRemovePlan(args.record);
+    const declarations = [target];
+    if (other.status === "valid") {
+      declarations.push(declarationsIn(other.config, args.marketplace, !targetIsLocal));
+    }
+
+    return fullRemovePlan(args.record, declarations);
   }
 
   return {
+    declarations: [target],
     layerOnly: true,
     entries: layerRemovalEntries(args.record, args.target, other.config, args.marketplace),
   };
@@ -224,7 +261,7 @@ function heldRemovals(
 }
 
 /** The ordered cascade and the declarations that can prevent it. */
-export interface RemovalPlan extends ExplicitRemoval, RemoveFact {
+export interface RemovalPlan extends ExplicitRemoval, MarketRemovalExpectation {
   readonly index: DeclarationIndex;
   readonly dependencies: ExplicitRemoval["entries"];
   readonly held: readonly HeldRemoval[];
@@ -264,6 +301,7 @@ function planMarketplaceRemoval(
     }));
   return {
     ...plan,
+    sourceKey: identity(JSON.stringify([record.source, record.marketplaceRoot])),
     removed: [...gone],
     kept,
     dependencies: members,
@@ -296,10 +334,16 @@ export interface RemoveFact {
   readonly kept: readonly { readonly key: string; readonly neededBy: readonly string[] }[];
 }
 
+/** The record and physical declarations covered by the user's confirmation. */
+export interface MarketRemovalExpectation extends RemoveFact {
+  readonly sourceKey: string;
+  readonly declarations: ExplicitRemoval["declarations"];
+}
+
 /** A question can be answered only when the files that decide it were readable. */
 export type MarketRemovalPreview =
   | { readonly kind: "blocked"; readonly declarer?: string }
-  | (RemoveFact & {
+  | (MarketRemovalExpectation & {
       readonly kind: "known";
       readonly undeclared?: true;
       readonly held: readonly HeldRemoval[];
@@ -345,6 +389,8 @@ export async function previewMarketplaceRemoval({
 
     return {
       kind: "known",
+      declarations: plan.declarations,
+      sourceKey: plan.sourceKey,
       layerOnly,
       removed,
       kept,
@@ -375,13 +421,29 @@ export class RemovalChangedError extends Error {
 
 /** Order, version changes and a smaller cascade cannot add a deletion. */
 export function checkMarketplaceRemoval(
-  plan: RemoveFact,
-  expected: Pick<RemoveFact, "layerOnly" | "removed">,
+  plan: MarketRemovalExpectation,
+  expected: MarketRemovalExpectation,
 ): void {
   const accepted = new Set(expected.removed);
-  if ((expected.layerOnly && !plan.layerOnly) || plan.removed.some((key) => !accepted.has(key))) {
+  const deletesRecord = !plan.layerOnly && !plan.kept.length;
+  if (
+    plan.sourceKey !== expected.sourceKey ||
+    (expected.layerOnly && !plan.layerOnly) ||
+    (deletesRecord && expected.kept.length > 0) ||
+    plan.removed.some((key) => !accepted.has(key)) ||
+    plan.declarations.some((current) => widerSweep(current, expected))
+  ) {
     throw new RemovalChangedError();
   }
+}
+
+function widerSweep(current: DeclarationRemoval, expected: MarketRemovalExpectation): boolean {
+  const accepted = expected.declarations.find(({ layer }) => layer === current.layer);
+  const plugins = new Set(accepted?.plugins);
+  return (
+    (current.sourceKey !== undefined && current.sourceKey !== accepted?.sourceKey) ||
+    current.plugins.some((key) => !plugins.has(key))
+  );
 }
 
 /** A plugin outside the removal that still declares one of its names. */

@@ -85,9 +85,23 @@ export function marketRemovalQuestion(
     );
   }
 
+  lines.push(...otherDeclarations(preview));
   lines.push(...consequences(preview, marketplace));
 
   return { lines, canRun: true };
+}
+
+function otherDeclarations({
+  declarations,
+  removed,
+  kept,
+}: Extract<MarketRemovalPreview, { kind: "known" }>): string[] {
+  const installed = new Set([...removed, ...kept.map(({ key }) => key)]);
+  return declarations.flatMap(({ layer, plugins }) =>
+    plugins
+      .filter((key) => !installed.has(key))
+      .map((key) => "Remove plugin declaration from " + layer + ": " + clean(key) + "."),
+  );
 }
 
 function consequences(

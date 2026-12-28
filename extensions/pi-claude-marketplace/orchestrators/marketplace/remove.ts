@@ -107,6 +107,7 @@ import {
   DeclarationIndexStop,
   type HeldRemoval,
   type RemoveFact,
+  type MarketRemovalExpectation,
   type LayerGateStopVerdict,
   type ExplicitRemoval,
   type RemovalPlan,
@@ -244,7 +245,7 @@ export interface RemoveMarketplaceOptions {
    */
   readonly cascade?: typeof cascadeUnstagePlugin;
   /** The cascade the user saw. Typed commands supply no expectation. */
-  readonly expected?: Pick<RemoveFact, "layerOnly" | "removed">;
+  readonly expected?: MarketRemovalExpectation;
   /** Reports a successful removal only after saving the locked state. */
   readonly onOutcome?: (fact: RemoveFact) => void;
   /**

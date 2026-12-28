@@ -1740,6 +1740,7 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
 // These scenarios need Pi's own modes, files, processes or errors. The
 // prototype models none of them.
 const onlyInPi = new Set([
+  "A removal asks again for a new declaration and an unapplied plugin",
   "Removal warns about data saved by a previous uninstall",
   "One session fills an empty browser and empties it again",
   "A removal takes the dependencies that nothing needs any more",
