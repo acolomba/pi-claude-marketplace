@@ -209,7 +209,7 @@ export function fillAgentOptions(template: string, options: ResolvedOptions): st
 export function createOptionMarks(content: ContentOptions, token: string): OptionMarks {
   const marksByKey = new Map<string, string>();
   const marked = new Map<string, MarkedOption>();
-  const markPattern = new RegExp(`(<${token}:\\d+>)`);
+  const markPattern = new RegExp(String.raw`(<${token}:\d+>)`);
 
   function markOf(key: string, matched: string): string {
     const text = optionTextOf(content, key);

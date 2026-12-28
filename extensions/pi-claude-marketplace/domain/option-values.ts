@@ -135,7 +135,7 @@ function textRefusal(key: string, text: string): string | undefined {
 function numberRefusal(key: string, option: OptionRule, trimmed: string): string | undefined {
   const { min = -Infinity, max = Infinity } = option;
   // `Number("")` is 0, so an empty text is refused before the conversion.
-  const parsed = trimmed === "" ? NaN : Number(trimmed);
+  const parsed = trimmed === "" ? Number.NaN : Number(trimmed);
   if (Number.isFinite(parsed) && parsed >= min && parsed <= max) {
     return undefined;
   }
