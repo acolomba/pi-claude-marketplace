@@ -4,12 +4,12 @@ milestone: parity-ledger
 milestone_name: Claude Code Parity Ledger
 current_phase: 5
 current_phase_name: Plugin Names, Manifest, and Catalog
-status: planning
-stopped_at: "Paused at 05-02 of 27 plans: build 05-03 next, and write 05-20 and 05-21"
-last_updated: "2026-12-28T02:48:54.350Z"
+status: executing
+stopped_at: Resumed at 05-03 of 27, with 05-20 and 05-21 in planning
+last_updated: "2026-12-28T03:19:14.658Z"
 last_activity: 2026-12-27
-last_activity_desc: Phase 04 complete, transitioned to Phase 5
-state_head: 32d357a46cd960bb9d7345144399e540d6039893
+last_activity_desc: Completed 05-02 and resumed manifest validation
+state_head: 7079312bc9eef8c85652815e9d61c0ddacfb7673
 progress:
   total_phases: 24
   completed_phases: 4
@@ -32,9 +32,9 @@ component as a working Pi artifact.
 ## Current Position
 
 Phase: 5 — Plugin Names, Manifest, and Catalog
-Plan: Not started
-Status: Ready to plan
-Last activity: 2026-12-27 — Phase 04 complete, transitioned to Phase 5
+Plan: 05-03 of 27
+Status: In progress
+Last activity: 2026-12-27 — Completed 05-02 and resumed manifest validation
 
 
 ## Known Snags for the Next Close
@@ -145,6 +145,6 @@ Entries of closed milestones are in [STATE-ARCHIVE.md](STATE-ARCHIVE.md).
 
 ## Session Continuity
 
-Last session: 2026-12-28T02:48:53.963Z
-Stopped at: Paused at 05-02 of 27 plans: build 05-03 next, and write 05-20 and 05-21
+Last session: 2026-12-28T03:19:12.966Z
+Stopped at: Resumed at 05-03 of 27, with 05-20 and 05-21 in planning
 Resume file: None
