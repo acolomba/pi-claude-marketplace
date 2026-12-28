@@ -727,7 +727,8 @@ Feature: Plugin TUI add marketplace
       """
     When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
-    When the user types "/claude:plugin marketplace add --local --scope user" in pi's terminal and presses "Enter"
+    When the user replaces the line with "/claude:plugin marketplace add --local --scope user" by pasting in pi's terminal
+    When the user types "" in pi's terminal and presses "Enter"
     Then pi's terminal shows this result of the command:
       """
       Error: Missing required argument.

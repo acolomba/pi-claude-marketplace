@@ -163,7 +163,8 @@ for (const { text, expected } of [
   { text: "../a/b", expected: "../a/b" },
   { text: "C:\\m", expected: "C:\\m" },
   { text: "$HOME/`m`", expected: "$HOME/`m`" },
-  { text: "--x", expected: "--x" },
+  { text: "-", expected: "-" },
+  { text: "./--local", expected: "./--local" },
   { text: "", expected: '""' },
   { text: "../my tools", expected: '"../my tools"' },
   { text: "\u65e5\u672c\u3000\u8a9e", expected: '"\u65e5\u672c\u3000\u8a9e"' },
@@ -238,9 +239,22 @@ for (const { source, expected } of [
   });
 }
 
+for (const source of ["--local", "--scope", "--x"]) {
+  test("PBM-02: directs the user to the Add form for " + source, () => {
+    // arrange
+    const command = { action: "marketplace add", source, scope: "user", local: true } as const;
+
+    // act
+    const shown = shownCommands(command);
+
+    // assert
+    assert.deepStrictEqual(shown, ["Source starts with --. Use the Add marketplace form."]);
+  });
+}
+
 for (const { source, local, expected } of [
   { source: "/m/my tools", local: false, expected: '"/m/my tools" --scope user' },
-  { source: "--x", local: true, expected: "--x --scope user --local" },
+  { source: "my --scope", local: true, expected: '"my --scope" --scope user --local' },
   {
     source: "https://alice:demo@example.test/m",
     local: false,

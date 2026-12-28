@@ -67,15 +67,19 @@ export function shownSource(source: string): string {
   return clean(redactCredentials(typedAddress(source)));
 }
 
-/** What a user types for the same result. The browser only shows it and never runs it. */
+/** What a user can type or which form to use. The browser never runs this text. */
 function shownCommand(selection: PickerResult | MarketCommand): string {
   const start = "/claude:plugin " + selection.action + " ";
   if (!isMarketCommand(selection)) {
     return shownText(start + commandArgs(selection));
   }
 
-  // The whole path of a source shows, so that the line does the same when somebody types it.
   const isAdd = selection.action === "marketplace add";
+  // The parser reads flags after removing quotes.
+  if (isAdd && selection.source.startsWith("--")) {
+    return "Source starts with --. Use the Add marketplace form.";
+  }
+
   const source = isAdd ? quoted(shownSource(selection.source)) + " " : "";
   return (start + source + marketArgs(selection)).trimEnd();
 }
@@ -100,7 +104,7 @@ function commandsOf(
   return isChange ? (selection.only ?? [selection]) : [selection];
 }
 
-/** What a user types for an operation, safe to keep and show. */
+/** Commands or form instructions for an operation, safe to keep and show. */
 export function shownCommands(selection: PickerResult | BulkInstall | MarketCommand): string[] {
   return commandsOf(selection).map(shownCommand);
 }
