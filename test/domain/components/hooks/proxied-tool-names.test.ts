@@ -219,6 +219,13 @@ describe("cutPatternMayName", () => {
     { title: "another server beside the tool", source: "mcp__github__.*|namespace$", may: true },
     { title: "another server", source: "mcp__github__.*", may: false },
     { title: "other tools at the start of the name", source: "^Edit|^mcp__github__.*", may: false },
+    { title: "a list of built-in tools", source: "^(Bash|Write)$", may: false },
+    { title: "a list of built-in tools without an end", source: "^(Bash|Write)", may: false },
+    { title: "a list with a start of an MCP name", source: "^(Bash|mcp)", may: true },
+    { title: "a list with every MCP tool", source: "^(Bash|mcp__)", may: true },
+    { title: "a list with a tool of another server", source: "^(Bash|mcp__a__b)$", may: false },
+    { title: "a list beside another alternative", source: "^(Bash|Write)$|namespace", may: true },
+    { title: "a built-in tool that can stand in the name", source: "Bash.*", may: true },
   ]) {
     test(`says of ${title} whether it can name a tool that a cut spelling hides: ${may} (D-PO5-04)`, () => {
       // act
