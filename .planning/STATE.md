@@ -5,7 +5,7 @@ milestone_name: Plugin Options
 current_phase: 5
 current_phase_name: Secrets in MCP Servers
 status: executing
-stopped_at: "Phase 5 verified 10/11: waits for the maintainer on success criterion 4; Phase 6 is planned"
+stopped_at: "Phase 5: the maintainer chose to fix the missed hook calls first; Phase 6 is planned"
 last_updated: "2026-12-28T09:13:07.131Z"
 last_activity: 2026-12-27
 last_activity_desc: Phase 5 execution started
@@ -156,5 +156,5 @@ rows of plugin-options are in `.planning/PROJECT.md` under Key Decisions:
 ## Session Continuity
 
 Last session: 2026-12-28T09:13:01.580Z
-Stopped at: Phase 5 verified 10/11: waits for the maintainer on success criterion 4; Phase 6 is planned
+Stopped at: Phase 5: the maintainer chose to fix the missed hook calls first; Phase 6 is planned
 Resume file: None
