@@ -1177,6 +1177,32 @@ describe("PBM-05: changing all marketplaces", () => {
     assert.equal(result.text, "Command failed unexpectedly.");
   });
 
+  test("reports earlier layer writes even when a later save fails for the same name", async () => {
+    // arrange
+    const items = await saying([{ ...busy, scope: "project" }]);
+    const base = [{ name: "tools", local: false }];
+    const off = { action: "marketplace noautoupdate" } as const;
+
+    // act
+    const enabled = flipEnd(items, command, [], false, base);
+    const disabled = flipEnd(items, off, [], true, base);
+    const local = flipEnd(items, off, [], true, [{ name: "tools", local: true }]);
+
+    // assert
+    assert.equal(
+      enabled.text,
+      "Base enabled autoupdate for tools. Local still keeps it off. Failed in Project scope: lock held. Not started: User scope.",
+    );
+    assert.equal(
+      disabled.text,
+      "Base disabled autoupdate for tools. Local still keeps it on. Failed in Project scope: lock held. Not started: User scope.",
+    );
+    assert.equal(
+      local.text,
+      "Local disabled autoupdate for tools. Base did not change. Failed in Project scope: lock held. Not started: User scope.",
+    );
+  });
+
   test("reports completed, failed and untouched scopes by scope alone", async () => {
     // arrange
     const first = await saying([{ ...busy, scope: "project" }]);

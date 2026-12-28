@@ -366,6 +366,28 @@ test("a failed marketplace handler does not stop the next retry", async (t) => {
   assert.equal(items[0]?.target, only[0]);
 });
 
+test("a failed switch retains each partial write", async (t) => {
+  // arrange
+  const { ctx } = await arrange(t);
+  const handlers = marketHandlers({
+    marketplaceAutoupdate: async (_args, _ctx, _run, _view, requested) => {
+      await Promise.resolve();
+      requested?.onPartial?.({ name: "tools", local: false });
+    },
+  });
+
+  // act
+  const { partial } = await runMarketCommand(
+    handlers,
+    { action: "marketplace autoupdate" },
+    ctx,
+    runWithNothingLoaded(),
+  );
+
+  // assert
+  assert.deepStrictEqual(partial, [{ name: "tools", local: false }]);
+});
+
 test("PBM-05: both switches call their typed handlers behind the gates", async (t) => {
   // arrange
   const { ctx } = await arrange(t);

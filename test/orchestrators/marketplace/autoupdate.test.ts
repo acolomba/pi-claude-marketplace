@@ -1207,6 +1207,7 @@ test("D-06: an unnamed flip whose local write fails reports the marketplaces the
       '{"schemaVersion":1,"marketplaces":{"mp":{"source":"./src","autoupdate":false}}}\n',
     );
     await symlink(localTarget, locations.localConfigJsonPath);
+    const written: string[] = [];
     const notifications: string[] = [];
     const boundary = notificationBoundary({
       matches: (message) => {
@@ -1223,9 +1224,13 @@ test("D-06: an unnamed flip whose local write fails reports the marketplaces the
       enable: true,
       scope: "project",
       cwd,
+      onPartial({ name, local }) {
+        written.push((local ? "Local/" : "Base/") + name);
+      },
     });
 
     // assert
+    assert.deepStrictEqual(written, ["Base/mp"]);
     assert.deepStrictEqual(notifications, [
       [
         "Some operations have failed.",

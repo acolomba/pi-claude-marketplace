@@ -112,8 +112,15 @@ import type { MarketplaceLayerVerdict } from "./shared.ts";
 export type AutoupdateNotifications =
   { readonly mode: "standalone" } | { readonly mode: "orchestrated" };
 
+/** A completed layer write when the other layer could not be saved. */
+export interface PartialAutoupdate {
+  readonly name: string;
+  readonly local: boolean;
+}
+
 /** Inputs to `setMarketplaceAutoupdate`: the notification context, target marketplace, and desired flag. */
 export interface AutoupdateOptions {
+  readonly onPartial?: (write: PartialAutoupdate) => void;
   /** Only a named browser operation holds a selected source. */
   readonly accepts?: (source: ParsedSource, root: string) => boolean;
   readonly ctx: NotificationContext;
@@ -392,8 +399,12 @@ function planFlip(
  * leaves the earlier files written; `FlipWriteFailure` names the marketplaces
  * whose every write had landed, so the flip reports them beside the failure.
  */
-async function writeFlipPlan(plan: FlipPlan, scopeRoot: string, enable: boolean): Promise<void> {
-  const written = new Set<FlipLayer>();
+async function writeFlipPlan(
+  plan: FlipPlan,
+  scopeRoot: string,
+  { enable, onPartial }: AutoupdateOptions,
+): Promise<void> {
+  const written = new Map<FlipLayer, readonly string[]>();
   for (const [layer, names] of plan.writes) {
     try {
       // eslint-disable-next-line no-await-in-loop -- at most two layer configs, written one after the other
@@ -404,10 +415,16 @@ async function writeFlipPlan(plan: FlipPlan, scopeRoot: string, enable: boolean)
       const done = plan.changed.filter((name) =>
         [...plan.writes].every(([other, batch]) => written.has(other) || !batch.includes(name)),
       );
+      for (const [previous, saved] of written) {
+        for (const name of saved.filter((key) => names.includes(key))) {
+          onPartial?.({ name, local: previous.local });
+        }
+      }
+
       throw new FlipWriteFailure(done, err as Error);
     }
 
-    written.add(layer);
+    written.set(layer, names);
   }
 }
 
@@ -549,7 +566,7 @@ async function flipOneScope(opts: AutoupdateOptions, scope: Scope): Promise<Flip
         ? await planEveryFlip(opts, locations, tx.state)
         : await planNamedFlip(opts, locations, tx.state, opts.name);
     if (opts.notifications?.mode !== "orchestrated") {
-      await writeFlipPlan(plan, locations.scopeRoot, opts.enable);
+      await writeFlipPlan(plan, locations.scopeRoot, opts);
     }
 
     return plan;

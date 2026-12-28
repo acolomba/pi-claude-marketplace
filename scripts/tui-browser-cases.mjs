@@ -1050,7 +1050,18 @@ cases.push(
   ),
   route(
     "AU6-partial",
-    catalog([tools(project), { name: "beta", scope: project, layers: ["local"] }], [app]),
+    catalog(
+      [
+        tools(project),
+        {
+          name: "beta",
+          scope: project,
+          layers: twoLayers,
+          autoLayers: { base: false, local: false },
+        },
+      ],
+      [app],
+    ),
     "X Right Right Ctrl+A Down Enter Down Down Enter Back Exit",
     "Only Pi can refuse to replace a linked Local file after writing the Base configuration.",
   ),
@@ -4024,7 +4035,7 @@ const branches = [
   [
     "marketplace-autoupdate",
     "A Local write failure names the marketplace already changed in Base",
-    [["AU6-partial", [], 8, "stale acceptance"]],
+    [["AU6-partial", [], 14, "stale acceptance"]],
   ],
   [
     "marketplace-autoupdate",

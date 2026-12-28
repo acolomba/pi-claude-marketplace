@@ -21,6 +21,7 @@ import { generationProbeFor, runThroughScopeRootsGate } from "../../scope-roots-
 import { runThroughStateGenerationGate } from "../../state-generation-gate.ts";
 
 import type { AddFact } from "../../../orchestrators/marketplace/add.ts";
+import type { PartialAutoupdate } from "../../../orchestrators/marketplace/autoupdate.ts";
 import type { ExtensionCommandContext } from "../../../platform/pi-api.ts";
 import type { NotificationRun } from "../../../shared/notification-run.ts";
 import type { MarketItem } from "../../browser/market-outcome.ts";
@@ -67,6 +68,7 @@ export async function runMarketCommand(
 ): Promise<{
   items: readonly MarketItem[];
   fact: AddFact | undefined;
+  partial?: readonly PartialAutoupdate[];
   removed?: RemoveFact;
   needers?: Needers;
 }> {
@@ -74,6 +76,7 @@ export async function runMarketCommand(
     return { items: await updateRest(handlers, command.only, ctx, run), fact: undefined };
   }
 
+  const partial: PartialAutoupdate[] = [];
   let active: MarketItem["target"];
   let fact: AddFact | undefined;
   let removed: RemoveFact | undefined;
@@ -120,6 +123,9 @@ export async function runMarketCommand(
         "marketplace noautoupdate": handlers.marketplaceNoautoupdate,
       };
       return actions[command.action](args, context, derived, view, {
+        onPartial(write) {
+          partial.push(write);
+        },
         accepts: (source, root) => sourceKey(source, root) === command.sourceKey,
       });
     }
@@ -153,7 +159,7 @@ export async function runMarketCommand(
     };
   }
 
-  return { items, fact };
+  return { items, fact, ...(partial.length && { partial }) };
 }
 
 /** A retry holds the lock of one scope at a time and outlives the browser that started it. */

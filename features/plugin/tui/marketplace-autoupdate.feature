@@ -467,15 +467,24 @@ Feature: Plugin TUI marketplace autoupdate
     Given the marketplace "tools" is added to the project scope
     Given the marketplace "beta" is published as a dir source
     Given the user has run "/claude:plugin marketplace add {home}/marketplaces/beta --scope project --local"
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/beta --scope project"
+    Given the user has run "/claude:plugin marketplace autoupdate beta --scope project"
+    Given the user has run "/claude:plugin marketplace noautoupdate beta --scope project --local"
+    Given the user has run "/claude:plugin marketplace noautoupdate beta --scope project"
     Given the project local configuration is a link to the same contents
     When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
     When the user presses "Right Right Ctrl+A Down Enter Down Down Enter" in the plugin browser
     Then the browser reports "Enabled autoupdate in Project scope: tools." and "Failed in Project scope: unreadable. Not started: User scope." without reload
     When the user presses "Escape Escape Right Enter" in the plugin browser
+    Then the browser reports "Base enabled autoupdate for beta." and "Local still keeps it off." without reload
     Then the browser reports "saveConfig contains symlink" and "❯ Retry" without reload
     Then the "claude-plugins.json" file of the project scope declares these marketplaces:
       | name  | source                    | autoupdate |
       | tools | {home}/marketplaces/tools | true       |
+      | beta  | {home}/marketplaces/beta  | true       |
+    Then the "claude-plugins.local.json" file of the project scope declares these marketplaces:
+      | name | source                   | autoupdate |
+      | beta | {home}/marketplaces/beta | false      |
 
   Scenario: All configurations warn when an override hides another Base write
     Given the marketplace "tools" is published as a dir source

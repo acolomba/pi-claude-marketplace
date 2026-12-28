@@ -13,6 +13,7 @@ import { retentionReason } from "./market-removal-text.ts";
 import { shownSource, shownText } from "./shown-command.ts";
 
 import type { AddFact } from "../../orchestrators/marketplace/add.ts";
+import type { PartialAutoupdate } from "../../orchestrators/marketplace/autoupdate.ts";
 import type { RemoveFact, Needers } from "../../orchestrators/marketplace/removal-plan.ts";
 import type { TuiPresentation } from "../../shared/notification-dispatch.ts";
 import type { ResolvedMarketplace } from "../../shared/notification-resolve.ts";
@@ -259,6 +260,7 @@ export function flipEnd(
   command: MarketFlip,
   markets: readonly Pick<MarketplaceEntry, "name" | "scope" | "layer" | "autoupdateIn">[],
   fresh = true,
+  writes: readonly PartialAutoupdate[] = [],
 ): MarketEnd {
   const { action, marketplace, scope } = command;
   const rows = blocksOf(items);
@@ -288,7 +290,7 @@ export function flipEnd(
   }
 
   if (!marketplace || !scope) {
-    return bulkFlip(rows, command);
+    return bulkFlip(rows, command, writes);
   }
 
   if (row.status === "failed") {
@@ -313,7 +315,11 @@ export function flipEnd(
   return namedFlip(row, { ...command, marketplace, scope }, markets, fresh);
 }
 
-function bulkFlip(rows: readonly ResolvedMarketplace[], command: MarketFlip): MarketEnd {
+function bulkFlip(
+  rows: readonly ResolvedMarketplace[],
+  command: MarketFlip,
+  writes: readonly PartialAutoupdate[],
+): MarketEnd {
   const failed = rows.find((row) => row.status === "failed");
   if (!failed) {
     const text = bulkFlipText(rows, command);
@@ -337,11 +343,13 @@ function bulkFlip(rows: readonly ResolvedMarketplace[], command: MarketFlip): Ma
   const partial = completed.length
     ? bulkFlipText(completed, { ...command, scope }, true) + " "
     : "";
-  const start = done || partial ? "Failed" : flipLabel(command.action) + " failed";
+  const changed = writes.map((write) => partialText(write, command)).join("");
+  const start = done || partial || changed ? "Failed" : flipLabel(command.action) + " failed";
   const rest = both && scope === "project" ? " Not started: User scope." : "";
   const text =
     done +
     partial +
+    changed +
     start +
     " in " +
     caption(scope) +
@@ -350,6 +358,15 @@ function bulkFlip(rows: readonly ResolvedMarketplace[], command: MarketFlip): Ma
     "." +
     rest;
   return { text, causes, isError: true, mayRetry: true };
+}
+
+function partialText({ name, local }: PartialAutoupdate, command: MarketFlip): string {
+  const enable = command.action === "marketplace autoupdate";
+  const layer = local ? "Local" : "Base";
+  const changed =
+    layer + (enable ? " enabled" : " disabled") + " autoupdate for " + shownText(name) + ". ";
+  const override = "Local still keeps it " + (enable ? "off. " : "on. ");
+  return changed + (local ? "Base did not change. " : override);
 }
 
 function bulkFlipText(

@@ -24,7 +24,7 @@ import { extractLocalFlag } from "../shared.ts";
 import type { SubcommandHandler } from "../../router.ts";
 
 export type AutoupdateHandler = (
-  ...params: [...Parameters<SubcommandHandler>, Pick<AutoupdateOptions, "accepts">?]
+  ...params: [...Parameters<SubcommandHandler>, Pick<AutoupdateOptions, "accepts" | "onPartial">?]
 ) => Promise<void>;
 
 export function makeAutoupdateHandler(enable: boolean): AutoupdateHandler {
