@@ -39,7 +39,7 @@ key-decisions:
   - "D-CPL5-08 selects each catalog field independently and reports omitted entries."
 patterns-established:
   - "An owner with no visible name is absent. An overlong URL is omitted whole."
-requirements-completed: [PMNF-01, PMNF-04]
+requirements-completed: []
 coverage:
   - id: D1
     description: Rows, info results, alias menu text and causes resist forged terminal lines.
@@ -178,7 +178,7 @@ None.
 
 ## Next Phase Readiness
 
-Ready for 05-07. Later display work can reuse the helpers above. The short ID query returned both frontmatter IDs. The full plan path correctly blocks shared completion of PMNF-01 and PMNF-04 until sibling plans finish. The orchestrator owns the shared records and combined gate.
+Ready for 05-07. Later display work can reuse the helpers above. The short ID query returned two false positives. The full plan path correctly blocks shared completion of PMNF-01 and PMNF-04 until sibling plans finish. The orchestrator owns the shared records and combined gate.
 
 ## Self-Check: PASSED
 
