@@ -369,6 +369,11 @@ const rowFaults = {
     assert.ok(row >= 0, "the scope control has no action");
     return lines.with(row, lines[row].replace(/ +Actions \^A$/u, ""));
   },
+  "wrong value": (lines) => {
+    const row = lines.findIndex((line) => line.trim() === "Autoupdate:  on");
+    assert.ok(row >= 0, "autoupdate is not on");
+    return lines.with(row, lines[row].replace(/on$/u, "off"));
+  },
   "lost control": (lines) => {
     const row = lines.findIndex((line) => line.endsWith("   Bootstrap ^B"));
     assert.ok(row >= 0, "Bootstrap is no control");

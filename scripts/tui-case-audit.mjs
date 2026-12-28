@@ -360,7 +360,11 @@ function testAudit(visual, rows, examples, index) {
   });
   test("every browser example needs its own production case", () => {
     assert.equal(new Set(rows.map((r) => r.id)).size, examples.length);
-    assert.throws(() => checkInventory(visual, rows, examples.slice(1)), /missing example: E1/);
+    const { id } = index.get(signature(examples[0]));
+    assert.throws(
+      () => checkInventory(visual, rows, examples.slice(1)),
+      new RegExp("missing example: " + id),
+    );
     const missing = examples.filter(
       (e) => key(e) !== key(rows.find((r) => r.id === "I2-project-local")),
     );
@@ -369,7 +373,7 @@ function testAudit(visual, rows, examples, index) {
     const renamed = { ...examples[0], name: "stale title" };
     assert.throws(() => indexCases(rows, examples.with(0, renamed)), /unmapped/);
     const noProfile = { ...examples[0], tags: [{ name: "@builtin-only" }] };
-    assert.throws(() => indexCases(rows, examples.with(0, noProfile)), /E1/);
+    assert.throws(() => indexCases(rows, examples.with(0, noProfile)), new RegExp(id));
     const hollow = { ...examples[0], steps: [] };
     assert.throws(() => indexCases(rows, examples.with(0, hollow)), /missing action or outcome/);
   });

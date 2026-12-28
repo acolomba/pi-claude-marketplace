@@ -192,6 +192,7 @@
   ["E35-back","adapter","66ef3c237d2638a13874d0c6a26a073f2822afaaa56c22c4647382f8c5953d23",11,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",12],
   ["E37-part","adapter","58c74200a736309672203415bf8312e053afdb0cc3f5a5474787d4e22f132366",9,"the plugin browser shows these rows:","lost omission","plugin/picker.steps.ts:352",10],
   ["E38-gone","adapter","62cb3a3c6489f817f857c532cb10105679973604e691624f233b8b0a9f01bf36",10,"the plugin browser shows these rows:","wrong reason","plugin/picker.steps.ts:352",12],
+  ["MV1-value","adapter","d17de26e5dcff4d2aab4738f690e2a7b830d3502106b9a50f5e38b5e05647b36",8,"the plugin browser shows these rows:","wrong value","plugin/picker.steps.ts:352",12],
   ["G1-empty","adapter","b6f4fc6393e8b835b360d96857955df6a93518252dbbb5e41d5ebbbd824cf431",8,"the plugin browser shows these rows:","lost row","plugin/picker.steps.ts:352",9],
   ["G2-list","adapter","9b43c7b0bd0dee1a1fd37735b91ba076f2dc5bc23855a68873c9b0d0be0e1888",15,"the tab strip names \"Messages (2)\"","wrong total","plugin/messages.steps.ts:47",20],
   ["G3-scope","adapter","824077e37589aea1c230d86044e349c276eee79ab04aa68c62c1a998ab17c0ed",21,"the plugin browser shows these rows:","wrong scope","plugin/picker.steps.ts:352",21],

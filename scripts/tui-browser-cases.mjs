@@ -792,6 +792,11 @@ cases.push(
     },
     ["X", ignored("Ctrl+B"), "Right Right", ignored("Ctrl+B"), "Exit"],
   ),
+  route(
+    "MV1-value",
+    catalog([{ ...tools(user), layers: twoLayers, autoLayers: { base: true } }]),
+    "X Right Right Enter Back Exit",
+  ),
   route("E3", catalog([tools(user)], []), "X Ignore I Exit"),
   route("E4", half, "B Enter Back I Exit", "Unreadable file and diagnostic"),
   route(
@@ -3110,6 +3115,11 @@ const branches = [
     "bootstrap",
     "Bootstrap does not show while Project has the official marketplace",
     [["BS3-project", [], 8, "needless control"]],
+  ],
+  [
+    "marketplace",
+    "The page of a marketplace shows the autoupdate value that applies",
+    [["MV1-value", [], 8, "wrong value"]],
   ],
   ["browse", "Both commands show the same local offers", [["E2", [], 14, "lost row"]]],
   ["browse", "An empty marketplace offers no install action", [["E3", [], 5, "lost row"]]],

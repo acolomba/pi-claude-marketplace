@@ -85,7 +85,7 @@ export function isLocalOnly(
   members: readonly PluginName[],
   scope: Scope,
 ): boolean {
-  return members.some((p) => marketIn(markets, p.marketplace, scope)?.layer === " (Local)");
+  return members.some((p) => marketIn(markets, p.marketplace, scope)?.layer === "local");
 }
 
 /**

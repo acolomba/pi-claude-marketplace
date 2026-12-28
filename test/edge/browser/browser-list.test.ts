@@ -50,7 +50,7 @@ function market(
   return {
     name: "tools",
     scope: "project",
-    layer: "",
+    layer: "base",
     source: "/tools",
     sourceKey: "/tools",
     pluginCount: plugins.length,

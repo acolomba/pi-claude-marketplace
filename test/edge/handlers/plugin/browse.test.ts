@@ -3899,6 +3899,71 @@ test("shows the active autoupdate setting on the marketplace page", async (t) =>
   await browser.close();
 });
 
+const autoupdateEntries = {
+  absent: undefined,
+  unset: {},
+  on: { autoupdate: true },
+  off: { autoupdate: false },
+};
+
+// What Local says wins. An entry of Local without a value hides nothing (LAYER-09).
+for (const { base, local, value } of [
+  { base: "absent", local: "absent", value: "default" },
+  { base: "absent", local: "unset", value: "default" },
+  { base: "absent", local: "on", value: "on" },
+  { base: "absent", local: "off", value: "off" },
+  { base: "unset", local: "absent", value: "default" },
+  { base: "unset", local: "unset", value: "default" },
+  { base: "unset", local: "on", value: "on" },
+  { base: "unset", local: "off", value: "off" },
+  { base: "on", local: "absent", value: "on" },
+  { base: "on", local: "unset", value: "on" },
+  { base: "on", local: "on", value: "on" },
+  { base: "on", local: "off", value: "off" },
+  { base: "off", local: "absent", value: "off" },
+  { base: "off", local: "unset", value: "off" },
+  { base: "off", local: "on", value: "on" },
+  { base: "off", local: "off", value: "off" },
+] as const) {
+  for (const { name, byDefault } of [
+    { name: "tools", byDefault: "off" },
+    { name: "claude-plugins-official", byDefault: "on" },
+  ]) {
+    const given = `with Base ${base} and Local ${local}`;
+    test(`the page of ${name} shows the autoupdate value that applies ${given}`, async (t) => {
+      // arrange
+      const { cwd } = await createHermeticScope(t, "autoupdate");
+      await seedMarketplace(cwd, name);
+      const source = path.join(cwd, "marketplaces", name);
+      const { baseConfigJsonPath, localConfigJsonPath } = locationsFor("project", cwd);
+      const files = [
+        { file: baseConfigJsonPath, entry: autoupdateEntries[base] },
+        { file: localConfigJsonPath, entry: autoupdateEntries[local] },
+      ];
+      for (const { file, entry } of files.filter(({ entry }) => entry)) {
+        await writeFile(file, JSON.stringify({ marketplaces: { [name]: { source, ...entry } } }));
+      }
+
+      const declared = { base: base !== "absent", local: local !== "absent" };
+      const both = declared.base ? " (Base, Local)" : " (Local)";
+      const browser = await mount(cwd);
+
+      // act
+      const rows = browser.press(right, right, enter);
+
+      // assert
+      assert.deepStrictEqual(
+        [rows[0], rows[4]],
+        [
+          "\u2039 " + name + " [project]" + (declared.local ? both : ""),
+          "Autoupdate:  " + (value === "default" ? byDefault : value),
+        ],
+      );
+      await browser.close();
+    });
+  }
+}
+
 const gitSource = { source: "url", url: "https://alice:demo@example.test/alpha.git" };
 
 /** An offer from a git repository that no clone holds yet. */

@@ -69,7 +69,7 @@ function market(
     scope,
     source: "/" + name,
     sourceKey: "/" + name,
-    layer: "",
+    layer: "base",
     pluginCount: plugins.length,
     installedCount: 0,
     plugins: plugins.map((p) => ({ ...p, marketplace: name, scope })),
@@ -189,9 +189,9 @@ describe("startScope", () => {
 
 describe("isLocalOnly", () => {
   for (const [title, layer, scope, expected] of [
-    ["only Local declares", " (Local)", "project", true],
-    ["Base declares", "", "project", false],
-    ["Local declares in the other scope", " (Local)", "user", false],
+    ["only Local declares", "local", "project", true],
+    ["Base declares", "base", "project", false],
+    ["Local declares in the other scope", "local", "user", false],
   ] as const) {
     test("TUI-S79: a marketplace that " + title, () => {
       // arrange
@@ -313,7 +313,7 @@ describe("planBatch", () => {
 
   test("TUI-S79: installs all in Local when only Local declares one of the marketplaces", () => {
     // arrange
-    const markets = [market("project", [app], { layer: " (Local)" }), extras("project")];
+    const markets = [market("project", [app], { layer: "local" }), extras("project")];
 
     // act
     const steps = planBatch(markets, [app, lint], chosen);

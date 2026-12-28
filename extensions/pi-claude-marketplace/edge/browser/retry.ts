@@ -150,7 +150,7 @@ function canInstall(markets: readonly MarketplaceEntry[], selection: PluginChang
   return (
     (isDependencyIn(markets, key, scope) || installScopes(markets, key).includes(scope)) &&
     // Base cannot use a marketplace that only Local declares.
-    (local === true || own?.layer !== " (Local)")
+    (local === true || own?.layer !== "local")
   );
 }
 

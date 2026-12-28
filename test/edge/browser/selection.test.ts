@@ -46,7 +46,7 @@ function market(
     scope,
     source: "/" + name,
     sourceKey: "/" + name,
-    layer: "",
+    layer: "base",
     pluginCount: plugins.length,
     installedCount: 0,
     plugins: plugins.map((p) => ({ ...p, marketplace: name, scope })),

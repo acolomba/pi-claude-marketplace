@@ -88,7 +88,7 @@ function market(
     pluginCount: plugins.length,
     installedCount: plugins.filter((p) => p.installed).length,
     plugins,
-    layer: "",
+    layer: "base",
     ...overrides,
   };
 }
@@ -506,7 +506,7 @@ test("installs into the selected scope and layer and reloads both lists", async 
 
 test("keeps a Local-only target fixed and shows a refusal without success feedback", async () => {
   // arrange
-  const view = setup([market([plugin()], { layer: " (Local)" })], {
+  const view = setup([market([plugin()], { layer: "local" })], {
     perform: () => Promise.resolve(outcome({ success: false, text: "Refused", reload: false })),
   });
   // act
@@ -2551,7 +2551,7 @@ test("keeps the installed version on its own page after a second install", async
 test("restores Base after a scope with only a Local configuration", async () => {
   // arrange
   const view = setup([
-    market([plugin()], { layer: " (Local)" }),
+    market([plugin()], { layer: "local" }),
     market([plugin({ scope: "user" })], { scope: "user" }),
   ]);
   // act
@@ -8939,14 +8939,14 @@ describe("the options of an installation", () => {
     },
     {
       title: "one scope with only a Local configuration",
-      markets: [market([partial], { layer: " (Local)" })],
+      markets: [market([partial], { layer: "local" })],
       rows: ["Scope: Project (this repository)", "Configuration: Local"],
     },
     {
       title: "a scope with only a Local configuration",
       markets: [
         market([partial]),
-        market([{ ...partial, scope: "user" }], { scope: "user", layer: " (Local)" }),
+        market([{ ...partial, scope: "user" }], { scope: "user", layer: "local" }),
       ],
       rows: [
         "❯ Scope: ( ) Project (this repository)  (x) User (all projects)",
@@ -12249,7 +12249,7 @@ describe("Retry of several plugins", () => {
             plugin({ name: "kit" }),
             plugin({ name: "lib" }),
           ],
-          { layer: " (Local)" },
+          { layer: "local" },
         ),
         inUser("app", "kit", "lib"),
       ],
@@ -13852,7 +13852,7 @@ describe("checked plugins", () => {
     },
     {
       title: "Local alone",
-      markets: [market([plugin({ name: "app" }), plugin({ name: "kit" })], { layer: " (Local)" })],
+      markets: [market([plugin({ name: "app" }), plugin({ name: "kit" })], { layer: "local" })],
       scope: "Project (this repository)",
       layer: "Configuration: Local",
     },

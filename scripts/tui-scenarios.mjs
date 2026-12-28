@@ -308,6 +308,31 @@ function storedSource(raw) {
   return source;
 }
 
+function readLocalMarket(fixture, text) {
+  const local =
+    /marketplace add \{home\}\/marketplaces\/(\S+) --scope (user|project) --local"/.exec(text);
+  if (local) {
+    const [, market, scope] = local;
+    const base = fixture.markets.find((m) => m.name === market && m.scope === scope);
+    if (base) {
+      base.layers = ["base", "local"];
+    } else {
+      fixture.markets.push({ name: market, scope, local: true });
+    }
+  }
+}
+
+function readAutoupdate(fixture, text) {
+  const switched =
+    /^the user has run "\/claude:plugin marketplace autoupdate (\S+) --scope (user|project)( --local)?"$/u.exec(
+      text,
+    );
+  if (switched) {
+    const market = fixture.markets.find((m) => m.name === switched[1] && m.scope === switched[2]);
+    market.autoLayers = { ...market.autoLayers, [switched[3] ? "local" : "base"]: true };
+  }
+}
+
 function readMarketplace(fixture, offers, name, step) {
   const { text } = step;
   const add = /is added to the (user|project) scope/.exec(text);
@@ -342,12 +367,8 @@ function readMarketplace(fixture, offers, name, step) {
     }
   }
 
-  const local =
-    /marketplace add \{home\}\/marketplaces\/(\S+) --scope (user|project) --local"/.exec(text);
-  if (local) {
-    fixture.markets.push({ name: local[1], scope: local[2], local: true });
-  }
-
+  readLocalMarket(fixture, text);
+  readAutoupdate(fixture, text);
   const layer = /a config in scope (user|project) and layer local, with these marketplaces:/.exec(
     text,
   );

@@ -60,7 +60,7 @@ function market(
   return {
     name: "tools",
     scope,
-    layer: "",
+    layer: "base",
     source: "/tools",
     sourceKey: "/tools",
     pluginCount: plugins.length,
@@ -253,7 +253,7 @@ describe("retrySelection", () => {
     [
       "an install in Local of a marketplace that only Local declares",
       change("install", "project", true),
-      [market([plugin()], { layer: " (Local)" })],
+      [market([plugin()], { layer: "local" })],
     ],
     [
       "an install in Local of what only Base declares",
@@ -364,7 +364,7 @@ describe("retrySelection", () => {
     [
       "an install in Base of a marketplace that only Local declares",
       change("install"),
-      [market([plugin()], { layer: " (Local)" })],
+      [market([plugin()], { layer: "local" })],
     ],
     [
       "an install in Local of what Base has installed",

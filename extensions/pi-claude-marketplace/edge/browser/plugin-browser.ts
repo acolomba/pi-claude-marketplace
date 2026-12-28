@@ -279,7 +279,7 @@ export interface PluginEntry {
 export interface MarketplaceEntry {
   readonly name: string;
   readonly scope: Scope;
-  readonly layer: string;
+  readonly layer: Exclude<keyof typeof layerLabels, "override">;
   /** For the screen. It hides a credential, so two sources can have one text. */
   readonly source: string;
   /** Tells one source from another. Nothing shows it. */
@@ -880,7 +880,7 @@ function labelFor(p: PluginEntry, width: number, box: string, showMarket: boolea
 }
 
 function marketTitle({ name, scope, layer }: MarketplaceEntry): string {
-  return clean(name) + " [" + scope + "]" + layer;
+  return clean(name) + " [" + scope + "]" + layerLabels[layer];
 }
 
 function infoLines({ of }: InfoPage): DocumentLine[] {

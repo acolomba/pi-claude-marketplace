@@ -170,10 +170,11 @@ function sourceOf(name, stored, root) {
 }
 
 export function seed(app, fixture) {
-  app.markets = fixture.markets.map(({ stored, ...market }) => ({
+  app.markets = fixture.markets.map(({ stored, autoLayers, ...market }) => ({
     ...market,
     source: sourceOf(market.name, stored, fixture.marketRoot),
-    auto: market.name === officialName,
+    // A value of Local wins over that of Base. Without one the name decides.
+    auto: autoLayers?.local ?? autoLayers?.base ?? market.name === officialName,
   }));
   app.selectedMarkets = new Set(app.markets.map((market) => market.name));
   app.plugins = fixture.plugins.map((plugin) => ({
@@ -1189,6 +1190,10 @@ async function setup({ tui, sandbox }, fixture) {
       market.name,
       market.scope,
     );
+    if (market.autoLayers) {
+      await setupAutoupdate(command, folder, market);
+    }
+
     if (market.stored) {
       assert.equal(market.scope, "project");
       const root = path.join(sandbox.cwd, ".pi");
@@ -1212,6 +1217,26 @@ async function setup({ tui, sandbox }, fixture) {
   }
 
   await publishUpdates(sandbox?.home, fixture);
+}
+
+/**
+ * Gives Base its value, declares the marketplace in Local too, and gives Local its value. Pi
+ * replaces its last status row, so no command here has the result of the one before it.
+ */
+async function setupAutoupdate(command, folder, { name, scope, layers, autoLayers }) {
+  assert.deepEqual(layers, ["base", "local"]);
+  const change = async (value, flags) => {
+    if (value !== undefined) {
+      const verb = value ? "autoupdate" : "noautoupdate";
+      const result = value ? "<autoupdate>" : "<no autoupdate>";
+      await command("marketplace " + verb + " " + name + flags, result, name, scope);
+    }
+  };
+
+  const base = " --scope " + scope;
+  await change(autoLayers.base, base);
+  await command("marketplace add " + folder + base + " --local", "(added)", name, scope);
+  await change(autoLayers.local, base + " --local");
 }
 
 async function installFixtures(installations, command, sandbox, flags) {

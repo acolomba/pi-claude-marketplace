@@ -114,11 +114,17 @@ export interface BrowseActionHandlers extends MarketActionHandlers {
 type Layers = Extract<TargetLayers, { kind: "loaded" }>;
 
 function layer(base: object | undefined, local: object | undefined, key: string) {
+  const isInBase = Object.hasOwn(base ?? {}, key);
   if (!Object.hasOwn(local ?? {}, key)) {
-    return "";
+    return isInBase ? "base" : "none";
   }
 
-  return Object.hasOwn(base ?? {}, key) ? " (Base, Local)" : " (Local)";
+  return isInBase ? "both" : "local";
+}
+
+/** The layer while Local takes part. An offer stays the same when only Base starts to declare it. */
+function localLayer(layer: MarketplaceEntry["layer"]): "local" | "both" | undefined {
+  return layer === "local" || layer === "both" ? layer : undefined;
 }
 
 /** Whether a fetch can find a newer revision. A pinned commit never changes. */
@@ -181,8 +187,8 @@ async function readScope(
         pluginCount,
         autoupdate: effectiveMarketplaceAutoupdate(
           name,
-          (ownValue(layers.other.marketplaces, name) ?? ownValue(layers.current.marketplaces, name))
-            ?.autoupdate,
+          ownValue(layers.other.marketplaces, name)?.autoupdate ??
+            ownValue(layers.current.marketplaces, name)?.autoupdate,
         ),
         source: marketplaceSource(source),
         sourceKey: sourceKey(source),
@@ -980,13 +986,13 @@ async function checkTarget(
   }
 
   const current = layer(layers.current.marketplaces, layers.other.marketplaces, marketplace);
-  const before = own ? source.layer : "";
+  const before = own ? localLayer(source.layer) : undefined;
   // A marketplace that the batch added or declared has the source that the user saw. Base cannot
   // use it while only Local declares it.
   const isExpected =
     own && isAdded
-      ? selection.local === true || current !== " (Local)"
-      : resolved?.scope === source.scope && current === before;
+      ? selection.local === true || current !== "local"
+      : resolved?.scope === source.scope && localLayer(current) === before;
   if (
     !resolved ||
     !isExpected ||
