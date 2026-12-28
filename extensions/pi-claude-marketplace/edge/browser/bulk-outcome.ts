@@ -22,6 +22,8 @@ export interface CommandRow {
 /** What the command says about one plugin, or about the marketplace that stopped it. */
 export interface BulkMember {
   readonly name: string;
+  /** The change to show beside a name when a marketplace moves its plugins. */
+  readonly versions?: string;
   /** The plugin that it is about. Nothing for a row of the marketplace, or of the command itself. */
   readonly target?: UpdateTarget;
   readonly kind:
@@ -142,6 +144,37 @@ function dependencyOf(member: CommandRow): BulkMember {
   const line = row.name + " [" + member.scope + "]: " + movedText(row, "installed");
   const lines = row.status === "installed" ? [line, ...causes] : own.lines;
   return { ...own, kind: "dependency", lines };
+}
+
+/** The plugins an autoupdate touched, apart from any row about the marketplace itself. */
+export function marketMembers(rows: readonly CommandRow[]): BulkMember[] {
+  return rows
+    .filter(({ row }) => !("marketplaceSubject" in row))
+    .map((member) => {
+      const { row, scope, marketplace } = member;
+      if (row.status === "installed") {
+        return dependencyOf(member);
+      }
+
+      if (row.name.includes("@")) {
+        return memberOf(member, row.name);
+      }
+
+      const plugin = targetMember(member);
+      const outcome = updateOutcome(row);
+      if (outcome?.kind === "current") {
+        return {
+          ...plugin,
+          lines: [row.name + "@" + marketplace + " [" + scope + "]: already up to date."],
+        };
+      }
+
+      if (outcome?.kind === "updated") {
+        return { ...plugin, versions: versionStep(outcome).slice(2) };
+      }
+
+      return plugin;
+    });
 }
 
 /** The row of the marketplace that could not be synced, which ended the command. */

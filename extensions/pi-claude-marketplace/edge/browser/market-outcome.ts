@@ -4,6 +4,7 @@ import { BOOTSTRAP_MARKETPLACE_NAME } from "../../orchestrators/plugin/bootstrap
 
 import { listOf } from "./batch.ts";
 import { caption } from "./browser-text.ts";
+import { marketMembers } from "./bulk-outcome.ts";
 import { failureOf } from "./change-outcome.ts";
 import { omissionNotes } from "./install-outcome.ts";
 import { shownSource, shownText } from "./shown-command.ts";
@@ -12,6 +13,7 @@ import type { AddFact } from "../../orchestrators/marketplace/add.ts";
 import type { TuiPresentation } from "../../shared/notification-dispatch.ts";
 import type { ResolvedMarketplace } from "../../shared/notification-resolve.ts";
 import type { Scope } from "../../shared/types.ts";
+import type { BulkMember } from "./bulk-outcome.ts";
 import type { AddCommand, MarketUpdate } from "./market-command.ts";
 import type { FetchEnd } from "./operation.ts";
 import type { MarketplaceEntry } from "./plugin-browser.ts";
@@ -202,6 +204,37 @@ export function addEnd(
   );
 }
 
+/** The page names the plugins. The message has one line for each, with its causes. */
+function withPlugins(end: MarketEnd, members: readonly BulkMember[], named: boolean): MarketEnd {
+  const of = (kind: BulkMember["kind"]) => members.filter((member) => member.kind === kind);
+  const changes = of("done").map(({ name, versions }) => ({
+    name: named && versions ? name + " " + versions : name,
+  }));
+  const failed = of("failed");
+  const held = of("held");
+  const groups = [
+    ["Plugins updated", changes],
+    ["Content left out", members.filter(({ isPartial }) => isPartial)],
+    ["Also installed", of("dependency")],
+    ["No longer offered", of("gone")],
+    ["Plugins held", held],
+    ["Plugins failed", failed],
+  ] as const;
+  const text = [
+    end.text,
+    ...groups
+      .filter(([, plugins]) => plugins.length)
+      .map(([label, plugins]) => label + ": " + listOf(plugins) + "."),
+  ].join(" ");
+  return {
+    ...end,
+    text: shownText(text),
+    causes: [...end.causes, ...members.flatMap(({ lines }) => lines.map(shownText))],
+    isError: end.isError || held.length > 0 || failed.length > 0,
+    mayRetry: end.mayRetry || failed.length > 0,
+  };
+}
+
 /** A record replaced under the same name no longer owns the result. */
 export function updateEnd(
   items: readonly TuiPresentation[],
@@ -229,13 +262,21 @@ export function updateEnd(
   }
 
   if (row?.status === "updated") {
+    const members = marketMembers(
+      row.plugins.map((plugin) => ({ row: plugin, scope, marketplace })),
+    );
     const twin = after.some((m) => m.name === marketplace && m.scope !== scope);
-    return {
-      text: "Updated marketplace " + name + (twin ? " in " + caption(scope) + " scope" : "") + ".",
-      causes: [],
-      isError: false,
-      mayRetry: false,
-    };
+    return withPlugins(
+      {
+        text:
+          "Updated marketplace " + name + (twin ? " in " + caption(scope) + " scope" : "") + ".",
+        causes: [],
+        isError: false,
+        mayRetry: false,
+      },
+      members,
+      true,
+    );
   }
 
   if (row?.status === "skipped" && row.reasons?.includes("up-to-date")) {

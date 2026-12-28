@@ -818,6 +818,30 @@ cases.push(
       "Enter Back Left Left Exit",
     ],
   ),
+  route(
+    "MU5-moved",
+    catalog([tools(user)]),
+    ["X Right Right Enter", ...click("Update marketplace"), "Back Exit"],
+    "Plugin moves, omissions and an installed dependency",
+  ),
+  route(
+    "MU5-closed",
+    catalog([tools(user)]),
+    ["X Right Right Enter", ...click("Update marketplace"), "Back Exit"],
+    "An update that outlives the browser",
+  ),
+  route(
+    "MU5-held",
+    catalog([tools(user)]),
+    ["X Right Right Enter", ...click("Update marketplace"), "Back Exit"],
+    "A held version and a repository that is gone",
+  ),
+  route(
+    "MU6",
+    catalog([tools(user)]),
+    ["X Right Right Enter", ...click("Update marketplace"), "Back Exit"],
+    "A no-op with autoupdate on and an installed plugin",
+  ),
   route("BS3", catalog([tools(user)]), [
     "X Right Right Right Left Left Left",
     typed("app"),
@@ -3301,6 +3325,26 @@ export function* journeys(scenario, all) {
 // Feature, exact title and examples. Each row identifies one production branch,
 // all example values, its one-based outcome step and the isolated fault to inject.
 const branches = [
+  [
+    "update-marketplace",
+    "A marketplace update names what happened to its plugins",
+    [["MU5-moved", [], 13, "lost plugin line"]],
+  ],
+  [
+    "update-marketplace",
+    "A marketplace update ends by itself after the browser closes",
+    [["MU5-closed", [], 19, "lost notice"]],
+  ],
+  [
+    "update-marketplace",
+    "A marketplace update names the plugins that stayed behind",
+    [["MU5-held", [], 17, "lost retry"]],
+  ],
+  [
+    "update-marketplace",
+    "An update that finds nothing new asks for no reload",
+    [["MU6", [], 8, "lost result"]],
+  ],
   ["update-marketplace", "Updating a marketplace from its page", [["MU1", [], 9, "lost row"]]],
   [
     "update-marketplace",

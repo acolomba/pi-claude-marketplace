@@ -590,4 +590,80 @@ describe("PBM-04: a named marketplace update", () => {
       assert.deepStrictEqual(result, { text, causes, isError, mayRetry });
     });
   }
+
+  test("names the plugins that moved with a marketplace", async () => {
+    // arrange
+    const plugins = [
+      {
+        name: "app",
+        status: "updated",
+        from: "1.0.0",
+        to: "2.0.0",
+        dependencies: [],
+        severity: "info",
+        needsReload: true,
+      },
+    ] as const;
+    const items = await saying([{ ...updated, plugins }]);
+
+    // act
+    const result = updateEnd(items, command, [record], [record]);
+
+    // assert
+    assert.strictEqual(
+      result.text,
+      "Updated marketplace tools. Plugins updated: app 1.0.0 → 2.0.0.",
+    );
+    assert.deepStrictEqual(result.causes, ["app@tools [user]: 1.0.0 → 2.0.0."]);
+  });
+
+  test("shortens a list of names but keeps a line for every plugin", async () => {
+    // arrange
+    const plugins = ["a", "b", "c", "d"].map(
+      (name) =>
+        ({
+          name,
+          status: "partially-installed",
+          reasons: ["lsp"],
+          severity: "warning",
+          needsReload: true,
+        }) as const,
+    );
+    const items = await saying([{ ...updated, plugins }]);
+
+    // act
+    const result = updateEnd(items, command, [record], [record]);
+
+    // assert
+    assert.equal(
+      result.text,
+      "Updated marketplace tools. Plugins updated: a, b, c and 1 more. Content left out: a, b, c and 1 more.",
+    );
+    assert.equal(result.causes.length, 4);
+  });
+
+  test("a held plugin needs attention but cannot be retried", async () => {
+    // arrange
+    const plugins = [
+      {
+        name: "app",
+        status: "skipped",
+        reasons: ["dependents constrain"],
+        severity: "warning",
+        needsReload: false,
+      },
+    ] as const;
+    const items = await saying([{ ...updated, plugins }]);
+
+    // act
+    const result = updateEnd(items, command, [record], [record]);
+
+    // assert
+    assert.deepStrictEqual(result, {
+      text: "Updated marketplace tools. Plugins held: app.",
+      causes: ["app@tools [user]: stays installed."],
+      isError: true,
+      mayRetry: false,
+    });
+  });
 });

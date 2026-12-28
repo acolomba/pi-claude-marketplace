@@ -5,6 +5,7 @@ import {
   bulkReport,
   bulkText,
   isStuck,
+  marketMembers,
   pruneReport,
   reinstallReport,
   restReport,
@@ -933,4 +934,63 @@ describe("The plugins that a command left", () => {
       assert.deepStrictEqual(unfinished, left);
     });
   }
+});
+
+describe("The plugins that move with a marketplace", () => {
+  for (const [member, kind, line] of [
+    [moved("app"), "done", "1.0.0 → 2.0.0."],
+    [partly("app", "lsp"), "done", "1.0.0 → 2.0.0. Content left out (lsp)."],
+    [skipped("app", "up-to-date"), "current", "already up to date."],
+    [skipped("app", "not in manifest"), "gone", "not offered any more."],
+    [skipped("app", "dependents constrain"), "held", "stays at 1.0.0."],
+    [
+      skipped("app", "already disabled"),
+      "recorded",
+      "disabled. The offered version is recorded, nothing installed.",
+    ],
+    [failing("app", ["network error"]), "failed", "network error."],
+    [failing("app@tools", []), "failed", "failed."],
+    [
+      inTools({
+        ...quiet,
+        name: "app@tools",
+        status: "installed",
+        reasons: ["dependency installed"],
+      }),
+      "dependency",
+      "installed (dependency installed).",
+    ],
+    [
+      inTools({ ...quiet, name: "app", status: "upgradable", reasons: [] }),
+      "failed",
+      "upgradable.",
+    ],
+  ] as const) {
+    test("names a plugin that reports " + line, () => {
+      // act
+      const [plugin] = marketMembers([member]);
+
+      // assert
+      assert.equal(plugin?.kind, kind);
+      assert.deepStrictEqual(plugin?.lines, ["app@tools [project]: " + line]);
+    });
+  }
+
+  test("does not count a failure of the marketplace twice", () => {
+    // arrange
+    const row = inTools({
+      severity: "error",
+      needsReload: false,
+      name: "tools",
+      status: "failed",
+      reasons: ["network error"],
+      marketplaceSubject: true,
+    });
+
+    // act
+    const plugins = marketMembers([row]);
+
+    // assert
+    assert.deepStrictEqual(plugins, []);
+  });
 });
