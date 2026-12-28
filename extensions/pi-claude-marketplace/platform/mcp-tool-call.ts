@@ -34,16 +34,21 @@ const ANSWER_VALIDATOR = Compile(
   ]),
 );
 
-// D-PO5-04: set while the adapter handles a call of this extension.
-const ownCall = new AsyncLocalStorage<true>();
+// D-PO5-04: the call of this extension that the running code belongs to. Work that the
+// adapter starts for a call and that goes on after it, such as the server of an MCP
+// app's page, still finds the call here. So the call says whether it is `live`.
+const ownCall = new AsyncLocalStorage<{ live: boolean }>();
+
+// The origin that the adapter gives every call that came over its event.
+const EVENT_CALL_ORIGIN = "script";
 
 /**
- * D-PO5-04: whether the code that asks runs as part of a call that `callMcpTool`
- * makes. An `mcp_tool` hook makes such a call, and no hook judges it, so a hook
- * cannot start itself.
+ * D-PO5-04: whether a call with the origin `origin` is the one that `callMcpTool`
+ * makes, when the adapter asks about it. An `mcp_tool` hook makes such a call, and no
+ * hook judges it, so a hook cannot start itself.
  */
-export function isOwnMcpCall(): boolean {
-  return ownCall.getStore() === true;
+export function isOwnMcpCall(origin: string): boolean {
+  return origin === EVENT_CALL_ORIGIN && ownCall.getStore()?.live === true;
 }
 
 /** How a tool call ended. A `failed` call gives a code and never the peer's text. */
@@ -127,6 +132,18 @@ function isPromiseLike(value: unknown): value is PromiseLike<unknown> {
  */
 export async function callMcpTool(
   bus: PiEventBus,
+  call: { readonly server: string; readonly tool: string; readonly args: unknown },
+): Promise<McpToolAnswer> {
+  const own = { live: true };
+  try {
+    return await ownCall.run(own, () => emitCall(bus, call));
+  } finally {
+    own.live = false;
+  }
+}
+
+async function emitCall(
+  bus: PiEventBus,
   {
     server,
     tool,
@@ -142,9 +159,7 @@ export async function callMcpTool(
   } = { version: TOOL_CALL_VERSION, tool, args, server };
   let pending: PromiseLike<unknown>;
   try {
-    ownCall.run(true, () => {
-      bus.emit(TOOL_CALL_CHANNEL, request);
-    });
+    bus.emit(TOOL_CALL_CHANNEL, request);
     const { result } = request;
     if (!isPromiseLike(result)) {
       return { kind: "unanswered" };

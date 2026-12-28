@@ -952,6 +952,22 @@ test("gives a duration in whole milliseconds and never below zero (D-PG6-06)", (
   assert.deepStrictEqual([rounded, early], [151, 0]);
 });
 
+test("leaves the time that a call waited for its hooks out of its duration (D-PO5-04, D-PG6-06)", () => {
+  // arrange
+  const runtime = createHooksRuntime();
+  runtime.recordToolCallPrepared("a", undefined, 100);
+  runtime.recordToolCallPrepared("b", undefined, 120);
+
+  // act
+  runtime.leaveOutOfDurations(["a", "unknown"], 50);
+
+  // assert
+  assert.deepStrictEqual(
+    ["a", "b", "unknown"].map((id) => runtime.takeToolDuration(id, 200)),
+    [30, 80, undefined],
+  );
+});
+
 for (const { name, clear } of [
   {
     name: "a clear",

@@ -131,7 +131,7 @@ import type { BucketAEvent, DispatchableEvent } from "../../domain/components/ho
 import type { McpToolIdentity } from "../../domain/components/hooks/builtin-mcp-tool-names.ts";
 import type { ProxiedTool } from "../../domain/components/hooks/proxied-tool-names.ts";
 import type { ParsedMatcher } from "../../domain/components/hooks.ts";
-import type { McpCallCheck, McpReachedCall } from "../../platform/mcp-approval.ts";
+import type { McpCallCheck, McpCallRefusal, McpReachedCall } from "../../platform/mcp-approval.ts";
 import type {
   ExtensionAPI,
   ExtensionContext,
@@ -1516,7 +1516,10 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
 
     if (claudeEvent === "PreToolUse") {
       runtime.recordToolCall();
-      beginOpenCall(runtime, event as ToolCallEvent, tools);
+      if (tools.memoryServers.size > 0) {
+        runtime.openCalls.begin(event as ToolCallEvent);
+      }
+
       recordProxiedCall(runtime, event as ToolCallEvent, tools, () =>
         toolEventMcpLiterals(runtime),
       );
@@ -1546,7 +1549,6 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
       // eslint-disable-next-line no-await-in-loop -- D-PO5-04: a view gives only what the views before it did not give, and no hook starts after a block
       const answer: unknown = await judge(view, bucket, event, ctx);
       if (answer !== undefined) {
-        endOpenCall(runtime, claudeEvent, event);
         return answer as CompositeReturnFor<E>;
       }
 
@@ -1557,31 +1559,38 @@ export function compositeHandlerFor<E extends CompositeDispatchEvent>(
   };
 
   return claudeEvent === "PreToolUse"
-    ? markedOnExit(runtime, capturedGeneration, handler, now)
+    ? markedOnExit(runtime, capturedGeneration, passedOnExit(runtime, handler, tools), now)
     : handler;
 }
 
-// D-PO5-04: keeps the call `event` until it ends, when a server runs in memory.
-function beginOpenCall(runtime: HooksRuntime, event: ToolCallEvent, tools: HookToolView): void {
-  if (tools.memoryServers.size > 0) {
-    runtime.openCalls.begin(event, () => sentArguments(event, tools));
-  }
-}
-
-// D-PO5-04: a call that a hook stopped never reaches a server.
-function endOpenCall(
+// D-PO5-04: says at the end of a PreToolUse handler how its call goes on. A call that a
+// hook stopped never reaches a server, and any other one reaches it with the arguments
+// that the call has now.
+function passedOnExit<V, R>(
   runtime: HooksRuntime,
-  claudeEvent: CompositeDispatchEvent,
-  event: unknown,
-): void {
-  if (claudeEvent === "PreToolUse") {
-    runtime.openCalls.end((event as ToolCallEvent).toolCallId);
-  }
+  handler: (event: V, ctx: ExtensionContext) => Promise<R>,
+  tools: HookToolView,
+): (event: V, ctx: ExtensionContext) => Promise<R> {
+  return async (event, ctx) => {
+    const answer: unknown = await handler(event, ctx);
+    const call = event as ToolCallEvent;
+    if (answer === undefined) {
+      runtime.openCalls.pass(call.toolCallId, () => sentArguments(call, tools));
+    } else {
+      runtime.openCalls.end(call.toolCallId);
+    }
+
+    return answer as R;
+  };
 }
 
 // D-PO5-04: why a call that a hook would change is stopped. pi-mcp-adapter sends the
 // arguments that it has, so nothing can change them so late.
-function lateInputReason({ server, tool }: McpReachedCall): string {
+function lateInputReason({ server, tool, isToolCall }: McpReachedCall): string {
+  if (!isToolCall) {
+    return "it changes the input of a call from another extension or from the page of an MCP app, and nothing can change that input.";
+  }
+
   return `it changes the input of this call, and the call did not show that it reaches this tool. Call the tool again through \`mcp\` with \`server\` set to ${JSON.stringify(server)} and \`tool\` set to ${JSON.stringify(tool)}.`;
 }
 
@@ -1595,7 +1604,11 @@ function lateInputReason({ server, tool }: McpReachedCall): string {
  *
  * A block stops the call, and so does a stop, which cannot end the turn here. A hook
  * that changes the input stops the call too, and the model reads how to call the
- * tool so that the hook runs before the call.
+ * tool so that the hook runs before the call. The user reads the reason of a refused
+ * call that the model did not make, because its caller gets none.
+ *
+ * `now` is the clock that measures the check, which is no part of the call's duration
+ * (D-PG6-06).
  */
 export function reachedToolCheckFor(
   runtime: HooksRuntime,
@@ -1603,6 +1616,7 @@ export function reachedToolCheckFor(
   pi: ExtensionAPI,
   executor: HookExecutor = routeHookHandler,
   tools: HookToolView = createHookToolView(pi),
+  now: () => number = monotonicNow,
 ): (call: McpReachedCall, ctx: ExtensionContext) => McpCallCheck | undefined {
   return (call, ctx) => {
     if (
@@ -1613,9 +1627,10 @@ export function reachedToolCheckFor(
     }
 
     const tool = reachedToolIdentity(call.server, call.tool);
-    const { toolCallId = call.requestId, ran } = call.isToolCall
+    const { toolCallIds, ran } = call.isToolCall
       ? runtime.openCalls.reaching(call)
-      : { ran: new Set<string>() };
+      : { toolCallIds: [], ran: new Set<string>() };
+    const [toolCallId = call.requestId] = toolCallIds;
     const event: ToolCallEvent = withToolFacts(
       { type: "tool_call", toolCallId, toolName: tool.piName, input: { ...call.args } },
       mcpServerFacts(runtime, { ...tool, memoryServer: call.server }),
@@ -1633,7 +1648,20 @@ export function reachedToolCheckFor(
       return undefined;
     }
 
-    return async () => {
+    // A stop shows its own notice.
+    const refusalFor = (reason: string | undefined, isShown = false): McpCallRefusal => {
+      if (reason === undefined) {
+        return {};
+      }
+
+      if (!call.isToolCall && !isShown) {
+        showHookNotices(runtime, ctx, pi, [reason]);
+      }
+
+      return { reason };
+    };
+
+    const judge = async (): Promise<McpCallRefusal | undefined> => {
       const execute = eventExecutor(executor, runtime, ctx, pi);
       const outcomes = await runHooks(runtime, hooks, (entry) => execute(entry, event));
       const folded = outcomes === undefined ? NOOP_FOLD : foldOutcomes(outcomes);
@@ -1643,12 +1671,19 @@ export function reachedToolCheckFor(
       const context = { runtime, ctx, pi, attributedTo: folded.attributedTo, tools };
       const answer = await adaptToolCallResult(folded.result, event, context);
       if (answer !== undefined) {
-        return answer.reason === undefined ? {} : { reason: answer.reason };
+        return refusalFor(answer.reason, folded.result.kind === "stop");
       }
 
       return isDeepStrictEqual(event.input, call.args)
         ? undefined
-        : { reason: `${label} hook error: ${lateInputReason(call)}` };
+        : refusalFor(`${label} hook error: ${lateInputReason(call)}`);
+    };
+
+    return async () => {
+      const start = now();
+      const refusal = await judge();
+      runtime.leaveOutOfDurations(toolCallIds, now() - start);
+      return refusal;
     };
   };
 }

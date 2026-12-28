@@ -577,7 +577,7 @@ async function loadExtension(
       .times(output.attempts);
   }
 
-  // ASTAT-01, HEVT-07, D-RG9-01: the bus mock states the three subscriptions
+  // ASTAT-01, HEVT-07, D-RG9-01, D-PO5-04: the bus mock states the four subscriptions
   // the factory makes, so any other bus call -- a publish included -- fails
   // where it happens. FMRUN-04: the fork runner takes the bus and neither
   // subscribes nor emits until a fork runs.
@@ -602,9 +602,17 @@ async function loadExtension(
   )
     .thenReturn(() => undefined)
     .times(1);
+  when(() =>
+    events.on(
+      "pi-mcp-adapter:tool-approval-request",
+      It.willCapture<(data: unknown) => void>("mcp approval listener"),
+    ),
+  )
+    .thenReturn(() => undefined)
+    .times(1);
   when(() => pi.events)
     .thenReturn(events)
-    .times(3);
+    .times(4);
   when(() => {
     pi.registerMessageRenderer(
       "claude-typed-refusal",

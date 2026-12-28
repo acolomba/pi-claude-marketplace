@@ -12625,11 +12625,17 @@ function reachedCall(tool: string, call: Partial<McpReachedCall> = {}): McpReach
 
 /**
  * A session with two servers in memory whose `PreToolUse` hooks have the matchers
- * `matchers`. Each hook has its matcher as its name and gives `decision`.
+ * `matchers`. Each hook has its matcher as its name and gives `decision`, or what
+ * `parts.executor` gives.
  */
 function createReachedSession(
   matchers: readonly string[],
   decision: HookExecResult = { kind: "noop" },
+  parts: {
+    readonly executor?: HookExecutor;
+    readonly host?: ReturnType<typeof createNoticeHost>;
+    readonly now?: () => number;
+  } = {},
 ): {
   readonly runtime: HooksRuntime;
   readonly received: ReceivedEvent[];
@@ -12658,18 +12664,20 @@ function createReachedSession(
   const received: ReceivedEvent[] = [];
   const sent: unknown[] = [];
   const decisions = Object.fromEntries(matchers.map((matcher) => [matcher, decision]));
-  const executor = createEventKeepingExecutor(decisions, received);
-  const pi = {
-    sendMessage: (message: unknown): void => {
-      sent.push(message);
-    },
-  } as unknown as ExtensionAPI;
+  const { executor = createEventKeepingExecutor(decisions, received), host, now } = parts;
+  const pi =
+    host?.pi ??
+    ({
+      sendMessage: (message: unknown): void => {
+        sent.push(message);
+      },
+    } as unknown as ExtensionAPI);
   const tools = createFrozenToolView("plugin_demo_first_", SECOND_KEY);
   const generation = runtime.currentGeneration();
-  const context = createExtensionContext("/workspace/reached");
-  const before = compositeHandlerFor(runtime, "PreToolUse", generation, pi, executor, tools);
-  const after = toolResultCompositeHandler(runtime, generation, pi, executor, tools);
-  const checkFor = reachedToolCheckFor(runtime, generation, pi, executor, tools);
+  const context = host?.context ?? createExtensionContext("/workspace/reached");
+  const before = compositeHandlerFor(runtime, "PreToolUse", generation, pi, executor, tools, now);
+  const after = toolResultCompositeHandler(runtime, generation, pi, executor, tools, now);
+  const checkFor = reachedToolCheckFor(runtime, generation, pi, executor, tools, now);
   return {
     runtime,
     received,
@@ -12859,6 +12867,171 @@ describe("calls that reach a tool of a memory server (D-PO5-04)", () => {
         },
       });
       assert.strictEqual(session.received.length, 2);
+    });
+  }
+
+  test("a hook that still judges an equal call runs for a call that reaches the server", async () => {
+    // arrange
+    const matcher = "mcp__.*__(?!get_).*";
+    const started: string[] = [];
+    const held = createHeldExecutor(started);
+    const session = createReachedSession([matcher], undefined, { executor: held.executor });
+    const passed = await session.judge({
+      ...createToolCallEvent("mcp__plugin_demo_second___get_issue", { text: "ping" }),
+      toolCallId: "call-1",
+    });
+    const pending = session.judge({
+      ...createToolCallEvent("mcp", {
+        tool: "get-issue",
+        server: SECOND_KEY,
+        args: { text: "ping" },
+      }),
+      toolCallId: "call-2",
+    });
+    await settleStartedHooks();
+
+    // act
+    const refusal = session.checkFor(reachedCall("get-issue"))?.();
+    held.finish(matcher, { kind: "block", reason: "not here" });
+
+    // assert
+    assert.deepStrictEqual([passed, started], [undefined, [matcher, matcher]]);
+    assert.deepStrictEqual(await refusal, {
+      reason: "PreToolUse:mcp__plugin_demo_second__get-issue hook error: not here",
+    });
+    held.finish(matcher, { kind: "noop" });
+    void pending;
+  });
+
+  test("a hook runs again for arguments that another extension changed after it", async () => {
+    // arrange
+    const matcher = "mcp__plugin_demo_second__get-it";
+    const session = createReachedSession([matcher]);
+    const call = createToolCallEvent("mcp", {
+      tool: "get-it",
+      server: SECOND_KEY,
+      args: { text: "ping" },
+    });
+    await session.judge(call);
+    Object.assign((call.input as { readonly args: object }).args, { text: "changed" });
+
+    // act
+    const refusal = await session.checkFor(
+      reachedCall("get-it", { args: { text: "changed" } }),
+    )?.();
+
+    // assert
+    assert.strictEqual(refusal, undefined);
+    assert.deepStrictEqual(
+      session.received.map(({ event }) => (event as ToolCallEvent).input),
+      [{ text: "ping" }, { text: "changed" }],
+    );
+  });
+
+  test("a hook at the check gets the id of the call that shows the tool", async () => {
+    // arrange
+    const matcher = "mcp__.*__(?!get_).*";
+    const session = createReachedSession([matcher]);
+    await session.judge({
+      ...createToolCallEvent("mcp__plugin_demo_second___get_issue", { text: "ping" }),
+      toolCallId: "call-1",
+    });
+    await session.judge({
+      ...createToolCallEvent("mcp__guard__get_issue", { text: "ping" }),
+      toolCallId: "call-2",
+    });
+
+    // act
+    await session.checkFor(reachedCall("get-issue"))?.();
+
+    // assert
+    assert.deepStrictEqual(session.received, [
+      {
+        pluginId: matcher,
+        event: {
+          ...createToolCallEvent("mcp__plugin_demo_second__get-issue", { text: "ping" }),
+          toolCallId: "call-1",
+        },
+      },
+    ]);
+  });
+
+  test("the duration of a call leaves out the hooks that ran just before the server got it", async () => {
+    // arrange
+    const matcher = "mcp__.*__(?!get_).*";
+    let time = 100;
+    const durations: unknown[] = [];
+    const session = createReachedSession([matcher], undefined, {
+      now: () => time,
+      executor: (_entry, event) => {
+        durations.push((event as { readonly hookDurationMs?: number }).hookDurationMs);
+        time += 40;
+        return Promise.resolve({ kind: "noop" });
+      },
+    });
+    const call = createToolCallEvent("mcp__plugin_demo_second___get_issue", { text: "ping" });
+    await session.judge(call);
+    time += 5;
+    await session.checkFor(reachedCall("get-issue"))?.();
+    time += 7;
+
+    // act
+    await session.finish({
+      ...call,
+      type: "tool_result",
+      content: [],
+      isError: false,
+      details: { server: SECOND_KEY, tool: "get-issue" },
+    });
+
+    // assert
+    assert.deepStrictEqual(durations, [undefined, 12]);
+  });
+
+  for (const { title, decision, isToolCall, notices } of [
+    {
+      title: "shows the user why another caller's call was blocked",
+      decision: { kind: "block", reason: "not here" },
+      isToolCall: false,
+      notices: ["PreToolUse:mcp__plugin_demo_second__get-it hook error: not here"],
+    },
+    {
+      title: "shows the user why another caller's call with a changed input was stopped",
+      decision: { kind: "mutate", updatedInput: { text: "from-hook" } },
+      isToolCall: false,
+      notices: [
+        "PreToolUse:mcp__plugin_demo_second__get-it hook error: it changes the input of a call from another extension or from the page of an MCP app, and nothing can change that input.",
+      ],
+    },
+    {
+      title: "shows the user a stop of another caller's call once",
+      decision: { kind: "stop", stopReason: "enough" },
+      isToolCall: false,
+      notices: ["PreToolUse:mcp__plugin_demo_second__get-it hook stopped continuation: enough"],
+    },
+    {
+      title: "shows the user nothing about a blocked call of the model, which reads the reason",
+      decision: { kind: "block", reason: "not here" },
+      isToolCall: true,
+      notices: [],
+    },
+  ] satisfies readonly {
+    readonly title: string;
+    readonly decision: HookExecResult;
+    readonly isToolCall: boolean;
+    readonly notices: readonly string[];
+  }[]) {
+    test(`a hook ${title}`, async () => {
+      // arrange
+      const host = createNoticeHost("/workspace/reached");
+      const session = createReachedSession(["*"], decision, { host });
+
+      // act
+      await session.checkFor(reachedCall("get-it", { isToolCall }))?.();
+
+      // assert
+      assert.deepStrictEqual(host.capture.entries, notices.map(hookNoticeEntry));
+      host.capture.assertValid();
     });
   }
 

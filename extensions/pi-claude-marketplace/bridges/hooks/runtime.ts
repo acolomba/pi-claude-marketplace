@@ -400,6 +400,11 @@ export interface HooksRuntime {
    */
   readonly takeToolDuration: (toolCallId: string, now: number) => number | undefined;
   /**
+   * D-PO5-04: leaves `milliseconds` out of the durations of the calls `toolCallIds`,
+   * which waited for their hooks that long after Pi started them.
+   */
+  readonly leaveOutOfDurations: (toolCallIds: readonly string[], milliseconds: number) => void;
+  /**
    * D-PO5-04: keeps the tools that the call `toolCallId` can ask a proxy for,
    * one for each server in memory that it can reach. The `PreToolUse` hooks judge
    * that call as a call of each of them.
@@ -910,6 +915,15 @@ export function createHooksRuntime({
 
       toolCallMarks.delete(toolCallId);
       return Math.max(0, Math.round(now - Math.max(mark, lastTopLevelMark)));
+    },
+
+    leaveOutOfDurations(toolCallIds: readonly string[], milliseconds: number): void {
+      for (const toolCallId of toolCallIds) {
+        const mark = toolCallMarks.get(toolCallId);
+        if (mark !== undefined) {
+          toolCallMarks.set(toolCallId, Math.max(mark, lastTopLevelMark) + milliseconds);
+        }
+      }
     },
 
     recordProxiedCall(toolCallId: string, tools: readonly ProxiedTool[]): void {
