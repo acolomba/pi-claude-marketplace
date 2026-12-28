@@ -86,17 +86,19 @@ After a success that started on Marketplaces the new record has the marker (TUI-
 | BS3-project | Project has the official marketplace. Neither tab has the control, and the key does nothing | `needless control` |
 | BS4-action (only Pi) | Another terminal adds the official marketplace during Bootstrap. Enter finds it and makes no further request or change | `lost result` |
 | BS4-retry (only Pi) | Another terminal adds it while Retry is open. Retry finds it without another command | `lost result` |
-| BS4-local (only Pi) | Bootstrap leaves a marketplace added in User Local alone. Enter must leave Base absent, keep both scopes unchanged and show the already-added notice without a request or reload | `lost result` |
-| BS4-project (only Pi) | Bootstrap leaves a marketplace added in Project alone. The refreshed list shows only the Project offer | `lost result` |
+| BS4-local (only Pi) | Bootstrap leaves a marketplace added in User Local alone. Enter must leave Base absent, keep both scopes unchanged and show the already-added notice without a request or reload. Messages explains why typing Bootstrap can change Base | `skipped bootstrap command` |
+| BS4-project (only Pi) | Bootstrap leaves a marketplace added in Project alone. The refreshed list shows only the Project offer. Messages explains that typed Bootstrap targets User Base | `skipped bootstrap command` |
 | BS4-retry-project (only Pi) | Retry of Bootstrap leaves a marketplace added in Project alone. The old message offers only Dismiss, and Browse shows the Project offer | `lost result` |
 | MV1-value | `tools` is in Base and Local of User, and only Base says on. The page says `Autoupdate:  on (set in Base)` | `wrong value` |
 | E1 | The empty browser has the control above its two rows of text | `lost row` |
 
 BS2-left and BS2-closed run only in Pi, because an operation of the pin ends at once. Their routes go on after the end of the operation, and there both sides are compared. BS4 needs a second terminal that can write either scope. The pin has no shared store.
 
-Before the fix, BS4-local found a new 142-byte User Base file after Enter. The owner test saw `declared` instead of `unchanged`. The browser now asks Add to check the official name under the User lock. Typed Bootstrap can still declare it in Base (LAYER-01). The fault removes the already-added notice at step 15. The clean scenario checks the notice and confirms that Bootstrap disappears.
+Before the fix, BS4-local found a new 142-byte User Base file after Enter. The owner test saw `declared` instead of `unchanged`. The browser now asks Add to check the official name under the User lock. Typed Bootstrap can still declare it in Base (LAYER-01). The scenario checks the notice at step 15 and confirms that Bootstrap disappears.
 
-BS4-project caught one connection and three requests after confirmation. BS4-retry-project already passed because Retry refreshes the list. Each scenario checks that both configuration files and the installation record in each scope stay byte-for-byte identical or absent. The `lost result` fault removes the notice at steps 15 and 18 respectively. Clean runs require it, a fresh list and no reload.
+BS4-project caught one connection and three requests after confirmation. BS4-retry-project already passed because Retry refreshes the list. Each scenario checks that both configuration files and the installation record in each scope stay byte-for-byte identical or absent. The scenarios check the notice at steps 15 and 18 respectively. The `lost result` fault removes the notice in BS4-retry-project. Clean runs require it, a fresh list and no reload.
+
+BS4-local and BS4-project also open Messages. Both first failed at step 19 because the list showed `/claude:plugin bootstrap` after a skip. The `skipped bootstrap command` fault restores that line and fails the same assertion. All 23 steps in each clean run passed. The list and detail both say `Bootstrap skipped it. Typed Bootstrap targets User Base.` The adapter reports are in `/var/tmp/pbt/cr21/proof/`.
 
 In `browse-market.test.ts`, `Project arrives under the User lock` starts with an eligible Retry, acquires the real User lock and saves the Project record before the command reads it. Before the fix the command returned no saved fact. It now reports one skipped row and an unchanged fact. The Project read takes no lock, creates no store, and a read error stops the add. Typed Bootstrap still adds to User when only Project has the record.
 

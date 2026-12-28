@@ -151,6 +151,9 @@ test("PBO-04: shows the command that a user could type, with the same arguments"
     ),
   );
   assert.deepStrictEqual(shownCommands(bootstrap), ["/claude:plugin bootstrap"]);
+  assert.deepStrictEqual(shownCommands(bootstrap, { skippedBootstrap: true }), [
+    "Bootstrap skipped it. Typed Bootstrap targets User Base.",
+  ]);
   assert.equal(fetch, "/claude:plugin fetch app@tools --scope project");
   assert.deepStrictEqual(batch, [
     "/claude:plugin install app@tools --scope project --partial",

@@ -11257,6 +11257,40 @@ describe("PBM-03: Bootstrap in the browser", () => {
     assert.equal(view.session.reloadDue, true);
   });
 
+  test("keeps the Bootstrap selection when the browser skips an existing marketplace", async () => {
+    // arrange
+    const text = "Marketplace claude-plugins-official is already added.";
+    const skipped = outcome({
+      text,
+      reload: false,
+      info: undefined,
+      market: {
+        text,
+        causes: [],
+        isError: false,
+        mayRetry: false,
+        added: official,
+        skippedBootstrap: true,
+      },
+    });
+    const view = setup([], {
+      perform: () => Promise.resolve(skipped),
+      refresh: () => Promise.resolve([offered]),
+    });
+
+    // act
+    await view.press(enter, enter);
+    const [message] = view.session.messages;
+
+    // assert
+    assert.ok(message);
+    assert.deepStrictEqual(message.selection, command);
+    assert.deepStrictEqual(message.commands, [
+      "Bootstrap skipped it. Typed Bootstrap targets User Base.",
+    ]);
+    assert.equal(message.mayRetry, false);
+  });
+
   test("keeps the page after a failure and offers Retry in its message", async () => {
     // arrange
     const view = setup([], { perform: () => Promise.resolve(failure) });

@@ -1485,13 +1485,13 @@ cases.push(
   route(
     "BS4-project",
     { ...empty, isOfficialPublished: true },
-    "X Enter Enter Exit",
+    "X Enter Enter Right Right Right Enter Back Exit",
     "Another terminal adds the official marketplace in Project before confirmation",
   ),
   route(
     "BS4-local",
     { ...empty, isOfficialPublished: true },
-    "X Enter Enter Exit",
+    "X Enter Enter Right Right Right Enter Back Exit",
     "Another terminal adds the official marketplace in User Local before confirmation",
   ),
   route(
@@ -3996,12 +3996,12 @@ const branches = [
   [
     "bootstrap",
     "Bootstrap leaves a marketplace added in User Local alone",
-    [["BS4-local", [], 15, "lost result"]],
+    [["BS4-local", [], 19, "skipped bootstrap command"]],
   ],
   [
     "bootstrap",
     "Bootstrap leaves a marketplace added in Project alone",
-    [["BS4-project", [], 15, "lost result"]],
+    [["BS4-project", [], 19, "skipped bootstrap command"]],
   ],
   [
     "bootstrap",

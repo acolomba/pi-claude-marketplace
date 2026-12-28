@@ -390,7 +390,23 @@ Feature: Plugin TUI bootstrap
       ✓ Marketplace claude-plugins-official is already added.
       1\u20131 of 1
       """
-    When the user presses "Escape" in the plugin browser
+    When the user presses "Right Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Marketplace claude-plugins-official is already added.  [user]
+      Bootstrap skipped it. Typed Bootstrap targets User Base.
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Marketplace claude-plugins-official is already added.
+      Scope: [user]
+      Bootstrap skipped it. Typed Bootstrap targets User Base.
+      ❯ Dismiss message
+      """
+    When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
   Scenario: Bootstrap leaves a marketplace added in User Local alone
@@ -422,7 +438,24 @@ Feature: Plugin TUI bootstrap
       ✓ Marketplace claude-plugins-official is already added.
       1\u20131 of 1
       """
-    When the user presses "Escape" in the plugin browser
+    When the user presses "Right Right Right" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ❯ ✓ Marketplace claude-plugins-official is already added.  [user]
+      Bootstrap skipped it. Typed Bootstrap targets User Base.
+      1\u20131 of 1
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Message
+      Marketplace claude-plugins-official is already added.
+      Scope: [user]
+      Bootstrap skipped it. Typed Bootstrap targets User Base.
+      ❯ Open marketplace
+      Dismiss message
+      """
+    When the user presses "Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
 
   Scenario: Retry of Bootstrap adds nothing when the marketplace has arrived

@@ -210,6 +210,13 @@ const rowFaults = {
   "missing extra": (lines) => lines.filter((line) => !line.includes("extra@tools")),
   "parsed option": (lines) =>
     lines.map((line) => line.replace("unsupported source.", "missing source.")),
+  "skipped bootstrap command": (lines) =>
+    lines.map((line) =>
+      line.replace(
+        "Bootstrap skipped it. Typed Bootstrap targets User Base.",
+        "/claude:plugin bootstrap",
+      ),
+    ),
   "option as source": (lines) =>
     lines.map((line) =>
       line.replace(

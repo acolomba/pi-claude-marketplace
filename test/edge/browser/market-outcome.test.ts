@@ -158,6 +158,7 @@ describe("PBM-03: the end of a Bootstrap", () => {
       items: () => saying([skipped]),
       expected: {
         text: "Marketplace claude-plugins-official is already added.",
+        skippedBootstrap: true,
         causes: [],
         isError: false,
         mayRetry: false,
@@ -264,6 +265,24 @@ describe("PBM-03: the end of a Bootstrap", () => {
       assert.deepStrictEqual(result, expected);
     });
   }
+
+  test("marks a Bootstrap that found an existing record under the lock", async () => {
+    // arrange
+    const items = await saying([skipped]);
+
+    // act
+    const end = bootstrapEnd(items, { name: official.name, kind: "unchanged" });
+
+    // assert
+    assert.deepStrictEqual(end, {
+      text: "Marketplace claude-plugins-official is already added.",
+      skippedBootstrap: true,
+      causes: [],
+      isError: false,
+      mayRetry: false,
+      added: official.name,
+    });
+  });
 
   test("shows no credential, no path and no control character of a cause", async () => {
     // arrange

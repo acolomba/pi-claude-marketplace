@@ -3501,7 +3501,7 @@ export class PluginBrowser {
       lines: [text, ...causes],
       isError,
       scopes: scopesOf(command),
-      commands: shownCommands(command),
+      commands: shownCommands(command, outcome.market),
       selection: outcome.market?.retry
         ? { action: "marketplace update", only: outcome.market.retry }
         : selectionOf(command),

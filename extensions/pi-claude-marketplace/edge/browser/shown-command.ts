@@ -7,6 +7,7 @@ import { clean } from "./browser-text.ts";
 import { isMarketCommand, marketArgs, type MarketCommand, quoted } from "./market-command.ts";
 import { typedAddress } from "./marketplace-source.ts";
 
+import type { MarketEnd } from "./market-outcome.ts";
 import type { BulkInstall, PickerResult } from "./plugin-browser.ts";
 
 /** Whether the parser takes a name. It splits on the first @ and reads quotes and spaces as syntax. */
@@ -105,7 +106,14 @@ function commandsOf(
 }
 
 /** Commands or form instructions for an operation, safe to keep and show. */
-export function shownCommands(selection: PickerResult | BulkInstall | MarketCommand): string[] {
+export function shownCommands(
+  selection: PickerResult | BulkInstall | MarketCommand,
+  market?: Pick<MarketEnd, "skippedBootstrap">,
+): string[] {
+  if (market?.skippedBootstrap) {
+    return ["Bootstrap skipped it. Typed Bootstrap targets User Base."];
+  }
+
   return commandsOf(selection).map(shownCommand);
 }
 

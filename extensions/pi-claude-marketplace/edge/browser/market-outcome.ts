@@ -31,6 +31,7 @@ import type { MarketplaceEntry } from "./plugin-browser.ts";
 
 /** The result of a command about marketplaces. Its texts are safe to show. */
 export interface MarketEnd extends FetchEnd {
+  readonly skippedBootstrap?: true;
   readonly changedPreview?: true;
   /** A fresh record of the same name does not keep the old page open. */
   readonly removedRecord?: true;
@@ -100,7 +101,7 @@ function failedEnd(
 }
 
 /** The end of a command that added the marketplace `name`, or found it in its scope. */
-interface Done {
+interface Done extends Pick<MarketEnd, "skippedBootstrap"> {
   readonly name: string;
   readonly text: string;
 }
@@ -155,7 +156,7 @@ function addResult(
   const blocks = blocksOf(items);
   const row = blocks.find(({ status }) => status === "added" || status === "skipped");
   if (row) {
-    const { name: added, text } = done(row);
+    const { name: added, text, ...details } = done(row);
     const errors = items.filter(({ presentation }) => presentation.kind === "internal-error");
     const [error = "", ...causes] = linesOf(errors, shown);
     const { notes, failed } = dependencyNotes(row.plugins);
@@ -168,6 +169,7 @@ function addResult(
       isError: failed.length > 0 || error !== "",
       mayRetry: false,
       added,
+      ...details,
     };
   }
 
@@ -206,10 +208,14 @@ function savedText(fact: AddFact, scope?: Scope, local = false, twin = false): s
 /** The end of a Bootstrap. */
 export function bootstrapEnd(items: readonly TuiPresentation[], fact?: AddFact): MarketEnd {
   const name = BOOTSTRAP_MARKETPLACE_NAME;
-  return endOf(items, "Bootstrap", ({ status }) => ({
-    name,
-    text: savedText(fact ?? { name, kind: status === "added" ? "added" : "unchanged" }),
-  }));
+  return endOf(items, "Bootstrap", ({ status }) => {
+    const saved = fact ?? { name, kind: status === "added" ? "added" : "unchanged" };
+    return {
+      name,
+      text: savedText(saved),
+      ...(saved.kind === "unchanged" && { skippedBootstrap: true }),
+    };
+  });
 }
 
 /**
