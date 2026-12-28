@@ -118,7 +118,7 @@ test("composes generated names from every bridge in each bridge's declared order
   await writeSkill(skillsDirectory, "alpha-guide");
   const workflowsDirectory = path.join(pluginRoot, "workflows");
   await writeWorkflow(workflowsDirectory, "zeta.js", "zeta");
-  await writeWorkflow(workflowsDirectory, "alpha.js", "acme-alpha");
+  await writeWorkflow(workflowsDirectory, "alpha.js", "tools-alpha");
   // A helper module with no `meta` is not a workflow, so it contributes no name.
   await writeWorkflow(workflowsDirectory, "helper.js");
   const resolved = resolvedPlugin(pluginRoot, {
@@ -138,7 +138,7 @@ test("composes generated names from every bridge in each bridge's declared order
     commands: ["tools:alpha", "tools:zeta"],
     skills: ["tools-alpha-guide", "tools-zeta-guide"],
     skillsByFolderName: new Map(),
-    workflows: ["acme:alpha", "acme:zeta"],
+    workflows: ["tools:alpha", "tools:zeta"],
     workflowAgentNotes: [],
   });
 });

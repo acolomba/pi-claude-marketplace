@@ -65,7 +65,11 @@ import { MANIFEST_CANDIDATES } from "../../domain/manifest-path.ts";
 import { loadMarketplaceManifest, type MarketplaceManifest } from "../../domain/manifest.ts";
 import { hasMcpToolHook, profileFor } from "../../domain/mcp-implementation.ts";
 import { type DroppedMcpServer } from "../../domain/mcp-server-features.ts";
-import { assertRecordedMarketplaceName, mcpServerDisplayName } from "../../domain/name.ts";
+import {
+  assertRecordedMarketplaceName,
+  componentPrefix,
+  mcpServerDisplayName,
+} from "../../domain/name.ts";
 import { entryDefect, resolutionFor, resolveStrict } from "../../domain/plugin-resolver.ts";
 import { parseSkillSourceFrontmatter } from "../../domain/skill-source-frontmatter.ts";
 import {
@@ -1032,6 +1036,7 @@ async function composeResolvedComponents(
   env: ClaudeEnv,
   pluginRoot: string,
   resolved: ResolvedHookFields & {
+    readonly manifestName?: string | undefined;
     readonly componentPaths: {
       readonly skills: readonly string[];
       readonly commands: readonly string[];
@@ -1172,6 +1177,7 @@ async function previewFileAdvisories(
   pluginName: string,
   pluginRoot: string,
   resolved: ResolvedHookFields & {
+    readonly manifestName?: string | undefined;
     readonly componentPaths: {
       readonly agents: readonly string[];
       readonly workflows: readonly string[];
@@ -1181,9 +1187,11 @@ async function previewFileAdvisories(
     readonly hookMatcherMismatches?: MaterializablePlugin["hookMatcherMismatches"];
   },
 ): Promise<{ readonly workflows: readonly string[]; readonly notes: readonly string[] }> {
-  const workflows = await previewWorkflows(pluginRoot, resolved.componentPaths.workflows, {
-    pluginName,
-  });
+  const workflows = await previewWorkflows(
+    pluginRoot,
+    resolved.componentPaths.workflows,
+    componentPrefix(pluginName, resolved),
+  );
   const workflowNotes = await previewWorkflowAgentNotes(
     pluginName,
     pluginRoot,
@@ -1317,7 +1325,7 @@ function advisoryFields(notes: readonly string[]): { notes?: readonly string[] }
 async function previewWorkflows(
   pluginRoot: string,
   declared: readonly string[],
-  opts: { readonly pluginName: string },
+  prefix: string,
 ): Promise<{
   readonly names: readonly string[];
   readonly warnings: readonly string[];
@@ -1325,7 +1333,7 @@ async function previewWorkflows(
   readonly discovered: readonly WorkflowNoteScript[];
 }> {
   const { discovered, warnings } = await discoverPluginWorkflows({
-    pluginName: opts.pluginName,
+    pluginName: prefix,
     resolved: { pluginRoot, componentPaths: { workflows: declared } },
     // WR-09: a read-only surface states what WOULD happen, never what did.
     tense: "preview",

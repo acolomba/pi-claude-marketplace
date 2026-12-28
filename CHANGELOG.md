@@ -6,6 +6,8 @@
 
   - One bad entry no longer stops a whole marketplace. Its plugin reads `(unavailable) {invalid manifest}`, `info` and `install` name the field, and the other plugins install.
   - An installed plugin keeps running if its entry or its `plugin.json` turns invalid. `update` skips it and names the field.
+  - Skills, commands and workflows now use the name in `plugin.json`. For example, use `/tools:deploy` in place of `/acme-tools:deploy`.
+  - Pi refuses a second entry for the same plugin if both entries provide a component with the same name.
   - A `plugin.json` now needs a `name` without spaces, slashes, backslashes, control characters, or direction marks. The names `.` and `..` also prevent installation.
   - A `plugin.json` with a syntax error now reads `{unparseable}` in `list`, `search`, `info`, `install`, and `update`.
   - Component paths in catalog entries and `plugin.json` must start with `./`. You can also use `.` for `skills` and an address for an MCP bundle.

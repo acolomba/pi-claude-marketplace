@@ -12055,6 +12055,47 @@ async function seedWorkflowScripts(
   }
 }
 
+for (const installed of [false, true]) {
+  test(
+    "shows the " +
+      (installed ? "recorded" : "manifest") +
+      " workflow name when the marketplace entry differs",
+    async () => {
+      await withHermeticHome(async ({ home, cwd }) => {
+        // arrange
+        const mpRoot = installed
+          ? await seedFooInstalled(home, cwd, {}, { workflows: ["previous:zeta"] })
+          : await seedPathMarketplace({
+              scope: "user",
+              scopeRoot: path.join(home, ".pi", "agent"),
+              cwd,
+              mpName: "mp",
+              manifest: { name: "mp", plugins: [fooInstalledEntry()] },
+              installablePluginDirs: ["foo"],
+            });
+        await mkdir(path.join(mpRoot, "foo", ".claude-plugin"), { recursive: true });
+        await writeFile(
+          path.join(mpRoot, "foo", ".claude-plugin", "plugin.json"),
+          JSON.stringify({ name: "tools" }),
+        );
+        await seedWorkflowScripts(mpRoot, "foo", { "zeta.js": WORKFLOW_NAMED_ZETA });
+        const { ctx, run, notifications } = makeCtx();
+
+        // act
+        await getPluginInfo({ ctx, run, marketplace: "mp", plugin: "foo", scope: "user", cwd });
+
+        // assert
+        assert.deepStrictEqual(
+          notifications.flatMap(({ message }) =>
+            message.split("\n").filter((line) => line.startsWith("    workflows:")),
+          ),
+          [installed ? "    workflows: previous:zeta" : "    workflows: tools:zeta"],
+        );
+      });
+    },
+  );
+}
+
 test("WFLW-04 / RMV-04: an installed plugin lists its recorded workflows, sorted, after its skills, and reports a nameless script as a skip", async () => {
   await withHermeticHome(async ({ home, cwd }) => {
     // arrange -- the record holds the two names out of order. `quiet.js`
