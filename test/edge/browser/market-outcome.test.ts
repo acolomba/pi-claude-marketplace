@@ -1034,6 +1034,19 @@ describe("removeEnd", () => {
   } as const;
   const removed = { ...official, name: "tools", status: "removed" } as const;
   const done = { layerOnly: false, removed: [], kept: [] };
+  test("only the saved full removal ends the marketplace page", () => {
+    // arrange
+    const whole = { ...done, removed: ["app@tools"] };
+    const retained = { ...whole, kept: [{ key: "lib@tools", neededBy: ["one@spare"] }] };
+
+    // act & assert
+    assert.equal(removeEnd([], command, [], whole).removedRecord, true);
+    assert.equal(
+      removeEnd([], command, [], { ...whole, layerOnly: true }).removedRecord,
+      undefined,
+    );
+    assert.equal(removeEnd([], command, [], retained).removedRecord, undefined);
+  });
   test("a gone record and a completed empty removal have different messages", async () => {
     const items = await saying([removed]);
     assert.equal(removeEnd(items, command, []).text, "Marketplace tools is no longer added.");
@@ -1052,6 +1065,7 @@ describe("removeEnd", () => {
     const fact = { ...done, removed: ["app@tools", "lib@tools"] };
     assert.deepEqual(removeEnd(items, command, [{ name: "tools", scope: "user" }], fact), {
       text: "Removed marketplace tools from Project scope and uninstalled 2 plugins.",
+      removedRecord: true,
       causes: ["Uninstalled app@tools.", "Uninstalled lib@tools (workflow kept)."],
       mayRetry: false,
       isError: false,

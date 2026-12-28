@@ -11,6 +11,7 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | [bootstrap.feature](../../../features/plugin/tui/bootstrap.feature) | BS1, BS2-browse, BS2-markets, BS2-failed, BS2-left, BS2-closed, BS3, BS3-project, BS4-action, BS4-retry |
 | [add-marketplace.feature](../../../features/plugin/tui/add-marketplace.feature) | AD1, AD2-cut, AD2-long, AD3, AD4-paste, AD4-text, AD5, AD6, AD6-retry, AD7-scope, AD7-search, AD8-same, AD8-local, AD9, AD10, AD11, AD12-blank, AD12-quote, AD12-home, AD12-dash, AD12-needed, AD12-closed, AD12-left |
 | [marketplace.feature](../../../features/plugin/tui/marketplace.feature) | MV1-value, MV1, MV1-none, MV3 |
+| [remove-marketplace.feature](../../../features/plugin/tui/remove-marketplace.feature) | RM1, RM2, RM5-warns, RM5-refused, RM6, RM9 |
 | [marketplace-autoupdate.feature](../../../features/plugin/tui/marketplace-autoupdate.feature) | AU1, AU1-left, AU2, AU3-now, AU3-already, AU4-scope, AU4-local, AU5, AU6 |
 | [browse.feature](../../../features/plugin/tui/browse.feature) | E1, changed twice: Bootstrap, then the sentence that names both commands |
 | [filters.feature](../../../features/plugin/tui/filters.feature), [pointer.feature](../../../features/plugin/tui/pointer.feature), [terminal.feature](../../../features/plugin/tui/terminal.feature) | 18 changed steps: the controls end with `Bootstrap ^B` |
@@ -26,7 +27,7 @@ The letters are those of the inventory: BS for Bootstrap, AD for Add, MU for Upd
 | --- | --- | --- |
 | `bootstrap` | `Bootstrap ^B` with its key on Browse and Marketplaces | 06-01. The entry has ended |
 | `add marketplace` | `Add marketplace ^N` with its key on Marketplaces, and the guidance of an empty browser that names it | 06-02. The entry has ended |
-| `marketplace actions` | Remove marketplace | Remove |
+| `marketplace actions` | Remove marketplace | 06-06. The entry has ended |
 
 The last hidden key was Actions on Marketplaces. All controls above lists now use the pin's own keys, and empty lists show its guidance.
 
@@ -153,7 +154,7 @@ The pin cannot hold a git response, fail a request, act from another terminal or
 
 ## Narrow screens
 
-All 438 cases match at 60×20. The run has 439 matching folders because K10-refuse also reopens at the restored size. On Marketplaces, `Actions ^A` fits between `Add marketplace ^N` and `Bootstrap ^B` on the line below Scope. The control costs no extra list row. A declared marketplace has its switch below the other actions. At 60 columns a long source adds Info before Update marketplace. The three scope choices and both configuration choices on Autoupdate each fit on one line. The last run at 61×21 had the 389 cases before Add. The controls took these places there.
+All 444 cases match at 60×20. The run has 445 matching folders because K10-refuse also reopens at the restored size. On Marketplaces, `Actions ^A` fits between `Add marketplace ^N` and `Bootstrap ^B` on the line below Scope. The control costs no extra list row. A declared marketplace has its switch just above Remove marketplace. The added action leaves the other rows in place. At 60 columns a long source adds Info before Update marketplace. The three scope choices and both configuration choices on Autoupdate each fit on one line. The last run at 61×21 had the 389 cases before Add. The controls took these places there.
 
 | Page | Place of `Bootstrap ^B` | Effect |
 | --- | --- | --- |
@@ -185,6 +186,39 @@ The result names the file for a choice and the scope for a twin with one declara
 | MV1 | Twins have separate installed names, counts and actions | `lost row` |
 | MV1-none (only Pi) | Removing a declaration by hand leaves the record visible with its default value. Neither page nor bulk form offers a switch. The pin has no undeclared record | `lost marketplace warning` |
 | MV3 (only Pi) | After installation the catalog breaks. The page names the reason. A switch works, a repair restores the count, and the git host receives no request. The pin has no broken catalog | `lost marketplace warning` |
+
+## Marketplace removal
+
+The last action opens the question with Cancel selected. When Base and Local both declare the marketplace, a form starts on Base. Back from the question keeps the choice. RM1 cancels and then confirms, RM2 removes Local and confirms that Base keeps its bytes, and RM9 scrolls the question at 60×20. The eight actions on that page fit below two lines of marketplace details. Page Down moves ten rows. End reaches the last of the 21 rows. The buttons stay in place. From 61×21, End after Page Down leaves every cell unchanged. At 100×32 and 120×40 the whole question fits and Page Down also leaves every cell unchanged.
+
+The question gives the scope, configuration and effect of removing the declaration. It lists every plugin to uninstall including unused dependencies, every retained plugin and its reason, and the other plugins that need one that goes. Disabled holders are marked. When plugins go, the question warns that their saved data goes and that a reload is needed. If an enabled holder stays, the question says when apply will disable it. A refusal or an unreadable dependency list gives its reason and only Cancel.
+
+| Case | Fault that the scenario detects |
+| --- | --- |
+| RM1 | `lost row` |
+| RM2 | `missing retained declaration` |
+| RM5-warns | `missing needer` |
+| RM5-refused | `missing refusal` |
+| RM6 | `missing extra` |
+| RM9 | `missing reload warning` |
+
+The changed routes that show marketplace actions also check the new last row. End then Up reaches Update marketplace in MV1-none and the autoupdate switch in MV3.
+
+| Case | Pi evidence beyond the common route | Why Pi supplies it |
+| --- | --- | --- |
+| RM5-warns | The result names both holders including the one installed after the question. Both load after Reload. Apply disables them and reports the missing dependency. | The pin has no cross-marketplace dependency or second writer |
+| RM5-refused | A plugin in another marketplace blocks the Local removal. Cancel is the only choice. | The pin has no cross-marketplace dependency |
+| RM6 | Another terminal installs a plugin. Both scopes keep their bytes. The browser presents both names and selects Cancel again. | The pin has no second writer |
+
+### What the command compares
+
+The browser passes the set of plugin keys it showed and whether the question covered just one declaration. The typed command passes no expectation. Under the state lock, after checking the command's own refusals and before touching any plugin, the command refuses an additional key or a change from one declaration to the whole record. A narrower removal, fewer keys, a different order or different holders can proceed. The browser reads a fresh question on a changed preview.
+
+### Ends and reference words
+
+A saved full removal returns to the list and marks the successor, even if another terminal recreates the name before the list refreshes. Removing one of two declarations stays on the marketplace page, updates its counts and names the remaining declaration. An already absent record is reported as gone. A failure names its reason. The message names each uninstalled plugin and any kept workflow. A second offline read after saving names up to three enabled holders and a count for the rest. When that read fails, the message says what could not be checked.
+
+The pin keeps its own command and layout. `wordRemoval` names the retaining configuration and adds the uninstalled keys to the message. It drops the pin's blanket dependency-retention and load-time disabling sentences. The browser names the actual retained plugins and explains that apply disables the affected ones. No comparison rule hides the Remove action.
 
 ## Paths without a scenario of their own
 
@@ -230,17 +264,17 @@ The rows are those of [06-RESEARCH.md](06-RESEARCH.md), "Inventory of prototype 
 | AU4 | Bulk form: scope, `All` / `Local only`, counts | 06-05 | AU4-scope, AU4-local |
 | AU5 | What is written to the four files | 06-05 | AU5 |
 | AU6 | One scope fails, the other is done | 06-05 | AU6 |
-| RM1 | The question, Cancel selected, names plugins and data | 06-06 | |
-| RM2 | Two configurations: form, question, `Local still declares it.` | 06-06 | |
+| RM1 | The question, Cancel selected, names plugins and data | 06-06 | RM1 |
+| RM2 | Two configurations: form, question, `Base still declares it.` | 06-06 | RM2 |
 | RM3 | Unused dependencies go and are named | 06-07 | |
 | RM4 | A needed dependency and its record stay | 06-07 | |
-| RM5 | A plugin elsewhere needs one: a warning, or a refusal for one of two files | 06-06 | |
-| RM6 | Another Pi installed a plugin: nothing goes, a fresh question | 06-06 | |
+| RM5 | A plugin elsewhere needs one: a warning, or a refusal for one of two files | 06-06 | RM5-warns, RM5-refused |
+| RM6 | Another Pi installed a plugin: nothing goes, a fresh question | 06-06 | RM6 |
 | RM7 | A catalog that cannot be read: reason, no Remove. Without a dependency it can go | 06-07 | |
 | RM8 | After it: the next row, and name, checks and Retry go. The other scope stays | 06-07 | |
-| RM9 | A long question at 60×20 keeps Cancel in view | 06-06 | |
+| RM9 | A long question at 60×20 keeps Cancel in view | 06-06 | RM9 |
 | RM10 | Retry of a failed removal asks again | 06-07 | |
 | MV1 | Page: source, counts, autoupdate, configuration, who decides | 06-05. 06-01 delivered the value of autoupdate | MV1, MV1-value, MV1-none |
-| MV2 | All actions of the page, packed at 60×20 | 06-06 the packed page, 06-08 the route Q1-box | |
+| MV2 | All actions of the page, packed at 60×20 | 06-06 the packed page, 06-08 the route Q1-box | RM9 |
 | MV3 | The page of an unreadable catalog | 06-05 | MV3 |
 | MV4 | A resize keeps the marked action | 06-08 | |

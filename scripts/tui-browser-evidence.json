@@ -310,6 +310,8 @@
   ["RM5-warns","adapter","9b1e6dad7d8fb6fb142883aba9c9e36426bf611526643c8f8e3d5bbf005e53e5",13,"the plugin browser shows these rows:","missing needer","plugin/picker.steps.ts:352",24],
   ["RM5-refused","adapter","f05a0eecd3be9e392dae7f1515d03875e7102f1188f701691190322ca672bfed",14,"the plugin browser shows these rows:","missing refusal","plugin/picker.steps.ts:352",18],
   ["RM6","adapter","da7e9215a06abf09f4142498abe27997d6ded74210f67af7019e0d4b0ce22f23",12,"the plugin browser shows these rows:","missing extra","plugin/picker.steps.ts:352",19],
+  ["RM2","adapter","f3c72cc2587f758f4a9f1bdb4dd9d24015cbbc7a33a0afba103913936d17fbbb",13,"the plugin browser shows these rows:","missing retained declaration","plugin/picker.steps.ts:352",24],
+  ["RM9","adapter","bceab5e2912ccff74ac83eee752d0487cf537f3bdcf3b3965767a778d747b27c",32,"the plugin browser shows these rows:","missing reload warning","plugin/picker.steps.ts:352",36],
   ["Y1-fetch","adapter","e062923411711a58640ded540c9b441c4be8a57de13c37cf8322bfc455f8ef0b",10,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",17],
   ["Y6-market","adapter","08dc04bfe477e740dff3ae68b163360ace59cfcedf995a752ed5af744161ec5c",12,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",20],
   ["J4-fail","adapter","5f6449e776acfe67e49c636564f53425539d60c79f78c607c91ed8d0b7e727ab",12,"the plugin browser shows these rows:","lost retry","plugin/picker.steps.ts:352",19],

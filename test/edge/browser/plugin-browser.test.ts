@@ -12119,6 +12119,76 @@ describe("Every end of a change has a message", () => {
     assert.doesNotMatch(question, /Cancel +Remove/u);
     assert.match(await view.press(enter), /❯ Remove marketplace/u);
   });
+  test("a new record of the same name cannot keep the removed page open", async () => {
+    // arrange
+    const text = "Removed marketplace tools.";
+    const view = setup([market([])], {
+      perform: () =>
+        Promise.resolve(
+          outcome({
+            text,
+            market: { text, removedRecord: true, mayRetry: false, isError: false, causes: [] },
+            refreshed: [market([], { source: "/other", sourceKey: "/other" })],
+          }),
+        ),
+    });
+
+    // act
+    const list = await view.press(...toMarket, end, enter, right, enter);
+
+    // assert
+    assert.match(list, /❯ tools \[project\]/u);
+    assert.doesNotMatch(list, /Remove marketplace/u);
+  });
+  for (const count of [1, 12, 40]) {
+    test(
+      "PBM-06: a question with " +
+        String(count) +
+        " plugin(s) keeps the buttons visible while scrolling and resizing",
+      async () => {
+        // arrange
+        const removed = Array.from({ length: count }, (_, i) => "lib-" + String(i) + "@tools");
+        const view = setup([market([])], {
+          previewRemoval: () =>
+            Promise.resolve({
+              kind: "known",
+              removed,
+              layerOnly: false,
+              held: [],
+              unused: [],
+              kept: [],
+            }),
+        });
+        Object.assign(view.terminal, { columns: 60, rows: 20 });
+
+        // act & assert
+        const first = await view.press(...toMarket, end, enter);
+        const buttons = cellOf(view, "Cancel").y;
+        const wheeled = wheel(view, 1);
+        assert.equal(cellOf(view, "Cancel").y, buttons);
+        assert.equal(first === wheeled, count === 1);
+        await view.press(home, down, up, pageDown);
+        const last = await view.press(end);
+        assert.match(last, /Reload after removal/u);
+        assert.equal(cellOf(view, "Cancel").y, buttons);
+        await view.press(pageUp);
+        assert.equal(await view.press(home), first);
+        Object.assign(view.terminal, { columns: 80, rows: 24 });
+        assert.match(view.screen(), /Cancel +Remove/u);
+        view.terminal.columns = 59;
+        assert.match(view.screen(), /Resize to at least/u);
+        view.terminal.columns = 80;
+        assert.match(click(view, "Cancel"), /❯ Remove marketplace/u);
+        assert.deepStrictEqual(view.calls, []);
+        await view.press(enter);
+        const button = cellOf(view, "Cancel");
+        clickAt(view, { x: button.x + "Cancel    ".length, y: button.y });
+        await setImmediate();
+        assert.equal(view.calls.length, 1);
+      },
+    );
+  }
+
   test("a late removal read cannot open the question on another page", async () => {
     const pending = delayedCommand<{ kind: "unknown" }>();
     const view = setup([market([])], { previewRemoval: () => pending.promise });

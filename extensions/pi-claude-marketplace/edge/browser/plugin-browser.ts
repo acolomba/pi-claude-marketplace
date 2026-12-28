@@ -3559,7 +3559,7 @@ export class PluginBrowser {
     position.cursor = index < 0 ? nearest : index;
   }
   /** TUI-S104: marks a new marketplace in the list. Only a search or a scope that hides it goes. */
-  private markMarket(command: Command): void {
+  private markMarket(command: Command, outcome: Outcome): void {
     if (this.tab !== "Marketplaces" || !isMarketCommand(command)) {
       return;
     }
@@ -3567,7 +3567,7 @@ export class PluginBrowser {
     const { marketplace, scope } = command;
     const added = this.markets.find((m) => m.name === marketplace && m.scope === scope);
     if (command.action !== "bootstrap" && command.action !== "marketplace add") {
-      if (!added && this.page.kind === "market") {
+      if ((!added || outcome.market?.removedRecord) && this.page.kind === "market") {
         this.back();
       }
 
@@ -3639,7 +3639,7 @@ export class PluginBrowser {
 
     if (!isFresh || command.plugin === undefined || !previous) {
       this.leaveForm();
-      this.markMarket(command);
+      this.markMarket(command, outcome);
       return;
     }
 

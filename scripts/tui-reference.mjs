@@ -1039,6 +1039,17 @@ async function setupLayerFixture(command, sandbox, record, target) {
     await command("install " + target + " --local", "(skipped)", record.market, record.scope);
   }
 
+  if (record.scope === "user") {
+    // Other plugins can belong to just one of these files.
+    for (const layer of layers) {
+      const file = layer === "base" ? "claude-plugins.json" : "claude-plugins.local.json";
+      const config = JSON.parse(await readFile(path.join(sandbox.agentDir, file), "utf8"));
+      assert.deepEqual(config.plugins[record.name + "@" + record.market], {});
+    }
+
+    return;
+  }
+
   const root = path.join(sandbox.cwd, ".pi");
   if (record.enabledLayers && !record.enabled) {
     await command("disable " + target + " --local", "(disabled)", record.market, record.scope);

@@ -281,6 +281,10 @@ function storedSource(raw) {
     catalogSource(false),
     catalogSource(true),
     {
+      raw: "https://example.test/teams/marketplaces/development-tools/marketplace.json",
+      display: "https://example.test/teams/marketplaces/development-tools/marketplace.json",
+    },
+    {
       raw: "https://example.test/org's/catalog.json?token=demo",
       display: "https://example.test/org's/catalog.json?token=***",
     },
@@ -801,6 +805,10 @@ async function replay(Browser, scenario, ansiPalette) {
 // From these steps on, only Pi can run the scenario. The pin has a Help page and
 // no typed command.
 const firstOnlyInPi = new Map([
+  [
+    "Two configurations ask which declaration goes",
+    "the base config bytes of the user scope are unchanged",
+  ],
   [
     "Removing a marketplace asks with Cancel selected and names what goes",
     "the user scope holds no plugin data",

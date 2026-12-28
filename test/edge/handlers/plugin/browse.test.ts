@@ -5459,6 +5459,7 @@ test("PBM-06: confirmation forwards the read record to the removal handler", asy
   assert.ok(question.includes("‹ Remove marketplace official?"));
   browser.press(right);
   const result = await browser.choose();
-  assert.equal(result.at(-1), "✓ Removed marketplace official.");
+  assert.ok(result.includes("✓ Removed marketplace official."), result.join("\n"));
+  assert.equal(result.at(-1), "1\u20131 of 1");
   await browser.close();
 });

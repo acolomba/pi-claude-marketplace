@@ -236,3 +236,182 @@ Feature: Plugin TUI remove marketplace
     Then the plugin picker is closed without a duplicate notice
     Then the project scope holds no marketplace record
     Then the project scope holds no plugin data
+
+  Scenario: Two configurations ask which declaration goes
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name | version |
+      | app  | 1.0.0   |
+      | lib  | 1.0.0   |
+    Given the marketplace "tools" is added to the user scope
+    Given the user has run "/claude:plugin marketplace add {home}/marketplaces/tools --scope user --local"
+    Given the user has run "/claude:plugin install lib@tools --scope user"
+    Given the user has run "/claude:plugin install lib@tools --scope user --local"
+    Given the user has run "/claude:plugin install app@tools --scope user --local"
+    Given the config bytes of the user scope are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace · tools
+      Scope: User (all projects)
+      ❯ Configuration: (x) Base  ( ) Local
+      Remove marketplace
+      """
+    When the user presses "Right Down Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      User / Local · tools
+      Applies to all projects using this User installation. Project installations are unchanged.
+      Remove this marketplace declaration and its plugin declarations from the selected configuration. The other
+      configuration retains the marketplace.
+      Will uninstall:
+      app@tools
+      Will retain:
+      lib@tools (declared in Base)
+      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Reload after removal to update the active session.
+      Cancel    Remove
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Right Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [user]
+      Source:      {home}/marketplaces/tools
+      Available:   2 plugins
+      Installed:   lib
+      Autoupdate:  off
+      Browse plugins (2)
+      Update marketplace
+      Update plugins
+      Reinstall plugins
+      Enable autoupdate
+      ❯ Remove marketplace
+      ✓ Removed marketplace tools from Local and uninstalled app. Base still declares it.
+      Changes applied. Reload now ^R
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the removal question highlights "Cancel"
+    When the user presses "Escape Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then the base config bytes of the user scope are unchanged
+    Then the installation record of the user scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | true    |
+    Then the "claude-plugins.local.json" file of the user scope declares no marketplaces
+    Then the "claude-plugins.local.json" file of the user scope declares no plugins
+
+  Scenario: A long removal question keeps Cancel in view
+    Given the git repository "zed" holds these plugins:
+      | name | version | path |
+      | zed  | 1.0.0   |      |
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins:
+      | name   | version |
+      | lib-01 | 1.0.0   |
+      | lib-02 | 1.0.0   |
+      | lib-03 | 1.0.0   |
+      | lib-04 | 1.0.0   |
+      | lib-05 | 1.0.0   |
+      | lib-06 | 1.0.0   |
+      | lib-07 | 1.0.0   |
+      | lib-08 | 1.0.0   |
+      | lib-09 | 1.0.0   |
+      | lib-10 | 1.0.0   |
+      | lib-11 | 1.0.0   |
+      | lib-12 | 1.0.0   |
+    Given the marketplace "tools" offers these plugins from git repositories:
+      | name | source kind | repository | pinned |
+      | zed  | github      | zed        | false  |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install lib-01@tools --scope project"
+    Given the user has run "/claude:plugin install lib-02@tools --scope project"
+    Given the user has run "/claude:plugin install lib-03@tools --scope project"
+    Given the user has run "/claude:plugin install lib-04@tools --scope project"
+    Given the user has run "/claude:plugin install lib-05@tools --scope project"
+    Given the user has run "/claude:plugin install lib-06@tools --scope project"
+    Given the user has run "/claude:plugin install lib-07@tools --scope project"
+    Given the user has run "/claude:plugin install lib-08@tools --scope project"
+    Given the user has run "/claude:plugin install lib-09@tools --scope project"
+    Given the user has run "/claude:plugin install lib-10@tools --scope project"
+    Given the user has run "/claude:plugin install lib-11@tools --scope project"
+    Given the user has run "/claude:plugin install lib-12@tools --scope project"
+    Given the marketplace "tools" has the stored url source "https://example.test/teams/marketplaces/development-tools/marketplace.json" in the project scope
+    Given both scopes' declarations and staged files are remembered
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user resizes pi's terminal to 60 columns and 20 rows
+    Then the plugin picker terminal is 60 columns by 20 rows
+    When the user presses "Right Right Enter End" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ tools [project]
+      Source: https://example.test/teams/marketplaces/developm…
+      Available: 13 plugins · Installed: lib-01, lib-02, lib-0…
+      Browse plugins (13)
+      Info
+      Update marketplace
+      Update plugins
+      Fetch plugins
+      Reinstall plugins
+      Enable autoupdate
+      ❯ Remove marketplace
+      """
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools                              ↑
+      Applies to this repository. User installations are  ┃
+      unchanged.                                          ┃
+      Remove the final marketplace declaration and its    ┃
+      plugin declarations from both Base and Local.       │
+      Will uninstall:                                     │
+      lib-01@tools                                      │
+      lib-02@tools                                      │
+      lib-03@tools                                      │
+      lib-04@tools                                      ↓
+      Cancel    Remove
+      1\u201310 of 21
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "PgDn" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      lib-05@tools                                      ↑
+      lib-06@tools                                      │
+      lib-07@tools                                      │
+      lib-08@tools                                      │
+      lib-09@tools                                      │
+      lib-10@tools                                      │
+      lib-11@tools                                      ┃
+      lib-12@tools                                      ┃
+      Delete saved data for uninstalled plugins.          ┃
+      Marketplace removal has no Keep data option.        ↓
+      Cancel    Remove
+      11\u201320 of 21
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "End" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      lib-06@tools                                      ↑
+      lib-07@tools                                      │
+      lib-08@tools                                      │
+      lib-09@tools                                      │
+      lib-10@tools                                      │
+      lib-11@tools                                      │
+      lib-12@tools                                      ┃
+      Delete saved data for uninstalled plugins.          ┃
+      Marketplace removal has no Keep data option.        ┃
+      Reload after removal to update the active session.  ↓
+      Cancel    Remove
+      12\u201321 of 21
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter Escape Escape" in the plugin browser
+    Then the plugin picker is closed without a duplicate notice
+    Then both scopes' declarations and staged files are unchanged

@@ -191,6 +191,10 @@ async function changeRecord(root, fault) {
 const boxRow = /^( {2}[❯ ] )\[([ x])\]/u;
 
 const rowFaults = {
+  "missing retained declaration": (lines) =>
+    lines.filter((line) => !line.includes("lib@tools (declared in Base)")),
+  "missing reload warning": (lines) =>
+    lines.filter((line) => !line.includes("Reload after removal")),
   "missing needer": (lines) => lines.filter((line) => !line.includes("one@spare")),
   "missing refusal": (lines) => lines.filter((line) => !line.includes("needs lib@tools.")),
   "missing extra": (lines) => lines.filter((line) => !line.includes("extra@tools")),

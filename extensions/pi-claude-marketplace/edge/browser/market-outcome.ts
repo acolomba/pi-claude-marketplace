@@ -29,6 +29,8 @@ import type { MarketplaceEntry } from "./plugin-browser.ts";
 /** The result of a command about marketplaces. Its texts are safe to show. */
 export interface MarketEnd extends FetchEnd {
   readonly changedPreview?: true;
+  /** A fresh record of the same name does not keep the old page open. */
+  readonly removedRecord?: true;
   /** Whether the same command can still do what it did not do (PBO-05). */
   readonly mayRetry: boolean;
   /** Only the records this operation could not refresh. */
@@ -637,7 +639,12 @@ export function removeEnd(
       ? needers.needers.filter((n) => n.enabled).map((n) => ({ name: shownText(n.key) }))
       : [];
   const warning = namesLeft.length ? " Still needed by " + listOf(namesLeft) + "." : "";
-  return { ...done, text: text + warning, causes };
+  return {
+    ...done,
+    text: text + warning,
+    causes,
+    ...(!fact.layerOnly && !fact.kept.length && { removedRecord: true }),
+  };
 }
 
 function noRemoval(items: readonly MarketItem[], name: string): MarketEnd {

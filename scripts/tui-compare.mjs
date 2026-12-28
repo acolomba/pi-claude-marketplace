@@ -993,6 +993,17 @@ async function runLive(root, source, scenario) {
     scenario = { ...scenario, events };
   }
 
+  // After PgDn the long question has another row only at 60x20. At 32 rows
+  // or more all of it fits. Either way, a key at the end must preserve every cell.
+  if (scenario.id === "RM9") {
+    const events = scenario.events.map((step, index, steps) => {
+      const atEnd = step.name === "End" && steps[index - 1]?.name === "PgDn" && scenario.rows > 20;
+      const fits = step.name === "PgDn" && scenario.rows >= 32;
+      return atEnd || fits ? { ...step, unchanged: true } : step;
+    });
+    scenario = { ...scenario, events };
+  }
+
   const folder = path.join(root, cellId(scenario));
   await mkdir(folder);
   const report = {
@@ -1315,6 +1326,8 @@ const lengths = {
   "RM5-warns": 10,
   "RM5-refused": 14,
   RM6: 9,
+  RM2: 15,
+  RM9: 11,
   RM1: 15,
   AU1: 13,
   AU2: 14,
@@ -3058,6 +3071,8 @@ if (mode === "--negative") {
         "AD11",
         "RM5",
         "RM6",
+        "RM2",
+        "RM9",
         "RM1",
         "AU1",
         "AU2",

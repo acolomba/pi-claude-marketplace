@@ -1003,6 +1003,33 @@ cases.push(
     "Another terminal installs a plugin after the question opens.",
   ),
   route(
+    "RM2",
+    catalog(
+      [{ ...tools(user), layers: twoLayers, autoLayers: {} }],
+      [app, lib],
+      [held(user, true), { ...held(user, false, lib), layers: twoLayers }],
+    ),
+    "X Right Right Enter End Enter Right Down Enter Right Enter Enter Back Back Exit",
+  ),
+  route(
+    "RM9",
+    catalog(
+      [
+        {
+          ...tools(project),
+          stored: {
+            kind: "url",
+            raw: "https://example.test/teams/marketplaces/development-tools/marketplace.json",
+            display: "https://example.test/teams/marketplaces/development-tools/marketplace.json",
+          },
+        },
+      ],
+      [...numberedLibraries(12), zed],
+      numberedLibraries(12).map((p) => held(project, false, p)),
+    ),
+    "X Right Right Enter End Enter PgDn End Enter Back Exit",
+  ),
+  route(
     "RM1",
     catalog(
       [{ name: "spare", scope: user }, tools(user), { name: "zeta", scope: user }],
@@ -3773,6 +3800,16 @@ const branches = [
     "remove-marketplace",
     "A plugin that another terminal installs meanwhile is not removed unasked",
     [["RM6", [], 12, "missing extra"]],
+  ],
+  [
+    "remove-marketplace",
+    "Two configurations ask which declaration goes",
+    [["RM2", [], 13, "missing retained declaration"]],
+  ],
+  [
+    "remove-marketplace",
+    "A long removal question keeps Cancel in view",
+    [["RM9", [], 32, "missing reload warning"]],
   ],
   [
     "remove-marketplace",
