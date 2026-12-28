@@ -47,7 +47,7 @@ The kept prohibitions stand in each plan's `must_haves.prohibitions`, with no `c
 | RESEARCH | none | The phase has no research step | -- | N/A | `docs/research/claude-plugin-options.md` and `claude-plugin-options-form.md` are the evidence, and both plans leave them unchanged |
 | CONTEXT | D-PO6-07 | README.md and README.es.md in one commit | 06-01 | COVERED | A1 to A13 |
 | CONTEXT | D-PO6-07 | `docs/env-vars.md` | 06-01 | COVERED | A14 to A20 |
-| CONTEXT | D-PO6-07 | `docs/hooks-compatibility.md` | 06-01 | COVERED | A24 to A27 |
+| CONTEXT | D-PO6-07 | `docs/hooks-compatibility.md` | 06-01 | COVERED | A24 to A27, A34 |
 | CONTEXT | D-PO6-07 | `docs/mcp-compatibility.md` | 06-01 | COVERED | A28 to A31 |
 | CONTEXT | D-PO6-07 | `docs/skills-commands-compatibility.md` | 06-01 | COVERED | A33 |
 | CONTEXT | D-PO6-07 | `docs/agents-compatibility.md` | 06-01 | COVERED | A32 |
@@ -64,9 +64,9 @@ The kept prohibitions stand in each plan's `must_haves.prohibitions`, with no `c
 | CONTEXT | D-PO6-07 | USRCFG-01 closed and corrected; OPTFORM-01 and SECRETSCMD-01 open | 06-02 | COVERED | B1 |
 | REQUEST | 1 | "Plugin configuration files" says that a shared config can hold option values | 06-01 | COVERED | A1, A3, A5 |
 | REQUEST | 1 | What is different for an MCP server with a secret | 06-01 | COVERED | A2, A6 |
-| REQUEST | 3 | The other documents, the help texts, and the maps fit the code and each other | 06-01, 06-02 | COVERED | the tables A1 to A33 and B1 to B30. The help texts need no change |
+| REQUEST | 3 | The other documents, the help texts, and the maps fit the code and each other | 06-01, 06-02 | COVERED | the tables A1 to A34 and B1 to B30. The help texts need no change |
 | REQUEST | 4 | HOOKDASHKEY-01 stays open | 06-02 | COVERED | the check of Task 1 counts its heading |
-| REQUEST | 5 | `docs/hooks-compatibility.md` names all cases of AR-05-13, and no sentence says that a guard cannot miss a call | 06-01 | COVERED | A24, A25 |
+| REQUEST | 5 | `docs/hooks-compatibility.md` names all cases of AR-05-13, and no sentence says that a guard cannot miss a call | 06-01 | COVERED | A24, A25, A34 |
 | REQUEST | 6 | An agent can need a second `/reload` after a change by hand | 06-01 | COVERED | A30, A32. `docs/mcp-compatibility.md` said it for one of three causes, and `docs/agents-compatibility.md` did not say it |
 
 Deferred and in no plan: the form in the terminal (BACKLOG OPTFORM-01).
@@ -78,4 +78,4 @@ These sentences are outdated or do not fit each other. They stand in files that 
 - `.planning/ROADMAP.md`: the overview and the goal of Phase 4 say that the values go away with the last installation, and Phase 4 names the form of Phase 6. D-PO-05 and D-PO-08 changed both.
 - `.planning/PROJECT.md`: PC-16 "waits for USRCFG-01", which this phase closes. D-PO6-07 has no row there.
 - `.planning/REQUIREMENTS.md`: the reason for the options of an `.mcpb` server is "No MCP implementation runs a bundle today". `docs/mcp-compatibility.md` says that not a missing runner but missing work of this project is the reason (D-CF6-01).
-- `.planning/phases/05-secrets-in-mcp-servers/05-SECURITY.md`: the last column of AR-05-13 says that three cases are not documented. After plan 06-01, all six stand in `docs/hooks-compatibility.md`.
+- `.planning/phases/05-secrets-in-mcp-servers/05-SECURITY.md`: the last column of AR-05-13 says that three cases are not documented. After plan 06-01, all six stand in `docs/hooks-compatibility.md`. The third case does not say that a `.` counts for a direct call and not for a call through a proxy tool.
