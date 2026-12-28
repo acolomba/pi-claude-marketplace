@@ -10,9 +10,9 @@
  * until an npm response, so an install sees a config edit between dependency
  * transactions. A fifth changes one top-level member and keeps the rest of the
  * file as the commands wrote it. The third and the fifth, and the two steps that
- * compare a stated text or member, expand `{home}`, `{project dir}`, and
- * `{agent dir}` in it, because a saved option stands under the folder of its
- * marketplace (D-PO-06). One more deletes both configs of a scope, as a user can under
+ * compare a stated text or member, expand `{home}`, `{project dir}`,
+ * `{agent dir}`, and `{git host}` in it, because a saved option stands under the
+ * source of its marketplace (D-PO-06). One more deletes both configs of a scope, as a user can under
  * a current release, so the next load finds no base config (D-NBC-06).
  * Every other step only reads, so this module writes nothing else and deletes
  * nothing else. `holds this text` compares the raw text of a
@@ -61,6 +61,15 @@ const CONFIG_FILES: ReadonlySet<string> = new Set([
   "claude-plugins.json",
   "claude-plugins.local.json",
 ]);
+
+/**
+ * Returns the config text `text` with each folder token and each `{git host}`
+ * replaced. A text can hold other braces, such as `${CLAUDE_PLUGIN_ROOT}`, and
+ * they stay.
+ */
+function expandConfigText(text: string, { tokens }: ScenarioWorld): string {
+  return expandFolders(text, tokens).replaceAll("{git host}", tokens.gitHost);
+}
 
 function recordBytes(world: ScenarioWorld, scope: string): Promise<Buffer> {
   return recordBytesUnder(world.scopeRoot(scope));
@@ -235,7 +244,7 @@ Given(
   "a config in scope {word} and layer {word}, with this text:",
   async function (this: ScenarioWorld, scope: string, layer: string, text: string) {
     const file = layerConfigPath(this, scope, layer);
-    const written = expandFolders(text, this.tokens);
+    const written = expandConfigText(text, this);
     await writeLayerText(file, written);
     assert.strictEqual(await readFile(file, "utf8"), written, `${file} does not hold the text`);
   },
@@ -252,7 +261,7 @@ Given(
   ) {
     const file = configFilePath(this, fileName, scope);
     const { config } = await readConfigObject(file);
-    const stated: unknown = JSON.parse(expandFolders(text, this.tokens));
+    const stated: unknown = JSON.parse(expandConfigText(text, this));
     const edited = `${JSON.stringify({ ...config, [member]: stated }, null, 2)}\n`;
     await writeLayerText(file, edited);
     assert.strictEqual(await readFile(file, "utf8"), edited);
@@ -348,7 +357,7 @@ Then(
   async function (this: ScenarioWorld, fileName: string, scope: string, text: string) {
     const file = configFilePath(this, fileName, scope);
     assert.ok(existsSync(file), `${file} does not exist`);
-    const stated = expandFolders(text, this.tokens);
+    const stated = expandConfigText(text, this);
     assert.strictEqual(await readFile(file, "utf8"), stated, `${file} does not hold the text`);
   },
 );
@@ -364,7 +373,7 @@ Then(
   ) {
     const { config, content } = await readConfigObject(configFilePath(this, fileName, scope));
     assert.ok(Object.hasOwn(config, member), `${fileName} has no ${member}: ${content}`);
-    const stated: unknown = JSON.parse(expandFolders(text, this.tokens));
+    const stated: unknown = JSON.parse(expandConfigText(text, this));
     assert.strictEqual(JSON.stringify(Reflect.get(config, member)), JSON.stringify(stated));
   },
 );

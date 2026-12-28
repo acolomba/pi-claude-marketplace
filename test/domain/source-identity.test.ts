@@ -258,7 +258,7 @@ describe("sourceIdentityOf", () => {
     });
   }
 
-  test("D-PO-06: gives a hosted catalog the identity of its address", () => {
+  test("D-PO-06: gives a hosted catalog its address with a mark that no git source has", () => {
     // arrange
     const url = "https://dummy-user:dummy-password@Example.com/catalog/marketplace.json";
 
@@ -266,8 +266,26 @@ describe("sourceIdentityOf", () => {
     const identity = sourceIdentityOf({ kind: "hosted", raw: url, url }, "");
 
     // assert
-    assert.strictEqual(identity, "https://example.com/catalog/marketplace.json");
+    assert.strictEqual(identity, "hosted:https://example.com/catalog/marketplace.json");
   });
+
+  for (const { address, identity } of [
+    { address: "file:///srv/tools", identity: "file:///srv/tools" },
+    { address: "file:///srv/tools/", identity: "file:///srv/tools" },
+    { address: "file:///srv/tools.git", identity: "file:///srv/tools.git" },
+    { address: "FILE:///srv/tools.git/#main", identity: "file:///srv/tools.git" },
+    { address: "https://gitlab.com/acme/tools.git", identity: "https://gitlab.com/acme/tools" },
+    { address: "ssh://git@gitlab.com/acme/tools.git", identity: "ssh://gitlab.com/acme/tools" },
+    { address: "git@gitlab.com:acme/tools.git", identity: "gitlab.com:acme/tools" },
+  ]) {
+    test(`D-PO5-07: gives the git address ${address} the identity ${identity}`, () => {
+      // act
+      const identified = sourceIdentityOf(parsePluginSource(address), "");
+
+      // assert
+      assert.strictEqual(identified, identity);
+    });
+  }
 
   for (const source of [
     { kind: "unknown", raw: "marked text", reason: "a future kind" },

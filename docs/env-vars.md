@@ -350,18 +350,20 @@ A plugin gets the values and the secrets that you saved for a plugin of the same
 
 The kind of the marketplace decides the form of the key (`test/domain/source-identity.test.ts`, `test/persistence/option-owner.test.ts`):
 
-| Marketplace                                   | Key of the plugin `demo`                         |
-| --------------------------------------------- | ------------------------------------------------ |
-| A repository on GitHub                        | `demo@github.com/acme/tools`                     |
-| A folder                                      | `demo@/home/me/marketplaces/fixtures`            |
-| A catalog file at another place in a folder   | `demo@/home/me/marketplaces/fixtures/other.json` |
-| A repository on another host, over HTTPS      | `demo@https://git.example.com/acme/tools`        |
-| A repository on another host, as `git@host:…` | `demo@git.example.com:acme/tools`                |
-| A catalog that a web address gives            | `demo@https://example.com/acme/marketplace.json` |
+| Marketplace                                   | Key of the plugin `demo`                                |
+| --------------------------------------------- | ------------------------------------------------------- |
+| A repository on GitHub                        | `demo@github.com/acme/tools`                            |
+| A folder                                      | `demo@/home/me/marketplaces/fixtures`                   |
+| A catalog file at another place in a folder   | `demo@/home/me/marketplaces/fixtures/other.json`        |
+| A repository on another host, over HTTPS      | `demo@https://git.example.com/acme/tools`               |
+| A repository on another host, as `git@host:…` | `demo@git.example.com:acme/tools`                       |
+| A catalog that a web address gives            | `demo@hosted:https://example.com/acme/marketplace.json` |
+| A repository in a folder, as `file://`        | `demo@file:///home/me/repositories/tools.git`           |
 
 - Every address of one GitHub repository gives one key, so `acme/tools`, the HTTPS address, and the SSH address share their values (`features/plugin/options.feature`).
 - A folder and its file `.claude-plugin/marketplace.json` give one key (`features/plugin/options.feature`). So do a folder and a symbolic link to it.
 - A branch, a tag, or a commit in the address does not count.
+- A `.git` at the end of the address counts for a `file://` address only (`features/plugin/options.feature`).
 - On another host, `http` and `https` are two sources, and so are the HTTPS address and the SSH address of one repository.
 - A copy of a folder and a second git worktree are other sources. When you move a marketplace to another folder or another address, save the values of its plugins again.
 - The key holds no user name and no password of a web address. An SSH login other than `git` and a query after `?` count, but only a digest of them stands in the key, after a `#`.

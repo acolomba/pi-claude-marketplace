@@ -13,19 +13,27 @@
 // no user name and no password of a web address. An SSH login other than `git`
 // and a query select what a host serves, so they count, and only a digest of
 // them stands in the text. A ref and a commit id do not count.
+//
+// A `.git` at the end of a path does not count, except in a `file:` address: a
+// disk can hold two repositories whose folders differ in it alone. The address
+// of a hosted catalog has a mark in front, because one address can name both a
+// catalog file and a git repository.
 
 import { createHash } from "node:crypto";
 
 import { GITHUB_HOST, GITHUB_ORIGIN, gitHubRepositoryNameOf } from "../shared/github-base-url.ts";
 
 import { isScpGitAddress } from "./git-url.ts";
+import { stripSlashAndFragment } from "./source.ts";
 
-import type { ParsedSource } from "./source.ts";
+import type { ParsedSource, UrlSource } from "./source.ts";
 
 /** The login that an SSH address without one stands for. */
 const DEFAULT_SSH_LOGIN = "git";
 
 const SSH_PROTOCOLS: ReadonlySet<string> = new Set(["ssh:", "git+ssh:", "ssh+git:"]);
+
+const FILE_ADDRESS = /^file:/i;
 
 /** The parts of an address that count and must not be readable in a key. */
 interface HiddenParts {
@@ -75,9 +83,15 @@ function urlIdentity(address: string): string {
   return `${protocol}//${host.toLowerCase()}${pathname}${hiddenSuffix({ login, query: search })}`;
 }
 
-/** The identity of a git address on another host than GitHub. */
-function gitUrlIdentity(address: string): string {
-  return isScpGitAddress(address) ? scpIdentity(address) : urlIdentity(address);
+/** The identity of a git address on another host than GitHub, or on this machine. */
+function gitUrlIdentity({ raw, url }: UrlSource): string {
+  if (isScpGitAddress(url)) {
+    return scpIdentity(url);
+  }
+
+  // `url` has lost a `.git` at its end, and `raw` still has it.
+  const address = FILE_ADDRESS.test(url) ? stripSlashAndFragment(raw).base : url;
+  return urlIdentity(address);
 }
 
 /** The identity of the GitHub repository that `address` names, or nothing for another address. */
@@ -101,9 +115,9 @@ export function sourceIdentityOf(source: ParsedSource, place: string): string {
     case "path":
       return place;
     case "url":
-      return gitHubIdentity(source.url) ?? gitUrlIdentity(source.url);
+      return gitHubIdentity(source.url) ?? gitUrlIdentity(source);
     case "hosted":
-      return urlIdentity(source.url);
+      return `hosted:${urlIdentity(source.url)}`;
     case "git-subdir":
     case "npm":
     case "unknown":
