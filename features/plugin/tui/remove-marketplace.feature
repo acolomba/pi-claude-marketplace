@@ -415,3 +415,104 @@ Feature: Plugin TUI remove marketplace
     When the user presses "Enter Escape Escape" in the plugin browser
     Then the plugin picker is closed without a duplicate notice
     Then both scopes' declarations and staged files are unchanged
+
+  Scenario: A removal takes the dependencies that nothing needs any more
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the data directory of "app@tools" in the project scope holds the file "notes.txt" with the text "App data"
+    Given the plugin "lib@tools" has written the file "notes.txt" with the text "Lib data" to its data directory in the project scope
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      Remove the final marketplace declaration and its plugin declarations from both Base and Local.
+      Will uninstall:
+      app@tools
+      lib@tools (unused dependency)
+      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Reload after removal to update the active session.
+      Cancel    Remove
+      """
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "✓ Removed marketplace tools and uninstalled 2 plugins." and "No marketplaces. Add one or run Bootstrap." with reload
+    Then the plugin browser shows these controls:
+      """
+      ❯ Add marketplace ^N   Bootstrap ^B
+      """
+    Then the project scope holds no marketplace record
+    Then the project scope holds no plugin data
+    Then the "claude-plugins.json" file of the project scope declares no marketplaces
+    Then the "claude-plugins.json" file of the project scope declares no plugins
+
+  Scenario: A dependency that another plugin needs keeps its marketplace
+    Given the marketplace "tools" is published as a dir source
+    Given the marketplace "tools" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | app  | 1.0.0   | lib          |
+      | lib  | 1.0.0   |              |
+    Given the marketplace "tools" is added to the project scope
+    Given the user has run "/claude:plugin install app@tools --scope project"
+    Given the marketplace "spare" is published as a dir source
+    Given the marketplace "spare" offers these plugins with dependencies:
+      | name | version | dependencies |
+      | top  | 1.0.0   | lib@tools    |
+    Given the marketplace "spare" allows dependencies on the marketplace "tools"
+    Given the marketplace "spare" is added to the project scope
+    Given the user has run "/claude:plugin install top@spare --scope project"
+    Given the browser terminal loads the plugin registry probe
+    When the user opens the plugin picker with "/claude:plugin browse" in pi's terminal
+    When the user presses "Right Right Down Enter End Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      Remove the final marketplace declaration and its plugin declarations from both Base and Local.
+      Will uninstall:
+      app@tools
+      Will retain:
+      lib@tools (needed by top@spare)
+      Delete saved data for uninstalled plugins. Marketplace removal has no Keep data option.
+      Reload after removal to update the active session.
+      Cancel    Remove
+      """
+    When the user presses "Right Enter" in the plugin browser
+    Then the browser reports "✓ Removed the declaration of tools and uninstalled app." and "It stays listed while top@spare needs lib@tools." with reload
+    Then the browser reports "No configuration declares this marketplace." and "❯ Remove marketplace" with reload
+    Then the installation record of the project scope holds these plugins:
+      | id        | version | enabled |
+      | lib@tools | 1.0.0   | true    |
+      | top@spare | 1.0.0   | true    |
+    Then the "claude-plugins.json" file of the project scope declares these marketplaces:
+      | name  | source                    |
+      | spare | {home}/marketplaces/spare |
+    Then the "claude-plugins.json" file of the project scope declares these plugins:
+      | id        |
+      | top@spare |
+    When both scopes' declarations and staged files are remembered
+    When the user presses "Enter" in the plugin browser
+    Then the plugin browser shows these rows:
+      """
+      ‹ Remove marketplace tools?
+      Project / Base · tools
+      Applies to this repository. User installations are unchanged.
+      No configuration declares this marketplace. This removes what is left of it.
+      ⊘ Nothing to remove: top@spare still needs lib@tools.
+      Cancel
+      Changes applied. Reload now ^R
+      """
+    Then the removal question highlights "Cancel"
+    When the user presses "Enter" in the plugin browser
+    Then both scopes' declarations and staged files are unchanged
+    When the user presses "Ctrl+R" in the plugin browser, which reloads pi
+    Then the running pi has the skill "lib-skill"
+    Then the running pi has the skill "top-skill"
+    Then the running pi has no skill "app-skill"
