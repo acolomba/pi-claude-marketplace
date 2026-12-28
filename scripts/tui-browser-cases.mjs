@@ -973,6 +973,15 @@ cases.push(
     "X Right Right Enter Back Exit",
     "A configuration emptied by hand after adding a marketplace",
   ),
+  route(
+    "RM1",
+    catalog(
+      [{ name: "spare", scope: user }, tools(user), { name: "zeta", scope: user }],
+      [app, lib],
+      [held(user), held(user, false, lib)],
+    ),
+    "X Right Right Down Enter End Enter Enter Enter Right Enter Right Enter Back Exit",
+  ),
   route("AU1", catalog([tools(user)]), [
     "X Right Right Enter",
     ...click("Enable autoupdate"),
@@ -2053,10 +2062,6 @@ cases.push(
     "X Enter Down Enter Up Enter Down Space End " + cancel,
     "The sources of the pin never move, so the comparison ends before the install.",
   ),
-  // With `Fetch plugins`, an installed plugin and a long source, the pin has eight actions on
-  // the page of a marketplace, so it packs that page at 60 by 20. Three of them, `Update
-  // marketplace`, `Enable autoupdate` or `Disable autoupdate`, and `Remove marketplace`, are
-  // not in Pi yet. Until then Q1 ends before that page. Q2 shows the boxes of a catalog.
   route(
     "Q1-box",
     everyStatus,
@@ -3724,6 +3729,11 @@ const branches = [
     "marketplace",
     "A record that no configuration declares offers no autoupdate",
     [["MV1-none", [], 7, "lost marketplace warning"]],
+  ],
+  [
+    "remove-marketplace",
+    "Removing a marketplace asks with Cancel selected and names what goes",
+    [["RM1", [], 15, "lost row"]],
   ],
   [
     "marketplace-autoupdate",

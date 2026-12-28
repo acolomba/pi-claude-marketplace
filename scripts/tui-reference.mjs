@@ -422,6 +422,18 @@ function wordRemoval(app) {
   let named = { unused: [], holders: [] };
   app.removalPlan = () => {
     const plan = removalPlan();
+    if (app.detail.operation === "marketplace remove") {
+      const other = app.target.local ? "Base" : "Local";
+      const lines = plan.lines
+        .filter((line) => !/^(Dependency installations|Plugins that lose)/u.test(line))
+        .map((line) =>
+          plan.retained.some((p) => line === "  " + app.pluginId(p))
+            ? line + " (declared in " + other + ")"
+            : line,
+        );
+      return { ...plan, lines };
+    }
+
     const [record] = app.detail.operation === "uninstall" ? plan.removed : [];
     if (!record) {
       return plan;

@@ -637,7 +637,7 @@ const questions = {
 
 function markPlainChoice(frame, column, changes) {
   const lines = frame.rows.map(rowText);
-  const row = lines.findIndex((line) => /^ {4}Cancel {4}(?:Uninstall|Clear)$/u.test(line));
+  const row = lines.findIndex((line) => /^ {4}Cancel {4}(?:Uninstall|Remove|Clear)$/u.test(line));
   const cells = frame.rows[row]?.cells;
   const [title, text] = questions[lines[row]?.slice(14)] ?? [];
   if (
@@ -1312,6 +1312,7 @@ const lengths = {
   "BS2-closed": 4,
   BS3: 12,
   "BS3-project": 6,
+  RM1: 15,
   AU1: 13,
   AU2: 14,
   "AU4-scope": 13,
@@ -2410,11 +2411,11 @@ if (mode === "--negative") {
       { kind: "resize", columns: 60, rows: 20 },
       {
         kind: "output",
-        text: "\x1b[10;1H    Remove marketplace\r\n  ❯ Uninstall\x1b[17;1H" + warning,
+        text: "\x1b[10;1H    Autoapply\r\n  ❯ Uninstall\x1b[17;1H" + warning,
       },
     ]);
     const original = structuredClone(frame.rows[16]);
-    omitRow(frame, "    Remove marketplace", { entry: "marketplace actions" }, {}, []);
+    omitRow(frame, "    Autoapply", { entry: "autoapply" }, {}, []);
     assert.equal(rowText(frame.rows[9]), "  ❯ Uninstall");
     assert.equal(rowText(original), warning);
     assert.deepEqual(frame.rows[16], original);
@@ -2716,18 +2717,19 @@ if (mode === "--negative") {
   test("the marker of the pin leaves the rows that Pi does not have yet", async () => {
     const enter = { name: "Enter", text: "\r" };
     const next = async (rows, names = everyName) =>
-      stepToShown(await draw(60, 20, ["  Plugins  Browse", "", "  ‹ app", ...rows]), enter, {
-        unshipped: names,
-      })?.name;
+      stepToShown(
+        await draw(60, 20, ["  Plugins  ‹ \x1b[7mSettings\x1b[0m 6/6 ›", "", "  ‹ app", ...rows]),
+        enter,
+        {
+          unshipped: names,
+        },
+      )?.name;
     for (const status of ["◌ remote", "⊖ partially available", "○ available"]) {
       assert.equal(await next(["  Status:       " + status, "  ❯ Install"]), undefined);
     }
 
-    assert.equal(await next(["  ❯ Remove marketplace", "    Info"]), "Down");
-    assert.equal(
-      await next(["  ❯ Remove marketplace", "    Info"], without("marketplace actions")),
-      undefined,
-    );
+    assert.equal(await next(["  ❯ Autoapply", "    Info"]), "Down");
+    assert.equal(await next(["  ❯ Autoapply", "    Info"], without("autoapply")), undefined);
     assert.equal(await next(["  ❯ Uninstall"]), undefined);
   });
   test("only Messages says fetch where the pin says info --fetch", async () => {
@@ -3051,6 +3053,7 @@ if (mode === "--negative") {
         "AD9",
         "AD10",
         "AD11",
+        "RM1",
         "AU1",
         "AU2",
         "AU3",

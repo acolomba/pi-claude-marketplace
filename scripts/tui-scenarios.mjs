@@ -802,6 +802,10 @@ async function replay(Browser, scenario, ansiPalette) {
 // no typed command.
 const firstOnlyInPi = new Map([
   [
+    "Removing a marketplace asks with Cancel selected and names what goes",
+    'the uninstall has removed the data directory of "app@tools" from the user scope',
+  ],
+  [
     "Updating the marketplaces of one scope leaves the other alone",
     'the user presses "Escape Right Enter" in the plugin browser',
   ],
@@ -1663,7 +1667,9 @@ async function replayEntry(Browser, fixture, size, steps, setup, palette) {
     for (const { text: written, argument } of steps) {
       const text = repeatedKeys(written);
       const press = /^the user presses "(.+)" in the plugin browser$/.exec(text);
-      const focus = /^the removal question highlights "(Cancel|Uninstall|Clear)"$/.exec(text);
+      const focus = /^the removal question highlights "(Cancel|Uninstall|Remove|Clear)"$/.exec(
+        text,
+      );
       if (endsOnlyInPi(fixture, setup, text, press?.[1], checked)) {
         return;
       }

@@ -15,9 +15,6 @@ export const pinTabs = ["Browse", "Installed", "Marketplaces", "Pending", "Messa
  * `tab` is a tab of the strip, and `hint` a part of the footer.
  */
 export const unshipped = {
-  "marketplace actions": {
-    rows: ["    Remove marketplace"],
-  },
   pending: { tab: "Pending" },
   autoapply: { on: "Settings", rows: ["    Autoapply", /^ {6}Effective: /u] },
   import: {
